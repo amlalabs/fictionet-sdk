@@ -180,7 +180,7 @@ structure Fresh (g : Program) : Prop where
 
 /-- A call of a socket keeps it. -/
 theorem Fresh.next {o : Offsets} {s : Settings} {g told : Program} {r more : Records} {step : Step} {tcpNow : Nat}
-    (fresh : Fresh g) (shown : CallShows o s g r more step tcpNow) (still : Still step)
+    (fresh : Fresh g) (shown : CallShows o s g told r more step tcpNow) (still : Still step)
     (sent : told.sent = g.sent) (got : told.got = g.got) (under : told.under = g.under) (call : onInterface step.call = false) :
     Fresh (told.after o s step (r.and more) more tcpNow) where
   now := by
@@ -227,17 +227,17 @@ open Classical in
 /-- After the socket, the address and the dial. -/
 theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : Records} {h : sockets.TcpHandle}
     {at_ : sockets.ListenEndpoint} (replay : Replay o s [a, b, c] g r) (zero : s.started = 0) (limit : s.receiveLimit = 1514#usize)
-    (callA : a.call = .tcpAdd (.Ok h)) (callB : b.call = .addresses hereCidrs.val true)
+    {buffers : sockets.layout.TcpBuffers} (callA : a.call = .tcpAdd buffers (.Ok h)) (callB : b.call = .addresses hereCidrs.val true)
     (callC : c.call = .tcpConnect h there at_ (.Ok ())) (stillA : Still a) (stillB : Still b) (stillC : Still c)
     (named : ∀ a, at_.address = some a → a = here) : ∃ d, Dialled g h at_ d := by
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, rfl, -, shown₃, tells₃, -⟩ := Replay.last (steps := [a, b]) replay
   obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [a]) before₂
   obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
   obtain ⟨rfl, rfl⟩ := replay_nil before₀
-  have tcp₁ := tells₁.1
+  have tcp₁ := tells₁.1.1
   rw [callA] at tcp₁
-  obtain ⟨_, _, _, _, is₁⟩ := tcp₁
-  have same₂ : told₂ = _ := tells₂.2.2 (by rw [callB]; rfl)
+  obtain ⟨_, _, _, _, _, _, is₁⟩ := tcp₁
+  have same₂ : told₂ = _ := tells₂.1.2.2 (by rw [callB]; rfl)
   have fresh₂ : Fresh (Program.after o s told₂ b (r₁.and more₂) more₂ n₂) := by
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · have clockA := shown₁.clock
@@ -252,7 +252,7 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
     · have held := shown₂.settings.addresses false
       rw [callB] at held
       exact held.trans asked_here
-  have tcp₃ := tells₃.1
+  have tcp₃ := tells₃.1.1
   rw [callC] at tcp₃
   obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, _, ⟨_, is⟩, is₃, _⟩ := tcp₃
   rw [ports] at is
@@ -314,7 +314,7 @@ theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g
     ∃ g₀ r₀ more n, Replay o s steps g₀ r₀ ∧ g = g₀.after o s step r more n ∧ step.now = max g₀.now t.micros.val ∧
       heldBy step.addressing false = g₀.addrs false ∧ PollDoes o s g r₀ more step ∧ r = r₀.and more := by
   obtain ⟨g₀, r₀, more, told, n, before, is, now, -, shown, tells, does⟩ := Replay.last replay
-  obtain rfl : told = g₀ := tells.2.2 (by rw [call]; rfl)
+  obtain rfl : told = g₀ := tells.1.2.2 (by rw [call]; rfl)
   refine ⟨_, r₀, more, n, before, by rw [now, is], ?_, ?_, does (by rw [call]; rfl), is⟩
   · have clock := shown.clock
     unfold Clocked at clock
@@ -449,7 +449,7 @@ theorem made_mtu {answer : List U8 → List (Slice U8)} {state : (PeerNet bareIp
 that moved none. -/
 structure Obliges (change : Step → Step) : Prop where
   addresses : ∀ {step asked answer}, step.call = .addresses asked answer → (change step).call = .addresses asked true
-  add : ∀ {step answer}, step.call = .tcpAdd answer → (change step).call = .tcpAdd answer
+  add : ∀ {step buffers answer}, step.call = .tcpAdd buffers answer → (change step).call = .tcpAdd buffers answer
   connect : ∀ {step h remote from_ answer}, step.call = .tcpConnect h remote from_ answer →
     (change step).call = .tcpConnect h remote from_ (.Ok ())
   still : ∀ {step}, sends step.call = false → Still step → Still (change step)
@@ -478,15 +478,15 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
   let start := onNet old dev address made
   obtain ⟨added, ranAdd⟩ := run.adds
   let add : PublicTrace (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
-    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <| .nil _
+    .cons (.addTcp (p := OnNet driver) _ (.Ok run.server) added ranAdd) <| .nil _
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start add (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let addressed : PublicTrace (OnNet driver) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
-    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <|
+    .cons (.addTcp (p := OnNet driver) _ (.Ok run.server) added ranAdd) <|
     .cons (.setIpAddrs hereCidrs taken set told ranSet) <| .nil _
   obtain ⟨opened, table, context, ranDial⟩ := public_net_calls_return start addressed
     (.connect run.server run.mintedServer there at_) (fun zero => absurd zero port)
   refine ⟨_, _, start, run.server, run.mintedServer,
-    .cons (.addTcp (p := OnNet driver) (.Ok run.server) added ranAdd) <| .cons (.setIpAddrs hereCidrs taken set told ranSet) <|
+    .cons (.addTcp (p := OnNet driver) _ (.Ok run.server) added ranAdd) <| .cons (.setIpAddrs hereCidrs taken set told ranSet) <|
     .cons (.connect run.server run.mintedServer there at_ opened table context ranDial) <| .nil _, rfl, rfl, rfl, rfl, ?_⟩
   intro change ob o s asked
   have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl

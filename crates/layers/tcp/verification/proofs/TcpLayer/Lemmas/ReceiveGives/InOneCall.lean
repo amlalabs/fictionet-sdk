@@ -152,7 +152,7 @@ private theorem none_from_start {net : Network} {a : Agreed} {tr before more aft
     rw [rcvdData_of_start started] at most
     exact List.eq_nil_of_length_eq_zero (by omega)
 
-variable {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {nm : Nat} {z : Inc M}
+variable {cfgOf : Secret → NamedConfig} {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {nm : Nat} {z : Inc M}
   (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
 include reads named
 

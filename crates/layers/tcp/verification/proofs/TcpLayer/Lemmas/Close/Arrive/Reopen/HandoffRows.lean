@@ -24,7 +24,7 @@ open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv TcpLayerTopCloseArrive
 open TcpProtoSpec.HostCalls
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {tcpKey : Array U8 32#usize}
+  {config : TcpHostConfig} {tcpKey : Array U8 32#usize}
   {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -63,7 +63,7 @@ theorem handoff_floor_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {donorPre listenerPre : List (Inc Msg)} {prevInc waiting opened : Inc Msg}
     {close receive : Tagged Msg} {bound : conn.Bound} {reportTime : Nat}
@@ -116,12 +116,12 @@ theorem handoff_rows_body
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
-    (donorSlot : SlotSome mem host donor previous)
+    (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
-    (recipientClauses : RowClauses laws config tcpKey prepared)
-    (recipientWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+    (recipientClauses : RowClauses laws (config.places (slotRecordId listener accepted)) tcpKey prepared)
+    (recipientWf : RowSlotWf deviceMtu laws (config.places (slotRecordId listener accepted)) (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared)
     (recipientPassive : prepared.opened = .Passive)
     (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
@@ -142,17 +142,20 @@ theorem handoff_rows_body
       all_syns_ws := fun n named inc member => (recordFacts n named inc member).2.2
       slot_wf := ?_
       closed_inc_ended := closedFacts
+      ungiven_places := rows.ungiven_places.of_slots (fun i row slot => by
+        rcases AcceptedHandoff.slot_cases mem run slot with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨-, -, other⟩
+        · exact ⟨previous, donorSlot, .inl run.donor_generation⟩
+        · exact ⟨next, listenerSlot, .inl run.listener_generation⟩
+        · exact ⟨row, other, .inl rfl⟩) (by rw [run.host_frame])
       unique_tcb := fun _ _ _ _ different a b fa fb =>
         AcceptedHandoff.unique_tcb mem run rows donorSlot donorTuple listenerEnds different a b fa fb
       reopen_saved_sync := ?_ }
   · obtain ⟨count, readCount, bound⟩ := rows.count_ok
     exact ⟨count, run.count.trans readCount, bound⟩
   · intro i row slot
-    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
-    · subst row
-      exact donorFacts.toRowClauses
-    · subst row
-      exact AcceptedHandoff.listener_clauses mem run recipientClauses
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨_, _, other⟩
+    · exact donorFacts.toRowClauses
+    · exact AcceptedHandoff.listener_clauses mem run recipientClauses
     · exact rows.rows i row other
   · intro i row slot
     rcases AcceptedHandoff.slot_cases mem run slot with ⟨isDonor, eq⟩ | ⟨isListener, eq⟩ | ⟨nd, nl, _⟩
@@ -179,17 +182,17 @@ theorem handoff_rows_inv
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (afterReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
     (afterClock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
-    (recipientClauses : RowClauses laws config tcpKey prepared)
-    (recipientWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+    (recipientClauses : RowClauses laws (config.places (slotRecordId listener accepted)) tcpKey prepared)
+    (recipientWf : RowSlotWf deviceMtu laws (config.places (slotRecordId listener accepted)) (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared)
     (recipientPassive : prepared.opened = .Passive)
     (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
@@ -270,7 +273,7 @@ theorem handoff_rows_inv
     have slot := AcceptedHandoff.slot_after mem run listenerSlot
     rw [ite_eq_right run.distinct, ite_eq_left rfl] at slot
     exact ⟨listener, accepted, slot, live, listenerIdEq, listenerIdEq ▸ matched⟩
-  have body := handoff_rows_body run rows donorSlot donorTuple listenerEnds donorFacts recipientClauses
+  have body := handoff_rows_body run rows donorSlot listenerSlot donorTuple listenerEnds donorFacts recipientClauses
     recipientWf recipientPassive issuance frame facts
     (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
@@ -425,7 +428,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
     (dated : OwedResets l → OwedResets lf)
     (timestamp : ∀ e ∈ toHostLog lf, ∀ t, e.time = some t → t ≤ host.clock.val)
     (belowFar : host.clock.val < seq.FAR.val)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
@@ -480,7 +483,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
     (advanced : start.clock.val ≤ host.clock.val)
     (rx : Rx) (more : RecvMore) (atClock : host.clock.val = rx.t)
     (belowFar : host.clock.val < seq.FAR.val)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)

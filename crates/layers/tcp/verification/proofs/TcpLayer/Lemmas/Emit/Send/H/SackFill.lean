@@ -57,7 +57,7 @@ namespace TcpLayerTopEmitSendHSackFill
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
@@ -113,7 +113,7 @@ theorem sackBlocks_of_ctx
   have hackv : seg.header.ack = UInt32.ofNat row.recv.next.val := C.hack hack
   have hwf := C.hRows.slot_wf at_ row C.hslot
   have R : TcpLayerTopEmitSendSackBoard.SackRows deviceMtu (bufLaw laws) (runsLaw laws) l
-      (slotRecordId at_ row) row inc (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+      (slotRecordId at_ row) row inc (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) _ :=
     { hrm := C.hrm0, hft := hft, hnss := hnss, hruns := hwf.early_runs,
       hhi := Nat.min_le_left _ _, hwin := (hwf.connected hft).window_limit,

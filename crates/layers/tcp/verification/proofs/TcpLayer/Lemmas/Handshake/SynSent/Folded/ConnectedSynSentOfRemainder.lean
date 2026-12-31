@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 and advances both the host and selected SYN-SENT row clocks. -/
 theorem arrive_synSent_full_reset_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -97,7 +97,7 @@ theorem arrive_synSent_full_reset_with
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
@@ -273,7 +273,7 @@ theorem arrive_synSent_full_reset_with
 
 theorem arrive_synSent_full_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -359,7 +359,7 @@ private theorem quiet_synSent_partition
 
 /-- SYN-SENT arrivals with an unsent SYN, due work, or a peer SYN to process. -/
 def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -387,7 +387,7 @@ complement, with the same source equations, to the other SYN-SENT leaves, using 
 `stampsOff` proof on the current state `s`. -/
 theorem connected_synSent_of_remainder_stamps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -461,7 +461,7 @@ theorem connected_synSent_of_remainder_stamps
 complement, with the same source equations, to the other SYN-SENT leaves. -/
 theorem connected_synSent_of_remainder
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)

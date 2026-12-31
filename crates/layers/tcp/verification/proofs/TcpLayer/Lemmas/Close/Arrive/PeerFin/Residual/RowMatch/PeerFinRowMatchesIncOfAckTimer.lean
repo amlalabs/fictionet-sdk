@@ -46,7 +46,7 @@ section Infrastructure
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 /-- `peerFin_rowMatchesInc_arm` from the old row's unacknowledged count kept or raised by one and
@@ -60,7 +60,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h_ev)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -79,7 +79,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -93,7 +93,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       acksNew inc.agreed inc.proto
         (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hrq : ReceiveQueueOk inc.agreed inc.proto
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp))
@@ -118,10 +118,10 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
-    (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+    (hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
-    (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m ::
         burstEs c.now.val optRtt optUrg optCong emitCwndRed) rs)
     -- Processed row shape facts
@@ -210,7 +210,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h_ev)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -229,7 +229,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -243,7 +243,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       acksNew inc.agreed inc.proto
         (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hrq : ReceiveQueueOk inc.agreed inc.proto
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp))
@@ -268,10 +268,10 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
          | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
-    (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+    (hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
-    (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m ::
         burstEs c.now.val optRtt optUrg optCong emitCwndRed) rs)
     -- Processed row shape facts

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleCalls
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 
 /-! # A TCP connection from its handshake to the next socket on its row
 
@@ -49,8 +50,8 @@ structure Started (rows : Usize) (sources : fictionet_layer_link.Sources) (ports
   tcpKey : start.tcpKey = tcpKey
   cookieKey : start.cookieKey = none
   rows : start.tcpCfg.connections = rows
-  receive : start.tcpCfg.receive_bytes = 8192#usize
-  send : start.tcpCfg.send_bytes = 8192#usize
+  room : ∀ i row, Net.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+    start.tcpHost.rows i = ok (some row) → LoopbackRoom row
 
 structure Opening.Facts {serverPort clientPort : U16} {iface0 : Net.Iface} {ss : Net.Sockets}
     (o : Opening serverPort clientPort iface0 ss) : Prop where

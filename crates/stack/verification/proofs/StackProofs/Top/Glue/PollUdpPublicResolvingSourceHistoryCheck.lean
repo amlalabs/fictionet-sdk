@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryCheckQueue
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryReplay
+import UdpLayer.Top.SocketsKept
 
 /-! # A native source check with every public SEND queued
 
@@ -85,8 +86,9 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
       bootstrapMode := ?_
       ephemeral := ?_
       count := hCount
-      slots := (udpSlotCount_replace _ b.count hCount fun i _ =>
-        ⟨fun ⟨sock', hRow⟩ => let ⟨sock, hRow0, _⟩ := back hRow; ⟨sock, hRows.symm ▸ hRow0⟩, live⟩).trans b.slots
+      sockets := b.sockets.back
+        (fun hRow => let ⟨sock, hRow0, hc⟩ := back hRow; ⟨sock, hRows.symm ▸ hRow0, hc.memory, hc.same.port, hc.same.portOfSock⟩)
+        fun hRow => hRows.symm ▸ table.back_empty law hRow
       ports := fun p => ?_
       apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => ?_
       report := ?_
@@ -140,11 +142,11 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
   · obtain ⟨sock, hRow0, hc⟩ := back hRow
     obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi (hRows.symm ▸ hRow0)
     obtain ⟨es', met', view', checked⟩ := hc.entries es met pay tx.view
-    refine ⟨?_, ?_, es', met', pay, .recheck (c := c) hOk rfl rfl b.queuedPhase tx view' checked⟩
+    refine ⟨?_, ?_, es', met', pay, .recheck (c := c) hOk rfl b.queuedPhase tx view' checked⟩
     · rw [hc.same.port, hc.same.portOfSock]; exact handle
     · obtain ⟨er, mr, pr, rx⟩ := RxQueue.socket rx (by rw [hc.fields]) hc.same.port hc.same.address
         hc.same.remote
-      exact ⟨er, mr, pr, rx.view, rx.cap, rx.datagrams, rx.unbound, rx.held⟩
+      exact ⟨er, mr, pr, rx.view, rx.datagrams, rx.unbound, rx.held⟩
 
 end Check
 

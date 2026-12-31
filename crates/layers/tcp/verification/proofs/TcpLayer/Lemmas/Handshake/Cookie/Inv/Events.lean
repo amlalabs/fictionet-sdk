@@ -98,7 +98,7 @@ theorem time_open (synAt : r.t = y.t) (synAckAt : s.t = y.t)
   exact time_burst hrest e member
 
 /-- The events are at the call's time `t`. -/
-theorem at_open {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
+theorem at_open {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {t : Nat}
     (hxt : y.t = t) (synAt : r.t = y.t) (synAckAt : s.t = y.t)
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).At t

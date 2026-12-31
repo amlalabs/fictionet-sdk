@@ -136,7 +136,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
   have hrfin : c.recv.fin = false := hRows.est_recv_fin at_ c hslot hest
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   obtain ⟨hseg, hbytes, _, _⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
-  obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
+  obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config.places (slotRecordId at_ c)) (key := key)
     env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
   have hverd : AcceptOrZeroWindow c arv.segment false := Or.inr ⟨hout, rfl, hw0, hseqz⟩
   have hrun' := TcpLayerTopDataArriveQuietResidual.run_ce_false env hseg hrst hsyn hack hverd (rxInWin_of_outside hout) hgo hrun
@@ -160,8 +160,10 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
     rw [hrr]; intro h0; cases h0
   have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
     Or.inl hnoKept
-  have history := TcpLayerTopDataGeneralGo.noKeptHistory
-    (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept (a := inc.agreed) (p := inc.proto)
+  have history : TcpLayerArrive.KeptFin c → ValidTraceUntimed
+      (ownConfig (fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (slotRecordId at_ c)) () _ 0
+      inc.agreed inc.proto :=
+    TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept
   have hcutFast : eceCut c sg → c.congestion.recovery ≠ .Fast := fun hcut hf =>
     TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.records.2.1 hft hf hcut
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
@@ -191,7 +193,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
     -- An advancing ACK that enters no fast recovery, no ECN-Echo cut.
     have hncut := hcut
     have hreact : ∀ q (optUrg : Option Nat),
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+        AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
           (openRx c c.now.val (tcpOcts bytes.val) arv .process (false && ecnOn c) q
             (sampOf (runsLaw laws) c sg.stamps ack tv))
           m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg

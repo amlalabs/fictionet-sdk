@@ -7,6 +7,7 @@ import NetProofs.Top.Calls.Bootstrap
 import NetProofs.Top.Calls.ListenerView
 import NetProofs.Top.Calls.PollParts
 import NetProofs.Top.Calls.SocketView
+import NetProofs.Top.Calls.WaitingListener
 
 /-! # What a program reads and sets of a socket is the stack's -/
 
@@ -27,14 +28,14 @@ private theorem reads_meet : ReadsMeet nativeSockets where
   waiting _ n listener none := by
     simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl,
       listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl,
-      listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl, none, and_self]
-  listenerStatus _ n listener _ row := by
-    simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl, row]
-  isListening _ n listener _ row := by
-    simp only [nativeSockets, net_listener_eq, Std.bind_ok,
-      listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl, row]
-  listenerOptions _ n listener _ row := by
-    simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl, row]
+      listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl, sockets.listener.TcpSockets.listener_status,
+      sockets.listener.TcpSockets.listener_options, none, showing, told, Option.any_none, and_self]
+  listenerStatus _ n listener := by
+    simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl]
+  isListening _ n listener := by
+    simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl]
+  listenerOptions _ n listener := by
+    simp only [nativeSockets, net_listener_eq, Std.bind_ok, listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl]
 
 private theorem changes_meet : ChangesMeet nativeSockets where
   setTcpOptions _ n stream options := by
@@ -60,15 +61,17 @@ private theorem changes_meet : ChangesMeet nativeSockets where
       udp_view_take_error_eq (mutRef _) rfl, Std.bind_assoc]
     rfl
   setWaitingOptions _ n listener options none := by
-    simp only [nativeSockets, net_listener_mut_eq, Std.bind_ok, Std.uncurry, listener_view_set_options_eq, none]
-    split <;> (rw [Std.bind_ok]; rfl)
-  setListenerOptions _ n listener _ options row := by
-    simp only [nativeSockets, net_listener_mut_eq, Std.bind_ok, Std.uncurry, listener_view_set_options_eq, row,
+    simp only [nativeSockets, net_listener_mut_eq, Std.bind_ok, Std.uncurry, listener_view_set_options_eq,
+      set_listener_options_none none, NoHops]
+    split <;> simp only [Std.bind_ok, Std.uncurry_apply_pair]
+  setListenerOptions _ n listener options := by
+    simp only [nativeSockets, net_listener_mut_eq, Std.bind_ok, Std.uncurry, listener_view_set_options_eq,
       Std.bind_assoc]
     rfl
   abortStream _ := abort_stream_eq
-  abortWaiting _ n listener none := (abort_listener_eq n listener).trans (by rw [none])
-  abortListener _ n listener _ row := (abort_listener_eq n listener).trans (by rw [row]; rfl)
+  abortWaiting _ n listener none := (abort_listener_eq n listener).trans (by
+    rw [sockets.listener.SocketSet.abort_listener, give_up_none none, Std.bind_ok]; rfl)
+  abortListener _ := abort_listener_eq
   startBootstrap _ := start_bootstrap_eq
   endBootstrap _ := end_bootstrap_eq
 

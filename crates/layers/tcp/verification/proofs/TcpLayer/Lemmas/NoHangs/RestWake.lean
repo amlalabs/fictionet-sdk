@@ -12,6 +12,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 
 set_option autoImplicit false
 
@@ -21,7 +22,7 @@ namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem rest_wake_after {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}
     (early : now.val < U64.max / 2)

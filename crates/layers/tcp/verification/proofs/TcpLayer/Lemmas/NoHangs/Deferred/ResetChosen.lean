@@ -19,7 +19,7 @@ namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The reset `prepare` offers is an owed reply. -/
 theorem prepare_reset_owed {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

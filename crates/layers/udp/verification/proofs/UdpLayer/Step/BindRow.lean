@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Inv.Sim.Ports
 import UdpLayer.Effect.BindAt
 
 /-! # Binding a free row keeps `Sim`
@@ -44,13 +45,14 @@ theorem sim_bind_free
     (rowView : RowsWithSends mem c s q ups n g)
     (chosen : fictionet_interface_datagrams_with_ports.BindRequest)
     (out : Slice U8) (h0 : chosen.port ≠ 0#u16)
-    (hFn : F.val < n.val) (hs0 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0)) (hp0 : s0.port = 0#u16)
+    (hFn : F.val < n.val) (hs0 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0)) (unbound : Unbound mem s0)
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows F = ok (some s0, back))
     (hnc : ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows chosen j)
     (eb' : U64) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 64)
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (waiting : s1.waiting = s0.waiting)
+    (sizes : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s0.tx s1.tx)
     (waits : ∀ packets, SocketWaits mem s0.tx packets → SocketWaits mem s1.tx packets)
     (h1tx : ∀ g : List Udp.Host.Taken,
       (∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c s0.tx g es met pay) →
@@ -59,11 +61,11 @@ theorem sim_bind_free
     p ∉ q.host.ports ∧
     Sim mem c
       ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD)
-      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' }
+      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb', sockets := q.sockets.bind F.val p }
       (ups ++ [.answer (some (.Bound (.Bound (UdpBuild.receivePort chosen.port (address := chosen.address) (remote := chosen.remote))) (some F)), out)]) n
     ∧ BindQueues mem c s
       { s with rows := back (some s1), ephemeral_binds := eb' }
-      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' }
+      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb', sockets := q.sockets.bind F.val p }
       (ups ++ [.answer (some (.Bound (.Bound (UdpBuild.receivePort chosen.port
         (address := chosen.address) (remote := chosen.remote))) (some F)), out)]) n g := by
   dsimp only
@@ -74,8 +76,7 @@ theorem sim_bind_free
   have hwrit := hRows.law.write s.rows F s0 back hrm s1
   have hcnt := hwrit.count
   have hrows := hwrit.rows
-  have hslots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount := by
-    rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hs0 hrm, hs.slots]
+  have hp0 := unbound.port
   have hold : ∀ j : Usize, j.val < n.val → ∀ sj, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) →
       sj.port ≠ 0#u16 → j ≠ F := by
     intro j _ sj hsj hpj e
@@ -102,11 +103,11 @@ theorem sim_bind_free
     intro j hj; rw [handlePort_append]; simp only [show F ≠ j from fun e => hj e.symm, ↓reduceIte]
   have nextRows : RowsWithSends mem c
       { s with rows := back (some s1), ephemeral_binds := eb' }
-      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' }
+      { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb', sockets := q.sockets.bind F.val p }
       (ups ++ [.answer (some (.Bound (.Bound (UdpBuild.receivePort chosen.port
         (address := chosen.address) (remote := chosen.remote))) (some F)), out)]) n g := by
     refine ⟨(fun j sj hj hsj => ?_), (fun j hj hsj => ?_), hperm⟩
-    · show Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' } _ j sj (g j.val)
+    · show Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb', sockets := q.sockets.bind F.val p } _ j sj (g j.val)
       rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows = back (some s1) from rfl,
         hrow'] at hsj
       by_cases e : j = F
@@ -114,7 +115,7 @@ theorem sim_bind_free
         rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj
         have h0' := hg j s0 hFn hs0
-        refine { handle := (by rw [hupF, hs1p]; simp [h0, hp1]), rx := ?_, tx := h1tx _ h0'.tx }
+        refine { handle := (by rw [hupF, hs1p]; simp [h0, hp1]), rx := ?_, tx := h1tx _ h0'.tx, slot := h0'.slot }
         obtain ⟨es, met, pay, hrq⟩ := h0'.rx
         have hv := hrq.view
         have hes0 := hrq.unbound
@@ -137,12 +138,16 @@ theorem sim_bind_free
         obtain ⟨h1, h2⟩ := hgn j hj hsj
         exact ⟨h1, by rw [hupj j e]; exact h2⟩
   refine ⟨hnotin, ?_, Or.inr ⟨F, s0, s1, hs0, hrows, waits, nextRows⟩⟩
-  refine sim_frame hs [.rows, .ephemeralBinds] [.ports, .ephemeralBinds, .handles] (by sim_same) (by sim_kept) ?_
+  refine sim_frame hs [.rows, .ephemeralBinds] [.ports, .ephemeralBinds, .handles, .sockets] (by sim_same) (by sim_kept) ?_
   sim_rest
   case ephemeral => exact ⟨hs.ephemeral.1, heb⟩
   case count => exact by rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
                         back (some s1) from rfl, hcnt, hs.count]
-  case slots => exact hslots
+  case sockets =>
+    refine hs.sockets.replaced hs0 hrows fun {held} is => ?_
+    have memory_ : held.octets ≠ 0 := (of_decide_eq_true (Library.ok_inj ((is.unbound _ _).symm.trans unbound))).2
+    exact { rx := h1rx ▸ is.rx, tx := is.tx.same_ sizes, least := is.least, bound := fun _ => memory_
+            port := by rw [hs1p, ite_eq_right h0, hp1] }
   case ports =>
     intro p'
     show p' ∈ p :: q.host.ports ↔ _
@@ -231,17 +236,17 @@ theorem bind_row_sim
     {g : Nat → List Udp.Host.Taken} (rowView : RowsWithSends mem c s q ups n g)
     (chosen : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8)
     (named : chosen.port ≠ 0#u16) {F : Usize}
-    (free : Free mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows F)
+    (free : Free mem s.rows F)
     (apart : ∀ j : Usize, j.val < n.val →
       ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows chosen j) :
     let p := (bindOf chosen).receivePort
     let native := UdpBuild.receivePort chosen.port (address := chosen.address) (remote := chosen.remote)
-    let q' : Udp.Host.Run := { q with host := { q.host with ports := p :: q.host.ports } }
+    let q' : Udp.Host.Run := { q with host := { q.host with ports := p :: q.host.ports }, sockets := q.sockets.bind F.val p }
     let ups' := ups ++ [.answer (some (.Bound (.Bound native) (some F)), out)]
     ∃ s', Returns (Udp.bind_row mem s F chosen) (.Bound native, s')
       (p ∉ q.host.ports ∧ Sim mem c s' q' ups' n ∧ BindQueues mem c s s' q' ups' n g) := by
   dsimp only
-  obtain ⟨s0, hs0, hp0⟩ := free
+  obtain ⟨s0, hs0, unbound⟩ := free
   have hFn : F.val < n.val := by
     by_contra h
     have := hRows.past s.rows n F hs.count (by omega)
@@ -262,9 +267,9 @@ theorem bind_row_sim
         remote := chosen.remote
         bootstrap := Bootstrap.Off } htx mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
   obtain ⟨s2, hck, hcs2⟩ := checked _ (rowView.1 F s0 hFn hs0).tx
-  obtain ⟨fresh, sim, sends⟩ := sim_bind_free mem hRows hs rowView chosen out named hFn hs0 hp0 hrm
+  obtain ⟨fresh, sim, sends⟩ := sim_bind_free mem hRows hs rowView chosen out named hFn hs0 unbound hrm
     apart s.ephemeral_binds q.ephemeralBinds hs.ephemeral.2 s2 hcs2.port hcs2.address hcs2.remote
-    hcs2.rx hcs2.bootstrap hcs2.waiting (fun _ held => held.congr hcs2.waits rfl) (fun sent htx => by
+    hcs2.rx hcs2.bootstrap hcs2.waiting hcs2.sizes (fun _ held => held.congr hcs2.waits rfl) (fun sent htx => by
       obtain ⟨s3, hck3, hcs3⟩ := checked sent htx
       rw [hck, Result.ok.injEq] at hck3
       subst hck3

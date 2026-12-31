@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- The user closed the connection, gave it up or set its limit, or its memory was taken back. -/

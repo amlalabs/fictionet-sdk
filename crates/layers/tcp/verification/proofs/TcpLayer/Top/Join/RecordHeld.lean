@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- Where a record is after `n` events: in its `k`-th connection log, after `j` of that log's own events. -/
@@ -41,7 +41,7 @@ theorem peerSyn_of_first {net : Network} {cfg : LocalConfig} {a : Agreed} {y : R
   simp [peerSyn, rxs, Event.rx?, Segment.isSyn, syn, taken]
 
 /-- A connection log that reopened carries the peer's SYN. -/
-theorem carries_syn {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs : List (Inc Message)}
+theorem carries_syn {cfgOf : Secret → LocalConfig} {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs : List (Inc Message)}
     {stale : Inc Message → Nat → List (Option Bool)} {handed : Inc Message → Bool}
     (record : RecReads cfgOf secret tolPpm cfg tl zs stale handed) {d : Inc Message} (member : d ∈ zs)
     {old : List (Ev Message)} {y : Rx} {m : RecvMore} (carried : d.carried = reopenCarried old y m)

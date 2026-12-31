@@ -95,7 +95,7 @@ effective send MSS `0` while the reset ring is full (`s.owed_len = cap`) leaves
 the packet offered (`.Untaken`) and advances the host and row clocks. -/
 theorem arrive_synSent_zeroMss_full_reset_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -125,7 +125,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
@@ -324,7 +324,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
 
 theorem arrive_synSent_zeroMss_full_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -363,7 +363,7 @@ theorem arrive_synSent_zeroMss_full_reset
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
 theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -406,7 +406,7 @@ theorem arrive_synSent_zeroMss_bare_taken
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
 theorem arrive_synSent_zeroMss_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}

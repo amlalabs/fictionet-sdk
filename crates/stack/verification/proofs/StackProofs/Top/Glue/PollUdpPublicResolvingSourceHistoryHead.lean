@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollUdpEgressRuns
 import UdpLayer.Top.MatchedLists
 import UdpLayer.Top.QueueRemoved
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietFrame
+import UdpLayer.Top.SocketsKept
 
 /-! # A datagram of a queue, when native code chooses it, takes it out or has it wait
 
@@ -292,7 +293,7 @@ theorem PublicSourceTxQueue.left {place : Usize}
   have older : es'.map (waitingOf pay'.val) = (es.eraseIdx place.val).map (waitingOf pay.val) := by
     rw [out.others, List.eraseIdx_map]
   have ordinary := publicOrdinaryFrom_left entries i here
-  refine ⟨out.view, out.size ▸ queue.cap, fun e he at_ => ?_, ?_, fun m hm => ?_, out.size ▸ out.packed queue.packed⟩
+  refine ⟨out.view, fun e he at_ => ?_, ?_, fun m hm => ?_, out.size ▸ out.packed queue.packed⟩
   · obtain ⟨o, ho, other, rfl⟩ := mem_publicSourceLeft.mp he
     rw [PublicSourceEntry.onRow_slot fun e => e.at_slot _] at at_
     rw [PublicSourceEntry.onRow_here at_, PublicSourceEntry.at_pos]
@@ -345,7 +346,7 @@ theorem PublicSourceTxQueue.waits {place : Nat} {hop : U128}
     rfl
   have was := publicOrdinaryFrom_split entries i here
   have at_ := publicSourceAt_waits entries i place (.resolving hop) i
-  refine ⟨view, queue.cap, fun e he slot => ?_, ?_, fun m hm => ?_, ?_⟩
+  refine ⟨view, fun e he slot => ?_, ?_, fun m hm => ?_, ?_⟩
   · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp he
     have at_ : o.slot = i := by split at slot <;> simpa using slot
     obtain ⟨m, get, entry⟩ := queue.tracked o ho at_
@@ -417,7 +418,7 @@ theorem PublicSourceTxQueue.failed {hop : U128}
       (publicOrdinaryFrom entries i 0 es).map (failedV6 hop) := by
     rw [publicOrdinaryFrom_congr fun j _ _ => at_ j]
     exact (List.forall₂_eq_eq_eq ▸ List.forall₂_map_left_iff.mpr marked).symm
-  refine ⟨view, queue.cap, fun e he slot => ?_, ?_, fun m hm => ?_, ?_⟩
+  refine ⟨view, fun e he slot => ?_, ?_, fun m hm => ?_, ?_⟩
   · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp he
     obtain ⟨m, get, entry⟩ := queue.tracked o ho ((o.withWait_slot _).symm.trans slot)
     have waits := entry.waiting (w := o.wait.fail hop) (o.failLookup_wait hop)
@@ -473,8 +474,12 @@ theorem PublicSourceBody.with_selection {mem : memory.Memory UM U P Rows Addr} {
   refine
     { b with
       count := count
-      slots := (udpSlotCount_replace (uRowsPl mem) b.count count fun i hi =>
-        ⟨fun ⟨_, h1⟩ => let ⟨s0, _, h0, _⟩ := back hi h1; ⟨s0, h0⟩, live hi⟩).trans b.slots
+      sockets := b.sockets.back
+        (fun h1 => let ⟨s0, _, h0, is⟩ := back (laws.inside count h1) h1; ⟨s0, h0, by subst is; exact ⟨{}, rfl, rfl⟩⟩)
+        fun {i} h1 => by
+          by_cases hi : i.val < n.val
+          · exact (hKept.back laws hi).1 h1
+          · exact laws.past _ _ _ b.count (Nat.le_of_not_lt hi)
       ports := fun p => (b.ports p).trans ⟨?_, ?_⟩
       apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => ?_
       report := ?_
@@ -525,7 +530,7 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
   have same_ : ∀ k, publicSourceAt (entries.map (.onRow i (·.rechecked c.s4 c.s6 c.addrs))) i k =
       publicSourceAt entries i k := publicSourceAt_map (fun e => by
     unfold PublicSourceEntry.onRow; split <;> simp) entries i
-  have whole := queue.recheck b.config.cfg_ok rfl rfl b.queuedPhase view' checked
+  have whole := queue.recheck b.config.cfg_ok rfl b.queuedPhase view' checked
   have onRow : ∀ e ∈ entries.map (.onRow i (·.rechecked c.s4 c.s6 c.addrs)), e.slot = i →
       e ∈ entries.map (·.rechecked c.s4 c.s6 c.addrs) := by
     intro e he at_
@@ -537,7 +542,7 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
       ordered := List.pairwise_map.mpr (b.ordered.imp fun {x y} lt at_ => ?_)
       queuedPhase := fun e he at_ => ?_
       waits := fun e he at_ some_ => ?_
-      queue := ⟨es', met', pay, whole.view, whole.cap, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_, ?_, whole.packed⟩ }
+      queue := ⟨es', met', pay, whole.view, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_, ?_, whole.packed⟩ }
   · rw [PublicSourceEntry.onRow_slot keeps, PublicSourceEntry.onRow_slot keeps] at at_
     have old := lt at_
     unfold PublicSourceEntry.onRow

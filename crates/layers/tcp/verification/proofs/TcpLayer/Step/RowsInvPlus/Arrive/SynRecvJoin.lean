@@ -96,12 +96,12 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvJoin
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute` over the carried relation: every
 matched `SYN-RECEIVED` transport arrival whose row meets `cond` meets `ArriveOblPlus`. -/
 def SynRecvRouteOver (mem : memory.Memory M Bf Rn Rw Ow)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
     (cond : conn.Conn Bf Rn → Prop)
     (Related : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop) : Prop :=
@@ -123,14 +123,14 @@ def SynRecvRouteOver (mem : memory.Memory M Bf Rn Rw Ow)
       (.Upward (.Transport proto dg))
 
 abbrev SynRecvRoutePlus (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (cond : conn.Conn Bf Rn → Prop) : Prop :=
   SynRecvRouteOver mem config key cookieKey deviceMtu s l h now cond
     (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
 
 abbrev SynRecvRouteRetires (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (cond : conn.Conn Bf Rn → Prop) : Prop :=
   SynRecvRouteOver mem config key cookieKey deviceMtu s l h now cond
@@ -139,7 +139,7 @@ abbrev SynRecvRouteRetires (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The prepare totality every route reads (`prepareTotalPlus` of the top theorem). -/
 abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
     ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')

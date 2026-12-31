@@ -11,6 +11,7 @@ the empty log reads the same under the key's cookie tag.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -39,7 +40,7 @@ theorem tcp_set_cookie_key_inv
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (ck : fictionet_core.entropy.CookieKey) :
     Tcp.set_cookie_key mem s₀ ck = ok (TcpEffect.keyed s₀ ck) ∧
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key (some ck.seed) 0#u32
+      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key (some ck.seed) 0#u32
         (TcpEffect.keyed s₀ ck) [] [] := by
   obtain ⟨host, -, -, noSent, zeroMtu, -⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start

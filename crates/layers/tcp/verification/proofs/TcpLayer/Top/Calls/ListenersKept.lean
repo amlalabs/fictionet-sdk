@@ -17,6 +17,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow}
   {l : List TcpSettleEv} {h : List LayerEvSettle} {old row : conn.Conn Bf Rn}
 
@@ -87,7 +88,7 @@ private theorem offer_micros {slot : TcpName} {now : U64} {answer}
 
 /-- The connection of a new name is a dial, or in LISTEN. -/
 private theorem not_opening (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {call} {data : Slice U8} {nm : TcpName}
-    {out : List U8} (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (call, data)) = ok (.inl (.Named nm, out), s'))
+    {out : List U8} (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now (.inl (call, data)) = ok (.inl (.Named nm, out), s'))
     (slot : SlotSome mem s' nm.row row) (same : row.generation = nm.generation) (passive : row.incarnation.opened = .Passive) :
     ¬ Opening row := by
   have opens := named_opens run
@@ -106,7 +107,7 @@ private theorem not_opening (rel : TcpRel mem laws config key cookieKey deviceMt
 
 /-- **A call of the application** takes no SYN. -/
 theorem ListenersKept.of_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64} {q : TcpSettleCall}
-    {a : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) : ListenersKept mem s s' := by
+    {a : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s')) : ListenersKept mem s s' := by
   have number : s'.micros = s.micros ∧ ∀ i row, SlotSome mem s' i row → ∃ old, SlotSome mem s i old ∧
       ∃ seat : Seat, ¬ seat.takes ∧ NumberKept seat row old := by
     by_cases offers : ∃ call, q = .inl call ∧ OffersEcn call.1
@@ -117,10 +118,9 @@ theorem ListenersKept.of_call (rel : TcpRel mem laws config key cookieKey device
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       exact ⟨offer_micros host, fun i row slot => ((offer_numbers laws host).back i row slot).imp fun _ => .imp_right (⟨_, id, ·⟩)⟩
     · have ⟨_, _, inv, _⟩ := rel
-      have kept := settle_call_kept (scope := Untaking) inv run (fun call is offer => offers ⟨call, is, offer⟩) fun _ _ _ => trivial
-      refine ⟨kept.choice.micros, fun i row ⟨n, counted, inside, read⟩ => ?_⟩
-      obtain ⟨old, was, -, -, number⟩ := kept.table.rows i row read
-      exact ⟨old, ⟨n, kept.table.count.symm.trans counted, inside, was⟩, _, id, number⟩
+      have ⟨choice, rows⟩ := settle_call_rows (scope := Untaking) inv run (fun call is offer => offers ⟨call, is, offer⟩)
+        fun _ _ _ => trivial
+      exact ⟨choice.micros, fun i row slot => (rows i row slot).imp fun _ => .imp_right fun kept => ⟨_, id, kept.2⟩⟩
   refine ⟨number.1, fun i row slot => ?_⟩
   obtain ⟨old, prior, _, takes, number⟩ := number.2 i row slot
   refine ⟨old, prior, .of_number number takes fun passive opens => ?_⟩
@@ -148,7 +148,7 @@ theorem ListenersKept.of_call (rel : TcpRel mem laws config key cookieKey device
         obtain rfl := SlotSome.unique prior was
         exact UScalar.eq_of_val_eq holder.2.generation
       · obtain ⟨_, prior', held⟩ := others.back i row here slot; exact named prior' held.toHeldAs
-  | .inr (.inl at_) =>
+  | .inr (.inl (at_, _)) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     rcases settle_rows laws counted made with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩

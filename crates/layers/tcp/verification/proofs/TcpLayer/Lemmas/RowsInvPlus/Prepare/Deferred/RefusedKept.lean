@@ -22,7 +22,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 variable {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -30,11 +30,11 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
     {more : SendMore} {told : Down} (now_ : tx.t = s.clock.val)
     (reads : tcpReading.down (.request asked) told)
     (tells : (CallsEv.unsentSeg nm pair tx more (tcpRefusalOf why) false : CallsEv Msg).down = [told])
-    (sized : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (sized : ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs (toHostLog l)
+      sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs (toHostLog l)
         (.unsentSeg nm pair tx more (tcpRefusalOf why) false))
-    (runs : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (runs : ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) → RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
       nm ∈ names (toHostLog l) ∧ (tx.seg.segLen = 0 ∨ timerRuns cs (toHostLog l) nm = true)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -81,7 +81,7 @@ theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceM
     exact .of_step ⟨calls, clock', queue', ⟨cs', reads', rows', notBefore', due'⟩, host ▸ kept.only_logged,
       host ▸ kept.opened⟩ step records
   exact ⟨after, TcpLayerTopTimersTickShared.at_of_time_list _ times,
-    TcpLayerTopRecoverable.onTime_of_rel_same_host_path clock clock' queue' hostReads rows
+    TcpLayerTopRecoverable.recoverable_of_rel_same_host clock clock' queue' hostReads
       (rowsInv_same_host_same_rows rows rfl host back (kept := timers)) host (Nat.le_refl _) (Nat.le_refl _)
       calls.allowed.2.2.2.2.1 fun _ => calls.allowed.2.2.2.2.2.2⟩
 

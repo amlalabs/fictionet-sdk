@@ -732,12 +732,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ## Section 2: Unified 7-branch due-tick `TcpTopInvPlus` producers -/
 
 /-- A selected native deferred-RTO timer branch that updates its slot and carries `RowsInvPlus`. -/
-def SelectedTickPlusReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+def SelectedTickPlusReceipt (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
   ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s i r → guard r s.clock →
     Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
@@ -746,7 +746,7 @@ def SelectedTickPlusReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧

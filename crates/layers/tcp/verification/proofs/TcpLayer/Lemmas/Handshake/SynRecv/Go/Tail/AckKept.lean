@@ -20,6 +20,7 @@ open TcpLayerTopInv TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 open TcpLayerGoReply TcpLayerGoReplyOpen
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -27,7 +28,7 @@ namespace TcpLayerTopHandshakeSynRecvGoTail
 
 theorem synRecv_go_ack_kept {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -195,7 +196,7 @@ theorem go_past {c : conn.Conn B E} {sg : arrive.Seg} {s : Segment} (hseg : SegR
 paced reply, and what a withheld reply leaves. -/
 theorem synRecv_go_reply {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {c c2 c' : conn.Conn B E}
+    {config : RowPlaces} {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hlo : 4294967296 ≤ c.recv.next.val)

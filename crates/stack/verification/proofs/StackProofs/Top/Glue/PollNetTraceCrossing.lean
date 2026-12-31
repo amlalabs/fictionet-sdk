@@ -105,7 +105,7 @@ def udpReportFinish : Ab → Option UdpFinish
 does. -/
 def PublicUdpHistoryItem.finish : PublicUdpHistoryItem → Option UdpFinish
   | .down (.unit request wire) => some (.written request wire)
-  | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => udpReportFinish report
+  | .up (.record report) | .up (.answer (.inl (.inr (.pulled (.Up report))))) => udpReportFinish report
   | _ => none
 
 /-- The ordinary run may pass the item after `crossed`: UDP leaves no datagram IP gives it untaken, and refuses only one that came.

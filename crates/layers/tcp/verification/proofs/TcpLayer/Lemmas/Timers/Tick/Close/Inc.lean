@@ -90,13 +90,13 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The record's last log after a closing tick.** -/
 theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
     {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)} {cause : CloseCause}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = pre ++ [inc])
@@ -112,7 +112,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (hnet : network inc.pair = some net)
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt))
@@ -122,7 +122,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (notHandOff : cause ≠ .handOff) :
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) ∧
     ClosedIncOk config key cookieKey deviceMtu (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
       (∀ y m, ((extendMany inc (E.map Ev.entry)).start = .reopened ∧
@@ -165,7 +165,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have hnn : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
   subst hnn
   have ordinary := no_handoff_of_close_projection hproj notHandOff
-  have hok : (extendMany inc (E.map Ev.entry)).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+  have hok : (extendMany inc (E.map Ev.entry)).Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0
       tcpEndpointConfig (hostStaleOffer (toHostLog l) cs nm inc)
         (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net0, hnet, fun e he => ?_, by

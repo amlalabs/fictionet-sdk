@@ -54,13 +54,14 @@ theorem PublicSourceBody.next_left {mem : memory.Memory UM U P Rows Addr} (stora
   have here := (List.getElem?_eq_some_iff.1 next.place).1
   obtain ⟨_, _, _, out⟩ := left_.removed (.of_chain storage.metas) (.of_chain storage.payload) next.view here
   rw [← next.waiting] at pending ⊢
-  exact b.left inside (.of_tx left_.row) next.view here out runs pending
+  exact b.left inside (.of_tx left_.row
+    (.of_reads next.view.hmeta next.view.hpay out.view.hmeta out.view.hpay out.places out.size)) next.view here out runs pending
 
 theorem UdpTableChecksTrue.next_left {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s s' : UdpState} {i : Usize}
     (checks : UdpTableChecksTrue mem c s) (left_ : ∃ sock tx, NextLeft mem s s' i sock tx) :
     UdpTableChecksTrue mem c s' :=
   let ⟨_, _, gone⟩ := left_
-  checks.queue_written (.of_tx gone.row)
+  checks.queue_written gone.row
 
 /-- It waits for the lookup `hop`, and the packet it stands for says so if it is an ordinary one. -/
 theorem PublicSourceBody.next_waits {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {c : Cfg}
@@ -73,10 +74,10 @@ theorem PublicSourceBody.next_waits {mem : memory.Memory UM U P Rows Addr} (stor
     (pending : pendingAtRow s.chosen tagged' = publicPendingWaits entries s.chosen k hop (pendingAtRow s.chosen tagged)) :
     PublicSourceBody mem c s' q' ups n tagged' (publicSourceWaits entries s.chosen k (.resolving hop)) refusal := by
   obtain ⟨sock, _, _, _, _, next⟩ := sends
-  obtain ⟨_, _, row, view'⟩ := udp_waiting_queue (udpRowsOkOfLawful storage.rows) (.of_chain storage.metas) next.read
+  obtain ⟨_, _, row, view', size⟩ := udp_waiting_queue (udpRowsOkOfLawful storage.rows) (.of_chain storage.metas) next.read
     next.view run
   rw [next.waiting] at view'
-  exact b.waiting inside (.of_tx row) next.view (List.getElem?_eq_some_iff.1 next.get).1 v6 view' runs pending
+  exact b.waiting inside (.of_tx row size) next.view (List.getElem?_eq_some_iff.1 next.get).1 v6 view' runs pending
 
 /-- What `entries` are after the datagram at index `k` of row `i` left and the row was checked. -/
 def publicSourceDropped (c : Cfg) (entries : List PublicSourceEntry) (i : Usize) (k : Nat) : List PublicSourceEntry :=
@@ -108,7 +109,7 @@ theorem PublicSourceState.row_rechecked {rows' : Rows} {sock : Socket U P}
   obtain ⟨_, _, _, w, checks, view, checked⟩ := udp_row_rechecked (.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows) config.source4 config.source6 config.addresses read queue.view recheck
   exact st.moved (st.body.row_rechecked inside w queue.view view checked) rfl (.rechecked entries i _ _ _)
-    (st.checks.written w (checks (st.checks _ _ read).1))
+    (st.checks.written w.toOneRow (checks (st.checks _ _ read).1))
 
 /-- UDP refused one of `entries`, and checked the sources of its row again. -/
 theorem PublicSourceState.entry_dropped {rows' : Rows}

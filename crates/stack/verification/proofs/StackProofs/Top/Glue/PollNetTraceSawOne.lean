@@ -84,8 +84,8 @@ settings call; or the step of a bind the layer heard or of a datagram that was q
 theorem PublicCall.Saw.cases (still : call.handsUp = false) (saw : call.Saw m a seen) :
     (a = m ∧ seen = [] ∧ (∀ calls, ¬ call.TcpCallsOf calls) ∧ (∀ record, ¬ call.UdpCallsOf m record) ∧
       ∀ next shown, ¬ call.SettingOf m next shown) ∨
-    (∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧
-      seen = tcpRanSeen steps calls) ∨
+    (∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧ CallsOnRecord m.tcpLog calls steps ∧
+      a = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls) ∨
     (∃ record, call.UdpCallsOf m record ∧ a = record.next m ∧ seen = record.seen) ∨
     call.SettingOf m a seen ∨ call.UdpMadeOf m a seen := by
   cases saw with
@@ -93,7 +93,7 @@ theorem PublicCall.Saw.cases (still : call.handsUp = false) (saw : call.Saw m a 
     exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free, PublicCall.layerFree_no_udp free m,
       PublicCall.layerFree_no_setting free⟩
   | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named, fun _ named => named, fun _ _ named => named⟩
-  | tcp _ calls named steps quiet _ _ _ _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
+  | tcp _ calls named steps quiet _ onRecord => exact .inr (.inl ⟨calls, steps, named, quiet, onRecord, rfl, rfl⟩)
   | udp _ _ record named => exact .inr (.inr (.inl ⟨record, named, rfl, rfl⟩))
   | setting _ _ _ _ named => exact .inr (.inr (.inr (.inl named)))
   | made _ _ _ _ named => exact .inr (.inr (.inr (.inr named)))
@@ -172,7 +172,7 @@ theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m 
 
 /-- A call on the TCP table that made no host call saw nothing and left the model. -/
 theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
-  rcases saw.cases none_.hands_nothing_up with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩ | ⟨_, named, _⟩ | set |
+  rcases saw.cases none_.hands_nothing_up with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, -, rfl, rfl⟩ | ⟨_, named, _⟩ | set |
     made
   · exact ⟨rfl, rfl⟩
   · obtain rfl := named.unique none_
@@ -185,7 +185,8 @@ theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m
 /-- The step of a call on the TCP table is its host calls. -/
 theorem PublicCall.Saw.of_tcp {calls : List (TcpSettleCall × TcpSettleAnswer)} (saw : call.Saw m a seen)
     (has : call.TcpCallsOf calls) :
-    ∃ steps, (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
+    ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord m.tcpLog calls steps ∧ a = m.tcpRan steps calls ∧
+      seen = tcpRanSeen steps calls := by
   rcases saw.cases has.hands_nothing_up with ⟨_, _, none_, _⟩ | ⟨_, steps, has', made⟩ | ⟨_, udp, _⟩ | set | made
   · exact (none_ _ has).elim
   · obtain rfl := has'.unique has

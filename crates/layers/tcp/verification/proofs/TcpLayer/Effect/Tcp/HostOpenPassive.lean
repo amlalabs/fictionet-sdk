@@ -1,13 +1,15 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.User.OpenPassiveRefusal
+import TcpLayer.Effect.Tcp.HasMemory
 
 /-! # `Tcp::host_open_passive`, the one place proofs read it
 
 A passive OPEN on row `at_` reads only that row and the host's own fields
 (generation, owed ring): never another row, so several rows may listen on
 one port and address. `host_open_passive_effect` states a run as
-`Opened`, one constructor per outcome: no row; the row's own refusal; a row
+`Opened`, one constructor per outcome: no row, or one
+without memory; the row's own refusal; a row
 not reusable; the row gone after the flush; and the row's `open_passive`
 accepting (a name) or refusing.
 -/
@@ -29,15 +31,12 @@ theorem Tcp.host_open_passive_eq
     fictionet_layer_tcp.Tcp.host_open_passive memoryMemoryInst self row local_port bound =
       ((do
       let b ← bound_of bound
-      let o ←
-        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-          self.rows row
-      let b1 := core.option.Option.is_none o
+      let b1 ← Tcp.has_memory memoryMemoryInst self row
       if b1
       then
-        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-          fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
-      else
+        let o ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            self.rows row
         match o with
         | none =>
           let b2 ← Tcp.row_reusable memoryMemoryInst self row
@@ -118,6 +117,9 @@ theorem Tcp.host_open_passive_eq
           | some e =>
             let te ← tcp_error_of e
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, self)
+      else
+        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+          fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
@@ -146,22 +148,24 @@ theorem open_passive_refusal_eq {B E : Type} (c : conn.Conn B E) :
 inductive Opened (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) :
     fictionet_interface_streams.tcp.TcpHostAnswer → Tcp M Bf Rn Rw Ow → Prop
-  | vacant
-      (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none) :
+  | unfilled (memory : Tcp.has_memory mem s at_ = ok false) :
       Opened s at_ port bound (.Refused .InsufficientResources) s
   | refused {c : conn.Conn Bf Rn} {e : user.CallError}
       {te : fictionet_interface_streams.tcp.TcpError}
+      (memory : Tcp.has_memory mem s at_ = ok true)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
       (refusal : user.Conn.open_passive_refusal c = ok (some e))
       (error : tcp_error_of e = ok te) :
       Opened s at_ port bound (.Refused te) s
   | busy {c : conn.Conn Bf Rn}
+      (memory : Tcp.has_memory mem s at_ = ok true)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
       (noRefusal : user.Conn.open_passive_refusal c = ok none)
       (notReusable : Tcp.row_reusable mem s at_ = ok false) :
       Opened s at_ port bound (.Refused .InsufficientResources) s
   | gone {c : conn.Conn Bf Rn} {s1 : Tcp M Bf Rn Rw Ow} {g : U64}
       {back : Option (conn.Conn Bf Rn) → Rw}
+      (memory : Tcp.has_memory mem s at_ = ok true)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
       (noRefusal : user.Conn.open_passive_refusal c = ok none)
       (reusable : Tcp.row_reusable mem s at_ = ok true)
@@ -172,6 +176,7 @@ inductive Opened (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16)
       Opened s at_ port bound (.Refused .InsufficientResources) { s1 with rows := back none }
   | opened {c c1 c2 : conn.Conn Bf Rn} {s1 : Tcp M Bf Rn Rw Ow} {g : U64}
       {back : Option (conn.Conn Bf Rn) → Rw} {b : conn.Bound} {u : Unit}
+      (memory : Tcp.has_memory mem s at_ = ok true)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
       (noRefusal : user.Conn.open_passive_refusal c = ok none)
       (reusable : Tcp.row_reusable mem s at_ = ok true)
@@ -188,6 +193,7 @@ inductive Opened (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U16)
   | failed {c c1 c2 : conn.Conn Bf Rn} {s1 : Tcp M Bf Rn Rw Ow} {g : U64}
       {back : Option (conn.Conn Bf Rn) → Rw} {b : conn.Bound} {e : user.CallError}
       {te : fictionet_interface_streams.tcp.TcpError}
+      (memory : Tcp.has_memory mem s at_ = ok true)
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some c))
       (noRefusal : user.Conn.open_passive_refusal c = ok none)
       (reusable : Tcp.row_reusable mem s at_ = ok true)
@@ -211,22 +217,23 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
   constructor
   · intro h
     obtain ⟨b, readBound, h⟩ := Library.bind_ok_inv h
-    obtain ⟨o, slot, h⟩ := Library.bind_ok_inv h
-    cases o with
-    | none =>
-      simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at h
+    obtain ⟨b1, memory, h⟩ := Library.bind_ok_inv h
+    cases b1 with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      exact .vacant slot
-    | some c =>
-      simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
-        ↓reduceIte] at h
+      exact .unfilled memory
+    | true =>
+      simp only [↓reduceIte] at h
+      obtain ⟨o, slot, h⟩ := Library.bind_ok_inv h
+      obtain ⟨c, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory slot
       obtain ⟨o1, refusal, h⟩ := Library.bind_ok_inv h
       cases o1 with
       | some e =>
         simp only [] at h
         obtain ⟨te, error, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-        exact .refused slot refusal error
+        exact .refused memory slot refusal error
       | none =>
         simp only [] at h
         obtain ⟨b2, reuse, h⟩ := Library.bind_ok_inv h
@@ -234,7 +241,7 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-          exact .busy slot refusal reuse
+          exact .busy memory slot refusal reuse
         | true =>
           simp only [↓reduceIte] at h
           obtain ⟨s1, flush, h⟩ := Library.bind_ok_inv h
@@ -245,7 +252,7 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
           | none =>
             simp only [] at h
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-            exact .gone slot refusal reuse flush next slot1
+            exact .gone memory slot refusal reuse flush next slot1
           | some c1 =>
             simp only [] at h
             obtain ⟨⟨r, c2⟩, run, h⟩ := Library.bind_ok_inv h
@@ -254,38 +261,31 @@ theorem host_open_passive_effect (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (port : U
             | Ok u =>
               simp only [] at h
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-              exact .opened slot refusal reuse flush next slot1 readBound run
+              exact .opened memory slot refusal reuse flush next slot1 readBound run
             | Err e =>
               simp only [] at h
               obtain ⟨te, error, h⟩ := Library.bind_ok_inv h
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-              exact .failed slot refusal reuse flush next slot1 readBound run error
+              exact .failed memory slot refusal reuse flush next slot1 readBound run error
   · intro run
     obtain ⟨b0, readBound0⟩ := bound_of_ok bound
     cases run with
-    | vacant slot =>
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_none,
-        ↓reduceIte]
-    | refused slot refusal error =>
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, refusal, error]
-    | busy slot refusal reuse =>
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, refusal, reuse]
-    | gone slot refusal reuse flush next slot1 =>
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair]
-    | opened slot refusal reuse flush next slot1 readBound run =>
+    | unfilled memory => simp only [readBound0, memory, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    | refused memory slot refusal error =>
+      simp only [readBound0, memory, slot, bind_ok, ↓reduceIte, refusal, error]
+    | busy memory slot refusal reuse =>
+      simp only [readBound0, memory, slot, bind_ok, Bool.false_eq_true, ↓reduceIte, refusal, reuse]
+    | gone memory slot refusal reuse flush next slot1 =>
+      simp only [readBound0, memory, slot, bind_ok, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair]
+    | opened memory slot refusal reuse flush next slot1 readBound run =>
       rw [readBound0] at readBound
       obtain rfl := Result.ok_injective readBound
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair,
+      simp only [readBound0, memory, slot, bind_ok, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair,
         run]
-    | failed slot refusal reuse flush next slot1 readBound run error =>
+    | failed memory slot refusal reuse flush next slot1 readBound run error =>
       rw [readBound0] at readBound
       obtain rfl := Result.ok_injective readBound
-      simp only [readBound0, slot, bind_ok, core.option.Option.is_none, Option.isNone_some,
-        Bool.false_eq_true, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair,
+      simp only [readBound0, memory, slot, bind_ok, ↓reduceIte, refusal, reuse, flush, next, slot1, uncurry_apply_pair,
         run, error]
 
 end TcpLayerHostOpenPassive

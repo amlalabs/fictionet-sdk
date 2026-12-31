@@ -48,7 +48,7 @@ private theorem unicast_of_named {place : Usize} {la ra : fictionet_core.address
     {nm : TcpName} (said : ActiveSays laws s place la ra lp rp (.Named nm)) : Unicast4 (tcpToAddr ra) := by
   intro a there
   cases said with
-  | @named net row _ _ one _ closed refusal =>
+  | @named net row _ _ _ one _ closed refusal =>
     cases ra <;> cases there
     cases la <;> simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq, reduceCtorEq] at one
     subst one
@@ -67,7 +67,7 @@ private theorem unicast_of_named {place : Usize} {la ra : fictionet_core.address
 private theorem port_of_named {place : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     {nm : TcpName} (said : ActiveSays laws s place la ra lp rp (.Named nm)) : UInt16.ofNat rp.val ≠ 0 := by
   cases said with
-  | @named _ row _ _ _ _ closed refusal =>
+  | @named _ row _ _ _ _ _ closed refusal =>
     unfold TcpEffect.openActiveRefusal at refusal
     rw [show row.incarnation.state = .Closed from closed] at refusal
     dsimp only at refusal

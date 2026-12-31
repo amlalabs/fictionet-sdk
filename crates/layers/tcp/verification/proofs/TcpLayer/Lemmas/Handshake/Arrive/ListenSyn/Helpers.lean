@@ -327,7 +327,7 @@ theorem sentNew_zero_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
     · exact Or.inl (h e h1)
     · exact Or.inr (List.mem_singleton.mp h2))
 
-theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_append_eq_clock {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
     (ht : ev.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =

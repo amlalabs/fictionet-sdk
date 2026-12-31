@@ -211,7 +211,7 @@ theorem effNow_route_eq (mem : memory.Memory M Bf Rn Rw Ow)
 forces `SND.UNA ≠ ISS`. -/
 theorem una_ne_iss_of_not_finWait1
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s i row)
@@ -228,7 +228,7 @@ theorem una_ne_iss_of_not_finWait1
 (covering `PredData`, `PredAck`, and the `arrive_open_general` fallback). -/
 theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (state : SyncState c.state) (wf : SlotWf deviceMtu laws config last l nm c)
     (sound : ColdMaskSound c)
@@ -499,7 +499,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
 (`arv.segment.header.flags.fin = false`). -/
 def DataQuietGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -507,7 +507,7 @@ def DataQuietGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U3
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
@@ -532,7 +532,7 @@ def DataQuietGoStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U3
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
     Lookup.discardsIngress arv = false →
-    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -573,7 +573,7 @@ all four open data states (`old_ack_deadlines` and `crossingSynAck = false`
 are already discharged internally). -/
 def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -581,7 +581,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
@@ -606,7 +606,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
     Lookup.discardsIngress arv = false →
-    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -643,7 +643,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       (∀ sample, samp = some sample →
         tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
         ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
-          sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+          sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net
             arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
       (c.send.una = c.send.iss →
         crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
@@ -666,10 +666,10 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
            | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
                decide (v < uOff)) = true →
           ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         x m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
         rs ∧
       c'.generation = c.generation ∧ c'.ends = c.ends ∧
@@ -680,7 +680,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' ∧
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
 
@@ -705,8 +705,8 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey deviceM
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
-  have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
-    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
+  have hrecvx : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go (config.receive_bytes (slotRecordId at_ c)) key net env c.now.val bts arv
       hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
       (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) q samp (hact _ _ _) hrq hsamp
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
@@ -732,7 +732,7 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey deviceM
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
-  have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x :=
     TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
@@ -755,7 +755,7 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey deviceM
   have hsg_syn : (Flags.ofNat sg.flags.val).syn = false := by rw [← hseg.flags]; exact hsyn
   have hsg_ack : (Flags.ofNat sg.flags.val).ack = true := by rw [← hseg.flags]; exact hack
   have hpass :=
-    TcpLayerTopDataArriveQuietResidual.open_go_checksPass (config := config)
+    TcpLayerTopDataArriveQuietResidual.open_go_checksPass (config := config.places (slotRecordId at_ c))
       (key := key) env c.now.val (arv.ce && ecnOn c) q samp hseg hv1 hv2 hrst hsyn hack (hact _ _ _)
   obtain ⟨-, s_una⟩ := TcpLayerTopOpenGoSettle.open_go_una_agreed (bufLaw laws) (runsLaw laws)
     env hst hsg_rst hpass hsg_syn hsg_ack hgo hrun hnc'

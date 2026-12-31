@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {mid s : Tcp M Bf Rn Rw Ow}
   {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
 

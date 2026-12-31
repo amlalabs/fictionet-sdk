@@ -271,7 +271,7 @@ Named: `hstep` (the reaction's endpoint rules; producer
 `hretrans`, `hrtimer_armed`. -/
 theorem take_general_go_same_ack_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
@@ -281,7 +281,7 @@ theorem take_general_go_same_ack_quiet
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
     -- the host before the call
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     -- the take path
@@ -339,7 +339,7 @@ theorem take_general_go_same_ack_quiet
       acksNew inc.agreed inc.proto
         (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (TcpSegmentRfc.netOf netR)
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue (TcpSegmentRfc.netOf netR)
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
@@ -363,7 +363,7 @@ theorem take_general_go_same_ack_quiet
     (hcwL : c.congestion.cwnd.val ≤ 1073725440)
     (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hstep : ∀ q (optUrg : Option Nat),
-      TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu config.receive_bytes key (TcpSegmentRfc.netOf netR)
+      TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key (TcpSegmentRfc.netOf netR)
         inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m ::
@@ -420,7 +420,7 @@ theorem take_general_go_same_ack_quiet
   obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
       sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept) hfin (Or.inl hverd) hnoadv
+      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept) hfin (Or.inl hverd) hnoadv
       (fun h _ => hce_back h) hbytes hdata samp hsamp
   have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGoHost.slot_keeps_no_fin hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hfin0 (Or.inl hverd) hbytes hnoKept,

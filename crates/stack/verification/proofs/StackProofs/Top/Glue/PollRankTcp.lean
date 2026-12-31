@@ -176,7 +176,7 @@ theorem tcp_step_egressWork
     (tcpMem : sockets.TcpMemory TM TE B G C O)
     (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
     {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}

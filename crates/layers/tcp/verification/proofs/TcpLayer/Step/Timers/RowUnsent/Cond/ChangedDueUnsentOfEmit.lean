@@ -179,7 +179,7 @@ variable {M Bf Rn Rw Ow : Type}
 `Layer.unsent`'s post-state `(s'', row', [ev_unsent])`. -/
 theorem changedRows_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
@@ -290,7 +290,7 @@ private theorem keepAliveDeadline_unsent {B E : Type} {occ : Bool} {after : conn
 /-- Transfer `ChangedNotBefore` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
 theorem changedNotBefore_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
@@ -351,7 +351,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
 /-- Transfer `ChangedDue` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
 theorem changedDue_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}

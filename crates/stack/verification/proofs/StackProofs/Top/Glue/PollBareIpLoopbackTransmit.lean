@@ -72,6 +72,7 @@ theorem bare_ip_loopback_udp_step_sent
         s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
       out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a' = { a with tx := a'.tx } ∧
       out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
+      out.udp.leaving = ss.udp.leaving ∧
       out.udp.udp = { ss.udp.udp with rows := out.udp.udp.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
       next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
           host := { s.stack.ip.host with
@@ -147,7 +148,7 @@ theorem bare_ip_loopback_udp_step_sent
       ok (true, stack', out, ⟨[frame], none⟩) :=
     StackEffect.Tx.SendUdpIp.run (.sent lent serialized (send frame))
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
-  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, socketFrame, rfl, rfl, udpFrame, ?_,
+  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, socketFrame, rfl, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_,
     payload, udpWire, room.trans length, emit, frameBody.symm⟩
   · unfold iface.egress.InterfaceOf.udp_step

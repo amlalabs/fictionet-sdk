@@ -88,7 +88,7 @@ theorem latest_append_const {E B U W D : Type} (r : Rfc E B U W D)
     have := ih h1 (fun e he => hes e (List.mem_cons_of_mem x he))
     simpa [List.append_assoc] using this
 
-theorem kept_append_silent_list {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_append_silent_list {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])

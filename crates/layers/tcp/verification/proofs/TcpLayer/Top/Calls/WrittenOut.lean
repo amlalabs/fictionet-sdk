@@ -21,18 +21,18 @@ variable {M Bf Rn Rw Ow : Type}
 theorem tcpForm_written (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) :
     tcpForm config key cookieKey deviceMtu =
-      formWithSettle fun settled => formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
-        tcpEndpointConfig config.rowRuns (cookieKey.map TcpLayerCookieTag.keyTag) settled := by
+      formWithSettle fun l => formWithResolution Msg (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0
+        tcpEndpointConfig (config.after l).runs (cookieKey.map TcpLayerCookieTag.keyTag) (SettledBefore l) := by
   rw [← tcpCookieTags_eq_map]
   rfl
 
 theorem written_out_iff (mem : memory.Memory M Bf Rn Rw Ow)
     (takes : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit
       Rd Nr Unit)
-    (api : U32 → Api (Tcp M Bf Rn Rw Ow) TcpSettleCall TcpSettleAnswer) :
+    (api : (RowPlaces → Option (memory.RowMemory Bf Rn)) → U32 → Api (Tcp M Bf Rn Rw Ow) TcpSettleCall TcpSettleAnswer) :
     (∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
-      ∀ c, MeetsRfc takes (api c.deviceMtu.val)
+      ∀ memoryOf c, MeetsRfc takes (api memoryOf c.deviceMtu.val)
         (tcpForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
         TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
         (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val))) ↔
@@ -50,25 +50,27 @@ theorem written_out_iff (mem : memory.Memory M Bf Rn Rw Ow)
             | some k => Tcp.set_cookie_key mem made { seed := k }
           let placed ← Tcp.set_device_mtu mem keyed deviceMtu.val
           ok (some placed)) Rel ∧
-      ∀ config arenas key cookieKey deviceMtu, MeetsRfc takes (api deviceMtu.val)
-        (formWithSettle fun settled => formWithResolution fictionet_interface_datagrams.IcmpMessage
-          (tcpLocalConfigOf config.receive_bytes deviceMtu.val) key 0 tcpEndpointConfig
-          (rowRuns mem arenas.rows) (cookieKey.map TcpLayerCookieTag.keyTag) settled)
+      ∀ memoryOf config arenas key cookieKey deviceMtu, MeetsRfc takes (api memoryOf deviceMtu.val)
+        (formWithSettle fun l =>
+          let sizes := (tcpHostConfig mem config arenas.rows).after l
+          formWithResolution fictionet_interface_datagrams.IcmpMessage
+            (tcpNamedConfigOf sizes.receive_bytes deviceMtu.val) key 0 tcpEndpointConfig sizes.runs
+            (cookieKey.map TcpLayerCookieTag.keyTag) (SettledBefore l))
         tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
         (Rel (config, arenas, key, cookieKey, deviceMtu))
         (arrivalEvidence := some (tcpArrivalEvidence deviceMtu.val)) := by
   constructor
   · rintro ⟨Rel, starts, meets⟩
     refine ⟨fun c => Rel ⟨c.1, c.2.1, c.2.2.1, c.2.2.2.1, c.2.2.2.2⟩, fun c => ?_,
-      fun config arenas key cookieKey deviceMtu => ?_⟩
+      fun memoryOf config arenas key cookieKey deviceMtu => ?_⟩
     · exact starts ⟨c.1, c.2.1, c.2.2.1, c.2.2.2.1, c.2.2.2.2⟩
-    · have at_ := meets ⟨config, arenas, key, cookieKey, deviceMtu⟩
+    · have at_ := meets memoryOf ⟨config, arenas, key, cookieKey, deviceMtu⟩
       rwa [tcpForm_written] at at_
   · rintro ⟨Rel, starts, meets⟩
     refine ⟨fun c => Rel (c.config, c.arenas, c.key, c.cookieKey, c.deviceMtu), fun c => ?_,
-      fun c => ?_⟩
+      fun memoryOf c => ?_⟩
     · exact starts (c.config, c.arenas, c.key, c.cookieKey, c.deviceMtu)
     · rw [tcpForm_written]
-      exact meets c.config c.arenas c.key c.cookieKey c.deviceMtu
+      exact meets memoryOf c.config c.arenas c.key c.cookieKey c.deviceMtu
 
 end TcpTop

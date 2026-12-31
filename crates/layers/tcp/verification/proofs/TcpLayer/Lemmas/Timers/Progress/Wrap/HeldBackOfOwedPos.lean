@@ -40,7 +40,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- With a reply owed, `unblocked` then `prepare` answers the first reply. -/
 theorem held_back_of_owed_pos
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hpos : 0 < s.owed_len.val) :
@@ -81,7 +81,7 @@ theorem held_back_of_owed_pos
 `(s, now)`, the host owes an output (`OwesPrepare`) or holds one back that `unblocked`
 releases (`HeldBack`, when every reply was deferred at this time). -/
 theorem owes_prepare_of_owed_pos_of_prepare_total
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hpos : 0 < s.owed_len.val)

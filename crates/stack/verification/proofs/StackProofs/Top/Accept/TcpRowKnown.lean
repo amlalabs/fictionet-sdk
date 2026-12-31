@@ -22,7 +22,7 @@ theorem ProgramOf.row_known (program : ProgramOf o s before g r) (table : Public
     {at_ : Usize} {row : fictionet_layer_tcp.conn.Conn p.B p.G}
     (slot : SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host at_ row)
     (opened : row.generation ≠ 0#u64) : g.leaving ≠ [] ∨ ∃ h, g.nm h = some ⟨at_, row.generation⟩ := by
-  obtain ⟨-, ⟨es, read, length⟩, named⟩ := program.tcpPlaces
+  obtain ⟨_, es, -, read, length, named⟩ := table.seated.sized
   obtain ⟨e, there⟩ : ∃ e, es[at_]? = some e := by
     by_contra none_
     exact opened (table.free es read at_ row (fun e there => (none_ ⟨e, there⟩).elim) slot)
@@ -39,7 +39,7 @@ theorem ProgramOf.row_known (program : ProgramOf o s before g r) (table : Public
   | Named =>
     have number := (table.named es read _ e row there state slot).generation
     have named := program.tcp { row := place, tag := e.tag } e
-      ⟨table.tagged.tagged es read place.val e here state, ⟨es, read, here⟩, rfl⟩
+      ⟨(table.tagged.each es read place.val e here).tag state, ⟨es, read, here⟩, rfl⟩
     refine .inr ⟨_, named.nm.trans ?_⟩
     cases kept : e.opened with
     | none => rw [kept] at number; exact (opened number).elim

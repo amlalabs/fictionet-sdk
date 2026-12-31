@@ -82,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem synRecv_unsent_deferred_retry_guard
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
@@ -132,13 +132,13 @@ theorem synRecv_unsent_deferred_retry_guard
 SYN-RECEIVED tick and retain the resulting records for the arrival. -/
 theorem synRecv_unsent_deferred_retry_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey deviceMtu)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (clock : s.clock = eff) (selected : SlotSome mem s slot row)
@@ -156,7 +156,7 @@ theorem synRecv_unsent_deferred_retry_tick_plus
     TickRowOut mem laws config key cookieKey deviceMtu s l h slot row eff closed after ∧
       ∃ es cs',
         TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws after cs' (l ++ es) ∧ DueInv deviceMtu mem laws after cs' (l ++ es) ∧

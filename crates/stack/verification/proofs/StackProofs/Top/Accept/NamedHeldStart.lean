@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.NamedHeld
+import StackProofs.Top.Glue.PollNetTraceStart
 
 /-! # In a fresh network Link was told nothing -/
 

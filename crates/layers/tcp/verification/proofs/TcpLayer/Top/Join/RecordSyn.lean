@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- The connection log that an event of a record is in, and its place there. -/
@@ -66,7 +66,7 @@ theorem holds_of_begun (linked : Linked none ((cs nm).map Inc.toConn)) {before a
   simp [live, begun]
 
 /-- A connection at the start owes no reset that ends it. -/
-theorem calm_at_start {net : Network} {a : Agreed} {p q : List Event}
+theorem calm_at_start {cfgOf : Secret → LocalConfig} {net : Network} {a : Agreed} {p q : List Event}
     (trace : ValidTraceUntimed cfgOf secret net tolPpm a (p ++ q)) (start : phase a p = .start) :
     awaitingRstClose p = false := by
   unfold awaitingRstClose

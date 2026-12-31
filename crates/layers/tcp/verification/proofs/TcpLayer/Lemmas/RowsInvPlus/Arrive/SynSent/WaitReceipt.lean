@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {slot : Usize} {row : conn.Conn Bf Rn}
 

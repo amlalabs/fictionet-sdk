@@ -16,10 +16,10 @@ set_option autoImplicit false
 
 namespace TcpLayerHandshakeStays
 
-variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
 /-- The peer's SYN of a log that did not start reopened reopened nothing. -/
-private theorem not_reopenedLog {net : Network} {a : Agreed} {tr : List (Entry M)}
+private theorem not_reopenedLog {cfgOf : Secret → LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry M)}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr false offer handedOff cookie) :
     reopenedLog (proj tr) = false := by

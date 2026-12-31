@@ -27,7 +27,7 @@ inductive OwnEvent (t : Nat) : CallsEv Msg → Prop
 variable {M Bf Rn Rw Ow Secret : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst}
-  {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+  {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : TcpProtoSpec.EndpointConfig}
   {cap : Nat} {n : Usize} {s₀ s s' : Tcp M Bf Rn Rw Ow} {rowsOk : Rw → Prop}
   {q left : List QueuedReply} {l : List (CallsEv Msg)} {e : CallsEv Msg} {now : U64}

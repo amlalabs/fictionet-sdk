@@ -60,7 +60,7 @@ theorem RulesKeptFrom.of_reached (s : Settings) {before after : p.State} (calls 
   | cons call rest ih =>
     intro m reached holds
     exact ⟨fun n r records => .of_reached reached holds records, public_call_steps call reached,
-      fun _ _ valid there => ih there (holds.follows valid.follows there)⟩
+      fun _ _ valid there => ih there (holds.follows valid.follows)⟩
 
 /-- **IP's, TCP's and UDP's rules are kept by the running stack.** A network the public constructor made,
 the settings it was made and runs with, any trace of public calls from it: the network has a start model

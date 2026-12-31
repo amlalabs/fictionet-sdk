@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSendSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendWritten
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import StackProofs.Top.Glue.PollTcpTableRanConnect
-import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollTcpTableRanAdd
 
 /-! # The host calls of a public call on the TCP table
 
@@ -19,10 +19,11 @@ path the code took (`tcpConsumeCalls`, PollTcpTableRanConsume.lean), so the list
 
 STATED SO FAR: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom` (which makes no host call: it lends the
 free room of the row), `setTcpOptions`, `tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`,
-`connect`, `accept` and `tcpSendWritten`. For every other call it is `False`: nothing is said of them here.
+`connect`, `addTcp` and `tcpSendWritten`. For every other call it is `False`: nothing is said of them here. A call on a
+listener is made of these (PollPublicListenerSteps.lean).
 
-NO HOST CALL: `connect` sets the host's device MTU before its OPEN, and `accept` adds a row (`add_tcp`).
-Neither is a call of TCP's host interface, so neither stands in the list.
+NO HOST CALL: `connect` sets the host's device MTU before its OPEN, and `addTcp` may make the table one row
+longer. Neither is a call of TCP's host interface, so neither stands in the list.
 
 THE PULL THAT GAVE NOTHING. `pull_reports` asks the host for a report until it gives none. Each ask is a
 host call and stands in the list (`tcpPullCalls`, PollTcpTableRanPull.lean), the last one too, which
@@ -69,7 +70,7 @@ def PublicCall.TcpCallsOf {before after : p.State} :
   | .connect handle _ remote endpoint _ _ _ _, calls =>
     tcpConnectCalls p.tcp before.sockets.tcp handle before.ifaceState.cx before.ifaceState.stack remote endpoint =
       ok calls
-  | .accept listener _ _ _ _ _, calls => tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls
+  | .addTcp buffers _ _ _, calls => tcpAddCalls p.tcp before.sockets.tcp buffers = ok calls
   | _, _ => False
 
 /-- The host calls of a call are one list. -/

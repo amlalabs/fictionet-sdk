@@ -58,7 +58,7 @@ reset ring full, since the native queue view is unchanged. The last conjunct
 names the one recorded event and its check at every witness of `s`, from which
 `TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
 theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -83,9 +83,9 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)] ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+        ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey deviceMtu s cs l →
-          EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
+          EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
@@ -107,8 +107,8 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     unfold form Rfc.clock
     rw [← related.clock_inv.clock_eq, atClock]; exact Nat.max_eq_right (TcpLayerStepClock.callTime_le clock)
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey deviceMtu s cs l → EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he :=
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he :=
     fun cs reads rows => by
       obtain ⟨count, counted, _⟩ := rows.count_ok
       obtain ⟨found, read, _, absent⟩ := find_for_spec laws.rows s count counted net
@@ -148,7 +148,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A listener that takes the segment (`ListenerTakes`) can take it without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
 theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -176,9 +176,9 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.listen (form.clock l clock) (slotRecordId index row) arr none)] ∧
         TcpTopRel mem laws config key cookieKey deviceMtu s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+        ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey deviceMtu s cs l →
-          EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
+          EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
@@ -193,8 +193,8 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey deviceMtu s cs l → EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he true :=
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]

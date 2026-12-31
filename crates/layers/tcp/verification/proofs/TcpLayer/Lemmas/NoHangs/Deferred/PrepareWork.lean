@@ -382,7 +382,7 @@ theorem choose_len_work_le
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **`prepare` keeps `WorkLe`.** -/
-theorem prepare_work_le {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem prepare_work_le {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

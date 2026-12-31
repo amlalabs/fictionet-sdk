@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem established_of_open_state
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {plan : output.Plan}
@@ -150,7 +150,7 @@ section EndpointTracePreservation
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem hostReads_append_idleRestart
-{cookies : Option TcpProtoSpec.Cookie.Tag}    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+{cookies : Option TcpProtoSpec.Cookie.Tag}    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
     {inc : Inc Msg} {nm : Nat} {t : Nat} (cv : CongestionVars)
     (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
@@ -174,7 +174,7 @@ theorem hostReads_append_idleRestart
     entries_time_le_of_ev_time_le inc.log
       (TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
         (fun x hx ta hta => times (.conn nm x) (TcpLayerTopRecoverable.mem_subLog hx) ta hta) inc hmem)
-  obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_snoc_idleRestart cfgOf secret net 0
+  obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_snoc_idleRestart (ownConfig cfgOf nm) secret net 0
     tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened t cv htrace hno
     ht_entries hstep
   have hlog : entries (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).log =
@@ -188,7 +188,7 @@ theorem hostReads_append_idleRestart
     rw [show inc.toConn.log = inc.log from rfl]
     rw [hlog]
     simp [proj, List.filterMap_append, Entry.event?]
-  have okBefore : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).Ok cfgOf secret 0 tcpEndpointConfig
+  have okBefore : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).Ok (ownConfig cfgOf nm) secret 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, ?_, ?_⟩
     · intro ev hev
@@ -427,7 +427,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
 variable {M Bf Rn Rw Ow : Type}
 
 theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

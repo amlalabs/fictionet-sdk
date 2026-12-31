@@ -59,21 +59,19 @@ theorem PublicSourceRunKept.lookupFailed (old : PublicSourceRunKept c₀ facts�
   exact ⟨ran, publicUdpReading_append_layer (step := [.failed token.val]) old.kept ⟨_, ran⟩ rfl rfl .nil .nil⟩
 
 /-- The new sources and addresses, or the source the check fills in. Nothing crosses a side. -/
-theorem PublicSourceRunKept.told (old : PublicSourceRunKept c₀ facts₀ l h q) (live : UdpLiveCfg)
-    (slots : live.slotCount = (cfgWithLive c₀ q.live).slotCount) :
+theorem PublicSourceRunKept.told (old : PublicSourceRunKept c₀ facts₀ l h q) (live : UdpLiveCfg) :
     PublicSourceRunKept c₀ facts₀ (l ++ [.refresh live]) h { q with live := some live } := by
   have ran := Rfc.Runs.snoc old.run (show RetainedUdpEvent.step facts₀ c₀ q (.refresh live)
-    { q with live := some live } from ⟨slots, rfl⟩)
+    { q with live := some live } from rfl)
   refine ⟨ran, ?_⟩
   simpa only [List.map_nil, List.append_nil] using
     publicUdpReading_append_layer (step := []) old.kept ⟨_, ran⟩ rfl rfl .nil .nil
 
 /-- New size limits. Every other part of the configuration stays. -/
-theorem PublicSourceRunKept.configured (old : PublicSourceRunKept c₀ facts₀ l h q) (live : UdpLiveCfg)
-    (slots : live.slotCount = (cfgWithLive c₀ q.live).slotCount) :
+theorem PublicSourceRunKept.configured (old : PublicSourceRunKept c₀ facts₀ l h q) (live : UdpLiveCfg) :
     PublicSourceRunKept c₀ facts₀ (l ++ [.configured (.configure live)]) h { q with live := some live } := by
   have ran := Rfc.Runs.snoc old.run (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.configure live))
-    { q with live := some live } from ⟨slots, rfl⟩)
+    { q with live := some live } from rfl)
   refine ⟨ran, ?_⟩
   simpa only [List.map_nil, List.append_nil] using
     publicUdpReading_append_layer (step := []) old.kept ⟨_, ran⟩ rfl rfl .nil .nil

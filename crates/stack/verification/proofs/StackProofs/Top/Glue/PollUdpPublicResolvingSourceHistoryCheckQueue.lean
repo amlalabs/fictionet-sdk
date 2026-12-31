@@ -121,7 +121,7 @@ theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memo
     {ports boots : List Udp.Host.ReceivePort} {entries : List PublicSourceEntry} {i : Usize}
     {q q' : Queue U P} {pending : List Udp.Host.PendingSend} {es es' : List Meta}
     {met met' : Slice Meta} {pay : Slice U8}
-    (ok_ : CfgOk c') (boot : c'.boot = c.boot) (cap : c'.cap = c.cap)
+    (ok_ : CfgOk c') (boot : c'.boot = c.boot)
     (phases : ∀ e ∈ entries, e.QueuedPhase c)
     (before : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q' es' met' pay)
@@ -131,7 +131,7 @@ theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memo
   have runs : es.map run = es'.map run := by
     refine (congrFun₂ List.forall₂_eq_eq_eq _ _).mp (List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr (checked.imp ?_)))
     exact fun m m' one => by rw [one.sameBut.rest]; rfl
-  refine ⟨view, cap ▸ before.cap, fun e' he' at_ => ?_, ?_, ?_, runs ▸ before.packed⟩
+  refine ⟨view, fun e' he' at_ => ?_, ?_, ?_, runs ▸ before.packed⟩
   · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
     rw [PublicSourceEntry.rechecked_slot] at at_
     obtain ⟨m, get, entry⟩ := before.tracked e he at_

@@ -105,7 +105,7 @@ theorem segRel_of_front_fields (decoded : fictionet_proto_tcp.segment.Decoded)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -411,7 +411,7 @@ header is the decoded one (`decode_received_rfc_with_options`), so the
 segment's data starts at the decoded data offset, which is `sg.at`
 (`SynRecvFront.sg_fields`). -/
 theorem synRecv_front_seg_data {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}

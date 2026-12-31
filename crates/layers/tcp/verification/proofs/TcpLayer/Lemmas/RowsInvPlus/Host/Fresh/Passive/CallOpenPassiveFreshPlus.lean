@@ -49,7 +49,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Fresh passive OPEN (`reset = None`) over `TcpTopInvPlus`. -/
 theorem call_open_passive_fresh_plus
@@ -58,7 +58,7 @@ theorem call_open_passive_fresh_plus
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data : Slice U8) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
+    (hcb : bound_of bound = ok cb) (memory : Tcp.has_memory mem s at_ = ok true) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
     CallSteps mem laws config key cookieKey deviceMtu s l h now (.OpenPassive at_ lp bound, data)
@@ -77,6 +77,7 @@ theorem call_open_passive_fresh_plus
   rw [noRefusal] at refused
   obtain ⟨eff, clock, effective, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have memory1 : Tcp.has_memory mem s1 at_ = ok true := memory
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by simpa [TcpEffect.Tcp.row_reusable_eq, s1] using reusable
   obtain ⟨flushed, flush, equivalent, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
@@ -90,9 +91,8 @@ theorem call_open_passive_fresh_plus
       simp only [TcpEffect.Tcp.host_call_eq]; rw [clock, bind_ok]; simp only [uncurry_apply_pair]
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]; simp only [TcpEffect.Tcp.host_open_passive_eq]
-      simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opens,
-        bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
-        Bool.false_eq_true, ↓reduceIte]
+      simp only [hcb, s1, memory1, read, refused, reusable1, flush, next, mutable, opens,
+        bind_ok, uncurry_apply_pair, ↓reduceIte]
       rfl)
   refine .intro call (by simp only [openPassiveSteps, resetSteps, rowAt_of_read read, hrst, event]; rfl) related ?_ forward
   intro e member t' time

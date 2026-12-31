@@ -88,7 +88,7 @@ namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- **The ECN row facts of an advancing ACK past `SND.UNA = ISS`, read from the run**, for any
 open-data row whose receive tail keeps the ACK check's send state, agreement, RTT state and

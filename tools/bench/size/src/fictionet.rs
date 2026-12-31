@@ -4,19 +4,21 @@ use core::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener, TcpStream, UdpSocket};
 
 use crate::{Card, MAC, Peaks, Receive, Run, Transmit};
 
-const MAX: Limits = Limits::new()
-    .tcp_sockets(1)
-    .tcp_receive_bytes(2048)
-    .tcp_send_bytes(2048)
-    .tcp_early_runs(8)
-    .udp_sockets(1)
-    .udp_datagrams(2)
-    .udp_queue_bytes(1500)
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(2048)
+    .send_bytes(2048)
+    .early_runs(8);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(2).bytes(1500);
+const MAX: Limits<'_> = Limits::new()
+    .tcp(&[(1, TCP)])
+    .udp(&[(1, UDP)])
     .neighbors(8);
 
 /// What the stack keeps, in memory of the caller's.
@@ -61,7 +63,7 @@ impl<'a> Echo<'a> {
             let hardware = HardwareAddress::Ethernet(EthernetAddress(MAC));
             Some(
                 memory.net.write(
-                    Net::builder(hardware, secrets, MAX)
+                    Net::builder_in(hardware, secrets, MAX)
                         .build_in(&mut memory.bytes, card, Instant::from_millis(ms))
                         .ok()?,
                 ),
@@ -74,8 +76,8 @@ impl<'a> Echo<'a> {
             Cidr::new(Address::V6(link_local), 64).ok()?,
         ])
         .ok()?;
-        let listener = net.listen(7).ok()?;
-        let udp = net.bind_udp(7).ok()?;
+        let listener = net.listen(7, 1, TCP, TcpOptions::new()).ok()?;
+        let udp = net.bind_udp(7, UDP, UdpOptions::new()).ok()?;
         Some(Self {
             net,
             listener,

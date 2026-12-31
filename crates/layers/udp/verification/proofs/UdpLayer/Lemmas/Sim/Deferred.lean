@@ -21,9 +21,10 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- `new` is `old` but for how many of its datagrams wait. -/
 def Rewaits (new old : Socket M P) : Prop := new = { old with waiting := new.waiting }
 
-theorem Rewaits.sameButSends {new old : Socket M P} (h : Rewaits new old) : SameButSends new old := by
+variable {mem} in
+theorem Rewaits.sameButSends {new old : Socket M P} (h : Rewaits new old) : SameButSends mem new old := by
   rw [h]
-  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, .refl _⟩
 
 theorem Rewaits.tx {new old : Socket M P} (h : Rewaits new old) : new.tx = old.tx := by rw [h]
 
@@ -59,11 +60,11 @@ theorem sim_chosen (sim : Sim mem c s q ups n) (chosen : Usize) : Sim mem c { s 
   sim_rest
 
 /-- `Sim` holds when only how many wait changes. -/
-theorem sim_rewaits (sim : Sim mem c s q ups n) {rows : R} {turn chosen : Usize} {deferred_at : U64}
+theorem sim_rewaits (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n) {rows : R} {turn chosen : Usize} {deferred_at : U64}
     (each : EachSocket mem Rewaits s.rows rows n) (waits : NoneWaits mem rows deferred_at n) :
     Sim mem c { s with rows, turn, chosen, deferred_at } q ups n := by
   obtain ⟨g, view⟩ := sim.rows
-  exact sim_sockets sim (each.mono fun _ _ h => h.sameButSends) (each.rewaits_sends view) waits sim.errs sim.sentBound
+  exact sim_sockets laws sim (each.mono fun _ _ h => h.sameButSends) (each.rewaits_sends view) waits sim.errs sim.sentBound
 
 /-- After `clear_deferred` no datagram waits, and nothing else has changed. -/
 theorem clear_deferred_spec (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -88,9 +89,9 @@ theorem EachSocket.none_waits {table after : R} {deferred_at : U64} (each : Each
   rfl
 
 /-- `Sim` holds after `clear_deferred`. -/
-theorem sim_cleared (sim : Sim mem c s q ups n) {rows : R} (each : EachSocket mem NoneLeftWaiting s.rows rows n) :
+theorem sim_cleared (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n) {rows : R} (each : EachSocket mem NoneLeftWaiting s.rows rows n) :
     Sim mem c { s with rows, deferred_at := core.num.U64.MAX } q ups n :=
-  sim_rewaits sim (each.mono fun _ _ h => h.rewaits) each.none_waits
+  sim_rewaits laws sim (each.mono fun _ _ h => h.rewaits) each.none_waits
 
 /-- `retry_at` returns, and what is deferred afterwards was so at `now`. -/
 theorem retry_at_spec (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -105,10 +106,11 @@ theorem retry_at_spec (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketI
     · obtain ⟨after, run, each⟩ := clear_deferred_spec rows count
       exact ⟨_, by simp [quiet, same_, run], .cleared quiet same_ each, .inl rfl⟩
 
-theorem Retried.sim (h : Retried mem s n now s') (sim : Sim mem c s q ups n) : Sim mem c s' q ups n := by
+theorem Retried.sim (h : Retried mem s n now s') (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    (sim : Sim mem c s q ups n) : Sim mem c s' q ups n := by
   cases h with
   | kept => exact sim
-  | cleared _ _ each => exact sim_cleared sim each
+  | cleared _ _ each => exact sim_cleared laws sim each
 
 /-- Only how many datagrams wait changes. -/
 theorem Retried.rewaits (h : Retried mem s n now s') (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :

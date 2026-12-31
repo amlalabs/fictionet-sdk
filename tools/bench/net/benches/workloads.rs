@@ -7,12 +7,14 @@
 //! - Uses identical MTU (1500 IP / 1514 Ethernet), checksums ON, and default
 //!   TCP Timestamps ON on Fictionet.
 //! - Verifies exact payload bytes delivered on both stacks.
-//! - Checks zero heap allocations in steady state via `Bench::steady_state()`.
+//! - Checks zero heap allocations in steady state via `Bench::steady_state()`,
+//!   where a net on the heap opens no socket.
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 
 mod pipe;
+mod smol_pipe;
 mod support;
 
 /// The workloads run on a `Net` (`ours`, rows `fictionet`).
@@ -22,19 +24,18 @@ fn main() {
 
 mod smol {
 
-    use super::support::Fixed;
     use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
     use smoltcp::socket::{tcp, udp};
     use smoltcp::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
-    super::pipe::pipe!(smoltcp, 128);
+    super::smol_pipe::pipe!(128);
 
     fn iface(device: &mut Pipe, last: u8) -> Interface {
         let hardware = match device.medium {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let config = Config::fixed(hardware);
+        let config = Config::new(hardware);
         let mut iface = Interface::new(config, device, Instant::from_millis(0));
         iface.update_ip_addrs(|addrs| {
             addrs
@@ -405,21 +406,29 @@ mod smol {
 
 mod ours {
 
-    use super::support::{SECRETS, net_limits};
+    use super::support::SECRETS;
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::address::{EthernetAddress, HardwareAddress};
     use fictionet_net::error::SendError;
     use fictionet_net::socket::tcp;
-    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
+    use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    use fictionet_net::{Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
-    super::pipe::pipe!(fictionet_net, 128);
+    super::pipe::pipe!(128);
 
-    fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
+    const TCP: tcp::TcpBuffers = tcp::TcpBuffers::new()
+        .receive_bytes(65535)
+        .send_bytes(65535);
+    const UDP: UdpBuffers = UdpBuffers::new().datagrams(16).bytes(16384);
+
+    fn net(device: &mut Pipe, last: u8) -> OwnedNet {
         let hardware = match device.medium {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(hardware, SECRETS, limits)
+        let mut net = Net::builder(hardware, SECRETS)
+            .tcp_capacity(1)
+            .udp_capacity(1)
             .build(device, Instant::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
@@ -489,10 +498,10 @@ mod ours {
     impl World {
         pub fn new(medium: Medium, connect: bool) -> Self {
             let (mut da, mut db) = pipes(medium);
-            let mut a = net(&mut da, 1, net_limits(1, 65535, 1, 16, 16384));
-            let mut b = net(&mut db, 2, net_limits(1, 65535, 1, 16, 16384));
-            let ua = a.bind_udp(5000).unwrap();
-            let ub = b.bind_udp(5001).unwrap();
+            let mut a = net(&mut da, 1);
+            let mut b = net(&mut db, 2);
+            let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+            let ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
             let mut world = Self {
                 a,
                 b,
@@ -511,11 +520,16 @@ mod ours {
             if connect {
                 let mut listener = world
                     .b
-                    .listen_with(80, tcp::TcpOptions::new().ack_delay(None))
+                    .listen(80, 1, TCP, tcp::TcpOptions::new().ack_delay(None))
                     .unwrap();
                 let client = world
                     .a
-                    .connect_with(server_end(), 10000, tcp::TcpOptions::new().ack_delay(None))
+                    .connect(
+                        server_end(),
+                        10000,
+                        TCP,
+                        tcp::TcpOptions::new().ack_delay(None),
+                    )
                     .unwrap();
                 for _ in 0..4 {
                     world.poll_until_quiet();
@@ -621,11 +635,16 @@ mod ours {
 
             let mut listener = self
                 .b
-                .listen_with(80, tcp::TcpOptions::new().ack_delay(None))
+                .listen(80, 1, TCP, tcp::TcpOptions::new().ack_delay(None))
                 .unwrap();
             let client = self
                 .a
-                .connect_with(server_end(), port, tcp::TcpOptions::new().ack_delay(None))
+                .connect(
+                    server_end(),
+                    port,
+                    TCP,
+                    tcp::TcpOptions::new().ack_delay(None),
+                )
                 .unwrap();
 
             let now = Instant::from_millis(self.now);
@@ -836,18 +855,20 @@ fn tcp_rpc_pingpong(bencher: Bencher<'_, '_>, stack: &str) {
     }
 }
 
+/// On the heap, a socket of ours takes its memory when it opens and gives it
+/// back when it is over. The `lent` bench is the same work in memory the net has
+/// from the start.
 #[divan::bench(args = STACKS)]
 fn tcp_lifecycle(bencher: Bencher<'_, '_>, stack: &str) {
     let bench = Bench::new(bencher)
         .case(format!("tcp_lifecycle {stack}"))
-        .items(1)
-        .steady_state();
+        .items(1);
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, false);
-        bench.run(|| world.lifecycle(256));
+        bench.steady_state().run(|| world.lifecycle(256));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
-        bench.run(|| world.lifecycle(256));
+        bench.gives_back().run(|| world.lifecycle(256));
     }
 }
 

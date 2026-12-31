@@ -11,12 +11,13 @@ open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerTopHandshakeArriveListenSyn (AcceptedSynRowFacts AcceptedSynTimers)
 open TcpLayerScoreboard (ok_inj)
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
 namespace TcpDeviceMtu
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
 
 /-- `seated` is the row that the listener `row` became at a SYN, `taken` its row before the number was chosen. -/
 structure NumberedSynRow (key : Std.Array U8 32#usize) (row taken seated : conn.Conn Bf Rn) (ends : conn.Ends)

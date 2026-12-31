@@ -42,7 +42,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {at_ : Usize} {seatedRow : conn.Conn Bf Rn}
   {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
@@ -55,11 +55,11 @@ side, the seat's numbers and the listener's port. -/
 theorem Run.seat
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
+    (op : Seating deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296)
     (hsent : sent.val = start.val + 1)
     (localPort : ends.local_port = row.ends.local_port) :
-    Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y
+    Seat laws (config.places (slotRecordId at_ row)) key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y
       start sent :=
   { acc := run.acceptedFacts
     listening := run.listening
@@ -70,7 +70,9 @@ theorem Run.seat
     startVal := hstart
     sentVal := hsent }
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
+variable {places : RowPlaces}
+
+local notation "SEAT" => Seat laws places key l nm row accepted inc eff sg ends peerMss peerIsn deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- **Every field of the seated row's match but `karn_sync`.** -/
 theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :

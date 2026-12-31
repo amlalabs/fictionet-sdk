@@ -6,7 +6,8 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLedger
-import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollPublicListenerSteps
+import StackProofs.Top.Glue.PollTcpTableRanAdd
 import StackProofs.Top.Glue.PollTcpTableRanClose
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
@@ -45,9 +46,10 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
       fun handle => ∃ octets, call.GivesRoom handle octets := by
   have storage := p.storage.udpLayer
   have effect {after : p.State} (call : NativeUdpRoomCall p.driver p.tcp p.udp before after) (minted : call.Minted) :=
-    call.effect storage p.storage.udpEntries p.storage.udpGrow minted reached.udp.carrier.table
+    call.effect storage p.storage.udpEntries p.storage.udpMemory minted reached.udp.carrier.table
   have named {handle h : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) (is : some handle = some h) : h.tag ≠ 0#u64 :=
     Option.some.inj is ▸ minted
+  have listener on := (call.listener_steps on .any trivial fun _ _ => trivial).1.udp_kept
   cases call with
   | poll now answer _ ran => exact effect (.poll now answer ran) nofun
   | pollIngressSingle now answer _ ran => exact effect (.pollIngress now answer ran) nofun
@@ -60,22 +62,20 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
     · exact .steady (tell_ip_addrs_udp_aged storage p.storage.udpEntries tells).steady fun _ none_ => none_.elim
   | learnNeighbour4 _ _ _ _ ran =>
     exact .steady (udpSocketUnblocked_aged storage (interface_learn_neighbour4_told ran)).steady fun _ none_ => none_.elim
-  | addTcp _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_add_only ran))) nofun
+  | addTcp _ _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_add_only ran))) nofun
   | removeTcp _ _ _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_remove_only ran))) nofun
   | releaseTcp _ _ _ _ ran => exact effect (.beside (congrArg (·.udp) (tcp_release_only ran))) nofun
-  | accept _ _ _ _ _ ran =>
-    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      p.storage.tcpLayer.rows ran
-    exact effect (.beside (congrArg (·.udp) rest)) nofun
-  | addUdp answer next ran =>
+  | openListener | accept | closeListener | abortListener | setListenerOptions =>
+    exact effect (.beside (listener rfl)) nofun
+  | addUdp _ answer next ran =>
     obtain ⟨added, rest⟩ := udpRoomCall_of_add (before := before) (after := before.withSockets next) ran
-    exact effect (.table (.add answer added) (congrArg before.withSockets rest)) nofun
+    exact effect (.table (.add _ answer added) (congrArg before.withSockets rest)) nofun
   | removeUdp handle minted answer next ran =>
     obtain ⟨closed, rest⟩ := udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran
     exact effect (.table (.close handle answer closed) (congrArg before.withSockets rest)) fun _ => named minted
   | closeUdp handle minted answer _ ran =>
     exact effect (.table (.close handle answer (StackEffect.udp_view_close p.udp ▸ ran)) rfl) fun _ => named minted
-  | bindUdp _ _ _ _ _ ran => exact .steady (public_bind_steady ran) fun _ none_ => none_.elim
+  | bindUdp _ minted _ _ _ ran => exact .steady (public_bind_steady minted ran) fun _ none_ => none_.elim
   | setUdpOptions handle minted options answer _ ran =>
     rw [StackEffect.udp_view_set_options] at ran
     exact effect (.table (.setOptions handle options answer ran) rfl) fun _ => named minted

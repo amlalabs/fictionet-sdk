@@ -19,7 +19,7 @@ theorem tcp_new_not_in_use (rows : RowsLawful mem.fictionet_corelayerPlacesSelf_
     {tcp : fictionet_layer_tcp.Tcp M B E R O}
     (new : fictionet_layer_tcp.Tcp.new mem cfg arenas key = ok (some tcp)) :
     stream.Tcp.in_use mem tcp = ok false := by
-  obtain ⟨-, -, ⟨count, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ :=
+  obtain ⟨⟨count, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ :=
     (TcpEffect.Tcp.new_some _ _ _ _ _).mp new
   obtain ⟨countRead, cleared⟩ := reset_rows_spec rows counted reset
   refine (TcpEffect.Tcp.in_use_false_iff mem rows countRead).mpr ⟨rfl, fun i row inside present => ?_⟩

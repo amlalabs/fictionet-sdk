@@ -30,7 +30,7 @@ theorem UdpNamesHeld.handleBound (names : UdpNamesHeld before g) (program : Prog
 theorem udpUnboundIdle_step {m : PublicModel p} {call : PublicCall p before after}
     (idle : UdpUnboundIdle p.udp before.sockets.udp) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (names : UdpNamesHeld before g) (shown : StepOf call step)
-    (tells : Tells o s r' more g told step) : UdpUnboundIdle p.udp after.sockets.udp := by
+    (tells : TellsOne o s r' more g told step) : UdpUnboundIdle p.udp after.sockets.udp := by
   refine call.udp_unbound_idle reached idle ?_
   have udp := tells.2.1
   rw [shown.said] at udp

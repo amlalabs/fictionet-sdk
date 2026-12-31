@@ -65,7 +65,7 @@ structure BareIpLoopbackThreePoll3Outcome
   ss3TcpPending : ss3.tcp.pending = false
   ss3TcpRoomGiven : ss3.tcp.room_given = false
   ss3TcpCount : ss3.tcp.count = 2#usize
-  ss3UdpCount : ss3.udp.count = 0#usize
+  ss3NoUdp : NoUdpSocket ss3.udp
   ss3UdpSendErr : ss3.udp.udp.send_error = none
   ss3UdpDeferredAt : ss3.udp.udp.deferred_at = core.num.U64.MAX
   ss3TcpSet : ss3.tcp.set = opened.ssConnect.tcp.set
@@ -142,10 +142,10 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked p2.ss2 0#u64) p2.ss2UdpQuiet
     have h := bare_ip_loopback_pull_phase_quiet p2.iface2 (tableClocked p2.ss2 0#u64) p2.quiet2
-      hHostRxRep p2.ss2UdpSendErr p2.ss2UdpCount
+      hHostRxRep p2.ss2UdpSendErr p2.ss2NoUdp
     rwa [hEq] at h
   have hPull := bare_ip_loopback_pull_phase_quiet p2.iface2 ssRx p2.quiet2
-    hHostRxRep p2.ss2UdpSendErr p2.ss2UdpCount
+    hHostRxRep p2.ss2UdpSendErr p2.ss2NoUdp
   obtain ⟨ackTx⟩ := bare_ip_loopback_three_tcp_ack_tx p2 clientEstab srvEdge64 adv
     closedWake hSrvEdgeVal hEstabFields
   let ssEgress : AppVecSockets := { ssRx with udp_quiet := true }
@@ -158,7 +158,8 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
       arrived_changed := false }
   have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
       ok (true, ss3) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := ssSent) p2.ss2NoUdp.leaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
     apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from p2.ss2TcpRoomGiven,
@@ -210,7 +211,7 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     ss3TcpDueAt := rfl,
     ss3TcpInput := rfl, ss3TcpTouched := rfl, ss3TcpCalled := rfl, ss3TcpReported := rfl,
     ss3TcpPending := p2.ss2TcpPending, ss3TcpRoomGiven := p2.ss2TcpRoomGiven,
-    ss3TcpCount := p2.ss2TcpCount, ss3UdpCount := p2.ss2UdpCount,
+    ss3TcpCount := p2.ss2TcpCount, ss3NoUdp := p2.ss2NoUdp,
     ss3UdpSendErr := p2.ss2UdpSendErr, ss3UdpDeferredAt := p2.ss2UdpDeferredAt,
     ss3TcpSet := p2.ss2TcpSet,
     ss3TcpEntries := p2.ss2TcpEntries,

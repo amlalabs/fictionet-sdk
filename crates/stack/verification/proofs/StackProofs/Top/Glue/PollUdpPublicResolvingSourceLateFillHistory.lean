@@ -1,6 +1,7 @@
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFilled
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+import UdpLayer.Top.SocketsKept
 
 /-! # The source history over the octets a caller writes into its room
 
@@ -33,7 +34,7 @@ private theorem PublicSourceTxQueue.filled {c : Cfg} {ports boots : List Udp.Hos
     (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay) (filled : UdpTxFilled mem q q') :
     ∃ pay', PublicSourceTxQueue mem c ports boots entries i q' pending es met pay' := by
   obtain ⟨pay', view, size, same_⟩ := filled.octets es met pay tx.view
-  refine ⟨pay', view, by rw [size]; exact tx.cap, fun e he at_ => ?_, ?_, tx.plain, by rw [size]; exact tx.packed⟩
+  refine ⟨pay', view, fun e he at_ => ?_, ?_, tx.plain, by rw [size]; exact tx.packed⟩
   · obtain ⟨m, get, entry⟩ := tx.tracked e he at_
     exact ⟨m, get, entry.octets (same_ m (List.mem_of_getElem? get))⟩
   · refine (List.forall₂_iff_get.mpr ?_)
@@ -68,8 +69,11 @@ private theorem PublicSourceBody.filled (laws : RowsLawful (uRowsLf mem)) {c : C
   refine
     { b with
       count := count
-      slots := (udpSlotCount_replace (uRowsLf mem) b.count count fun i hi =>
-        ⟨fun ⟨_, h1⟩ => let ⟨s0, _, h0, _⟩ := back h1; ⟨s0, h0⟩, live⟩).trans b.slots
+      sockets := b.sockets.back (fun h1 => by
+        obtain ⟨s0, tx, h0, rfl, one⟩ := back h1
+        obtain ⟨_, _, _, queue⟩ := (b.fifo _ s0 ((udpRowsOkOfLawful laws).inside b.count h0) h0).tx
+        obtain ⟨_, view, size, _⟩ := one.octets _ _ _ queue.view
+        exact ⟨s0, h0, { tx := .of_reads queue.view.hmeta queue.view.hpay view.hmeta view.hpay rfl size }, rfl, rfl⟩) backNone
       ports := fun p => (b.ports p).trans ⟨?_, ?_⟩
       apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => ?_
       report := ?_

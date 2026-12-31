@@ -15,15 +15,15 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The layer below did not take what `prepare` chose. That `prepare` kept the invariant (`planned`)
 supplies the facts on the plan; the log and the history that grow may be others (`ready`). -/
-theorem deferred_after_prepare_plus {s chosen : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)}
+theorem deferred_after_prepare_plus {priorConfig : TcpHostConfig} {s chosen : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)}
     {h crossed : List LayerEv} (now : U64) {hd : fictionet_core.layer.Header Rd}
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (H : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s l h)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen))
-    (planned : TcpTopInvPlus mem laws config key cookieKey deviceMtu chosen (l ++ es) h)
+    (planned : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu chosen (l ++ es) h)
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu chosen after crossed) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ next, (tcpTakes mem).LayerInst.deferred chosen now = ok next ∧

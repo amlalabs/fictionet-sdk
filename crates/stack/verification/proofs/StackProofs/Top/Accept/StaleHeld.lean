@@ -52,8 +52,9 @@ theorem StaleHeld.not_sent (held : StaleHeld before m g.stale) (reached : Public
   | _ => cases is_
 
 /-- Only a taken send accepts a datagram. -/
-private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram}
-    {calls : List UdpCall} {call : ProgramCall} (tells : TellsUdp s r addressing clock sends calls g told call)
+private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing} {clock : Nat} {denied : Denied → Prop}
+    {sends : List Datagram}
+    {calls : List UdpCall} {call : ProgramCall} (tells : TellsUdp s r addressing clock denied sends calls g told call)
     (noSend : ∀ h data to_, call ≠ .udpSend h data to_ (.Ok ())) (noWritten : ∀ h, call ≠ .udpWritten h (.Ok ())) :
     sends = [] := by
   unfold TellsUdp at tells
@@ -63,8 +64,8 @@ private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing
     | exact (noSend _ _ _ rfl).elim
     | exact (noWritten _ rfl).elim
 
-private theorem none_accepted {s : Settings} {calls : List UdpCall}
-    (tells : TellsUdp s r at_.addressing (msOf at_.now) (acceptedIn items) calls g told (shownBy call))
+private theorem none_accepted {s : Settings} {denied : Denied → Prop} {calls : List UdpCall}
+    (tells : TellsUdp s r at_.addressing (msOf at_.now) denied (acceptedIn items) calls g told (shownBy call))
     (read : UdpItemsOf (PublicObservation.udps seen) items) (no : call.queuesDatagram = false) :
     (PublicObservation.udps seen).sends = [] := by
   have none_ : acceptedIn items = [] := by
@@ -103,7 +104,7 @@ theorem StaleHeld.step {o : Offsets} {s : Settings} {n : Nat} (held : StaleHeld 
     (stands : StandsWith o s n before m g r) (valid : call.Valid p m next seen) (saw : call.Saw m next seen)
     (there : PublicReached p after next)
     (shown : StepOf call at_) (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told at_) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told at_) :
     StaleHeld after next told.stale := by
   have udp := tells.2.1
   have stale : told.stale = _ := congrArg Prod.snd tells.kept

@@ -41,6 +41,7 @@ open TcpProtoSpec
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify (NonProcRow)
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -56,7 +57,7 @@ answers no reply, changes the row only in what it owes, and leaves it owing
 the <ACK>. -/
 theorem probe_open
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
@@ -268,7 +269,7 @@ theorem probe_open
 clock, with no timer due, is `probe_open`'s run. -/
 theorem probe_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)

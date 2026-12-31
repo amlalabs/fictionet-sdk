@@ -35,4 +35,84 @@ def keepsSend : Refit := refitKeeping fun row replacement => { replacement with 
 /-- The place gets the new send buffer and keeps its receive buffer. -/
 def keepsReceive : Refit := refitKeeping fun row replacement => { replacement with receive := row.recv_buffer.storage }
 
+/-- The first place of a new host on vectors, settled with memory that has an octet, is opened. -/
+theorem refitted_place_opens
+    {s s' s'' : HeapHost}
+    {replacement : memory.RowMemory (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)} {sizes : RowPlaces}
+    {octets : Slice U8} {answer : TcpHostAnswer} {read : List U8} (made : startTcp heapMem heapInit = ok (some s))
+    (has : MemoryHas heapMem replacement.receive replacement.send replacement.early replacement.scoreboard sizes)
+    (memory : sizes.HasMemory) (run : Tcp.refit heapMem s 0#usize replacement = ok (true, s'))
+    (opened : inPlaceCall heapMem s' 0#u64 (.OpenPassive 0#usize 80#u16 .Any, octets) = ok ((answer, read), s'')) :
+    ∃ who, answer = .Named who := by
+  cases TcpEffect.Tcp.refit_cases run with
+  | fitted settle select =>
+    refine settled_place_opens made settle (fun _ slot => ?_) opened
+    obtain ⟨_, _, found, select'⟩ := heap_laws.rows.1 _ 0#usize
+    cases Library.ok_inj (select.symm.trans select')
+    cases Library.ok_inj (slot.choose_spec.2.2.symm.trans found)
+    refine ⟨_, ((heap_laws.rows.2.1 _ _ _ _ select _).2 0#usize).trans (ite_eq_left rfl), rfl, rfl, rfl, ?_⟩
+    rwa [← MemoryHas.eq_placesOf (laws := heap_laws) (row := TcpEffect.withMemory _ replacement) has]
+  | empty settle select =>
+    refine settled_place_opens made settle (fun _ slot => ?_) opened
+    obtain ⟨_, _, found, select'⟩ := heap_laws.rows.1 _ 0#usize
+    cases Library.ok_inj (select.symm.trans select')
+    cases Library.ok_inj (slot.choose_spec.2.2.symm.trans found)
+
+/-- A `Tcp::refit` that keeps a part of the old memory that has an octet is not TCP. -/
+private theorem kept_part_refused (keeps : Keeps)
+    (part : ∀ {row : HeapRow} {replacement : memory.RowMemory (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)},
+      let old := TcpLayerTopStart.placesOf heap_laws row
+      old.receive_bytes > 0#usize → old.send_bytes > 0#usize → BuffersFit (some old) →
+      MemoryHas heapMem replacement.receive replacement.send replacement.early replacement.scoreboard noMemory →
+      let put := keeps row replacement
+      ∃ sizes, MemoryHas heapMem put.receive put.send put.early put.scoreboard sizes ∧ sizes.HasMemory ∧
+        BuffersFit (some sizes)) :
+    ¬ CallAnswers tcpTakes Tcp.settle (refitKeeping keeps) inPlaceCall :=
+  opens_without_memory_refused fun {s s' did _} made empty run => by
+    obtain ⟨_, row, again, found⟩ := heap_first_row
+    obtain rfl := Option.some.inj (Library.ok_inj (again.symm.trans made))
+    simp only [refitKeeping, found, bind_ok] at run
+    obtain ⟨_, inv⟩ := heap_started made
+    have slot := TcpLayerTopDataUserHelpers.slotSome_of_row_some heap_laws ⟨_, heap_count _⟩ found
+    obtain ⟨_, _, ⟨rows, -⟩, -⟩ := inv.witness
+    have wf := rows.slot_wf _ _ slot
+    have buffers := heap_place_buffers
+    rw [← heap_row_memory inv slot] at buffers
+    obtain ⟨sizes, has, memory, fits⟩ := part buffers.1 buffers.2
+      ⟨(Slice.len_val _).trans_le wf.recv_ring.1, (Slice.len_val _).trans_le wf.send_ring.1⟩ empty
+    obtain rfl : did = true := (new_place_settled tcp_settle_answers made found did s').2 _ sizes has fits run
+    exact ⟨rfl, refitted_place_opens made has memory run⟩
+
+/-- A `Tcp::refit` that takes the new receive buffer and keeps the old send buffer is not TCP. -/
+theorem kept_send_buffer_refused : ¬ CallAnswers tcpTakes Tcp.settle keepsSend inPlaceCall :=
+  kept_part_refused _ fun {row _} _ send fits new =>
+    ⟨{ noMemory with send_bytes := (TcpLayerTopStart.placesOf heap_laws row).send_bytes },
+      ⟨new.1, (TcpLayerTopStart.memoryHas_placesOf heap_laws row).2.1, new.2.2⟩, .inr (.inl send), Nat.zero_le _, fits.2⟩
+
+/-- A `Tcp::refit` that takes the new send buffer and keeps the old receive buffer is not TCP. -/
+theorem kept_receive_buffer_refused : ¬ CallAnswers tcpTakes Tcp.settle keepsReceive inPlaceCall :=
+  kept_part_refused _ fun {row _} receive _ fits new =>
+    ⟨{ noMemory with receive_bytes := (TcpLayerTopStart.placesOf heap_laws row).receive_bytes },
+      ⟨(TcpLayerTopStart.memoryHas_placesOf heap_laws row).1, new.2⟩, .inl receive, fits.1, Nat.zero_le _⟩
+
+/-- A SEND that is taken is no longer than the send buffer of the connection. -/
+theorem taken_send_fits {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {c : TcpInit M Bf Rn Rw Ow}
+    {l : List TcpSettleEv} {cs : Nat → List (Inc Msg)} {ring : Nat} {now : U64} {who : TcpName} {count : Usize}
+    {urgent : Bool} {octets : Slice U8}
+    (answered : AnswerOk mem c l cs ring now (.SendWritten who count urgent, octets) .Taken) :
+    octets.length ≤ sendOctets mem c l (tcpNameId who) := by
+  by_cases held : NameHeld l (tcpNameId who)
+  · obtain ⟨last, -, sent⟩ := answered.2 held
+    simp only [NamedAnswer] at sent
+    cases stands : standsOf (recordAt cs (toHostLog (project l)) (tcpNameId who)) <;> rw [stands] at sent
+    · cases sent
+    · cases sent
+    · simp only [SendAnswer] at sent
+      split at sent
+      · cases sent
+      · rcases sent with ⟨-, fits⟩ | ⟨refused, -⟩
+        · omega
+        · cases refused
+  · cases answered.1 held
+
 end TcpLayerAcceptance

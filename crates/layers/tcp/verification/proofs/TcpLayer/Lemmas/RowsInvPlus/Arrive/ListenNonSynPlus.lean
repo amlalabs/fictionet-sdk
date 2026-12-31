@@ -80,7 +80,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A segment without SYN for a LISTEN row, at any cookie key: the
 arrival is taken over the relation with the records step from `s` and `cs`. When the
@@ -136,7 +136,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
@@ -238,7 +238,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   let w : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
   have hdisp_listen : ∀ cs0,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs0 l →
       Lookup.Dispatch (held cs0 (toHostLog l)) arr.pair arr.arrival (.listen w) ∧
       Holds cs0 (toHostLog l) nm (.listen w) := by
@@ -642,7 +642,7 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →

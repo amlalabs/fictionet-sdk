@@ -1,11 +1,7 @@
-import StackProofs.Effect.CountedUserTimeout
+import StackProofs.Effect.Sockets.TcpGive
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsStream
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
-import FictionetStack.Groups.sockets_tcp_TcpSockets_give
-import FictionetStack.Groups.sockets_tcp_hop_limit_setting
 import FictionetStack.Groups.sockets_tcp_icmp_message
-import FictionetStack.Groups.sockets_tcp_TcpSockets_give_changed
-import FictionetStack.Groups.sockets_tcp_TcpSockets_give_each
 import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_report
 import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_reports_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
@@ -235,60 +231,13 @@ theorem tcpSockets_pull_reports_frame (laws : TcpStorageLaws TcpMem) (law : Slic
 
 /-! ### Settings -/
 
-theorem tcpSockets_give_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {table after : TcpSocks} {connection}
-    {setting} (ran : sockets.tcp.TcpSockets.give tcp table connection setting = ok after) :
-    TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input at ran
-  simp only [Std.bind_ok] at ran
-  obtain ⟨⟨_, _⟩, called, ran⟩ := Library.bind_ok_inv ran
-  obtain rfl := Library.ok_inj ran
-  exact .of_host (tcpHostCall_set laws slot called) rfl rfl id (fun _ => rfl)
-
+/-- A room of the socket itself stands too: SEND reads no setting. -/
 theorem tcpSockets_give_changed_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {table after : TcpSocks}
     {connection} {old new} (ran : sockets.tcp.TcpSockets.give_changed tcp table connection old new = ok after) :
-    TcpSlotFrame tcp slot table after := by
-  have maybe : ∀ {a b : TcpSocks} {asked : Bool} {setting},
-      (if asked then sockets.tcp.TcpSockets.give tcp a connection setting else ok a) = ok b →
-      TcpSlotFrame tcp slot a b := by
-    intro a b asked setting run
-    cases asked with
-    | true => exact tcpSockets_give_frame laws slot run
-    | false => exact Library.ok_inj run ▸ .refl slot a
-  unfold sockets.tcp.TcpSockets.give_changed at ran
-  obtain ⟨same, _, ran⟩ := Library.bind_ok_inv ran
-  cases same with
-  | true => exact Library.ok_inj ran ▸ .refl slot table
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    unfold sockets.tcp.TcpSockets.give_each at ran
-    obtain ⟨_, counted⟩ := StackEffect.counted_user_timeout_returns new.user_timeout_us
-    simp only [counted, Std.bind_ok] at ran
-    obtain ⟨_, one, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, two, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, three, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨hop, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, four, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, five, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨algorithm, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, six, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, seven, ran⟩ := Library.bind_ok_inv ran
-    refine (maybe one).trans ((maybe two).trans ((maybe three).trans (TcpSlotFrame.trans ?_ ((maybe five).trans
-      (TcpSlotFrame.trans ?_ ((maybe seven).trans ?_))))))
-    · cases hop with
-      | true => exact Library.ok_inj four ▸ .refl slot _
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at four
-        obtain ⟨_, _, four⟩ := Library.bind_ok_inv four
-        exact tcpSockets_give_frame laws slot four
-    · cases algorithm with
-      | true => exact Library.ok_inj six ▸ .refl slot _
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at six
-        obtain ⟨_, _, six⟩ := Library.bind_ok_inv six
-        exact tcpSockets_give_frame laws slot six
-    · split at ran
-      · obtain ⟨_, eight, ran⟩ := Library.bind_ok_inv ran
-        exact (tcpSockets_give_frame laws slot eight).trans (tcpSockets_give_frame laws slot ran)
-      · exact Library.ok_inj ran ▸ .refl slot _
+    TcpSlotFrame tcp slot table after :=
+  StackEffect.tcpSockets_give_changed_keep (R := fun before after => TcpSlotFrame tcp slot before after) (.refl slot) .trans
+    (fun ran => by
+      obtain ⟨_, _, called, rfl⟩ := StackEffect.tcpSockets_give_ran ran
+      exact .of_host (tcpHostCall_set laws slot called) rfl rfl id fun _ => rfl) ran
 
 end StackGlue.Poll

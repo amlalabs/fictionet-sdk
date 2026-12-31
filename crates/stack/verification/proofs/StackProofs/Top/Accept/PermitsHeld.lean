@@ -42,7 +42,7 @@ private theorem permit_back {handle : sockets.UdpHandle} {now : p.Sockets} {slot
 theorem PermitsHeld.step (held : PermitsHeld before g) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (names : UdpNamesHeld before g) (valid : call.Valid p m next seen)
     (saw : call.Saw m next seen) (there : PublicReached p after next) (shown : StepOf call one)
-    (tells : Tells o s r' more g told one) : PermitsHeld after (told.after o s one r' more tcpNow) := by
+    (tells : TellsOne o s r more g told one) : PermitsHeld after (told.after o s one (r.and more) more tcpNow) := by
   intro h mine slot row port holds
   change h ∈ told.udps at mine
   change told.permitted h = true
@@ -51,8 +51,8 @@ theorem PermitsHeld.step (held : PermitsHeld before g) (reached : PublicReached 
   · have holds_ := valid.holds_back saw reached there asks holds
     cases renamed : renames one.call with
     | true =>
-      rcases renames_cases renamed with ⟨k, is⟩ | ⟨_, _, is⟩ | ⟨k, is⟩ <;> rw [is] at udp
-      · obtain ⟨-, -, -, free, -, rfl⟩ := udp
+      rcases renames_cases renamed with ⟨_, k, is⟩ | ⟨_, _, is⟩ | ⟨k, is⟩ <;> rw [is] at udp
+      · obtain ⟨-, -, -, free, -, _, -, rfl⟩ := udp
         by_cases same : h = k
         · subst same
           obtain ⟨_, read, port_, _⟩ := id holds_

@@ -25,8 +25,9 @@ private theorem single_timed {timestamp : time.Instant} {answer : iface.PollIngr
       (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp set now = ok (swept, next)) :
       next.tcp.host.text_untimed = false := by
     obtain ⟨_, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
-    exact (finish_egress_poll_keeps (I := fun host => host.text_untimed = false)
-      (fun off run => (TcpTop.pull_keeps_timed run).trans off) (fun off run => (TcpTop.settle_keeps_timed run).trans off)
+    exact (finish_egress_poll_keeps (I := fun host => host.text_untimed = false) p.storage.tcpMemory
+      (fun off run => (TcpTop.pull_keeps_timed run).trans off)
+      (fun off _ run => (TcpTop.settle_keeps_timed p.storage.tcpLayer run).trans off)
       sweep (TcpTop.held_text_waits_timed waits)).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, receive⟩ := ingress_single_run_iff.1 ran
   cases receive with

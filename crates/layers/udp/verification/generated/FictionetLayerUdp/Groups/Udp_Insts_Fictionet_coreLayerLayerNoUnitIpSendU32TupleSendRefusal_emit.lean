@@ -13,7 +13,7 @@ public import FictionetLayerUdp.Groups.Queue_data
 public import FictionetLayerUdp.Groups.Queue_at
 public import FictionetLayerUdp.Groups.Queue_remove
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.Udp_first_boots
 public section

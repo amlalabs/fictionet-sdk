@@ -48,14 +48,14 @@ theorem deferred_sim
   cases one with
   | empty =>
     rw [rows.none_back s.rows s.chosen back access.row_mut]
-    exact ⟨sim_rewaits sim (.refl rows fun _ => rfl) (waits _),
+    exact ⟨sim_rewaits rows sim (.refl rows fun _ => rfl) (waits _),
       fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock read => by cases Library.ok_inj (access.row.symm.trans read)⟩,
       .refl rows fun _ => rfl⟩
   | @socket old new more =>
     have each : EachSocket mem Rewaits s.rows (back (some new)) n :=
       .write (E := Rewaits) rows (fun _ => rfl) access.row_mut more.others
     have written := (rows.law.write s.rows s.chosen old back access.row_mut new).rows
-    refine ⟨sim_rewaits sim each (waits _),
+    refine ⟨sim_rewaits rows sim each (waits _),
       fun _ _ => ⟨rfl, fun i other => (written i).trans (ite_eq_right other), fun sock read => ?_⟩, each⟩
     cases Library.ok_inj (access.row.symm.trans read)
     exact ⟨new, (written s.chosen).trans (ite_eq_left rfl), more⟩
@@ -71,6 +71,6 @@ theorem unblocked_sim
   by_cases quiet : s.deferred_at = core.num.U64.MAX
   · exact ⟨s, unblocked_quiet mem quiet, sim, .refl rows fun _ => rfl⟩
   · obtain ⟨_, run, each⟩ := clear_deferred_spec rows sim.count
-    exact ⟨_, (unblocked_held mem quiet).trans run, sim_cleared sim each, each.mono fun _ _ h => h.rewaits⟩
+    exact ⟨_, (unblocked_held mem quiet).trans run, sim_cleared rows sim each, each.mono fun _ _ h => h.rewaits⟩
 
 end UdpLayerSim

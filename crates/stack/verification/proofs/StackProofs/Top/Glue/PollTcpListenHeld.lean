@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollTcpStateAtRow
 /-! # `listen` refused by the host
 
 A row in TIME-WAIT is aborted and asked again, so a CLOSED row or one in TIME-WAIT holds its reset after the call, if
-a name was left. A row in any other state is as it was. -/
+the row has memory and a name was left. A row in any other state is as it was. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage (RowsAgree)
@@ -50,7 +50,7 @@ theorem tcp_listen_refused {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key 
     (at_ : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok nm.row))
     (stands : TcpTop.RowStands tcp.fictionet_layer_tcpmemoryMemoryInst ts.host given nm state)
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts handle endpoint = ok (.Err .InvalidState, next)) :
-    (given = core.num.U64.MAX ∨ TcpTop.ResetHeld laws next.host nm) ∨
+    (TcpTop.Bare tcp.fictionet_layer_tcpmemoryMemoryInst next.host nm ∨ given = core.num.U64.MAX ∨ TcpTop.ResetHeld laws next.host nm) ∨
       state ≠ .Closed ∧ TcpTop.RowStands tcp.fictionet_layer_tcpmemoryMemoryInst next.host given nm state := by
   cases listen_err_cases run with
   | @refused place _ _ one _ row _ _ first second =>

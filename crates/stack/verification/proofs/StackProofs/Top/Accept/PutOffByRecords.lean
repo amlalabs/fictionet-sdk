@@ -67,7 +67,7 @@ theorem waits_by_record (stood : Stood o s n state m g r) (rest : LowerAtRest st
       (P := (WaitRecorded _ · _ t.val)) (wait_recorded reached medium rest.clock waits) fun _ _ => id
     · exact .inl ⟨q, runs, .inl asked⟩
     · exact .inr (.inl ⟨by rw [← four_octets]; rfl, q, runs, fun entry there same => (noPair entry there same).elim,
-        kept.imp_right stood.sizes.neighbours.ge.trans⟩)
+        kept.imp_right stood.with_.sizes.neighbours.ge.trans⟩)
 
 /-- A hop Link still asks for has a lookup that waits at rest. -/
 theorem still_asked_waits (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}

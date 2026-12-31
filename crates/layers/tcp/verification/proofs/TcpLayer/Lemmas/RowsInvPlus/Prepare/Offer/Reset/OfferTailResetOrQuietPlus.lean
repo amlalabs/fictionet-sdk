@@ -69,7 +69,7 @@ section ResetLifecycle
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Unconditional `Tcp.offer_reset` over `TcpTopInvPlus`: slot `at_` is already `Closed`
 and is rewritten to `{ row with incarnation.state := .Closed, owes := false, reset := .None }`,
@@ -304,11 +304,11 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
       case owed_len_le => change s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length; rw [h2_ol, h2_cap]; omega
       case turn_bound =>
-        intro n' hn' hpos
+        intro n' hn'
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n' at hn'
         rw [h2_rows, hc1] at hn'; obtain rfl := ok_inj hn'
-        change s2.turn.val < n.val; rw [h2_turn, hs1_turn]
-        exact hci.turn_bound n hn hpos
+        change s2.turn = 0#usize ∨ s2.turn.val < n.val; rw [h2_turn, hs1_turn]
+        exact hci.turn_bound n hn
       case row_now_le =>
         intro j r' hs'
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
@@ -456,7 +456,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · rintro ⟨j, r', hs', hid, hr⟩
               obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
               rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact ⟨j, r0, hs0, hid, hr⟩⟩ }
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by rw [hsame]; exact hR
   have hact_back : ∀ j r' inc, ActiveRowInc deviceMtu mem laws s' cs (l ++ [ev]) j r' inc →
       ActiveRowInc deviceMtu mem laws s cs l j r' inc := by
@@ -464,8 +464,10 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
     · exact absurd rfl hst
     · exact ⟨hs0, hst, hlast, rmi_same_host_local _ _ hsame.symm hm⟩
+  have generation : s'.generation = s.generation :=
+    (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) :=
-    (hRows.keep_of_host_append (suffix := []) (gen := (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)) (fun j hg => by
+    (hRows.keep_of_host_append (suffix := []) (gen := generation) (fun j hg => by
         rw [hsame] at hg
         exact hg)
     { count_ok := ⟨n, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n; rw [h2_rows]; exact hc1, hcfg⟩
@@ -529,6 +531,8 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             (by rw [← hci.clock_eq]; exact hclk_le) hrec')
           ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
            TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩⟩
+      ungiven_places := hRows.ungiven_places.of_slot (new := r2) hslot' (.inl rfl)
+        (fun j r hs => ((hslot_iff j r).mp hs).imp_left (.imp .symm .symm))
       unique_tcb := fun i j r1 r2' hij hs1 hs2 hf1 hf2 => by
         rcases (hslot_iff i r1).1 hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
         · exact False.elim hf1
@@ -606,7 +610,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci]
-    exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
+    exact TcpLayerTopRecoverable.onTime_of_rel_same_host hci hClk' hQ' hR hRows' hsame hclk_le
       (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk]) hKept'.allowed.2.2.2.2.1
   refine ⟨s', [ev], hoffer, rfl,
     by change 0 < s2.owed_len.val; rw [h2_ol]; omega,

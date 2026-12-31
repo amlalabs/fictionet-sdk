@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePhases
@@ -11,7 +12,7 @@ import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 /-! # Whole polls and syncs keep every UDP reservation
 
 Each is `UdpTableAged`: no entry loses its reservation and no octet of a send queue
-changes. No premise but the storage laws. -/
+changes. At the end of a poll closed sockets with nothing left to send leave their rows (`UdpSwept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)
@@ -31,31 +32,23 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-/-- The end of a poll writes TCP only. -/
-theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
-    (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) : after.udp = before.udp := by
-  unfold sockets.upper.SocketSet.finish_egress_poll at run
-  split at run
-  · obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    split at run
-    · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2; rfl
-    · cases (Library.ok_pair_inj run).2; rfl
-  · cases (Library.ok_pair_inj run).2; rfl
-
-/-- So does the end of a poll that sends. -/
-theorem udpEndEgress_same {before after : Socks} {swept : Bool} {now : U64}
-    (run : sockets.upper.SocketSet.end_egress_poll tcp udp before now = ok (swept, after)) : after.udp = before.udp := by
+/-- The end of a poll that sends frees the rows of closed sockets with nothing left to send, and writes nothing else of
+UDP. -/
+theorem udpEndEgress_swept {before after : Socks} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.end_egress_poll tcp udp before now = ok (swept, after)) :
+    StackEffect.UdpSwept udp before.udp after.udp := by
   obtain ⟨_, told, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps run (I := (·.udp = before.udp)) rfl
     fun tell => by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp tell; rfl
-  exact (udpFinishEgress_same sweep).trans told
+  obtain ⟨_, _, _, _, swept, rfl⟩ := StackEffect.socketSet_finish_egress_poll_ran sweep
+  exact told ▸ swept
 
 /-- And the end of a poll that takes one frame. -/
-theorem udpFinishPoll_same {before after : Socks} {swept : Bool} {now : U64}
-    (run : sockets.upper.SocketSet.finish_poll tcp udp before now = ok (swept, after)) : after.udp = before.udp :=
+theorem udpFinishPoll_swept {before after : Socks} {swept : Bool} {now : U64}
+    (run : sockets.upper.SocketSet.finish_poll tcp udp before now = ok (swept, after)) :
+    StackEffect.UdpSwept udp before.udp after.udp :=
   let ⟨_, _, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
-  (udpFinishEgress_same sweep).trans rfl
+  let ⟨_, _, _, _, swept, is⟩ := StackEffect.socketSet_finish_egress_poll_ran sweep
+  is ▸ swept
 
 theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
@@ -87,7 +80,8 @@ theorem tell_ip_addrs_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
 theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
-      ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
+      ok (answer, after.toTuple)) :
+    ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by
   obtain ⟨input, mid, _, _, entered, loop, sweep, _⟩ := (public_poll_run_iff driver tcp udp before after timestamp answer).mp ran
   obtain ⟨_, timed, cfg, synced, _, _, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp entered
   have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
@@ -110,14 +104,13 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
       rw [udpBootstrapRead_same refresh] at pulled
       exact (pulled.trans (udpPrepareSockets_aged storage prepare)).trans
         ((udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw lastPull))
-  have ended := (start.trans frames).trans (udpEgressLoop_aged storage entriesLaw loop)
-  rw [← udpEndEgress_same sweep] at ended
-  exact ended
+  exact ⟨_, (start.trans frames).trans (udpEgressLoop_aged storage entriesLaw loop), udpEndEgress_swept sweep⟩
 
 theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
-      ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
+      ok (answer, after.toTuple)) :
+    ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by
   obtain ⟨_, timed, cfg, synced, _, entry, mid, _, _, run⟩ := (standalone_egress_run_iff driver tcp udp).mp ran
   have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
       entry.sockets.udp := by
@@ -137,14 +130,13 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
       rw [udpBootstrapRead_same refresh] at pulled
       exact (first.trans pulled).trans (udpPrepareSockets_aged storage prepare)
   rw [clockedSockets_udp] at start
-  have ended := start.trans (udpEgressLoop_aged storage entriesLaw run.loop)
-  rw [← udpEndEgress_same run.sweep] at ended
-  exact ended
+  exact ⟨_, start.trans (udpEgressLoop_aged storage entriesLaw run.loop), udpEndEgress_swept run.sweep⟩
 
 theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
-      before.sockets = ok (answer, after.toTuple)) : UdpTableAged udp before.sockets.udp after.sockets.udp := by
+      before.sockets = ok (answer, after.toTuple)) :
+    ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by
   obtain ⟨_, timed, cfg, _, _, ready, _, run⟩ := ingress_single_run_iff.mp ran
   have start : UdpTableAged udp (clockedSockets before.sockets timed.stack.last_now timed.clockMicros).udp
       ready.sockets.udp := by
@@ -158,16 +150,10 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
       exact ((udpPrepareSockets_aged storage prepare).trans (udpPullPhase_aged storage entriesLaw pull)).trans
         (udpPrepareSockets_aged storage again)
   rw [clockedSockets_udp] at start
-  refine start.trans ?_
   cases run.receive with
-  | empty _ _ finish _ =>
-    dsimp only
-    rw [udpFinishPoll_same finish]
-    exact .refl _
+  | empty _ _ finish _ => exact ⟨_, start, (udpFinishPoll_swept finish :)⟩
   | frame _ _ _ deliver _ _ pull finish _ =>
-    have delivered := udpDeliverFrame_aged storage entriesLaw deliver
-    have pulled := udpPullPhase_aged storage entriesLaw pull
-    rw [udpFinishPoll_same finish]
-    exact delivered.trans pulled
+    exact ⟨_, start.trans ((udpDeliverFrame_aged storage entriesLaw deliver).trans
+      (udpPullPhase_aged storage entriesLaw pull)), udpFinishPoll_swept finish⟩
 
 end StackGlue.Poll

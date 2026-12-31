@@ -76,11 +76,12 @@ theorem UdpEndsRead.written {accepted : List PublicUdpOrdinalEntry} {ended : Lis
     | record r => exact report r
     | never _ => rfl
     | answer a =>
-      rcases a with (_ | pull) | _
+      rcases a with (_ | (pull | _)) | _
       · rfl
       · cases pull with
         | Up r => exact report r
         | _ => rfl
+      · rfl
       · rfl
   | _ => rfl
 

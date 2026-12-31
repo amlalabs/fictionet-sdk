@@ -150,7 +150,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- An advancing ACK without a new ECN cut preserves any previous pacing deadline. -/
 theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -161,10 +161,10 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {ack : U64} {tv : U32}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -192,7 +192,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
-      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+      ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -209,7 +209,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hncut : ¬ eceCut c sg)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
         m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
@@ -265,7 +265,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   let optRtt := rttOf (runsLaw laws) c sg.stamps ack tv
   let cv : CongestionVars :=
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
-  have hnfr := no_further_reactions (deviceMtu := deviceMtu) config.receive_bytes key net inc.agreed inc.start.isReopened
+  have hnfr := no_further_reactions (deviceMtu := deviceMtu) (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
   have hkarn := est_adv_karn_covered env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hlift hadv hhi
   obtain ⟨c5, c6, _, _, hearly, -, hstep_adv⟩ :=

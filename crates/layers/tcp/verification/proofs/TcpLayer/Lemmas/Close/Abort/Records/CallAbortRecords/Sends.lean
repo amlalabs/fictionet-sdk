@@ -34,7 +34,7 @@ namespace TcpLayerTopCloseAbort
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem call_abort_r1_cold_and_slot_wf
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -46,7 +46,7 @@ theorem call_abort_r1_cold_and_slot_wf
       send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { r.recv_buffer with start := 0#usize, len := 0#usize },
       early := { r.early with len := 0#usize, dropped := 0#u64 } }) :
-    ColdMaskSound r1 ∧ ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1 := by
+    ColdMaskSound r1 ∧ ∀ cs' l', SlotWf laws (config.places (slotRecordId nm.row r)) deviceMtu cs' l' nm.row r1 := by
   have hwfI := hrows.slot_wf nm.row r hslI
   have hst1 : r1.state = .Closed := by rw [hr1_eq]
   have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq]
@@ -225,7 +225,7 @@ theorem call_abort_sends_finish
     {tx : Tx} {more : SendMore} {x1 x2 x3 : Tagged Msg}
     {w : U32} {tos' : U8} {ts_p : Bool} {ts_v ts_e : U32}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (named : TcpLayerTopRowsInvPlus.abortSteps mem s nm data
@@ -248,7 +248,7 @@ theorem call_abort_sends_finish
       early := { r.early with len := 0#usize, dropped := 0#u64 } })
     (hr1_rst : r1.reset = conn.Reset.Owed r.ends w tos' r.hop_limit ts_p ts_v ts_e)
     (hcm_r1 : ColdMaskSound r1)
-    (hwf_r1 : ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1)
+    (hwf_r1 : ∀ cs' l', SlotWf laws (config.places (slotRecordId nm.row r)) deviceMtu cs' l' nm.row r1)
     (hcall : (tcpHostApi mem).call s now (.Abort nm, data) =
       ok ((.Taken, []), { s with clock := now1, rows := t_rows, reports_owed := b }))
     (ht_eq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = now1.val)
@@ -267,7 +267,7 @@ theorem call_abort_sends_finish
     (htx_time : tx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (logged_es : OnlyLogged ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
     (hopen_first_es : NoOpenOrTimer ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
-    (hR3 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR3 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])) cs' (tcpCookieTags cookieKey))
     (hhost_eq : toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more]) =
       toHostLog l ++ [x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r)))
@@ -361,7 +361,8 @@ theorem call_abort_sends_finish
       listen_start_clean := hls'
       slot_wf := fun j r' hsl => by
         rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨hji, hsl0⟩
-        · exact hwf_r1 cs' (l ++ es)
+        · exact (congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same (row := r) (row' := r') (by rw [hr1_eq]))).symm ▸
+            hwf_r1 cs' (l ++ es)
         · exact slotWf_other_slot hji (fun _ _ => hne_nmId j r' hji) hcs'_ne hhost_eq
             (hne_nmId j r' hji) (hrows.slot_wf j r' hsl0)
       closed_inc_ended := fun n hn c hc' hnot => by
@@ -403,6 +404,8 @@ theorem call_abort_sends_finish
           exact ⟨hend0, hpack, fun hrec' =>
             closed_inc_ack_of_recoverable hR3 (hreop' n hn) (hls' n hn)
               (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
+      ungiven_places := hrows.ungiven_places.of_slot hslI (.inl (by rw [hr1_eq]))
+        (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
       unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
         rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
         · rw [hst1] at hf1; cases hf1

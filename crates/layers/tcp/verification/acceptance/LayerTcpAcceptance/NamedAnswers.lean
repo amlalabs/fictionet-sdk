@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace TcpLayerAcceptance
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {row : conn.Conn Bf Rn} {inc : Inc Msg} {who : TcpName} {now : U64} {answer : TcpHostAnswer}
@@ -58,7 +58,7 @@ theorem log_ne_nil_of_active {slot : Usize}
 
 /-- What stands for the name of a row that is not CLOSED. -/
 theorem stands_of_active {slot : Usize}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (open_ : row.state ≠ .Closed) :
@@ -74,7 +74,7 @@ theorem stands_of_active {slot : Usize}
 
 /-- Nothing stands for a name whose last log ended. -/
 theorem stands_of_ended {nm : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (named : nm ∈ names (toHostLog l)) (last : (cs nm).getLast? = some inc)
@@ -93,7 +93,7 @@ theorem stands_of_ended {nm : Nat}
 
 /-! ## The time a call has reached -/
 
-theorem exists_time_of_le_latest {receiveBytes : Usize} {t : Nat} (positive : 0 < t)
+theorem exists_time_of_le_latest {receiveBytes : Nat → Usize} {t : Nat} (positive : 0 < t)
     (seen : t ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l) :
     ∃ e ∈ l, ∃ at_, CallsEv.time e = some at_ ∧ t ≤ at_ := by
   induction l with
@@ -146,7 +146,7 @@ theorem abort_named {log : List TcpSettleEv} (base : project log = l)
 
 /-- RECEIVE on a connection. -/
 theorem receive_named {count : Usize}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l who.row row inc)

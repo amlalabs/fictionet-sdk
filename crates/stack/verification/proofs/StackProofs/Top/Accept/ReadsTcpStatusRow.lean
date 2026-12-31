@@ -32,7 +32,7 @@ structure TcpSeen (p : PublicProfile) (before : p.State) (g : Program) (handle :
   generation : row.generation = nm.generation
   numbered : nm.generation ≠ 0#u64
   socket : TcpSocketOf before.sockets g handle entry
-  said : TcpLiveStatus (bufLaw p.storage.tcpLayer) before.sockets.tcp entry row status
+  said : TcpLiveStatus (bufLaw p.storage.tcpLayer) (g.tcpMemory handle) entry row status
 
 /-- An answered status is that of a socket of the table. -/
 theorem tcpStatus_at {handle : sockets.TcpHandle} {status : sockets.tcp.TcpStatus}
@@ -52,6 +52,7 @@ theorem tcpNamed_of_at {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u
 theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {nm : TcpName} (hasNm : g.nm handle = some nm)
     {status : sockets.tcp.TcpStatus}
+    (memory : g.memory s r handle = g.tcpMemory handle)
     (ran : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok status)) :
     ∃ entry row, TcpSeen p before g handle nm entry row status := by
   obtain ⟨slot, entry, place⟩ := tcpStatus_at ran
@@ -66,7 +67,7 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
   | some generation =>
     rw [opened] at is
     obtain rfl : (⟨slot, generation⟩ : TcpName) = nm := Option.some.inj is
-    obtain ⟨row, there⟩ := stands.table.seated es read slot entry here
+    obtain ⟨row, there⟩ := stands.table.seated.row es read slot entry here
     have held := stands.table.named es read slot entry row here socket.named there
     rw [opened] at held
     have same : row.generation = generation := held.generation
@@ -77,6 +78,10 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
     have wf := TcpTop.row_wf_of_rel rel rowAt
     obtain ⟨status', ran', said⟩ := tcpSockets_status_live p.storage.tcpLayer at_ wf.1
     cases Library.ok_inj (ran.symm.trans ran')
+    have sized : TcpProtoSpec.HostCalls.rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host.rows
+        slot.val = g.tcpMemory handle := by
+      rw [TcpTop.row_places_of_rel rel rowAt, ← memory, Program.memory, hasNm, ← same]; rfl
+    rw [sized] at said
     exact ⟨entry, row, at_, same, fun zero => held.numbered (congrArg some zero), socket, said⟩
 
 /-- The connection holds the row. -/

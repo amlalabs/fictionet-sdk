@@ -22,7 +22,7 @@ import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollReturnsUdpSend
 import StackProofs.Top.Glue.PollReturnsUdpSocket
 import StackProofs.Top.Glue.PollReturnsWake
-import StackProofs.Top.Glue.PollReturnsTcpAccept
+import StackProofs.Top.Glue.PollReturnsListener
 
 /-! # Every public call that moves no frame returns
 
@@ -70,7 +70,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | poll | pollIngressSingle | pollEgress => cases still
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
   | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.link address link
-  | addTcp => exact reached.addTcp_returns kept.tcp.ready.entries
+  | addTcp => exact reached.addTcp_returns kept.tcp.seated.sized kept.tcp.ready.entries _
   | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
   | pollAt => exact reached.pollAt_returns _
   | pollDelay => exact reached.pollDelay_returns _
@@ -100,7 +100,13 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | udpMaxSizes => exact reached.udpMaxSizes_returns _ _ _
   | removeTcp _ minted => exact reached.removeTcp_returns _ minted
   | releaseTcp _ minted => exact reached.releaseTcp_returns _ minted
-  | accept listener minted => exact reached.accept_returns kept.tcp listener minted
+  | openListener => exact reached.openListener_returns kept.tcp _ _ _ _
+  | accept _ minted => exact reached.accept_returns kept.tcp _ minted
+  | closeListener _ minted => exact reached.closeListener_returns kept.tcp _ minted
+  | abortListener _ minted => exact reached.abortListener_returns kept.tcp _ minted
+  | setListenerOptions _ minted => exact reached.setListenerOptions_returns kept.tcp _ minted _
+  | listenerStatus _ minted => exact reached.listenerStatus_returns kept.tcp _ minted
+  | listenerOptions _ minted => exact PublicAsk.listenerOptions_returns _ minted
   | listen _ minted => exact reached.listen_returns _ minted _
   | setTcpOptions _ minted => exact reached.setTcpOptions_returns _ minted _
   | closeTcp _ minted => exact reached.closeTcp_returns _ minted
@@ -115,7 +121,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | tcpStatus _ minted => exact reached.tcpStatus_returns _ minted
   | tcpPeek _ minted => exact reached.tcpPeek_returns _ minted _
   | tcpPeekSlice _ minted => exact reached.tcpPeekSlice_returns _ minted _
-  | addUdp => exact reached.addUdp_returns
+  | addUdp => exact reached.addUdp_returns _
   | removeUdp _ minted => exact reached.removeUdp_returns _ minted
   | closeUdp _ minted => exact reached.closeUdp_returns _ minted
   | bindUdp _ minted => exact reached.bindUdp_returns needs _ minted _

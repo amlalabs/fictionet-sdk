@@ -42,7 +42,7 @@ theorem syn_of_matches {item : Owed} {entry : QueuedReply} (same : OwedItemMatch
   cases entry <;> exact congrArg Flags.syn same.flags
 
 /-- The ring owes a SYN,ACK to `ends` exactly when the log has one queued for their pair. -/
-theorem cookieFor_iff_queued {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem cookieFor_iff_queued {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (queue : HostOwedMatch mem laws s l) (ends : conn.Ends) :

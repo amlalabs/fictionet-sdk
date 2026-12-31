@@ -107,7 +107,7 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .device_mtu_eq => [.deviceMtu]
   | .device_mtu_range => []
 
-variable (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+variable (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
   (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
 
 /-- Field `f` of `ClockInv` for host `s` and log `l`. -/
@@ -123,7 +123,7 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .owed_len_le => s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   | .owed_start_lt => s.owed_start.val < ((owedLaw laws).view s.owed).length
   | .turn_bound => ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
-      0 < n.val → s.turn.val < n.val
+      s.turn = 0#usize ∨ s.turn.val < n.val
   | .deferred_clock => s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   | .row_now_le => ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   | .row_ecn_hold_clock => ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
@@ -144,7 +144,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
 
 theorem ClockInv.field (h : ClockInv mem laws config key cookieKey deviceMtu s l) :
@@ -214,9 +214,9 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
   case owed_len_le => rw [hs.1, hs.2]; exact h
   case owed_start_lt => rw [hs.1, hs.2]; exact h
   case turn_bound =>
-    intro n hn hpos
+    intro n hn
     rw [hs.2]
-    exact h n (by rw [← hs.1]; exact hn) hpos
+    exact h n (by rw [← hs.1]; exact hn)
   case deferred_clock =>
     obtain ⟨hmask, hat, hle⟩ := hs
     intro hm

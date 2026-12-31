@@ -19,7 +19,7 @@ namespace TcpLayerPureAck
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The clauses of the reachable invariant that `WellFormedRow` reads. -/
-theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : memory.Config} {matched : Prop}
+theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : RowPlaces} {matched : Prop}
     {key : Std.Array U8 32#usize} {row : conn.Conn Bf Rn} (slot : RowSlotWfWith laws config matched row)
     (clauses : RowClauses laws config key row)
     (peerFinFresh : (row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .FinWait1 ∨
@@ -49,7 +49,7 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : memory.Confi
     synAcked, finState := clauses.est_fin_none, peerFinFresh
     unaNext := c.una_le_next, finSent := c.fin_sent, ourFinAcked }
 
-theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (reachable : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -73,7 +73,7 @@ theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : memory.Con
 
 #print axioms wellFormed_of_reachable
 
-theorem tx_of_reachable {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem tx_of_reachable {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (reachable : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -85,7 +85,7 @@ theorem tx_of_reachable {laws : TcpStorageLaws mem} {config : memory.Config}
 #print axioms tx_of_reachable
 
 /-- No live row of a reachable host is ahead of the host clock, on any lawful storage. -/
-theorem clock_of_reachable {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem clock_of_reachable {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (reachable : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :

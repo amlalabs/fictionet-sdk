@@ -216,10 +216,10 @@ theorem IdleUntil.open_passive (laws : TcpStorageLaws mem) (idle : IdleUntil mem
   replace idle := idle.stepped now
   rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, Std.bind_ok, Std.uncurry_apply_pair] at run
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem _ _ _ _ _ _).mp run with
-  | vacant | refused | busy => exact idle
-  | gone _ _ _ flush _ select => exact (idle.flush_row_reset laws flush).vacant laws select
+  | unfilled | refused | busy => exact idle
+  | gone _ _ _ _ flush _ select => exact (idle.flush_row_reset laws flush).vacant laws select
   | opened => exact absurd rfl (refused _)
-  | failed _ _ _ flush _ select _ failed _ =>
+  | failed _ _ _ _ flush _ select _ failed _ =>
     replace idle := idle.flush_row_reset laws flush
     cases (TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp failed
     exact idle.write laws select rfl (idle.row_mut laws select)

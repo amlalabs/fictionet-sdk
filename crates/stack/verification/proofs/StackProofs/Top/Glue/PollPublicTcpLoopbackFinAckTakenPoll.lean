@@ -37,7 +37,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen) (fine : ss.tcp.host.micros = 0#u64)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (reportsBefore : ss.tcp.host.reports_owed = false) (udpQuiet : ss.udp_quiet = true) :
     Nonempty (LoopbackTcpEchoFifthPoll ifc ss pkt
       { receivedHost with rows := loopbackTcpRowsOf server { after with owes := false } extra }
@@ -71,8 +71,8 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have pull := bare_ip_loopback_pull_phase_quiet ifc received quiet reports udpErr udpCount
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
+  have pull := bare_ip_loopback_pull_phase_quiet ifc received quiet reports udpErr noUdp
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
   have egress := bare_ip_loopback_egress_quiet_after ifc pulled socketsAfter hostAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) quiet rfl rfl scan reports finish
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc
@@ -82,7 +82,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
         tableClocked ss 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked ss 0#u64) udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr udpCount
+    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc _ ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss _ received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress

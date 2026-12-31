@@ -16,9 +16,9 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 /-- The ring view of a socket's receive queue holds as many datagrams and as many octets as wait
 on its socket's port. -/
-theorem receive_queue_view_counts {c : Cfg} {rows : R} {n i : Usize} {named : Usize → ReceivePort}
+theorem receive_queue_view_counts {rows : R} {n i : Usize} {named : Usize → ReceivePort}
     {host : State} {sock : Socket M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (queues : PortQueues mem c rows n named host) (inside : i.val < n.val)
+    (queues : PortQueues mem rows n named host) (inside : i.val < n.val)
     (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock))
     (rx : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       sock.rx es met pay) :

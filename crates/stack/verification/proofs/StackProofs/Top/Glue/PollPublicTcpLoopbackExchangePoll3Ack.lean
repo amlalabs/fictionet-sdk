@@ -322,7 +322,7 @@ structure BareIpLoopbackPoll3AckOutcome
   ss3TcpPending : ss3.tcp.pending = false
   ss3TcpRoomGiven : ss3.tcp.room_given = false
   ss3TcpCount : ss3.tcp.count = 2#usize
-  ss3UdpCount : ss3.udp.count = 0#usize
+  ss3NoUdp : NoUdpSocket ss3.udp
   ss3UdpSendErr : ss3.udp.udp.send_error = none
   ss3UdpDeferredAt : ss3.udp.udp.deferred_at = core.num.U64.MAX
   ss3TcpSet : ss3.tcp.set = opened.ssConnect.tcp.set
@@ -397,7 +397,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     exact hTakeMtu
   have hPrePull := bare_ip_loopback_pull_phase_quiet p2.iface2 (tableClocked p2.ss2 0#u64) p2.quiet2
     (by rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
-    p2.ss2UdpSendErr p2.ss2UdpCount
+    p2.ss2UdpSendErr p2.ss2NoUdp
   have hRecv := bare_ip_loopback_receive_one_tcp_frame p2.iface2 { tableClocked p2.ss2 0#u64 with udp_quiet := true } p2.synAckFrame p2.ipDatagram
     (.Row 1#usize) hostRx p2.quiet2
     (by rw [p2.ss2TcpCount]; decide)
@@ -413,7 +413,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     change p2.synAckTx.hostAfter.reports_owed = false
     rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed
   have hPull := bare_ip_loopback_pull_phase_quiet p2.iface2 { ssRx with udp_quiet := true } p2.quiet2
-    hHostRxRep p2.ss2UdpSendErr p2.ss2UdpCount
+    hHostRxRep p2.ss2UdpSendErr p2.ss2NoUdp
   obtain ⟨ackTx⟩ := bare_ip_loopback_tcp_ack_tx p2 clientEstab srvEdge64 adv hSrvEdgeVal hEstabFields
   have hEgress := bare_ip_loopback_egress_one_tcp_frame p2.iface2
     { ssRx with udp_quiet := true } ackTx.hostPrep ackTx.hostAfter
@@ -421,7 +421,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
       (loopbackAckSpec serverPort clientPort p2.synAckTx.cliAck32 ackTx.srvAck32)) true p2.quiet2
-    rfl p2.ss2TcpPending p2.ss2TcpRoomGiven
+    rfl p2.ss2TcpPending p2.ss2TcpRoomGiven p2.ss2NoUdp.leaving
     rfl rfl (by unfold loopbackAckIpSend loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
     ackTx.prepareAck ackTx.emitAck
@@ -471,7 +471,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     ss3TcpHost := rfl, ss3TcpDueAt := rfl,
     ss3TcpInput := rfl, ss3TcpTouched := rfl, ss3TcpCalled := rfl, ss3TcpReported := rfl,
     ss3TcpPending := p2.ss2TcpPending, ss3TcpRoomGiven := p2.ss2TcpRoomGiven,
-    ss3TcpCount := p2.ss2TcpCount, ss3UdpCount := p2.ss2UdpCount,
+    ss3TcpCount := p2.ss2TcpCount, ss3NoUdp := p2.ss2NoUdp,
     ss3UdpSendErr := p2.ss2UdpSendErr, ss3UdpDeferredAt := p2.ss2UdpDeferredAt,
     ss3TcpSet := p2.ss2TcpSet,
     ss3TcpEntries := p2.ss2TcpEntries,

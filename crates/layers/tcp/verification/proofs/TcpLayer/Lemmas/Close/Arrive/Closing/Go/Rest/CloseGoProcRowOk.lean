@@ -407,13 +407,13 @@ row's by the settled crossing options (`close_shift_of_settled`), and
 `sent_before` comes from the record's endpoint trace. Named inputs: the fields
 of `CloseGoOpenFields`. -/
 theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l r : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -469,7 +469,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e)
     (hxp : x.d.throttled = rxReplyPaced c x.seg .process := by rfl) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial

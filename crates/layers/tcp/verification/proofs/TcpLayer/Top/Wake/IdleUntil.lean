@@ -20,6 +20,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s next : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} {wake : U64}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- A row that owes nothing and whose timers are not over before `wake`. -/
 abbrev RowIdle (wake : U64) (row : conn.Conn Bf Rn) : Prop :=
@@ -64,15 +65,25 @@ theorem IdleUntil.of_gives_no_work (idle : IdleUntil mem s wake) (step : GivesNo
     (fun ⟨owes, empty, far, _⟩ => ⟨owes, empty, by have := seq.FAR_val; rw [far]; scalar_tac⟩)
     fun ⟨old, prior, owes, reset, same⟩ => ⟨old, prior, owes, reset, by rw [same]⟩
 
+/-- A table that reads the same. -/
+theorem IdleUntil.of_rows_agree (idle : IdleUntil mem s wake) {rows : Rw}
+    (same : Storage.RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows s.rows) :
+    IdleUntil mem { s with rows } wake where
+  owed := idle.owed
+  mask := idle.mask
+  counted := idle.counted.imp fun _ => same.count.trans
+  rows i row := fun ⟨n, counted, inside, found⟩ =>
+    idle.rows i row ⟨n, same.count.symm.trans counted, inside, (same.row i).symm.trans found⟩
+
 /-- Rows that owe nothing owe no reset, in a host of the relation. -/
 theorem TcpRel.idle_until (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (owed : s.owed_len = 0#usize)
     (mask : s.deferred_mask = 0#u8) (rows : ∀ i row, SlotSome mem s i row →
       row.owes = false ∧ wake.val ≤ row.incarnation.timers.wake.val) : IdleUntil mem s wake := by
-  obtain ⟨_, _, base⟩ := rel
-  obtain ⟨_, _, held, _, due⟩ := base.1.toRel.witness
+  obtain ⟨_, _, base⟩ := id rel
+  obtain ⟨_, _, held, _, _⟩ := base.1.toRel.witness
   refine ⟨owed, mask, held.count_ok.imp fun _ => And.left, fun i row slot => ?_⟩
   obtain ⟨idle, later⟩ := rows i row slot
-  exact ⟨idle, by_contra fun some_ => by simpa [idle] using due.pending_reset_tracked i row slot some_, later⟩
+  exact ⟨idle, by_contra fun some_ => (nomatch idle.symm.trans (rel.owes_reset slot some_)), later⟩
 
 /-- A host at rest, with nothing put off, is idle until the wake it answers. -/
 theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
@@ -90,7 +101,7 @@ theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
   have plans : ∀ (j : Usize) (row : conn.Conn Bf Rn), (0#usize).val ≤ j.val → j.val < count.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
       row.owes = true → ∃ p, TcpLayerTopTimersWake.planOf mem row = ok p := fun j row _ inside found _ =>
-    TcpLayerTopTimersPlan.planOf_total mem laws config key rows ⟨count, counted, inside, found⟩
+    TcpLayerTopTimersPlan.planOf_total mem laws _ key rows ⟨count, counted, inside, found⟩
   refine rel.idle_until owed free fun i row slot => ⟨(rests.rows i row slot).1.resolve_right fun put => put.2.1 noMark, ?_⟩
   rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp) plans with
     ⟨-, zero⟩ | ⟨-, least, below, ends⟩
@@ -117,7 +128,7 @@ theorem IdleUntil.wake_far (idle : IdleUntil mem s seq.FAR)
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = _
   rw [TcpEffect.Tcp.layer_wake_eq, TcpLayerTopTimersChosen.earliest_spec mem s count idle.owed idle.mask counted]
   rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp)
-      (fun _ _ _ inside found _ => TcpLayerTopTimersPlan.planOf_total mem laws config key rows
+      (fun _ _ _ inside found _ => TcpLayerTopTimersPlan.planOf_total mem laws _ key rows
         ⟨count, counted, inside, found⟩) with
     ⟨⟨j, row, _, _, inside, found, _, owes, _⟩, _⟩ | ⟨_, least, ⟨_, _, met⟩, ends⟩
   · exact absurd ((idle.rows j row ⟨count, counted, inside, found⟩).1.symm.trans owes) nofun
@@ -141,7 +152,7 @@ theorem quick_wake_idle (rel : TcpRel mem laws config key cookieKey deviceMtu s 
 
 /-- Clearing a place keeps the host idle. -/
 theorem IdleUntil.settle (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem s at_ = ok (did, next)) : IdleUntil mem next wake :=
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : IdleUntil mem next wake :=
   idle.of_gives_no_work (settle_gives_no_work laws idle.counted (fun row slot _ => .inl (idle.rows at_ row slot).2.1) run).1
 
 /-- Pulling a report keeps the host idle. -/

@@ -27,7 +27,7 @@ set_option autoImplicit false
 namespace TcpLayerAnswers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
 
 /-- A segment that asks to open: its ports, its pair, and the resets it waits for. -/
@@ -66,21 +66,21 @@ private theorem opening_spec {protocol : U8} {d : fictionet_interface_datagrams.
 
 /-- The host left the arrival `b` in the state `t`, reached by the resets that go before the answer: with a reply in its
 queue, when the segment may owe a reset, or without room in the queue for the resets that `b` waits for. -/
-structure LeftAt (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+structure LeftAt (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s t : Tcp M Bf Rn Rw Ow)
     (l es : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) : Prop where
   reached : t = s ∨ ∃ endpoints bytes ready, Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)
   rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu t (l ++ es) h
   at_ : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
     ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es
-  busy : 0 < t.owed_len.val ∧ MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  busy : 0 < t.owed_len.val ∧ MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (tcpCookieTags cookieKey) (l ++ es) (tcpReading.below (downs h) (.record b)) ∨
     ∃ st first, SynBehindResets (l ++ es) (tcpReading.below (downs h) (.record b)) st first ∧
       ((owedLaw laws).view t.owed).length < st.replies.length + first.length
   retired : RetiresWaits mem s t es
 
 /-- An arrival taken, or left by a host that has a reply or a reset to send. -/
-def TakenOrLeft (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def TakenOrLeft (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -138,7 +138,7 @@ theorem arrive_taken_or_left {b : Bl}
   simp only [↓reduceIte, before, bind_ok, uncurry_apply_pair] at run
   have ended : (∃ l₁, toHostLog l₁ = toHostLog l ∧
       FoundMayEnd mem laws config key cookieKey deviceMtu { s with clock := effNow s now } l₁ found) →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport protocol d)))) := by
     rintro ⟨l₁, same, i, row, cs, rfl, slot, four, reads, rows, ends⟩
     have := mayOweReset_of_mayEnd (h := h) (proto := protocol) reads rows addresses network data sourcePort destinationPort
@@ -172,9 +172,9 @@ theorem arrive_taken_or_left {b : Bl}
         ((RowsKept.refl t).of_arrive_ready (laws := laws) arrived)⟩, at_append step.at_ at_,
       fun known => by simpa [List.append_assoc] using fine (step.fine known),
       is.imp_right fun ⟨same, held, control, left⟩ => ⟨same, held, control, t, left⟩⟩
-  have answered (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have answered (control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (tcpCookieTags cookieKey) (l ++ es₁) (tcpReading.below (downs h) (.record (.Upward (.Transport protocol d)))) →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport protocol d))))) :
       TakenOrLeft mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport protocol d)) := by
     obtain ⟨a, s', arrived, -, ⟨es, ⟨rel, retired⟩, at_, fine, -⟩ | ⟨-, owes, may, es, ⟨rel, retired⟩, at_, fine⟩⟩ :=

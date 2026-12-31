@@ -80,7 +80,7 @@ section main
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Helper for the expired-`TIME-WAIT` branch of `host_abort`: when
 `time_wait_due = true`, `host_abort` ticks the `TIME-WAIT` row closed with
@@ -91,7 +91,7 @@ theorem call_abort_tw_expired
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r : conn.Conn Bf Rn)
@@ -170,10 +170,10 @@ theorem call_abort_tw_expired
     · have hdec : twAnchor inc.agreed inc.proto + 2 * mslMs = seq.FAR.val := by
         simpa [hfar_t] using htw_far.symm
       rw [heq_f] at ht_eq; rw [ht_eq, hdec]
-  have hvalid1 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+  have hvalid1 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 inc.agreed
       (proj (entries inc.log ++ [.wire (.closed t .timeWaitDone)])) := by
     rw [proj_snoc_closed]
-    apply validTraceUntimed_snoc_closed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+    apply validTraceUntimed_snoc_closed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 inc.agreed
       inc.proto t .timeWaitDone htr_inc.2.2.2.2.1
       (fun e he => by
         obtain ⟨en, hen, hpr⟩ := List.mem_filterMap.mp he
@@ -240,10 +240,10 @@ theorem call_abort_tw_expired
       show (if n = nmId then pre ++ [TcpLayerTopTimersTickReads.extendMany inc [e1, e2]]
         else cs n) = _
       simp only [hn, ↓reduceIte]
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
     ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hhost_eq, ← hcs_fun]
     exact TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hreads hm.in_names hcs_eq
@@ -406,7 +406,7 @@ theorem call_abort_tw_expired
       · exact Or.inr h
     exact ⟨fun htx => by rw [hr1_eq]; exact hcd.2.1 (h0.1 (htx_imp htx)),
       fun hrx => by rw [hr1_eq]; exact hcd.2.2 (h0.2 (hrx_imp hrx))⟩
-  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
+  have hwf_r1 : SlotWf laws (config.places (slotRecordId nm.row r1)) deviceMtu cs' (l ++ es) nm.row r1 := by
     rw [hr1_eq]
     exact hwfI.ended hwfI.recv_ring hwfI.send_ring
       (show r.send_buffer.len = 0#usize from

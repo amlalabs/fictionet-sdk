@@ -104,7 +104,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **An ECN timer-hold release keeps `TcpTopRel`.** Slot `at_` holds `row`; the
 arrival tick runs at the host clock `now` in the branch `TickEcnRelease`, and `main` is the
@@ -117,7 +117,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     {h : List LayerEv} {at_ : Usize} {row main : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
@@ -139,7 +139,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws after cs' (l ++ es) ∧ DueInv deviceMtu mem laws after cs' (l ++ es) ∧
@@ -207,8 +207,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   refine ⟨?_, g2, g3, g1⟩
   -- the row facts of a reading
   have hrow_of : ∀ (cs : Nat → List (Inc Msg)),
-      SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
-      SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ rowI ∧
+      SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
+      SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ rowI ∧
       ∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
         RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) rowI inc ∧
         RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
@@ -263,7 +263,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     let installed : Tcp M Bf Rn Rw Ow := raiseFlags main { s with rows := back (some main) }
     let timing (records : Nat → List (Inc Msg)) : Prop :=
       (TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ [e0]) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [e0])) records (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu installed records (l ++ [e0]) →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [e0] now.val now.val) ∧
@@ -347,7 +347,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
       set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'
       have hpr : inc'.proto = inc.proto := TcpLayerTopTimersTickEcnRfc.proto_extendLast_timer inc now.val
-      have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ [e0])) (csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (tcpCookieTags cookieKey) := by
         rw [toHostLog_append]
         exact TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs (t := now.val) hpair.symm
@@ -395,7 +395,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (hguard ((hRows.syn_una_iss_sync at_ row hslot hft).2 start) start).1
       have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0])
         (cs' := csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (inc := inc) (inc' := inc')
-        bR bM eR eM hB hftI hunaI
+        bR bM eR eM ((congrArg config.places hid).symm ▸ hB) hftI hunaI
         (by rw [keptIdleFields.ecn]; exact hbr.timer_held) (by rw [keptIdleFields.send]; exact past) keptIdleFields.owes (Or.inl rfl) hr2 hw (by rw [hid]; exact hcs)
         (by rw [hid]; simp [csSnoc, hinc']) rfl hpr
         (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) trivial rowClock.le
@@ -416,9 +416,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         cases he
       · rw [hpr]
         exact hRows.all_syns_ws nm hnm inc hinc_mem
-      · have hT1 : SlotInv laws config key cookieKey deviceMtu (csSnoc cs nm pre inc (.entry (.timerExpired now.val)))
+      · have hT1 : SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu (csSnoc cs nm pre inc (.entry (.timerExpired now.val)))
             (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ main := by
-          rw [hrow1]; exact hT
+          rw [hrow1]; exact (congrArg config.places hid) ▸ hT
         exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
       · intro hc
         exact absurd (g1.symm.trans hc) (ne_closed_of_ft hft)

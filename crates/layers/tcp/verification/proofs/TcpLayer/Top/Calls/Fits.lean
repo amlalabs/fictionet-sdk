@@ -19,45 +19,32 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- What `Tcp::new` asks of a row it is given, which `memory::row_fits` checks: the lengths of its
-buffers and run tables. -/
-structure RowFits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
-    (row : conn.Conn Bf Rn) : Prop where
-  /-- The receive buffer has the configured length: a longer one is refused too. -/
+/-- What `Tcp::new` asks of a row it is given, which `memory::row_fits` checks: neither buffer is longer than half of
+what a `usize` counts. -/
+structure RowFits (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop where
   receive : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok b →
-    b.length = config.receive_bytes.val
-  /-- The send buffer has the configured length: a longer one is refused too. -/
+    b.length ≤ Usize.max / 2
   send : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok b →
-    b.length = config.send_bytes.val
-  /-- The table of the data received early holds the configured runs. -/
-  early : ∀ r, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.early.rows = ok r →
-    config.early_runs.val ≤ r.length
-  /-- The table of the data the peer says it holds (SACK) holds the configured runs. -/
-  sacked : ∀ r, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.sacked.rows = ok r →
-    config.runs.val ≤ r.length
+    b.length ≤ Usize.max / 2
 
 /-- The configuration and arenas `Tcp::new` takes. -/
 structure Fits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
     (arenas : memory.Arenas M Bf Rn Rw Ow) : Prop where
-  /-- `config.receive_bytes > MAX_HALF` refuses. -/
-  receive_bytes : config.receive_bytes.val ≤ Usize.max / 2
-  /-- `config.send_bytes > MAX_HALF` refuses. -/
-  send_bytes : config.send_bytes.val ≤ Usize.max / 2
-  /-- `arenas.rows.count() < need.rows` refuses. -/
+  /-- `arenas.rows.count() < config.connections` refuses. -/
   places : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
     config.connections.val ≤ n.val
-  /-- `owed < need.owed`, `owed == 0` and `owed > MAX_HALF` refuse. -/
+  /-- `owed < config.resets`, `owed == 0` and `owed > MAX_HALF` refuse. -/
   owed : ∀ o, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref arenas.owed = ok o →
     config.resets.val ≤ o.length ∧ 0 < o.length ∧ o.length ≤ Usize.max / 2
-  /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every place below the count holds a row. -/
+  /-- `!memory::buffers_fit(&arenas.rows)` refuses: every place below the count holds a row. -/
   populated : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
     ∀ i : Usize, i.val < n.val →
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row)
-  /-- `!memory::buffers_fit(&arenas.rows, &need)` refuses: every row present fits. -/
+  /-- `!memory::buffers_fit(&arenas.rows)` refuses: every row present fits. -/
   rows : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n →
     ∀ i : Usize, i.val < n.val → ∀ row,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row) →
-      RowFits mem config row
+      RowFits mem row
 
 /-- **The row table can say how many places it has**: `count` returns for every table. The storage
 laws do not say it. `Tcp::new` counts the rows it is given before anything else reads them. -/

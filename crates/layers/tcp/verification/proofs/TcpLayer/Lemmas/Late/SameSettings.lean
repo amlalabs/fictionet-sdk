@@ -15,15 +15,15 @@ set_option autoImplicit false
 namespace TcpLayerLate
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv}
 
 /-- The log of the row has the settings of the other reading, and its R2 is a count and a time. -/
 theorem settings_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} {inc inc₀ : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l i row inc₀)
     (named : slotRecordId i row ∈ names (toHostLog l)) (member : inc ∈ cs (slotRecordId i row))

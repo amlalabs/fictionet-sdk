@@ -143,7 +143,7 @@ section Main
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- When `Layer.prepare` returns `ok (some hd, s')` with `s'.prepared = .Row at_`,
 `s'` satisfies the slot, liveness, clock, and deferral preconditions of

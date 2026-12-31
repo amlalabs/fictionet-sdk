@@ -99,7 +99,7 @@ theorem take_with_ce_spec (mem : memory.Memory M Bf Rn Rw Ow)
   cases ce <;> simp [TcpLayerTakeWithCe.take_with_ce_eq]
 
 theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -131,7 +131,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     -- The reset ring has room:
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     -- The record's last log, as the invariant gives it:
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -144,7 +144,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset sg.ack, { row with now := eff, owes := row.ack_owed || row.owes }))
-    (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hrecv : RecvOk netR (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true)

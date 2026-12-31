@@ -18,13 +18,13 @@ namespace TcpLayerTopTimersReset
 
 /-- A row put off below owes no segment and has its mark: it is asked for again. -/
 theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row armed : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg} {plan : output.Plan} {now : U64}
     {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (step : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row (deferRow armed) init inc inc2)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ s.clock.val)
     (due : DueInv deviceMtu mem laws s cs l) (live : row.state ≠ .Closed) (reset : row.reset = .None)

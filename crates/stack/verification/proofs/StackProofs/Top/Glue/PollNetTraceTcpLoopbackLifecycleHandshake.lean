@@ -28,8 +28,8 @@ theorem Began.established_acknowledged
     stream.Tcp.row_syn_acknowledged Net.tcp.fictionet_layer_tcpmemoryMemoryInst s₄.tcp.host slot = ok true :=
   PublicTrace.established_acknowledged (final := rest iface5 s₄) began.start
     (.cons (.setIpAddrs bareIpLoopbackCidrs true iface1 began.told began.setIpAddrs) <|
-      .cons (.addTcp (.Ok server) began.added₁ began.addServer) <|
-      .cons (.addTcp (.Ok client) began.added₂ began.addClient) <|
+      .cons (.addTcp loopbackTcpBuffers (.Ok server) began.added₁ began.addServer) <|
+      .cons (.addTcp loopbackTcpBuffers (.Ok client) began.added₂ began.addClient) <|
       .cons (.listen server mintedServer ⟨none, serverPort⟩ (.Ok ()) began.listening
         (StackEffect.tcp_view_listen _ ▸ began.listen)) <|
       .cons (.connect client mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())

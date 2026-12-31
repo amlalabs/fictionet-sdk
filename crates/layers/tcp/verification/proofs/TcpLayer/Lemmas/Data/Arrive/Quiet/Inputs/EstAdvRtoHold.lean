@@ -116,7 +116,7 @@ variable {M Bf Rn Rw Ow : Type}
 `TcpTopInvPlus`. -/
 theorem tcpTopInvPlus_clock_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -143,7 +143,7 @@ section EstablishedDischarges
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 3: Unconditional `w_karn_covered` and `Fld.alive_sync` -/
 

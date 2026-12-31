@@ -17,12 +17,12 @@ set_option autoImplicit false
 namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- A slot whose clock is `clock`. -/
-theorem WindowWaits.at_slot {matched : Prop} {nm clock : Nat} (kept : WindowWaits row inc.agreed (entries inc.log))
+theorem WindowWaits.at_slot {config : RowPlaces} {matched : Prop} {nm clock : Nat} (kept : WindowWaits row inc.agreed (entries inc.log))
     (wf : RowSlotWfWith laws config matched row) (now : row.now.val ≤ clock) (live : row.state ≠ .Closed)
     (logged : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     {es : List (Entry Msg)} (quiet : ∀ e ∈ es, WaitQuiet e) (dated : ∀ e ∈ es, clock ≤ e.time) :

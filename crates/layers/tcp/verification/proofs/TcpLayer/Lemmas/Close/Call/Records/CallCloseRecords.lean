@@ -75,7 +75,7 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # TcpLayerTopCloseCall: call_close with the records, in every state -/
 
@@ -88,7 +88,7 @@ theorem call_close_records
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data)
@@ -308,7 +308,7 @@ theorem call_close_records
           · exact connectionLive_of_listening inc.agreed (entries inc.log) inc.start.isReopened (hm.listen_sync hst).2.1
           · exact (hm.live_sync (by simp [HasFourTuple, hst])).1
         obtain ⟨htr1, htr2, hno2_zero, h3_pos⟩ :=
-          endpoint_close_early_steps (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+          endpoint_close_early_steps (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0
             tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened t
             htr_inc hm.no_pending_obl htr_le hm.not_ended hm.not_awaiting_rst hm.not_pending_abort
             hph_early hnl_early.1 hnl_early.2 hlive_inc hnoclose hm.no_abort_call
@@ -332,18 +332,18 @@ theorem call_close_records
           rw [hinc2_proto]; exact ended_snoc_closed _ t .userClose
         have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
         have hev2 : ∀ x ∈ inc2.own, x.Ok net := hev_snoc hev1 trivial
-        have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hinc1_ok : inc1.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
           ⟨net, hnet, hev1, by rw [hinc1_ent]; exact_flag htr1⟩
-        have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
           ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
-        have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc1]) :=
+        have hre1 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc1]) :=
           incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
             (fun _ _ h => by dsimp [e1] at h; cases h)
             (fun _ h => by dsimp [e1] at h; cases h)
             (by rw [hinc1_proto, sndState_snoc_closeRequested]) hinc1_ok
-        have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) (tcpCookieTags cookieKey) :=
           TcpLayerTopRecoverable.hostReads_snoc hreads hm.in_names hcs_eq x1 hhost_le rfl
             (tagOk_none inc.pair (.user t .close) rfl rfl rfl)
@@ -368,14 +368,14 @@ theorem call_close_records
           rcases he with h0 | rfl
           · exact hhost_le e h0 ta hta
           · simp [x1, e1, HostEv.time, Ev.time, Entry.time] at hta; omega
-        have hre2 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc2]) :=
+        have hre2 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc2]) :=
           incReopens_extendLast_closeAbort hR1
             (by rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hm.in_names)
             (by simp [TcpLayerTopRecoverable.csSnoc, inc1]) hhost_le1 rfl
             (fun _ _ h => by dsimp [e2] at h; cases h)
             (fun _ h => by dsimp [e2] at h; cases h)
             (by rw [hinc2_proto, hinc1_proto, sndState_snoc_closed]) hinc2_ok
-        have context2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have context2 : inc2.Ok (ownConfig (tcpNamedConfigOf config.receive_bytes deviceMtu) nmId) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId inc2)
             (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId inc2) := by
           refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := [e1, e2]) hcs_eq (by simp [TcpLayerTopRecoverable.csSnoc, inc2])
@@ -404,7 +404,7 @@ theorem call_close_records
             · simp [TcpLayerTopRecoverable.csSnoc, selected]
         have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
           (nm := nmId) (x := x1) hrows.handOffs_complete (fun _ same => by cases same)
-        have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2])
             (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) (tcpCookieTags cookieKey) :=
           TcpLayerTopRecoverable.hostReads_snoc hR1

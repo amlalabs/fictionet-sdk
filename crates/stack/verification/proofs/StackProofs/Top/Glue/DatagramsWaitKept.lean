@@ -36,7 +36,7 @@ private theorem DatagramsWait.intake (p : PublicProfile) : WaitsIntake p (Datagr
   learned waits run := fun t => (waits t).learned run
   pull waits run := fun t => (DatagramsPutOff.pull waits run t).weaker fun _ _ _ ⟨now_, waits⟩ => ⟨now_.symm, waits.2 now_.symm⟩
   textWaits waits _ := waits
-  finish waits run := fun t => (waits t).finish run
+  finish waits table run := fun t => (waits t).finish table run
 
 /-- What each call of a poll that sends does to them. -/
 theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p) (DatagramsWait p) where

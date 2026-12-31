@@ -317,10 +317,10 @@ open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The real backoff places the resend cursor at the first outstanding position. -/
-theorem timer_resend_cursor_backoff
+theorem timer_resend_cursor_backoff {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
@@ -347,7 +347,7 @@ theorem timer_resend_cursor_backoff
 
 /-- A timeout event adds no receive to the existing ACK obligations. The
 unchanged timer still covers them, or the row has taken the ACK into its plan. -/
-theorem ack_deadline_backoff {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+theorem ack_deadline_backoff {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc after : Inc Msg}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r) (active : ActiveAt deviceMtu laws cs l i r inc)
     (cr : Bool) (logEq : after.proto = cwOpt cr clk.val inc.proto) (agreed : after.agreed = inc.agreed)
@@ -397,7 +397,7 @@ theorem ack_deadline_backoff {cs : Nat → List (Inc Msg)} {l es : List (CallsEv
 /-- The retransmission retains the idle obligations established by the actual
 preceding idle step. Outstanding text makes both idle formulas independent of
 the newly backed-off RTO. -/
-theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem idle_bounds_backoff {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
@@ -605,7 +605,7 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
 
 /-- An ordinary backoff keeps the row's settings and its TIME-WAIT-at-FAR mark:
 neither the idle step nor the expiry's backoff writes them. -/
-theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem backoff_kept {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
@@ -661,7 +661,7 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- Both timers on the live backoff have a valid arming time. A persist
 deadline installed at the current clock is positive because a previously
 armed retransmission timer has just expired. -/
-theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem backoff_timer_bounds {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
     (active : ActiveAt deviceMtu laws cs l i r inc)
@@ -714,7 +714,7 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
 
 /-- The arrival tick writes the live timeout result in its original slot
 and extends just that slot's incarnation. -/
-theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem slot_step_backoff {config : RowPlaces} {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {ro ao closed : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -795,7 +795,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
       exact ⟨_, rfl, rfl, rfl⟩
 
 /-- The exact host suffix and preserved row histories of an ordinary backoff. -/
-def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
+def TickBackoffOut (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
@@ -815,7 +815,7 @@ def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
   TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
   Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix s.clock.val s.clock.val ∧
     ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ suffix)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ suffix) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ suffix) ∧
@@ -828,7 +828,7 @@ the counted retry history of the last connection log; an R2 close or return
 reads the selected SYN retry and the counted R2 history of every matching
 log; the legacy ECN release with no retained handoff reads that the log has
 no RTO position. -/
-def TickRecordInputs (deviceMtu : Aeneas.Std.U32) (laws : TcpStorageLaws mem) (config : memory.Config)
+def TickRecordInputs (deviceMtu : Aeneas.Std.U32) (laws : TcpStorageLaws mem) (config : RowPlaces)
     (key : Std.Array U8 32#usize) (cs : Nat → List (Inc Msg)) (i : Usize)
     (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
   (TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
@@ -844,7 +844,7 @@ def TickRecordInputs (deviceMtu : Aeneas.Std.U32) (laws : TcpStorageLaws mem) (c
     TcpLayerTopTimersTickRow.WaitsAgree r inc)
 
 /-- Selected-record inputs scoped to `cs` and guarded on R2 by `HasFourTuple ∧ una < max`. -/
-def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem) (config : memory.Config)
+def TickRecordInputsCs (deviceMtu : Aeneas.Std.U32) (_laws : TcpStorageLaws mem) (config : RowPlaces)
     (key : Std.Array U8 32#usize) (_cookieKey : Option TcpCookieKey) (cs : Nat → List (Inc Msg)) (i : Usize)
     (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
   (TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
@@ -865,8 +865,8 @@ theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (l : List (CallsEv Msg)) {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s i r)
-    (inputs : TickRecordInputs deviceMtu laws config key cs i r clk) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
+    (inputs : TickRecordInputs deviceMtu laws (config.places (slotRecordId i r)) key cs i r clk) :
+    TickRecordInputsCs deviceMtu laws (config.places (slotRecordId i r)) key cookieKey cs i r clk := by
   refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2.1, inputs.2.2.2.2⟩
   intro four _ hit
   refine ⟨(inputs.2.1 hit).1, fun inc last => ?_⟩

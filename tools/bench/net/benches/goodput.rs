@@ -901,7 +901,6 @@ mod smol {
     };
     use fictionet_bench_support::Counter;
 
-    use super::support::Fixed;
     use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
     use smoltcp::socket::tcp;
     use smoltcp::time::Instant;
@@ -913,7 +912,7 @@ mod smol {
     dev!(smoltcp);
 
     fn iface(device: &mut Dev, last: u8) -> Interface {
-        let config = Config::fixed(HardwareAddress::Ip);
+        let config = Config::new(HardwareAddress::Ip);
         let mut iface = Interface::new(config, device, Instant::from_millis(0));
         iface.update_ip_addrs(|addrs| {
             addrs
@@ -1080,18 +1079,23 @@ mod ours {
     };
     use fictionet_bench_support::Counter;
 
-    use super::support::{SECRETS, net_limits};
+    use super::support::SECRETS;
     use fictionet_core::{Address, Cidr, Endpoint};
-    use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
     use fictionet_net::address::HardwareAddress;
     use fictionet_net::socket::tcp;
     use fictionet_net::time::Instant;
-    use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
+    use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
     dev!(fictionet_net);
 
-    fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
-        let mut net = Net::builder(HardwareAddress::Ip, SECRETS, limits)
+    const TCP: tcp::TcpBuffers = tcp::TcpBuffers::new()
+        .receive_bytes(BUFFER)
+        .send_bytes(BUFFER);
+
+    /// A net with places for `n` TCP sockets.
+    fn net(device: &mut Dev, last: u8, n: usize) -> OwnedNet {
+        let mut net = Net::builder(HardwareAddress::Ip, SECRETS)
+            .tcp_capacity(n)
             .build(device, Instant::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
@@ -1120,9 +1124,8 @@ mod ours {
         let mut da = dev(shared.clone(), 0);
         let mut db = dev(shared.clone(), 1);
         let n = scenario.flows;
-        // TCP only: no UDP socket, and the least UDP queue the limits take.
-        let mut a = net(&mut da, 1, net_limits(n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER));
-        let mut b = net(&mut db, 2, net_limits(n, BUFFER, 0, 1, MIN_RECEIVE_BUFFER));
+        let mut a = net(&mut da, 1, n);
+        let mut b = net(&mut db, 2, n);
         let mut clients: Vec<TcpStream> = Vec::with_capacity(n);
         let mut listeners: Vec<TcpListener> = Vec::with_capacity(n);
         let mut servers: Vec<Option<TcpStream>> = Vec::with_capacity(n);
@@ -1137,11 +1140,11 @@ mod ours {
         }
         for f in 0..n {
             let port = SERVER_PORT + f as u16;
-            listeners.push(b.listen_with(port, options).unwrap());
+            listeners.push(b.listen(port, 1, TCP, options).unwrap());
             servers.push(None);
             let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), port);
             let client = a
-                .connect_with(remote, CLIENT_PORT + f as u16, options)
+                .connect(remote, CLIENT_PORT + f as u16, TCP, options)
                 .unwrap();
             clients.push(client);
         }

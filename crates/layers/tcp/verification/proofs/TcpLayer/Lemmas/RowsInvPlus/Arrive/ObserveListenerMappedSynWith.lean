@@ -23,7 +23,7 @@ namespace TcpLayerTopRowsInvPlusArrive
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `observe_listener_mapped_syn` with the records step. -/
 theorem observe_listener_mapped_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -55,7 +55,7 @@ theorem observe_listener_mapped_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)

@@ -639,7 +639,7 @@ section HostBurstAndAssembly
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `Kept` preservation across `emitCallsEvs`, appending `[.down (.unit rq octets)]` to `h`. -/
-theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_append_emit_burst {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {nm : Nat} {pair : Lookup.Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {aux : List TimerAuxEntry} {cs' : Nat → List (Inc Msg)}
@@ -647,7 +647,7 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (haux : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced)
     (hxt : tx.t = t)
-    (hR' : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ emitCallsEvs nm pair t tx more aux)) cs' (tcpCookieTags cookieKey))
     (timers : TimerRunsWhileKept cs' (l ++ emitCallsEvs nm pair t tx more aux))
     (hrd : tcpReading.down (.unit rq octets)

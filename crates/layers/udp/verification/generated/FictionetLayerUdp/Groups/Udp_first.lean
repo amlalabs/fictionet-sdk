@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue_at
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
 
@@ -157,7 +157,7 @@ theorem reply_taken (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey
     obtain rfl := List.mem_singleton.mp among
     exact now_ ▸ (Option.some.inj (time.symm.trans at_)).symm
   · rw [← now_]
-    exact TcpLayerTopRecoverable.onTime_of_rel_same_host inv clock queue before.1 before.2.1.1
+    exact TcpLayerTopRecoverable.onTime_of_rel_same_host inv clock queue before.1
       after.2.1.1 log later le_rfl log'.allowed.2.2.2.2.1
       (fun _ among => by rwa [List.mem_singleton.mp among])
       (fun _ among => by rwa [List.mem_singleton.mp among])

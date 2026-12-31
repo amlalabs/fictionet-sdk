@@ -9,7 +9,7 @@ public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_own
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

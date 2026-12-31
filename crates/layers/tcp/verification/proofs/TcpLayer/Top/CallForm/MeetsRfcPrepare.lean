@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `prepare` clause of `MeetsRfc` for `tcp_meets_rfc_quiet_of_rows`, over `topRel`. -/
 theorem tcp_meets_rfc_prepare {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hclock : s₀.clock.val < seq.FAR.val - 1)

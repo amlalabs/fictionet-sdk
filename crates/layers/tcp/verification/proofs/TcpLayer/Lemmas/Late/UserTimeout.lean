@@ -32,7 +32,7 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
   {own cs : Nat → List (Inc Msg)}
 
@@ -50,7 +50,7 @@ theorem unexpired_before {a : Agreed} {log : List (Entry Msg)} {t u : Nat}
 deadline is later and a resend that is due waits for nothing but R2, or the half-open connection is not over. -/
 theorem user_timeout_row (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {t : U64}
     (clock : s.clock.val ≤ t.val) (near : t.val < seq.FAR.val)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s own l)
     (notBefore : NotBeforeInv deviceMtu mem laws s own l) (due : DueInv deviceMtu mem laws s own l)
@@ -138,12 +138,12 @@ theorem waits_of_expired {a : Agreed} {log : List (Entry Msg)} {t : Nat} (over :
 /-- What holds of the user timeout of every row in the invariant's own reading holds in every reading of the
 log that has the window scale the host took from the peer's SYN, the first where the option is there twice. -/
 theorem unexpired_in_readings (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option inc.agreed inc.proto) {t : Nat}
-    (every : ∀ own, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (every : ∀ own, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l) own (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey deviceMtu s own l →
       NotBeforeInv deviceMtu mem laws s own l → DueInv deviceMtu mem laws s own l →
@@ -179,7 +179,7 @@ theorem unexpired_in_readings (after : TcpTopInvPlus mem laws config key cookieK
 theorem user_timeout_not_over (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l')) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)

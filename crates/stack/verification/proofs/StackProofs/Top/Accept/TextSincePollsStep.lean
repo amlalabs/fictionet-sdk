@@ -46,7 +46,7 @@ theorem TextSincePolls.follows (texts : TextSincePolls before m g) (reached : Pu
 theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Program} {r rNext more : Records} {step : Step}
     {tcpNow : Nat} (texts : TextSincePolls before m g) (due : TcpDueKept before) (reached : PublicReached p before m)
     (there : PublicReached p after next) (saw : call.Saw m next seen) (follows : m.Follows seen next)
-    (shown : StepOf call step) (tells : Tells o s r more g told step) (records : RecordsOf n next rNext)
+    (shown : StepOf call step) (tells : TellsOne o s r more g told step) (records : RecordsOf n next rNext)
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
     TextSincePolls after next (told.after o s step rNext more tcpNow) := by
   have old := texts.follows reached there saw follows

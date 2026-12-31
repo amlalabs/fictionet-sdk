@@ -64,7 +64,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Fresh active OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 built directly on public `TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator`
@@ -260,13 +260,13 @@ theorem step_fresh_open_active_plus
     have quiet : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc'.proto := by
       rw [hinc'_proto]
       simp [TcpLayerTopHandshakeSynSentAgreedBase.NoProc, rxs]
-    have hokDefault : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig := by
+    have hokDefault : inc'.Ok (ownConfig (tcpNamedConfigOf config.receive_bytes deviceMtu) nm') key 0 tcpEndpointConfig := by
       have converted := TcpLayerTopFrameHostNoProcAgreed.incOk_agreed_noProc
         (offer' := fun _ => []) (handed' := false) inc'.agreed quiet
         (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc quiet) hok
         (fun _ _ _ sent => by simp [hinc'_proto, txs] at sent)
       simpa using converted
-    have hR_comb : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have hR_comb : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.host (.conn nm' tg)]))
         (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) := by
       rw [hthl]

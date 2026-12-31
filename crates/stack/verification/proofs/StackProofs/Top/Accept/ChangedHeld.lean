@@ -80,7 +80,7 @@ theorem ChangedHeld.start {state : p.State} (start : PublicNetStart p state) {g 
 theorem ChangedHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets}
     {s : Settings} {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat}
     (held : ChangedHeld before.ifaceState g) (shown : StepOf call step)
-    (tells : Tells o s r more g told step) : ChangedHeld after.ifaceState (told.after o s step r' more tcpNow) := by
+    (tells : TellsOne o s r more g told step) : ChangedHeld after.ifaceState (told.after o s step r' more tcpNow) := by
   have mark := PublicCall.changed_after call
   rw [← shown.said] at mark
   have routes : told.routesSet = g.routesSet := congrArg (·.2.2.2.2.2.2.1) tells.settings

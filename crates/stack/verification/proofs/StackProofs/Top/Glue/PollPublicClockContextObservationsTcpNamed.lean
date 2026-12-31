@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 
-/-! # Naming and giving up a TCP socket keeps the TCP table ready
+/-! # Giving up a TCP socket keeps the TCP table ready
 
-`add_tcp` tags one free entry and counts it. `remove_tcp` and `release_tcp`
+`remove_tcp` and `release_tcp`
 clear one tag, count one less, and mark the layer pending, so the table asks
 the TCP host for its deadline until a poll has settled it. -/
 
@@ -101,95 +101,6 @@ private theorem counted_give_back {t : TE} {count : Usize} {es : Slice sockets.T
     rw [slice_set_opt_none_getElem?] at h
     exact others i e h
 
-private theorem add_loop_counted (set : U32) (rows : Usize) : ∀ (t : TE) (count index : Usize) res,
-    sockets.tcp.TcpSockets.add_loop tcp t count set rows index = ok res → Counted tcp t count →
-    Counted tcp res.2.1 res.2.2 ∧ count.val ≤ res.2.2.val := by
-  intro t count index
-  generalize distance : rows.val - index.val = n
-  induction n using Nat.strong_induction_on generalizing t count index with
-  | _ n ih =>
-  subst n
-  intro res run counted
-  rw [sockets.tcp.TcpSockets.add_loop.eq_def] at run
-  by_cases inRange : index < rows
-  · rw [ite_eq_left inRange] at run
-    obtain ⟨next, added, nextVal⟩ := Loop.loopIndex_next index rows inRange
-    have less : rows.val - next.val < rows.val - index.val := by
-      change index.val < rows.val at inRange
-      omega
-    obtain ⟨⟨es, back⟩, borrowed, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    rw [get_mut_entry, Std.bind_ok] at run
-    simp only [uncurry_apply_pair] at run
-    have given := counted_give_back tcpEntries (slot := index) counted borrowed
-    cases at_ : es[index]? with
-    | none =>
-      rw [at_] at run given
-      dsimp only at run
-      rw [added, Std.bind_ok] at run
-      exact ih _ less _ count next rfl res run given
-    | some e =>
-      rw [at_] at run given
-      dsimp only at run
-      obtain ⟨free, isFree, run⟩ := Library.bind_ok_inv run
-      split at run
-      · rename_i free
-        subst free
-        have state : e.state = .Free := by cases h : e.state <;> simp [h] at isFree ⊢
-        split at run
-        · obtain ⟨generation, grown, run⟩ := Library.bind_ok_inv run
-          obtain ⟨tag, tagged, run⟩ := Library.bind_ok_inv run
-          obtain ⟨count', counts, run⟩ := Library.bind_ok_inv run
-          obtain ⟨row, _, run⟩ := Library.bind_ok_inv run
-          have tagNe : tag ≠ 0#u64 := tag_of_ne_zero tagged (by
-            have := Library.add_val grown
-            intro zero
-            rw [zero] at this
-            have one : (1#u32 : U32).val = 1 := rfl
-            have none : (0#u32 : U32).val = 0 := rfl
-            omega)
-          have countVal : count'.val = count.val + 1 := Library.add_val counts
-          have oldTag : e.tag = 0#u64 := by
-            obtain ⟨es0, read0, _, others⟩ := counted
-            obtain ⟨esRef, back0, readRef, borrowed0, _⟩ := tcpEntries t
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
-            obtain rfl := Library.ok_inj (readRef.symm.trans read0)
-            exact others index e at_ (by rw [state]; exact nofun)
-          have wrote := counted_write tcpEntries counted borrowed at_
-            (new := { sockets.TcpEntry.EMPTY with tag, generation, state := .Named }) (count' := count')
-            (fun other => (other rfl).elim) (by simp [oldTag, tagNe, countVal])
-          cases row with
-          | none =>
-            dsimp only at run
-            rw [added, Std.bind_ok] at run
-            obtain ⟨last, le⟩ := ih _ less _ count' next rfl res run wrote
-            exact ⟨last, by omega⟩
-          | some row => cases Library.ok_inj run; exact ⟨wrote, by dsimp only; omega⟩
-        · rw [added, Std.bind_ok] at run
-          exact ih _ less _ count next rfl res run given
-      · rw [added, Std.bind_ok] at run
-        exact ih _ less _ count next rfl res run given
-  · rw [ite_eq_right inRange] at run
-    cases Library.ok_inj run
-    exact ⟨counted, le_refl _⟩
-
-/-- `add_tcp` keeps the TCP table ready, full or not. -/
-theorem TcpTableReady.add_tcp {ss after : Socks} {answer} (ready : TcpTableReady tcp ss.tcp)
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, after)) : TcpTableReady tcp after.tcp := by
-  unfold sockets.SocketSet.add_tcp at run
-  obtain ⟨⟨_, ts⟩, add, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
-  unfold sockets.tcp.TcpSockets.add at add
-  obtain ⟨rows, _, add⟩ := Library.bind_ok_inv add
-  obtain ⟨⟨_, t, count⟩, loop, add⟩ := Library.bind_ok_inv add
-  cases (Library.ok_pair_inj add).2
-  obtain ⟨counted, le⟩ := add_loop_counted tcpEntries _ rows _ _ _ _ loop ready.entries.read
-  refine ⟨⟨counted⟩, fun none quiet => ready.resting (UScalar.eq_of_val_eq ?_) quiet⟩
-  have : count.val = 0 := congrArg UScalar.val none
-  dsimp only at le
-  change ss.tcp.count.val = 0
-  omega
-
 private theorem leave_ready {ts after : TcpSocks} {slot : Usize} {e : sockets.TcpEntry} {es : Slice sockets.TcpEntry}
     (counted : TcpEntriesCounted tcp ts)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
@@ -235,7 +146,8 @@ private theorem free_if_settled_ready {ts after : TcpSocks} {slot : Usize} (coun
   obtain ⟨_, count, same⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
   obtain ⟨_, _, _, _, _, _, _, kept, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ts.host.rows) pull
   have midCounted : TcpEntriesCounted tcp mid := counted.keep count (.of_meta same)
-  obtain ⟨⟨settled, host⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨settled, _⟩, settle, run⟩ := Library.bind_ok_inv run
+  obtain ⟨host, -, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp settle
   simp only [uncurry_apply_pair] at run
   cases settled with
   | false =>
@@ -373,7 +285,6 @@ theorem TcpTableReady.release_tcp {ss after : Socks} {handle : sockets.TcpHandle
 
 end
 
-#print axioms TcpTableReady.add_tcp
 #print axioms TcpTableReady.remove_tcp
 #print axioms TcpTableReady.release_tcp
 

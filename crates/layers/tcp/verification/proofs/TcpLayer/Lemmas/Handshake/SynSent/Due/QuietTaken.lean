@@ -118,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type}
 when `b = .Upward (.Transport proto dg)` is already known to be unicast. -/
 theorem takenArrive_selected_of_general_step_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -179,7 +179,7 @@ theorem takenArrive_selected_of_general_step_unicast
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff event rel effVal hostTime
       (fun _ _ hc => by simp [event] at hc) rfl rfl
-      (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs (toHostLog l) t arriving inputLocal accepted group)
+      (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen) cs (toHostLog l) t arriving inputLocal accepted group)
       (fun _ _ _ hc => by simp [event] at hc)
       (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
       (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -268,7 +268,7 @@ theorem takenArrive_selected_of_general_step_unicast
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet_of_stampsOff`. -/
 theorem arrive_synSent_quiet_taken_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -407,15 +407,15 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     rw [← bad_ack_iff _ _ cycle wireBound, ← value, ← maxEq]
     simp only [Bool.or_eq_true, decide_eq_true_eq]
     exact Iff.rfl
-  have action : ActionOk (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) config.receive_bytes key
+    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) (config.receive_bytes (slotRecordId at_ row)) key
       inc.agreed inc.proto x
     have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
-        synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
+        synSentUnsentEcho (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.proto x :=
       TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsentAt_eq_synSentUnsentEcho (x := x)
         reads rows slot list matched state sent optionsRep.ts segment
-    have cfgCheck : (tcpLocalConfigOf config.receive_bytes deviceMtu key).checkSynSentTsEcho = true := rfl
+    have cfgCheck : (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).checkSynSentTsEcho = true := rfl
     unfold ActionOk
     rw [phase, echoAccepted, cfgCheck, ← echoEq]
     dsimp only [x, Rx.seg, dgArrival]
@@ -475,7 +475,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
           simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
             true_and, Option.getD_some, badWire, goodAck, badEcho, rstDisabled]
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -496,7 +496,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -706,7 +706,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
 theorem arrive_synSent_quiet_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)

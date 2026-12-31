@@ -68,13 +68,13 @@ theorem sends_moved {c : Cfg} {pay pay' : List U8} {gap : Nat} {es : List Meta} 
       data := by rw [keeps _ List.mem_cons_self]; exact h.data }
 
 /-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take `data`: it
-holds an entry or its payload is shorter than `data`. -/
+holds an entry, has no memory, or its payload is shorter than `data`. -/
 structure TxFull (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
     Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
   view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
-  /-- It holds an entry or is too short. -/
-  full : es ≠ [] ∨ pay.length < data.length
+  /-- It holds an entry, has no memory or is too short. -/
+  full : es ≠ [] ∨ NoPlaces mem.coreconvertAsRefSelf_MetaSliceMetaInst tx ∨ pay.length < data.length
 
 /-- `data` was queued from `at'` on at row `j` of `t`, its socket `s0` and the
 queue `q'` after the push, the rows `t'` holding `s0` with `q'` there. -/
@@ -196,39 +196,11 @@ theorem queue_anywhere_loop_spec
             row_count := by rw [hcnt1, hcnt]
             queued := ⟨at', s0, q', { ge := le_refl _, lt := hltv, row := hro, push := hpush, rows := hrow1 }⟩ }⟩
 
-theorem u32_zero_to_be_bytes :
-    octs (core.num.U32.to_be_bytes 0#u32).val = [0, 0, 0, 0] := by
-  have h : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
-    rw [CodecMeaning.u32_to_be_bytes]; decide
-  simp [h]
-
-private theorem u32_max_to_be_bytes :
-    octs (core.num.U32.to_be_bytes core.num.U32.MAX).val = [255, 255, 255, 255] := by
-  have h : (core.num.U32.to_be_bytes core.num.U32.MAX).val = [255#u8, 255#u8, 255#u8, 255#u8] := by
-    rw [CodecMeaning.u32_to_be_bytes]; decide
-  simp [h]
-
-theorem v4_eq_zero_iff (a : Std.Array U8 4#usize) :
-    core.num.U32.from_be_bytes a = 0#u32 ↔ toAddress (.V4 a) = .v4 [0, 0, 0, 0] rfl := by
-  constructor
-  · intro h
-    have ha : a = core.num.U32.to_be_bytes 0#u32 := by rw [← h, AddressOctets.u32_to_from]
-    subst ha
-    simp only [toAddress, Udp.Host.Address.v4.injEq]
-    exact u32_zero_to_be_bytes
-  · intro h
-    simp only [toAddress, Udp.Host.Address.v4.injEq] at h
-    have ha : a = core.num.U32.to_be_bytes 0#u32 := by
-      apply Std.Array.ext
-      apply octs_inj
-      rw [h, u32_zero_to_be_bytes]
-    rw [ha, from_to_u32]
-
 theorem choose_source_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
     (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
-    (st : Udp.Host.State) (busy : Bool)
+    (st : Udp.Host.State) (busy : Bool) (buffer : Option Nat)
     (hnb : ∀ a, req.source = some a →
       Udp.Host.InitializationSend (sendFactsOf c st.ports st.bootstrap (sendOf req)) (toAddress a)
         (toAddress req.destination) = false) :
@@ -243,7 +215,7 @@ theorem choose_source_spec
           resolved loc c.s4 c.s6 = ok loc
       | .Err why =>
           Udp.Host.RefusalAllowed
-            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy }
+            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy, sendBuffer := buffer }
             (sendOf req) (udpSendRefusalOf why) := by
   cases hsrc : req.source with
   | none =>
@@ -290,7 +262,7 @@ theorem choose_source_spec
       rintro (⟨hmem, -⟩ | hinit)
       · have := hownv.2 hmem; cases this
       · have h2 : Udp.Host.InitializationSend
-            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy }
+            { sendFactsOf c st.ports st.bootstrap (sendOf req) with sendQueueBusy := busy, sendBuffer := buffer }
             (toAddress a) (sendOf req).destination = false := hnb a hsrc
         rw [h2] at hinit; cases hinit
     · have hmem : toAddress a ∈ hostAddressesOf c := hownv.1 rfl

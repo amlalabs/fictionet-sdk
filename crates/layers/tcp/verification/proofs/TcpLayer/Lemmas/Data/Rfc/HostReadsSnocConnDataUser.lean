@@ -95,7 +95,7 @@ theorem stateOf_append_last_snoc_end (init : List (Inc Message)) (last : Inc Mes
 `nm` already appears in `log`, and `cs nm = init ++ [last]`) preserves `HostReads`,
 given the extended log read with the host observations of `last` before the call. -/
 theorem hostReads_snoc_conn_dataUser {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
@@ -105,7 +105,7 @@ theorem hostReads_snoc_conn_dataUser {cookies : Option TcpProtoSpec.Cookie.Tag} 
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
     (hnot_tl : ended last.proto = true → nextStart last.toConn ≠ .listen)
-    (hlast_ok : (extendLast last (.entry e)).Ok cfgOf secret tolPpm cfg
+    (hlast_ok : (extendLast last (.entry e)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩

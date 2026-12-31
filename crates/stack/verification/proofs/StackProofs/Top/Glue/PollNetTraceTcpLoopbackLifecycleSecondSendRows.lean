@@ -30,6 +30,7 @@ structure AfterEcho (server client : sockets.TcpHandle) (serverPort clientPort :
   clientBound : clientSeq.val + 6 < 2 ^ 34
   server : RowBetween serverRow .Established serverPort clientPort serverSeq clientSeq 8186 8186
   serverFin : serverRow.incarnation.send.fin = .None ∧ serverRow.incarnation.recv.fin = false
+  serverSends : serverRow.send_buffer.storage.val.length = 8192
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverWake : serverRow.incarnation.timers.wake = seq.FAR

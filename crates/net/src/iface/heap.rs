@@ -6,9 +6,13 @@ use fictionet_block::{Block, Filling, Table};
 
 /// Gives blocks of memory, or refuses, and takes them back.
 ///
-/// A set asks for its memory through this trait only, when it is made and when a
-/// table grows, so that it is the same code for every allocator.
+/// A set asks for its memory through this trait only, when it is made, when a
+/// table grows and when a socket is opened, so that it is the same code for
+/// every allocator.
 pub trait Heap<A: Allocator> {
+    /// Whether it has memory to give after the set is made.
+    const LATER: bool;
+
     /// `n` places of `value`, or `None` when they are refused.
     fn places<T: Clone>(&mut self, n: usize, value: T) -> Option<Block<T, A>>;
 
@@ -28,6 +32,8 @@ pub trait Heap<A: Allocator> {
 pub struct HeapOf<A>(pub A);
 
 impl<A: Allocator + Clone> Heap<A> for HeapOf<A> {
+    const LATER: bool = true;
+
     fn places<T: Clone>(&mut self, n: usize, value: T) -> Option<Block<T, A>> {
         Block::repeat(value, n, self.0.clone()).ok()
     }
@@ -50,6 +56,8 @@ impl<A: Allocator + Clone> Heap<A> for HeapOf<A> {
 pub struct NoHeap;
 
 impl<A: Allocator> Heap<A> for NoHeap {
+    const LATER: bool = false;
+
     fn places<T: Clone>(&mut self, _: usize, _: T) -> Option<Block<T, A>> {
         None
     }

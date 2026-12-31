@@ -119,7 +119,7 @@ private theorem mem_entries_time_local : ∀ (xs : List (Ev Msg)) (e : Entry Msg
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time_local rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
-theorem mtu_inc_entries_time_le_of_host_le {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem mtu_inc_entries_time_le_of_host_le {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {t nm : Nat} {inc : Inc Msg}
     (hreads : MtuHostReads receiveBytes key cookieKey incMtu evMtu log cs)
@@ -141,7 +141,7 @@ theorem mtu_inc_entries_time_le_of_host_le {receiveBytes : Usize} {key : Std.Arr
     exact ⟨net, read⟩
   have hstep : ∀ (xs : List (Inc Msg)) (prev : Option (Inc Msg)) (f : Nat → U32),
       TcpProtoSpec.Linked (prev.map Inc.toConn) (xs.map Inc.toConn) →
-      MtuIncReopens receiveBytes key f xs →
+      MtuIncReopens (receiveBytes nm) key f xs →
       (∀ d ∈ xs, ∃ net, network d.pair = some net) →
       (∀ d ∈ xs, ∀ ev ∈ d.own, ∀ ta, ev.time = some ta → ta ≤ t) →
       (∀ c1 rest1, xs = c1 :: rest1 → ∀ ev ∈ c1.carried, ∀ ta, ev.time = some ta → ta ≤ t) →
@@ -211,7 +211,7 @@ theorem mtu_inc_entries_time_le_of_host_le {receiveBytes : Usize} {key : Std.Arr
     inc hinc ev hev e.time htime
 
 private theorem mtu_current_of_active_row {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {m : U32} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -232,7 +232,7 @@ private theorem mtu_current_of_active_row {mem : memory.Memory M Bf Rn Rw Ow}
   simp [current, hsub, Conn.log]
 
 theorem mtu_recordAt_listen {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -250,7 +250,7 @@ theorem mtu_recordAt_listen {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hrm.not_ended, hph, hl_t]; rfl
 
 theorem mtu_recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -302,7 +302,7 @@ theorem mtu_recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
   · simp [hph, hpair]
 
 theorem mtu_recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : MtuHostReads config.receive_bytes key cookieKey incMtu evMtu (toHostLog l) cs)
@@ -345,7 +345,7 @@ theorem mtu_recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
     change (if ended inc.proto then _ else _) = _; rw [hend]; rfl
 
 theorem mtu_mem_held_tcbs_iff {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : MtuHostReads config.receive_bytes key cookieKey incMtu evMtu (toHostLog l) cs)
@@ -365,7 +365,7 @@ theorem mtu_mem_held_tcbs_iff {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨slotRecordId i row, hrm.in_names, by rw [mtu_recordAt_tcb hreads hrows hslot hft, hpeq]; simp⟩
 
 theorem mtu_mem_held_listening_iff {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : MtuHostReads config.receive_bytes key cookieKey incMtu evMtu (toHostLog l) cs)

@@ -40,7 +40,7 @@ SYN,ACK goes through `take_cookie_ack`, unmarked as `take` with the device MTU
 in the stash (`run_unstash`), marked to `take_general_with_mtu`. -/
 theorem time_wait_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

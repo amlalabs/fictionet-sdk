@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The passive SYN retry on a sent SYN-RECEIVED row, carried.** -/
 theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -56,7 +56,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -91,7 +91,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
       (TcpEffect.rowSynOffer row sg) = ok (TcpEffect.passiveSynRetryReply { row with now := eff },
         TcpEffect.passiveSynRetryRow { heardRow off mask row with now := eff }))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
     (retry : passiveSynRetry inc.agreed inc.proto (openRx { row with now := eff } eff.val segIn.bytes

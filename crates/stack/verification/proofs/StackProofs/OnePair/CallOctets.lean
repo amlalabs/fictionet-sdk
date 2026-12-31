@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.OnlyCalls
 
 /-! # What one call says of the octets, and what TCP's record has of it
 
-`Tells.moved`: a call that wrote octets has SENDs of them on record and nothing else, on the name of its socket; one that took octets has
+`TellsSockets.moved`: a call that wrote octets has SENDs of them on record and nothing else, on the name of its socket; one that took octets has
 RECEIVEs of them; and any other call has neither a SEND nor a RECEIVE. `calls_octets` reads the same octets in the calls that crossed
 TCP, each with its answer. -/
 
@@ -53,7 +53,8 @@ inductive Moved (g : Program) (call : ProgramCall) (calls : List UserCall) : Pro
   | nothing (wrote : ∀ h octets, OnePair.wrote g.room call = some (h, octets) → octets = []) (took : took call = none)
       (bare : ∀ c ∈ calls, Bare c)
 
-private theorem bare_of_nil {calls : List UserCall} (none_ : calls = []) : ∀ c ∈ calls, Bare c := by rw [none_]; nofun
+private theorem bare_of_nil {calls : List UserCall} (none_ : calls = []) : ∀ c ∈ calls, Bare c :=
+  none_ ▸ List.forall_mem_nil _
 
 private theorem bare_of_refusals {calls : List UserCall} (refused : Refusals calls) : ∀ c ∈ calls, Bare c := fun c here => by
   obtain ⟨_, _, rfl⟩ := refused c here; trivial
@@ -82,12 +83,6 @@ private theorem bare_of_ends {nm : Option TcpName} (ends : Ends o s r calls nm .
     · simp [Bare]
     · exact bare_of_refusals refused
 
-private theorem bare_of_next {listener kept : sockets.listener.Listening} (next : NextRow calls g told s r listener kept) :
-    ∀ c ∈ calls, Bare c := by
-  rcases next with ⟨-, refused, -⟩ | ⟨_, -, -, -, _, _, opens, -⟩
-  · exact bare_of_refusals refused
-  · exact bare_of_opens opens
-
 private theorem moved_tcp (call : ProgramCall) (tells : TellsTcp o s r step calls g told call) : Moved g call calls := by
   unfold TellsTcp at tells
   split at tells
@@ -100,16 +95,6 @@ private theorem moved_tcp (call : ProgramCall) (tells : TellsTcp o s r step call
   · exact .nothing nofun rfl (bare_of_around tells.1)
   · obtain ⟨-, _, _, _, _, opens, -⟩ := tells
     exact .nothing nofun rfl (bare_of_opens opens)
-  · exact .nothing nofun rfl (bare_of_around tells.1)
-  -- accept
-  · exact .nothing nofun rfl (bare_of_next tells.2.2.2.1)
-  · obtain ⟨-, -, rest⟩ := tells
-    refine .nothing nofun rfl ?_
-    split at rest
-    · exact bare_of_next rest
-    · rcases rest with ⟨-, ⟨none_, -⟩ | ⟨_, _, opens, -⟩⟩
-      · exact bare_of_nil none_
-      · exact bare_of_opens opens
   · exact .nothing nofun rfl (bare_of_around tells.1)
   -- close
   · obtain ⟨-, -, -, -, _, -, rfl | ⟨refused, -⟩⟩ := tells
@@ -164,8 +149,74 @@ private theorem moved_tcp (call : ProgramCall) (tells : TellsTcp o s r step call
       cases call <;> first | exact ⟨rfl, rfl⟩ | (casesm* core.result.Result _ _, Option _ <;> grind)
     exact .nothing (fun _ _ did => nomatch none_.1.symm.trans did) none_.2 (bare_of_nil tells)
 
+private theorem Moved.bare {call : ProgramCall} (moved : Moved g call calls)
+    (writes : OnePair.wrote g.room call = none := by rfl) (takes : OnePair.took call = none := by rfl) : ∀ c ∈ calls, Bare c := by
+  cases moved with
+  | wrote _ _ _ did => cases writes.symm.trans did
+  | took _ _ _ _ did => cases takes.symm.trans did
+  | nothing _ _ bare => exact bare
+
+private theorem bare_append {a b : List UserCall} (first : ∀ c ∈ a, Bare c) (second : ∀ c ∈ b, Bare c) : ∀ c ∈ a ++ b, Bare c :=
+  List.forall_mem_append.mpr ⟨first, second⟩
+
+/-! A call on a listener is made of calls that move no octets. -/
+
+variable {now : Records} {listener kept : sockets.listener.Listening} {hs : List sockets.TcpHandle}
+
+private theorem bare_of_fills (fills : Fills o s r step calls g listener told kept) : ∀ c ∈ calls, Bare c := by
+  induction fills with
+  | whole | place | names => exact List.forall_mem_nil _
+  | socket _ _ _ options listen _ ih => exact bare_append (bare_append (moved_tcp _ options).bare (moved_tcp _ listen).bare) ih
+
+private theorem bare_of_gives_up {gently : Bool} {answer} (gives : GivesUp o s r step gently now calls g hs told answer) :
+    ∀ c ∈ calls, Bare c := by
+  induction gives with
+  | all | unknown => exact List.forall_mem_nil _
+  | release _ one _ ih | remove _ one _ ih => exact bare_append (moved_tcp _ one).bare ih
+
+private theorem bare_of_passes {at_ : sockets.ListenEndpoint} {ready : Bool}
+    (passes : PassesOver o s r step now at_ calls g hs told ready) : ∀ c ∈ calls, Bare c := by
+  induction passes with
+  | none => exact List.forall_mem_nil _
+  | waits _ _ _ ih => exact ih
+  | again _ _ listen _ ih => exact bare_append (moved_tcp _ listen).bare ih
+
+private theorem bare_of_sets {asked : sockets.tcp.TcpOptions} {answer} (sets : SetsAll o s r step asked calls g hs told answer) :
+    ∀ c ∈ calls, Bare c := by
+  induction sets with
+  | all | refused => exact List.forall_mem_nil _
+  | one one _ ih => exact bare_append (moved_tcp _ one).bare ih
+
+private theorem bare_of_opens_listener {at_ backlog buffers options answer}
+    (opens : OpensListener o s r step calls g told at_ backlog buffers options answer) : ∀ c ∈ calls, Bare c := by
+  cases answer with
+  | Ok _ => exact bare_of_fills opens.2.2.2
+  | Err e =>
+    cases e with
+    | InvalidOption | Unaddressable => exact bare_of_nil opens.2.1
+    | Full =>
+      obtain ⟨-, -, _, _, _, _, rfl, fills, -, -, gives⟩ := opens
+      exact bare_append (bare_of_fills fills) (bare_of_gives_up gives)
+
+private theorem bare_of_accepts {answer} (accepts : Accepts o s r step now calls g told listener kept answer) :
+    ∀ c ∈ calls, Bare c := by
+  obtain ⟨_, _, _, _, _, _, -, rfl, passes, rest⟩ := accepts
+  refine bare_append (bare_of_passes passes) ?_
+  split at rest
+  · exact bare_of_fills rest.2.2.2.choose_spec.2
+  · exact bare_of_fills rest.2.2
+  · exact bare_of_nil rest.2.1
+  · exact bare_of_nil rest.2.2.1
+
 /-- **What a call did with octets is on TCP's record.** -/
-theorem Tells.moved (tells : Tells o s r more g told step) : Moved g step.call (userCalls more.tcpEvents) := moved_tcp _ tells.1
+theorem TellsSockets.moved (tells : TellsSockets o s r more g told step) : Moved g step.call (userCalls more.tcpEvents) := by
+  have user := tells.1
+  cases is : step.call <;> rw [is] at user
+  case listenerOpen => exact .nothing nofun rfl (bare_of_opens_listener user)
+  case tcpAccept => exact .nothing nofun rfl (bare_of_accepts user)
+  case listenerClose => exact .nothing nofun rfl (bare_of_gives_up user)
+  case listenerOptions => exact .nothing nofun rfl (bare_of_sets user.1)
+  all_goals exact moved_tcp (o := o) (s := s) (r := r.and more) (step := step) (told := told) _ user
 
 /-- Each of the calls has its answer. -/
 theorem Moved.answered {call : ProgramCall} (moved : Moved g call calls) (q : fictionet_interface_streams.tcp.TcpHostCall) :
@@ -176,7 +227,7 @@ theorem Moved.answered {call : ProgramCall} (moved : Moved g call calls) (q : fi
   | nothing _ _ bare => exact bare _
 
 /-- A call that sets TCP's clock makes no call of the user and moves none of the program's octets. -/
-theorem quiet_of_sets (call : ProgramCall) (sets : setsTcpClock call = true) (tells : TellsTcp o s r step calls g told call) :
+theorem quiet_of_sets (call : ProgramCall) (sets : setsTcpClock call = true) (tells : TellsUser o s r step now calls g told call) :
     calls = [] ∧ wrote g.room call = none ∧ took call = none := by
   cases call <;> first | exact ⟨tells, rfl, rfl⟩ | cases sets
 

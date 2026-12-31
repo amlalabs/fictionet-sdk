@@ -105,7 +105,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Full quiet `SYN-SENT` peer-`<SYN>` process dispatcher over `ArriveOblPlus`
 (covering both room and full reset ring). -/

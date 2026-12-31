@@ -285,7 +285,7 @@ def HostWakeEq (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Extract `finAt` directly from `RowsInv` for any non-Closed, non-Listen slot `i`. -/
 theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
@@ -299,7 +299,7 @@ theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A row in SYN-SENT holds no out-of-order text (`pre_sync_clean`). -/
 theorem synSent_early_empty_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent) :

@@ -64,7 +64,7 @@ theorem names_take_nil_of_noConn {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   exact List.mem_append_left _ member
 
 theorem unmatchedIcmp_of_noConn {Secret : Type}
-    {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {cookies : Option TcpProtoSpec.Cookie.Tag}
     (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
@@ -73,7 +73,7 @@ theorem unmatchedIcmp_of_noConn {Secret : Type}
   simp [TcpProtoSpec.HostForm.held, names_take_nil_of_noConn closed i]
 
 theorem hostThrottle_of_noConn {Secret : Type}
-    {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {cookies : Option TcpProtoSpec.Cookie.Tag}
     (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
@@ -203,7 +203,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       exact ih hnc hnd.2
 
 theorem hostFinished_of_noConn {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))

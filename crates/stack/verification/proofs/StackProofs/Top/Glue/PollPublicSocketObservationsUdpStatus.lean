@@ -84,13 +84,13 @@ private theorem observed_queue_octets {M P : Type} {refM : core.convert.AsRef M 
         change seen.val < q.len.val
         rw [view.len]; exact inside
       have room := view.room
-      have start := view.start
+      have start := view.start (view.entries (by omega))
       have fitsM := view.fitsM
       have len := view.len
       obtain ⟨i, iEq, iVal⟩ := Library.ok_of_spec (Usize.add_spec (x := q.start) (y := seen) (by scalar_tac))
-      obtain ⟨slot, slotEq, slotVal⟩ := UdpLayerRfc.wrap_slot_spec i (Slice.len met) (by rw [entries]; exact view.entries)
+      obtain ⟨slot, slotEq, slotVal⟩ := UdpLayerRfc.wrap_slot_spec i (Slice.len met) (by rw [entries]; exact view.entries (by omega))
       rw [entries, iVal] at slotVal
-      have within : slot.val < met.length := by rw [slotVal]; exact Nat.mod_lt _ view.entries
+      have within : slot.val < met.length := by rw [slotVal]; exact Nat.mod_lt _ (view.entries (by omega))
       obtain ⟨m, mEq, mVal⟩ := Library.ok_of_spec (Slice.index_usize_spec met slot within)
       have same : m = es[seen.val] := by
         have at_ := view.slots seen.val inside
@@ -171,7 +171,8 @@ theorem udpSockets_status_returns
       refine ⟨_, ?_, .socket slot entry row held sent metas metas' octets octets' sendQueue recvQueue
         ⟨selected, place, ⟨entries, read, entryAt⟩, tag, rowAt⟩ rx tx recvCount sendCount⟩
       unfold sockets.udp_calls.UdpSockets.status sockets.udp_calls.UdpSockets.status_at
-      simp only [selected, core.result.Result.Insts.CoreOpsTry.branch, rowAt, recvRun, sendRun, Std.bind_ok]
+      simp only [selected, core.result.Result.Insts.CoreOpsTry.branch, rowAt, UdpLayerSim.sizes_of_reads rx.hmeta rx.hpay,
+        UdpLayerSim.sizes_of_reads tx.hmeta tx.hpay, recvRun, sendRun, Std.bind_ok]
 
 theorem UdpStatusObserved.of_run
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

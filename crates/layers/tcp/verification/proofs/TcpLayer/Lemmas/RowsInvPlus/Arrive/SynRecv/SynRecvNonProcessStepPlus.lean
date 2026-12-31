@@ -72,7 +72,7 @@ section HostStepPlusHelpers
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. ECN goes off (`off`)
 when the arrival is the opening SYN again without it. -/
@@ -84,7 +84,7 @@ theorem synRecv_nonProcess_step_plus
     {x : Rx} {m : RecvMore}
     (eff : U64) (off ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -105,10 +105,10 @@ theorem synRecv_nonProcess_step_plus
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
-      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x)
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key)

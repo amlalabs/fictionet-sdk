@@ -60,10 +60,10 @@ variable {M Bf Rn Rw Ow : Type}
 and `(earliestRtoPosition ...).isSome = true`. -/
 private theorem fourTuple_deferred_controlOnly_core
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
@@ -76,7 +76,7 @@ private theorem fourTuple_deferred_controlOnly_core
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   intro proto dg net bytes decoded seg hb hdata hdec hseg hnoRst
   obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, _, hb0, haddr0, hnet0, hdata0,
@@ -112,11 +112,11 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
 /-- A put-off first segment supplies the arrival's control position through its row record. -/
 theorem fourTuple_handoff_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
@@ -127,7 +127,7 @@ theorem fourTuple_handoff_controlOnly
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
@@ -142,11 +142,11 @@ targeting a four-tuple row. The unheld case reads the deferred first handoff
 from the same incarnation that supplies row recovery. -/
 theorem fourTuple_deferred_controlOnly_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {eff : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (unheldDeferred : SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       HasFourTuple row.state → row.send.una = row.send.max →
@@ -161,7 +161,7 @@ theorem fourTuple_deferred_controlOnly_of_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target

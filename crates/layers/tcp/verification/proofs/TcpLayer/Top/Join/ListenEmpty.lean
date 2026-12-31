@@ -6,6 +6,7 @@ A SEND is refused in LISTEN, and a row that returns to LISTEN from SYN-RECEIVED 
 (`Conn::listen_again`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -14,6 +15,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {before after : Tcp M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- No row of the host is in LISTEN with something to send. -/
 def ListensEmpty (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -49,7 +51,7 @@ theorem ListensEmpty.of_call (empty : ListensEmpty mem before) {call answer}
 /-- A settlement: the row it clears is CLOSED. -/
 theorem ListensEmpty.of_settle (laws : TcpStorageLaws mem) (empty : ListensEmpty mem before) {at_ : Usize}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
-    {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after)) : ListensEmpty mem after := by
+    {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) : ListensEmpty mem after := by
   rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
   · exact empty
   · exact empty.of_but cleared.others fun row slot listening =>

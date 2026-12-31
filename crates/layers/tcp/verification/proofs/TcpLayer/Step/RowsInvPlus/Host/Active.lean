@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.FlushResets
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Active
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.User.OpenActiveRefusal
@@ -60,7 +61,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- An active OPEN is refused and changes nothing but the clock, or it moves the resets that leave before its SYN to
 the queue and opens the row. -/
@@ -90,14 +91,16 @@ theorem call_open_active_plus
   obtain ⟨_ | net, network⟩ := TcpLayerTopHandshakeOpen.network_of_spec la ra
   · rw [network, bind_ok] at run; exact refuse run (err := .invalidRemote) trivial
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  obtain ⟨_ | c, _, read, -⟩ := laws.rows.1 s1.rows row
+  obtain ⟨_ | _, memory⟩ := TcpEffect.Tcp.has_memory_returns laws s1 row
   · rw [network, bind_ok] at run; dsimp only at run
-    rw [read, bind_ok] at run; exact refuse run (err := .insufficientResources) trivial
+    rw [memory, bind_ok] at run; exact refuse run (err := .insufficientResources) trivial
+  obtain ⟨_, _, read, -⟩ := laws.rows.1 s1.rows row
+  obtain ⟨c, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory read
   obtain ⟨_, _, rows, -⟩ := H.witness
   obtain ⟨count, counted, -⟩ := rows.1.count_ok
   obtain ⟨used, taken, -⟩ := ends_in_use_spec (s := s1) laws counted H.clock_inv.owed_cap_ok H.clock_inv.owed_start_lt
     H.clock_inv.owed_len_le row ends
-  simp only [network, read, bind_ok, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte,
+  simp only [network, memory, read, bind_ok, ↓reduceIte,
     show Tcp.ends_in_use mem s1 row { network := net, local_port := lp, remote_port := rp } = ok used from taken] at run
   cases used with
   | true => exact refuse run (err := .connectionAlreadyExists) trivial

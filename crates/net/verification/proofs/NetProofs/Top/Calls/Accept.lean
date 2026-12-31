@@ -1,6 +1,6 @@
-import NetProofs.Acceptance.SocketCalls
-import StackProofs.Top.Glue.PollPublicNetAcceptCases
-import StackProofs.Effect.AddTcp
+import NetProofs.Lemmas.Calls.Between
+import StackProofs.Top.Glue.ListenerListed
+import StackProofs.Top.Glue.ListenerMinted
 
 /-! # `Net::accept` is the stack's `accept` -/
 
@@ -29,7 +29,7 @@ theorem accept_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.ne
 /-- So it is one public `accept`, whose answer the user gets, and the listener is
 the one the stack left. -/
 theorem accept {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {listener kept : fictionet_net.net.handles.TcpListener}
-    {answer} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
+    {answer} (minted : ListenerMinted listener.listening)
     (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (answer, n', kept)) :
     ∃ given next below, answer = told (Option.map fun h => { h }) given ∧
       Leaves (before := stateOf n dev) (one (.accept listener.listening minted given next kept.listening below))
@@ -40,45 +40,37 @@ theorem accept {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {listener kept :
   obtain ⟨rfl, rfl, rfl⟩ := rest
   exact ⟨r.1, r.2.1, run, rfl, rfl⟩
 
-/-- A stream `Net::accept` gives names the row the listener held, so its tag is
-not 0. -/
+/-- A stream that `Net::accept` gives is one of the sockets of the listener, so its tag is not 0. -/
 theorem accept_stream {p : PublicProfile} {n n' : NetOf p} {listener kept : fictionet_net.net.handles.TcpListener}
-    {stream : fictionet_net.net.handles.TcpStream} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
+    {stream : fictionet_net.net.handles.TcpStream} (reached : Reached n)
+    (minted : ∀ h, listener.listening.first = some h → h.tag ≠ 0#u64)
     (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (.Ok (some stream), n', kept)) :
-    listener.listening.row = some stream.h ∧ stream.h.tag ≠ 0#u64 := by
+    Listed p.tcp n.sockets.tcp listener.listening.first listener.listening.held.val stream.h ∧ stream.h.tag ≠ 0#u64 := by
+  obtain ⟨_, _, stands⟩ := reached.between
   rw [accept_eq] at ran
   obtain ⟨⟨given, _, _⟩, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨given_eq, -, -⟩ := rest
   cases accept_run run with
-  | handover row => cases given_eq; exact ⟨row, minted _ row⟩
+  | client made =>
+    cases given_eq
+    have listed := made.listed p.storage.tcpEntries
+    exact ⟨listed, listed.tagged stands.table.tagged minted⟩
   | _ => cases given_eq
 
-/-- The row the stack puts a listener on has a tag other than 0. -/
-private theorem fresh_tagged {p : PublicProfile} {before after : p.Sockets} {endpoint : sockets.ListenEndpoint}
-    {options : sockets.tcp.TcpOptions} {given}
-    (arm : ListenFreshRun p.tcp p.udp before endpoint options given after) {h : sockets.TcpHandle}
-    (row : given = some h) : h.tag ≠ 0#u64 := by
-  cases arm with
-  | listening _ add => cases row; exact StackEffect.add_tcp_tagged p.storage.tcpEntries add
-  | noName | full => cases row
-
-/-- The listener `Net::accept` leaves keeps its endpoint and its options, and the
-row it holds, if any, has a tag other than 0: it can be given to the next call. -/
+/-- The listener that `Net::accept` leaves keeps all but its list of sockets, and it can be given to the next call. -/
 theorem accept_listener {p : PublicProfile} {n n' : NetOf p} {listener kept : fictionet_net.net.handles.TcpListener}
-    {answer} (minted : ∀ h, listener.listening.row = some h → h.tag ≠ 0#u64)
+    {answer} (reached : Reached n) (minted : ListenerMinted listener.listening)
     (ran : fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem n listener = ok (answer, n', kept)) :
-    kept.listening.local = listener.listening.local ∧ kept.listening.options = listener.listening.options ∧
-      ∀ h, kept.listening.row = some h → h.tag ≠ 0#u64 := by
+    kept.listening = { listener.listening with
+      first := kept.listening.first, last := kept.listening.last, held := kept.listening.held } ∧
+      ListenerMinted kept.listening := by
+  obtain ⟨_, _, stands⟩ := reached.between
   rw [accept_eq] at ran
-  obtain ⟨⟨given, _, _⟩, run, rest⟩ := Counted.bind_ok_inv ran
+  obtain ⟨⟨_, _, _⟩, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨-, -, rfl⟩ := rest
-  obtain ⟨sameLocal, sameOptions⟩ := accept_keeps_config run
-  refine ⟨sameLocal, sameOptions, fun h row => ?_⟩
-  cases accept_run run with
-  | unarmed _ arm => exact fresh_tagged arm row
-  | handover _ _ _ _ _ arm => exact fresh_tagged arm row
-  | port | hopLimit | stale | pending | relisten | relistenRefused => exact minted h row
+  exact ⟨(accept_run run).keeps, (tcpNamedTagged_names p.storage.tcpEntries p.storage.tcpLayer
+    p.storage.tcpMemory).accept_minted (accept_run run) stands.table.tagged minted⟩
 
 end NetCalls

@@ -18,7 +18,7 @@ namespace TcpLayerTopCloseArriveHandoff
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Array U8 32#usize}
+  {config : TcpHostConfig} {key : Array U8 32#usize}
   {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -29,7 +29,7 @@ theorem handoff_onTime
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (beforeClock : ClockInv mem laws config key cookieKey deviceMtu host l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (pair : Lookup.Pair AddressesRoutes.Address) (rx : Rx) (more : RecvMore)
@@ -41,7 +41,7 @@ theorem handoff_onTime
     (donorLive : ended priorDonor.proto = false)
     (openedProto : opened.proto = [.received rx])
     (boundBefore : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ rx.t)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     let calls := handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
     let lf := l ++ calls
     let retired := extendMany priorDonor [closeEv rx.t .handOff, (reportTag rx.t .closedNormally).ev]
@@ -53,7 +53,7 @@ theorem handoff_onTime
     ClockInv mem laws config key cookieKey deviceMtu final lf →
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest lf ≤ rx.t →
     HostQueueInv mem laws final lf →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu final after lf →
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l calls rx.t rx.t := by
   dsimp only

@@ -123,7 +123,7 @@ section PerSlice
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 section AdvCongAny
 
@@ -161,7 +161,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {t : Nat} {optRtt : Option Nat} {reduced : Bool} {ceHon : Bool}
     {samp : Option UInt32} {q : List UInt32} {optUrg : Option Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
@@ -599,7 +599,7 @@ theorem peerFin_adv_cong_sync_pinned
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {optRtt : Option Nat} {ceHon : Bool} {samp : Option UInt32}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)
@@ -654,7 +654,7 @@ theorem peerFin_cong_sync_pinned
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {tv : U32} {ceHon : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : LiveRecords deviceMtu (runsLaw laws) c inc)

@@ -20,10 +20,10 @@ theorem publicUdp_append_base_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l
     (before : PublicUdpKept facts₀ c₀ l h)
     (allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ events.map (fun e => .configured (.pull (.base e)))))
     (below : events.flatMap Udp.Host.ResolutionEvent.below = tookBelow udpPullReading (publicUdpLayerItems h) step)
-    (above : (events.flatMap Udp.Host.ResolutionEvent.above).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit) =
+    (above : (events.flatMap Udp.Host.ResolutionEvent.above).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call UdpAsk) =
       tookAbove udpPullReading (publicUdpLayerItems h) step)
     (up : List.Forall₂ udpPullReading.up (ups step)
-      ((events.flatMap Udp.Host.ResolutionEvent.up).map (Sum.inl : Udp.Host.Up Msg → Sum (Udp.Host.Up Msg) Bool)))
+      ((events.flatMap Udp.Host.ResolutionEvent.up).map (Sum.inl : Udp.Host.Up Msg → Sum (Udp.Host.Up Msg) UdpSaid)))
     (down : List.Forall₂ udpPullReading.down (downs step) (events.flatMap Udp.Host.ResolutionEvent.down))
     (taken : allTaken step = true := by udp_all_taken) :
     PublicUdpKept facts₀ c₀ (l ++ events.map (fun e => .configured (.pull (.base e))))
@@ -31,12 +31,12 @@ theorem publicUdp_append_base_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l
   refine publicUdpReading_append_layer before allowed ?_ ?_ ?_ ?_ taken
   · rw [List.flatMap_map]; exact below
   · rw [List.flatMap_map]
-    change (events.flatMap fun e => e.above.map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit)) = _
+    change (events.flatMap fun e => e.above.map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call UdpAsk)) = _
     rw [flatMap_of_map]; exact above
   · unfold Machines.Rfc.madeUp
     rw [List.flatMap_map]
     change List.Forall₂ udpPullReading.up (ups step)
-      (events.flatMap fun e => e.up.map (Sum.inl : Udp.Host.Up Msg → Sum (Udp.Host.Up Msg) Bool))
+      (events.flatMap fun e => e.up.map (Sum.inl : Udp.Host.Up Msg → Sum (Udp.Host.Up Msg) UdpSaid))
     rw [flatMap_of_map]; exact up
   · unfold Machines.Rfc.madeDown
     rw [List.flatMap_map]; exact down
@@ -67,7 +67,7 @@ theorem publicUdp_append_arrival {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : L
     rw [rest, udpReading_below_eq]
   · rw [past]
     have rest : tookAbove udpPullReading (old ++ [.below b]) (answer a) = [] := by cases a <;> rfl
-    change (ev.above ++ []).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit) = _
+    change (ev.above ++ []).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call UdpAsk) = _
     rw [above]
     simp only [xs, tookAbove, rest, List.append_nil]; rfl
   · have records : ups xs = match (generalizing := false) a with | .Up x => [.record x] | _ => [] := by

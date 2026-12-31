@@ -120,14 +120,12 @@ private theorem loop3_iff : pull_single_loop3 udp s now had = ok (handed, b) ↔
 /-- What `pull_heads` makes of its loop: the set field by field, and last whether something was handed up. -/
 private abbrev headsOut (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-    BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × memory.Config × UE × Usize × Usize × Usize ×
-    Bool) : Bool × UdpSet :=
+    BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × UE × Usize × Usize × Bool) : Bool × UdpSet :=
   let (places, rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error, send_error_at,
-    ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, config, entries, count, queue_entries, queue_bytes,
-    handed) := out
-  (handed, { set := places, entries, count, queue_entries, queue_bytes,
+    ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, entries, count, leaving, handed) := out
+  (handed, { set := places, entries, count, leaving,
              udp := { rows, turn, chosen, source4, source6, addresses, size4_max, size6_max, send_error, send_error_at,
-                      ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big, config } })
+                      ephemeral_key, ephemeral_binds, deferred_at, bootstrap, too_big } })
 
 private theorem heads_iff : pull_heads udp s now = ok (handed, b) ↔ UdpTaken udp now false false s handed b := by
   have eq : pull_heads udp s now = (do let out ← pull_heads_loop udp s now false; ok (headsOut out)) := rfl

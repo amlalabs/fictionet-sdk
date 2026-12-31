@@ -35,7 +35,7 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
     {items : List UdpItem} (kept : DialsSent s.medium g r) (dials : DialsKept s g r) (records : RecordsOf n m r)
     (medium : s.medium = m.base.medium) (reached : PublicReached p before m) (saw : call.Saw m next seen)
     (ordered : call.Ordered m next seen entries calls) (there : PublicReached p after next) (ran : RunStepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (syns : DialSyns s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
     DialsSent s.medium (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)

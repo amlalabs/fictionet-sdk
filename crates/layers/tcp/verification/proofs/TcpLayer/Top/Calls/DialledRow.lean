@@ -24,7 +24,7 @@ def ranIn {Message : Type} (log : List (HostEv Message)) (nm : Nat) : List Event
 
 section
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- The record of an active OPEN that no segment reopens has one connection log. -/
@@ -68,12 +68,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 structure DialledRow (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) (nm : TcpName)
     (row : conn.Conn Bf Rn) (cs : Nat → List (Inc Msg)) (c : Inc Msg) (net : Network) : Prop where
-  rows : RowsInv mem laws config key cookieKey deviceMtu s cs (project l)
+  rows : RowsInv mem laws (config.after l) key cookieKey deviceMtu s cs (project l)
   active : ActiveRowInc deviceMtu mem laws s cs (project l) nm.row row c
   log : c.log = (subLog (tcpNameId nm) (toHostLog (project l))).map Tagged.ev
   over : network c.pair = some net
   shape : ShapeOk (entries c.log)
-  events : ∀ pe ∈ withPrefix c.proto, EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) c.agreed pe
+  events : ∀ pe ∈ withPrefix c.proto, EventOk net (tcpLocalConfigOf ((config.after l).receive_bytes (tcpNameId nm)) deviceMtu key) c.agreed pe
 
 theorem DialledRow.ran {cs : Nat → List (Inc Msg)} {c : Inc Msg} {net : Network}
     (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net) :

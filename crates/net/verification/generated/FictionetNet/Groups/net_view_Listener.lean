@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_listener_TcpSockets_listener_status_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 public import FictionetStack.Groups.sockets_tcp_TcpStatus
 public import FictionetNet.Groups.net_handles_TcpListener
 public section
@@ -49,22 +49,10 @@ def net.view.Listener.status
   Result (core.result.Result (Option fictionet_stack.sockets.tcp.TcpStatus)
     fictionet_stack.sockets.InvalidHandle)
   := do
+  let ts ← coreopsderefDerefTTcpSocketsInst.deref self.table
   let tl ← coreopsderefDerefLTcpListenerInst.deref self.handle
-  match tl.listening.row with
-  | none => ok (core.result.Result.Ok none)
-  | some h =>
-    let ts ← coreopsderefDerefTTcpSocketsInst.deref self.table
-    let r ←
-      fictionet_stack.sockets.tcp.TcpSockets.status
-        fictionet_stacksocketsTcpMemoryInst ts h
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok (some val))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option fictionet_stack.sockets.tcp.TcpStatus) (core.convert.FromSame
-        fictionet_stack.sockets.InvalidHandle) residual
+  fictionet_stack.sockets.listener.TcpSockets.listener_status
+    fictionet_stacksocketsTcpMemoryInst ts tl.listening
 
 /-- [fictionet_net::net::view::{fictionet_net::net::view::Listener<L, T>}::is_listening::{closure}]
     Source: 'crates/net/src/net/view.rs' -/

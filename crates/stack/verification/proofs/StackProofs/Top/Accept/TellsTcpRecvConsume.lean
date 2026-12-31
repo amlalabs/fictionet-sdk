@@ -97,7 +97,7 @@ theorem tellsCall_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.tag
       (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran) := by
   rw [StackEffect.tcp_view_recv_slice] at ran
   obtain ⟨calls, made, case_⟩ := tcp_recv_slice_cases p.storage.tcpLayer ran
-  refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent _ _ _ => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
@@ -180,7 +180,7 @@ theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag �
       (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran) := by
   rw [StackEffect.tcp_view_consume] at ran
   obtain ⟨calls, made, case_⟩ := tcp_consume_cases ran
-  refine tellsCall_tcp made fun steps step stands _ silent _ _ => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent _ _ _ => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩

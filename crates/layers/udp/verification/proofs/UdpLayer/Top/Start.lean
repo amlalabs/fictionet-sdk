@@ -17,7 +17,7 @@ UDP starts with nothing queued or waiting to report and sets no initial deadline
 theorem udp_recoverable_start {facts : Udp.Host.Facts} {cfg : Cfg} (hc : facts.Coherent) :
     (retainedUdpForm facts cfg).Recoverable [] 0 :=
   Rfc.Recoverable.of_finished (r := retainedUdpForm facts cfg)
-    ⟨{ res := { udp := { host := { ports := [] } } }, live := none },
+    ⟨{ res := { udp := { host := { ports := [] }, sockets := facts.sockets } }, live := none },
       Rfc.Runs.nil ⟨hc, rfl⟩, rfl, rfl⟩ 0
 
 /-- Any allowed log of `retainedUdpForm` witnesses coherent initial facts, so the empty log is

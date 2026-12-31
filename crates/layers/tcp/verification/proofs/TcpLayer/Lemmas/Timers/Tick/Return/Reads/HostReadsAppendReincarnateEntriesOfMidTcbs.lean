@@ -152,7 +152,7 @@ theorem take_endTagsWith (p : Pair AddressesRoutes.Address) (E : List (Entry Msg
 
 section Step
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- **An R2 return, read.** Record `nm`'s logs are `pre ++ [c]`, `c` for the pair `p`. Its
@@ -181,9 +181,9 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {cookies : Option TcpPr
     (hfol : Follows (pre.getLast?.map Inc.toConn) (endIncWith c E last).toConn c_new.toConn)
     (hchoice : nextStart (endIncWith c E last).toConn = .listen → c_new.start = .listen)
     (entryOk : ∀ j x, ((E ++ [last]).map (tickTag p))[j]? = some x →
-      EvOk (cfgOf secret).mmsSAtOpen (csEnd cs nm pre (endIncWith c E last) [c_new])
+      EvOk (cfgOf secret).host.mmsSAtOpen (csEnd cs nm pre (endIncWith c E last) [c_new])
         (L ++ (((E ++ [last]).map (tickTag p)).take j).map (HostEv.conn nm))
-        (.conn nm x) (cfgOf secret).dropListenSynFin)
+        (.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
@@ -194,9 +194,9 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {cookies : Option TcpPr
       (entries (endIncWith c E last).log)[i]? = some (.received r m) →
       isTwSynDrop c.agreed (proj ((entries (endIncWith c E last).log).take i)) r = false)
     {offer : Nat → List (Option Bool)}
-    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg offer (hostHandedOff L cs nm c))
-    (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
+    (hokEnd : (endIncWith c E last).Ok (ownConfig cfgOf nm) secret tolPpm cfg offer (hostHandedOff L cs nm c))
+    (hok_new : c_new.Ok (ownConfig cfgOf nm) secret tolPpm cfg)
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ ((E ++ [last]).map (tickTag p)).map (HostEv.conn nm))
       (csEnd cs nm pre (endIncWith c E last) [c_new]) cookies := by

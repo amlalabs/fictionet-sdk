@@ -41,7 +41,7 @@ namespace TcpLayerTopDataArriveOtherGoKeptQuiet
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 /-- **The urgent report of a `KeptJoinUrgSlice` receive against the log** (
@@ -58,7 +58,7 @@ theorem kept_urg_report_log
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
     (_hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (_hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (_hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (_hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -82,7 +82,7 @@ theorem kept_urg_report_log
     (_hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
-    (_hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (_hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -154,7 +154,7 @@ theorem kept_urg_adv_procRowOk
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -178,7 +178,7 @@ theorem kept_urg_adv_procRowOk
     (hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -194,7 +194,7 @@ theorem kept_urg_adv_procRowOk
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hcls : c.send.una.val < ack.val)
-    (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
@@ -206,7 +206,7 @@ theorem kept_urg_adv_procRowOk
       pinReaction c c2 c' ack sg c.now.val
     let rest := advRest (slotRecordId at_ c) x.t (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (pinReaction c c2 c' ack sg c.now.val)
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   intro x u es rest
@@ -233,7 +233,7 @@ theorem kept_urg_quiet_procRowOk
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -257,7 +257,7 @@ theorem kept_urg_quiet_procRowOk
     (hrr : arv.returnRoute = none)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg arv.segment)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -282,7 +282,7 @@ theorem kept_urg_quiet_procRowOk
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let es := burstEs x.t none u none false ++ rs
     let rest := advRest (slotRecordId at_ c) x.t none u none false rs
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   intro x u rs es rest
@@ -298,7 +298,7 @@ theorem kept_urg_quiet_procRowOk
     omega
   have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
   have hreact := advReactionOk_urg_of_noCong u
-    (peerFin_nonAdv_advReactionOk (config := config) (key := key) (net := net) (bts := bts) (m := m)
+    (peerFin_nonAdv_advReactionOk (config := config.places (slotRecordId at_ c)) (key := key) (net := net) (bts := bts) (m := m)
       (ceHon := ce && ecnOn c) (q := []) hmatch0 env hft hiss_max hseg hack hgo hlift hnadv)
   obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_urg_ack_tail (s' := s') (m := m) (tv := tv) hrel hR
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
@@ -378,7 +378,7 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJoi
       (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl (by simp [IsOpenDataState, hest]))
       hcs_nm hmatch0 hrec hnet hsyn
     have hstep : ∀ q (optUrg : Option Nat),
-        ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+        ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
           (entries inc.log ++
             Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
               (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
@@ -425,7 +425,7 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey deviceMtu @KeptJoi
       omega
     have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
     have hreact := advReactionOk_urg_of_noCong (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-      (kept_quiet_adv_reaction_ok (config := config) (key := key) (net := net)
+      (kept_quiet_adv_reaction_ok (config := config.places (slotRecordId at_ c)) (key := key) (net := net)
         (bts := bts) (m := m) (ce := ce) (tv := tv) hmatch0 env hft hiss_max hseg hack hgo hlift
         hnadv)
     obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_urg_ack_tail (s' := s') (m := m) (tv := tv) hrel hR

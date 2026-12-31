@@ -24,12 +24,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 def memory.Config.Insts.CoreCmpPartialEqConfig.eq
   (self : memory.Config) (other : memory.Config) : Result Bool := do
-  if self.sockets = other.sockets
-  then
-    if self.entries = other.entries
-    then ok (self.payload_bytes = other.payload_bytes)
-    else ok false
-  else ok false
+  ok (self.sockets = other.sockets)
 
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Config> for fictionet_layer_udp::memory::Config}]
     Source: 'crates/layers/udp/src/memory.rs' -/

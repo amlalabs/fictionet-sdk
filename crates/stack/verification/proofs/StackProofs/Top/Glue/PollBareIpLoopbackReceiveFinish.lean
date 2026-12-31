@@ -83,7 +83,7 @@ theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! 
     (first : start.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = false)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
-    (noReports : ss.tcp.host.reports_owed = false) :
+    (noReports : ss.tcp.host.reports_owed = false) (unswept : ss.udp.leaving = 0#usize) :
     iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       start stamp ⟨[], none⟩ ss true true = ok (.SocketStateChanged, { start with local_turns := 0#u8 }, ⟨[], none⟩,
         { ss with tcp := { ss.tcp with
@@ -132,6 +132,7 @@ theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! 
     (lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true)).trans scheduled
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop, begun,
     iface.egress.InterfaceOf.egress_for_queues, phase, tcpAfter, clocked, StackEffect.last_now_eq, end_egress_poll_quiet,
-    noReports, idle.deferred, sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
+    noReports, idle.deferred, StackEffect.socketSet_finish_egress_poll_unswept, unswept,
+    sockets.upper.SocketSet.finish_tcp_poll, pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

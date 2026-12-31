@@ -21,6 +21,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {nm : TcpName}
   {old row : conn.Conn Bf Rn} {pair : Lookup.Pair Address} {time : Nat} {now : U64}
@@ -139,7 +140,7 @@ theorem offer_numbers (laws : TcpStorageLaws mem) {slot : TcpName} {answer}
   simp only [uncurry_apply_pair] at run
   refine (RowsRel.of_rows (R := fun _ old row => row = old) (fun _ _ => rfl) (step_clock_rows clock).1).comp
     (S := fun _ old row => NumberKept default row old) ?_ fun _ _ _ _ same kept => same ▸ kept
-  refine .of_host_set laws (fun _ => .same rfl) (fun {old _ _} _ _ applied => ?_) run
+  refine .of_host_set laws (fun _ _ => .same rfl) (fun {old _ _} _ _ applied => ?_) run
   rw [TcpLayerTopHandshakeRowSpecs.apply_setting_ecn_readback] at applied
   rcases TcpLayerWalk.ite_cases applied with ⟨-, refresh⟩ | ⟨-, same⟩
   · have number : NumberKept default _ _ :=
@@ -152,7 +153,7 @@ theorem offer_numbers (laws : TcpStorageLaws mem) {slot : TcpName} {answer}
 theorem DialClock.of_host_call (clock : DialClock mem s nm none) (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (on : DialTo l nm pair)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) : DialClock mem s' nm none := by
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s')) : DialClock mem s' nm none := by
   refine clock.quiet marked (.of_api rel (mem_names_of_conn_mem on.2.choose_spec.1) run) (fun i row slot => ?_) rel' on.append
   by_cases offers : ∃ call, q = .inl call ∧ OffersEcn call.1
   · obtain ⟨⟨_, _⟩, rfl, _, rfl⟩ := offers
@@ -163,12 +164,9 @@ theorem DialClock.of_host_call (clock : DialClock mem s nm none) (marked : Dials
     exact ((offer_numbers laws host).back i row slot).imp fun _ => .imp_right fun number => .of_kept number fun _ _ _ => id
   · obtain ⟨-, _, inv, -⟩ := rel
     -- No time is after the clock that the call leaves.
-    have table := (settle_call_kept (scope := ⟨s'.clock.val + 1, True, True, True⟩) inv run
-      (fun call is offer => offers ⟨call, is, offer⟩) fun _ _ _ => trivial).table
-    obtain ⟨n, counted, inside, read⟩ := slot
-    obtain ⟨old, prior, -, -, number⟩ := table.rows i row read
-    exact ⟨old, ⟨n, table.count.symm.trans counted, inside, prior⟩,
-      .of_kept number fun _ _ _ ⟨_, late, early, _⟩ => absurd (late.trans early) (by simp)⟩
+    obtain ⟨old, prior, -, number⟩ := (settle_call_rows (scope := ⟨s'.clock.val + 1, True, True, True⟩) inv run
+      (fun call is offer => offers ⟨call, is, offer⟩) fun _ _ _ => trivial).2 i row slot
+    exact ⟨old, prior, .of_kept number fun _ _ _ ⟨_, late, early, _⟩ => absurd (late.trans early) (by simp)⟩
 
 /-- A write on a row of the table that chooses no number. -/
 theorem DialClock.of_write (clock : DialClock mem s nm none) (marked : DialsMarked mem s) (kept : NameKept mem s s' nm)

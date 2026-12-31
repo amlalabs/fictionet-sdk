@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The seated window probe step.** See the module comment. -/
 theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {start clocked : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
@@ -59,7 +59,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     {free sent : U64}
     (F : SeatFront mem laws config key cookieKey deviceMtu after l events h start clocked startNow clock proto dg
       srcA dstA net0 bytes syns segIn decoded seg sg at_ row)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (hNB : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
@@ -188,7 +188,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
   set y := probeRx c clock.val segIn x [] with hy
   set ym := segIn.ip with hym
   set evs := openEvs nm p r rm s sm y ym with hevs
-  have op : ProbeOpening deviceMtu laws config key L nm row inc clock sg ends peerMss peerIsn net
+  have op : ProbeOpening deviceMtu laws (config.places (slotRecordId at_ row)) key L nm row inc clock sg ends peerMss peerIsn net
       (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s sm y :=
     { matched := hrm_old
       clean := hclean
@@ -238,7 +238,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
   obtain ⟨srcValid, srcSpec⟩ := admitted_source r.seg (by rw [op.synSeg]; rfl) F.net_of F.syns_eq
     admitted.1 F.srcv_eq unspec
   -- The open's protocol log meets the event rules.
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 a
       [.received r, .sent s, .received y] :=
     probe_valid ctx (by
         rw [F.bytes_eq]
@@ -275,9 +275,9 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     rw [nonProc.eq]; exact hreports
   have hsr : c'.state = .SynReceived := by
     rw [nonProc.eq]; exact st0
-  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu final
+  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu final
       (L ++ evs) at_ c' (probeOf inc p a r rm s sm y ym) :=
-    probe_procRowOk ctx (by show clock.val ≤ after.clock.val; rw [F.clock_after])
+    congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same hgen) ▸ probe_procRowOk ctx (by show clock.val ≤ after.clock.val; rw [F.clock_after])
   -- The host groups, with no reaction.
   obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := none)

@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
+import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
+import StackProofs.Top.Glue.PollPublicUdpTableAdd
 
 /-! # A UDP socket that is bound to nothing has nothing queued to send
 
@@ -9,7 +11,7 @@ port, leaves the queue and marks the entry, and the entry is free for a new hand
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)
-open Machines.Storage StackEffect.StorageSliceVec
+open Machines.Storage StackEffect StackEffect.StorageSliceVec
 
 set_option autoImplicit false
 
@@ -141,101 +143,85 @@ theorem UdpUnboundIdle.giveUpRoom (idle : UdpUnboundIdle udp before)
   | refused _ same => rw [same]; exact idle
   | gone _ written rest => exact idle.entry written rfl fun _ => by rw [rest]
 
-private theorem set_written {slot : Usize} {entries : Slice sockets.UdpEntry} {entry next : sockets.UdpEntry}
-    (read : (entriesOf udp).as_ref before.entries = ok entries) (here : entries[slot]? = some entry)
-    (wrote : (entriesOf udp).as_ref after.entries = ok (entries.set_opt slot (some next))) :
-    UdpSplitEntryWritten udp before.entries after.entries slot entry next :=
-  ⟨entries, _, read, wrote, here, by rw [Slice.set_opt_val_eq, udpList_set_opt]⟩
-
-private theorem UdpUnboundIdle.branch (idle : UdpUnboundIdle udp before) {slot : Usize}
-    {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry} {row : Option (Socket U P)}
-    (read : (entriesOf udp).as_ref before.entries = ok entries) (here : entries[slot]? = some entry)
-    (settled : UdpReclaimBranch udp before after slot entries entry row) : UdpUnboundIdle udp after := by
-  cases settled with
-  | kept _ same => rw [same]; exact idle
-  | freed _ empty _ wrote _ rows =>
-    refine idle.written ⟨set_written read here wrote, fun j other => (rows j).trans (ite_eq_right other)⟩
-      fun now rowAt _ => .inr ?_
-    rw [rows, ite_eq_left rfl] at rowAt
-    cases row with
-    | none => cases Library.ok_inj rowAt
-    | some _ => cases Library.ok_inj rowAt; exact empty
-
-theorem UdpUnboundIdle.close (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : EntriesLaw udp) {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity)
-    (minted : handle.tag ≠ 0#u64) {answer : core.result.Result Unit sockets.InvalidHandle}
+theorem UdpUnboundIdle.close (idle : UdpUnboundIdle udp before) (storage : UdpStorageLaws (memOf udp))
+    (entriesLaw : EntriesLaw udp) (memory : UdpMemoryLaws udp) {capacity : Usize}
+    (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
+    {answer : core.result.Result Unit sockets.InvalidHandle}
     (ran : sockets.udp_calls.UdpSockets.close udp before handle = ok (answer, after)) : UdpUnboundIdle udp after := by
-  cases (udpSockets_close_native_exact rows entriesLaw table minted ran).1 with
-  | refused _ same => rw [same]; exact idle
-  | closed _ _ _ here marked settled =>
-    have closing := idle.written
-      ⟨set_written marked.priorEntries here marked.entriesRead,
-        fun j other => (marked.rows j).trans (ite_eq_right other)⟩
-      fun _ _ _ => .inl rfl
-    exact closing.branch marked.entriesRead
-      (slice_set_opt_some_getElem?_self _ _ _ (List.getElem?_eq_some_iff.mp here).1) settled
+  have closed := (udpSockets_close_outcome storage entriesLaw memory table minted ran).2
+  cases answer with
+  | Err => rw [closed.2]; exact idle
+  | Ok =>
+    obtain ⟨slot, entries, entry, row, closed⟩ := closed
+    refine idle.written ⟨⟨entries, _, closed.priorEntries, closed.entriesAfter, closed.selected,
+      by rw [Slice.set_opt_val_eq, list_set_opt_some]⟩, closed.others⟩ fun now rowAt _ => ?_
+    by_cases waits : udpWaiting row = 0#usize
+    · cases row with
+      | none => cases Library.ok_inj ((closed.none_ rfl).symm.trans rowAt)
+      | some old =>
+        obtain ⟨_, again, reused⟩ := closed.here old rfl
+        cases Library.ok_inj (again.symm.trans rowAt)
+        exact .inr (reused.idle waits)
+    · exact .inl (by simp [udpRemovedEntry, waits])
 
-private theorem UdpUnboundIdle.reclaim (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : EntriesLaw udp) {slot : Usize}
-    (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : UdpUnboundIdle udp after := by
-  obtain ⟨entries, _, read, -⟩ := entriesLaw before.entries
-  cases here : entries[slot]? with
-  | none => rw [udpSockets_reclaim_no_entry read here ran]; exact idle
-  | some entry =>
-    obtain ⟨_, _, branch⟩ := udpSockets_reclaim_exact rows entriesLaw read here ran
-    exact idle.branch read here branch
-
-private theorem UdpUnboundIdle.mint (idle : UdpUnboundIdle udp before) {slot : Usize} {generation : U32} {tag : U64}
-    (mint : UdpSlotMint udp before after slot generation tag) : UdpUnboundIdle udp after := by
-  obtain ⟨entries, entry, read, here, isFree, _, _, wrote⟩ := mint.slots
-  have rows : after.udp = before.udp := by rw [mint.fields]
-  refine idle.written ⟨set_written read here wrote, fun _ _ => by rw [rows]⟩ fun row rowAt free => .inr ?_
-  rw [rows] at rowAt
-  exact (idle entries read slot entry row here rowAt free).resolve_left (by simp [isFree])
-
-private theorem UdpUnboundIdle.scan (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : EntriesLaw udp) {capacity start : Usize} {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (walk : UdpAddScan udp capacity before start answer after) : UdpUnboundIdle udp after := by
-  induction walk with
-  | end_ _ => exact idle
-  | passed _ _ reclaim read fields _ ih =>
-    obtain ⟨entries, _, was, _, _, now⟩ := read
-    refine ih fun one read slot entry row here rowAt => ?_
-    rw [fields] at rowAt
-    exact idle.reclaim rows entriesLaw reclaim one (was.trans (now.symm.trans read)) slot entry row here rowAt
-  | unrepresentable _ _ reclaim _ mint _ ih => exact ih ((idle.reclaim rows entriesLaw reclaim).mint mint)
-  | returned _ reclaim _ mint => exact (idle.reclaim rows entriesLaw reclaim).mint mint
-
-private theorem UdpUnboundIdle.grown (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    {capacity : Usize} (table : UdpSocketOccupiedTable udp before capacity) {more : Bool}
-    (grown : UdpTableGrown udp before after more) : UdpUnboundIdle udp after := by
+/-- In a table that is sound only the rows of sockets are left to look at. -/
+private theorem of_named {capacity : Usize} (occupied : UdpSocketOccupiedTable udp after capacity)
+    (named : ∀ entries, (entriesOf udp).as_ref after.entries = ok entries → ∀ (slot : Usize) entry row,
+      entries.val[slot.val]? = some entry → (udpRowsOf udp).row after.udp.rows slot = ok (some row) →
+      row.port = 0#u16 → entry.state = .Named → row.tx.len = 0#usize) : UdpUnboundIdle udp after := by
   intro entries read slot entry row here rowAt free
-  obtain ⟨old, readOld, size, -⟩ := table.backing
-  obtain ⟨_, now, is⟩ := grown.storage.entries old readOld
-  cases Library.ok_inj (now.symm.trans read)
-  have added := grown.added rows table.rowCount
-  obtain ⟨was, _, readRow, -⟩ := rows.1 before.udp.rows slot
-  cases was with
-  | none =>
-    rcases added.none_ slot readRow with none_ | ⟨_, _, now, fresh⟩
-    · cases Library.ok_inj (rowAt.symm.trans none_)
-    · cases Library.ok_inj (rowAt.symm.trans now); exact .inr fresh.idle.2
-  | some was =>
-    obtain ⟨_, now, one⟩ := added.some_ slot was readRow
-    cases Library.ok_inj (rowAt.symm.trans now)
-    obtain ⟨_, rfl⟩ := one.waiting
-    have inside : slot.val < old.val.length := Nat.lt_of_lt_of_eq (udp_row_inside rows table.rowCount readRow) size.symm
-    rw [is, List.getElem?_append_left inside] at here
-    exact idle old readOld slot entry was here readRow free
+  obtain ⟨_, again, length, -, facts⟩ := occupied.backing
+  cases Library.ok_inj (read.symm.trans again)
+  have fact := facts slot entry (length ▸ (List.getElem?_eq_some_iff.mp here).1) here
+  cases state : entry.state with
+  | Leaving => exact .inl rfl
+  | Free => rw [state] at fact; exact .inr (fact.2 row rowAt)
+  | Named => exact .inr (named entries read slot entry row here rowAt free state)
 
-theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : EntriesLaw udp) {capacity more : Usize} {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (add : UdpTableAdd udp capacity before more answer after) : UdpUnboundIdle udp after := by
+/-- Rows that were left or made are no socket's, and a socket keeps its row. -/
+private theorem reused_named (idle : UdpUnboundIdle udp before) (entriesLaw : EntriesLaw udp)
+    (reused : UdpTableReused udp before after) {entries} (read : (entriesOf udp).as_ref after.entries = ok entries)
+    {slot : Usize} {entry row} (here : entries.val[slot.val]? = some entry)
+    (rowAt : (udpRowsOf udp).row after.udp.rows slot = ok (some row)) (free : row.port = 0#u16)
+    (state : entry.state = .Named) : row.tx.len = 0#usize := by
+  obtain ⟨old, _, readOld, -⟩ := entriesLaw before.entries
+  obtain ⟨_, again, each⟩ := reused.entries old readOld
+  cases Library.ok_inj (read.symm.trans again)
+  have was : old.val[slot.val]? = some entry := by
+    have one := each slot.val
+    rw [here] at one
+    generalize old.val[slot.val]? = was at one
+    cases one with
+    | same => rfl
+    | left => cases state
+    | new => simp [sockets.UdpEntry.EMPTY] at state
+  exact (idle old readOld slot entry row was ((reused.named old readOld slot entry was state).symm.trans rowAt)
+    free).resolve_left (by simp [state])
+
+theorem UdpUnboundIdle.reused (idle : UdpUnboundIdle udp before) (entriesLaw : EntriesLaw udp) {capacity : Usize}
+    (reused : UdpTableReused udp before after) (occupied : UdpSocketOccupiedTable udp after capacity) :
+    UdpUnboundIdle udp after :=
+  of_named occupied fun _ read _ _ _ => reused_named idle entriesLaw reused read
+
+theorem UdpUnboundIdle.add (idle : UdpUnboundIdle udp before) (entriesLaw : EntriesLaw udp) {capacity : Usize}
+    {buffers : sockets.layout.UdpBuffers} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (add : UdpTableAdd udp before buffers answer after) (occupied : UdpSocketOccupiedTable udp after capacity) :
+    UdpUnboundIdle udp after := by
   cases add with
-  | free walk => exact idle.scan rows entriesLaw walk
-  | full walk table kept => exact (idle.scan rows entriesLaw walk).grown rows table kept
-  | made walk table grown _ _ last =>
-    exact ((idle.scan rows entriesLaw walk).grown rows table grown).scan rows entriesLaw last
+  | misfit => exact idle
+  | full _ _ _ _ _ _ reused => exact idle.reused entriesLaw reused occupied
+  | @named _ _ at_ _ _ _ _ _ _ _ _ ready reused read named =>
+    cases named with
+    | named _ _ _ _ _ left =>
+      refine of_named occupied fun entries now slot entry row here rowAt free state => ?_
+      cases Library.ok_inj (left.symm.trans now)
+      rw [Slice.set_opt_val_eq, list_set_opt_some] at here
+      by_cases mine : at_ = slot
+      · obtain ⟨_, again, _, empty⟩ := ready.row
+        cases Library.ok_inj (again.symm.trans (mine ▸ rowAt))
+        exact empty
+      · rw [List.getElem?_set_ne fun is => mine (UScalar.eq_of_val_eq is)] at here
+        exact reused_named idle entriesLaw reused read here rowAt free state
 
 #print axioms UdpUnboundIdle.steady
 #print axioms UdpUnboundIdle.sendSlice

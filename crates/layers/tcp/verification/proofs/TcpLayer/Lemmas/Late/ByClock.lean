@@ -13,14 +13,14 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {cs : Nat → List (Inc Msg)}
 
 /-- A segment sent or received, or a user call, of any connection in any reading came at or before the
 host's clock. -/
 theorem moves_by_clock (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     {e : Entry Msg} (there : e ∈ entries inc.log) (moves : Moves e) : e.time ≤ s.clock.val := by
@@ -33,7 +33,7 @@ theorem moves_by_clock (rel : TcpTopRel mem laws config key cookieKey deviceMtu 
 
 /-- The time TIME-WAIT counts from is at or before the host's clock. -/
 theorem anchor_by_clock (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm) :
     twAnchor inc.agreed inc.proto ≤ s.clock.val :=

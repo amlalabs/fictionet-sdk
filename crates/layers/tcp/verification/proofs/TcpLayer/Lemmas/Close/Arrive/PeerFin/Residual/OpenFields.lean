@@ -85,7 +85,7 @@ section Infrastructure
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The small open subset of `RowMatchesInc` fields remaining after the unified open-data
 peer-`<FIN>` `ProcRowOk` assembler (`peerFin_procRowOk_of_open`). Every other field of
@@ -111,7 +111,7 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
     {net : Network} {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {ack : U64} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -190,7 +190,7 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])

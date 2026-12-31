@@ -168,7 +168,7 @@ relation (`ArriveOblPlus`), for `TcpLayerTopRowsInvPlusArriveSynRecvJoin`:
 
 /-- **Carried `<SEQ=0>` reset with room in the ring** (`synRecv_connRst_step_plus`). -/
 theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -197,7 +197,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hroute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood)
     (hseg_ack : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -214,7 +214,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff }))
-    (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hrecv : RecvOk netR (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
@@ -372,7 +372,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A taken segment on an unsent SYN-RECEIVED row: from `classify_unsent`'s
 outcome to a taken receipt or a full reset queue and arrival obligation. -/
 theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -386,7 +386,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -428,13 +428,13 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ok (reply, c'))
     (hO : UnsentOutcome deviceMtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (config.receive_bytes (slotRecordId at_ row)) key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg reply)
     (hchallenge : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
     -- the run as the classifier read it, and the segment's SYN discard reading
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -455,9 +455,9 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerTopHandshakeSynRecvArmOtherRx.pair_of_front F hft hm]
     exact hnet_pair _ _
   have hrecvAll : ∀ {x : Rx},
-      RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x →
+      RecvOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x →
       ∀ net', network inc.pair = some net' →
-        RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        RecvOk net' (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro x hx net' hn'
     rw [hnetI] at hn'
     obtain rfl := Option.some.inj hn'
@@ -481,12 +481,12 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hchallenge.1 hchallenge.2.1 hchallenge.2.2
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
-          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+          hm.invalid_ack_sync hft heff_far (config.receive_bytes (slotRecordId at_ row)) key rfl]
         exact hp)
       (fun hs => (hwithheld hs).2)
     exact Or.inl (unsent_arm_nonProc_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
@@ -549,7 +549,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The carried unsent arrival on a row whose wake is not due. -/
 theorem synRecv_unsent_quiet_selected_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now) :
@@ -691,7 +691,7 @@ theorem synRecv_unsent_quiet_selected_plus
       rw [F.disc, Bool.false_or]
       have localUnicast := (Bool.or_eq_false_iff.mp unicast).2
       rw [localUnicast, Bool.and_false]
-    have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent config.receive_bytes key
+    have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent (config.receive_bytes (slotRecordId slot row)) key
       (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
       (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega)
@@ -704,7 +704,7 @@ theorem synRecv_unsent_quiet_selected_plus
 /-- An unsent row's due tick that leaves it SYN-RECEIVED and quiet, then the carried arrival. -/
 theorem unsent_quiet_tick_carried
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -715,7 +715,7 @@ theorem unsent_quiet_tick_carried
     (quietTick : ∀ {s0 after : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)}
       {cs : Nat → List (Inc Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool},
       TcpTopRel mem laws config key cookieKey deviceMtu s0 l0 h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l0) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l0) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l0 →
       NotBeforeInv deviceMtu mem laws s0 cs l0 → DueInv deviceMtu mem laws s0 cs l0 →
       s0.clock = effNow s now → SlotSome mem s0 slot row → row.state = .SynReceived →
@@ -907,7 +907,7 @@ theorem unsent_quiet_tick_carried
 /-- **Route 5** (unsent, deferred retry below R2): the tick, then the carried arrival. -/
 theorem synRecv_unsent_deferred_waiting_carried_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)

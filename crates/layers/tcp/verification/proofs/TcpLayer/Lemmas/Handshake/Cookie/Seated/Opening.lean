@@ -58,7 +58,7 @@ last log `inc`, row `row`), the confirmation `y` (native `sg`, at `eff`, for
 `ends`), the rebuilt <SYN> `r` and <SYN,ACK> `s`, the pair `p` and the
 agreement `a`. -/
 structure Seating (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : RowPlaces) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32)
     (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
@@ -102,7 +102,7 @@ structure Seating (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw O
 /-- `Seating` for a confirming <ACK>: the cookie validated at ISN SEG.SEQ-1
 (`cookie_of`'s `validated` answer), and the record processed the <ACK>. -/
 structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : RowPlaces) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
     (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32)
     (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
@@ -113,7 +113,7 @@ structure Opening (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw O
   ackTaken : y.d.action = .process
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
   {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}

@@ -109,7 +109,7 @@ on the PMTU no-reduction branch (`noCut`: explicit PMTU report at/above the curr
 path limit or below the 68/1280 floor, or legacy IPv4 zero-MTU quiet floor / non-reducing
 plateau), carrying the selected row's `RowPathCong` and preserving `RecordsInv`. -/
 theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -121,7 +121,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (hQ : HostQueueInv mem laws s l)
     (hLogged : OnlyLogged (toHostLog l))
     (hOF : OpenedLog (toHostLog l))
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
@@ -151,9 +151,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu total ihl = ok reduced)
     (noCut : ¬ (min reduced.send_cold.path_mss.val
-        (cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen) <
+        (cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen)))
+        (cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (rowIpVersion row) [] - fixedHeaderLen)))
     (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (hrow' :
@@ -210,7 +210,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key hrm hpath_row hft hlive_tw mtu total ihl hpmtu_run noCut
+      (config.receive_bytes (slotRecordId at_ row)) key hrm hpath_row hft hlive_tw mtu total ihl hpmtu_run noCut
   let row' : conn.Conn Bf Rn :=
     { row with
       owes := ow,
@@ -283,22 +283,22 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
   have hquiet : ie.soft = true → ie.seqInFlight inc.agreed (proj (entries inc.log)) = true →
       reportsOn tcpEndpointConfig (entries inc.log) = false := by
     intro hs _; rw [hsoft_false] at hs; cases hs
-  have oldPmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+  have oldPmtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed
       (entries inc.log) :=
     htrace.icmp_path_mtu
-  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t ie]) :=
     pmtu_no_reduce_pmtu_ok
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key hrm hpath_row hft oldPmtu t e msg v6 mtu total ihl
+      (config.receive_bytes (slotRecordId at_ row)) key hrm hpath_row hft oldPmtu t e msg v6 mtu total ihl
       hpmtu_run noCut hmsg hbounds reading hv6_eq hv6_net hproto6 hinf htotal_read hihl_read
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_quiet
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t ie htrace hrm.no_pending_obl hent_le hquiet pmtu
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     rw [List.mem_append, List.mem_singleton] at hz
@@ -308,7 +308,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
   have hpair_eq : endsToPair row.ends = inc.pair := hrm.pair_eq hft
   have hrec_tcb : recordAt cs (toHostLog l) nm = ⟨[inc.pair], []⟩ := by
     rw [← hpair_eq]; exact recordAt_tcb hreads hrows hslot hft
-  have hev1 : EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.conn nm x1) := by
+  have hev1 : EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.conn nm x1) := by
     refine ⟨inc.pair, hproto6, by rw [← hpair_eq]; exact hqpair, ?_, fun _ hq => Option.some.inj hq.symm⟩
     unfold Holds; rw [hrec_tcb]
   have htot : (subLog nm (toHostLog l)).length = totalOwn (init ++ [inc]) := by
@@ -340,7 +340,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
       simp [entries, x1, lastCall]
     simp [hp1, hl1, ha1]
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact TcpLayerTopHandshakeArriveIcmp.hostReads_snoc_icmp hreads hrm.in_names hcs_nm

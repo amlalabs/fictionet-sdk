@@ -99,7 +99,7 @@ private theorem wire_close_mem_of_toHostLog {nm : Nat} {tag : Tagged Message} {t
     all_goals exact List.mem_cons_of_mem _ (ih member)
 
 /-- The call log projection never introduces a wire-form CLOSE request. -/
-theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
@@ -120,11 +120,11 @@ open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
 native call history uses the application entry for CLOSE. -/
 theorem established_no_close_requested
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (established : row.state = .Established)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by

@@ -41,7 +41,7 @@ leaves the row ESTABLISHED; its run is `arrive_open_general_with` with the
 SACK blocks and CE bit `arrive_open_with` reads. -/
 theorem seated_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)

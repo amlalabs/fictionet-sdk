@@ -547,7 +547,7 @@ structure FarRow {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop whe
   no_near : seq.FAR.val / 2 ≤ clock.val → ¬ NearWork row
 
 theorem wake_far_facts
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     {cs' : Nat → List (Inc Msg)} (now w : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

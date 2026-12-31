@@ -24,7 +24,8 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {start s s' : Tcp M Bf Rn Rw Ow} {l₀ l es : List TcpSettleEv} {h : List LayerEvSettle} {nm since : Nat}
 
@@ -85,7 +86,7 @@ theorem TextStood.trans {mid : Tcp M Bf Rn Rw Ow} {l₁ : List TcpSettleEv}
 /-- Every call from a host of TCP's relation keeps `TextStood`. -/
 theorem text_stood_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop}
     (tcp : ∀ {s l h}, Rel s l h → TcpRel mem laws config key cookieKey deviceMtu s l h) :
-    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (tcpForm config key cookieKey deviceMtu)
+    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem memoryOf deviceMtu) (tcpForm config key cookieKey deviceMtu)
       tcpReadingWithSettle Rel fun s l _ => TextStood mem laws config key cookieKey deviceMtu start l₀ s l where
   grows es _ _ _ _ kept := kept.later es
   arrive es _ rel kept run _ _ _ :=

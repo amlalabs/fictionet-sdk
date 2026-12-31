@@ -250,7 +250,7 @@ theorem check_sources_loop_spec
     (hM : Lawful refM mutM)
     (s4 : U32) (s6 : U128) (ad : AD) (a : UdpEffect.AddressLists)
     (reads : UdpEffect.ReadsAs inst ad a) (start len entries : Usize)
-    (hent : 0 < entries.val) (hlen : len.val ≤ entries.val) (hst : start.val < entries.val)
+    (hlen : len.val ≤ entries.val) (hst : 0 < entries.val → start.val < entries.val)
     (hfit : entries.val + entries.val ≤ Usize.max) (es : List Meta) (hes : es.length = len.val) :
     ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k →
       seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
@@ -271,6 +271,7 @@ theorem check_sources_loop_spec
   | succ k ih =>
     intro seen t met hk hle hm hml hslots
     have hlt : seen.val < len.val := by omega
+    have hent : 0 < entries.val := by omega
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
     obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i2 entries hent
     have hslotlt : slot.val < met.length := by
@@ -450,7 +451,7 @@ theorem check_sources_view
   have hml := slice_len_val met
   obtain ⟨t', met', hlo⟩ :=
     check_sources_loop_spec refM mutM inst hM s4 s6 ad a reads q.start q.len (Slice.len met)
-      (by rw [hml]; exact v.entries) (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
+      (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
       (by rw [hml]; exact v.fitsM) es v.len.symm (q.len.val - 0) 0#usize q.meta met
       (by simp) (by simp) v.hmeta hml.symm
       (fun j hj _ => by rw [hml]; exact v.slots j hj)
@@ -479,7 +480,7 @@ theorem check_sources_view
       have he := (hf j (by simpa using h2)).2.1
       rw [he]; rfl
     refine {
-      hmeta := hm', hpay := v.hpay, entries := by rw [hml']; exact v.entries,
+      hmeta := hm', hpay := v.hpay,
       len := by rw [hlen']; exact v.len, room := by rw [hml']; exact v.room,
       start := by rw [hml']; exact v.start, slots := fun j hj => ?_,
       layout := by rw [hrun]; exact v.layout, fitsP := v.fitsP, fitsM := by rw [hml']; exact v.fitsM }

@@ -93,7 +93,7 @@ namespace TcpLayerTopCloseArrivePeerFinInOrderRecv
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The receive tail of a peer FIN taken in order, as the receive-side lemmas read it: the
 row `c5` the text stage starts from (the old row's receive side), its `arrive_text` run to
@@ -368,12 +368,12 @@ theorem peerFin_in_order_ring
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true) :
     (tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-        tcpShiftFor config.receive_bytes.val ∧
+        tcpShiftFor (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val) ∧
-    config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
+    ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c)).early_runs.val ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +
@@ -459,7 +459,7 @@ theorem peerFin_in_order_ring
   · rw [hbufc, hlenY]; exact w_rc
   · rw [hbufc, hlenY, hedgec, hnextc, hblenY]
     omega
-  · rw [hc']; change config.early_runs.val ≤ ((runsLaw laws).view c6.early.rows).length
+  · rw [hc']; change ((runsLaw laws).view c6.early.rows).length = (config.places (slotRecordId at_ c)).early_runs.val
     rw [hrows6]; exact w_early_cap
   · refine ⟨by rw [hlenc]; exact Nat.zero_le _, ?_, fun _ hx => ?_⟩
     · simp [TcpLayerSackInv.boardOf, hlenc, TcpProtoSpec.SackRecovery.Apart]

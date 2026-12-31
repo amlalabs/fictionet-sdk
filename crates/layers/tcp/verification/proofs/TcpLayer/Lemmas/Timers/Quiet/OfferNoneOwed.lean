@@ -643,7 +643,7 @@ theorem walkRow_clears_deferred (r : conn.Conn Bf Rn) :
 end QuietHost
 
 /-- `¬ r.Due (l ++ es) (r.clock l now)` for `tcpHostForm` (whose `Due` is `False`). -/
-theorem prepare_none_not_due {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem prepare_none_not_due {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (l es : List (CallsEv Msg)) (now : U64) :
     ¬ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Due (l ++ es)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :=

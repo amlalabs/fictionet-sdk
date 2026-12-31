@@ -77,7 +77,7 @@ section RowTickOfferAndPreparePlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem rmi_update_cc_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -100,7 +100,7 @@ theorem rmi_update_cc_local
     rw [kept]
     exact hm.cubic_sync four live active
 
-theorem slotInv_update_cc_local
+theorem slotInv_update_cc_local {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (cc : conn.Cc)
@@ -168,7 +168,7 @@ theorem rmi_denied_shape_update_local
     (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer]) ?_
   intro f hf; cases f <;> exact absurd hf (by decide)
 
-theorem build_inputs_of_slotInv_local
+theorem build_inputs_of_slotInv_local {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
@@ -191,7 +191,7 @@ theorem build_inputs_of_slotInv_local
   cases hst : row.agreed.stamps <;> simp only [hst] at ha <;> omega
 
 /-- RCV.NXT stays at most `LIMIT - 2` on a live row: RCV.NXT <= right edge < LIMIT - 1. -/
-theorem next_lim_of_slotInv_local
+theorem next_lim_of_slotInv_local {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
@@ -206,7 +206,7 @@ theorem rel_row_now_bump_plus
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)

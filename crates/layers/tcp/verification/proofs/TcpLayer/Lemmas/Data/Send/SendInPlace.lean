@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type}
 on the row itself. -/
 theorem send_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (untimed : Bool)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -87,7 +87,7 @@ theorem send_in_place_plus
 /-- The SEND that a live row refuses, on the row itself. -/
 theorem send_refused_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}

@@ -65,7 +65,7 @@ theorem activeRowInc_iff {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Every clause of the invariant about slot `i` holding `row`. -/
 structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (clk : U64) (ro ao : Bool)
     (i : Usize) (row : conn.Conn Bf Rn)
     : Prop extends RowClauses laws config key row where
@@ -192,10 +192,10 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Settling includes the shared closing deadline. -/
-theorem SlotInv.wake_le_time_wait {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem SlotInv.wake_le_time_wait {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) :
     row.timers.wake.val ≤ row.timers.time_wait.val := by
@@ -203,16 +203,16 @@ theorem SlotInv.wake_le_time_wait {cs : Nat → List (Inc Msg)} {l : List (Calls
   exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
 
 /-- The connected-row facts of a four-tuple slot. -/
-theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem SlotInv.connected {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (four : HasFourTuple row.state) :
     ConnectedRowWf deviceMtu laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   slot.slot_wf.connected four
 
 /-- `DueInv` from the slot facts of every present slot. -/
-theorem dueInv_of_slots {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem dueInv_of_slots {places : Usize → conn.Conn Bf Rn → RowPlaces} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (slots : ∀ i row, SlotSome mem s i row →
-      SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row) :
+      SlotInv laws (places i row) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row) :
     DueInv deviceMtu mem laws s cs l where
   owed_conn_replies := fun i row inc here => (slots i row here.1).owed_conn_replies inc here.2
   active_open_syn_due := fun i row inc here => (slots i row here.1).active_open_syn_due inc here.2
@@ -237,7 +237,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hs : SlotSome mem s i row) :
-    SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row where
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row where
   row_now_le := hci.row_now_le i row hs
   row_ecn_hold_clock := hci.row_ecn_hold_clock i row hs
   row_fresh_isn := hci.row_fresh_isn i row hs

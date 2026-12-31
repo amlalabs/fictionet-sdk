@@ -53,7 +53,7 @@ theorem deferRow_syn {row : conn.Conn B E} (syn : row.send.una = row.send.iss) :
     (deferRow row).timers.persist = row.timers.persist :=
   (TcpEffect.waitTimers_cases row).elim (congrArg conn.Timers.persist) fun waits => absurd syn waits.2.1.ne'
 
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M B E Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
 

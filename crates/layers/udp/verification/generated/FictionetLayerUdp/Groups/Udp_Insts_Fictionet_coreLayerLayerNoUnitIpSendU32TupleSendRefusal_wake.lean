@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_wake_waiting_loop
 public section

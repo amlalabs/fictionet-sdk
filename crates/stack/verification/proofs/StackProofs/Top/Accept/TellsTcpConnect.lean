@@ -37,7 +37,7 @@ theorem tellsCall_connect (held : AddressesHeld before.ifaceState.cx) (handle : 
     | busy row read past => exact tellsCall_connect_busy row read past ran
     | ends row read opens none_ =>
       exact tellsCall_tcp (connect_busy_no_call row read (.inr ⟨opens, _, none_⟩) ran)
-        fun _ _ stands shown _ _ _ =>
+        fun _ _ stands shown _ _ _ _ =>
           ⟨_, tellsTcp_connect_ends stands.reached stands.holds held none_
             (by simp [Records.and, stands.records.ipLog])
             (shown.clock_after.trans (StackAcceptJoin.now_after stands.reached

@@ -67,11 +67,11 @@ when its current log has an earliest retransmission position or the arrival
 carries ACK. The position can come from an outstanding SYN or a deferred retry. -/
 theorem synRecv_controlOnly_of_rto_or_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived)
     (last : (cs (slotRecordId slot row)).getLast? = some inc)
@@ -89,7 +89,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     (control : (∃ pos, earliestRtoPosition inc.agreed (entries inc.log) = some pos) ∨
       ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
@@ -155,7 +155,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
 /-! ## Section 2: Pure Aeneas `TcpRowsEquiv` transfer for open ticks (`closed = false`) -/
 
 theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) :
     RowsInv mem laws config key cookieKey deviceMtu s0 cs l := by

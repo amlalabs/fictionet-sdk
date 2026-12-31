@@ -51,7 +51,7 @@ theorem closed_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation) (closed : row.incarnation.state = .Closed) :
     let events := toHostLog (project l)
-    let Reads cs := HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
+    let Reads cs := HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
       (tcpCookieTags cookieKey)
     (nm.generation = 0#u64 → ¬ HostCalls.NameGiven (project l) (tcpNameId nm) ∧ KeepsNothing row) ∧
     (nm.generation ≠ 0#u64 → RecordGivenUp (subLog (tcpNameId nm) events) → KeepsNothing row) ∧

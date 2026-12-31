@@ -8,10 +8,13 @@ use fictionet_block::{Block, Filling, Table};
 use fictionet_layer_ip::{Arenas as IpArenas, NO_MESSAGE};
 use fictionet_layer_link::nd::NO_NEIGHBOUR6;
 use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_UP};
-use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
-use fictionet_layer_udp::{Addresses as UdpAddresses, Bootstrap, Meta, Queue};
+use fictionet_layer_tcp::{Conn, NO_RESET, Owed, RowMemory, Run};
+use fictionet_layer_udp::{
+    Addresses as UdpAddresses, Bootstrap, Meta, Queue, QueueSizes, RowMemory as UdpRowMemory,
+};
 use fictionet_stack::sockets::{
-    SocketConfig, SocketLayout, TcpEntry, TcpMemory, UdpEntry, UdpMemory,
+    SocketConfig, SocketLayout, TcpBuffers, TcpEntry, TcpMemory, TcpPlaces, UdpBuffers, UdpEntry,
+    UdpMemory, queue_sizes,
 };
 
 use super::build::{SetMemory, unbound};
@@ -24,18 +27,32 @@ pub type OwnedTcpRow<A> = Conn<Block<u8, A>, Block<Run, A>>;
 /// A UDP row on owned queues.
 pub type OwnedUdpRow<A> = fictionet_layer_udp::Socket<Block<Meta, A>, Block<u8, A>>;
 
-/// TCP memory the set owns, from the allocator `A`.
-pub struct OwnedTcp<A = DefaultAllocator>(PhantomData<A>);
+/// TCP memory the set owns, from the allocator `A`. The rows keep the heap `G`,
+/// from which more of them come.
+pub struct OwnedTcp<A = DefaultAllocator, G = HeapOf<A>>(PhantomData<(A, G)>);
 
-impl<A: Allocator> fictionet_layer_tcp::Memory for OwnedTcp<A> {
+impl<A: Allocator, G> fictionet_layer_tcp::Memory for OwnedTcp<A, G> {
     type Buffer = Block<u8, A>;
     type Runs = Block<Run, A>;
-    type Rows = Block<OwnedTcpRow<A>, A>;
+    type Rows = OnHeap<OwnedTcpRow<A>, A, G>;
     type Owed = Block<Owed, A>;
 }
 
-impl<A: Allocator> TcpMemory for OwnedTcp<A> {
-    type Entries = Block<TcpEntry, A>;
+impl<A: Allocator, G: Heap<A>> TcpMemory for OwnedTcp<A, G> {
+    type Entries = Table<TcpEntry, A>;
+
+    const AT_OPEN: bool = G::LATER;
+
+    fn row_memory(
+        rows: &mut Self::Rows,
+        places: &TcpPlaces,
+    ) -> Option<RowMemory<Self::Buffer, Self::Runs>> {
+        tcp_memory(&mut rows.heap, places)
+    }
+
+    fn grow(rows: &mut Self::Rows, entries: &mut Self::Entries) -> bool {
+        grow_tcp(rows, entries)
+    }
 }
 
 /// UDP memory the set owns, from the allocator `A`. The rows keep the heap `G`,
@@ -57,12 +74,17 @@ impl<const ACQUIRE: bool, A: Allocator, G> fictionet_layer_udp::Memory for Owned
 impl<const ACQUIRE: bool, A: Allocator, G: Heap<A>> UdpMemory for OwnedUdp<ACQUIRE, A, G> {
     type Entries = Table<UdpEntry, A>;
 
-    fn grow(
+    const AT_OPEN: bool = G::LATER;
+
+    fn row_memory(
         rows: &mut Self::Rows,
-        entries: &mut Self::Entries,
-        config: &fictionet_layer_udp::Config,
-    ) -> bool {
-        grow_udp(rows, entries, config)
+        sizes: &QueueSizes,
+    ) -> Option<UdpRowMemory<Self::Meta, Self::Payload>> {
+        udp_memory(&mut rows.heap, sizes)
+    }
+
+    fn grow(rows: &mut Self::Rows, entries: &mut Self::Entries) -> bool {
+        grow_udp(rows, entries)
     }
 
     fn set_addresses(held: &mut UdpAddresses, addresses: UdpAddresses) {
@@ -73,58 +95,122 @@ impl<const ACQUIRE: bool, A: Allocator, G: Heap<A>> UdpMemory for OwnedUdp<ACQUI
 /// The memory of a network that owns it: the link's and the sockets'.
 type OwnedMemory<const ACQUIRE: bool, A, G> = (
     (LinkArenas<OwnedLink<A>>, IpArenas<OwnedIp<A>>),
-    SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>>,
+    SetMemory<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>>,
 );
 
-/// A closed row on its own buffers and run tables, or `None` when one is
-/// refused.
-fn tcp_row<A: Allocator, H: Heap<A>>(
+/// The buffers and run tables of one row, or `None` when one is refused.
+fn tcp_memory<A: Allocator, H: Heap<A>>(
     heap: &mut H,
-    cfg: &fictionet_layer_tcp::Config,
-) -> Option<OwnedTcpRow<A>> {
-    let Some(rx) = heap.places(cfg.receive_bytes, 0) else {
+    places: &TcpPlaces,
+) -> Option<RowMemory<Block<u8, A>, Block<Run, A>>> {
+    let Some(receive) = heap.places(places.receive, 0) else {
         return None;
     };
-    let tx = heap.places(cfg.send_bytes, 0);
-    let Some(row) = with(heap, rx, tx) else {
+    let send = heap.places(places.send, 0);
+    let Some(row) = with(heap, receive, send) else {
         return None;
     };
-    let early = heap.places(cfg.early_runs, Run::EMPTY);
+    let early = heap.places(places.early, Run::EMPTY);
     let Some(row) = with(heap, row, early) else {
         return None;
     };
-    let sacked = heap.places(cfg.runs, Run::EMPTY);
-    let Some(row) = with(heap, row, sacked) else {
+    let scoreboard = heap.places(places.scoreboard, Run::EMPTY);
+    let Some(row) = with(heap, row, scoreboard) else {
         return None;
     };
-    let flights = heap.places(flight_runs_for(cfg.send_bytes), Run::EMPTY);
-    let Some(((((rx, tx), early), sacked), flights)) = with(heap, row, flights) else {
+    let flights = heap.places(places.flights, Run::EMPTY);
+    let Some(((((receive, send), early), scoreboard), flights)) = with(heap, row, flights) else {
         return None;
     };
-    Some(Conn::closed_with_flight(rx, tx, early, sacked, flights))
+    Some(RowMemory {
+        receive,
+        send,
+        early,
+        scoreboard,
+        flights,
+    })
 }
 
-/// `cfg.connections` closed rows, or `None` when memory for them is refused.
+/// A closed row on its own buffers and run tables, or `None` when one is
+/// refused.
+fn tcp_row<A: Allocator, H: Heap<A>>(heap: &mut H, places: &TcpPlaces) -> Option<OwnedTcpRow<A>> {
+    let Some(memory) = tcp_memory(heap, places) else {
+        return None;
+    };
+    Some(Conn::closed_with_flight(
+        memory.receive,
+        memory.send,
+        memory.early,
+        memory.scoreboard,
+        memory.flights,
+    ))
+}
+
+/// `count` closed rows, those of each of `groups` in turn: with its buffers, or
+/// `bare`, with no memory. `None` when memory for them is refused.
 fn tcp_rows<A: Allocator, H: Heap<A>>(
     heap: &mut H,
-    cfg: &fictionet_layer_tcp::Config,
+    count: usize,
+    groups: &[(usize, TcpBuffers)],
+    bare: bool,
 ) -> Option<Block<OwnedTcpRow<A>, A>> {
-    let rows = heap.room(cfg.connections);
-    fill_tcp_rows(heap, rows, cfg)
+    let rows = heap.room(count);
+    fill_tcp_rows(heap, rows, groups, bare)
 }
 
-/// `rows` filled with closed rows, or `None` when it or memory for a row was
-/// refused.
+/// `tcp_rows`, once there is room for them.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of the groups"
+)]
 fn fill_tcp_rows<A: Allocator, H: Heap<A>>(
     heap: &mut H,
     rows: Option<Filling<OwnedTcpRow<A>, A>>,
-    cfg: &fictionet_layer_tcp::Config,
+    groups: &[(usize, TcpBuffers)],
+    bare: bool,
 ) -> Option<Block<OwnedTcpRow<A>, A>> {
-    let Some(mut rows) = rows else { return None };
-    while rows.len() < cfg.connections {
-        let Some(row) = tcp_row(heap, cfg) else { break };
-        _ = rows.push(row);
+    let Some(mut rows) = rows else {
+        return None;
+    };
+    let mut at = 0;
+    while at < groups.len() {
+        let (count, buffers) = groups[at];
+        let places = if bare {
+            TcpPlaces::NONE
+        } else {
+            TcpPlaces::of(&buffers)
+        };
+        if !push_tcp_rows(heap, &mut rows, count, &places) {
+            break;
+        }
+        at += 1;
     }
+    all(heap, rows)
+}
+
+/// `count` more closed rows in `rows`, with the places `places` each; `false`
+/// when memory for one is refused.
+#[expect(clippy::arithmetic_side_effects, reason = "`left` is above zero")]
+fn push_tcp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    rows: &mut Filling<OwnedTcpRow<A>, A>,
+    count: usize,
+    places: &TcpPlaces,
+) -> bool {
+    let mut left = count;
+    while left > 0 {
+        let Some(row) = tcp_row(heap, places) else {
+            return false;
+        };
+        _ = rows.push(row);
+        left -= 1;
+    }
+    true
+}
+
+/// The block of `rows` when it is full, or else `None`, and `rows` goes back.
+fn all<T, A: Allocator, H: Heap<A>>(heap: &mut H, rows: Filling<T, A>) -> Option<Block<T, A>> {
     match rows.full() {
         Ok(rows) => Some(rows),
         Err(rows) => {
@@ -132,82 +218,138 @@ fn fill_tcp_rows<A: Allocator, H: Heap<A>>(
             None
         }
     }
+}
+
+/// One more row, with no memory, after `rows` and its entry after `entries`;
+/// `false`, and neither has one more, when room for it is refused.
+fn grow_tcp<A: Allocator, G: Heap<A>>(
+    rows: &mut OnHeap<OwnedTcpRow<A>, A, G>,
+    entries: &mut Table<TcpEntry, A>,
+) -> bool {
+    let OnHeap { table, heap } = rows;
+    if !more(heap, table) || !more(heap, entries) {
+        return false;
+    }
+    let Some(row) = tcp_row(heap, &TcpPlaces::NONE) else {
+        return false;
+    };
+    // Both have room, so neither gives its value back.
+    table.push(row).is_ok() && entries.push(TcpEntry::EMPTY).is_ok()
 }
 
 /// An empty queue on its own entries and octets, or `None` when one is
 /// refused.
 fn queue<A: Allocator, H: Heap<A>>(
     heap: &mut H,
-    cfg: &fictionet_layer_udp::Config,
+    sizes: &QueueSizes,
 ) -> Option<Queue<Block<Meta, A>, Block<u8, A>>> {
-    let Some(entries) = heap.places(cfg.entries, Meta::EMPTY) else {
+    let Some(entries) = heap.places(sizes.entries, Meta::EMPTY) else {
         return None;
     };
-    let payload = heap.places(cfg.payload_bytes, 0);
+    let payload = heap.places(sizes.payload_bytes, 0);
     let Some((entries, payload)) = with(heap, entries, payload) else {
         return None;
     };
     Some(Queue::new(entries, payload))
 }
 
-/// An unbound row on its own two queues, or `None` when memory for them is
-/// refused.
-fn udp_row<A: Allocator, H: Heap<A>>(
+/// The two queues of one row, or `None` when one is refused.
+fn udp_memory<A: Allocator, H: Heap<A>>(
     heap: &mut H,
-    cfg: &fictionet_layer_udp::Config,
-) -> Option<OwnedUdpRow<A>> {
-    let Some(rx) = queue(heap, cfg) else {
+    sizes: &QueueSizes,
+) -> Option<UdpRowMemory<Block<Meta, A>, Block<u8, A>>> {
+    let Some(rx) = queue(heap, sizes) else {
         return None;
     };
-    let tx = queue(heap, cfg);
+    let tx = queue(heap, sizes);
     let Some((rx, tx)) = with(heap, rx, tx) else {
         return None;
     };
-    Some(unbound(rx, tx))
+    Some(UdpRowMemory { rx, tx })
 }
 
-/// `cfg.sockets` unbound rows, or `None` when memory for them is refused.
+/// An unbound row on its own two queues, or `None` when one is refused.
+fn udp_row<A: Allocator, H: Heap<A>>(heap: &mut H, sizes: &QueueSizes) -> Option<OwnedUdpRow<A>> {
+    let Some(memory) = udp_memory(heap, sizes) else {
+        return None;
+    };
+    Some(unbound(memory.rx, memory.tx))
+}
+
+/// `count` unbound rows, those of each of `groups` in turn: with its queues, or
+/// `bare`, with no memory. `None` when memory for them is refused.
 fn udp_rows<A: Allocator, H: Heap<A>>(
     heap: &mut H,
-    cfg: &fictionet_layer_udp::Config,
+    count: usize,
+    groups: &[(usize, UdpBuffers)],
+    bare: bool,
 ) -> Option<Block<OwnedUdpRow<A>, A>> {
-    let rows = heap.room(cfg.sockets);
-    fill_udp_rows(heap, rows, cfg)
+    let rows = heap.room(count);
+    fill_udp_rows(heap, rows, groups, bare)
 }
 
-/// `rows` filled with unbound rows, or `None` when it or memory for a row was
-/// refused.
+/// `udp_rows`, once there is room for them.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of the groups"
+)]
 fn fill_udp_rows<A: Allocator, H: Heap<A>>(
     heap: &mut H,
     rows: Option<Filling<OwnedUdpRow<A>, A>>,
-    cfg: &fictionet_layer_udp::Config,
+    groups: &[(usize, UdpBuffers)],
+    bare: bool,
 ) -> Option<Block<OwnedUdpRow<A>, A>> {
-    let Some(mut rows) = rows else { return None };
-    while rows.len() < cfg.sockets {
-        let Some(row) = udp_row(heap, cfg) else { break };
-        _ = rows.push(row);
-    }
-    match rows.full() {
-        Ok(rows) => Some(rows),
-        Err(rows) => {
-            heap.give_back(rows);
-            None
+    let Some(mut rows) = rows else {
+        return None;
+    };
+    let mut at = 0;
+    while at < groups.len() {
+        let (count, buffers) = groups[at];
+        let sizes = if bare {
+            QueueSizes::NONE
+        } else {
+            queue_sizes(&buffers)
+        };
+        if !push_udp_rows(heap, &mut rows, count, &sizes) {
+            break;
         }
+        at += 1;
     }
+    all(heap, rows)
 }
 
-/// One more unbound row after `rows` and its entry after `entries`; `false`,
-/// and neither has one more, when memory for it is refused.
+/// `count` more unbound rows in `rows`, with queues of the size `sizes` each;
+/// `false` when memory for one is refused.
+#[expect(clippy::arithmetic_side_effects, reason = "`left` is above zero")]
+fn push_udp_rows<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    rows: &mut Filling<OwnedUdpRow<A>, A>,
+    count: usize,
+    sizes: &QueueSizes,
+) -> bool {
+    let mut left = count;
+    while left > 0 {
+        let Some(row) = udp_row(heap, sizes) else {
+            return false;
+        };
+        _ = rows.push(row);
+        left -= 1;
+    }
+    true
+}
+
+/// One more row, with no memory, after `rows` and its entry after `entries`;
+/// `false`, and neither has one more, when room for it is refused.
 fn grow_udp<A: Allocator, G: Heap<A>>(
     rows: &mut OnHeap<OwnedUdpRow<A>, A, G>,
     entries: &mut Table<UdpEntry, A>,
-    cfg: &fictionet_layer_udp::Config,
 ) -> bool {
     let OnHeap { table, heap } = rows;
     if !more(heap, table) || !more(heap, entries) {
         return false;
     }
-    let Some(row) = udp_row(heap, cfg) else {
+    let Some(row) = udp_row(heap, &QueueSizes::NONE) else {
         return false;
     };
     // Both have room, so neither gives its value back.
@@ -215,41 +357,45 @@ fn grow_udp<A: Allocator, G: Heap<A>>(
 }
 
 /// Everything a socket set for `cfg` holds, `need` its layout, or `None` when
-/// memory for it is refused. The rows keep `later`, to grow from.
+/// memory for it is refused. The rows of TCP and of UDP each keep one of `later`,
+/// to grow from. When it has memory to give, no row has any yet.
 fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
-    later: G,
-    cfg: &SocketConfig,
+    later: (G, G),
+    cfg: &SocketConfig<'_>,
     need: &SocketLayout,
-) -> Option<SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>>> {
-    let Some(tcp_rows) = tcp_rows(heap, &cfg.tcp) else {
+) -> Option<SetMemory<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>>> {
+    let Some(tcp_rows) = tcp_rows(heap, need.tcp, cfg.tcp, G::LATER) else {
         return None;
     };
-    let tcp_owed = heap.places(cfg.tcp.resets, NO_RESET);
+    let tcp_owed = heap.places(cfg.resets, NO_RESET);
     let Some(tcp) = with(heap, tcp_rows, tcp_owed) else {
         return None;
     };
-    let tcp_entries = heap.places(need.tcp_entries, TcpEntry::EMPTY);
+    let tcp_entries = heap.places(need.tcp, TcpEntry::EMPTY);
     let Some(tcp) = with(heap, tcp, tcp_entries) else {
         return None;
     };
-    let udp_rows = udp_rows(heap, &cfg.udp);
+    let udp_rows = udp_rows(heap, need.udp, cfg.udp, G::LATER);
     let Some(both) = with(heap, tcp, udp_rows) else {
         return None;
     };
-    let udp_entries = heap.places(need.udp_entries, UdpEntry::EMPTY);
+    let udp_entries = heap.places(need.udp, UdpEntry::EMPTY);
     let Some(((((tcp_rows, tcp_owed), tcp_entries), udp_rows), udp_entries)) =
         with(heap, both, udp_entries)
     else {
         return None;
     };
     Some(SetMemory {
-        tcp_rows,
+        tcp_rows: OnHeap {
+            table: Table::from(tcp_rows),
+            heap: later.0,
+        },
         tcp_owed,
-        tcp_entries,
+        tcp_entries: Table::from(tcp_entries),
         udp_rows: OnHeap {
             table: Table::from(udp_rows),
-            heap: later,
+            heap: later.1,
         },
         udp_addresses: UdpAddresses::NONE,
         udp_entries: Table::from(udp_entries),
@@ -295,12 +441,13 @@ fn ip_memory<A: Allocator, H: Heap<A>>(
 }
 
 /// The link's, IP's and the sockets' memory for `cfg` from `heap`, `need` its
-/// layout, or `None` when it is refused. The rows of UDP keep `later`, to grow
-/// from; their sockets may acquire the interface's IPv4 address when `ACQUIRE`.
+/// layout, or `None` when it is refused. The rows of TCP and of UDP each keep one
+/// of `later`, to grow from; the UDP sockets may acquire the interface's IPv4 address
+/// when `ACQUIRE`.
 pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
-    later: G,
-    cfg: &SocketConfig,
+    later: (G, G),
+    cfg: &SocketConfig<'_>,
     need: &Layout,
 ) -> Option<OwnedMemory<ACQUIRE, A, G>> {
     let Some(link) = link_memory(heap, need) else {

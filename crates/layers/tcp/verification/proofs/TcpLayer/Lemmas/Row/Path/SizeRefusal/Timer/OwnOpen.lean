@@ -62,7 +62,7 @@ private theorem activeOpen_append_settings (l rest : List (Ev Message)) :
 
 /-- A live log whose latest OPEN call is an active OPEN either has protocol
 events or owns an OPEN event. -/
-theorem opened_of_activeOpen {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem opened_of_activeOpen {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {pre : List (HostEv Message)} {nm : Nat}
     (reads : HostReads cfgOf secret tolPpm cfg pre cs cookies) (named : nm ∈ names pre)

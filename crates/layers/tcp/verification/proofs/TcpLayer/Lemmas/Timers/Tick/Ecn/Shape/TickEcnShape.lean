@@ -165,10 +165,10 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A row whose hold is released has a four-tuple: a CLOSED or LISTEN row has no wake. -/
-theorem TickEcnRelease.four {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem TickEcnRelease.four {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (release : TickEcnRelease row now)
     (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) :
@@ -187,7 +187,7 @@ theorem TickEcnRelease.four {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
 the hold release (giving `r2`), and the tail on `r2` (`output_tick_spec`).
 The hold release may run an ordinary deferred retry at the same tick. The row has a
 four-tuple: a CLOSED or LISTEN row has no wake. -/
-theorem tick_ecn_shape_native_exact
+theorem tick_ecn_shape_native_exact {config : RowPlaces}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -291,7 +291,7 @@ theorem tick_ecn_shape_native_exact
     simpa only [ite_eq_right notReached] using hpers_s
 
 /-- The native release keeps the persist deadline, or clears it when nothing waits for the window. -/
-theorem tick_ecn_shape_native
+theorem tick_ecn_shape_native {config : RowPlaces}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -332,7 +332,7 @@ theorem tick_ecn_shape_native
   · exact Or.inr (persistStep.2 notReached)
 
 /-- Without a retained handoff the exact native release disarms the retry. -/
-theorem tick_ecn_shape
+theorem tick_ecn_shape {config : RowPlaces}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

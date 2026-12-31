@@ -35,7 +35,7 @@ theorem TcpInTime.start : TcpInTime o s { limit := s.receiveLimit, now := s.star
 
 /-- A call keeps TCP in time. -/
 theorem TcpInTime.step (inTime : TcpInTime o s g r) {told : Program} {more : Records} {step : Step} {tcpNow : Nat}
-    (shown : CallShows o s g r more step tcpNow) :
+    (shown : CallShows o s g told r more step tcpNow) :
     TcpInTime o s (told.after o s step (r.and more) more tcpNow) (r.and more) := by
   have now : tcpNow = if setsTcpClock step.call then msOf step.now else g.tcpNow := shown.tcpClock
   have added := IpLayerTop.latest_le_of_at _ _ _ shown.tcp.«at»

@@ -39,7 +39,7 @@ namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `deferred` keeps the arena counts, on every host. -/
 theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} (p : Fixed mem s₁ s)

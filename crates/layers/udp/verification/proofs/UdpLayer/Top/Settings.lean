@@ -14,17 +14,14 @@ set_option autoImplicit false
 namespace UdpLayerSim
 
 /-- The configuration: the interface's addresses and sizes (`source4`,
-`source6`, `MMS_S` of each family), the octets each receive/send queue holds
-at least, the RFC 6056 ephemeral-port key, the populated socket slot count,
-and the host's other addresses (`Udp.addresses`). -/
+`source6`, `MMS_S` of each family), the RFC 6056 ephemeral-port key, and the
+host's other addresses (`Udp.addresses`). -/
 structure Cfg where
   s4 : U32
   s6 : U128
   z4 : Usize
   z6 : Usize
-  cap : Nat
   ephemeralKey : Std.Array U8 32#usize
-  slotCount : Nat
   addrs : UdpEffect.AddressLists
   boot : Bootstrap
 
@@ -62,8 +59,7 @@ def hostViewOf (c : Cfg) : Udp.Host.HostView where
 /-- The send facts configured for `c`, with `boots` the receive ports that
 hold the bootstrap permission: the host's addresses, whether a port of
 `boots` is the send's source port, `GET_SRCADDR`'s choice, first-hop `MMS_S`
-for the destination's family, and configured send-buffer and IP-options
-limits. -/
+for the destination's family, and the configured IP-options limit. -/
 def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp.Host.ReceivePort)
     (req : Udp.Host.SendRequest) : Udp.Host.SendFacts where
   hostAddresses := hostAddressesOf c
@@ -76,7 +72,6 @@ def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp
       if c.s6 = 0#u128 then none else some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))
   mmsS := if req.destination.isV4 then c.z4.val else c.z6.val
   localFragmentation := false
-  sendBuffer := some c.cap
   maxOptions := some 0
 
 end UdpLayerSim

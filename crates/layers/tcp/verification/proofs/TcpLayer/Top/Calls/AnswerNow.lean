@@ -55,7 +55,7 @@ private theorem same_stamps {v w : IpVersion} {n k : Nat} {a b : Agreed} {p : Li
 theorem NameAnswered.answers (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {pair : Lookup.Pair Address}
     {seq room irs edge window : Nat} (on : DialOn mem s l nm pair 1 seq room)
     (answered : NameAnswered mem s nm irs edge window) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) (live : ended c.proto = false)

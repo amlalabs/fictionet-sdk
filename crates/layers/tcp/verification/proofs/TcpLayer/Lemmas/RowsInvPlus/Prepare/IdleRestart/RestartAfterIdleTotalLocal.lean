@@ -54,16 +54,16 @@ section RowTickOfferAndPreparePlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {plan : output.Plan} (now : U64),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s i row →
@@ -84,7 +84,7 @@ def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧

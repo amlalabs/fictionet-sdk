@@ -4,7 +4,7 @@ import StackProofs.Acceptance.PublicCall
 import StackProofs.Effect.BindUdp
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Top.Glue.PollPublicNetAcceptCases
+import StackProofs.Top.Glue.PollPublicListenerSteps
 import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # The public calls that set the stack, and the others
@@ -23,7 +23,7 @@ section Sockets
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr} {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
-private theorem add_tcp_count {answer} (ran : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, after)) :
+private theorem add_tcp_count {answer} {buffers} (ran : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (answer, after)) :
     after.config_gen = ss.config_gen := by
   unfold sockets.SocketSet.add_tcp at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -43,20 +43,18 @@ private theorem release_tcp_count {handle answer}
   obtain ⟨found, -, ran⟩ := Library.bind_ok_inv ran
   cases found <;> (obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran; cases Library.ok_inj ran; rfl)
 
-private theorem ListenFreshRun.count {endpoint options fresh} (run : ListenFreshRun tcp udp ss endpoint options fresh after) :
+private theorem ListenerSteps.count {known : sockets.TcpHandle → Prop} (steps : ListenerSteps tcp udp known ss after) :
     after.config_gen = ss.config_gen := by
-  cases run with
-  | noName => rfl
-  | full _ add | listening _ add => exact (add_tcp_count add :)
+  induction steps with
+  | refl => rfl
+  | tail _ step ih =>
+    cases step with
+    | add ran => exact (add_tcp_count ran).trans ih
+    | release _ ran => exact (release_tcp_count ran).trans ih
+    | remove _ ran => exact (remove_tcp_count ran).trans ih
+    | next | setOptions | listen => exact ih
 
-private theorem accept_count {listener answer kept}
-    (ran : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept)) :
-    after.config_gen = ss.config_gen := by
-  cases accept_run ran with
-  | unarmed _ run | handover _ _ _ _ _ run => exact run.count
-  | _ => rfl
-
-private theorem add_udp_count {answer} (ran : sockets.SocketSet.add_udp tcp udp ss = ok (answer, after)) :
+private theorem add_udp_count {buffers answer} (ran : sockets.SocketSet.add_udp tcp udp ss buffers = ok (answer, after)) :
     after.config_gen = ss.config_gen := by
   unfold sockets.SocketSet.add_udp at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -119,12 +117,13 @@ theorem PublicCall.leaves_stack {call : PublicCall p before after} (other : call
 theorem PublicCall.leaves_count {call : PublicCall p before after} (other : call.setsStack = false) :
     after.sockets.config_gen &&& ~~~9223372036854775808#u64 =
       before.sockets.config_gen &&& ~~~9223372036854775808#u64 := by
+  have listener on := (call.listener_steps on .any trivial fun _ _ => trivial).1.count
   cases call with
-  | addTcp _ _ ran => exact congrArg (· &&& _) (add_tcp_count ran)
+  | addTcp _ _ _ ran => exact congrArg (· &&& _) (add_tcp_count ran)
   | removeTcp _ _ _ _ ran => exact congrArg (· &&& _) (remove_tcp_count ran)
   | releaseTcp _ _ _ _ ran => exact congrArg (· &&& _) (release_tcp_count ran)
-  | accept _ _ _ _ _ ran => exact congrArg (· &&& _) (accept_count ran)
-  | addUdp _ _ ran => exact congrArg (· &&& _) (add_udp_count ran)
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact congrArg (· &&& _) (listener rfl)
+  | addUdp _ _ _ ran => exact congrArg (· &&& _) (add_udp_count ran)
   | removeUdp _ _ _ _ ran => exact congrArg (· &&& _) (remove_udp_count ran)
   | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, -, -, -, same⟩ := StackEffect.bind_udp_iff.mp ran; rw [same]
   | permitBootstrap _ _ _ _ ran => exact permit_count ran

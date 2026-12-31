@@ -1,4 +1,5 @@
 import UdpLayer.Top.CallForm
+import UdpLayer.Top.Form.Pull
 
 /-! A native addressed UDP report pull reads the same RFC events as the
 layer's existing pull proof. -/
@@ -17,10 +18,8 @@ local notation "UdpTakes" =>
 local notation "History" => List (Calls.Ev Bl Ab layer.NoUnit Ur Rd Rf Qy An Nr)
 
 /-- UDP's ordinary API plus an internal operation that drains one report
-from UDP without invoking the preceding layers' pulls. -/
-abbrev UdpPullCall := Sum Qy Unit
-abbrev UdpPullAnswer := Sum An (layer.Pulled Ab)
-
+from UDP without invoking the preceding layers' pulls. A refit comes with
+memory, which no call here has: `udp_meets_rfc_refits` is about it. -/
 abbrev udpApiWithPull (mem : memory.Memory X M P R AD) (api : Api (Udp X M P R AD) Qy An) :
     Api (Udp X M P R AD) UdpPullCall UdpPullAnswer where
   call state now request :=
@@ -28,14 +27,15 @@ abbrev udpApiWithPull (mem : memory.Memory X M P R AD) (api : Api (Udp X M P R A
     | .inl q => do
       let (answer, next) ← api.call state now q
       ok (.inl answer, next)
-    | .inr () => do
+    | .inr (.refit ..) => fail .panic
+    | .inr .report => do
       let (report, next) ← (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem).pull state now
-      ok (.inr report, next)
+      ok (.inr (.pulled report), next)
   admits state request :=
     match request with
     | .inl q => api.admits state q
-    | .inr () => True
+    | .inr ask => ask = .report
 
 /-- The UDP report call's concrete result uses the existing UDP pull
 events, including refusal delivery and any silent report-slot refill.

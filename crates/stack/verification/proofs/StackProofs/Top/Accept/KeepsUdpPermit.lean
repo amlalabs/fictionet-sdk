@@ -101,11 +101,11 @@ theorem keepsProgram_endBootstrap (handle : sockets.UdpHandle) (minted : handle.
       exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 rfl
         (.of_same fun _ => rfl) (by simp)
     · cases Library.ok_inj (refused.symm.trans selected)
-  | noRow selected missing => exact (udp_row_there stands.reached stands.holds selected.selected missing).elim
+  | noRow selected missing => exact (udp_row_there stands.reached selected.selected missing).elim
   | ended selected rows frame =>
     obtain ⟨refused, -⟩ | ⟨slot, named, ⟨missing, -⟩ | ⟨_, -, rfl⟩⟩ := named
     · cases Library.ok_inj (refused.symm.trans selected.selected)
-    · exact (udp_row_there stands.reached stands.holds named missing).elim
+    · exact (udp_row_there stands.reached named missing).elim
     obtain rfl := items_of_ran read
     obtain ⟨-, -, held, -, rfl⟩ := told_
     exact stands.keeps_udp saw shown rfl tells clock (by rw [frame]) (fun _ _ => rfl) { Program.SameTcp.refl g with }

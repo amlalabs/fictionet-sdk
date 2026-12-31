@@ -18,7 +18,7 @@ structure Trail (o : Offsets) (s : Settings) (steps : List Step) (states : List 
   length : states.length = steps.length + 1
   replay : ∀ k state, states[k]? = some state → Replay o s (steps.take k) state.1 state.2
   next : ∀ k step state, steps[k]? = some step → states[k]? = some state → ∃ more told now,
-    Tells o s (state.2.and more) more state.1 told step ∧ (setsTcpClock step.call = false → CallsOnly more) ∧
+    Tells o s state.2 more state.1 told step ∧ (setsTcpClock step.call = false → CallsOnly more) ∧
       states[k + 1]? = some (told.after o s step (state.2.and more) more now, state.2.and more)
 
 /-- The records only grow. -/
@@ -44,10 +44,15 @@ theorem Trail.start : Trail o s [] [({ limit := s.receiveLimit, now := s.started
     | succ k => simp at at_
   next k step state at_ := by simp at at_
 
+/-- The state after one call more is the last. -/
+theorem Trail.last_state {steps : List Step} {states : List (Program × Records)} (trail : Trail o s steps states) {step : Step}
+    {state : Program × Records} : (states ++ [state])[(steps ++ [step]).length]? = some state := by
+  rw [List.length_append, List.length_singleton, ← trail.length, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+
 /-- One more call. -/
 theorem Trail.step {steps : List Step} {states : List (Program × Records)} {g : Program} {r : Records} (trail : Trail o s steps states)
     (last : states[steps.length]? = some (g, r)) (step : Step) (more : Records) (told : Program) (now : Nat)
-    (hold : RecordsHold o s (r.and more)) (shown : CallShows o s g r more step now) (tells : Tells o s (r.and more) more g told step)
+    (hold : RecordsHold o s (r.and more)) (shown : CallShows o s g told r more step now) (tells : Tells o s r more g told step)
     (does : sends step.call = true → PollDoes o s (told.after o s step (r.and more) more now) r more step) :
     Trail o s (steps ++ [step]) (states ++ [(told.after o s step (r.and more) more now, r.and more)]) where
   length := by simp [trail.length]

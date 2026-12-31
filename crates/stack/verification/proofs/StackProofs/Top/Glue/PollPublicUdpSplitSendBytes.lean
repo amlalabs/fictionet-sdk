@@ -78,10 +78,10 @@ theorem udpPlace_placement {refM : core.convert.AsRef M (Slice Meta)} {mutM : co
   have first : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length := by
     intro h0
-    refine ⟨view.start, fun m' hm' => ?_⟩
     have hne : 0 < es.length := by have := view.len; omega
+    refine ⟨view.start (view.entries hne), fun m' hm' => ?_⟩
     have h0' := view.slots 0 hne
-    rw [Nat.add_zero, Nat.mod_eq_of_lt view.start, Option.mem_def] at *
+    rw [Nat.add_zero, Nat.mod_eq_of_lt (view.start (view.entries hne)), Option.mem_def] at *
     rw [hm', Option.some.injEq] at h0'
     have := UdpRing.layout_bounds view.layout (UdpQueue.run es[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
     subst h0'; simp only [UdpQueue.run] at this; omega
@@ -104,7 +104,7 @@ theorem udpPlace_layout {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.
   | nil => exact placed.placed_empty (by have := view.len; simpa using this)
   | cons e rest =>
     have h0 := view.slots 0 (by simp)
-    rw [Nat.add_zero, Nat.mod_eq_of_lt view.start] at h0
+    rw [Nat.add_zero, Nat.mod_eq_of_lt (view.start (view.entries (by simp)))] at h0
     exact placed.placed_after e (by have := view.len; simp at this; omega) h0
 
 /-- On a queue that holds `es`, a run `Queue.place` found shares no octet with any
@@ -123,7 +123,7 @@ theorem UdpRoomFilled.keeps {refM : core.convert.AsRef M (Slice Meta)} {mutM : c
   obtain ⟨apart, _⟩ := udpPlace_layout view found
   refine ⟨new, ?_, fun e he => ?_⟩
   · rw [filled.queue]
-    exact ⟨view.hmeta, hn, view.entries, view.len, view.room, view.start, view.slots,
+    exact ⟨view.hmeta, hn, view.len, view.room, view.start, view.slots,
       by rw [size]; exact view.layout, by rw [size]; exact view.fitsP, view.fitsM⟩
   · unfold UdpQueue.octetsOf
     rw [bytes]

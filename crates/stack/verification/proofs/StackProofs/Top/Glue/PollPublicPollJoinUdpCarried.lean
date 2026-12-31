@@ -38,7 +38,8 @@ def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Ud
     (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
       PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing ∧
-    UdpLedgerKept accepted₀ accepted ∧ ∀ item ∈ log.model, ¬ UdpUserEvent item
+    UdpLedgerKept accepted₀ accepted ∧
+    ∀ item ∈ log.model, ∀ {UE : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr), ¬ UdpUserEvent udp item
 
 end Carried
 
@@ -61,7 +62,7 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
       (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
       UdpRunOn m next ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
       PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
-      UdpLedgerKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent item) ∧
+      UdpLedgerKept m.accepted accepted ∧ (∀ item ∈ log.model, ¬ UdpUserEvent p.udp item) ∧
       UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.udpRows u next
         accepted (m.ended ++ ends) owing :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
@@ -76,7 +77,7 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
       next accepted (m.ended ++ ends) owing) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted)
-    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
+    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent p.udp item) :
     PublicUdpOn m u h :=
   let ⟨q, tagged, state, aligned⟩ := carried.state
   let ⟨_, sends, reads⟩ := written
@@ -92,7 +93,7 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
       accepted₀ (m.ended ++ ends) u' ends' items) (run : UdpRunOn m next)
     (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
     (written : UdpSentRead next ends h) (ledgerKept : UdpLedgerKept m.accepted accepted₀)
-    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item) :
+    (noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent p.udp item) :
     PublicUdpOn m u' (h ++ items) := by
   obtain ⟨after, ordinary', log', accepted, owing, run', unset, logged', quiet, crosses, written', carried,
     boot', noUdpCall'⟩ := step
@@ -105,6 +106,6 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
       rw [UdpCarried.sends carried, sends, logged', PublicUdpLog.sends_append])).append written'⟩
     (ledgerKept.trans boot') (by
       rw [PublicUdpLog.model_append]
-      exact List.forall_mem_append.mpr ⟨noUdpCall, noUdpCall'⟩)
+      exact List.forall_mem_append.mpr ⟨noUdpCall, fun item here => noUdpCall' item here _⟩)
 
 end StackGlue.Poll

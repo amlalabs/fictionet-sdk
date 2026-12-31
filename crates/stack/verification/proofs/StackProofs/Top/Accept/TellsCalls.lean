@@ -4,7 +4,6 @@ import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.QuietRecords
 import StackProofs.Top.Accept.QuietSettings
 import StackProofs.Top.Accept.TcpRecordAfter
-import StackProofs.Top.Accept.TellsTcpAdd
 import StackProofs.Top.Accept.TellsTcpOpenRefused
 import StackProofs.Top.Accept.TellsTcpOptions
 import StackProofs.Top.Accept.TellsTcpRefused
@@ -21,8 +20,8 @@ Here it is proved for
   `udpMaxSizes`), and the calls that set the interface;
 * the three polls, and a list of addresses that is taken: they put no call of the program and no accepted datagram on record;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
-* `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
-  a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
+* `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect` and `closeTcp` on
+  a handle that names no socket, and `listen` on port 0.
 
 NOT PROVED here: every other call and every other answer of these. The calls on the data of a TCP socket
 (TellsTcpSend, TellsTcpRecvConsume, TellsTcpRead) and the calls on a UDP socket have no `TellsCall` in
@@ -46,7 +45,7 @@ def TellsCall (o : Offsets) (s : Settings) {before after : p.State} (call : Publ
     ⦃step : Step⦄ ⦃items : List UdpItem⦄,
     StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
     PublicReached p after next → StepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
-    ∃ told, Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
+    ∃ told, TellsOne o s r (recordsSeen seen items) g told step ∧
       DraftAsPlaced after.sockets told step.call
 
 /-- A call that saw nothing, from the two arms of `Tells` with no call on record. -/
@@ -55,8 +54,8 @@ theorem tellsCall_quiet {call : PublicCall p before after}
     (placed : ∀ told, DraftAsPlaced after.sockets told (shownBy call))
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (step : Step),
       StandsWith o s n before m g r → ∃ told, TellsTcp o s (r.and {}) step [] g told (shownBy call) ∧
-        TellsUdp s (r.and {}) step.addressing (msOf step.now) [] [] g told (shownBy call) ∧
-        (onInterface (shownBy call) = true → told = g)) : TellsCall o s call := by
+        TellsUdp s (r.and {}) step.addressing (msOf step.now) step.denied [] [] g told (shownBy call) ∧
+        ((onInterface (shownBy call) || onListener (shownBy call)) = true → told = g)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw _ _ shown read
   obtain rfl := quiet saw
   obtain rfl := no_items read rfl
@@ -108,14 +107,6 @@ theorem tellsCall_handsUp (call : PublicCall p before after) (up : call.handsUp 
     rw [read.accepted_eq, read.ordinary_eq, quiet.noSend]
     exact ⟨noTcp.userCalls_append [], rfl, noUdp.udpCalls_append []⟩
 
-theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
-    (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
-    TellsCall o s (PublicCall.addTcp (p := p) (before := before) answer next ran) := by
-  refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
-  cases answer with
-  | Ok h => exact ⟨_, tellsTcp_add_given stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
-  | Err e => exact ⟨_, ⟨rfl, rfl, no_place_of_refused stands.program stands.table ran⟩, ⟨rfl, rfl⟩, nofun⟩
-
 theorem tellsCall_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
     (next : p.TcpTable)
@@ -140,8 +131,9 @@ theorem tellsCall_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.ta
 /-- A call on the TCP table is on no socket of UDP and on no interface. -/
 private theorem tcpCall_elsewhere {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (has : call.TcpCallsOf calls) :
-    (∀ {clock : Nat} (r : Records) (addressing : iface.Addressing) (g told : Program),
-      TellsUdp s r addressing clock [] [] g told (shownBy call)) ∧ onInterface (shownBy call) = false ∧
+    (∀ {clock : Nat} {denied : Denied → Prop} (r : Records) (addressing : iface.Addressing) (g told : Program),
+      TellsUdp s r addressing clock denied [] [] g told (shownBy call)) ∧
+        (onInterface (shownBy call) || onListener (shownBy call)) = false ∧
       ∀ told, DraftAsPlaced after.sockets told (shownBy call) := by
   cases call <;> first | exact has.elim | exact ⟨fun _ _ _ _ => ⟨rfl, rfl⟩, rfl, fun _ => trivial⟩
 
@@ -151,18 +143,18 @@ theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettl
     (has : call.TcpCallsOf calls)
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (steps : List TcpLayerTopJoin.TcpSettleEv)
       (step : Step), StandsWith o s n before m g r → StepOf call step →
-      (calls = [] → steps = []) → PublicReached p after (m.tcpRan steps calls) →
+      (calls = [] → steps = []) → CallsOnRecord m.tcpLog calls steps → PublicReached p after (m.tcpRan steps calls) →
       RecordsOf n (m.tcpRan steps calls) (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) →
       ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) step
         (userCalls (tcpHostEvents calls)) g told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw valid reached shown read
-  obtain ⟨steps, silent, rfl, rfl⟩ := saw.of_tcp has
+  obtain ⟨steps, silent, onRecord, rfl, rfl⟩ := saw.of_tcp has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
   have records := stands.records.step valid read
   rw [recordsSeen_tcpRanSeen] at records
-  obtain ⟨told, onTcp⟩ := tells steps step stands shown silent reached records
+  obtain ⟨told, onTcp⟩ := tells steps step stands shown silent onRecord reached records
   obtain ⟨onUdp, onSocket, placed⟩ := tcpCall_elsewhere (s := s) has
-  simp only [recordsSeen_tcpRanSeen, Tells, shown.said]
+  simp only [recordsSeen_tcpRanSeen, TellsOne, shown.said]
   exact ⟨told, ⟨onTcp, onUdp _ _ g told, by rw [onSocket]; exact nofun⟩, placed told⟩
 
 /-- The records after a call that made no host call are those before it. -/
@@ -176,7 +168,7 @@ theorem Records.and_silent (r : Records) {steps : List TcpLayerTopJoin.TcpSettle
 theorem tellsCall_no_call {call : PublicCall p before after} (none_ : call.TcpCallsOf [])
     (tells : ∀ {g : Program} {r : Records} (r' : Records) (step : Step), ProgramOf o s before g r →
       ∃ told, TellsTcp o s r' step [] g told (shownBy call)) : TellsCall o s call :=
-  tellsCall_tcp none_ fun _ step stands _ _ _ _ => tells _ step stands.program
+  tellsCall_tcp none_ fun _ step stands _ _ _ _ _ => tells _ step stands.program
 
 theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (answer : core.result.Result Unit sockets.tcp.OptionsError)
@@ -186,7 +178,7 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
   rw [StackEffect.tcp_view_set_options] at ran
   obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) ran
-  refine tellsCall_tcp named fun steps step stands _ _ _ _ => ?_
+  refine tellsCall_tcp named fun steps step stands _ _ _ _ _ => ?_
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩
   | Err e =>
@@ -241,23 +233,6 @@ theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.
   tellsCall_no_call (connect_unknown_no_call row (StackEffect.tcp_view_connect _ ▸ ran)) fun r' step program =>
     ⟨_, tellsTcp_connect_unknown program remote from_ row r' step⟩
 
-theorem tellsCall_accept_unknown {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {next : p.Sockets} (held : listener.row = some handle)
-    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ()))
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
-      ok (.Err .InvalidHandle, next, listener)) :
-    TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
-  tellsCall_no_call (accept_unknown_no_call held status ran) fun r' step program =>
-    ⟨_, tellsTcp_accept_unknown program held status r' step⟩
-
-theorem tellsCall_accept_port {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {next : p.Sockets} (zero : listener.«local».port = 0#u16)
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
-      ok (.Err .Unaddressable, next, listener)) :
-    TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
-  tellsCall_no_call (accept_unusable_no_call (.inl zero) ran) fun r' step _ =>
-    ⟨_, tellsTcp_accept_port zero r' step⟩
-
 theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.calls.TcpCallsMutATcpSockets.close p.tcp before.sockets.tcp handle = ok (.Err .InvalidHandle, next)) :
@@ -267,7 +242,6 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
 
 #print axioms tellsCall_interface
 #print axioms tellsCall_setting
-#print axioms tellsCall_addTcp
 #print axioms tellsCall_takeTcpIcmpError
 #print axioms tellsCall_takeAbandoned
 #print axioms tellsCall_tcp
@@ -279,8 +253,6 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
 #print axioms tellsCall_listen_unknown
 #print axioms tellsCall_listen_port
 #print axioms tellsCall_connect_unknown
-#print axioms tellsCall_accept_unknown
-#print axioms tellsCall_accept_port
 #print axioms tellsCall_close_unknown
 
 end StackAccept

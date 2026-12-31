@@ -481,12 +481,11 @@ theorem arrive_ev_lift_sending {facts : Udp.Host.Facts} {q q0' : Udp.Host.Run}
       | probeDue _ => exact hFact
     have hAt := Udp.Host.runStep_step_iff.mp hStep
     exact ⟨hFact', Udp.Host.runStep_step_iff.mpr
-      ⟨hAt.send_error_room, hAt.unreachable, hAt.step,
-       (Udp.Host.sending_after_eq_self hNotBoot _).symm, hAt.errors, hAt.ephemeral_binds⟩⟩
-  | take _ _ _ => cases hAbove
-  | send _ _ _ _ => obtain ⟨⟨pre, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
-  | failSend _ _ _ _ => obtain ⟨⟨pre, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
-  | failEnded _ _ _ _ => obtain ⟨⟨pre, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
+      { hAt with sending := (Udp.Host.sending_after_eq_self hNotBoot _).symm }⟩
+  | bound | take => cases hAbove
+  | send _ _ _ _ => obtain ⟨⟨pre, _, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
+  | failSend _ _ _ _ => obtain ⟨⟨pre, _, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
+  | failEnded _ _ _ _ => obtain ⟨⟨pre, _, _, hE, _⟩, _⟩ := hStep; cases pre <;> cases hE
   | takeError _ =>
     obtain ⟨h1, h2, _, h4, h5⟩ := hStep
     exact ⟨trivial, h1, h2, rfl, h4, h5⟩

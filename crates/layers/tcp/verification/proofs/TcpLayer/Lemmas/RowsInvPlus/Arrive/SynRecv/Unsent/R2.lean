@@ -126,7 +126,7 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -436,7 +436,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hofferRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     obtain ⟨inc, last, matched, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour_s

@@ -31,7 +31,8 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
@@ -52,11 +53,11 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   have clock := inv.clock_inv.clock_eq
   have neutral := aside.neutral
   have time : e.time = some s.clock.val := by cases aside <;> rfl
-  have allowed := TcpLayerTopCloseLog.allowed_neutral_of_last config.receive_bytes key neutral time clock.ge
+  have allowed := TcpLayerTopCloseLog.allowed_neutral_of_last (config.after l).receive_bytes key neutral time clock.ge
     inv.kept.allowed (lastRulesOk_append inv.kept.allowed.2.2.2.2.2.2
       (fun x member => by rw [List.mem_singleton.mp member]; cases aside <;> rfl)
       (fun x member => by rw [List.mem_singleton.mp member]; cases aside <;> rfl))
-  have keeps : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
+  have keeps : Kept (tcpHostForm (config.after l).receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (project l ++ [e]) hBase := by
     obtain ⟨-, below, above, up, down⟩ := inv.kept
     refine ⟨allowed, ?_, ?_, ?_, ?_⟩
@@ -69,7 +70,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
   have sameReports := TcpLayerTopCloseLog.pendingReports_neutral neutral (project l) []
   simp only [List.append_nil] at sameHost sameOwed sameReports
   have still : TcpLayerTopCloseFrame.Step mem s s := TcpLayerTopCloseStale.step_same inv.clock_inv rows (Nat.le_refl _)
-  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws config inv.toRel.hostInv reads
+  obtain ⟨rel', reads', rows', notBefore', due'⟩ := TcpLayerTopCloseFrame.frame_with laws _ inv.toRel.hostInv reads
     rows notBefore due still
     ⟨sameHost, sameOwed, sameReports, fun _ _ member => List.mem_append_left _ member, allowed.2.2.2.1,
       by cases aside <;> owed_resets_kept, fun _ kept => kept.append (by cases aside <;> simp)⟩
@@ -77,14 +78,14 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
       rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single, time, ← clock]
       exact (Nat.max_self _).symm)
     (Nat.lt_of_le_of_lt (Nat.le_max_left _ _) (inv.clock_inv.max_call_lt_far 0#u64)) keeps
-  have after : TcpTopInvPlus mem laws config key cookieKey deviceMtu s (project l ++ [e]) (hBase ++ []) := by
+  have after : TcpTopInvPlus mem laws (config.after l) key cookieKey deviceMtu s (project l ++ [e]) (hBase ++ []) := by
     rw [List.append_nil]
     exact .of_step rel' ⟨cs, reads', rows', notBefore', due',
       fun recs => TcpLayerTopRowsInvPlusSteps.recordsInv_of_closeStep recs still⟩ records
   have quiet : ∀ asked ∈ tookAbove tcpReading hBase ([] : List LayerEv), asked = .call 0 .abort := by
     simp [tookAbove]
-  have timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project l) 0#u64) [e] := by
+  have timed : (tcpHostForm (config.after l).receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm (config.after l).receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project l) 0#u64) [e] := by
     intro x member t is
     rw [List.mem_singleton.mp member] at is
     have same : t = s.clock.val := Option.some.inj (is.symm.trans time)
@@ -93,7 +94,7 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
     simp [callTime]
   have named := base.named.of_quiet (·.toRel) (lasting_settledBefore l) after quiet
     (RowsKept.refl s).holders timed
-  have done := step_base kept base (base.of_rowsKept named (by cases aside <;> rfl) (.refl s) (.of_rows rfl) rfl)
+  have done := step_base kept base (base.of_rowsKept named (by cases aside <;> rfl) (.refl s) (.of_rows rfl))
   simp only [List.map_cons, List.map_nil, List.append_nil] at done
   exact done
 
@@ -127,7 +128,7 @@ traffic with both neighbors. The host's time is the same, and so is what RFC 929
 (`Finished`), if what comes after it is no earlier. -/
 theorem tick_reads_the_same (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (m : List TcpSettleEv) :
     let r := tcpForm config key cookieKey deviceMtu
-    let calls := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    let calls := tcpHostForm (config.after (l ++ m)).receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let tick : TcpSettleEv := .base (.clockTick s.clock.val)
     let with_ := l ++ [tick] ++ m
     toHostLog (project with_) = toHostLog (project (l ++ m)) ∧
@@ -143,7 +144,8 @@ theorem tick_reads_the_same (rel : TcpRel mem laws config key cookieKey deviceMt
         (calls.Finished (project with_) ↔ calls.Finished (project (l ++ m)))) := by
   obtain ⟨-, _, base⟩ := rel
   have neutral := (Aside.tick (t := s.clock.val)).neutral
-  have clock := base.1.clock_inv.clock_eq
+  have clock : s.clock.val = (tcpHostForm (config.after (l ++ m)).receive_bytes deviceMtu key
+      (tcpCookieTags cookieKey)).latest (project l) := base.1.clock_inv.clock_eq.trans (TcpLayerSettle.latest_resized _)
   have split : project (l ++ [.base (.clockTick s.clock.val)] ++ m) =
       project l ++ [.clockTick s.clock.val] ++ project m := by
     simp only [project_append]
@@ -164,8 +166,8 @@ theorem tick_reads_the_same (rel : TcpRel mem laws config key cookieKey deviceMt
       TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
     show max (max _ s.clock.val) _ = _
     rw [← clock, Nat.max_self]
-  · exact ⟨TcpLayerTopCloseLog.finished_drop_neutral config.receive_bytes key neutral nofun,
-      fun finished => TcpLayerTopCloseLog.finished_neutral config.receive_bytes key neutral rfl clock.ge later
+  · exact ⟨TcpLayerTopCloseLog.finished_drop_neutral (config.after (l ++ m)).receive_bytes key neutral nofun,
+      fun finished => TcpLayerTopCloseLog.finished_neutral (config.after (l ++ m)).receive_bytes key neutral rfl clock.ge later
         finished rfl⟩
 
 /-- **Two logs that read differently: a refused SEND.** A SEND that a connection refuses while it is not CLOSED fits the
@@ -174,7 +176,7 @@ the record. The relation takes both; `hostSteps` names the first. -/
 theorem send_refused_two_logs (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     {nm : TcpName} {count : Usize} {urgent : Bool} {data : Slice U8} {te : TcpError} {why : CallError}
     {out : List U8} (live : (liveRow mem s nm).isSome) (is : tcpErrorMatches te why)
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.SendWritten nm count urgent, data)) =
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now (.inl (.SendWritten nm count urgent, data)) =
       ok (.inl (.Refused te, out), s')) :
     let t := (effNow s now).val
     let call : UserCall := .send (tcpOcts data.val) urgent false

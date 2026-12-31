@@ -20,7 +20,7 @@ namespace TcpLayerTopTimersBurstHost
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The clocks and the retransmission timeout of the row, and where its plan starts, for a send at `now`. -/
 structure PreparedSend {B E : Type} (now : U64) (row : conn.Conn B E) (plan : output.Plan) : Prop where

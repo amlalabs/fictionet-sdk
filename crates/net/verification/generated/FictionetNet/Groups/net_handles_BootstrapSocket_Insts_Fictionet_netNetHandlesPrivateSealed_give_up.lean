@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_remove_udp
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_BootstrapSocket

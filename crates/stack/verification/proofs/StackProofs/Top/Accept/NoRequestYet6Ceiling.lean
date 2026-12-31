@@ -40,7 +40,7 @@ theorem no_request_yet6_at_ceiling (stood : Stood o s n state m g r)
     {hop : List UInt8} (six : hop.length = 16) :
     ¬ NoRequestYet s r (U64.max - 1) hop := by
   intro waited
-  have places := stood.sizes.neighbour6
+  have places := stood.with_.sizes.neighbour6
   obtain ⟨ethernet, q, runs, cause⟩ := waited.resolve_left (fun ⟨four, _⟩ => by omega)
   obtain ⟨q', runs', bounds⟩ := record_bounds stood ethernet
   have agree := link_once stood runs runs'

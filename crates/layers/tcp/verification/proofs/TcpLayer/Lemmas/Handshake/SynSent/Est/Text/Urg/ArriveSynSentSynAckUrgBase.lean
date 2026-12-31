@@ -205,7 +205,7 @@ theorem toHostLog_synAckUrgRest (nm t : Nat) (rtt : Option Nat) (cg : Congestion
 report `urg` the run queued (`hrepNone`, `hrepSome`). -/
 def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
@@ -214,7 +214,7 @@ def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     {urg : Option Nat}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
@@ -262,13 +262,13 @@ def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
     (hnp : NoProc inc.proto)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff cookie)
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg urg)),
-    ProcRowOk mem laws config key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg)
@@ -280,12 +280,12 @@ urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
 theorem synAck_urgProcOut
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : slotRecordId at_ row ∈ names (toHostLog l))
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -300,7 +300,7 @@ theorem synAck_urgProcOut
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := inc.own.any Ev.isRebuilt))
@@ -319,7 +319,7 @@ theorem synAck_urgProcOut
           urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
       after.reports.urgent_remaining.val = n)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg))

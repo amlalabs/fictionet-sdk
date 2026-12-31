@@ -60,7 +60,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- The timers of a row back in LISTEN: all stopped. -/
 theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
@@ -220,9 +220,9 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     rw [hrecvBuf]; exact w.recv_storage
   · show ((bufLaw laws).view X.send_buffer.storage).length = config.send_bytes.val
     rw [hsendBuf]; exact w.send_storage
-  · show config.early_runs.val ≤ ((runsLaw laws).view X.early.rows).length
+  · show ((runsLaw laws).view X.early.rows).length = config.early_runs.val
     rw [hearly]; exact w.early_rows
-  · show config.runs.val ≤ ((runsLaw laws).view X.sacked.rows).length
+  · show ((runsLaw laws).view X.sacked.rows).length = config.runs.val
     rw [hsacked]; exact w.sacked_rows
   · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked (X.send.una.val + 1) X.send.max.val
     rw [hsacked, hsend]; exact w.sack_board

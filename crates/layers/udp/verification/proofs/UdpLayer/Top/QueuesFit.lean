@@ -1,7 +1,7 @@
 import Library
 import FictionetLayerUdp
 
-/-! # The queues of a socket, of the sizes a configuration asks for
+/-! # The queues of a socket, and the sizes they can have
 
 `Udp::new` makes a host only of sockets whose queues are so. -/
 
@@ -20,6 +20,14 @@ theorem half_max : ∃ half : Usize, core.num.Usize.MAX / 2#usize = ok half ∧
   have two : (2#usize).val = 2 := rfl
   have top : (core.num.Usize.MAX).val = Usize.max := by scalar_tac
   rw [value, two, top]
+
+/-- `Queue::sizes` answers with the lengths of the slices that the storage reads. -/
+theorem sizes_of_reads {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)} {queue : Queue M P}
+    {places : Slice Meta} {octets : Slice U8} (readPlaces : refM.as_ref queue.meta = ok places)
+    (readOctets : refP.as_ref queue.payload = ok octets) :
+    Queue.sizes refM mutM refP mutP queue = ok ⟨places.len, octets.len⟩ := by
+  simp only [Queue.sizes, readPlaces, readOctets, Std.bind_ok]
 
 variable {M P : Type} (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
 
@@ -62,5 +70,14 @@ structure QueuesFit (sock : Socket M P) (entries bytes half : Nat) (o : QueueSli
   tx_bytes : o.txp.length = bytes
   /-- The send payload fits `half`. -/
   tx_payload_half : o.txp.length ≤ half
+
+/-- The sizes a socket's two queues can have: none, or some datagrams and at least 1452 octets, the least receive
+buffer. -/
+def SizeFits (entries octets : Nat) : Prop := entries = 0 ∧ octets = 0 ∨ entries ≠ 0 ∧ 1452 ≤ octets
+
+/-- Both queues of `queues` have `entries` places and `octets` octets. -/
+structure HasSizes (queues : memory.RowMemory M P) (entries octets : Nat) : Prop where
+  places : ∀ q ∈ [queues.rx, queues.tx], ∃ list, refM.as_ref q.meta = ok list ∧ list.length = entries
+  bytes : ∀ q ∈ [queues.rx, queues.tx], ∃ list, refP.as_ref q.payload = ok list ∧ list.length = octets
 
 end UdpLayerSim

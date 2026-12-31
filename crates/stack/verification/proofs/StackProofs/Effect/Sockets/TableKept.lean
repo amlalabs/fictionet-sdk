@@ -1,5 +1,5 @@
 import FictionetStack.Groups.sockets_ListenEndpoint
-import FictionetStack.Groups.sockets_tcp_TcpSockets
+import StackProofs.Acceptance.TcpTableMemory
 import TcpLayer.Top.Wake.IdleCalls
 
 /-! # What a call that is not a poll leaves of the TCP table
@@ -14,6 +14,7 @@ import TcpLayer.Top.Wake.IdleCalls
 connection only the clock and the marks are known: the caller marks the table then (`finish_open`). -/
 
 open Aeneas Aeneas.Std fictionet_core fictionet_stack
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
 
@@ -44,7 +45,7 @@ theorem MarksKept.of_pending {was : Bool} (kept : MarksKept s { t with pending :
 /-- The table keeps its clock and its marks, and is due at once or as it was with a host as idle as it was. -/
 def TableKept (tcp : sockets.TcpMemory TM TE B G C O) (s t : sockets.tcp.TcpSockets TM TE B G C O) : Prop :=
   MarksKept s t ∧ (t.due_at = 0#u64 ∨ t.due_at = s.due_at ∧
-    (TcpLayerTopInv.TcpStorageLaws mem(tcp) → ∀ wake,
+    (TcpLayerTopInv.TcpStorageLaws mem(tcp) → TcpMemoryLaws tcp → ∀ wake,
       TcpTop.IdleUntil mem(tcp) s.host wake →
       TcpTop.IdleUntil mem(tcp) t.host wake))
 
@@ -56,14 +57,14 @@ theorem TableKept.clock (kept : TableKept tcp s t) : t.now = s.now := kept.1.1
 theorem TableKept.due (marks : MarksKept s t) (marked : t.due_at = 0#u64) : TableKept tcp s t := ⟨marks, .inl marked⟩
 
 theorem TableKept.refl (s : sockets.tcp.TcpSockets TM TE B G C O) : TableKept tcp s s :=
-  ⟨.refl s, .inr ⟨rfl, fun _ _ => id⟩⟩
+  ⟨.refl s, .inr ⟨rfl, fun _ _ _ => id⟩⟩
 
 /-- One more step of the host that keeps it idle. -/
 theorem TableKept.host (kept : TableKept tcp s t) {host : fictionet_layer_tcp.Tcp TM B G C O}
-    (step : TcpLayerTopInv.TcpStorageLaws mem(tcp) → ∀ {wake},
+    (step : TcpLayerTopInv.TcpStorageLaws mem(tcp) → TcpMemoryLaws tcp → ∀ {wake},
       TcpTop.IdleUntil mem(tcp) t.host wake → TcpTop.IdleUntil mem(tcp) host wake) :
     TableKept tcp s { t with host } :=
-  ⟨kept.1, kept.2.imp_right fun ⟨due, idle⟩ => ⟨due, fun laws _ was => step laws (idle laws _ was)⟩⟩
+  ⟨kept.1, kept.2.imp_right fun ⟨due, idle⟩ => ⟨due, fun laws memory _ was => step laws memory (idle laws memory _ was)⟩⟩
 
 /-- An OPEN: a host that is idle and refuses it stays idle. -/
 def QuietRefusal (tcp : sockets.TcpMemory TM TE B G C O) (call : fictionet_interface_streams.tcp.TcpHostCall) : Prop :=

@@ -23,7 +23,7 @@ namespace TcpLayerTopHandshakeOpening
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
 
@@ -47,7 +47,7 @@ theorem opening_timeout_waits {now : U64}
 
 theorem opening_idle_close_tick
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
@@ -61,7 +61,7 @@ theorem opening_idle_close_tick
       TcpLayerTopTimersTickRelOut.TickFrame mem s after slot ∧
       SlotSome mem after slot current ∧ current.state = .Closed ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧

@@ -32,7 +32,7 @@ def withTcpMtu (ss : Socks) (mtu : U32) : Socks :=
 theorem withTcpSocksMtu_self {ts : TcpSocks} {mtu : U32} (h : ts.host.device_mtu = mtu) :
     withTcpSocksMtu ts mtu = ts := by
   cases ts with
-  | mk set host entries count rb sb now due input touched called reported pending epoch rg =>
+  | mk set host entries count now due input touched called reported pending epoch rg =>
     unfold withTcpSocksMtu
     simp only at h ⊢
     rw [tcp_with_device_mtu_self h]

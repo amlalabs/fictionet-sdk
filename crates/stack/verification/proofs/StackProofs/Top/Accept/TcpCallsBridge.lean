@@ -47,7 +47,7 @@ theorem userCalls_tcpHostEvents_cons_inl (call : TcpHostCall) (data : Slice U8)
     userCalls (tcpHostEvents ((.inl (call, data), .inl (answer, out)) :: rest)) =
       userCallOf call data answer out :: userCalls (tcpHostEvents rest) := rfl
 
-theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnswer)
+theorem userCalls_tcpHostEvents_cons_inr (q : Usize × Option TcpProtoSpec.HostCalls.RowPlaces ⊕ Unit) (a : TcpSettleAnswer)
     (rest : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 

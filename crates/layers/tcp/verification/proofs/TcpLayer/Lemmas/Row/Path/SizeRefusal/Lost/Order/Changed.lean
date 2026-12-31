@@ -33,7 +33,7 @@ namespace TcpLayerSizeRefusal
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
@@ -44,7 +44,7 @@ theorem ActiveRowInc.of_hostLog {i : Usize} {r : conn.Conn Bf Rn} {c : Inc Msg}
   ⟨h.1, h.2.1, h.2.2.1, RowMatchesInc.of_hostLog h.2.2.2 same⟩
 
 /-- `RowSlotWfWith` for a weaker `matched`. -/
-theorem RowSlotWfWith.mono {m m' : Prop} (h : RowSlotWfWith laws config m row) (f : m → m') :
+theorem RowSlotWfWith.mono {config : RowPlaces} {m m' : Prop} (h : RowSlotWfWith laws config m row) (f : m → m') :
     RowSlotWfWith laws config m' row :=
   RowSlotWfWith.frame h rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl h.closed
     (fun listen => ⟨(h.listener listen).1, f (h.listener listen).2⟩)

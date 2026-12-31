@@ -172,14 +172,18 @@ theorem UdpLedgerKept.set (accepted : List PublicUdpOrdinalEntry) {id : Nat} {wa
     · rw [List.getElem?_set_ne eq, read] at read'
       exact Option.some.inj read' ▸ rfl
 
-/-- An event of a call of the program on UDP: the call, or its answer. -/
-def UdpUserEvent : PublicUdpHistoryItem → Prop
+/-- An event of a call of the program on UDP: the call, or its answer. The socket table asks for reports by
+itself, and it takes the queues of a place that a socket left, where places get theirs at an open. -/
+def UdpUserEvent {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr) : PublicUdpHistoryItem → Prop
+  | .above (.call (.inl (.inr (.refit _ octets)))) => ¬ (udp.AT_OPEN = ok true ∧ octets = 0)
+  | .up (.answer (.inl (.inr (.refitted done)))) => done = false
+  | .above (.call (.inl (.inr _))) | .up (.answer (.inl (.inr _))) => False
   | .above (.call _) | .up (.answer _) => True
   | _ => False
 
 /-- What UDP hands up by itself is no answer to a call. -/
-theorem udpRecord_not_user (report : UdpLayerSim.Ab) :
-    ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent (.up (.record report))) := fun h => h
+theorem udpRecord_not_user {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (report : UdpLayerSim.Ab) : ¬ UdpUserEvent udp (PublicUdpHistoryItem.layerEvent (.up (.record report))) := fun h => h
 
 /-- The item is not a call that gives the permission to send from 0.0.0.0. -/
 def NoPermitItem : PublicUdpHistoryItem → Prop

@@ -124,7 +124,7 @@ segment (`.wire (.closed t .abort)`, `synSentNoRoomAbort`) and its `.aborted`
 report. `hpath`: the row's path MSS leaves room past the Timestamps option. -/
 theorem arrive_synSent_zeroMss_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -319,8 +319,8 @@ theorem arrive_synSent_zeroMss_synAck_taken
     TcpLayerTopHandshakeSynSentZeroMss.ourTsOffered_of_row matchedC state phaseSent
   have hechoUnsent : x.seg.header.flags.ack = true →
       TcpEffect.echoesUnsent rowC sg.stamps =
-        ((tcpLocalConfigOf config.receive_bytes deviceMtu key).checkSynSentTsEcho &&
-          TcpProtoSpec.synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x) :=
+        ((tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).checkSynSentTsEcho &&
+          TcpProtoSpec.synSentUnsentEcho (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.proto x) :=
     fun _ => TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho
       reads rows slot list matched state sent callTime optionsRep.ts segment
   have hseqX : x.seg.header.seq = UInt32.ofNat sg.seq.val := seqSpec
@@ -331,7 +331,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   have synOn : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have clean := (rows.pre_sync_clean at_ row slot).2.2 state
   obtain ⟨act, actOk, -, replied, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent (net := netSwap (TcpSegmentRfc.netOf net))
-    config.receive_bytes key matchedC decoded sg bytes 0#u8 _ x state sent
+    (config.receive_bytes (slotRecordId at_ row)) key matchedC decoded sg bytes 0#u8 _ x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
     hpath
@@ -345,8 +345,8 @@ theorem arrive_synSent_zeroMss_synAck_taken
     · cases (processed isProc).1
     · exact isRst
   subst isRst
-  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
-  have abort : synSentNoRoomAbort (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := actOk
+  have abort : synSentNoRoomAbort (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     rcases (replied rfl).2 with same | ⟨_, ab⟩
     · have closedState := congrArg (fun c : conn.Conn Bf Rn => c.state) same
       change conn.State.Closed = row.state at closedState
@@ -354,7 +354,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
       cases closedState
     · exact ab
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -375,7 +375,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -550,7 +550,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   let evA : CallsEv Msg := .connRstOwe t nm inc.pair x m txA more
   let inc2 := TcpLayerTopHandshakeConnRstStep.rstInc inc x m txA more
   let csA : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
-  have readsA : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have readsA : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ prelude ++ [evA])) csA (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, TcpLayerTopHandshakeConnRstHost.toHostLog_connRst]
     exact readsRst
@@ -646,7 +646,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
           (entries inc.log ++ [.received x m, .sent txA more]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
         rw [← entriesA]; exact noPending
       obtain ⟨t1, t2, -, -, -, t6, t7⟩ := TcpLayerTopHandshakeSynSentZeroMssTrace.noRoomAbort_close_trace
-        (tcpLocalConfigOf config.receive_bytes deviceMtu) key specNet 0 tcpEndpointConfig inc.agreed (entries inc.log)
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ replyRow)) deviceMtu) key specNet 0 tcpEndpointConfig inc.agreed (entries inc.log)
         inc.start.isReopened x m txA more nativeClock.val traceInc (by exact_flag noPend) timesInc abort
         (by rw [← entriesA]; exact rmi.not_ended) (by rw [← entriesA]; exact rmi.not_awaiting_rst)
         (by rw [← entriesA]; exact phaseReply)
@@ -683,7 +683,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
 
 theorem arrive_synSent_zeroMss_synAck
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)

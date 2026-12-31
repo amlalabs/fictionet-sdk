@@ -13,11 +13,12 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::error::RecvError;
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
 //! # let server = ADDRESS;
-//! let stream = net.connect((server, 80), LocalPort::Any)?;
+//! let stream = net.connect((server, 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new())?;
 //! net.tcp_mut(&stream).send(b"hello")?;
 //! # // Nothing listens there, so the answer is a refusal.
 //! # for ms in 0..10 { net.poll(Instant::from_millis(ms), &mut device); }
@@ -53,13 +54,11 @@
 //! [`listen`](crate::Net::listen) opens a port, and
 //! [`accept`](crate::Net::accept) gives you each client's connection.
 //!
-//! **A listener takes one connection at a time.** Until you `accept` it, the
-//! next client that tries is refused. There is no queue as in the standard
-//! library. If several clients may arrive between two polls, listen on the port
-//! several times: each listener takes one of them.
+//! `listen` is told how many clients can wait until you `accept` them, as in the
+//! standard library. The next client that tries is refused. Choose as many as may
+//! arrive between two polls.
 //!
-//! This echo server has four listeners, and four clients that connect at the
-//! same moment:
+//! This echo server lets four clients wait, and four connect at the same moment:
 //!
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -67,30 +66,27 @@
 //! use fictionet_net::error::RecvError;
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::address::HardwareAddress;
-//! use fictionet_net::{Error, Limits, Net, OwnedNet, TcpStream};
+//! use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 //!
 //! const CLIENTS: usize = 4;
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     let mut device = Loopback::new(Medium::Ip);
-//!     // Each listener and each end of a connection is one socket.
-//!     let limits = Limits::new().tcp_sockets(3 * CLIENTS);
-//!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?, limits)
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?)
 //!         .build(&mut device, Instant::ZERO)?;
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 //!
-//!     let mut listeners = Vec::new();
-//!     for _ in 0..CLIENTS {
-//!         listeners.push(net.listen(7)?);
-//!     }
+//!     let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+//!     let mut listener = net.listen(7, CLIENTS, buffers, options)?;
 //!     let mut connections = Vec::new();
 //!
 //!     let mut clients = Vec::new();
 //!     for _ in 0..CLIENTS {
-//!         let client = net.connect((address, 7), LocalPort::Any)?;
+//!         let client = net.connect((address, 7), LocalPort::Any, buffers, options)?;
 //!         net.tcp_mut(&client).send(b"hello")?;
 //!         clients.push(client);
 //!     }
@@ -99,8 +95,8 @@
 //!     for ms in 0..100 {
 //!         net.poll(Instant::from_millis(ms), &mut device);
 //!
-//!         for listener in &mut listeners {
-//!             connections.extend(net.accept(listener)?);
+//!         while let Some(stream) = net.accept(&mut listener)? {
+//!             connections.push(stream);
 //!         }
 //!         for stream in std::mem::take(&mut connections) {
 //!             match echo(&mut net, &stream) {
@@ -145,10 +141,11 @@
 //!
 //! `secrets()` is the function of [the first program](crate#a-first-program).
 //!
-//! When all sockets are in use, a listener whose connection you accepted has
-//! none to listen on. It starts again at a call of `accept` after one is free.
-//! So [`Limits::tcp_sockets`](crate::Limits::tcp_sockets) needs one for each
-//! listener and one for each open connection.
+//! Each client that waits has a socket of its own, and its memory is taken by
+//! `listen`. When you accept one, the listener takes another socket in its place. If
+//! there is no memory for that, fewer clients can wait until you call `accept` again
+//! after some is free. So the [`Limits`](crate::Limits) of a network without a heap
+//! need a socket for each client that can wait, and one for each open connection.
 //!
 //! # How a connection ends
 //!
@@ -205,7 +202,7 @@
 //! | Error | What happened |
 //! |---|---|
 //! | [`Finished`](crate::error::RecvError::Finished) | The other side sends no more. You may still send. It stays so when the connection fails later. |
-//! | [`Refused`](crate::error::RecvError::Refused) | The port is not open there, or the listener was busy. |
+//! | [`Refused`](crate::error::RecvError::Refused) | The port is not open there, or too many clients were waiting. |
 //! | [`Reset`](crate::error::RecvError::Reset) | The other side cut the connection. |
 //! | [`TimedOut`](crate::error::RecvError::TimedOut) | The other side stopped answering. |
 //!
@@ -221,7 +218,7 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::socket::LocalPort;
-//! use fictionet_net::socket::tcp::TcpOptions;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! use fictionet_net::time::Duration;
 //!
 //! # fn main() -> Result<(), fictionet_net::Error> {
@@ -233,7 +230,7 @@
 //!     .timeout(Some(Duration::from_secs(5)))
 //!     // Ask after 30 seconds of silence whether the other machine is there.
 //!     .keep_alive(Some(Duration::from_secs(30)));
-//! let stream = net.connect_with((server, 80), LocalPort::Any, options)?;
+//! let stream = net.connect((server, 80), LocalPort::Any, TcpBuffers::new(), options)?;
 //! # Ok(())
 //! # }
 //! ```
@@ -302,11 +299,11 @@
 //! # A port that never refuses
 //!
 //! [`Builder::syn_cookies`](crate::Builder::syn_cookies) is another way to meet
-//! clients that come while no listener is free. While a connection of the port
+//! clients that come while as many wait as can. While a connection of the port
 //! is still open, such a client is told to wait instead of being refused, and
-//! takes no socket. It gets in when it next sends and a listener is free.
+//! takes no socket. It gets in when it next sends and there is room.
 //!
-//! It does not replace several listeners:
+//! It does not replace room for more clients in `listen`:
 //!
 //! - The first clients of a port, before any connection is open, are refused as
 //!   before. So are waiting clients when the last connection has ended.

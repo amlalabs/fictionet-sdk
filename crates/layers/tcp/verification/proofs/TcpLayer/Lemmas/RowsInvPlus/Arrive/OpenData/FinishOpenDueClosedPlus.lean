@@ -189,7 +189,7 @@ namespace TcpLayerTopRowsInvPlusArriveOpenData
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Closed-port `<RST>` drop second-lookup arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_closed_rst_plus
@@ -244,7 +244,7 @@ theorem finish_open_due_closed_rst_plus
     by rw [hpair_eq]; exact pairNet _ _,
     by change Received _ input.bytes (.accept wireSegment); rw [inputBytes]; exact received_netSwap wire⟩
   have hno_match : ∀ cs0,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs0 (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs0 (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu after cs0 (l ++ events) →
       arr.pair ∉ (held cs0 (toHostLog (l ++ events))).tcbs ∧
       ∀ w ∈ (held cs0 (toHostLog (l ++ events))).listening, ¬ w.takes arr.pair := by

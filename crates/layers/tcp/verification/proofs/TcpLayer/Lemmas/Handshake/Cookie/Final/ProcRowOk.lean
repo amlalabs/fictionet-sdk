@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The final row of a seated cookie confirmation meets `ProcRowOk`.** -/
 theorem seated_final_procRowOk
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff free : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -87,10 +87,10 @@ theorem seated_final_procRowOk
     -- the seat (part (a)) and the record's side
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (hnm : slotRecordId at_ row = nm)
     (localPort : ends.local_port = row.ends.local_port)
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net' 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
       (seatInc inc p a r rm s sm).start.isReopened offer handed cookie)
     -- the <ACK> and its arrival on the seated row (part (d))
@@ -129,7 +129,7 @@ theorem seated_final_procRowOk
     (hclock : eff.val < seq.FAR.val)
     (hxp : y.d.throttled = rxReplyPaced (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg
       .process := by rfl) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm s sm y ym es) := by
   -- the seated row
   obtain ⟨st0, -, -, gen0, -, now0, -⟩ :=

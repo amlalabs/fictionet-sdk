@@ -145,7 +145,7 @@ theorem LoopbackReleasedFirstAck.fourthPoll
     ack.readback.noReports ((congrArg conn.Reports.pending readback.reports).trans ack.readback.noReports) third.room (.inr ⟨leaving⟩)
     third.now third.changed third.config
     ((congrArg (fun u => u.udp.send_error) udp).trans echo.finalUdpErr)
-    ((congrArg (fun u => u.count) udp).trans echo.finalUdpCount) third.udpQuiet echo.spareQuiet
+    ((congrArg NoUdpSocket udp).mpr echo.finalNoUdp) third.udpQuiet echo.spareQuiet
 
 #print axioms LoopbackReleasedFirstAck.takeReverseFinWithAckFields
 #print axioms LoopbackReleasedFirstAck.fourthPoll

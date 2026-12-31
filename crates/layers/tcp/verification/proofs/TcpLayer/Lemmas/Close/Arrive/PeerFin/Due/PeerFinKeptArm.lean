@@ -216,7 +216,7 @@ section Arms
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-  (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+  (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize)
 
 /-- The `controlOnly` of a full-reset-ring arrival after the due tick closed an
 open data row through the R2 abort of a deferred first send (`SND.UNA =
@@ -237,7 +237,7 @@ def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))
 
 /-- The arrival after a due tick that kept the open data row in its state: the
@@ -280,7 +280,7 @@ def PeerFinKeptArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     SlotSome mem after i current →
     current.state = row.state →
     TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events) →
     NotBeforeInv deviceMtu mem laws after cs (l ++ events) →

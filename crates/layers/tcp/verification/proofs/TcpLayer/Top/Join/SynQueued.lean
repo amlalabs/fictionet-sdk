@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- **No SYN is queued between two sockets for which the ring has none.** -/
-theorem no_syn_queued {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem no_syn_queued {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) (queue : HostOwedMatch mem laws s l)
     {ends : conn.Ends} (none_ : ¬ CookieQueued laws s ends) :

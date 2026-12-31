@@ -115,7 +115,7 @@ def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 arrival step, in the shape of `arrive_synSent_synAck_bare`. -/
 def SynAckTextArriveOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
@@ -134,7 +134,7 @@ def SynAckTextArriveOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
 
 /-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/
 def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
@@ -145,7 +145,7 @@ def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
 log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
 theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize} :
     PathRoomOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem laws config key := by
   intro s l h slot row H selected state
   obtain ⟨cs, _, rowsPlus, _, _⟩ := H.witness
@@ -159,7 +159,7 @@ has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
 theorem stampsOff_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} (facts : (SynSentFactsOk cookieKey deviceMtu))
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -176,11 +176,11 @@ theorem stampsOff_of_plus
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
 theorem synSentStampsOff_of_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey deviceMtu))
+    {config : TcpHostConfig} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey deviceMtu))
     (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)},
       TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs) :
     SynSentStampsOff mem laws config key cookieKey deviceMtu := by

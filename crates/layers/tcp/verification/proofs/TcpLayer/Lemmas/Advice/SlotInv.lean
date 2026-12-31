@@ -32,7 +32,7 @@ namespace TcpLayerTopAdviceEntry
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- The entries of the log extended by the advice entry. -/
 theorem entries_snoc_advice (inc : Inc Msg) (t : Nat) :

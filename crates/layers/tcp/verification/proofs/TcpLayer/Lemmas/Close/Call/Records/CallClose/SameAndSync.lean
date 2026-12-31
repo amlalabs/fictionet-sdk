@@ -63,18 +63,18 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Record the release before any ordinary CLOSE entries it produces. -/
 theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     OrphanReleaseRecorded row (entries released.log) := by
@@ -83,7 +83,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
   have entryTimes := entries_time_le_of_host hreads matched.in_names member times
   obtain ⟨trace', pending⟩ :=
     TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened t .release trace matched.no_pending_obl
       entryTimes (Or.inr rfl) (by intro impossible; cases impossible)
   obtain ⟨reads', _, _⟩ := TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release
@@ -284,7 +284,7 @@ private theorem release_prefix_step
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
@@ -299,12 +299,12 @@ private theorem release_prefix_step
     let t := r.clock l now
     let log := l ++ [.release t (slotRecordId nm.row row) false]
     r.At t [.release t (slotRecordId nm.row row) false] ∧ TcpHostInv mem laws config key cookieKey deviceMtu after log ∧
-      (LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log (tcpCookieTags cookieKey) →
+      (LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log (tcpCookieTags cookieKey) →
         TcpTopRel mem laws config key cookieKey deviceMtu after log
             (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
           OnTime r l [.release t (slotRecordId nm.row row) false] t t) ∧
       ∃ cs' : Nat → List (Inc Msg),
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu after cs' log ∧ NotBeforeInv deviceMtu mem laws after cs' log ∧
         DueInv deviceMtu mem laws after cs' log ∧
         (∀ inc, (cs' (slotRecordId nm.row row)).getLast? = some inc →
@@ -452,7 +452,7 @@ theorem call_release_same_state
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
@@ -548,12 +548,12 @@ private theorem rel_of_release_close
       .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t .close)⟩)]
     let final := l ++ [.release t (tcpNameId nm) true]
     TcpHostInv mem laws config key cookieKey deviceMtu after before →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog before) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog before) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu after cs before →
     NotBeforeInv deviceMtu mem laws after cs before → DueInv deviceMtu mem laws after cs before →
     TcpTopRel mem laws config key cookieKey deviceMtu after final
         (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog final) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog final) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu after cs final ∧
       NotBeforeInv deviceMtu mem laws after cs final ∧ DueInv deviceMtu mem laws after cs final := by
   intro before final host reads rows nb due
@@ -584,7 +584,7 @@ theorem call_release_sync_records
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (oldReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (oldReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (oldRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNb : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)

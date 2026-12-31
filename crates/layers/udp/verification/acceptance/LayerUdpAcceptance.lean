@@ -49,7 +49,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 848782796530345114)
+  (pin := 6873667059673649121)
 
 /-! ## Send -/
 
@@ -111,7 +111,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
-/-- Non-vacuity witness: `net`'s real default UDP configuration (8 `Meta`
+/-- Non-vacuity witness: one socket of `net`'s real default sizes (8 `Meta`
 entries, 8192-byte rx and tx payload buffers, IPv4 source `10.0.0.1`, MTU 1500
 `MMS_S = 1480/1460`) satisfies EVERY hypothesis of `UdpLayerTop.udp_meets_rfc`. -/
 theorem net_default_8192_meets_rfc :
@@ -206,9 +206,9 @@ theorem net_default_8192_meets_rfc :
     change List.Forall₂ _ _ (es3.flatMap Udp.Host.ResolutionEvent.down) at hd3
     rw [← read3down] at hd3
     -- Each call contributes one ordinary event.
-    have hu1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.up = [.result (.bind (.bound port53))] := by
+    have hu1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.up = [.bound port53 0] := by
       obtain ⟨u1, h1, hhead⟩ := forall₂_singleton_left hu1
-      have hhead' : u1 = .result (.bind (.bound port53)) := hhead
+      have hhead' : u1 = .bound port53 0 := hhead
       exact Eq.trans h1 (congrArg (fun x => [x]) hhead')
     have hd1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.down = [] := forall₂_nil_left hd1
     have hb1' : (es1.filterMap ordinaryEvent).flatMap Udp.Host.Ev.below = [] := ordinary_below1
@@ -216,6 +216,7 @@ theorem net_default_8192_meets_rfc :
     obtain ⟨e1, he1⟩ := single_above_up hb1' ha1' hu1' hd1' (fun e he => by
       cases e with
       | step ev r => cases ev <;> simp [Udp.Host.Ev.above, Udp.Host.Ev.up] at he ⊢
+      | bound => simp [Udp.Host.Ev.up]
       | _ => simp [Udp.Host.Ev.above] at he)
     have single1 := he1.one
     have hae1 := he1.above
@@ -241,6 +242,7 @@ theorem net_default_8192_meets_rfc :
     obtain ⟨e3, he3⟩ := single_above_up hb3' ha3' hu3' hd3' (fun e he => by
       cases e with
       | step ev r => cases ev <;> simp [Udp.Host.Ev.above, Udp.Host.Ev.up] at he ⊢
+      | bound => simp [Udp.Host.Ev.up]
       | _ => simp [Udp.Host.Ev.above] at he)
     have single3 := he3.one
     have hae3 := he3.above
@@ -259,11 +261,9 @@ theorem net_default_8192_meets_rfc :
     have hst3 := hrun.third
     -- Step 1: bind puts port53 in q1.host.ports, leaving held = [].
     cases e1 with
-    | step ev1 r1 =>
-      cases ev1 <;> simp [Udp.Host.Ev.above] at hae1
-      cases r1 <;> simp [Udp.Host.Ev.up] at hue1
-      subst hue1
-      obtain ⟨-, -, -, ⟨-, hq1host⟩, -, -, -⟩ := hst1
+    | bound _ _ _ _ _ p slot =>
+      obtain ⟨rfl, -⟩ : p = port53 ∧ slot = 0 := by simpa [Udp.Host.Ev.up] using hue1
+      obtain ⟨-, hq1host⟩ := (Udp.Host.runStep_bound_iff.1 hst1.2).step
       -- Step 2: arrival must deliver to port53, putting an entry in q2.host.held.
       cases e2 with
       | step ev2 r2 =>
@@ -272,9 +272,8 @@ theorem net_default_8192_meets_rfc :
           simp only [Udp.Host.Ev.below, List.cons.injEq, Udp.Host.FromIp.arrival.injEq,
             and_true] at hbe2
           subst hbe2
-          obtain ⟨hset2, -, -, hstep2, -, -, -⟩ := hst2
-          have hset2' : set2 = { receiveBuffer := some 8192 } := hset2
-          subst hset2'
+          obtain rfl : set2 = { receiveBuffer := _ } := hst2.1
+          have hstep2 := (Udp.Host.runStep_step_iff.1 hst2.2).step
           cases r2 with
           | arrival ar =>
             obtain ⟨⟨ctx, hctx, hall2⟩, hq2host⟩ := hstep2
@@ -298,9 +297,14 @@ theorem net_default_8192_meets_rfc :
                 rw [he, Option.some.injEq] at hp
                 subst hp
                 have hdlen : d.data.length = 3 := by rw [hdata]; decide
-                have hlt : 8192 < exArrivalTop.options.length + d.data.length := hex.2
                 have hopt0 : exArrivalTop.options.length = 0 := rfl
-                omega
+                unfold Udp.Host.ReceiveSettings.ExceedsBuffer at hex
+                split at hex
+                · exact hex
+                · have least : ∀ isV4, 3 ≤ Udp.Host.minReceiveBuffer isV4 := by decide
+                  have := (least _).trans hex.1
+                  have := hex.2
+                  omega
             | deliver p d opts tos =>
               have hpmem := (UdpClause.deliver_iff.mp hall2).port_held
               rw [hq1host] at hpmem
@@ -313,7 +317,7 @@ theorem net_default_8192_meets_rfc :
                 obtain ⟨rfl, -⟩ := hae3
                 cases r3 <;> simp [Udp.Host.Ev.up] at hue3
                 subst hue3
-                obtain ⟨-, -, -, ⟨held', ⟨hnone, -⟩, -⟩, -, -, -⟩ := hst3
+                obtain ⟨held', ⟨hnone, -⟩, -⟩ := (Udp.Host.runStep_step_iff.1 hst3.2).step
                 exact hnone ⟨port53, d, opts, tos⟩ (by
                   rw [hq2host, hq1host]
                   simp [Udp.Host.State.afterArrival]) rfl
@@ -321,8 +325,11 @@ theorem net_default_8192_meets_rfc :
           | _ => cases hstep2
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
+    | step ev1 r1 =>
+      cases ev1 <;> simp [Udp.Host.Ev.above] at hae1
+      cases r1 <;> simp [Udp.Host.Ev.up] at hue1
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 5713321234404620667)
+  (pin := 1150734676706606516)
 
 end UdpLayerAcceptance
 
@@ -355,17 +362,14 @@ theorem udp_fixed_config
       mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (s₀ : Udp X M P R AD)
-    (start : Udp.new mem (UdpBuild.config 1#usize 8#usize 8192#usize) host arenas = ok (some s₀)) :
-    type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows (UdpBuild.config 1#usize 8#usize 8192#usize) host
+    (start : Udp.new mem (UdpBuild.config 1#usize) host arenas = ok (some s₀)) :
+    type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows (UdpBuild.config 1#usize) host
       arenas s₀ start) :=
   UdpLayerTop.udp_meets_rfc mem hM hP hRows _ host arenas s₀ start
 
 /--
 error: #stack_shape UdpLayerAcceptance.udp_fixed_config refused:
-B3 (every configuration): the constructor's argument { sockets := 1#usize, entries := 8#usize, payload_bytes := 8192#usize } is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts
-B3 (every configuration): the form's argument r fixes the value 1#usize; a literal stands only as a bound
-B3 (every configuration): the form's argument r fixes the value 8#usize; a literal stands only as a bound
-B3 (every configuration): the form's argument r fixes the value 8192#usize; a literal stands only as a bound
+B3 (every configuration): the constructor's argument { sockets := 1#usize } is not a binder, so it fixes the configuration; the theorem is for every configuration the constructor accepts
 -/
 #guard_msgs in
 #stack_shape udp_fixed_config (starts := udp_starts_net_default)

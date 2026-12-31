@@ -27,8 +27,8 @@ theorem tellsCall_removeTcp (handle : sockets.TcpHandle) (minted : handle.tag �
   cases answer with
   | Ok done =>
     obtain ⟨_, named, -⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-      p.storage.tcpLayer.rows ran
-    exact tellsCall_tcp named fun _ step stands _ _ reached _ =>
+      p.storage.tcpLayer.rows p.storage.tcpMemory ran
+    exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_remove_ok stands minted reached ran named rfl rfl step⟩
   | Err e => exact tellsCall_removeTcp_refused handle minted e next ran
 
@@ -47,8 +47,8 @@ theorem tellsCall_releaseTcp (handle : sockets.TcpHandle) (minted : handle.tag �
   cases answer with
   | Ok done =>
     obtain ⟨_, named, -⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-      p.storage.tcpLayer.rows ran
-    exact tellsCall_tcp named fun _ step stands _ _ reached _ =>
+      p.storage.tcpLayer.rows p.storage.tcpMemory ran
+    exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_release_ok stands minted reached ran named rfl rfl step⟩
   | Err e => exact tellsCall_releaseTcp_refused handle minted e next ran
 
@@ -69,7 +69,7 @@ theorem tellsCall_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
     rw [StackEffect.tcp_view_abort] at ran
     obtain ⟨_, named, -⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
       (opens := fun _ => True) p.storage.tcpLayer.rows ran
-    exact tellsCall_tcp named fun _ step stands _ _ reached _ =>
+    exact tellsCall_tcp named fun _ step stands _ _ _ reached _ =>
       ⟨_, tellsTcp_abort_ok stands minted reached ran named rfl rfl step⟩
   | Err e => exact tellsCall_abortTcp_refused handle minted e next ran
 
@@ -90,7 +90,7 @@ theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
   · exact tellsCall_close_unknown row (StackEffect.tcp_view_close _ ▸ ran)
   obtain ⟨calls, named, -⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
-  refine tellsCall_tcp named @fun _ m _ r _ _ stands _ _ reached _ => ?_
+  refine tellsCall_tcp named @fun _ m _ r _ _ stands _ _ _ reached _ => ?_
   obtain ⟨_, named', made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)

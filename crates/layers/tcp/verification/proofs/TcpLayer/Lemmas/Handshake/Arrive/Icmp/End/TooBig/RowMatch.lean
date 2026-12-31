@@ -126,7 +126,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 
 theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s sClock final : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs csNext : Nat → List (Inc Msg)}
     (e : fictionet_interface_datagrams.Errored (Slice U8))

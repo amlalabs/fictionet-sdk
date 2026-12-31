@@ -38,7 +38,7 @@ theorem _root_.StackGlue.Poll.PublicUdpSend.Asked.asksIp {send : PublicUdpSend}
 /-- The text's `ends` marks the items the model reads an end from. -/
 theorem ends_eq (item : UdpEv) : ends item = (PublicUdpHistoryItem.finish item).isSome := by
   have report : ∀ r : Ab, ends (.up (.record r)) = (udpReportFinish r).isSome ∧
-      ends (.up (.answer (.inl (.inr (.Up r))))) = (udpReportFinish r).isSome := by
+      ends (.up (.answer (.inl (.inr (.pulled (.Up r)))))) = (udpReportFinish r).isSome := by
     intro r
     cases r with
     | IpResult row result => cases row <;> cases result <;> exact ⟨rfl, rfl⟩
@@ -52,9 +52,11 @@ theorem ends_eq (item : UdpEv) : ends item = (PublicUdpHistoryItem.finish item).
     | answer answer =>
       rcases answer with (_ | pull) | _
       · rfl
-      · cases pull with
-        | Up r => exact (report r).2
-        | _ => rfl
+      · rcases pull with pulled | _
+        · cases pulled with
+          | Up r => exact (report r).2
+          | _ => rfl
+        · rfl
       · rfl
   | _ => rfl
 

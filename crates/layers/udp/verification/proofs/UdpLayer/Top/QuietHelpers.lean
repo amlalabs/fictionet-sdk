@@ -31,10 +31,10 @@ theorem placement_fits {M P : Type} {q : Queue M P} {len : Usize}
 /-- A socket whose receive queue holds a datagram is bound (`sock.port ≠ 0#u16`). -/
 theorem rxQueue_bound_of_cons {M P : Type}
     {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {c : Cfg} {held : List Udp.Host.Held} {sock : Socket M P}
+    {held : List Udp.Host.Held} {sock : Socket M P}
     {es : List Meta} {met₀ met : Slice Meta} {pay₀ pay : Slice U8}
     {m : Meta} {rest : List Meta}
-    (rx : RxQueue refM refP c held sock es met₀ pay₀)
+    (rx : RxQueue refM refP held sock es met₀ pay₀)
     (v : View refM refP sock.rx (m :: rest) met pay) :
     sock.port ≠ 0#u16 := fun free => by
   have none_ := rx.unbound free

@@ -34,7 +34,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 section RowTickOfferAndPreparePlus
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 theorem offer_tail_plan_row_none_local
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}

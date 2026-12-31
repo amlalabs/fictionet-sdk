@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackHeld
 import StackProofs.Top.Glue.PollTcpRowReads
+import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Top.Calls.Reads
 import TcpLayer.Top.DeviceMtu.Write
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
@@ -54,26 +55,9 @@ theorem loopback_native_tcp_new_start
     (created : fictionet_layer_tcp.Tcp.new vecTcpMemory config arenas key = ok (some tcp))
     (mtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 = ok host) :
     host.cookie_sent_at = none ∧ host.micros = 0#u64 := by
-  rw [TcpEffect.Tcp.new_eq] at created
-  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
-  split at created
-  · cases Result.ok_injective created
-  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
-  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
-  split at created
-  · cases Result.ok_injective created
-  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
-  change (if _ then ok none else _) = _ at created
-  split at created
-  · cases Result.ok_injective created
-  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
-  split at created
-  swap
-  · cases Result.ok_injective created
-  obtain ⟨_, _, returned⟩ := Library.bind_ok_inv created
-  obtain rfl := Option.some.inj (Result.ok_injective returned)
+  have new := TcpTop.new_is vecTcpStorageLaws.rows created
   obtain rfl := TcpDeviceMtu.tcp_set_device_mtu_eq.mp mtu
-  exact ⟨rfl, rfl⟩
+  exact ⟨new.cookie_sent_at, new.micros⟩
 
 theorem BareIpLoopbackTcpPairFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}

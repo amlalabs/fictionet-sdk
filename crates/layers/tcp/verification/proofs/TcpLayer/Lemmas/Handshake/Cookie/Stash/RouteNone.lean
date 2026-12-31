@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The arrival at the device MTU of a segment no row takes is the general
 path at that MTU** on a host `s0` whose rows read as the clocked host's. -/
 theorem take_with_mtu_route_none {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)

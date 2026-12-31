@@ -57,10 +57,10 @@ in force is the agreed one exactly when the peer's SYN offered it
 (`agreed_scaling_sync`), and zero otherwise, which is the row's (`ShiftOff`,
 `RowReads.shift_off`). -/
 theorem snd_shift_now {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
@@ -69,7 +69,7 @@ theorem snd_shift_now {mem : memory.Memory M Bf Rn Rw Ow}
     sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   have hhs : handshakeSeen inc.proto = true := by
     unfold handshakeSeen
@@ -131,10 +131,10 @@ theorem snd_shift_now {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `snd_shift_now` on a row whose log is synchronized (`phase_eq`): the log has our SYN and
 the peer's. -/
 theorem snd_shift_sync {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
@@ -143,7 +143,7 @@ theorem snd_shift_sync {mem : memory.Memory M Bf Rn Rw Ow}
     sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val := by
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   exact snd_shift_now hR hlast hm hft hnss
     (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hm.not_ended hph)

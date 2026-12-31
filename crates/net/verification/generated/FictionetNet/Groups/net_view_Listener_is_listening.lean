@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_view_Listener

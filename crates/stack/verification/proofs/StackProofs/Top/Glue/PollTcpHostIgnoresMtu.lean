@@ -6,6 +6,8 @@ import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakesPull
 import FictionetLayerTcp.Groups.Tcp_settle
+import TcpLayer.Top.Calls.RefitAnyMtu
+import TcpLayer.Top.Join.SettleWith
 import FictionetLayerTcp.Groups.stream_Tcp_close_at
 import FictionetLayerTcp.Groups.stream_Tcp_abort_at
 import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
@@ -184,6 +186,19 @@ theorem IgnoresMtu.andThen {α β : Type} {first : Tcp TM B G C O → Result (α
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
   exact two a next mtu
 
+theorem tcp_settleWith_ignores_mtu {memoryOf : TcpProtoSpec.HostCalls.RowPlaces → Option (memory.RowMemory B G)}
+    (at_ : Usize) (sizes : Option TcpProtoSpec.HostCalls.RowPlaces) :
+    IgnoresMtu fun host => TcpLayerTopJoin.settleWith mem memoryOf host at_ sizes := by
+  cases sizes with
+  | none => exact tcp_settle_ignores_mtu at_
+  | some sizes =>
+    cases brought : memoryOf sizes with
+    | none => simpa only [TcpLayerTopJoin.settleWith, brought] using tcp_settle_ignores_mtu at_
+    | some replacement =>
+      simp only [TcpLayerTopJoin.settleWith, brought]
+      intro host mtu
+      exact TcpTop.refit_any_mtu (tcp_settle_ignores_mtu at_ · mtu)
+
 /-- Every host call but an active open. -/
 theorem tcp_host_call_ignores_mtu (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote) :
@@ -242,8 +257,7 @@ private theorem host_open_active_keeps_mtu {host : Tcp TM B G C O} (now : U64) (
   rw [TcpEffect.Tcp.host_open_active_eq]
   repeat' first
     | exact ResultKeepsMtu.ok rfl
-    | simp only [Std.uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
-        Bool.false_eq_true, ↓reduceIte]
+    | simp only [Std.uncurry_apply_pair]
     | (apply ResultKeepsMtu.bind
        intro _ flushed
        have kept := flush_keeps_mtu flushed

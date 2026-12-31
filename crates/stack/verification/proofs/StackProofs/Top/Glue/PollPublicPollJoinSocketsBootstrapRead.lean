@@ -27,15 +27,14 @@ theorem PublicPollAt.sameTables {before : p.State} {m : PublicModel p} {next : p
   lower := { at_.lower with }
   tcp := tcp ▸ at_.tcp
   udp := by
-    obtain ⟨⟨⟨logged, rows⟩, table, eligible, aligned⟩, sends, ledger, rooms, queues, order⟩ := at_.udp
-    refine ⟨⟨⟨logged, ?_⟩, ?_, ?_, aligned⟩, ?_, ?_, ?_, ?_, order⟩
+    obtain ⟨⟨⟨logged, rows⟩, table, eligible, aligned⟩, sends, ledger, rooms, order⟩ := at_.udp
+    refine ⟨⟨⟨logged, ?_⟩, ?_, ?_, aligned⟩, ?_, ?_, ?_, order⟩
     · rw [udp]; exact rows
     · rw [udp]; exact table
     · rw [udp]; exact eligible
     · rw [udp]; exact sends
     · rw [udp]; exact ledger
     · rw [udp]; exact rooms
-    · rw [udp]; exact queues
   crossed := at_.crossed
   synced := .inl (synced.sameTables tcp udp)
   linkLeft := at_.linkLeft

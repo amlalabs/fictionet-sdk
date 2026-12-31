@@ -50,7 +50,7 @@ theorem preparedIsRow {offered : Tcp M Bf Rn Rw Ow} {now : U64}
   have chosenQuiet : resolutions chosen = [] :=
     resolutions_of_ordinary base.1 (crossed := []) (by simpa only [List.append_nil] using readyRel.1) rfl
   rw [clock_append_at chosenAt] at putAt putOn
-  have nextBase : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) next
+  have nextBase : OpenResolutionRelOf mem laws (config.after log) key cookieKey deviceMtu (SettledBefore log) next
       (project log ++ (chosen ++ (put ++ [.resolution (.waiting token.val record)])))
       (crossed ++ [.waiting token.val, .deferred (callTime now)]) := by
     simpa only [List.append_assoc] using nextRel

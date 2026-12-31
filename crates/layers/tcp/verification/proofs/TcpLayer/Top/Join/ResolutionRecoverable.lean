@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpProtoSpec.HostCalls
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+variable {Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret}
   {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
 
 private theorem report_free_suffix (suffix : List (CallsEv Msg)) :

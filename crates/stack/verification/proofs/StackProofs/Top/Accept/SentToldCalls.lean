@@ -1,6 +1,7 @@
-import StackProofs.Top.Accept.ReadsTcpStatusRow
 import StackProofs.Top.Accept.SentTold
-import StackProofs.Top.Glue.PollPublicNetAcceptCases
+import StackProofs.Top.Accept.StandsWith
+import StackProofs.Top.Accept.UserCalls
+import StackProofs.Top.Glue.PollNetTraceSaw
 import TcpLayer.Top.Calls.SentNames
 
 /-! # `SentTold` over one public call
@@ -27,23 +28,8 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {seen : List (PublicObservation p)} {o : Offsets} {s : Settings} {n : Nat} {g told : Program} {r r' more : Records}
   {step : Step} {items : List UdpItem}
 
-/-- An `accept` that keeps the row its listener holds was for a socket the program has. -/
-theorem ProgramOf.accept_known (program : ProgramOf o s before g r) (call : PublicCall p before after) :
-    AcceptKnown g (shownBy call) := by
-  intro listener kept h is row
-  cases call with
-  | accept _ minted _ _ _ ran =>
-    cases is
-    obtain ⟨st, status⟩ : ∃ st, sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st) := by
-      cases accept_run ran with
-      | unarmed none_ => rw [row] at none_; cases none_
-      | pending row' status | relisten row' status => cases row.symm.trans row'; exact ⟨_, status⟩
-    obtain ⟨_, entry, place⟩ := tcpStatus_at status
-    exact (program.tcps h).mpr ⟨entry, tcpNamed_of_at (minted h row) place⟩
-  | _ => cases is
-
 /-- A call that is not on TCP's sockets has no call of the user on TCP's record. -/
-theorem Tells.no_userCalls (tells : Tells o s r' more g told step) (other : onTcp step.call = false) :
+theorem TellsOne.no_userCalls (tells : TellsOne o s r' more g told step) (other : onTcp step.call = false) :
     userCalls more.tcpEvents = [] := by
   have tells := tells.1
   generalize step.call = c at other tells
@@ -89,13 +75,13 @@ private theorem sentBy_calls {calls : List (TcpSettleCall × TcpSettleAnswer)} (
 theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWith o s n before m g r)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls r.tcpEvents) (saw : call.Saw m next seen)
     (valid : call.Valid p m next seen) (reached : PublicReached p after next) (shown : StepOf call step)
-    (tells : Tells o s r' (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r' (recordsSeen seen items) g told step) :
     SentTold (r.and (recordsSeen seen items)).tcpLog (r.and (recordsSeen seen items)).tcpEvents := by
   have rel := stands.reached.tcp.1
   have rel' := reached.tcp.1
   rw [valid.follows.base, valid.follows.tcpLog, valid.follows.tcpEvents] at rel'
   rw [← stands.records.tcpLog, ← stands.records.tcpEvents] at rel rel'
-  obtain ⟨moves, -⟩ := tells.toldGave (by rw [shown.said]; exact stands.program.accept_known call)
+  obtain ⟨moves, -⟩ := tells.toldGave
   refine sent.step moves answered (fun nm => ?_) fun nm out named => TcpTop.TcpRel.unsent_of_named rel rel' named
   change sentLogged (PublicObservation.tcpSteps seen) nm = tcpOcts (sentIn nm (userCalls (PublicObservation.tcps seen)))
   rcases saw.tcp_calls with ⟨calls, is, entries⟩ | other

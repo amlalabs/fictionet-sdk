@@ -96,7 +96,7 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvDueR2
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -153,14 +153,14 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           checksum := UInt16.ofNat decoded.fields.checksum.val
           urgent := UInt16.ofNat decoded.fields.urgent.val } ∧
       (((sg.flags &&& arrive.RST) != 0#u8) = false →
-        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) ∧
       Machines.callTime now ≤ (effNow s now).val ∧
       (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       s0.clock = effNow s now ∧ s0.owed = s.owed ∧ s0.owed_len = s.owed_len ∧
       RowsInv mem laws config key cookieKey deviceMtu s0 cs0
         (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []))) cs0 (tcpCookieTags cookieKey) ∧
       Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
         ok (some slot) ∧
@@ -280,7 +280,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     intro hrec
     simpa only [List.append_assoc] using onTimeTick (onTimeClock hrec)
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synRecv_sent_controlOnly (proto := proto) rel hslot hsr hsent haddr hnet hbytes hdec hsg
       hfind notReset
@@ -325,7 +325,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hign_sg : syn_ignored sg.flags sy net = ok false)
     (ceRead : TcpEffect.dgCe dg = ce)
     (hcontrol : ((sg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hs0_clk_eq : s0.clock = effNow s now) (hs0_owed : s0.owed = s.owed)

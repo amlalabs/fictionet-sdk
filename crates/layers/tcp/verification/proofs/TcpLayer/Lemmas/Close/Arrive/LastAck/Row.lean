@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The closed LAST-ACK row** (RFC 9293 §3.10.7.4): an in-range ACK beyond our transmitted FIN
 closes LAST-ACK. Until then the FIN is in flight (`unacked`), so no first segment waits. -/
 theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : RowPlaces)
     {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}

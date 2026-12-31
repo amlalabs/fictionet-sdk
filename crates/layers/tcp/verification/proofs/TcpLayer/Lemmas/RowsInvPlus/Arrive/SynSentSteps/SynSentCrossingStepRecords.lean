@@ -115,7 +115,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
 theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
@@ -139,7 +139,7 @@ theorem connRst_step_records_rstTx
     {x : Rx} {m : RecvMore} {stamp : Option UInt32} {hold : UInt32 → Bool} {more : SendMore}
     {item : Owed}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -163,9 +163,9 @@ theorem connRst_step_records_rstTx
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x)
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
       y ∈ q.queued ∧ q.fin ≠ some y)
     (hmore_loc : more.localAddress = inc.pair.localSocket.address)
@@ -282,7 +282,7 @@ theorem connRst_step_records_rstTx
   set inc2 := rstInc inc x m tx more
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, TcpLayerTopHandshakeConnRstHost.toHostLog_connRst]
     exact hR'0
@@ -539,7 +539,7 @@ theorem synSent_crossing_step_records
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {a' : Agreed}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -551,7 +551,7 @@ theorem synSent_crossing_step_records
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]))
       (Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m])) (tcpCookieTags cookieKey))
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
@@ -573,7 +573,7 @@ theorem synSent_crossing_step_records
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : row'.reports = row.reports)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
+    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ row' (crossingInc inc a' x m))
     (hrecords : RowRecords deviceMtu (runsLaw laws) row inc →

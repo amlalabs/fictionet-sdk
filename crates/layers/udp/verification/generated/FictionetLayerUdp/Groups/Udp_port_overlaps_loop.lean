@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetLayerUdp.Groups.Socket_receive_port
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.overlaps
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

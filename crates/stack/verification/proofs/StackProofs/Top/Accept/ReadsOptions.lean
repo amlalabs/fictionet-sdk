@@ -1,9 +1,8 @@
 import StackProofs.Acceptance.Reads
-import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.TcpOptionsBack
+import StackProofs.Top.Accept.UdpNamedLookup
 import StackProofs.Top.Glue.PollReturnsTcpTable
-import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
-import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
 
 /-! # The whole-stack statement, `CallShows.reads`: the options of a socket
 
@@ -31,37 +30,6 @@ private theorem row_val (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val 
   | inl h => simp [UScalarTy.numBits, h]; omega
   | inr h => simp [UScalarTy.numBits, h]; omega
 
-private theorem far_read {ms : U64} {span : Option time.Duration}
-    (read : TcpSpanRead sockets.tcp.FAR ms span) : millisOf span = ms.val := by
-  rcases read with ⟨rfl, rfl⟩ | ⟨d, -, rfl, micros⟩
-  · simp [millisOf, sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
-  · simp [millisOf, micros]
-
-private theorem zero_read {ms : U64} {span : Option time.Duration}
-    (read : TcpSpanRead 0#u64 ms span) : span.elim 0 (·.micros.val / 1000) = ms.val := by
-  rcases read with ⟨rfl, rfl⟩ | ⟨d, -, rfl, micros⟩
-  · rfl
-  · simp [micros]
-
-/-- The user timeout read is the one asked for, in whole milliseconds. -/
-private theorem timeout_read {us : U64} {asked span : Option time.Duration}
-    (kept : us.val = asked.elim U64.max (fun d => min d.micros.val (U64.max - 1)))
-    (read : TcpTimeoutRead us span) : millisOf span = millisOf asked := by
-  have never : sockets.tcp.FAR.val = U64.max := by simp [sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
-  cases asked with
-  | none =>
-    rcases read with ⟨-, rfl⟩ | ⟨_, some_, -⟩
-    · rfl
-    · exact absurd (UScalar.eq_of_val_eq (kept.trans never.symm)) some_
-  | some d =>
-    have most : d.micros.val ≤ U64.max := by scalar_tac
-    simp only [Option.elim_some] at kept
-    rw [U64.max_eq] at kept never most
-    rcases read with ⟨rfl, -⟩ | ⟨_, -, rfl, micros⟩
-    · omega
-    · simp only [millisOf, micros]
-      omega
-
 /-- `options` of a TCP socket answers the options the program set, and refuses a handle it does not hold. -/
 theorem readsTrue_tcpOptions (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
@@ -82,27 +50,7 @@ theorem readsTrue_tcpOptions (program : ProgramOf o s before g r) (table : Publi
   | settings slot entry options at_ read =>
     obtain ⟨es, entries, here⟩ := at_.entryAt
     have named : TcpNamed before.sockets handle entry := ⟨minted, ⟨es, entries, by rw [← at_.place]; exact here⟩, at_.tag⟩
-    have kept := (program.tcp handle entry named).options
-    exact ⟨(program.tcps handle).mpr ⟨entry, named⟩,
-      { timeout := timeout_read kept.userTimeout read.timeout
-        keepAlive := (far_read read.keep_alive).trans kept.keepAlive
-        ackDelay := (zero_read read.ack_delay).trans kept.ackDelay
-        nagle := read.nagle.trans kept.nagle
-        hopLimit := read.hop_limit.trans kept.hopLimit
-        tos := read.tos.trans kept.tos
-        congestion := read.congestion_control.trans kept.algorithm
-        timestamps := read.timestamps.trans kept.timestamps }⟩
-
-/-- A handle that names an entry is not refused by the lookup. -/
-theorem udp_named_not_refused {table : p.UdpTable} {handle : sockets.UdpHandle} {es : Slice sockets.UdpEntry}
-    {e : sockets.UdpEntry} (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok es)
-    (here : es.val[handle.row.val]? = some e) (tag : e.tag = handle.tag)
-    (refused : sockets.udp.UdpSockets.row_of p.udp table handle = ok (.Err ())) : False := by
-  obtain ⟨entries, read', found⟩ := udpSockets_lookup p.storage.udpEntries table handle
-  cases Library.ok_inj (read.symm.trans read')
-  rcases found with ⟨-, other⟩ | ⟨slot, entry, selected, -⟩
-  · exact other e here tag
-  · cases Library.ok_inj (refused.symm.trans selected)
+    exact ⟨(program.tcps handle).mpr ⟨entry, named⟩, (program.tcp handle entry named).options.read_back read⟩
 
 /-- The row the lookup selects is the handle's. -/
 private theorem udp_selected_place {table : p.UdpTable} {handle : sockets.UdpHandle} {slot : Usize}

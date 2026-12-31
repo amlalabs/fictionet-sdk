@@ -20,11 +20,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem OpenResolutionRel.start {s : Tcp M Bf Rn Rw Ow}
     (initial : TcpTopInvPlus mem laws config key cookieKey deviceMtu s [] [])
-    (untagged : TcpLayerTop.RowsUntagged mem s.rows) (runs : rowRuns mem s.rows = config.rowRuns) :
+    (untagged : TcpLayerTop.RowsUntagged mem s.rows) :
     OpenResolutionRel mem laws config key cookieKey deviceMtu s [] [] :=
   ⟨initial, .start fun i row ⟨_, _, _, read⟩ => (untagged i row read).2,
     _, ResolutionTrace.empty, rfl, WaitersAccounted.empty fun i row ⟨_, _, _, read⟩ =>
-      (untagged i row read).1, .nil, List.forall_mem_nil _, fun _ _ _ named => (nomatch named), runs⟩
+      (untagged i row read).1, .nil, List.forall_mem_nil _, fun _ _ _ named => (nomatch named)⟩
 
 variable {settled : Nat → Nat → Prop}
 

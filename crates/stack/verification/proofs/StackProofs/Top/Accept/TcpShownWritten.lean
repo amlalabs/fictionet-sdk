@@ -63,9 +63,6 @@ written. -/
 theorem ProgramOf.tcp_shown {o : Offsets} {s : Settings} {g : Program} {r : Records} {next : p.TcpTable} {slot : Usize}
     (program : ProgramOf o s before g r) (less : StackEffect.TcpShownLess p.tcp slot 0 before.sockets.tcp next)
     (settled : g.settledAt = none) : ProgramOf o s (before.withTcp next) g r := by
-  have places := program.tcpPlaces
-  obtain ⟨⟨rows, counted, count⟩, ⟨_, read, length⟩, small⟩ := id places
-  obtain ⟨es', read', length', -⟩ := tcp_shown_left p.storage.tcpEntries less read
   have frame := less.moved.frame
   obtain rfl | ⟨shown, marked, showed, le, written⟩ := less
   · exact program
@@ -74,7 +71,6 @@ theorem ProgramOf.tcp_shown {o : Offsets} {s : Settings} {g : Program} {r : Reco
   have host : next.host = before.sockets.tcp.host := congrArg (·.host) frame
   refine program.frame_tcp rfl ⟨fun row e' at' => ?_, fun row e at_ =>
       ⟨_, (tcpEntryAt_shown written row _).mpr ⟨e, at_, rfl⟩, rfl, rfl, rfl⟩⟩ (.of_rows (congrArg (·.rows) host))
-    ⟨⟨rows, (tcpSockets_rows_of_host host).trans counted, count⟩, ⟨es', read', length'.trans length⟩, small⟩
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ ?_ program.limit program.anyIp
     program.now program.addrs program.given (program.tcpNow.trans (congrArg (·.val) clock.symm))
     (by intro polled last; rw [settled] at last; cases last)
@@ -91,7 +87,7 @@ theorem ProgramOf.tcp_shown {o : Offsets} {s : Settings} {g : Program} {r : Reco
     have was := program.tcp h e ⟨minted, at_, tag⟩
     exact ⟨was.named, was.nm, was.listens, was.icmp, was.abandoned, was.options, was.room.trans
       (by show _ = if e.room_epoch = next.epoch then _ else _; rw [epoch]),
-      fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm)⟩
+      fun some_ => (was.dated some_).trans_eq (congrArg (·.val) epoch.symm), was.follows⟩
 
 #print axioms ProgramOf.tcp_shown
 

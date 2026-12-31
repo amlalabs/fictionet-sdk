@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 The calls on one entry, the close and the end of the permission, each by
 `UdpRoomsMade.carried`. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp StackEffect
 
 set_option autoImplicit false
 
@@ -56,19 +56,19 @@ theorem UdpCloseOutcome.rooms_made {UM UE U P Rows Addr : Type} {udp : sockets.U
     UdpRoomsMade udp after := by
   refine rooms.carried fun new i found read here stands => ?_
   obtain rfl := Library.ok_inj (closed.entriesAfter.symm.trans read)
-  have value : (entries.set_opt slot (some (udpEntryAfterClose entry row))).val =
-      entries.val.set slot.val (udpEntryAfterClose entry row) := by
+  have value : (entries.set_opt slot (some (udpRemovedEntry entry row))).val =
+      entries.val.set slot.val (udpRemovedEntry entry row) := by
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]
   rw [value] at here
   have selected : entries.val[slot.val]? = some entry := by rw [← slice_getElem?_eq_val]; exact closed.selected
   by_cases same_ : slot.val = i.val
   · rw [← same_, List.getElem?_set_self (List.getElem?_eq_some_iff.mp selected).1] at here
     obtain rfl := Option.some.inj here
-    exact absurd (by simp only [udpEntryAfterClose, udpClosingEntry, sockets.udp.Pending.NONE]) stands
+    exact absurd (by simp only [udpRemovedEntry, sockets.udp.Pending.NONE]) stands
   · rw [List.getElem?_set_ne same_] at here
     refine ⟨entries, found, closed.priorEntries, here, rfl, fun old at_ _ => ⟨old, ?_, .refl old⟩⟩
     have apart : i ≠ slot := fun eq => same_ (by rw [eq])
-    rw [closed.rows i, ite_eq_right apart]; exact at_
+    rw [closed.others i apart]; exact at_
 
 #print axioms UdpRoomsMade.sameEntries
 #print axioms UdpRoomsMade.entryWritten

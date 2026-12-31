@@ -41,7 +41,7 @@ theorem tcp_pull_steps_preserves
     (steps : TcpPullSteps tcp.fictionet_layer_tcpmemoryMemoryInst now joined.upper.first reports tOut)
     (callStep : ∀ {j : Layers} {t' : fictionet_layer_tcp.Tcp TM B G C O} {rep},
       Inv j →
-      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call
+      (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => none) deviceMtu).call
         j.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), t') →
       Inv { j with upper := { j.upper with first := t' } })
     (inv : Inv joined) :
@@ -53,7 +53,7 @@ theorem tcp_pull_steps_preserves
     exact inv
   | @cons _ mid _ rep _ read _ ih =>
     cases hStart
-    have hCall : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu).call
+    have hCall : (TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => none) deviceMtu).call
         joined.upper.first now (.inr (.inr ())) = ok (.inr (.inr rep), mid) := by
       dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
       dsimp only [tcpTakesOf] at read

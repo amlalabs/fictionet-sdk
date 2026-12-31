@@ -117,7 +117,7 @@ theorem pull_sim_from_rows
       nothingRun := fun h => nomatch h }, fun none_ => nomatch free.symm.trans none_⟩
   | none =>
     obtain ⟨turn, s1, next, retried, _, found⟩ := next_turn hRows hs now
-    have sim := retried.sim hs
+    have sim := retried.sim hRows hs
     have quiet (run : Pulls mem s now .Nothing s1) : ∃ p s', Returns _ (p, s')
         (∃ es q', PullSteps mem facts q p c s now s' ups n es q' ∧ PullDequeue mem c s s' q q' ups now n g es p) :=
       ⟨.Nothing, s1, pull_of_pulls mem run, [], q, {

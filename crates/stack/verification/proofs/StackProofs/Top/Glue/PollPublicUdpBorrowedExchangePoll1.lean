@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeEgressCore
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -89,6 +90,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (hTcpOwes : sPull.tcp.host.reports_owed = false)
     (hTcpRoom : sPull.tcp.room_given = false)
     (hUdpCnt : sPull.udp.count = 2#usize)
+    (hUdpLeaving : sPull.udp.leaving = 0#usize)
     (hUdpRows : sPull.udp.udp.rows = mkSlice
       [{ concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' },
        { concreteEmptySocket with port := portB, checked4 := .Held }] (by simp))
@@ -121,6 +123,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
       s₆.tcp.due_at = 0#u64 ∧ s₆.tcp.input = false ∧ s₆.tcp.pending = false ∧
       s₆.tcp.called = false ∧ s₆.tcp.reported = false ∧ s₆.tcp.room_given = false ∧
       s₆.udp.entries = sPull.udp.entries ∧ s₆.udp.count = sPull.udp.count ∧
+      s₆.udp.leaving = 0#usize ∧
       s₆.udp.set = sPull.udp.set ∧
       s₆.udp.udp.send_error = none ∧ s₆.udp.udp.deferred_at = core.num.U64.MAX ∧
       s₆.udp.udp.turn = 1#usize ∧ qTxEmpty.len = 0#usize ∧
@@ -388,7 +391,8 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
       borrowUdpSockMem sAfterUdp = ok (sAfterUdp.arrived_changed, s₆) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := sAfterUdp) hUdpLeaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     have hT : sAfterUdp.tcp.touched = true := rfl
     have hP : sAfterUdp.tcp.pending = false := hTcpPend
     have hC : sAfterUdp.tcp.called = false := hTcpCall
@@ -426,7 +430,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     apply thenOk2 hFinishEgress
     rw [ite_eq_left (Bool.true_or _), Std.bind_ok]
   exact ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
-    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, hTcpRoom, rfl, rfl, rfl,
+    rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, hTcpRoom, rfl, rfl, hUdpLeaving, rfl,
     hUdpSE, hUdpDef, rfl, hQEmptyLen, rfl,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩
@@ -479,6 +483,7 @@ structure Poll1EgressOut {im : IpMemory} (iface1 iface2 : ifaceOn! lm im)
   tcpRoomGiven : s₆.tcp.room_given = false
   udpEntriesEq : s₆.udp.entries = s₅.udp.entries
   udpCountEq : s₆.udp.count = s₅.udp.count
+  udpLeaving : s₆.udp.leaving = 0#usize
   udpSetEq : s₆.udp.set = s₅.udp.set
   udpSendErr : s₆.udp.udp.send_error = none
   udpDeferredAt : s₆.udp.udp.deferred_at = core.num.U64.MAX

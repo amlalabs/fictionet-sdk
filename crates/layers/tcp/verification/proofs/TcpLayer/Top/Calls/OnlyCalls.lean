@@ -17,7 +17,7 @@ namespace TcpTop
 
 local notation "Msg" => fictionet_interface_datagrams.IcmpMessage
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat} {cs : Nat → List (Inc Msg)} {before more : List (HostEv Msg)}
 
 /-- A name's event rebuilt from a SYN cookie comes with the ACK that carried the cookie (`CookieOpensOk`, RFC 4987 3.6). -/
@@ -89,7 +89,7 @@ private theorem asked_of_call {nm : Nat} {x : Tagged Msg} {t : Nat} {call : TcpP
 variable {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
+  formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies (SettledBefore l)
 
 /-- The call opens no connection. -/
 def OpensNone : TcpHostCall → Prop

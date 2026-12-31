@@ -37,7 +37,7 @@ transport. -/
 private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {items : List UdpItem} {tcpNow : Nat}
     (stands : StandsWith o s n before m g r) (shown : StepOf call step) (quiet : QuietTransports seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (entries : SameEntries before.sockets after.sockets) (noFrame : step.read = [])
     (onIface : onInterface step.call = true) (unclocked : setsTcpClock step.call = false) (noPoll : step.noPoll)
     (settled : ∀ polled,
@@ -51,7 +51,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) :=
     .step stands.reached stands.settings shown tells
   obtain rfl := quiet.no_items read
-  obtain rfl : g = told := (tells.2.2 onIface).symm
+  obtain rfl : g = told := (tells.2.2 (by rw [onIface]; rfl)).symm
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unclocked] using clock
   obtain ⟨now, ran, at_, _⟩ := shown.device
   have same := Program.after_unnoted o s g step (r.and (recordsSeen seen [])) (recordsSeen seen []) g.tcpNow

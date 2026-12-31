@@ -123,18 +123,18 @@ reaction: `ts_sync` (`TcpLayerTopDataGeneralGoAdvRow.ts_sync_react`),
 `TcpLayerTopDataGeneralGoAdvRow.ack_armed_react`; `unacked_rto_armed`
 from the earliest outstanding octet, which `cwndReduced` events leave as it was. -/
 theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)} {es : List (Entry Msg)}
     {rest : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -161,7 +161,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
-      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+      ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -171,7 +171,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c')) deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (m : RecvMore)
     -- the record's new last log
@@ -197,14 +197,14 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_live_no_close_report : c'.state ≠ .Closed →
     c'.reports.close = conn.CloseReport.None)
     (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val)
+      tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val)
     (h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (h_ts_offset_sync : TsOffsetSync key c')
     (h_receive_shift_sync : HasFourTuple c'.state →
     c'.agreed.receive_shift.val =
       (match c'.state, c'.agreed.scaling with
-       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-       | _, .On => tcpShiftFor config.receive_bytes.val
+       | .SynSent, _ => tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val
+       | _, .On => tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val
        | _, .Off => 0))
     (h_pre_sync_clean : (c'.state = .Closed →
       c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
@@ -215,7 +215,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.state = .SynSent →
       c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
       c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      c'.agreed.receive_shift.val = tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val ∧
       c'.early.len = 0#usize))
     (h_rto_range : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000)
     (h_timers :
@@ -235,10 +235,10 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_slot_wf : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
-      ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
-      config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
-      config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
+      ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c')).send_bytes.val ∧
+      ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c')).early_runs.val ∧
+      ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c')).runs.val ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
         (min c'.recv.edge.val
@@ -311,7 +311,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
     c'.reports.pending = true ∧ s'.reports_owed = true) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' := by
+    ProcRowOk mem laws (config.places (slotRecordId at_ c')) key cookieKey deviceMtu s' l' at_ c' inc' := by
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.socket_TcpSocketFacade
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_view_Tcp
 public import FictionetNet.Groups.net_view_TcpTcpCalls_Insts_Fictionet_interface_byte_streamSocketTcpSocketFacade_is_closed

@@ -33,8 +33,8 @@ theorem tellsUdp_options (program : ProgramOf o s before g r) {handle : sockets.
     (minted : handle.tag ≠ 0#u64) {asked : sockets.udp.UdpOptions}
     {answer : core.result.Result Unit sockets.udp.UdpOptionsError} {next : p.UdpTable}
     (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle asked = ok (answer, next))
-    (r' : Records) (addressing : iface.Addressing) {clock : Nat} :
-    TellsUdp s r' addressing clock [] [] g
+    (r' : Records) (addressing : iface.Addressing) {clock : Nat} {denied : Denied → Prop} :
+    TellsUdp s r' addressing clock denied [] [] g
       (match (generalizing := false) answer with
         | .Ok _ => { g with udpOptions := put g.udpOptions handle asked }
         | .Err _ => g)
@@ -53,8 +53,8 @@ theorem tellsUdp_error (program : ProgramOf o s before g r) {handle : sockets.Ud
     (minted : handle.tag ≠ 0#u64)
     {answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle} {next : p.UdpTable}
     (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next))
-    (r' : Records) (addressing : iface.Addressing) {clock : Nat} :
-    TellsUdp s r' addressing clock [] [] g
+    (r' : Records) (addressing : iface.Addressing) {clock : Nat} {denied : Denied → Prop} :
+    TellsUdp s r' addressing clock denied [] [] g
       (match (generalizing := false) answer with
         | .Ok _ => { g with udpError := put g.udpError handle none }
         | .Err _ => g)
@@ -70,8 +70,9 @@ theorem tellsUdp_error (program : ProgramOf o s before g r) {handle : sockets.Ud
     exact ⟨rfl, rfl, (program.udps handle).mpr ⟨e, named⟩, (program.udp handle e named).error.symm, rfl⟩
 
 /-- A call on no UDP socket, in which UDP's record gained no datagram and no call. -/
-theorem tellsUdp_elsewhere (s : Settings) (r' : Records) (addressing : iface.Addressing) {clock : Nat} (g told : Program)
-    {call : ProgramCall} (other : onUdpSocket call = false) : TellsUdp s r' addressing clock [] [] g told call := by
+theorem tellsUdp_elsewhere (s : Settings) (r' : Records) (addressing : iface.Addressing) {clock : Nat} {denied : Denied → Prop}
+    (g told : Program)
+    {call : ProgramCall} (other : onUdpSocket call = false) : TellsUdp s r' addressing clock denied [] [] g told call := by
   cases call <;> first | exact ⟨rfl, rfl⟩ | cases other
 
 #print axioms tellsUdp_options

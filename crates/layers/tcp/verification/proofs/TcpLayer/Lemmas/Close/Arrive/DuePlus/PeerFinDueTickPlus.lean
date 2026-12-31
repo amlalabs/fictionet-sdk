@@ -33,13 +33,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A due tick (`tick_row_due_records_plus`) of a row in `IsCloseOrOpenState`: it keeps the
 state or closes the row, and keeps `TcpTopInvPlus`. -/
-theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s0 cs l)
     (hDue : DueInv deviceMtu mem laws s0 cs l)
@@ -57,7 +57,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧
@@ -85,14 +85,14 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
 /-- **Arrival-level due-tick producer over `TcpTopInvPlus`:**
 steps the host clock (`Tcp.step_clock`) and runs `close_open_due_tick_plus`, with `RowsInvPlus` and `TcpTopInvPlus`
 across every branch for any `IsCloseOrOpenState` row. -/
-theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (dueBefore : DueInv deviceMtu mem laws s cs l)
@@ -112,7 +112,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ (clockEvents ++ events)) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ (clockEvents ++ events)) ∧
@@ -161,7 +161,7 @@ section ClosingDuePlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 3: Due `CLOSING` and `LAST-ACK` arrival producers over `TcpTopInvPlus` -/
 
@@ -174,7 +174,7 @@ theorem closing_due_tick_plus
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (dueBefore : DueInv deviceMtu mem laws s cs l)
@@ -194,7 +194,7 @@ theorem closing_due_tick_plus
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ (clockEvents ++ events)) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ (clockEvents ++ events)) ∧
@@ -214,7 +214,7 @@ section PeerFinDuePlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 4: Due peer-`<FIN>` arrival producers over `TcpTopInvPlus` -/
 
@@ -227,7 +227,7 @@ theorem peerFin_due_tick_plus
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (dueBefore : DueInv deviceMtu mem laws s cs l)
@@ -247,7 +247,7 @@ theorem peerFin_due_tick_plus
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ (clockEvents ++ events)) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ (clockEvents ++ events)) ∧

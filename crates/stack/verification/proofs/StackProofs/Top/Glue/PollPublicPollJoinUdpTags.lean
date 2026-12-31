@@ -64,7 +64,7 @@ theorem PublicSourceState.recorded_report {why : fictionet_interface_datagrams.S
     have delivered : Udp.Host.RunStep (Message := Msg) q.res.udp (.deliverError (ipSendRefusalOf why))
         (coldWildcardDelivered q).res.udp :=
       Udp.Host.runStep_deliverError_iff.mpr
-        { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }
+        { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl, sockets := rfl }
     have ran := Rfc.Runs.snoc st.run
       (show RetainedUdpEvent.step facts₀ c₀ q (coldWildcardDeliverEvent (ipSendRefusalOf why))
         (coldWildcardDelivered q) from ⟨rfl, st.body.agrees, st.body.agrees, trivial, delivered, rfl⟩)

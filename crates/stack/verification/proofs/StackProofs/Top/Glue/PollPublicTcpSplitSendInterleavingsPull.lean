@@ -46,7 +46,7 @@ theorem socketSet_failed_v6_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) 
   obtain ⟨_, failed, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := out
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := out
   obtain rfl := Library.ok_inj run
   exact .of_host (tcpFailedV6_kept laws slot failed) rfl rfl id id
 

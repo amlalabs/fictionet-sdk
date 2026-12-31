@@ -13,9 +13,10 @@ A network takes its memory in one of two ways, and works the same after that:
   [`examples/echo_server.c`](examples/echo_server.c).
 - **The program's allocator.** `fnet_create` takes three functions, `alloc`,
   `realloc` and `free`, and a pointer that each gets back. The network asks for
-  all its blocks in that call, and `fnet_destroy` gives every one back. When a
-  request is refused, `fnet_create` gives `FNET_ERR_ALLOCATION` and has given
-  the others back. A network never grows, so `realloc` is not called today. See
+  blocks in that call and in the calls that open a socket. A TCP socket's go
+  back when its connection is over, also in `fnet_poll`, and `fnet_destroy` gives
+  back the rest. When a request is refused, `fnet_create` gives
+  `FNET_ERR_ALLOCATION` and has given the others back. See
   [`examples/heap.c`](examples/heap.c).
 
 The library has no allocator of its own and needs none to link.

@@ -64,7 +64,7 @@ namespace fictionet_net
 def iface.owned.owned_on
   {A : Type _} {H : Type _} {G : Type _} (ACQUIRE : Bool) (heapHeapInst :
   iface.heap.Heap H A) (heapHeapInst1 : iface.heap.Heap G A) (heap : H)
-  (later : G) (cfg : fictionet_stack.sockets.layout.SocketConfig)
+  (later : (G × G)) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : net.limits.Layout) :
   Result ((Option (((fictionet_layer_link.memory.Arenas
     (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
@@ -82,12 +82,12 @@ def iface.owned.owned_on
     A) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message A)
     (fictionet_block.block.Block Std.U8 A) (Array fictionet_layer_ip.PathMtu4
     61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize))) ×
-    (iface.build.SetMemory (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A G
-    ACQUIRE) (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
+    (iface.build.SetMemory (iface.owned.OwnedTcp A G) (iface.owned.OwnedUdp A G
+    ACQUIRE) (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry A)
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run A) (iface.heap.OnHeap
     (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A G)
     (fictionet_block.block.Block fictionet_layer_tcp.Owed A)
     (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry A)
     (fictionet_block.block.Block fictionet_layer_udp.Meta A)

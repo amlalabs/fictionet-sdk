@@ -187,13 +187,13 @@ theorem ringBytes_of_refusal {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U
 consumes even no octets; a read in place that gives none leaves the row. -/
 theorem closed_receive
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now now1 rowNow : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
     {data : Slice U8} {cs : Nat → List (Inc Msg)} {row : conn.Conn Bf Rn}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out : List U8}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hnow1 : now1.val = max (callTime now) s.clock.val)
@@ -244,7 +244,7 @@ theorem closed_receive
     exact live closed
   obtain ⟨over, ⟨_, _, _, _, _, pending, _⟩, _⟩ := hrows.closed_inc_ended _ named last member notOwned
   have trace : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries last.log) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
@@ -272,7 +272,7 @@ theorem closed_receive
       (shorter : buffer.len.val ≤ row.recv_buffer.len.val)
       (after : RowEnd (bufLaw laws) row' (init ++ [withEntry last ent]))
       (traced : ∀ net, network last.pair = some net →
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
           last.agreed (entries last.log ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))

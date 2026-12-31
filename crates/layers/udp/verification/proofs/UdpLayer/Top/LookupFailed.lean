@@ -1,4 +1,5 @@
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import UdpLayer.Inv.Sim.Memory
 import UdpLayer.Lemmas.QueueWait
 import UdpLayer.Top.EachSocket
 
@@ -19,6 +20,14 @@ structure LookupFailed (token : U128) (new old : Socket M P) : Prop where
   /-- The queue is marked. -/
   marked : Queue.fail_v6 mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst old.tx token = ok new.tx
+
+variable {mem} in
+/-- The queues have the sizes they had. -/
+theorem LookupFailed.memory {token : U128} {new old : Socket M P} (failed : LookupFailed mem token new old)
+    (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) :
+    SameMemory mem old new where
+  rx := by rw [failed.others]; exact .refl _
+  tx := fail_v6_sizes metas _ failed.marked
 
 /-- `Layer::failed_v6` marks the datagrams of every socket that wait for the
 lookup, then reports one if the report slot is free. -/

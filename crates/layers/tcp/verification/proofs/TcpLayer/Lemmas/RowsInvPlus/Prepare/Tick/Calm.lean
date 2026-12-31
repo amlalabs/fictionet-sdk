@@ -83,10 +83,10 @@ section RowTickOfferAndPreparePlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The main step of a plain tick keeps the row's records. -/
-theorem rowRecords_plain_main
+theorem rowRecords_plain_main {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ro ao : Bool} {at_ : Usize} {row main : conn.Conn Bf Rn} {now : U64}
     (hsi : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l now ro ao at_ row)
@@ -244,7 +244,7 @@ theorem plain_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     {at_ : Usize} {row main : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
@@ -276,7 +276,7 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
@@ -289,7 +289,7 @@ theorem tick_row_out_plain_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
@@ -344,7 +344,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)

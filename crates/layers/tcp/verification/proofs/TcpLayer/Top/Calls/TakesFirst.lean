@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The invariant's reading: every connection log agreed on the first values. -/
 theorem agreed_takes_first {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey)) (values : FirstValues cs l) {nm : Nat} (named : nm ∈ names (toHostLog l))
     {c : Inc Msg} (inside : c ∈ cs nm) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     {syn : Segment} {rest : List Segment} (syns : peerSyns c.proto = syn :: rest) :
@@ -53,9 +53,9 @@ theorem agreed_takes_first {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
 
 /-- `reading_takes_first` of the reading of the invariant. -/
 theorem takes_first {cs : Nat → List (Inc Msg)}
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
+    (own : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
       cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs (project l))
+    (rows : RowsInvPlus mem laws (config.after l) key cookieKey deviceMtu s cs (project l))
     (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v) :
     ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
       current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →
@@ -70,7 +70,7 @@ theorem takes_first {cs : Nat → List (Inc Msg)}
 now, an ended one too. -/
 theorem reading_takes_first (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v) :
-    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
+    ∃ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
         cs (tcpCookieTags cookieKey) ∧
       ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
         current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →

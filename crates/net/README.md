@@ -26,12 +26,14 @@ network without a heap.
 - **Random values.** `Secrets` holds secret 32-byte values, each for one
   use. Draw each on its own from a secure random source, new for each network
   and each start.
-- **Memory.** `Limits` says how many sockets there are and how large their
-  buffers. `Net::builder(hardware, secrets, limits).build(..)` allocates them
-  once, from the global allocator or from the one you give to `.allocator(..)`.
-  A refused request is an error, and what was granted goes back.
-  `.build_in(..)` takes them from an array of `limits.memory_bytes()` octets, in a
-  `static` or on the stack, and allocates nothing. No table grows after that.
+- **Memory.** Each call that opens a socket says how large its buffers are.
+  `Net::builder(hardware, secrets).build(..)` takes them from the global
+  allocator or from the one you give to `.allocator(..)`, when the socket opens,
+  and gives them back when it has ended. A refused request is an error, and what
+  was granted goes back. `Net::builder_in(hardware, secrets, limits).build_in(..)`
+  allocates nothing: its sockets are in an array of `limits.memory_bytes()`
+  octets, in a `static` or on the stack, and `Limits` says how many of each size
+  there are.
   That both make the network you asked for is proved
   ([heap or memory of your own](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/proofs.md#heap-or-memory-of-your-own)).
 

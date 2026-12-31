@@ -1,4 +1,6 @@
+import UdpLayer.Top.RowsOk
 import UdpLayer.Top.CallForm
+import UdpLayer.Top.NewFacts
 import UdpLayer.Top.QueuesKept
 import UdpLayer.Step.NoHangs.Deferred
 import UdpLayer.Step.NoHangs.Emit
@@ -22,10 +24,10 @@ The measures (`Lemmas/NoHangs/Measure.lean`):
   (`free_of_prepare_some`) and leaves its error waiting (`unsent_lowers`), so
   nothing else is silent (`errs_of_prepare_some`); a rest never leaves a wake
   that has come (`rest_wake`);
-* every move lowers `(places + 1) * (2 * burst + errs) + free`: a record handed
+* every move lowers `(udpTicks + 1) * (2 * burst + errs) + free`: a record handed
   up (`up_lowers`), an emit (`emit_lowers`) and an unsent datagram lower
   `2 * burst + errs`, a deferral lowers `free` (at most the `places` of all send
-  queues, `free_le_slots`);
+  queues, `free_le_places`);
 * the rank is 1 while the wake is short of `U64.MAX - 1`, else 0. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue UdpLayerSim UdpLayerNoHangs
@@ -37,10 +39,10 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
-/-- UDP's bound on silent moves at one time: the places of all send queues,
-`entries` for each socket of the arena it was built on. -/
-noncomputable def udpTicks (rows : R) (entries : Nat) : Nat :=
-  Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows * entries
+/-- UDP's bound on silent moves at one time: the places of all send queues of
+the arena it was built on. -/
+noncomputable def udpTicks (rows : R) : Nat :=
+  rowsTotal mem (places mem) (Udp.Host.readOr (mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows) 0#usize) rows
 
 /-- **UDP does not hang.** From any state built by `Udp.new`, for every
 lawful storage instance: the relation of `udp_meets_rfc`, and on the states it
@@ -72,9 +74,7 @@ theorem udp_no_hangs
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
           (Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
-            config.payload_bytes host.ephemeral_key
-            (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
-            ephemeral_draw))
+            host.ephemeral_key (socketsMade mem arenas.rows) ephemeral_draw))
         Udp.Host.udpResolutionReading
         Udp.maxLength
         Udp.Host.udpBack
@@ -82,24 +82,24 @@ theorem udp_no_hangs
         Rel (arrivalEvidence := some Udp.Host.udpArrivalEvidence) ∧
       NoHangs (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
-        (fun s => ∃ l h, Rel s l h) (udpTicks mem arenas.rows config.entries.val) := by
+        (fun s => ∃ l h, Rel s l h) (udpTicks mem arenas.rows) := by
   intro v4 v6 s4
   have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst :=
     Lawful.of_chain hM
   have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst :=
     Lawful.of_chain hP
-  have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
-    have ⟨agree, write, past, none_back⟩ := hRows
-    ⟨RowsLaw.of_chain _ ⟨agree, write⟩, past, none_back⟩
-  obtain ⟨Meets, start_, meets, c, n, facts, hfs, hslot, stands⟩ :=
+  have hRows' := rows_ok hRows
+  obtain ⟨Meets, start_, meets, c, n, facts, hfs, stands⟩ :=
     udp_meets_rfc_sim mem hM hP hRows config host arenas s₀ start
-  have hm := meets.restrict (queues_within_kept (E := config.entries.val) (T := config.payload_bytes.val) hM' hP' hRows'
-    fun ⟨l, h, r⟩ => stands _ l h r)
+  have hm := meets.restrict (queues_within_kept (E := fun i => rowSize mem (places mem) n arenas.rows i.val) (T := Usize.max)
+    hM' hP' hRows' fun ⟨l, h, r⟩ => stands _ l h r)
   have ⟨_, _, sim₀⟩ := stands _ _ _ start_
-  generalize same_ : (fun s l h => Meets s l h ∧ QueuesWithin mem config.entries.val config.payload_bytes.val s) = Rel at hm
+  generalize same_ : (fun s l h => Meets s l h ∧
+    QueuesWithin mem (fun i => rowSize mem (places mem) n arenas.rows i.val) Usize.max s) = Rel at hm
   refine ⟨Rel, by rw [← same_]; exact ⟨start_, queues_within_new hRows start sim₀⟩, hm, ?_⟩
   have hsim : ∀ s l h, Rel s l h → ∃ q ups, Sim mem c s q ups n := fun s l h r => stands s l h (same_ ▸ r).1
-  have within : ∀ s l h, Rel s l h → QueuesWithin mem config.entries.val config.payload_bytes.val s := fun s l h r => (same_ ▸ r).2
+  have within : ∀ s l h, Rel s l h →
+      QueuesWithin mem (fun i => rowSize mem (places mem) n arenas.rows i.val) Usize.max s := fun s l h r => (same_ ▸ r).2
   have keepS : ∀ {now : U64} {s s' : Udp X M P R AD} {sent : Bool}, (∃ l h, Rel s l h) →
       Machines.Calls.Step (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem) now s sent s' →
       ∃ l h, Rel s' l h :=
@@ -168,19 +168,19 @@ theorem udp_no_hangs
     | step st _ ih => exact fun p => ih (keepS p st)
     | rest re _ _ _ _ ih => exact fun p => ih (keepR p re)
   -- No more datagrams are free than the send queues have places.
-  let places := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows * config.entries.val
-  have freeLe : ∀ {s : Udp X M P R AD} (now : U64), (∃ l h, Rel s l h) → free mem n now s ≤ places := by
+  have freeLe : ∀ {s : Udp X M P R AD} (now : U64), (∃ l h, Rel s l h) → free mem n now s ≤ udpTicks mem arenas.rows := by
     intro s now ⟨l, h, r⟩
-    obtain ⟨q, ups, hs⟩ := hsim s l h r
-    exact (free_le_slots mem hRows' hs.count (within s l h r) now).trans_eq (by rw [hs.slots, hslot])
+    obtain ⟨_, count, _⟩ := (udp_new_made mem config host arenas s₀ start).places
+    obtain rfl := Library.ok_inj ((udp_new_rows mem hRows config host arenas s₀ start count).symm.trans sim₀.count)
+    rw [udpTicks, Udp.Host.readOr_ok _ count]
+    exact free_le_places mem hRows' (within s l h r) now
   classical
   refine { keepsStep := keepS, keepsRest := keepR, silent := ?_, ends := ?_, wakes := ?_ }
   · intro now s s' hnow p run
     have hk := silentLe hnow run p
     have := freeLe now p
-    unfold udpTicks at hk
     omega
-  · refine ⟨fun now s => (places + 1) * (2 * burst mem n s + errs s) + free mem n now s, ?_, ?_⟩
+  · refine ⟨fun now s => (udpTicks mem arenas.rows + 1) * (2 * burst mem n s + errs s) + free mem n now s, ?_, ?_⟩
     · intro now s s' sent hnow p st
       obtain ⟨q, ups, hs⟩ := toSim p
       have hf' := freeLe now (keepS p st)
@@ -191,8 +191,8 @@ theorem udp_no_hangs
       | unsent e u => exact lex_lt (unsent_lowers mem hM' hP' hRows' facts hfs hs e u).1 hf'
       | deferred e d =>
         obtain ⟨hlt, hb, he⟩ := deferred_lowers mem hM' hP' hRows' hs (by omega) e d
-        show (places + 1) * (2 * burst mem n _ + errs _) + free mem n now _ <
-          (places + 1) * (2 * burst mem n s + errs s) + free mem n now s
+        show (udpTicks mem arenas.rows + 1) * (2 * burst mem n _ + errs _) + free mem n now _ <
+          (udpTicks mem arenas.rows + 1) * (2 * burst mem n s + errs s) + free mem n now s
         rw [hb, he]
         omega
     · intro now s s' w hnow p re ew le _

@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Top.SendAddresses
 import UdpLayer.Lemmas.QueueRemove
 import UdpLayer.Lemmas.Sim.Lookup
@@ -213,11 +214,12 @@ theorem udp_waiting_queue {token : U128}
     (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok s') :
     ∃ tx met', OneRow mem s s' s.chosen sock { sock with tx } ∧
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx
-        (es.mapIdx fun k m => if k = sock.waiting.val then waitingFor (.Resolving token) m else m) met' pay := by
+        (es.mapIdx fun k m => if k = sock.waiting.val then waitingFor (.Resolving token) m else m) met' pay ∧
+      SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx tx := by
   obtain ⟨tx, row, marked⟩ := udp_waiting_next rows read run
   obtain ⟨_, met', set_, _, view'⟩ := set_wait_view _ _ _ _ metas view sock.waiting (.Resolving token)
   obtain rfl := Library.ok_inj (set_.symm.trans marked)
-  exact ⟨_, met', row, view'⟩
+  exact ⟨_, met', row, view', set_wait_sizes metas _ marked⟩
 
 end Leaves
 

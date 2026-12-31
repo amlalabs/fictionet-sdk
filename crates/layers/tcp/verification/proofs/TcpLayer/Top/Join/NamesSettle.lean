@@ -3,6 +3,7 @@ import TcpLayer.Effect.Conn.ResetClosedInPlace
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Top.Join.NamesSteps
 import TcpLayer.Top.Join.ResolutionHost.HostOpen
+import TcpLayer.Top.Join.SettleWith
 
 /-! # Settling a row
 
@@ -18,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
 /-- The place `at_` was cleared: every other place keeps its row, a row at `at_` has no generation, is not
 released, is CLOSED and has a clear receive ring, and there is one if there was. -/
@@ -29,17 +30,21 @@ structure Cleared (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (before afte
   closed : ∀ row, SlotSome mem after at_ row → row.incarnation.state = .Closed
   front : ∀ row, SlotSome mem after at_ row → row.recv_buffer.start = 0#usize
   seat : ∀ old, SlotSome mem before at_ old → ∃ row, SlotSome mem after at_ row
+  /-- The table has as many places as before. -/
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows
 
 theorem Cleared.others (step : Cleared mem at_ before after) : RowsKeptBut mem at_ before after :=
   ⟨fun i row other slot => ⟨row, (step.elsewhere i row other).mp slot, .refl row⟩,
-    fun i row other slot => ⟨row, (step.elsewhere i row other).mpr slot, .refl row⟩⟩
+    fun i row other slot => ⟨row, (step.elsewhere i row other).mpr slot, .refl row⟩, step.count⟩
 
 private theorem Cleared.after_flush (laws : TcpStorageLaws mem) {mid : Tcp M Bf Rn Rw Ow}
     (flush : Tcp.flush_row_reset mem before at_ = ok mid) (step : Cleared mem at_ mid after) :
     Cleared mem at_ before after :=
   ⟨fun i row other => (step.elsewhere i row other).trans (flush_row_reset_elsewhere laws flush i row other),
     step.fresh, step.closed, step.front,
-    fun old slot => ((rowsKept_flush_row_reset laws flush).1.forth at_ old slot).elim fun mid found => step.seat mid found.1⟩
+    fun old slot => ((rowsKept_flush_row_reset laws flush).1.forth at_ old slot).elim fun mid found => step.seat mid found.1,
+    step.count.trans (rowsKept_flush_row_reset laws flush).1.count⟩
 
 private theorem reset_closed {row fresh : conn.Conn Bf Rn}
     (run : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -71,7 +76,8 @@ private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Con
   have same {found} (slot : SlotSome mem after at_ found) : found = row :=
     ((slot_write laws select written).2.1 found slot).1
   ⟨(slot_write laws select written).1, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2.1,
-    fun _ slot => same slot ▸ fresh.2.2, fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩⟩
+    fun _ slot => same slot ▸ fresh.2.2, fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩,
+    written ▸ (laws.rows.2.1 _ _ _ _ select row).1⟩
 
 /-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
 in the host's ring for it. -/
@@ -90,9 +96,7 @@ private theorem closed_of_read {row : conn.Conn Bf Rn} {b : Bool}
   cases state : row.incarnation.state <;> rw [state] at read <;> obtain rfl := Library.ok_inj read <;>
     simp [conn.Conn.state, state]
 
-/-- `true` is the answer exactly when the place is over; `false` changes nothing, and `true` clears
-the row of the place. -/
-theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
+private theorem settle_alone_rows (laws : TcpStorageLaws mem) {did : Bool}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     (run : Tcp.settle mem before at_ = ok (did, after)) :
     (did = false ∧ after = before ∧ ¬ PlaceOver mem before at_) ∨
@@ -171,8 +175,50 @@ theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
             refine Nat.not_le.mp fun full => room ((UScalar.le_equiv _ _).mpr ?_)
             rw [Slice.len_val]; exact full
 
+/-- Other memory in a cleared row leaves it cleared. -/
+private theorem Cleared.refitted {mid : Tcp M Bf Rn Rw Ow} (cleared : Cleared mem at_ before mid)
+    (step : Refitted mem at_ mid after) : Cleared mem at_ before after := by
+  have kept {i row} (slot : SlotSome mem after i row) : ∃ old, SlotSome mem mid i old ∧
+      (row = old ∨ i = at_ ∧ ∃ memory, row = TcpEffect.withMemory old memory) := step.rows.back i row slot
+  refine ⟨fun i row other => .trans ⟨fun slot => ?_, fun slot => ?_⟩ (cleared.elsewhere i row other),
+    fun row slot => ?_, fun row slot => ?_, fun row slot => ?_, fun old slot => ?_,
+    step.rows.count.trans cleared.count⟩
+  · obtain ⟨_, prior, rfl | ⟨here, _⟩⟩ := kept slot
+    · exact prior
+    · exact absurd here other
+  · obtain ⟨_, next, rfl | ⟨here, _⟩⟩ := step.rows.forth i row slot
+    · exact next
+    · exact absurd here other
+  · obtain ⟨_, prior, rfl | ⟨-, _, rfl⟩⟩ := kept slot
+    · exact cleared.fresh _ prior
+    · exact (cleared.fresh _ prior :)
+  · obtain ⟨_, prior, rfl | ⟨-, _, rfl⟩⟩ := kept slot
+    · exact cleared.closed _ prior
+    · exact (cleared.closed _ prior :)
+  · obtain ⟨_, prior, rfl | ⟨-, _, rfl⟩⟩ := kept slot
+    · exact cleared.front _ prior
+    · rfl
+  · exact (cleared.seat old slot).elim fun _ found => (step.rows.forth at_ _ found).imp fun _ next => next.1
+
+/-- `true` is the answer exactly when the place is over and the buffers asked for are not too long; `false` changes
+nothing, and `true` clears the row of the place. -/
+theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool} {sizes : Option RowPlaces}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
+    (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
+    (did = false ∧ after = before ∧ (SettleSized mem memoryOf sizes → LengthsFit sizes → ¬ PlaceOver mem before at_)) ∨
+      (did = true ∧ Cleared mem at_ before after ∧ PlaceOver mem before at_) := by
+  rcases settleWith_cases laws run with ⟨no, same, long⟩ | ⟨mid, settle, next⟩
+  · exact .inl ⟨no, same, fun sized fits => absurd fits (long sized)⟩
+  · rcases settle_alone_rows laws counted settle with ⟨no, rfl, left⟩ | ⟨yes, cleared, over⟩
+    · obtain rfl : after = mid := next.elim id fun fitted => nomatch no.symm.trans fitted.1
+      exact .inl ⟨no, rfl, fun _ _ => left⟩
+    · refine .inr ⟨yes, ?_, over⟩
+      rcases next with rfl | ⟨-, step⟩
+      · exact cleared
+      · exact cleared.refitted step
+
 variable {settled : Nat → Nat → Prop} {l es : List (CallsEv Msg)} {h : List LayerEv}
-  {receiveBytes : Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+  {receiveBytes : Nat → Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
 
 /-- The names of a cleared place count as settled from there on. -/
 theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lasting settled)

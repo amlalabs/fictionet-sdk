@@ -91,8 +91,8 @@ def WorkAfter (tick : U64) (went : iface.Went) (s next : p.State) (kept : Prop) 
     (went = .Full → IpStays s next ∨ egressLeft tick next < egressLeft tick s)
 
 theorem EgressStands.tcp_live {s : p.State} {m : PublicModel p} (stands : EgressStands b Holds tick s m) :
-    TcpLive p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey
-      m.base.mtu s.sockets.tcp.host := by
+    TcpLive p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer (m.base.tcpCfg.after m.tcpLog) m.base.tcpKey
+      m.base.cookieKey m.base.mtu s.sockets.tcp.host := by
   obtain ⟨_, _, top, _⟩ := stands.reached.tcp.1
   have same : tcpAtMtu s.sockets.tcp.host m.base.mtu = s.sockets.tcp.host := by
     have mtu : s.sockets.tcp.host.device_mtu = m.base.mtu := stands.synced.1

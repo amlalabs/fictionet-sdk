@@ -74,7 +74,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem slotInv_after_idleRestart
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row restarted : conn.Conn Bf Rn}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg} {cv : CongestionVars}
@@ -385,13 +385,13 @@ theorem slotInv_after_idleRestart
 
 theorem idleRestart_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {plan : output.Plan} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s i row)
@@ -412,7 +412,7 @@ theorem idleRestart_step
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧

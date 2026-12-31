@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {config' : TcpHostConfig} {s s' : Tcp M Bf Rn Rw Ow}
   {l es : List TcpSettleEv} {h xs : List LayerEvSettle} {i : Usize} {old row : conn.Conn Bf Rn} {micros : Nat → U64}
   {log more : List (HostEv Msg)} {nm : Nat} {pair : Lookup.Pair Address} {seq : UInt32}
 
@@ -141,11 +141,13 @@ def TookNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieK
     SynNumbered config key cookieKey deviceMtu log nm before.length rx pair (numberClock rx.t (micros before.length)) seq
 
 theorem TookNumbered.grows (took : TookNumbered config key cookieKey deviceMtu micros log nm pair seq)
+    (sizes : SameFor (names log) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu))
     (untaken : ∀ z, .conn nm z ∈ more → ∀ rx, ¬ TakenSyn rx z) :
-    TookNumbered config key cookieKey deviceMtu micros (log ++ more) nm pair seq := by
+    TookNumbered config' key cookieKey deviceMtu micros (log ++ more) nm pair seq := by
   obtain ⟨before, x, after, rx, rfl, taken, last, number⟩ := took
   exact ⟨before, x, after ++ more, rx, by simp, taken, fun z inside => (List.mem_append.mp inside).elim (last z) (untaken z),
-    number.grows (List.prefix_append _ _)⟩
+    number.grows sizes (List.prefix_append _ _)⟩
 
 /-- Each SYN on the record of a name that no active OPEN has goes with the number that `TookNumbered` says. -/
 def SynsNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
@@ -155,17 +157,21 @@ def SynsNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieK
       ∃ pair, y.pair = some pair ∧ TookNumbered config key cookieKey deviceMtu micros before nm pair tx.seg.header.seq
 
 theorem SynsNumbered.grows (sent : SynsNumbered config key cookieKey deviceMtu micros log)
+    (sizes : SameFor (names log) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu))
     (new : ∀ nm before y after tx more', more = before ++ .conn nm y :: after → y.ev = .entry (.sent tx more') →
       tx.seg.header.flags.syn = true → NotDialled (log ++ more) nm →
-        ∃ pair, y.pair = some pair ∧ TookNumbered config key cookieKey deviceMtu micros (log ++ before) nm pair tx.seg.header.seq) :
-    SynsNumbered config key cookieKey deviceMtu micros (log ++ more) := fun nm before y after tx more' split is syn passive => by
+        ∃ pair, y.pair = some pair ∧ TookNumbered config' key cookieKey deviceMtu micros (log ++ before) nm pair tx.seg.header.seq) :
+    SynsNumbered config' key cookieKey deviceMtu micros (log ++ more) := fun nm before y after tx more' split is syn passive => by
   rcases List.append_eq_append_iff.mp split with ⟨early, rfl, rest⟩ | ⟨late, rfl, rest⟩
   · exact new nm early y after tx more' rest is syn passive
   · cases late with
     | nil => simpa using new nm [] y after tx more' rest.symm is syn passive
     | cons first late =>
       obtain ⟨rfl, rfl⟩ := List.cons.inj rest
-      exact sent nm before y late tx more' rfl is syn fun x there => passive x (List.mem_append_left _ there)
+      obtain ⟨pair, ends, took⟩ := sent nm before y late tx more' rfl is syn fun x there => passive x (List.mem_append_left _ there)
+      exact ⟨pair, ends, List.append_nil before ▸ took.grows (more := []) (sizes_of_prefix sizes (List.prefix_append _ _))
+        fun _ inside => absurd inside List.not_mem_nil⟩
 
 /-- Where an event of a record stands on the host's log. -/
 private theorem split_record {x : Tagged Msg} {p r : List (Tagged Msg)} (record : subLog nm log = p ++ x :: r) :
@@ -178,13 +184,13 @@ private theorem split_record {x : Tagged Msg} {p r : List (Tagged Msg)} (record 
     simp [subLog]] at record
   exact (List.cons.inj (List.append_inj record count).2).2
 
-/-- What the numbers of the connections of listeners are. -/
+/-- What the numbers of the connections of listeners are, on a host that began with the memory `config`. -/
 structure ListenersNumbered (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (micros : Nat → U64) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop where
   rows : ∀ i row, SlotSome mem s i row → Settled row ∧ (row.incarnation.opened = .Passive → Opening row →
-    TookNumbered config key cookieKey deviceMtu micros (toHostLog (project l)) (slotRecordId i row) (endsToPair row.incarnation.ends)
+    TookNumbered (config.after l) key cookieKey deviceMtu micros (toHostLog (project l)) (slotRecordId i row) (endsToPair row.incarnation.ends)
       (.ofNat row.incarnation.send.iss.val))
-  sent : SynsNumbered config key cookieKey deviceMtu micros (toHostLog (project l))
+  sent : SynsNumbered (config.after l) key cookieKey deviceMtu micros (toHostLog (project l))
 
 /-- A host with nothing on record has no connection. -/
 theorem ListenersNumbered.start (rel : TcpRel mem laws config key cookieKey deviceMtu s [] h) :
@@ -203,8 +209,8 @@ theorem ListenersNumbered.shown_as (numbered : ListenersNumbered mem config key 
     (same : ∀ n < (toHostLog (project l)).length, micros' n = micros n) :
     ListenersNumbered mem config key cookieKey deviceMtu micros' s l := by
   have took {log rest : List (HostEv Msg)} (split : toHostLog (project l) = log ++ rest) {nm pair seq}
-      (took : TookNumbered config key cookieKey deviceMtu micros log nm pair seq) :
-      TookNumbered config key cookieKey deviceMtu micros' log nm pair seq := by
+      (took : TookNumbered (config.after l) key cookieKey deviceMtu micros log nm pair seq) :
+      TookNumbered (config.after l) key cookieKey deviceMtu micros' log nm pair seq := by
     obtain ⟨before, x, after, rx, rfl, taken, last, number⟩ := took
     exact ⟨before, x, after, rx, rfl, taken, last, by rwa [same _ (by rw [split]; simp)]⟩
   exact ⟨fun i row slot => (numbered.rows i row slot).imp_right fun had passive opens => took (List.append_nil _).symm (had passive opens),
@@ -229,19 +235,19 @@ theorem ListenersNumbered.kept (numbered : ListenersNumbered mem config key cook
 /-- The log goes on and no record took a SYN. -/
 private theorem ListenersNumbered.on (numbered : ListenersNumbered mem config key cookieKey deviceMtu micros s l)
     (deaf : ∀ nm, rxs (ranIn (toHostLog (project es)) nm) = [])
-    (sent : SynsNumbered config key cookieKey deviceMtu micros (toHostLog (project (l ++ es)))) :
+    (sent : SynsNumbered (config.after (l ++ es)) key cookieKey deviceMtu micros (toHostLog (project (l ++ es)))) :
     ListenersNumbered mem config key cookieKey deviceMtu micros s (l ++ es) := by
   refine ⟨fun i row slot => (numbered.rows i row slot).imp_right fun took passive opens => ?_, sent⟩
   rw [project_append, toHostLog_append]
-  exact (took passive opens).grows fun _ => untaken_of_deaf (deaf _)
+  exact (took passive opens).grows (sameFor_after ..) fun _ => untaken_of_deaf (deaf _)
 
 /-- A call that sends nothing puts no SYN on a record. -/
-private theorem SynsNumbered.quiet (sent : SynsNumbered config key cookieKey deviceMtu micros (toHostLog (project l)))
+private theorem SynsNumbered.quiet (sent : SynsNumbered (config.after l) key cookieKey deviceMtu micros (toHostLog (project l)))
     (before : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
-    (quiet : NoneDown xs) : SynsNumbered config key cookieKey deviceMtu micros (toHostLog (project (l ++ es))) := by
+    (quiet : NoneDown xs) : SynsNumbered (config.after (l ++ es)) key cookieKey deviceMtu micros (toHostLog (project (l ++ es))) := by
   rw [project_append, toHostLog_append]
-  exact sent.grows fun nm early y late tx more split is syn _ => nomatch syn.symm.trans
+  exact sent.grows (sameFor_after ..) fun nm early y late tx more split is syn _ => nomatch syn.symm.trans
     (no_syn_of_quiet_call before rel' quiet (split ▸ List.mem_append_right _ List.mem_cons_self) is)
 
 /-- What a call that takes nothing and sends nothing adds to the log. -/
@@ -262,18 +268,19 @@ theorem ListenersNumbered.segment (plain : cookieKey = none) (numbered : Listene
   have deaf := deaf_of_quiet rel.1 rel' quiet
   refine (numbered.kept kept).on deaf ?_
   rw [project_append, toHostLog_append]
-  refine numbered.sent.grows fun nm before y after tx more split is syn passive => ?_
+  have sizes := sameFor_after config l es deviceMtu
+  refine numbered.sent.grows sizes fun nm before y after tx more split is syn passive => ?_
   obtain ⟨i, row, slot, rfl, number, ends, was⟩ := new_syn rel rel' plain step held (deaf nm)
     (by rwa [project_append, toHostLog_append]) (mem_subLog_of_entry (split ▸ List.mem_append_right _ List.mem_cons_self)) is syn
   refine ⟨_, ends, ?_⟩
   have untaken z (inside : .conn (slotRecordId i row) z ∈ before) := untaken_of_deaf (deaf _) (split ▸ List.mem_append_left _ inside)
   rcases was with ⟨opened, state⟩ | ⟨p, x, r, tx₀, more₀, record, is₀, syn₀, ends₀, number₀, last⟩
-  · exact (number ▸ (numbered.rows i row slot).2 opened (.inr state)).grows untaken
+  · exact (number ▸ (numbered.rows i row slot).2 opened (.inr state)).grows sizes untaken
   obtain ⟨early, late, whole, after₀⟩ := split_record record
   obtain ⟨_, ends₁, took⟩ := numbered.sent _ early x late tx₀ more₀ whole is₀ syn₀ fun z there => passive z (List.mem_append_left _ there)
   obtain rfl := Option.some.inj (ends₁.symm.trans (ends₀.trans ends))
   rw [whole, List.append_assoc]
-  refine number₀ ▸ took.grows fun z inside rx taken => ?_
+  refine number₀ ▸ took.grows (sizes_of_prefix sizes (whole ▸ List.prefix_append _ _)) fun z inside rx taken => ?_
   rcases List.mem_append.mp inside with here | here
   · rcases List.mem_cons.mp here with same | here
     · obtain ⟨⟨_, received⟩, -⟩ := (HostEv.conn.inj same).2 ▸ taken
@@ -295,6 +302,7 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
     rw [TcpLayerStepClock.effNow_val, clock_of_rel rel, max_comm]
   have resets := base'.clock_inv.owed_resets
   rw [project_append] at base' resets
+  have sizes := sameFor_after config l es deviceMtu
   have times {nm : Nat} := times_of_call (nm := nm) (List.forall_mem_append.mp resets).2 (clocked ▸ at_)
   have : NoCookieKey cookieKey := ⟨plain⟩
   have single (nm : Nat) : (subLog nm (toHostLog (project es))).countP (Heard ·.ev) ≤ 1 :=
@@ -327,10 +335,10 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
     obtain ⟨-, iss, -, ends, opened⟩ := number
     have state₀ := opens₀.resolve_left (was (opened ▸ passive)).1
     have untaken := untaken_while_open base base' prior slot named
-      (nameIn (by rw [show old.state = _ from state₀]; nofun)) state₀ state passive
+      (nameIn (by rw [show old.state = _ from state₀]; nofun)) sizes state₀ state passive
       stays times (no_syn_in_call rel.1 rel' quiet ⟨i, row.generation⟩) ((heard_ran fun x inside => ?_).trans (single _))
     · rw [iss, ends, here]
-      exact (had (opened ▸ passive) opens₀).grows fun z inside => untaken z (here ▸ mem_subLog_of_entry inside)
+      exact (had (opened ▸ passive) opens₀).grows sizes fun z inside => untaken z (here ▸ mem_subLog_of_entry inside)
     · have whole : x ∈ subLog (slotRecordId i row) (toHostLog (project (l ++ es))) := by
         rw [project_append, subLog_hostLog_append]; exact List.mem_append_right _ inside
       exact ⟨unrebuilt rel' whole, fun _ is => record_shape rel' _ (mem_entries (.inl is) (List.mem_map_of_mem whole))⟩
@@ -338,7 +346,7 @@ theorem ListenersNumbered.arrive (plain : cookieKey = none) (numbered : Listener
     obtain ⟨cs', reads', inv', -⟩ := base'.witness
     obtain ⟨inc, active, -⟩ := active_of_open inv'.1 slot (by rw [show row.state = _ from state]; nofun)
     obtain ⟨none_, rx, known, x, inside, taken⟩ := taken_in_call base base' prior slot named
-      (nameIn open_) plain listens reads' inv' active state
+      (nameIn open_) sizes plain listens reads' inv' active state
       took.unsent took.first
     obtain ⟨p, r, record⟩ := List.append_of_mem inside
     obtain ⟨before, after, split, rest⟩ := split_record record

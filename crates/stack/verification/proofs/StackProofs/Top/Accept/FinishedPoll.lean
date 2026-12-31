@@ -33,7 +33,7 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
         (ordered : call.Ordered m next seen entries calls)
     (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
     (settled : SettledOf after
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)) :
@@ -61,7 +61,7 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
       obtain rfl := Option.some.inj ((stands.dials.each d dialled).nm.symm.trans (is ▸ has))
       exact stands.reset_polled finished saw ordered reached ran read dialled came)
     (fun _ ⟨d, dialled, is, came⟩ => is ▸ stands.octets_polled finished valid reached ran read dialled came
-      (stands.syns.not_handed stands.opens (stands.holds.follows valid.follows reached) stands.reached reached saw valid.follows
+      (stands.syns.not_handed stands.opens (stands.holds.follows valid.follows) stands.reached reached saw valid.follows
           shown dialled
         ((stands.dated d dialled).trans (StackAcceptJoin.clocked_of_stands stands.standsAt call shown).after) (List.Subset.refl _)
         reached valid.follows (stands.records.step valid read).ipLog)

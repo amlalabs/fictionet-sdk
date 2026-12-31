@@ -105,7 +105,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 protected theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
     (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
@@ -141,7 +141,7 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
 `retransmit_timeout_spec`. -/
 private theorem rto_backoff_extra_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
@@ -220,7 +220,7 @@ private theorem rto_backoff_extra_fields
 /-- **`RowRecords` across an RTO backoff on a `SYN-SENT` row.** -/
 theorem rowRecords_synSent_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}

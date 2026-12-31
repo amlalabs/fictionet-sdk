@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.memory_Layout
+public import FictionetLayerTcp.Groups.memory_row_fits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,8 +32,8 @@ def memory.buffers_fit_loop
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize) :
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < count
@@ -45,14 +45,14 @@ def memory.buffers_fit_loop
       let b ←
         memory.row_fits coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row layout
+          coreconvertAsMutESliceRunInst row
       if b
       then
         let at1 ← «at» + 1#usize
         memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
-          layout count at1
+          count at1
       else ok false
   else ok true
 partial_fixpoint
@@ -66,14 +66,13 @@ def memory.buffers_fit
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) :
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) :
   Result Bool
   := do
   let count ← fictionet_corelayerRowsRConnInst.count rows
   memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout
-    count 0#usize
+    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count
+    0#usize
 
 end fictionet_layer_tcp

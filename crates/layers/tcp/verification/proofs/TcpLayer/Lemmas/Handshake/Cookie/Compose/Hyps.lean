@@ -44,7 +44,7 @@ namespace TcpLayerCookieCompose
 /-- The final record's pending obligations, over every composed context. -/
 def SeatPendingHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -60,7 +60,7 @@ def SeatPendingHyp : Prop :=
 context. -/
 def SeatRecordsHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -72,7 +72,7 @@ def SeatRecordsHyp : Prop :=
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
     ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
       {l2 : List (CallsEv Msg)} {nm2 : Nat},
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s' l' at' c'
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at' c'
       (openOf (TcpEffect.cookieSynAckSent seatedRow sent eff) c' sg inc p a r rm s sm y ym) →
     TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l2 nm2 c'
       (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
@@ -85,7 +85,7 @@ def SeatRecordsHyp : Prop :=
 composed context (`init` the record's logs before the listener's). -/
 def SeatRetryHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -98,7 +98,7 @@ def SeatRetryHyp : Prop :=
     cs nm = init ++ [inc] →
     ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
       {l2 : List (CallsEv Msg)} {nm2 : Nat},
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s' l' at' c'
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at' c'
       (openOf (TcpEffect.cookieSynAckSent seatedRow sent eff) c' sg inc p a r rm s sm y ym) →
     TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l2 nm2 c'
       (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
@@ -111,7 +111,7 @@ def SeatRetryHyp : Prop :=
 context. -/
 def SeatFieldsHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -121,7 +121,7 @@ def SeatFieldsHyp : Prop :=
     {reply : arrive.Reply} {c' : conn.Conn Bf Rn} (ym : RecvMore),
     SeatCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
       (seatInc inc p a r rm s sm).start.isReopened (fun _ => []) false true →
     TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
@@ -141,7 +141,7 @@ given what IP handed up with the <ACK>'s octets `si` (`x` the segment they
 decode to). -/
 def SeatValidHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -163,7 +163,7 @@ def SeatValidHyp : Prop :=
     si.facts.returnRoute = none → si.facts.broadcastDestination = false →
     si.facts.sourceValid = true → si.facts.sourceUnspecified = false →
     net.localGroup = false →
-    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 (seatAgreed peerMss.val)
+    ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 (seatAgreed peerMss.val)
       [.received (synRx eff.val net si x (UInt32.ofBitVec peerIsn.bv) peerMss.val),
        .sent (synAckTx eff.val net x (UInt32.ofBitVec peerIsn.bv)
          (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.receive_mss.val),

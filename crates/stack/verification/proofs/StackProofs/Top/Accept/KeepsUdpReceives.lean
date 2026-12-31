@@ -35,7 +35,7 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
     (popped : UdpHeadPopped p.udp row rx' rest met pay)
     (record : ∃ record, UdpRecvTaken p.udp before.sockets.udp handle record ∧ seen = record.seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (taken : told = { g with next := put g.next handle {} }) :
     ProgramOf o s (before.withUdp (udpRowPut before.sockets.udp back { row with rx := rx' }))
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)

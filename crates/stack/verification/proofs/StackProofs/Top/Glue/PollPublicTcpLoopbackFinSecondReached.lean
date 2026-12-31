@@ -95,7 +95,7 @@ theorem bare_ip_loopback_tcp_second_close_poll_from_first
     (now : first.ifcAfter.now = loopbackZeroInstant)
     (unchanged : first.ifcAfter.changed = false)
     (synced : first.socketsAfter.config_gen = first.ifcAfter.stack.config_gen)
-    (udpErr : first.socketsAfter.udp.udp.send_error = none) (udpCount : first.socketsAfter.udp.count = 0#usize)
+    (udpErr : first.socketsAfter.udp.udp.send_error = none) (noUdp : NoUdpSocket first.socketsAfter.udp)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
     (window : U16 := 8185#u16) (edgeAt : room = window.val + 1 := by decide)
     (fits : unread.val ≤ 8192 := by decide) (small : 8192 - unread.val < window.val + 1460 := by decide) :
@@ -108,7 +108,7 @@ theorem bare_ip_loopback_tcp_second_close_poll_from_first
   have receiverReports : receiver.reports.pending = false := by rw [received.reports]; exact serverReports
   exact ⟨receiver, received, readback,
     bare_ip_loopback_tcp_second_close_poll first receiver receive fields turn original.now
-      reportsBefore serverReports receiverReports now unchanged synced udpErr udpCount spareQuiet fits small⟩
+      reportsBefore serverReports receiverReports now unchanged synced udpErr noUdp spareQuiet fits small⟩
 
 #print axioms loopback_fin_peer_ack_fields_of_receive
 #print axioms bare_ip_loopback_tcp_second_close_poll_from_first

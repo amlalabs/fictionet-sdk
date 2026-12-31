@@ -133,7 +133,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 private theorem rto_backoff_extra_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
@@ -211,7 +211,7 @@ supports both `ectEver = false` and `ectEver = true`, with zero `recovery ≠ .F
 premise). -/
 theorem rowRecords_synRecv_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}

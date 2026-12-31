@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type}
 selected incarnation and frames all other slot records. -/
 theorem live_timeWait_tick_with_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row ticked : conn.Conn Bf Rn} {rows : Rw}
     {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
@@ -47,7 +47,7 @@ theorem live_timeWait_tick_with_records
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ticked)
     (keeps : TwPreserved row ticked (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (unaMax : row.send.una = row.send.max) :
@@ -57,7 +57,7 @@ theorem live_timeWait_tick_with_records
     let final : Tcp M Bf Rn Rw Ow :=
       { s with clock := TcpLayerStepClock.effNow s now, rows := back (some ticked) }
     TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events) (h ++ xs) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu final cs (l ++ events) ∧
     NotBeforeInv deviceMtu mem laws final cs (l ++ events) ∧ DueInv deviceMtu mem laws final cs (l ++ events) ∧
     (RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws final cs) ∧
@@ -177,11 +177,11 @@ theorem live_timeWait_tick_with_records
 incarnation for the handoff that follows. -/
 theorem live_timeWait_before_handoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (state : row.state = .TimeWait)
@@ -198,7 +198,7 @@ theorem live_timeWait_before_handoff
       Tcp.tick_row_for_take mem clocked i clock = ok (false, stepped) ∧
       stepped.clock = clock ∧ ActiveRowInc deviceMtu mem laws stepped cs (l ++ events) i ticked inc ∧
       TwPreserved row ticked clock ∧ TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ events) ∧
       NotBeforeInv deviceMtu mem laws stepped cs (l ++ events) ∧ DueInv deviceMtu mem laws stepped cs (l ++ events) ∧
       (RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws stepped cs) ∧

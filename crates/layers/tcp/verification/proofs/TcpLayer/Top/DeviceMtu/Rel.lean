@@ -79,13 +79,14 @@ def MtuClosedIncOk (inc : Inc Msg) : Prop :=
 /-- Per-row MTU-indexed `RowsInv`: each slot `i` matches its latest incarnation
 under `rowMtuOf incMtu cs (slotRecordId i row)`. -/
 structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (incMtu : Nat → Nat → U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop where
   count_ok : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
-    config.connections.val ≤ n.val
-  rows : ∀ i row, SlotSome mem s i row → RowClauses laws config key row
+    config.connections.val ≤ n.val ∧ NoMemoryPast config n
+  rows : ∀ i row, SlotSome mem s i row → RowClauses laws (config.places (slotRecordId i row)) key row
+  ungiven_places : UngivenPlaces mem config s
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, (inc.start = .reopened ∧
       inc.carried.getLast? = some (.entry (.received y m))) →
@@ -98,7 +99,7 @@ structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
   slot_wf : ∀ i row, SlotSome mem s i row →
-    RowSlotWf (rowMtuOf incMtu cs (slotRecordId i row)) laws config
+    RowSlotWf (rowMtuOf incMtu cs (slotRecordId i row)) laws (config.places (slotRecordId i row))
       (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ¬ MtuActiveRowOwns incMtu mem laws s cs l nm inc → MtuClosedIncOk inc
@@ -252,6 +253,24 @@ variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
 
+/-- The configuration after the settlements of a log with device MTU writes. -/
+def _root_.TcpProtoSpec.HostCalls.TcpHostConfig.along (config : TcpHostConfig) (dynLog : List TcpDynamicMtuEv) :
+    TcpHostConfig :=
+  config.after (projectDynamicMtu dynLog)
+
+@[simp] theorem along_setDeviceMtu (config : TcpHostConfig) (dynLog : List TcpDynamicMtuEv) (mtu : U32) :
+    config.along (dynLog ++ [.setDeviceMtu mtu]) = config.along dynLog := by
+  simp [TcpHostConfig.along]
+
+@[simp] theorem along_settle_base (config : TcpHostConfig) (dynLog : List TcpDynamicMtuEv) (ev : CallsEv Msg) :
+    config.along (dynLog ++ [.settle (.base ev)]) = config.along dynLog := by
+  rw [TcpHostConfig.along, projectDynamicMtu_append]
+  exact after_append_base config _ [ev]
+
+@[simp] theorem along_map_settle (config : TcpHostConfig) (log : List TcpSettleEv) :
+    config.along (log.map .settle) = config.after log := by
+  rw [TcpHostConfig.along, projectDynamicMtu_map_settle]
+
 /-- Evolving RFC specification over `TcpDynamicMtuEv` starting from `initMtu`:
 shares the exact boundary projections of `openResolutionFormWithSettle` (with
 `.setDeviceMtu _` silent on wire/host boundaries), while checking `MtuHostReads`
@@ -263,7 +282,7 @@ noncomputable def dynamicMtuForm (config : TcpHostConfig) (key : Std.Array U8 32
   { Allowed := fun dynLog =>
       ValidDeviceMtu initMtu ∧
       (∀ mtu, .setDeviceMtu mtu ∈ dynLog → ValidDeviceMtu mtu) ∧
-      (∃ cs incMtu, MtuHostReads config.receive_bytes key cookieKey incMtu
+      (∃ cs incMtu, MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu
         (eventMtuAt initMtu dynLog) (toHostLog (project (projectDynamicMtu dynLog))) cs) ∧
       (∃ st, owedState (project (projectDynamicMtu dynLog)) = some st) ∧
       (∃ prs, pendingReports (project (projectDynamicMtu dynLog)) = some prs) ∧
@@ -321,13 +340,13 @@ structure TcpEventMtuOpenRel (mem : memory.Memory M Bf Rn Rw Ow)
     (initMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (dynLog : List TcpDynamicMtuEv) (h : List LayerEvSettle) : Prop where
   kept : Kept (dynamicMtuForm config key cookieKey initMtu) tcpReadingWithSettle dynLog h
-  clock_inv : DynamicClockInv mem laws config key cookieKey
+  clock_inv : DynamicClockInv mem laws (config.along dynLog) key cookieKey
     (effectiveMtu initMtu dynLog) s (project (projectDynamicMtu dynLog))
   host_queue : HostQueueInv mem laws s (project (projectDynamicMtu dynLog))
   witness : ∃ cs incMtu,
-    MtuHostReads config.receive_bytes key cookieKey incMtu (eventMtuAt initMtu dynLog)
+    MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu (eventMtuAt initMtu dynLog)
       (toHostLog (project (projectDynamicMtu dynLog))) cs ∧
-    MtuRowsInv mem laws config key incMtu s cs (project (projectDynamicMtu dynLog)) ∧
+    MtuRowsInv mem laws (config.along dynLog) key incMtu s cs (project (projectDynamicMtu dynLog)) ∧
     MtuRecordsInv incMtu laws s cs ∧
     MtuNotBeforeInv incMtu mem laws s cs (project (projectDynamicMtu dynLog)) ∧
     MtuDueInv incMtu mem laws s cs (project (projectDynamicMtu dynLog))
@@ -346,13 +365,13 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
       (log.map TcpDynamicMtuEv.settle) h := by
   obtain ⟨hk, hBase, topInv, _, waits, trace, agrees, accounted, _⟩ := rel
   obtain ⟨cs, hreads, ⟨hrows, hrecs⟩, hnb, hdue⟩ := topInv.witness
-  have hMtuReads : MtuHostReads config.receive_bytes key cookieKey
+  have hMtuReads : MtuHostReads (config.after log).receive_bytes key cookieKey
       (fun _ _ => initMtu) (eventMtuAt initMtu (log.map TcpDynamicMtuEv.settle))
       (toHostLog (project log)) cs := by
     have hev : eventMtuAt initMtu (log.map TcpDynamicMtuEv.settle) = fun _ => initMtu :=
       funext (eventMtuAt_map_settle initMtu log)
     rw [hev]
-    exact (mtuHostReads_const_iff config.receive_bytes key cookieKey initMtu _ cs).mpr hreads
+    exact (mtuHostReads_const_iff (config.after log).receive_bytes key cookieKey initMtu _ cs).mpr hreads
   have hProj := dynamicMtuForm_projections_eq config key cookieKey initMtu initMtu
     (log.map TcpDynamicMtuEv.settle)
   rw [projectDynamicMtu_map_settle] at hProj
@@ -360,7 +379,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
       (log.map TcpDynamicMtuEv.settle) := by
     refine ⟨topInv.clock_inv.device_mtu_range, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro mtu hmem; obtain ⟨_, _, hcon⟩ := List.mem_map.mp hmem; cases hcon
-    · rw [projectDynamicMtu_map_settle]; exact ⟨cs, fun _ _ => initMtu, hMtuReads⟩
+    · rw [along_map_settle, projectDynamicMtu_map_settle]; exact ⟨cs, fun _ _ => initMtu, hMtuReads⟩
     · rw [projectDynamicMtu_map_settle]; exact hk.allowed.1.1.2.1
     · rw [projectDynamicMtu_map_settle]; exact hk.allowed.1.1.2.2.1
     · rw [projectDynamicMtu_map_settle]; exact topInv.clock_inv.non_decreasing
@@ -371,13 +390,13 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
         by change List.Forall₂ _ _ ((log.map TcpDynamicMtuEv.settle).flatMap _); rw [hProj.2.2.1]; exact hk.up,
         by change List.Forall₂ _ _ ((log.map TcpDynamicMtuEv.settle).flatMap _); rw [hProj.2.2.2]; exact hk.down⟩
       clock_inv := by
-        rw [effectiveMtu_map_settle, projectDynamicMtu_map_settle]
+        rw [effectiveMtu_map_settle, along_map_settle, projectDynamicMtu_map_settle]
         exact DynamicClockInv.of_clockInv topInv.clock_inv
       host_queue := by rw [projectDynamicMtu_map_settle]; exact topInv.host_queue
       witness := by
-        rw [projectDynamicMtu_map_settle]
+        rw [along_map_settle, projectDynamicMtu_map_settle]
         exact ⟨cs, fun _ _ => initMtu, hMtuReads,
-          ⟨hrows.count_ok, hrows.rows, hrows.reopen_no_syn_data, hrows.listen_start_clean,
+          ⟨hrows.count_ok, hrows.rows, hrows.ungiven_places, hrows.reopen_no_syn_data, hrows.listen_start_clean,
             hrows.all_syns_ws, hrows.slot_wf,
             fun nm hnm inc hinc hno =>
               let hc := hrows.closed_inc_ended nm hnm inc hinc hno
@@ -399,7 +418,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
 
 /-- Repack `MtuRowsInv`, `MtuNotBeforeInv`, and `MtuDueInv` across a `Tcp`
 state that preserves `rows`, `generation`, `clock`, and `reports_owed`. -/
-theorem mtuWitness_of_same_fields {incMtu : Nat → Nat → U32}
+theorem mtuWitness_of_same_fields {config : TcpHostConfig} {incMtu : Nat → Nat → U32}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : MtuRowsInv mem laws config key incMtu s cs l)
     (hrecs : MtuRecordsInv incMtu laws s cs)
@@ -421,6 +440,7 @@ theorem mtuWitness_of_same_fields {incMtu : Nat → Nat → U32}
     unfold MtuActiveRowOwns; simp only [hslot]
   refine ⟨⟨by rw [hR]; exact hrows.count_ok,
       fun i row hs => hrows.rows i row ((hslot i row).mp hs),
+      hrows.ungiven_places.of_slots (fun i row hs => ⟨row, (hslot i row).mp hs, .inl rfl⟩) hG.ge,
       hrows.reopen_no_syn_data, hrows.listen_start_clean, hrows.all_syns_ws,
       fun i row hs => hrows.slot_wf i row ((hslot i row).mp hs),
       fun nm hnm inc hinc hno => hrows.closed_inc_ended nm hnm inc hinc (fun h => hno ((howns nm inc).mpr h)),
@@ -465,7 +485,7 @@ theorem TcpEventMtuOpenRel.set_device_mtu {initMtu newMtu : U32}
   have hEq : s' = { s with device_mtu := newMtu } := tcp_set_device_mtu_eq.mp run
   obtain ⟨cs, incMtu, hreads, hrows, hrecs, hnb, hdue⟩ := rel.witness
   have hProjLog : projectDynamicMtu (dynLog ++ [.setDeviceMtu newMtu]) = projectDynamicMtu dynLog := by simp
-  have hReads' : MtuHostReads config.receive_bytes key cookieKey incMtu
+  have hReads' : MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu
       (eventMtuAt initMtu (dynLog ++ [.setDeviceMtu newMtu]))
       (toHostLog (project (projectDynamicMtu dynLog))) cs := by
     refine ⟨hreads.1, ?_, hreads.2.2⟩
@@ -481,7 +501,7 @@ theorem TcpEventMtuOpenRel.set_device_mtu {initMtu newMtu : U32}
       rcases List.mem_append.mp hmem with h1 | h2
       · exact rel.kept.allowed.2.1 mtu h1
       · cases List.mem_singleton.mp h2; exact hValid
-    · rw [hProjLog]; exact ⟨cs, incMtu, hReads'⟩
+    · rw [along_setDeviceMtu, hProjLog]; exact ⟨cs, incMtu, hReads'⟩
     · rw [hProjLog]; exact rel.kept.allowed.2.2.2.1
     · rw [hProjLog]; exact rel.kept.allowed.2.2.2.2.1
     · rw [hProjLog]; exact rel.kept.allowed.2.2.2.2.2.1
@@ -505,12 +525,12 @@ theorem TcpEventMtuOpenRel.set_device_mtu {initMtu newMtu : U32}
   refine
     { kept := hKept'
       clock_inv := by
-        rw [effectiveMtu_append, effectiveMtu_setDeviceMtu, hProjLog]
+        rw [effectiveMtu_append, effectiveMtu_setDeviceMtu, along_setDeviceMtu, hProjLog]
         exact rel.clock_inv.set_device_mtu hValid run
       host_queue := by
         rw [hProjLog]; exact tcp_set_device_mtu_keeps_hostQueueInv run rel.host_queue
       witness := by
-        rw [hProjLog]; subst hEq
+        rw [along_setDeviceMtu, hProjLog]; subst hEq
         obtain ⟨hr', hrc', hnb', hd'⟩ :=
           mtuWitness_of_same_fields (s' := { s with device_mtu := newMtu }) hrows hrecs hnb hdue rfl rfl rfl rfl
         exact ⟨cs, incMtu, hReads', hr', hrc', hnb', hd'⟩

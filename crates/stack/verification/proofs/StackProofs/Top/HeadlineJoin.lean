@@ -8,7 +8,6 @@ import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Top.CallForm.ClosedResolution
 import TcpLayer.Lemmas.Start.ResolutionWaiters
 import TcpLayer.Top.Join.ResolutionCallbacks
-import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Join.ResolutionMeets
 import IpLayer.Top.Join.MeetsRfcJoin
 
@@ -89,7 +88,7 @@ theorem iface_reach_joined_real
     (groups6 : Slice U128)
     {MT Bf Rn Rw Ow Secret : Type}
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
     (hTcpRows : rowsOkN tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -161,8 +160,7 @@ theorem iface_reach_joined_real
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -195,13 +193,12 @@ theorem iface_reach_joined_real
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
     fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+  obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
   let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
-    udpCfg.payload_bytes udpHost.ephemeral_key
-    (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+    udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
     (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)
@@ -292,7 +289,7 @@ theorem stack_reach_joined_real
     (groups6 : Slice U128)
     {MT Bf Rn Rw Ow Secret : Type}
     (tcpMem : fictionet_layer_tcp.memory.Memory MT Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (tcpCfg : TcpProtoSpec.EndpointConfig) (nTcp : Usize)
     (hOwed : lawfulOwedN tcpMem)
     (hTcpRows : rowsOkN tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -364,8 +361,7 @@ theorem stack_reach_joined_real
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -398,13 +394,12 @@ theorem stack_reach_joined_real
       (fun x => evidenceOk (none : Option (StackUdpHandOff.IpUp → Prop)) x ∧
         evidenceOk (some Udp.Host.udpArrivalEvidence) x) :=
     fun s h x i mem => ip_hands_udp_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) s h x i.1 mem
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+  obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
   let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
-    udpCfg.payload_bytes udpHost.ephemeral_key
-    (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+    udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
     (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)
@@ -572,8 +567,7 @@ theorem iface_reach_joined_open_api
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -601,7 +595,7 @@ theorem iface_reach_joined_open_api
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
   have openStart : Rel₃ _ [] [] :=
-    .start start₃ cleared (TcpTop.new_rowRuns laws startTcp installed onDevice)
+    .start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
     (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows))
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
@@ -609,13 +603,12 @@ theorem iface_reach_joined_open_api
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
     (fun ⟨log, r⟩ => ⟨log, r.with_too_big none⟩) (fun _ _ _ => trivial)
   have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) deviceMtu
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+  obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
   let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
-    udpCfg.payload_bytes udpHost.ephemeral_key
-    (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+    udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
     (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)
@@ -768,8 +761,7 @@ theorem stack_reach_joined_open_api
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -797,7 +789,7 @@ theorem stack_reach_joined_open_api
   have cleared := ((TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
   have openStart : Rel₃ _ [] [] :=
-    .start start₃ cleared (TcpTop.new_rowRuns laws startTcp installed onDevice)
+    .start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
     (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows))
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
@@ -805,13 +797,12 @@ theorem stack_reach_joined_open_api
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
     (fun ⟨log, r⟩ => ⟨log, r.with_too_big none⟩) (fun _ _ _ => trivial)
   have hand₂ := StackTcpHandOff.ip_hands_transport_evidence (Rel := Rel₂) (fun _ _ _ r => IpLayerTop.kept_anyIds4 (m₂.kept r)) deviceMtu
-  obtain ⟨c, n, facts, hfacts, -, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
+  obtain ⟨c, n, facts, hfacts, -, ⟨q₀, tagged₀, start₄⟩, m₄raw⟩ := UdpLayerTop.udp_meets_rfc_with_relation
     udpMem hUM hUP hURows udpCfg udpHost udpArenas s₀.upper.upper.second startUdp
   subst hfacts
   have m₄ := meetsRfc_strengthen_sizedDown_noUnit m₄raw udpReading_down_len
   let udpFacts := Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6 udpHost.size4_max udpHost.size6_max
-    udpCfg.payload_bytes udpHost.ephemeral_key
-    (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+    udpHost.ephemeral_key (UdpLayerTop.socketsMade udpMem udpArenas.rows)
     fictionet_layer_udp.ephemeral_draw
   have q₄ := UdpLayerTop.udp_resolution_learns_quiet (mem := udpMem) (c := c) (n := n)
     (facts := udpFacts) (valid := fun _ => True) (fun _ _ _ _ _ _ _ _ => trivial)

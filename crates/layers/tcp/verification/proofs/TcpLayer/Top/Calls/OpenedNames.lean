@@ -37,7 +37,7 @@ theorem base_of_project {es : List TcpSettleEv} {e : CallsEv Msg} (inside : e �
   obtain ⟨x, member, base⟩ := List.mem_flatMap.mp inside
   cases x with
   | base _ => obtain rfl := List.mem_singleton.mp base; exact member
-  | settleFlush _ _ _ => obtain rfl := List.mem_singleton.mp base; cases asks
+  | settleFlush => obtain rfl := List.mem_singleton.mp base; cases asks
   | _ => cases base
 
 /-- A setting reads as no OPEN and no SEND. -/
@@ -163,13 +163,13 @@ private theorem open_of_read {c : TcpHostCall} {data : Slice U8} {id t : Nat} {u
   | _ => cases user <;> first | (cases opens; done) | (rcases is with is | ⟨_, is⟩ <;> cases is)
 
 /-- **An OPEN on the log of a step is a call that crossed in it** and was answered with the name, and it reads as that call. -/
-theorem open_crossed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+theorem open_crossed {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {sackRuns : Nat → Nat} {cookies : Option Cookie.Tag} {done : List LayerEvSettle} (answered : CallsAnswered xs)
-    (above : es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
-        settled).above =
+    (above : es.flatMap (formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
+        (SettledBefore l)).above =
       tookAbove tcpReadingWithSettle done xs)
     (up : List.Forall₂ tcpReadingWithSettle.up (ups xs)
-      (es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled).up))
+      (es.flatMap (formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies (SettledBefore l)).up))
     {id t : Nat} {pair opens} {user : UserCall} (inside : ⟨pair, opens, .entry (.user t user)⟩ ∈ subLog id (toHostLog (project es)))
     (isOpen : (Ev.entry (.user t user) : TcpProtoSpec.Ev Msg).isOpen = true) :
     ∃ before after c, ∃ data : Slice U8, ∃ nm out,
@@ -192,10 +192,10 @@ theorem open_crossed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   cases opens <;> [exact .inl reads; exact .inr ⟨_, reads⟩]
 
 /-- Where no call of the program crossed, the log of the step has no OPEN. -/
-theorem no_open {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+theorem no_open {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {sackRuns : Nat → Nat} {cookies : Option Cookie.Tag} {done : List LayerEvSettle} (none_ : ∀ q, .above (.call (.inl q)) ∉ xs)
-    (above : es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
-        settled).above =
+    (above : es.flatMap (formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
+        (SettledBefore l)).above =
       tookAbove tcpReadingWithSettle done xs)
     {id t : Nat} {pair opens} {user : UserCall} (inside : ⟨pair, opens, .entry (.user t user)⟩ ∈ subLog id
         (toHostLog (project es))) :

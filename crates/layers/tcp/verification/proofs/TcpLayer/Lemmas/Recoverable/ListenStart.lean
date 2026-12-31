@@ -18,7 +18,7 @@ namespace TcpLayerTopRecoverable
 variable {Message : Type}
 
 section ListenStart
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)}
   {cs : Nat → List (Inc Message)}
 
@@ -171,7 +171,7 @@ theorem listen_start_facts (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     ended (proj (entries (a.log.take n0))) = false := by
   have ha_mem : a ∈ cs nm := by rw [hsp]; exact List.mem_append_right _ List.mem_cons_self
   obtain ⟨net_a, -, -, htr_a⟩ := (hR.1 nm hnm).incOk a ha_mem
-  have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
+  have hv_a : ValidTraceUntimed (ownConfig cfgOf nm) secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
   have hSynReq_a : SynRequiresOpenOk a.agreed (entries a.log) a.start.isReopened :=
     htr_a.syn_requires_open
   have hns : Start.listen = nextStart a.toConn b := listen.symm

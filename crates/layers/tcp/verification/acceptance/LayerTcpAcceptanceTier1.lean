@@ -224,6 +224,17 @@ def bareHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
     (Slice Owed) :=
   { testHost with rows := sl1 (some bareRow) }
 
+theorem bare_has_no_memory : Tcp.has_memory testMem bareHost 0#usize = ok false := by
+  simp [Tcp.has_memory, testMem, sliceRows, bareHost, bareRow, sl1, closedSliceRow, row, ring.Ring.capacity,
+    assemble.Runs.capacity, asRef, asRefRuns]
+
+/-- The last part of `host_open_collision_rfc` speaks of a host that there is: on `bareHost` it refuses the OPEN. -/
+example : Tcp.host_open_passive testMem bareHost 0#usize 80#u16 .Any = ok (.Refused .InsufficientResources, bareHost) :=
+  ((TcpLayerTier1.host_open_collision_rfc testMem bareHost (Slice.len bareHost.rows) rfl
+    0#usize 80#u16 .Any (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
+    (by simp [TcpEffect.network_of_eq, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 bareRow
+    (by simp [testMem, sliceRows, bareHost, sl1])).2.2.2 bare_has_no_memory).1
+
 /-- Of the two like listeners on port 80 the one in row 0 comes first. -/
 private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice assemble.Run)) (other : j ≠ (0#usize : Usize).val)
     (got : [some listenRow80, some listenRow80][j]? = some (some r)) :

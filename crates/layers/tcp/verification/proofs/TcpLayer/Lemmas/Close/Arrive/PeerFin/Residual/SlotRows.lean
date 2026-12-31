@@ -194,7 +194,7 @@ section Infrastructure
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
   cases b
@@ -216,8 +216,8 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     (hch_eq : c'.challenge = c2.challenge)
     (hsum_eq : c'.tx_base_sum = c2.tx_base_sum) (hlen_eq : c'.tx_max_len = c2.tx_max_len) :
     RingWf (bufLaw laws) c'.send_buffer ∧
-    ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
-    config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+    ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c)).send_bytes.val ∧
+    ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val ∧
     c'.ack_delay_ms.val ≤ 200 ∧
     c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
     c'.send.iss = c.send.iss ∧

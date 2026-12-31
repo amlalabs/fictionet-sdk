@@ -32,7 +32,7 @@ inductive RetainedUdpEvent where
   | retainedRefuse (fNow : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
       (rep : Option Udp.Host.Address) (ended : Bool) (reason : Udp.Host.SendRefusal)
 
-/-- How many rows the events of a run made. -/
+/-- How many sockets the events of a run made. -/
 def rowsMade (run : List RetainedUdpEvent) : Nat := run.countP fun | .configured .grow => true | _ => false
 
 /-- One step of `RetainedUdpEvent` over `RunWithConfig`. -/
@@ -40,7 +40,7 @@ def RetainedUdpEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : Run
     (ev : RetainedUdpEvent) (after : RunWithConfig) : Prop :=
   match ev with
   | .configured e => UdpConfiguredEvent.step facts₀ c₀ before e after
-  | .refresh lv => lv.slotCount = (cfgWithLive c₀ before.live).slotCount ∧ after = { before with live := some lv }
+  | .refresh lv => after = { before with live := some lv }
   | .retainedSend fNow req src out =>
       after.live = before.live ∧
       before.res.agrees ∧ after.res.agrees ∧
@@ -81,13 +81,13 @@ def RetainedUdpEvent.below (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
 
 /-- Upper-boundary calls consumed by a `RetainedUdpEvent`. -/
 def RetainedUdpEvent.above (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List (Sum Udp.Host.Call Unit)
+    RetainedUdpEvent → List (Sum Udp.Host.Call UdpAsk)
   | .configured e => (udpConfiguredForm facts₀ c₀).above e
   | .refresh _ | .retainedSend .. | .retainedRefuse .. => []
 
 /-- Upper-boundary results emitted by a `RetainedUdpEvent`. -/
 def RetainedUdpEvent.up (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
-    RetainedUdpEvent → List (Sum (Udp.Host.Up Msg) Bool)
+    RetainedUdpEvent → List (Sum (Udp.Host.Up Msg) UdpSaid)
   | .configured e => (udpConfiguredForm facts₀ c₀).up e
   | .refresh _ | .retainedSend .. => []
   | .retainedRefuse _ _ _ _ r => [.inl (.result (.send (.refused r)))]
@@ -103,7 +103,7 @@ def RetainedUdpEvent.down (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
 `udpPullReading` as `udpConfiguredForm`. -/
 def retainedUdpForm (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
     Rfc RetainedUdpEvent (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput)
-      (Sum (Udp.Host.Up Msg) Bool) (Sum Udp.Host.Call Unit) Udp.Host.ToIp :=
+      (Sum (Udp.Host.Up Msg) UdpSaid) (Sum Udp.Host.Call UdpAsk) Udp.Host.ToIp :=
   Rfc.ofSteps (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
     (fun q => q.res.pending = [] ∧ q.res.udp.errors = [])
     (RetainedUdpEvent.below facts₀ c₀) (RetainedUdpEvent.above facts₀ c₀)

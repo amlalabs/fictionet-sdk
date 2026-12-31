@@ -9,8 +9,9 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, Secrets};
+use fictionet_net::{Error, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
@@ -24,15 +25,15 @@ fn main() -> Result<(), Error> {
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
     };
-    // Two UDP sockets, each queuing 4 datagrams in 2048 bytes.
-    let limits = Limits::new().udp_sockets(2);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    // Two UDP sockets: the server and the client.
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .udp_capacity(2)
+        .build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let server = net.bind_udp(7000)?;
-    let client = net.bind_udp(LocalPort::Any)?;
+    let server = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
+    let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
 
     // Write the request into the socket's send queue.
     let request = b"ping";

@@ -23,11 +23,11 @@ use fictionet_block::Borrowed;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_stack::sockets::{
-    self, ListenEndpoint, Listening, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
-    UdpSockets, UdpTo,
+    self, ListenEndpoint, OpenError, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
+    UdpSockets, UdpTo, queue_sizes, tcp_fits,
 };
 
-pub use builder::Builder;
+pub use builder::{Builder, Capacity};
 pub use error::{Error, SocketError};
 use handles::private::Here;
 pub use handles::{
@@ -44,8 +44,8 @@ use crate::error::{
 };
 use crate::phy::Device;
 use crate::socket::LocalEndpoint;
-use crate::socket::tcp::TcpOptions;
-use crate::socket::udp::UdpOptions;
+use crate::socket::tcp::{TcpBuffers, TcpOptions};
+use crate::socket::udp::{UdpBuffers, UdpOptions};
 use crate::time::{Duration, Instant};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
@@ -96,7 +96,7 @@ pub type OwnedNet<A = DefaultAllocator> =
 /// A network on memory borrowed for `'a`: [`Builder::build_in`]. The guide
 /// [Without a heap](crate::guide::no_heap) shows how to make one.
 pub type BorrowedNet<'a> = Net<
-    OwnedTcp<Borrowed<'a>>,
+    OwnedTcp<Borrowed<'a>, NoHeap>,
     OwnedUdp<false, Borrowed<'a>, NoHeap>,
     OwnedLink<Borrowed<'a>>,
     OwnedIp<Borrowed<'a>>,
@@ -108,20 +108,32 @@ pub type AcquiringOwnedNet<A = DefaultAllocator> =
 /// A [`BorrowedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build_in`].
 pub type AcquiringBorrowedNet<'a> = Net<
-    OwnedTcp<Borrowed<'a>>,
+    OwnedTcp<Borrowed<'a>, NoHeap>,
     OwnedUdp<true, Borrowed<'a>, NoHeap>,
     OwnedLink<Borrowed<'a>>,
     OwnedIp<Borrowed<'a>>,
 >;
 
 impl BorrowedNet<'_> {
-    /// Starts to make a network. [`Builder::build`] finishes it.
+    /// Starts to make a network on memory from an allocator. [`Builder::build`] finishes it.
     ///
     /// `hardware` is the address of your network card, or
     /// [`HardwareAddress::Ip`] for a device without one. `secrets` are random values, new
-    /// for each network. `limits` says how many sockets there can be. The other settings
-    /// are optional, and are calls of the [`Builder`].
-    pub const fn builder(hardware: HardwareAddress, secrets: Secrets, limits: Limits) -> Builder {
+    /// for each network. The other settings are optional, and are calls of the [`Builder`].
+    pub const fn builder(hardware: HardwareAddress, secrets: Secrets) -> Builder {
+        Builder::new(hardware, secrets, Capacity::NEW)
+    }
+
+    /// Starts to make a network in memory that you declare: without a heap.
+    /// [`Builder::build_in`] finishes it.
+    ///
+    /// `hardware` and `secrets` are as for [`builder`](Self::builder). `limits` says how many
+    /// sockets of each size there are.
+    pub const fn builder_in(
+        hardware: HardwareAddress,
+        secrets: Secrets,
+        limits: Limits<'_>,
+    ) -> Builder<false, Limits<'_>> {
         Builder::new(hardware, secrets, limits)
     }
 }
@@ -180,13 +192,14 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     /// use fictionet_net::time::Instant;
     ///
     /// let now = Instant::ZERO;
     /// net.poll(now, &mut device);
     /// assert_eq!(net.poll_at(now), None);
     ///
-    /// let socket = net.bind_udp(LocalPort::Any)?;
+    /// let socket = net.bind_udp(LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9))?;
     /// assert_eq!(net.poll_at(now), Some(now)); // a datagram wants to go
     /// # Ok(())
@@ -543,17 +556,24 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// `local` is a port, or an address of this network and a port. The address is not
     /// checked: with one that the network does not have, no client ever comes.
     ///
-    /// **A listener takes one connection at a time.** Until you accept it, the next client
-    /// is refused. If several may come between two polls, listen on the port several
-    /// times. [The TCP guide](crate::guide::tcp#a-server-for-many-clients) has a server
-    /// that does so.
+    /// `backlog` is how many clients can wait until you accept them. One that comes when so
+    /// many wait is refused. Each of them has its own socket, with buffers of the sizes
+    /// `buffers`, and all of that memory is taken here: clients that come take none.
+    ///
+    /// Every connection made to the port has these buffers and the settings `options`.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let mut http = net.listen(80)?;
-    /// let mut local_only = net.listen((ADDRESS, 8080))?;
+    /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    /// use fictionet_net::time::Duration;
+    ///
+    /// let mut http = net.listen(80, 16, TcpBuffers::new(), TcpOptions::new())?;
+    ///
+    /// let small = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+    /// let options = TcpOptions::new().keep_alive(Some(Duration::from_secs(30)));
+    /// let mut local_only = net.listen((ADDRESS, 8080), 1, small, options)?;
     /// # net.accept(&mut http)?;
     /// # net.accept(&mut local_only)?;
     /// # Ok(())
@@ -562,65 +582,30 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// - [`ListenError::Full`]: all TCP sockets are in use. Allow more with
-    ///   [`Limits::tcp_sockets`].
+    /// Every socket is then as it was. A table that grew for the call stays grown.
+    ///
+    /// - [`ListenError::Full`]: there is no memory for one of the `backlog` sockets. The
+    ///   allocator refused it, or fewer sockets of the [`Limits`] are free and large enough.
     /// - [`ListenError::Unaddressable`]: the port is 0.
+    /// - [`ListenError::InvalidOption`]: the backlog or the hop limit is 0, or a buffer is
+    ///   longer than half of `usize::MAX`.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn listen(&mut self, local: impl Into<ListenEndpoint>) -> Result<TcpListener, ListenError> {
-        self.listen_with(local, TcpOptions::new())
-    }
-
-    /// Opens a TCP port with settings of your own. Every connection made to it has them.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::socket::tcp::TcpOptions;
-    /// use fictionet_net::time::Duration;
-    ///
-    /// let options = TcpOptions::new()
-    ///     .keep_alive(Some(Duration::from_secs(30)))
-    ///     .nagle(false);
-    /// let listener = net.listen_with(443, options)?;
-    /// # let _ = listener;
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// As [`listen`](Self::listen), and [`ListenError::InvalidOption`] for a hop limit of
-    /// zero.
-    #[must_use = "a socket stays open until net.close(it)"]
-    pub fn listen_with(
+    pub fn listen(
         &mut self,
         local: impl Into<ListenEndpoint>,
+        backlog: usize,
+        buffers: TcpBuffers,
         options: TcpOptions,
     ) -> Result<TcpListener, ListenError> {
-        let local = local.into();
-        let Ok(h) = self.sockets.add_tcp() else {
-            return Err(ListenError::Full);
-        };
-        let set = self.sockets.tcp_mut().set_options(h, &options);
-        // The row is new, so its handle and its state are not refused.
-        let refused = match set {
-            Ok(()) => match self.sockets.tcp_mut().listen(h, local) {
-                Ok(()) => {
-                    return Ok(TcpListener {
-                        listening: Listening {
-                            row: Some(h),
-                            local,
-                            options,
-                        },
-                    });
-                }
-                Err(_) => ListenError::Unaddressable,
-            },
-            Err(_) => ListenError::InvalidOption,
-        };
-        let _ = self.sockets.remove_tcp(h);
-        Err(refused)
+        match self
+            .sockets
+            .listen(local.into(), backlog, &buffers, &options)
+        {
+            Ok(listening) => Ok(TcpListener { listening }),
+            Err(OpenError::Full) => Err(ListenError::Full),
+            Err(OpenError::Unaddressable) => Err(ListenError::Unaddressable),
+            Err(OpenError::InvalidOption) => Err(ListenError::InvalidOption),
+        }
     }
 
     /// Starts a TCP connection to `remote`, and returns before the other side has answered.
@@ -629,16 +614,20 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// the other side refuses, [`recv`](Tcp::recv) tells you.
     ///
     /// `local` is the port on this side. A client lets the network choose:
-    /// [`LocalPort::Any`](crate::socket::LocalPort::Any).
+    /// [`LocalPort::Any`](crate::socket::LocalPort::Any). The connection has buffers of the
+    /// sizes `buffers` until it has ended.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
+    /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    /// use fictionet_net::time::Duration;
     ///
     /// let server = ADDRESS;
-    /// let stream = net.connect((server, 80), LocalPort::Any)?;
+    /// let options = TcpOptions::new().timeout(Some(Duration::from_secs(5)));
+    /// let stream = net.connect((server, 80), LocalPort::Any, TcpBuffers::new(), options)?;
     /// net.tcp_mut(&stream).send(b"GET / HTTP/1.0\r\n\r\n")?;
     /// # let _ = &mut device;
     /// # Ok(())
@@ -650,56 +639,33 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// These come at once. That the other side refuses, or never answers, is no error of
-    /// this call.
+    /// These come at once, and every socket is then as it was. A table that grew for the
+    /// call stays grown. That the other side refuses, or never answers, is no error of this
+    /// call.
     ///
-    /// - [`ConnectError::Full`]: all TCP sockets are in use. Allow more with
-    ///   [`Limits::tcp_sockets`].
+    /// - [`ConnectError::Full`]: there is no memory for the socket. The allocator refused it,
+    ///   or no socket of the [`Limits`] is free and large enough.
     /// - [`ConnectError::Unaddressable`]: a port is 0, `remote` is not the address of a
     ///   single machine or is a loopback address such as 127.0.0.1, this network has no
     ///   address of its family, or no route leads there.
     /// - [`ConnectError::InvalidState`]: there already is a connection between the same two
     ///   addresses and ports.
+    /// - [`ConnectError::InvalidOption`]: the hop limit is 0, or a buffer is longer than half
+    ///   of `usize::MAX`.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn connect(
         &mut self,
         remote: impl Into<Endpoint>,
         local: impl Into<LocalEndpoint>,
-    ) -> Result<TcpStream, ConnectError> {
-        self.connect_with(remote, local, TcpOptions::new())
-    }
-
-    /// Starts a TCP connection with settings of your own, such as a time limit.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::socket::LocalPort;
-    /// use fictionet_net::socket::tcp::TcpOptions;
-    /// use fictionet_net::time::Duration;
-    ///
-    /// let options = TcpOptions::new().timeout(Some(Duration::from_secs(5)));
-    /// let stream = net.connect_with((ADDRESS, 80), LocalPort::Any, options)?;
-    /// # let _ = (stream, &mut device);
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// As [`connect`](Self::connect), and [`ConnectError::InvalidOption`] for a hop limit
-    /// of zero.
-    #[must_use = "a socket stays open until net.close(it)"]
-    pub fn connect_with(
-        &mut self,
-        remote: impl Into<Endpoint>,
-        local: impl Into<LocalEndpoint>,
+        buffers: TcpBuffers,
         options: TcpOptions,
     ) -> Result<TcpStream, ConnectError> {
         let remote = remote.into();
         let local = local.into();
-        let Ok(h) = self.sockets.add_tcp() else {
+        if !tcp_fits(&buffers) {
+            return Err(ConnectError::InvalidOption);
+        }
+        let Ok(h) = self.sockets.add_tcp(&buffers) else {
             return Err(ConnectError::Full);
         };
         let set = self.sockets.tcp_mut().set_options(h, &options);
@@ -727,17 +693,21 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// port, also when it was sent to every machine on the cable.
     ///
     /// A server names its port. A client lets the network choose one:
-    /// [`LocalPort::Any`](crate::socket::LocalPort::Any).
+    /// [`LocalPort::Any`](crate::socket::LocalPort::Any). The socket has queues of the sizes
+    /// `buffers` until it is closed.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     /// # use fictionet_net::time::Instant;
     ///
-    /// let server = net.bind_udp(7000)?;
-    /// let client = net.bind_udp(LocalPort::Any)?;
+    /// let many = UdpBuffers::new().datagrams(64);
+    /// let server = net.bind_udp(7000, many, UdpOptions::new())?;
+    /// let neighbors_only = UdpOptions::new().hop_limit(Some(1));
+    /// let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), neighbors_only)?;
     /// net.udp_mut(&client).send_to(b"hello", (ADDRESS, 7000))?;
     /// # net.poll(Instant::ZERO, &mut device);
     /// # net.poll(Instant::ZERO, &mut device);
@@ -748,47 +718,29 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// - [`BindError::Full`]: all UDP sockets are in use, and there is no memory for
-    ///   one more: the allocator refused it, or the network is in an array of yours.
-    ///   Begin with more by [`Limits::udp_sockets`]. A closed socket counts until its
-    ///   last datagrams have gone.
+    /// Every socket is then as it was. A table that grew for the call stays grown.
+    ///
+    /// - [`BindError::Full`]: there is no memory for the socket. The allocator refused it, or
+    ///   no socket of the [`Limits`] is free and large enough. A closed socket counts until
+    ///   its last datagrams have gone.
     /// - [`BindError::InUse`]: another socket has the port.
     /// - [`BindError::NotLocal`]: this network does not have the address. So it answers for
     ///   0.0.0.0 too: to receive on every address, give the port alone.
     /// - [`BindError::Unaddressable`]: the port is 0, or no port is free.
+    /// - [`BindError::InvalidOption`]: the hop limit is 0, or a size is one that
+    ///   [`UdpBuffers`] does not allow.
     #[must_use = "a socket stays open until net.close(it)"]
-    pub fn bind_udp(&mut self, local: impl Into<LocalEndpoint>) -> Result<UdpSocket, BindError> {
-        self.bind_udp_with(local, UdpOptions::new())
-    }
-
-    /// Opens a UDP socket with settings of your own.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::socket::LocalPort;
-    /// use fictionet_net::socket::udp::UdpOptions;
-    ///
-    /// let neighbors_only = UdpOptions::new().hop_limit(Some(1));
-    /// let socket = net.bind_udp_with(LocalPort::Any, neighbors_only)?;
-    /// # let _ = (socket, &mut device);
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// As [`bind_udp`](Self::bind_udp), and [`BindError::InvalidOption`] for a hop limit of
-    /// zero.
-    #[must_use = "a socket stays open until net.close(it)"]
-    pub fn bind_udp_with(
+    pub fn bind_udp(
         &mut self,
         local: impl Into<LocalEndpoint>,
+        buffers: UdpBuffers,
         options: UdpOptions,
     ) -> Result<UdpSocket, BindError> {
         let local = local.into();
-        let Ok(h) = self.sockets.add_udp() else {
+        if !queue_sizes(&buffers).fit() {
+            return Err(BindError::InvalidOption);
+        }
+        let Ok(h) = self.sockets.add_udp(&buffers) else {
             return Err(BindError::Full);
         };
         let set = self.sockets.udp_mut().set_options(h, &options);
@@ -811,8 +763,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// Gives you the next client that has connected to `listener`, or `None` when there is
     /// none.
     ///
-    /// Call it after each [`poll`](Self::poll). It never waits. The listener is free for
-    /// the next client once you have taken this one.
+    /// Call it after each [`poll`](Self::poll) until it gives `None`. It never waits. Each
+    /// client you take makes room for another.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -820,8 +772,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # let (mut net, mut device) = network()?;
     /// # use fictionet_net::socket::LocalPort;
     /// # use fictionet_net::time::Instant;
-    /// let mut listener = net.listen(80)?;
-    /// # let client = net.connect((ADDRESS, 80), LocalPort::Any)?;
+    /// # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    /// # let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+    /// let mut listener = net.listen(80, 1, buffers, options)?;
+    /// # let client = net.connect((ADDRESS, 80), LocalPort::Any, buffers, options)?;
     /// # for ms in 0..5 { net.poll(Instant::from_millis(ms), &mut device); }
     ///
     /// // After each poll:
@@ -840,12 +794,15 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// timed out with nothing to read is not given to you.
     ///
     /// The connection keeps the socket that the listener had, and the listener takes a new
-    /// one. When all are in use, it does not listen until one is free and you call `accept`
-    /// again.
+    /// one. When there is no memory for that, fewer clients can wait until there is some and
+    /// you call `accept` again.
     ///
     /// # Errors
     ///
-    /// [`AcceptError::InvalidHandle`]: the listener was closed.
+    /// - [`AcceptError::InvalidHandle`]: the listener was closed.
+    /// - [`AcceptError::InvalidState`]: no client waits, and a place whose client is gone
+    ///   cannot take another, since this network has opened as many connections as it can
+    ///   number.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn accept(&mut self, listener: &mut TcpListener) -> Result<Option<TcpStream>, AcceptError> {
         let accepted = self.sockets.accept(&mut listener.listening)?;
@@ -912,7 +869,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let socket = net.bind_udp(7000)?;
+    /// # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// let mut udp = net.udp_mut(&socket);
     /// udp.send_to(b"hello", (ADDRESS, 9000))?;
     /// # let _ = &mut device;
@@ -937,7 +895,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let listener = net.listen(80)?;
+    /// # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    /// let listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
     /// if !net.listener(&listener).is_listening()? {
     ///     println!("busy: the next client is refused");
     /// }
@@ -961,10 +920,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::socket::tcp::TcpOptions;
+    /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
     /// use fictionet_net::time::Duration;
     ///
-    /// let mut listener = net.listen(80)?;
+    /// let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
     /// // Each connection made to this port ends when its client is silent for too long.
     /// net.listener_mut(&mut listener).set_options(
     ///     TcpOptions::new()
@@ -1085,16 +1044,17 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # use fictionet_net::phy::{Loopback, Medium};
     /// # use fictionet_net::time::Instant;
     /// # use fictionet_net::address::{EthernetAddress, HardwareAddress};
-    /// # use fictionet_net::{Limits, Net};
+    /// # use fictionet_net::Net;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut device = Loopback::new(Medium::Ethernet);
     /// # let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
-    /// # let limits = Limits::new().udp_sockets(1);
-    /// let mut net = Net::builder(hardware, secrets()?, limits)
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let mut net = Net::builder(hardware, secrets()?)
     ///     .acquiring()
     ///     .build(&mut device, Instant::ZERO)?;
     ///
-    /// let socket = net.bind_udp(68)?;
+    /// let socket = net.bind_udp(68, UdpBuffers::new(), UdpOptions::new())?;
     /// let socket = net.start_bootstrap(socket)?;
     /// net.send_broadcast(&socket, 67, b"a DHCP request")?;
     /// // Poll, read the answer, and call `set_ip_addrs` with the address. Then:

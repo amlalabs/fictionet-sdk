@@ -156,9 +156,10 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
   have udpError : before.udp.udp.send_error = none := by
     change p4.polled.ss4.udp.udp.send_error = _
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  have udpCount : before.udp.count = 0#usize := by
-    change p4.polled.ss4.udp.count = _
-    rw [p4.polled.udp, p3.ss3UdpCount]
+  have noUdp : NoUdpSocket before.udp := by
+    change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   have cap : client.send_buffer.storage.val.length = 8192 := by
     change p3.ackTx.clientQuiet.send_buffer.storage.val.length = _
     rw [row.sendBufStorage]
@@ -176,7 +177,7 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
   have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
     { before with tcp := bothSet } f.client server client none clientPort serverPort
     p2.cliNext64 p2.synAckTx.srvNext64 fields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed
-    synced udpError udpCount p4.polled.tcpPending p4.polled.tcpRoomGiven rfl clientLookup
+    synced udpError noUdp p4.polled.tcpPending p4.polled.tcpRoomGiven rfl clientLookup
     (by change before.tcp.host.owed_len = _; rw [establishedClock]; exact p4.hostOwedLen)
     (by change before.tcp.host.deferred_mask = _; rw [establishedClock]; exact p4.hostDeferredMask)
     (by change before.tcp.host.reports_owed = _; rw [establishedClock]; exact p4.hostReportsOwed)

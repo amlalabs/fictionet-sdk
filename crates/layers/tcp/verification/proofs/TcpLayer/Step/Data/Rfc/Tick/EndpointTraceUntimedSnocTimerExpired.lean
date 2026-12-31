@@ -44,7 +44,7 @@ theorem endpointTraceUntimed_snoc_negativeAdvice {cookie : Bool}{Secret : Type}
     (fun _ h => by simp [Entry.ecnHoldExpiry?] at h) nofun
 
 theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {e : Entry Message} (he : IsTimerOrAdvice e)
@@ -55,7 +55,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
     (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
+      EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let tagPair : Option (Lookup.Pair Address) :=
@@ -69,7 +69,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
   let tag : Tagged Message := ⟨tagPair, none, .entry e⟩
   have member : last ∈ cs nm := by rw [hcs_nm]; simp
   obtain ⟨net, hn, events, _⟩ := (hhr.1 nm hmem).incOk last member
-  have ok : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).Ok cfgOf secret tolPpm cfg
+  have ok : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) := by
     refine ⟨net, hn, ?_, ?_⟩
     · intro x hx
@@ -77,7 +77,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
       rcases hx with old | rfl
       · exact events x old
       · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
-    · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
+    · change EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
         ((last.own ++ [Ev.entry e]).any Ev.isRebuilt)
@@ -112,7 +112,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.
   exact result
 
 theorem hostReads_snoc_conn_timerExpired {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
     (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
@@ -122,7 +122,7 @@ theorem hostReads_snoc_conn_timerExpired {cookies : Option TcpProtoSpec.Cookie.T
     (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
+      EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.timerExpired t]) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.timerExpired t)⟩
@@ -133,7 +133,7 @@ theorem hostReads_snoc_conn_timerExpired {cookies : Option TcpProtoSpec.Cookie.T
   hostReads_snoc_conn_timerOrAdvice (Or.inl ⟨t, rfl⟩) hhr hmem hcs_nm htime hnext complete hlast_ok
 
 theorem hostReads_snoc_conn_negativeAdvice {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
     (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
@@ -143,7 +143,7 @@ theorem hostReads_snoc_conn_negativeAdvice {cookies : Option TcpProtoSpec.Cookie
     (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
+      EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.negativeAdvice t)⟩

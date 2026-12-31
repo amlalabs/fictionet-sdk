@@ -71,7 +71,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 /-- The third duplicate ACK reads the timer bounds from the receive and reaction, for
@@ -84,10 +84,10 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -115,7 +115,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
-      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+      ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -199,7 +199,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
   have hnewreno := hrb.newreno (Nat.lt_trans oldSynAcked hthird.2.1)
   have hlimited := hrb.limited hestL hno_ep hdup_lt3
   have hsmssCap : ∀ q0, c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++
           [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
             (ce && ecnOn c) q0 none) m]) := by
@@ -223,7 +223,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
   have hstep : ∀ q0 (optUrg : Option Nat),
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
             (ce && ecnOn c) q0 none) m ::
@@ -232,7 +232,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     intro q0 optUrg
     show ReactionStep deviceMtu _ _ _ _ _ _ (lossSuffix c c' c.now.val (ecnOn c))
     rw [← hc2]
-    exact TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step config.receive_bytes key
+    exact TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step (config.receive_bytes (slotRecordId at_ c)) key
       net (bufLaw laws) (runsLaw laws) env hmatch0 hest hkf1 oldSynAcked hrfin
       timerWf.early_runs hgo hseg rfl (acceptOrZeroWindow_verd hverd) hack hsyn hfin0 hak hthird.1 hthird.2.1
       hthird.2.2 htime (ecnOn c) optUrg hnewreno hlimited (hsmssCap q0)
@@ -439,7 +439,7 @@ theorem other_go_procOut_of_procRowOk
     (q : List UInt32) (optUrg : Option Nat) (optCong : Option CongestionVars)
     (emitCwndRed : Bool) (rs : List (Entry Msg))
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
@@ -465,7 +465,7 @@ theorem other_go_procOut_of_procRowOk
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hingress : Lookup.discardsIngress arv = false)
-    (hact : ∀ ceHon q0 samp0, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hact : ∀ ceHon q0 samp0, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q0 samp0))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -506,13 +506,13 @@ theorem other_go_procOut_of_procRowOk
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact :
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv)
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         x m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hstep :
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv)
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m ::
           burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg optCong emitCwndRed)
         rs)
@@ -523,7 +523,7 @@ theorem other_go_procOut_of_procRowOk
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv)
       let es := burstEs x.t (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg optCong emitCwndRed ++ rs
       let rest := advRest (slotRecordId at_ c) x.t (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg optCong emitCwndRed rs
-      ProcRowOk mem laws config key cookieKey deviceMtu s'
+      ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s'
         (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
         at_ c' (procInc inc (Entry.received x m :: es)))
     (hfour' : HasFourTuple c'.state)
@@ -548,8 +548,8 @@ theorem other_go_procOut_of_procRowOk
   have hfresh := old_ack_deadlines (now := now) hrel hR hRows hslot hcl hcs_nm hmatch0
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
-    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
+  have hrecvx : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go (config.receive_bytes (slotRecordId at_ c)) key net env c.now.val bts arv
       hrecv rfl hdisc hv2 hrst hsyn hack ce hce (fun h0 _ => hce_back h0)
       (fun required => (hmatch0.ecn_sync hft).2.2.1 required env.peer_syn)
       q samp (hact _ _ _) hrq
@@ -570,7 +570,7 @@ theorem other_go_procOut_of_procRowOk
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
-  have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x :=
     TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
@@ -591,7 +591,7 @@ theorem other_go_procOut_of_procRowOk
   have hsg_ack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by
     rw [← hseg.flags]; exact hack
   have hpass :=
-    open_go_checksPass (config := config) (key := key) env c.now.val
+    open_go_checksPass (config := config.places (slotRecordId at_ c)) (key := key) env c.now.val
       (arv.ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv) hseg hv1 hv2 hrst hsyn hack (hact _ _ _)
   obtain ⟨gen, ends, hnc', hnl', clk, defbit, adv⟩ :=
     TcpLayerTopCloseArrivePeerFinInputs.peerFin_go_host_fields_of_procRowOk
@@ -727,7 +727,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
     by_cases hadv_slice : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
     · obtain ⟨hadv, hno_ent, hncut⟩ := hadv_slice
       have hreact : ∀ q (optUrg : Option Nat),
-          AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+          AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
             (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q
               (sampOf (runsLaw laws) c sg.stamps ack tv))
             m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
@@ -742,10 +742,11 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
         exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
       subst hbts
       have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := TcpLayerTopDataGeneralGoTakesText.IssAdv.not_of_established hest
-      obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
+      obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut
+        (cfgOf := fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
         hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin
-        (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept)
+        (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept)
         (Or.inl hverd) hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le hreact
       exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
     · by_cases quietSlice : (ack.val < c.send.una.val ∨
@@ -777,11 +778,12 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
               (fun e he => quietEntry_react (urgent_quiet_entries _ u _
                 (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he))
         subst hbts
-        obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+        obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut
+          (cfgOf := fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (s' := s')
           hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
           hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
           (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
-          (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept)
+          (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept)
           (Or.inl hverd) hnoadv hgo hrun (fun h _ => guard h) hrecKept (Or.inl hsentKept) hncut hs_le
           hc_le (by
             simp only [TcpLayerTopDataGeneralGoHost.slot_keeps_no_fin hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hfin (Or.inl hverd) hbytes hnoKept, Option.toList, List.append_nil]
@@ -792,11 +794,12 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
               TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
           · -- the third duplicate ACK, with or without URG
             subst hbts
-            obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row (hkiss := hkiss) (s' := s')
+            obtain ⟨u, _, hout, _⟩ := est_same_ack_third_procOut_from_row
+              (cfgOf := fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (hkiss := hkiss) (s' := s')
               hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
               hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack hfin (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
               hrfin (Or.inl hnoKept)
-              (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept)
+              (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept)
               (Or.inl hverd) hak hgo hrun hthird hs_le hc_le
             exact ⟨ce && ecnOn c, _, none, _, _, u, hout⟩
           · by_cases hsame_kept : c2.congestion.recovery = c.congestion.recovery ∧
@@ -849,11 +852,12 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
                       (fun e he => quietEntry_react (urgent_quiet_entries _ u _
                         (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) e he))
                 subst hbts
-                obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut (s' := s')
+                obtain ⟨u, _, hout, _⟩ := est_same_ack_quiet_no_eceCut_procOut
+                  (cfgOf := fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (s' := s')
                   hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg harv hdisc
                   hce (fun h _ => hce_back h) hnet hloc hdst hsrc hret_imp hrr hingress hrst hsyn hack (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin)
                   (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
-                  (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+                  (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key)
                     hnoKept)
                   (Or.inl hverd) hnoadv hgo hrun (fun h _ => guard h) hrecKept hsent hncut hs_le
                   hc_le (by
@@ -948,7 +952,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
           obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
             (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
           have hreact : ∀ q (optUrg : Option Nat),
-              AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+              AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
                 (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q
                   (sampOf (runsLaw laws) c sg.stamps ack tv))
                 m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg

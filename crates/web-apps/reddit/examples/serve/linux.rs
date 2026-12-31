@@ -11,8 +11,9 @@ use std::time::{self, SystemTime, UNIX_EPOCH};
 use fictionet_core::{Address, Cidr};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
 use fictionet_web_app_reddit::{API, HOST, Reddit, Request, Start};
 
 use tun::Tun;
@@ -30,13 +31,11 @@ const ADDRESS: Address = Address::V4([10, 7, 0, 2]);
 /// The name of the site here. Its other names end with it.
 const NAME: &str = "reddit.test";
 
-/// A listener takes one connection at a time, so this many can open at once.
-const LISTENERS: usize = 32;
+/// So many clients can wait until the loop accepts them.
+const BACKLOG: usize = 32;
 
-/// The listeners, the clients, and for four minutes each client that had the
-/// site close the connection (TIME-WAIT). While all are in use, new ones are
-/// refused.
-const SOCKETS: usize = 1024;
+/// The buffers of each connection.
+const BUFFERS: TcpBuffers = TcpBuffers::new().receive_bytes(16384).send_bytes(16384);
 
 fn load(start: &Path) -> Result<Reddit, Box<dyn Error>> {
     let mut pictures = BTreeMap::new();
@@ -181,23 +180,17 @@ fn serve(mut site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
         neighbor_times: random()?,
         duplicate_address_nonces: random()?,
     };
-    let limits = Limits::new()
-        .tcp_sockets(SOCKETS)
-        .tcp_receive_bytes(16384)
-        .tcp_send_bytes(16384);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
     net.set_ip_addrs(&[Cidr::new(ADDRESS, 24)?])?;
-    let listeners = (0..LISTENERS).map(|_| net.listen(port));
-    let mut listeners = listeners.collect::<Result<Vec<_>, _>>()?;
+    let mut listener = net.listen(port, BACKLOG, BUFFERS, TcpOptions::new())?;
     let mut clients: Vec<Client> = Vec::new();
     println!("http://{NAME}:{port}/");
     let start = time::Instant::now();
     loop {
         let now = Instant::from_micros(i64::try_from(start.elapsed().as_micros())?);
         net.poll(now, &mut device);
-        for listener in &mut listeners {
-            clients.extend(net.accept(listener)?.map(Client::new));
+        while let Some(stream) = net.accept(&mut listener)? {
+            clients.push(Client::new(stream));
         }
         for mut client in mem::take(&mut clients) {
             if client.serve(&mut net, &mut site)? {

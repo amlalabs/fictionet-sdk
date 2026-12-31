@@ -161,14 +161,14 @@ section frame
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  (laws : TcpStorageLaws mem) (config : memory.Config)
+  (laws : TcpStorageLaws mem) (config : TcpHostConfig)
 
 /-- The `slot_wf` clause of `RowsInv` at one row. -/
-def SlotWf (deviceMtu : Aeneas.Std.U32) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
+def SlotWf (config : RowPlaces) (deviceMtu : Aeneas.Std.U32) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
     (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
 
-theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
+theorem slotWf_now (config : RowPlaces) {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config deviceMtu cs l i r)
     (hl : toHostLog l' = toHostLog l) (hx : r.now.val ≤ x.val) :
     SlotWf laws config deviceMtu cs l' i { r with now := x } := by
@@ -215,7 +215,7 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
 no host reading sees; the witness `cs` reads the grown log. -/
 theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
     (host : TcpHostInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hs : Step mem s s')
@@ -224,7 +224,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
     (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' h') :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧
       DueInv deviceMtu mem laws s' cs l' := by
   have hc := host.clock_inv
@@ -268,7 +268,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
         obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
         rw [stepped.1]
         exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
-  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have postReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
@@ -346,6 +346,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
         listen_start_clean := by rw [hl.host]; exact hrows.listen_start_clean
         slot_wf := ?_
         closed_inc_ended := ?_
+        ungiven_places := hrows.ungiven_places.of_slots (fun i r' slot =>
+          let ⟨r, held, bumped⟩ := slot_back hs slot
+          ⟨r, held, .inl (by rw [bumped.1])⟩)
+          (hs.generation.ge)
         unique_tcb := ?_
         reopen_saved_sync := ?_ }
       ?_ (by simpa only [List.append_nil] using hl.host)
@@ -359,8 +363,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
-      have h0 : SlotWf laws config deviceMtu cs l i r := hrows.slot_wf i r hsl0
-      exact slotWf_now laws config h0 hl.host hx
+      exact slotWf_now laws (config.places _) (hrows.slot_wf i r hsl0) hl.host hx
     · intro nm hnm inc hinc hnot
       have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm
       obtain ⟨hend, terminal, _⟩ :=

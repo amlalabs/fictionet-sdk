@@ -53,7 +53,7 @@ theorem tcp_unblocked_at_mtu {log events}
         ok (tcpAtMtu next m.base.mtu) ∧
       TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
         m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu next m.base.mtu) log events := by
-  obtain ⟨next, run, after⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.unblocked rel
+  obtain ⟨next, run, after⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).unblocked rel
   suffices own : ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok host ∧ tcpAtMtu host m.base.mtu = next by
     obtain ⟨host, own, rfl⟩ := own

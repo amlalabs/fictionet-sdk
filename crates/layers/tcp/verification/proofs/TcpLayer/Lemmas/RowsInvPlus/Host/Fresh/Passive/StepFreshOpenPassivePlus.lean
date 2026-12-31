@@ -56,6 +56,7 @@ import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
+import TcpLayer.Lemmas.Recoverable.ClosedAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +78,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # TcpLayerTopRowsInvPlusHost: the fresh passive open -/
 
@@ -154,16 +155,18 @@ theorem step_fresh_open_passive_plus
   have hinc_proto : inc.proto = [] := rfl
   obtain ⟨cs, hreads, ⟨hrows, hRec⟩, hnb, hdue⟩ := H.witness
   have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
+  have memoryKept : config.places (slotRecordId at_ row') = config.places (slotRecordId at_ row) :=
+    hrows.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
   have hfresh : nm ∉ names (toHostLog l) := by
     intro hmem
     have hle := hrows.gen_mono at_ row'.generation hmem
     omega
   have hba_eq : boundToAddr cb = la := TcpLayerTopHandshakeOpen.boundToAddr_of_bound_of hcb
   obtain ⟨net_p, hnet_p, hnet_la⟩ := TcpLayerTopHandshakeOpen.passiveDummyPair_net lp cb
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig := by
+  have hinc_ok : inc.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row')) deviceMtu) key 0 tcpEndpointConfig := by
     refine ⟨net_p, hnet_p, (fun e he0 => by simp [inc] at he0; subst he0; trivial), ?_⟩
     exact TcpLayerTopHandshakeTrace.endpointTraceUntimed_openPassive_singleton
-      config.receive_bytes key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
+      (config.receive_bytes (slotRecordId at_ row')) key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
       (fun l0 hl0 => hnet_la l0 (hba_eq.trans hl0))
   have hthl : toHostLog (l ++ [ev]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
   have hht_le : ∀ a ∈ toHostLog l, ∀ ta tb, a.time = some ta → tg.ev.time = some tb → ta ≤ tb := by
@@ -172,7 +175,7 @@ theorem step_fresh_open_passive_plus
     exact Nat.le_trans (H.clock_inv.host_time_le a ha ta hta)
       (by rw [H.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then [inc] else cs n
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine TcpLayerTopHandshakeHostLog.hostReads_snoc_fresh_conn hreads nm tg inc hfresh rfl rfl rfl
@@ -282,7 +285,7 @@ theorem step_fresh_open_passive_plus
       exact fun _ h0 => by rw [hinc_proto] at h0; cases h0
     case no_pending_obl =>
       exact (TcpLayerTopHandshakeTrace.endpointFinished_openPassive_singleton (deviceMtu := deviceMtu)
-        config.receive_bytes key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
+        (config.receive_bytes (slotRecordId at_ row')) key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
         (fun l0 hl0 => hnet_la l0 (hba_eq.trans hl0))).2.2.1
     case sent_le_now =>
       exact fun _ _ => by rw [hinc_proto]; rfl
@@ -440,7 +443,8 @@ theorem step_fresh_open_passive_plus
         rw [← hr'_gen]; rfl⟩
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact
+        · rw [memoryKept]
+          exact
             { cold_mask_sound := by
                   exact hcms'
               live_no_reset := fun hne => by
@@ -498,7 +502,8 @@ theorem step_fresh_open_passive_plus
           exact hrows.listen_start_clean n (hn.resolve_right hnn) c0 hc0 hns
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-        · have hwf := hrows.slot_wf at_ row hslot
+        · rw [memoryKept]
+          have hwf := hrows.slot_wf at_ row hslot
           have first := TcpLayerTopHandshakeOpen.open_passive_first_segments _ _ _ _ hcl hop hwf.initial_none
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
@@ -547,10 +552,13 @@ theorem step_fresh_open_passive_plus
           have hn_old := hn.resolve_right hnn
           have hcs : cs' n = cs n := by simp [cs', hnn]
           obtain ⟨hend, hrest, -⟩ := hrows.closed_inc_ended n hn_old c0 hc0 (fun ho => hna (hown_mpr n c0 ho))
-          exact ⟨hend, hrest, fun hrec' => closed_ack_of_recoverable_latest_local hreads'
+          exact ⟨hend, hrest, fun hrec' => TcpLayerTopRecoverable.closed_ack_of_recoverable hreads'
             (by rw [hcs]; exact hrows.reopen_no_syn_data n hn_old)
             (by rw [hcs]; exact hrows.listen_start_clean n hn_old)
             (hrows.all_syns_ws n hn_old c0 hc0) hht_le' hrec' hn_new hc0_new hend⟩
+      ungiven_places := hrows.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+        (fun j r => (hslot_cases j r).mp)
+        ((Nat.le_succ _).trans_eq hg_val.symm)
       unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
         rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨-, hs1⟩
         · rw [hr'_st] at hft1; exact False.elim hft1

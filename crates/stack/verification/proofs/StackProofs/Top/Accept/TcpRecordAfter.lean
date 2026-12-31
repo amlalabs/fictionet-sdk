@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpGrewRan
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpHandleRow
@@ -55,19 +56,22 @@ theorem rel_ran (records : RecordsOf n m r) (holds : HoldsSettings s m)
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).tcpEvents :=
   rel_after records holds reached rfl rfl
 
-theorem ran_at (holds : HoldsSettings s m)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls
-      after.sockets.tcp) :
-    TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.mtu opens before.sockets.tcp.now
-      (tcpAtMtu before.sockets.tcp.host s.mtu) calls (tcpAtMtu after.sockets.tcp.host s.mtu) := by
+theorem ran_at {one two : p.TcpTable} (holds : HoldsSettings s m)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens one calls two) :
+    TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.mtu opens one.now
+      (tcpAtMtu one.host s.mtu) calls (tcpAtMtu two.host s.mtu) := by
   rw [holds.mtu]; exact ran.1
+
+theorem grew_at {one two : p.TcpTable} (holds : HoldsSettings s m)
+    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens one calls two) :
+    TcpGrewRan p.tcp p.storage.tcpLayer s.mtu opens one calls two := by
+  rw [holds.mtu]; exact ran
 
 theorem named_after (log : r'.tcpLog = r.tcpLog ++ steps)
     (named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog))) :
     tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r'.tcpLog)) := by
-  unfold TcpLayerTopJoin.project at named ⊢
-  rw [log, List.flatMap_append, toHostLog_append, Uniq.names_append]
-  exact List.mem_append_left _ named
+  rw [log]
+  exact TcpLayerTopJoin.named_append named
 
 /-- The end of a connection that the program knows is on record after a step too. -/
 theorem StandsWith.over_kept (stands : StandsWith codeOffsets s n before m g r)
@@ -88,13 +92,13 @@ theorem StandsWith.over_kept (stands : StandsWith codeOffsets s n before m g r)
 
 theorem StandsWith.over_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {h : sockets.TcpHandle} {how : Ending} (over : g.over h = some how) (has : g.nm h = some nm) :
     ConnectionNow codeOffsets s r' nm fun _ log => OverAs how log := by
   obtain ⟨_, _, _, named, -⟩ := stands.program.over h nm over has
   exact stands.over_kept (rel_after stands.records stands.holds reached log events) log over has
-    ((ran_at stands.holds ran).nameKept (tcpRel_of_reached stands.reached stands.records stands.holds) named)
+    ((grew_at stands.holds ran).nameKept (tcpRel_of_reached stands.reached stands.records stands.holds) named)
 
 /-- A connection whose row is CLOSED before the calls is over after them. -/
 theorem StandsWith.over_of_closed (stands : StandsWith codeOffsets s n before m g r)
@@ -204,14 +208,14 @@ theorem gave_nothing (none_ : ∀ who count data answer, (.inl (.ReceiveRead who
 /-- The same over host calls that hold the row and make no RECEIVE of it. -/
 theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     {k : sockets.TcpHandle} {taken : List U8}
     (within : ∀ nm, g.nm k = some nm → ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2)
     (gave : ∀ nm, g.nm k = some nm → TcpTop.Gave nm (tcpHostEvents calls) taken) :
     ShownWaits codeOffsets s r' (g.nm k) ((g.shown k).drop taken.length) :=
   stands.shown_kept (rel_after stands.records stands.holds reached log events) log events
-    (fun nm has _ read => (ran_at stands.holds ran).held
+    (fun nm has _ read => (grew_at stands.holds ran).held
       (tcpRel_of_reached stands.reached stands.records stands.holds) (within nm has) read) gave
 
 /-- Calls with no report of a connection. -/
@@ -236,7 +240,7 @@ theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
 /-- No report of the calls is on the connection they opened: each report was handed up before the OPEN, for a
 connection the log had. -/
 theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table : p.TcpTable}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
+    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ [(.inl (call, data), .inl (.Named nm, out))] ++ post) (opening : opensCall call = true)
     (quiet : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, []))) :
@@ -245,7 +249,7 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
   refine reportsOn_nil fun question report member => ?_
   rw [split] at member
   rcases List.mem_append.mp member with early | late
-  · exact ran.1.not_reported split opening stands.reached.tcp.1 question report early
+  · exact ran.not_reported split opening stands.reached.tcp.1 question report early
   · rcases List.mem_cons.mp late with is | late
     · cases is
     · obtain ⟨_, _, is⟩ := quiet _ late
@@ -253,7 +257,7 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
 
 /-- Nothing was set before the calls on the connection they opened: its name is above every name of the log. -/
 theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table : p.TcpTable}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
+    (ran : TcpGrewRan p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls table)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ [(.inl (call, data), .inl (.Named nm, out))] ++ post) (opening : opensCall call = true) :
     NoSetOn nm (userCalls r.tcpEvents) := by
@@ -261,7 +265,7 @@ theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table 
   refine noSetOn_userCalls fun setting data mem => ?_
   have named := stands.sets nm setting data mem
   rw [stands.records.tcpLog] at named
-  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp.1).2 nm named)
+  exact lt_irrefl _ ((ran.opened_above split opening stands.reached.tcp.1).2 nm named)
 
 /-- The state STATUS tells is that of the row of the connection, which the socket names. -/
 theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)

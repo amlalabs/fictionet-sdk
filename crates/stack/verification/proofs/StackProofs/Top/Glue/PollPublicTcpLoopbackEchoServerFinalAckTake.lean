@@ -210,7 +210,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     (by scalar_tac)
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, advCold, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
-      advWake, advIss, advUna, advNext, advMax, advWindow, _, advLine, _, advFin, advRing, _, advLen, _, advRecv,
+      advWake, advIss, advUna, advNext, advMax, advWindow, _, advLine, _, advFin, advRing, advCapacity, advLen, _, advRecv,
       advCongestion, advRtt, advConfig, _, _, _, _, _, advReset, _, _, _, _, _, _, _, advGeneration, advSettings, _, _, _, _, _, _, advReports, _, advEcn, _, _, _, _, advFar, _, advSacked, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
@@ -382,6 +382,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       warm := ?_
       cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 taken advStamps advWin advCold had has
       sendRing := advRing
+      sendCapacity := (loopback_ring_view_length _).symm.trans (advCapacity.trans (loopback_ring_view_length _))
       flight := RowFlightWf.of_frame table rfl rfl advUna.symm rfl rfl
       sackedEmpty := sackLen
       congestion := advCongestion

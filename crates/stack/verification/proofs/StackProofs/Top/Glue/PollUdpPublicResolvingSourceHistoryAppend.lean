@@ -100,7 +100,7 @@ theorem PublicSourceBody.append_entry {mem : memory.Memory UM U P Rows Addr} {c 
     { others := fun o ho => ?_
       ordered := ?_
       queuedPhase := fun o ho _ => ?_
-      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, fun o ho at_ => ?_, ?_, ?_,
+      queue := ⟨waited ++ [m], met', pay', p.after, fun o ho at_ => ?_, ?_, ?_,
         p.length ▸ p.packed queue.packed⟩
       waits := fun o ho _ some_ => ?_ }
   · simp only [List.mem_append, List.mem_singleton, or_iff_left_iff_imp]
@@ -147,7 +147,7 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
   have pend : pendingAtRow slot (tagged ++ [(slot, packet)]) = pendingAtRow slot tagged ++ [packet] := by
     rw [pendingAtRow_append_one, ite_eq_left rfl]
   have runs : PublicSourceRunStep q (udpRunTaken q packet) slot tagged (tagged ++ [(slot, packet)]) := by
-    refine ⟨rfl, rfl, rfl, ?_, ?_, fun i other => ?_, fun e he => ?_⟩
+    refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, fun i other => ?_, fun e he => ?_⟩
     · change (q.pending ++ [packet]).map Udp.Host.PendingSend.taken = q.udp.sending ++ [packet.taken]
       rw [List.map_append, show q.pending.map _ = _ from b.agrees]; rfl
     · rw [List.map_append, b.queueMap]; rfl
@@ -159,7 +159,7 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
     { others := fun _ _ => Iff.rfl
       ordered := b.ordered
       queuedPhase := fun o ho _ => b.queuedPhase o ho
-      queue := ⟨waited ++ [m], met', pay', p.after, p.length ▸ queue.cap, older_tracked queue p, ?_, ?_,
+      queue := ⟨waited ++ [m], met', pay', p.after, older_tracked queue p, ?_, ?_,
         p.length ▸ p.packed queue.packed⟩
       waits := fun o ho _ => b.waits o ho }
   · have fresh : publicSourceAt entries slot (0 + waited.length) = false := by

@@ -127,7 +127,7 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     let events := toHostLog (project l)
     (row.orphaned = true ↔ ∃ x ∈ subLog (tcpNameId nm) events, ∃ t, x.ev = .entry (.user t .release)) ∧
     (row.orphaned = false → ¬ RecordGivenUp (subLog (tcpNameId nm) events)) ∧
-    ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
+    ∀ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
         (tcpCookieTags cookieKey) →
       ∃ c log, current (cs (tcpNameId nm)) (subLog (tcpNameId nm) events).length = some (c, log) ∧
         RowReads laws row c log (awaitsAt (tcpNameId nm) events) := by

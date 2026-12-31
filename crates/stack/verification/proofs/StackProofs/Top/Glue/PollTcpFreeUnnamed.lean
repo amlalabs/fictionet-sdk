@@ -113,7 +113,7 @@ theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
 theorem tcpFreeUnnamed_frame {start : Nat} (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp start (TcpFreeUnnamed tcp) where
   phase held _ entries free := free.keep (opens := fun _ => False) tcpEntries held.holders.numbers entries fun _ no => no.elim
   settled := by
-    rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
+    rintro _ _ _ ⟨_, ⟨_, _, _, _, settle⟩, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
     · exact free.keep (opens := fun _ => False) tcpEntries (settle_numbers laws settle).1 (.of_entries entries)
         fun _ no => no.elim
     · exact free.write tcpEntries (settle_numbers laws settle).1 lent wrote fun _ _ _ =>

@@ -58,12 +58,12 @@ variable {M Bf Rn Rw Ow : Type}
 incarnation whose record the step left alone (`cs' nm = cs nm`). It holds
 under the post log's own recoverability. -/
 theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) (hnm' : nm ∈ names (toHostLog l'))
     (hcs : cs' nm = cs nm) {inc : Inc Msg} (hinc : inc ∈ cs nm) (hend : ended inc.proto = true)
     (hle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
@@ -87,21 +87,21 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
 non-connection host event, or events with no host part). The old log's
 recoverability, which `OnTime` supplies, finishes the new log. -/
 theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (hnames : names (toHostLog (l ++ es)) = names (toHostLog l))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec

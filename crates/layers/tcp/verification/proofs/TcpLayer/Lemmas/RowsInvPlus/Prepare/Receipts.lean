@@ -58,10 +58,10 @@ section RowTickOfferAndPreparePlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The timed incarnation histories after adding a selected row's suffix. -/
-def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) (es : List (CallsEv Msg)) : Prop :=
@@ -69,7 +69,7 @@ def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val es ∧
     (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
@@ -77,7 +77,7 @@ def TickRowRecordsAfterPlus (laws : TcpStorageLaws mem) (config : memory.Config)
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es clock.val clock.val
 
 /-- The event suffix and incarnation histories after a due row iteration. -/
-def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (slot : Usize) (changed : Nat) (clock : U64) : Prop :=
@@ -85,12 +85,12 @@ def TickRowRecordsPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     TickRowRecordsAfterPlus laws config key cookieKey deviceMtu s' cs l h changed clock es
 
 /-- A selected native timer branch updates its slot and the timed host records. -/
-def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
   ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s i r → guard r s.clock →
@@ -99,12 +99,12 @@ def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
       TickRowRecordsPlus laws config key cookieKey deviceMtu s' cs l h i (slotRecordId i r) s.clock
 
 /-- A deferred expiry keeps the selected records and exposes its native close outcome. -/
-def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
   ∀ (s after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (slot : Usize) (row : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s slot row → guard row s.clock →
@@ -116,7 +116,7 @@ def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory
     row.retrans.first_handoff = .Deferred
 
 theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {guard : conn.Conn Bf Rn → U64 → Prop}
     (receipt : SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu guard) :
     SelectedTickReceiptPlus laws config key cookieKey deviceMtu guard := by
@@ -127,7 +127,7 @@ theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
 
 /-- Restore the selected records and keep the timer's exact event suffix. -/
 theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {s after : Tcp M Bf Rn Rw Ow}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s after : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {clock : U64}
     (kept : TcpLayerTopTimersTickDeferredReceipt.TickRowRecordsKeep laws config key cookieKey deviceMtu s after cs l h slot row clock)
@@ -138,11 +138,11 @@ theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
 
 /-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
 theorem selectedDeferredTickReceiptsPlus_of_native
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (origins : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
       TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
       NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
       TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs) :
@@ -164,7 +164,7 @@ theorem selectedDeferredTickReceiptsPlus_of_native
 
 /-- Waiting handoffs run the ordinary retry or release ECN pacing. When pacing releases, the
 restored deadline determines whether the retry runs now. -/
-structure TickDeferredReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+structure TickDeferredReceiptPlus (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   unheld : SelectedTickReceiptPlus laws config key cookieKey deviceMtu TcpLayerTopTimersTickRtoOk.TickDeferredDue
   heldFuture : SelectedTickReceiptPlus laws config key cookieKey deviceMtu

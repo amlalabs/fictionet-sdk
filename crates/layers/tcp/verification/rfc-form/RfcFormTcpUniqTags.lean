@@ -153,7 +153,7 @@ theorem recReads_no_protocol {Secret Message : Type}
 /-- A fresh record whose only event is an active OPEN already holds the
 specified tuple, before any SYN appears in the protocol log. -/
 theorem recordAt_single_activeOpen {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat} {x : Tagged Message}
     {t : Nat} {localAddress : HostForm.Address} {localPort : UInt16}
@@ -230,7 +230,7 @@ private theorem activeOpen_tag_of_active {Message : Type} {log : List (Tagged Me
 event gives the same held record. Explicitly addressed active OPEN calls
 provide the pair when the record has a TCB. -/
 theorem recordAt_no_protocol_eq {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {log : List (HostEv Message)} {cs ds : Nat → List (Inc Message)} {nm : Nat}
     (named : nm ∈ names log) (left : HostReads cfgOf secret tolPpm cfg log cs cookies)
@@ -265,7 +265,7 @@ theorem recordAt_no_protocol_eq {Secret Message : Type}
     obtain ⟨idx, atTag⟩ := List.mem_iff_getElem?.mp tagMember
     have observe {xs : List (Inc Message)} {x : Inc Message}
         {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
-        (reads : RecReads cfgOf secret tolPpm cfg sub xs s h₀) (one : xs = [x])
+        (reads : RecReads (ownConfig cfgOf nm) secret tolPpm cfg sub xs s h₀) (one : xs = [x])
         (own : x.own = sub.map Tagged.ev) : TagOk x.pair tag := by
       obtain ⟨y, whereRead, tagging⟩ := reads.2.2.2.2.2.2.2.1 idx tag atTag
       have inside : idx < x.own.length := by simpa [own] using (List.getElem?_eq_some_iff.mp atTag).1

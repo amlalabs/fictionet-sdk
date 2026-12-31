@@ -61,7 +61,7 @@ theorem prepare_sim
       ready := fun _ h => nomatch h
       kept := ⟨s, .kept, rfl⟩, send_error := rfl, deferred_at := fun h => (free h).elim }⟩
   obtain ⟨turn, s1, next, retried, current, found⟩ := next_turn hRows hs now
-  have sim := retried.sim hs
+  have sim := retried.sim hRows hs
   have error : s1.send_error = s.send_error := by cases retried <;> rfl
   have free1 := error.trans free
   have errors : q.errors = [] := by rw [hs.errs, free]

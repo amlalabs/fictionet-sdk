@@ -43,12 +43,12 @@ host with that row's send done, the octets in the room (`hwrit`) counted. The ro
 the table's write in place leaves it. The log records the SEND, and every invariant holds. -/
 theorem send_written_live_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
@@ -78,7 +78,7 @@ theorem send_written_live_step
     (hgen_pos : row.generation.val > 0)
     (hsplit_c : cs (tcpNameId nm) = init ++ [last])
     (hlast_tr : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
@@ -156,7 +156,7 @@ theorem send_written_live_step
   have hmeta := dataUser_preserves_meta tcpEndpointConfig last.agreed (last.carried ++ last.own)
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
@@ -294,7 +294,7 @@ theorem send_written_live_step
           have hok_tr := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
           obtain ⟨net0, _, _, htr0⟩ := hok_tr
           have hack_eq := ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-            (config := config) (key := key) htr0 hmatch0.butKarn hft (Or.inl hfin_none)
+            (key := key) htr0 hmatch0.butKarn hft (Or.inl hfin_none)
             hfw.iss_le_una (Nat.le_trans hfw.una_le_next hfw.next_le_max) (span_of_room hfw.send_room) hmax_le_buf0
           have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
           have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
@@ -659,12 +659,12 @@ theorem send_written_live_step
 call records the SEND of `data` (written in the room, `hwrit`) and keeps every invariant. -/
 theorem host_send_live_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
@@ -695,7 +695,7 @@ theorem host_send_live_taken
     (hgen_pos : row.generation.val > 0)
     (hsplit_c : cs (tcpNameId nm) = init ++ [last])
     (hlast_tr : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))

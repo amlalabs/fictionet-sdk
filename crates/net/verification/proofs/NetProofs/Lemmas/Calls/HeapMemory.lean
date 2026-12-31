@@ -3,12 +3,14 @@ import NetProofs.Lemmas.Calls.HeapUdpRows
 import NetProofs.Lemmas.Calls.TableSlices
 import StackProofs.Top.Clone
 
-/-! # `set_memory`: the memory of a new network on a heap
+/-! # `set_memory`: the memory of a new network's sockets on a heap
 
 The one place its body is opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open NetAccept SameVec
+open fictionet_layer_udp.memory (QueueSizes)
+open sockets.layout (TcpBuffers TcpPlaces UdpBuffers)
 
 set_option autoImplicit false
 
@@ -16,40 +18,49 @@ namespace NetCalls
 
 universe u
 
-variable {A G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event}
+variable {A G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event} {limits : NetLimits}
 
-/-- The octets of all the blocks. -/
-noncomputable def memoryCost (A : Type) (cfg : sockets.layout.SocketConfig) (flights : Usize) : ℕ∞ :=
-  tcpRowsCost A cfg.tcp flights + costOf fictionet_layer_tcp.Owed A cfg.tcp.resets +
-    costOf sockets.TcpEntry A cfg.tcp.connections + udpRowsCost A cfg.udp + costOf sockets.UdpEntry A cfg.udp.sockets
+/-- The octets of all the blocks, `tcp` and `udp` the numbers of sockets, when each starts with the places of `placed` and
+the queues of `queued`. -/
+noncomputable def memoryCost (A : Type) (limits : NetLimits) (tcp udp : Usize) (placed : TcpBuffers → TcpPlaces)
+    (queued : UdpBuffers → QueueSizes) : ℕ∞ :=
+  rowsCost HeapTcpRow A tcp (fun asked => tcpRowCost A (placed asked)) (eachOf limits.tcp) +
+    costOf fictionet_layer_tcp.Owed A limits.resets + costOf sockets.TcpEntry A tcp +
+    rowsCost HeapUdpRow A udp (fun asked => queueCost A (queued asked) + queueCost A (queued asked)) (eachOf limits.udp) +
+    costOf sockets.UdpEntry A udp
 
-/-- **`set_memory`**: new memory for `cfg`, which owns every block granted; or none, when one was refused and all the
-others went back. The heap `later` is asked nothing. -/
-theorem set_memory_gives (keeps : Keeps heap log) (later : fictionet_net.iface.heap.Heap G A) (g : G) (acquire : Bool)
-    {cfg : sockets.layout.SocketConfig} {need : sockets.layout.SocketLayout} (tcp : need.tcp_entries = cfg.tcp.connections)
-    (udp : need.udp_entries = cfg.udp.sockets) :
-    ∃ flights : Usize, flights.val = 2 * (cfg.tcp.send_bytes.val / 17 + 2) ∧ ∀ start : H, Gives heap log start (memoryCost A cfg flights)
-      (fictionet_net.iface.owned.set_memory acquire heap later start g cfg need) (FreshMemory cfg g) := by
-  obtain ⟨row, flights, new, count, rows⟩ := tcp_rows_gives keeps cfg.tcp
-  refine ⟨flights, count, fun start => ?_⟩
+/-- **`set_memory`**: new memory for the sockets of `limits`, which owns every block granted; or none, when one was refused
+and all the others went back. The heap `later` is asked nothing. -/
+theorem set_memory_gives (keeps : Keeps heap log) {later : fictionet_net.iface.heap.Heap G A} (grows : Grows later)
+    (g : G × G) (acquire : Bool) {need : sockets.layout.SocketLayout} (tcp : need.tcp.val = (eachOf limits.tcp).length)
+    (udp : need.udp.val = (eachOf limits.udp).length) :
+    ∃ placed queued, (∀ asked, StartPlaces later asked (placed asked)) ∧ (∀ asked, StartQueues later asked (queued asked)) ∧
+      ∀ start, Gives heap log start (memoryCost A limits need.tcp need.udp placed queued)
+        (fictionet_net.iface.owned.set_memory acquire heap later start g (sizesOf limits) need) (NewMemory later limits g) := by
+  obtain ⟨whether, is⟩ := grows.later
+  obtain ⟨placed, places, tcpRows⟩ := tcp_rows_gives keeps is tcp
+  obtain ⟨queued, queues, udpRows⟩ := udp_rows_gives keeps is udp
+  refine ⟨placed, queued, places, queues, fun start => ?_⟩
   unfold fictionet_net.iface.owned.set_memory
-  rw [tcp, udp]
-  refine (rows start).next (fun _ => rfl) ?_
-  rintro _ h rfl held
+  refine .after is ((tcpRows start).next (fun _ => rfl) ?_)
+  intro tcpTable h newTcp held
   refine .join keeps held (places_gives keeps .owed TcpClone.owed_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
   refine .join keeps held (places_gives keeps .tcpEntry StackClone.tcp_entry_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  refine .join keeps held (udp_rows_gives keeps cfg.udp h) (fun _ => rfl) ?_
-  rintro _ h rfl held
+  refine .join keeps held (udpRows h) (fun _ => rfl) ?_
+  intro udpTable h newUdp held
   refine .join keeps held (places_gives keeps .udpEntry StackClone.udp_entry_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  have opened {T : Type} (value : T) (n : Usize) :
-      fictionet_block.table.Table.Insts.CoreConvertFromBlock.from (A := A) (same value n) = ok ⟨same value n, n⟩ := by
-    rw [table_of_block, show (same value n).len = n from same_len value n]
-  exact .done (thenOk (opened _ _) (thenOk (opened _ _) rfl)) ⟨⟨row, new, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ (held.as (by
+  exact .done (thenOk (table_of_block _) (thenOk (table_of_block _) (thenOk (table_of_block _) (thenOk (table_of_block _) rfl))))
+    { tcpRows := ⟨newTcp, rfl⟩
+      tcpOwed := same_val _ _
+      tcpEntries := ⟨need.tcp, tcp, same_val _ _, same_len _ _⟩
+      udpRows := ⟨newUdp, rfl⟩
+      later := rfl
+      udpAddresses := rfl
+      udpEntries := ⟨need.udp, udp, same_val _ _, same_len _ _⟩ } (held.as (by
     rintro _ ⟨_, _, ⟨_, _, ⟨_, _, ⟨_, _, rows, owed, rfl⟩, entries, rfl⟩, sockets, rfl⟩, others, rfl⟩
-    exact .memory (memory := ⟨_, _, _, _, _, _⟩) rows owed entries sockets others
-      (same_len _ _).symm (same_len _ _).symm))
+    exact .memory (memory := ⟨_, _, _, _, _, _⟩) rows owed entries sockets others rfl rfl rfl rfl))
 
 end NetCalls

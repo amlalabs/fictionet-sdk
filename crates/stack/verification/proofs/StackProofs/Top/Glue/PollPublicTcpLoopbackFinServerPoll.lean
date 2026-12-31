@@ -86,7 +86,7 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : ifaceOn! lm im) (ss : AppVec
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) :
     Nonempty (LoopbackTcpServerFinPoll ifc ss server client extra window) := by
   let queued := loopbackServerCloseRow server
   obtain ⟨sent, sequence, acknowledgment, seqWire, ackWire, _, _, _, _, _, sentOwes, _, _, _, _, _, _, wakeFrom,
@@ -123,9 +123,9 @@ theorem bare_ip_loopback_tcp_server_fin_poll (ifc : ifaceOn! lm im) (ss : AppVec
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietStack reports udpErr udpCount
-  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quietStack reports udpErr udpCount
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietStack reports udpErr noUdp
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quietStack reports udpErr noUdp
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf server.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment window) [] [])
   obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,

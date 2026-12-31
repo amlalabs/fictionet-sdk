@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Top.Glue.PollClosingSweep
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollTcpLeavingSwept
@@ -12,6 +13,8 @@ takes the mark back settles the rows. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
+
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
 
@@ -55,7 +58,7 @@ theorem TcpSeated.none_leaving (seated : TcpSeated tcp one)
   obtain ⟨es, e, read, here, left⟩ := leaving_entry.mp leaves
   obtain ⟨rows, count, asked⟩ := StackEffect.tcpSockets_any_leaving_iff.mp none_
   rw [StackEffect.tcpSockets_rows_eq] at count
-  obtain ⟨_, _, counted, inside, _⟩ := seated es read i e here
+  obtain ⟨_, _, counted, inside, _⟩ := seated.row es read i e here
   obtain rfl := Library.ok_inj (count.symm.trans counted)
   rcases asked with ⟨empty, _⟩ | ⟨_, again, all⟩
   · omega
@@ -98,14 +101,16 @@ theorem TcpSocketsPolled.leaving_kept {reads : U64} (moved : TcpSocketsPolled tc
     fun off i row _ => (moved.untouched laws off).2 i row
 
 /-- The sweep that ends a poll. -/
-theorem finish_egress_poll_leaving {swept : Bool}
+theorem finish_egress_poll_leaving (memory : TcpMemoryLaws tcp) {swept : Bool}
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after))
     (seated : TcpSeated tcp after.tcp)
     (told : after.tcp.host.reports_owed = false → ∀ i row, SlotSome Mem after.tcp.host i row →
       row.reports.pending = false)
     (kept : TcpLeavingKept tcp before.tcp) : TcpLeavingKept tcp after.tcp := by
   have marks := finish_egress_poll_bookkeeping laws.rows sweep
-  unfold sockets.upper.SocketSet.finish_egress_poll at sweep
+  replace sweep := StackEffect.socketSet_finish_egress_poll_ran sweep
+  obtain ⟨_, _, sweep, -, -, rfl⟩ := sweep
+  unfold sockets.upper.SocketSet.finish_tcp_poll at sweep
   cases touched : before.tcp.touched with
   | false =>
     rw [touched, ite_eq_right Bool.false_ne_true] at sweep
@@ -125,12 +130,13 @@ theorem finish_egress_poll_leaving {swept : Bool}
       rw [pending, ite_eq_left rfl] at sweep
       obtain ⟨⟨_, _⟩, settle, sweep⟩ := Library.bind_ok_inv sweep
       cases Library.ok_inj sweep
-      obtain ⟨none_, wake⟩ := marks.pendingWake touched pending
-      exact ⟨fun _ => settle_pending_left laws tcpEntries settle (told none_), fun off =>
-         seated.none_leaving (wake off).1⟩
+      exact ⟨fun _ => settle_pending_left laws tcpEntries memory settle
+          (told (tcp_settle_pending_reports laws.rows memory settle)),
+        fun off => seated.none_leaving (marks.pendingWake touched pending off).1⟩
 
 /-- A poll. -/
 theorem TcpTablePolled.leaving_kept {reads : U64} (moved : TcpTablePolled tcp udp reads one after)
+    (memory : TcpMemoryLaws tcp)
     (seated : TcpSeated tcp after.tcp)
     (told : after.tcp.host.reports_owed = false → ∀ i row, SlotSome Mem after.tcp.host i row →
       row.reports.pending = false)
@@ -139,7 +145,7 @@ theorem TcpTablePolled.leaving_kept {reads : U64} (moved : TcpTablePolled tcp ud
   | polled phases => exact phases.leaving_kept tcpEntries laws kept
   | swept phases sweep same_ =>
     rw [same_] at seated told ⊢
-    exact finish_egress_poll_leaving tcpEntries laws sweep seated told (phases.leaving_kept tcpEntries laws kept)
+    exact finish_egress_poll_leaving tcpEntries laws memory sweep seated told (phases.leaving_kept tcpEntries laws kept)
 
 #print axioms TcpTablePolled.leaving_kept
 

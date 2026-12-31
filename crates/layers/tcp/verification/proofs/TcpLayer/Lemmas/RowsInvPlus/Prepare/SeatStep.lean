@@ -27,12 +27,12 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem seat_syn_iss_step {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {row seated : conn.Conn Bf Rn} {micros : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
@@ -41,7 +41,7 @@ theorem seat_syn_iss_step {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     (run : seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key micros s.clock =
         ok seated) :
-    SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i seated ∧
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i seated ∧
       ∀ s', SlotUpdate mem s s' i seated → s'.reports_owed = s.reports_owed → s'.advice_owed = s.advice_owed →
         TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧
           RecordsStep mem laws config key cookieKey deviceMtu s cs s' l := by

@@ -110,7 +110,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     (fine : hostRx.micros = 0#u64) (turn : hostRx.turn = 1#usize) (mtu : hostRx.device_mtu = 1500#u32)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (issEarlier : serverReceive.incarnation.send.iss.val < serverSeq.val)
     (timeWait : 0#u64 < serverReceive.incarnation.timers.time_wait)
@@ -204,20 +204,19 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   have count : apps.consumed.tcp.count ≠ 0#usize := by
     rw [apps.consumedState]
     exact fun h => tcpCount (prev.readback.tcpCount ▸ h)
+  have noUdp : NoUdpSocket apps.consumed.udp := by rw [apps.consumedState, prev.readback.udp]; exact noUdp
   have prePull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter (tableClocked apps.consumed 0#u64) prev.quiet
     (by rw [apps.consumedState]; exact prev.reports)
-    (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
-    (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
+    (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr) noUdp
   have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { tableClocked apps.consumed 0#u64 with udp_quiet := true } prev.frame prev.datagram
     (.Row 1#usize) hostRx prev.quiet count (by rw [prev.frameLength]; decide) (by rw [prev.frameLength]; decide)
     prev.ipv4 prev.ihl (by rw [prev.total, prev.frameLength]) prev.tos prev.mf prev.offset prev.protocol
     prev.source prev.destination (ack_frame_answers_at_once prev.ipv4 prev.ihl (encoded_ack prev.payload)) take
   have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter { received with udp_quiet := true } prev.quiet reports
-    (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr)
-    (by show apps.consumed.udp.count = 0#usize; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpCount)
+    (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr) noUdp
   have noRoom : beforeFinish.tcp.room_given = false := by show apps.consumed.tcp.room_given = false; rw [apps.consumedState]
   have noPend : beforeFinish.tcp.pending = false := by show apps.consumed.tcp.pending = false; rw [apps.consumedState]; exact prev.readback.pending.trans pending
-  have finish := finish_egress_poll_no_pending beforeFinish rfl noRoom noPend
+  have finish := finish_egress_poll_no_pending beforeFinish rfl noRoom noPend noUdp.leaving
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, _, _, mf,
       offset, _, proto, source, dest, _, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi prev.ifcAfter pulled socketsAfter hostPrep hostAfter sent clientAcked extra

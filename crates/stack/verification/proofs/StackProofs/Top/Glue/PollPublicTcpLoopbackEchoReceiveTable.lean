@@ -190,6 +190,13 @@ theorem loopback_echo_ready_of (row : LoopbackTcpRow)
     Slice.ext a loopbackEchoPayload (by rw [← held, ← joined, emptyB, List.append_nil])
   rw [front]
 
+/-- The storage view of an owned ring is its vector. -/
+theorem loopback_ring_view_length (rb : ring.Ring (alloc.vec.Vec U8)) :
+    ((bufLaw vecTcpStorageLaws).view rb.storage).length = rb.storage.val.length := by
+  have read := (bufLaw vecTcpStorageLaws).as_ref rb.storage
+  change ok rb.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rb.storage) at read
+  rw [← Library.ok_inj read]
+  rfl
 
 #print axioms loopback_echo_one_connection
 #print axioms loopback_echo_find_server

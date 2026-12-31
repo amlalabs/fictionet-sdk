@@ -88,7 +88,7 @@ send MSS `0` on a quiet `SYN-SENT` row, parameterized by `controlOnly`, over the
 relation (the row's clock moves, `RowBumpAt`). -/
 theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -117,7 +117,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
-    (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    (control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel

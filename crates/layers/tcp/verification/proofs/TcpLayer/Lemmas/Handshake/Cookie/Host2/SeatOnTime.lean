@@ -77,7 +77,7 @@ theorem ackDeadlinesOkCalls_same_time {l : List (CallsEv Msg)} {nm : Nat} {a : A
 /-- **The host half of a seated cookie confirmation.** See the module
 comment. -/
 theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {now : U64} {b : Bl}
@@ -87,7 +87,7 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     -- The row in LISTEN that takes the <ACK>, and the pair the lookup named.
@@ -97,7 +97,7 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (hp : p = ⟨⟨tcpToAddr dstA, UInt16.ofNat dp.val⟩, ⟨tcpToAddr srcA, UInt16.ofNat sp.val⟩⟩)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (hxt : y.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))
@@ -124,7 +124,7 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
     let evs := openEvs nm p r rm sx sm y ym ++ rest
     let cs' := seatedLogs cs (toHostLog l) nm (init ++ [openInc inc p a r rm sx sm y ym es])
     Kept R tcpReading (l ++ evs) (h ++ [.below b]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
       (tcpCookieTags cookieKey) ∧
     R.At t evs ∧
     (RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ evs) → OnTime R l evs t t) := by
@@ -141,7 +141,7 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
       (by simp [evs, openEvs])
   -- `Kept`
   have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) hrest
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
     refine unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 ?_
     intro event member time error equal
@@ -151,7 +151,7 @@ theorem seat_host_and_ontime_of_reads {mem : memory.Memory M Bf Rn Rw Ow}
     · cases equal
     · cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
-  have pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
     refine lastRulesOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_ ?_
     all_goals

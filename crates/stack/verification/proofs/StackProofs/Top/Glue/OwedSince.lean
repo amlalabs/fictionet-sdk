@@ -184,9 +184,9 @@ theorem ends (start : AllPutOff mid P) {m : PublicModel p} {isIp : Bool} {now : 
   have ⟨_, _, _, kind⟩ := here
   have clock := (run.tcp_polled.tcp reached.lower.maxTime).clock tableClock
   exact (end_egress_poll_keeps (I := TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host)
-    (fun at_ kept ran => kept.of_pull p.storage.tcpLayer ((at_.elim (·.trans run.tcp_polled.clock) (·.trans clock)) ▸ held.by_now)
+    p.storage.tcpMemory (fun at_ kept ran => kept.of_pull p.storage.tcpLayer ((at_.elim (·.trans run.tcp_polled.clock) (·.trans clock)) ▸ held.by_now)
         ran)
-    (fun kept ran => kept.of_settle p.storage.tcpLayer ran) sweep
+    (fun kept _ ran => kept.of_settle p.storage.tcpLayer ran) sweep
     (run.keeps (public_poll_step_laws p) (carries start kind) (tcpIdle := false) here held).2.owed).1
 
 #print axioms ends

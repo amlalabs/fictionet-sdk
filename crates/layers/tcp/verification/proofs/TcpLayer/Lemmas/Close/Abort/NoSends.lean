@@ -73,14 +73,14 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem call_abort_no_sends
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (b : Bool)
@@ -113,7 +113,7 @@ theorem call_abort_no_sends
     (hr1_idle : r1.keep_alive_owed = conn.KeepAlive.No)
     (hr1_rtt : r1.rtt_config = r.rtt_config)
     (hcm_r1 : ColdMaskSound r1)
-    (hwf_r1 : ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1)
+    (hwf_r1 : ∀ cs' l', SlotWf laws (config.places (slotRecordId nm.row r)) deviceMtu cs' l' nm.row r1)
     (hr1_end : r1.recv_buffer.len = 0#usize ∧ r1.recv.fin = false ∧
       r1.incarnation.ended = r.incarnation.ended)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
@@ -197,7 +197,7 @@ theorem call_abort_no_sends
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact (hm.live_sync (by simp [HasFourTuple, hst])).1
   -- Step 1: `.user t .abort`
-  obtain ⟨htr1, hno1⟩ := endpoint_snoc_abort_user (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+  obtain ⟨htr1, hno1⟩ := endpoint_snoc_abort_user (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0
     tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened t
     htr_inc hm.no_pending_obl htr_le hlive_inc
   set inc1 := TcpLayerTopRecoverable.extendLast inc e1
@@ -207,15 +207,15 @@ theorem call_abort_no_sends
     show proj (entries inc1.log) = proj (entries inc.log)
     rw [hinc1_ent, TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
   have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
-  have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc1_ok : inc1.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
     ⟨net, hnet, hev1, by rw [hinc1_ent]; exact_flag htr1⟩
-  have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc1]) :=
+  have hre1 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc1]) :=
     incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
       (fun _ _ h => by dsimp [e1] at h; cases h)
       (fun _ h => by dsimp [e1] at h; cases h)
       (by rw [hinc1_proto]) hinc1_ok
-  have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) (tcpCookieTags cookieKey) :=
     TcpLayerTopRecoverable.hostReads_snoc hreads hm.in_names hcs_eq x1 hhost_le rfl
       (tagOk_none inc.pair (.user t .abort) rfl rfl rfl)
@@ -279,10 +279,10 @@ theorem call_abort_no_sends
     rcases hx with h0 | rfl
     · exact htr_le x h0
     · exact Nat.le_refl _
-  have hvalid2 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+  have hvalid2 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 inc.agreed
       (proj (entries inc.log ++ [Entry.user t .abort]) ++ [.closed t .abort]) := by
     rw [TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
-    apply validTraceUntimed_snoc_closed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+    apply validTraceUntimed_snoc_closed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 inc.agreed
       inc.proto t .abort htr_inc.2.2.2.2.1
       (fun e he => by
         obtain ⟨en, hen, hpr⟩ := List.mem_filterMap.mp he
@@ -296,7 +296,7 @@ theorem call_abort_no_sends
       (fun hl ho => absurd ⟨hl, ho⟩ hnla_ok)
       (fun htw hle_tw => absurd ⟨htw, hle_tw⟩ hntw_ok)
       (fun hmay => by rw [hno_rst_ab] at hmay; cases hmay)
-  have htr1ctx : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr1ctx : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.user t .abort]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
@@ -307,7 +307,7 @@ theorem call_abort_no_sends
     subst net1
     rw [hinc1_ent] at trace
     exact trace
-  obtain ⟨htr2, hno2⟩ := endpoint_snoc_closed_after_abort (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+  obtain ⟨htr2, hno2⟩ := endpoint_snoc_closed_after_abort (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0
     tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.user t .abort]) inc.start.isReopened t
     (entries inc.log).length htr1ctx (by exact_flag hno1) htr1_le hvalid2
     (by simp) (by simp)
@@ -333,7 +333,7 @@ theorem call_abort_no_sends
       { inc with own := (inc.own ++ [e1]) ++ [e2] }
     rw [List.append_assoc]
     rfl
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1) :=
     ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
@@ -342,7 +342,7 @@ theorem call_abort_no_sends
     rcases he with h0 | rfl
     · exact hhost_le e h0 ta hta
     · simp [x1, e1, HostEv.time, Ev.time, Entry.time] at hta; omega
-  have hre2 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc2]) :=
+  have hre2 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc2]) :=
     incReopens_extendLast_closeAbort hR1
       (by rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hm.in_names)
       (by simp [TcpLayerTopRecoverable.csSnoc, inc1]) hhost_le1 rfl
@@ -366,7 +366,7 @@ theorem call_abort_no_sends
     (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc2_proto, hinc1_proto, sndState_snoc_closed]; rfl))
     (TcpLayerTopRecoverable.incOk_snoc_no_receive hR1 named1 records1 x2
       (by intro rr more; simp [x2, e2, entries]) complete1 hinc2_ok) hre2
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rwa [hhost_eq, show toHostLog l ++ [x1, x2].map (HostEv.conn nmId) =
       (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2] by simp]
@@ -626,7 +626,7 @@ theorem call_abort_no_sends
             closed_fin_none := fun _ => hr1_fin
             iss_lt := by rw [hr1_iss]; exact hrows.iss_lt nm.row r hslI
             rx_shift_eq := by
-                rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
+                rw [TcpLayerTopCloseRowEnd.recordId_same hgen1, hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
             retrans_limits_wf := by
                 rw [hr1_retrans]; exact hrows.retrans_limits_wf nm.row r hslI
             next_rtt_default := by
@@ -653,7 +653,7 @@ theorem call_abort_no_sends
     listen_start_clean := hls'
     slot_wf := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨hji, hsl0⟩
-      · exact hwf_r1 cs' (l ++ es)
+      · exact (congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same hgen1)).symm ▸ hwf_r1 cs' (l ++ es)
       · exact slotWf_other_slot hji (fun _ _ => hne_nmId j r' hji) hcs'_ne hhost_eq
           (hne_nmId j r' hji) (hrows.slot_wf j r' hsl0)
     closed_inc_ended := fun n hn c hc' hnot => by
@@ -693,6 +693,8 @@ theorem call_abort_no_sends
         exact ⟨hend0, hpack, fun hrec' =>
           closed_inc_ack_of_recoverable hR2 (hreop' n hn) (hls' n hn)
             (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
+    ungiven_places := hrows.ungiven_places.of_slot hslI (.inl hgen1)
+      (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
     unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
       rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
       · rw [hst1] at hf1; cases hf1

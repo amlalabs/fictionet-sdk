@@ -100,7 +100,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     (pending : ss.tcp.pending = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) :
     Nonempty (LoopbackTcpFirstClosePoll fourth.ifcAfter last.socketsAfter handle
       serverAcked (loopbackEchoClientDrained receiver) extra) := by
   have entries := last.readback.tcpEntries.trans (app.entries.trans fourth.readback.tcpEntries)
@@ -149,7 +149,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     fields.state owned fields.fin noReports first clock fine last.readback.tcpNow turn owes deferred reports
     retrans timeWait idleTimer rto serverWake serverQuiet spareQuiet noPending
     (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged) cfg
-    (by rw [udp]; exact udpErr) (by rw [udp]; exact udpCount)
+    (by rw [udp]; exact udpErr) (by rw [udp]; exact noUdp)
 
 #print axioms loopback_echo_client_operative_fin_ready
 #print axioms bare_ip_loopback_tcp_first_close_after_echo

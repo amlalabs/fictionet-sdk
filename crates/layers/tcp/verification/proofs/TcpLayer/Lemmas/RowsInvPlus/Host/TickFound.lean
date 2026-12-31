@@ -27,15 +27,15 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusHost
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s t : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} {found : Option Usize} {now : U64}
 
 /-- The row found holds a connection whose record a timer may end. -/
-def FoundMayEnd (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def FoundMayEnd (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (found : Option Usize) : Prop :=
   ∃ i row cs, found = some i ∧ SlotSome mem s i row ∧ HasFourTuple row.state ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey) ∧ RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
     RowMayEnd laws deviceMtu cs l i row
 
@@ -45,7 +45,7 @@ def FoundLives (mem : memory.Memory M Bf Rn Rw Ow) (s t : Tcp M Bf Rn Rw Ow) (fo
     row1.ends = row.ends ∧ Lives row1 now
 
 /-- What the due timers of the row found left behind. -/
-structure Ticked (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+structure Ticked (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s t : Tcp M Bf Rn Rw Ow)
     (l es : List (CallsEv Msg)) (h : List LayerEv) (found : Option Usize) : Prop where
   rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu t (l ++ es) h

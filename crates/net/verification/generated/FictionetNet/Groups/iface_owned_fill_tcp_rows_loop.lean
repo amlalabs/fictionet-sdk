@@ -3,14 +3,14 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Filling
-public import FictionetBlock.Groups.block_Filling_full
-public import FictionetBlock.Groups.block_Filling_len
-public import FictionetBlock.Groups.block_Filling_push
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetStack.Groups.sockets_layout_TcpBuffers
+public import FictionetStack.Groups.sockets_layout_TcpPlaces_NONE
+public import FictionetStack.Groups.sockets_layout_TcpPlaces_of
 public import FictionetNet.Groups.iface_heap_Heap
-public import FictionetNet.Groups.iface_owned_tcp_row
+public import FictionetNet.Groups.iface_owned_all
+public import FictionetNet.Groups.iface_owned_push_tcp_rows_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,23 +33,32 @@ namespace fictionet_net
 @[rust_loop]
 def iface.owned.fill_tcp_rows_loop
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_tcp.memory.Config)
+  (groups : Slice (Std.Usize × fictionet_stack.sockets.layout.TcpBuffers))
+  (bare : Bool)
   (rows : fictionet_block.block.Filling (fictionet_layer_tcp.conn.Conn
   (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-  fictionet_layer_tcp.assemble.Run A)) A) :
+  fictionet_layer_tcp.assemble.Run A)) A) («at» : Std.Usize) :
   Result (H × (fictionet_block.block.Filling (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
     fictionet_layer_tcp.assemble.Run A)) A))
   := do
-  let i ← fictionet_block.block.Filling.len rows
-  if i < cfg.connections
+  let i := Slice.len groups
+  if «at» < i
   then
-    let (o, heap1) ← iface.owned.tcp_row heapHeapInst heap cfg
-    match o with
-    | none => ok (heap1, rows)
-    | some row =>
-      let (_, rows1) ← fictionet_block.block.Filling.push rows row
-      iface.owned.fill_tcp_rows_loop heapHeapInst heap1 cfg rows1
+    let p ← Slice.index_usize groups «at»
+    let (count, _) := p
+    let (_, buffers) := p
+    let places ←
+      if bare
+      then ok fictionet_stack.sockets.layout.TcpPlaces.NONE
+      else fictionet_stack.sockets.layout.TcpPlaces.of buffers
+    let (b, heap1, rows1) ←
+      iface.owned.push_tcp_rows heapHeapInst heap rows count places
+    if b
+    then
+      let at1 ← «at» + 1#usize
+      iface.owned.fill_tcp_rows_loop heapHeapInst heap1 groups bare rows1 at1
+    else ok (heap1, rows1)
   else ok (heap, rows)
 partial_fixpoint
 
@@ -60,7 +69,8 @@ def iface.owned.fill_tcp_rows
   (rows : Option (fictionet_block.block.Filling (fictionet_layer_tcp.conn.Conn
   (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
   fictionet_layer_tcp.assemble.Run A)) A))
-  (cfg : fictionet_layer_tcp.memory.Config) :
+  (groups : Slice (Std.Usize × fictionet_stack.sockets.layout.TcpBuffers))
+  (bare : Bool) :
   Result ((Option (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
     fictionet_layer_tcp.assemble.Run A)) A)) × H)
@@ -69,12 +79,8 @@ def iface.owned.fill_tcp_rows
   | none => ok (none, heap)
   | some rows1 =>
     let (heap1, rows2) ←
-      iface.owned.fill_tcp_rows_loop heapHeapInst heap cfg rows1
-    let r ← fictionet_block.block.Filling.full rows2
-    match r with
-    | core.result.Result.Ok rows3 => ok (some rows3, heap1)
-    | core.result.Result.Err rows3 =>
-      let heap2 ← heapHeapInst.give_back heap1 rows3
-      ok (none, heap2)
+      iface.owned.fill_tcp_rows_loop heapHeapInst heap groups bare rows1
+        0#usize
+    iface.owned.all heapHeapInst heap1 rows2
 
 end fictionet_net

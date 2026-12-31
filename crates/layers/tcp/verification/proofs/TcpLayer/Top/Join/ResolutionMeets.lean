@@ -81,13 +81,12 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     obtain ⟨next, es, ev, result, ⟨after, retired⟩, atTime, onTime, how⟩ :=
       TcpLayerTopAssemblyDischarges.arrive_taken_or_left now b rel.1 evidence
     have rows := (RowsKept.refl s).of_arrive (laws := laws) result
-    have places := ((TcpLayerNoHangs.keeps_fixed s).arrive ⟨_, _, rel.1⟩ (.refl _) result).runs
     have nextRel (shape : ev = .below b ∨ ev = .offered b) :
         OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ [ev]) := by
       have none_ : ∀ a ∈ tookAbove tcpReading h [ev], a = .call 0 .abort := by
         rcases shape with rfl | rfl <;> simp [tookAbove]
       have named := rel.named.of_quiet (·.toRel) lasting after none_ rows.holders atTime
-      refine rel.of_retired named ?_ rows retired places ?_ ?_
+      refine rel.of_retired named ?_ rows retired ?_ ?_
       all_goals rcases shape with rfl | rfl <;> simp [crossedResolution, downs]
     refine ⟨.Done, next, result, trivial, ?_⟩
     rcases how with rfl | ⟨rfl, held, control, _⟩
@@ -106,7 +105,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     have nextRel := rel.of_ordinary kept rfl (·.of_waiterKept (.of_callRows rows))
       (·.of_callRows · inv.1.gen_mono rows markers)
       (.of_crossed rfl rel.1.kept kept.1.kept (by simp)) (rel.skips_of_silent kept.1)
-      (TcpLayerNoHangs.call_fixed rel.1 result (.refl s)).runs
     simp only [clock]
     exact ⟨answer, next, es, result, nextRel, atTime, nextRel.onTime onTime⟩
   · intro s log h now rel
@@ -116,7 +114,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
       (fun _ _ _ ⟨_, same⟩ => by subst same; rfl)
     have nextRel := rel.of_rowsKept kept (by cases p <;> rfl) ((RowsKept.refl s).of_pull laws run)
       (.of_stable stable)
-      ((TcpLayerNoHangs.keeps_fixed s).pull ⟨_, _, rel.1⟩ (.refl _) run).runs
       (by cases p <;> simp [pulled]) (by cases p <;> rfl)
     simp only [clock]
     refine ⟨p, next, es, run, nextRel, atTime, nextRel.onTime onTime, fun x up why back => ?_⟩
@@ -130,7 +127,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
     rw [split] at kept' ⊢
     have lastRel := nextRel.of_rowsKept kept' rfl (.of_rows (congrArg Tcp.rows same))
       (.of_rows (congrArg Tcp.rows same))
-      (congrArg (fun t : Tcp M Bf Rn Rw Ow => TcpLayerSackInv.tablePlaces mem t.rows) same)
     exact ⟨last, es', run', lastRel, atTime', lastRel.onTime onTime'⟩
   · intro s log h rq _
     cases rq
@@ -146,7 +142,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         (by simpa only [List.append_nil] using after) (by simp [tookAbove]) rows.holders made.at
     have preparedRel := rel.of_rowsKept (es := es) (crossed := [])
       (by simpa only [List.append_nil] using kept) rfl rows cleared
-      ((TcpLayerNoHangs.keeps_fixed s).prepare ⟨_, _, rel.1⟩ (.refl _) read).runs
     simp only [List.append_nil] at preparedRel
     simp only [clock, strict_clock]
     refine ⟨o, prepared, es, read, preparedRel, made.at, ?_, ?_⟩
@@ -160,7 +155,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         have rows := RowsRel.of_emit (laws := laws) rel.1.toRel read len run
         have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told)
           (.of_crossed rfl kept.1.kept kept'.1.kept (by simp)) (preparedRel.skips_of_kept skips)
-          ((TcpLayerNoHangs.keeps_fixed prepared).emit ⟨_, _, preparedRel.1⟩ (.refl _) run).runs
         exact ⟨next, out', es', run, sameLen, nextRel,
           by rw [strict_clock] at atTime'; exact atTime',
           nextRel.onTime (by simpa only [strict_clock] using onTime')⟩
@@ -169,7 +163,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
           refused_told (why := why) lasting rel.1 read kept
         have rows := RowsRel.of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run
         have nextRel := preparedRel.of_ordinary kept' rfl (·.of_waiterKept (.of_done rows)) (·.of_done · rows told) due
-          (preparedRel.skips_of_kept skips) ((TcpLayerNoHangs.keeps_fixed prepared).unsent ⟨_, _, preparedRel.1⟩ (.refl _) run).runs
+          (preparedRel.skips_of_kept skips)
         exact ⟨next, es', run, nextRel,
           by rw [strict_clock] at atTime'; exact atTime',
           nextRel.onTime (by simpa only [strict_clock] using onTime')⟩
@@ -180,7 +174,6 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
           keptRows.holders atTime'
         have nextRel := preparedRel.of_rowsKept kept' rfl keptRows
           (.of_stable (stable.mono fun _ _ _ step => step.2))
-          (TcpLayerNoHangs.deferred_fixed laws (.refl prepared) run).runs
         exact ⟨next, es', run, DeferredThen.plain (fun _ bad => bad) nextRel, atTime',
           nextRel.onTime (onTime_strict kept'.2.refused onTime')⟩
     · intro none

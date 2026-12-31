@@ -94,7 +94,7 @@ def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
 
 /-- Append the donor's report after the recipient SYN while the donor's own
 record still ends in its handoff close. -/
-theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {paired : Nat → List (Inc Msg)}
     {donor listener : Nat} {pre : List (Inc Msg)} {previous : Inc Msg}
@@ -133,7 +133,7 @@ theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Ta
   exact ⟨by simpa only [List.append_assoc, List.cons_append, List.nil_append] using full, done⟩
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {tcpKey : Array U8 32#usize}
+  {config : TcpHostConfig} {tcpKey : Array U8 32#usize}
   {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}

@@ -40,7 +40,7 @@ variable {M Bf Rn Rw Ow : Type}
 <ACK>. -/
 theorem probe_recvOk
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
@@ -55,7 +55,7 @@ theorem probe_recvOk
       (probeRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x [])
       bytes sack sackLen ce c')
     (hrecv : Received net si.bytes (.accept x)) :
-    RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]
+    RecvOk net (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) a [.received r, .sent s]
       (probeRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x []) := by
   obtain ⟨run, op, -, -, -, clock⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hc
@@ -97,13 +97,13 @@ theorem probe_recvOk
   have hverd : rxVerd c x = .outsideWindow := by simp [rxVerd, hpaws, hin]
   -- the log `[r, s]` paced no reply
   have never : c.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
-    have sync := env.invalid_ack_sync config.receive_bytes key
+    have sync := env.invalid_ack_sync (config.receive_bytes nm) key
     rw [invalidAckAt_rs] at sync
     exact sync
-  have hpace : invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) a
+  have hpace : invalidAckPaced (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) a
       [.received r, .sent s] eff.val = false := by
     rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync clockC
-      config.receive_bytes key hxt]
+      (config.receive_bytes nm) key hxt]
     unfold TcpEffect.invalidAckWithinPace
     rw [never]
     exact decide_eq_false (fun paced => absurd paced.1 (Nat.not_le.mpr clockC))
@@ -112,12 +112,12 @@ theorem probe_recvOk
       openRxWithThrottle c eff.val si.bytes (ackArrival x si) .replyAck false [] none false :=
     (openRxWithThrottle_false c _ _ _ _ _ _ _ hne).symm
   rw [heq]
-  refine TcpLayerTopHandshakeSynRecvClassifyEnv.recvOk_unprocessed_sr config.receive_bytes key net env
+  refine TcpLayerTopHandshakeSynRecvClassifyEnv.recvOk_unprocessed_sr (config.receive_bytes nm) key net env
     eff.val si.bytes (ackArrival x si) hrecv hxt ?_ .replyAck false false hne (fun h => by cases h)
     (TcpLayerTopHandshakeSynRecvClassifyEnv.crossingSynAck_false_of_shape _ _ (Or.inl hsyn)) ?_
   · have hsynx : x.header.flags.syn = false := hsyn
     simp [discardsSyn, ackArrival, hsynx]
-  · refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_outside config.receive_bytes key a _ _
+  · refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_outside (config.receive_bytes nm) key a _ _
       env.phase env.time_wait
       (by show rxVerd c x ≠ _; rw [hverd]; decide)
       (by show rxVerd c x ≠ _; rw [hverd]; decide) hrst

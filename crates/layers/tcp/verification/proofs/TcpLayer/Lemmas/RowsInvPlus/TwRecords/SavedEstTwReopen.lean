@@ -241,7 +241,7 @@ end PureLogHelpers
 
 section TwStay
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}

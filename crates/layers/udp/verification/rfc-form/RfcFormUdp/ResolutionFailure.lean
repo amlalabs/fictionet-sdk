@@ -115,7 +115,7 @@ theorem recordResolutionFailure_counts (token : Nat) (pending : List PendingSend
   induction pending with
   | nil => exact ⟨rfl, rfl⟩
   | cons packet rest ih =>
-    rcases packet with ⟨req, source, state, ended⟩
+    rcases packet with ⟨req, source, slot, state, ended⟩
     cases state with
     | ready | failed _ =>
       simp [recordResolutionFailure, reportsStillOwed, sendsStillPending, SendResolution.recordFailure,

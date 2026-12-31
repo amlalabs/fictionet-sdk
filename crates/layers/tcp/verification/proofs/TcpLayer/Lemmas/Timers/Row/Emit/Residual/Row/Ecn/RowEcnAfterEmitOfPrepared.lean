@@ -86,7 +86,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem row_ecn_after_emit_of_prepared
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -118,10 +118,10 @@ theorem row_ecn_after_emit_of_prepared
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →

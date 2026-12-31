@@ -1,5 +1,5 @@
 import FictionetStack.Groups.sockets_ListenEndpoint
-import FictionetStack.Groups.sockets_tcp_TcpSockets
+import FictionetStack.Groups.sockets_layout_TcpPlaces
 import Library
 import StackProofs.Lemmas.SliceWritten
 

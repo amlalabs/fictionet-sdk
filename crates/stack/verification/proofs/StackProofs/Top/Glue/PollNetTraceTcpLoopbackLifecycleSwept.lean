@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpAddFirst
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleStatus
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleReuse
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinTerminalReuse
@@ -20,53 +21,16 @@ private theorem first_entry (first second : sockets.TcpEntry) (third : Option so
     (loopbackEntriesList first second third)[0]? = some first := by
   cases third <;> rfl
 
-/-- An add that takes row 0 from the free entry there names a socket that was never opened. The TCP
-host stays as it was. -/
-theorem added_unopened {ss next : AppVecSockets} {handle : sockets.TcpHandle} {free : sockets.TcpEntry} {rows : Usize}
-    (count : tcpRows.count ss.tcp.host.rows = ok rows) (some_ : 0#usize < rows)
-    (entry : ss.tcp.entries.val[0]? = some free) (isFree : free.state = .Free)
-    (fits : free.generation < core.num.U32.MAX)
-    (add : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss = ok (.Ok handle, next)) :
+/-- An add that takes row 0 names a socket that was never opened. The TCP host stays as it was. -/
+theorem added_unopened {ss next : AppVecSockets} {handle : sockets.TcpHandle} {rows : Usize}
+    (counted : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok rows)
+    (slot : UScalar.cast .Usize handle.row = 0#usize)
+    (add : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss loopbackTcpBuffers = ok (.Ok handle, next)) :
     next.tcp.host = ss.tcp.host ∧ ∃ now, next.tcp.entries.val[0]? = some now ∧ now.opened = none := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at add
-  obtain ⟨⟨_, _⟩, added, add⟩ := Library.bind_ok_inv add
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj add
-  obtain ⟨found, counted, added⟩ := Library.bind_ok_inv added
-  have same_ : found = rows := by
-    unfold sockets.tcp.TcpSockets.rows Tcp.memory at counted
-    rw [Std.bind_ok] at counted
-    exact Library.ok_inj (counted.symm.trans count)
-  subst same_
-  obtain ⟨⟨_, _, _⟩, loop, added⟩ := Library.bind_ok_inv added
-  simp only [Std.uncurry_apply_pair] at added
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj added
-  refine ⟨rfl, ?_⟩
-  have view : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ss.tcp.entries =
-      ok (ss.tcp.entries.slice, alloc.vec.Vec.mk) := rfl
-  have first : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      ss.tcp.entries.slice 0#usize = ok (some free, fun now => ss.tcp.entries.slice.set_opt 0#usize now) := by
-    unfold core.slice.Slice.get_mut
-    change ok (ss.tcp.entries.val[0]?, _) = _
-    rw [entry]
-  rw [sockets.tcp.TcpSockets.add_loop, ite_eq_left some_, view, Std.bind_ok, Std.uncurry_apply_pair, first,
-    Std.bind_ok, Std.uncurry_apply_pair] at loop
-  dsimp only at loop
-  rw [isFree] at loop
-  simp only [Std.bind_ok, ↓reduceIte] at loop
-  rw [ite_eq_left fits] at loop
-  obtain ⟨generation, _, loop⟩ := Library.bind_ok_inv loop
-  obtain ⟨tag, _, loop⟩ := Library.bind_ok_inv loop
-  obtain ⟨_, _, loop⟩ := Library.bind_ok_inv loop
-  obtain ⟨row, small, loop⟩ := Library.bind_ok_inv loop
-  cases row with
-  | none =>
-    unfold sockets.row_u32 at small
-    simp [lift] at small
-  | some row =>
-    have stored := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj loop)).2).1
-    rw [← stored]
-    exact ⟨_, slice_set_opt_some_getElem?_self ss.tcp.entries.slice 0#usize _ (List.getElem?_eq_some_iff.mp entry).1,
-      by unfold sockets.TcpEntry.EMPTY; rfl⟩
+  obtain ⟨is, _, _, _, _, taken⟩ := StackEffect.add_tcp_took vecTcpStorageLaws vecTcpEntriesLawful rfl counted add
+  have now := taken.now
+  rw [slot, ← Library.ok_inj ((show _ = ok next.tcp.entries.slice from rfl).symm.trans taken.left)] at now
+  exact ⟨by rw [is], _, (slice_getElem?_eq_val ..).symm.trans now, StackEffect.newTcpEntry_opened _ _⟩
 
 /-- The row the sweep leaves: closed, with nothing in its buffers. The table is as large as before. -/
 theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}
@@ -95,6 +59,7 @@ theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare :
   obtain ⟨sweep, _⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
     start.leaving start.clientEntry (spare.map Prod.snd) start.touched start.room start.pending start.reports start.now
     nonzero rowCount (sameCount.trans rowCount) start.entries start.leavingState clientKept start.spareKept settle
+    start.noUdp.leaving
   have same_ := (Library.ok_pair_inj (after.sweep.symm.trans sweep)).2
   refine ⟨row, by rw [same_]; exact rowAt, ?_⟩
   have cleared := reset
@@ -122,32 +87,27 @@ theorem reuse_of_swept (after : LoopbackTcpTerminalReuse start) (data out : Slic
         RingWf (bufLaw vecTcpStorageLaws) row.send_buffer) :
     ∃ r : Reuse old client data out after.swept, r.Facts ∧ r.reused = after.reused ∧ StillListens listener after.reused := by
   obtain ⟨row, rowAt, closed, unread, unsent, set_, count⟩ := swept_row after
-  have some_ : 0#usize < loopbackEntriesCount (spare.map Prod.snd) := by
-    cases spare
-    · show 0#usize < 2#usize; decide
-    · show 0#usize < 3#usize; decide
-  have small : ∀ n, sockets.tcp.TcpSockets.rows Net.tcp after.swept.tcp = ok n → n.val ≤ U32.max := by
-    intro n counted
-    unfold sockets.tcp.TcpSockets.rows Tcp.memory at counted
-    rw [Std.bind_ok] at counted
-    rw [← Library.ok_inj (count.symm.trans counted)]
-    cases spare
-    · change (2#usize : Usize).val ≤ U32.max; scalar_tac
-    · change (3#usize : Usize).val ≤ U32.max; scalar_tac
+  have counted : sockets.tcp.TcpSockets.rows Net.tcp after.swept.tcp = ok (loopbackEntriesCount (spare.map Prod.snd)) := by
+    unfold sockets.tcp.TcpSockets.rows Tcp.memory
+    rw [Std.bind_ok]
+    exact count
+  have slot : UScalar.cast .Usize after.handle.row = 0#usize := by
+    rw [after.sameSlot, start.oldSlot]
+    exact UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq]; rfl)
   have free : after.swept.tcp.entries.val[0]? = some { start.leaving with state := .Free } := by
     rw [after.sweptEntries]
     exact first_entry _ _ _
-  obtain ⟨host, now, nowAt, unopened⟩ := added_unopened count some_ free rfl start.generationFits after.add
+  obtain ⟨host, now, nowAt, unopened⟩ := added_unopened counted slot after.add
   obtain ⟨empty, status, facts⟩ := status_of_unopened after.live (host ▸ rowAt) nowAt unopened closed unread unsent
   obtain ⟨peer, peerStatus, waits_⟩ := loopback_tcp_status_of_reached_row after.reused.tcp client 1#usize start.clientRow
     start.clientEntry .TimeWait after.clientLive after.clientRow after.clientEntry
     (by simp only [waits, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]) ring
-  have minted := (socketSet_add_tcp_ok_spec Net.storage.tcpEntries rfl small after.add).2.2.2.2.2.2.1
+  have minted := (StackEffect.add_tcp_named Net.storage.tcpEntries after.add).1
   let r : Reuse old client data out after.swept := {
     mintedClient, handle := after.handle, minted, reused := after.reused, empty, peer, add := after.add, status
     stale := refused_of_names start.oldTagNonzero after.oldAfter.rowOfErr data out, clientStatus := peerStatus }
   have zero : old.row.val = 0 := by rw [start.oldSlot]; rfl
-  have again := r.rowAgain (before := { start.leaving with state := .Free }) small (by rw [zero]; exact free)
+  have again := r.rowAgain (before := { start.leaving with state := .Free }) counted (by rw [zero]; exact free)
     (by rw [set_]; exact start.oldTag) (by rw [show _ = start.leaving.tag from rfl, start.leavingTag]; exact start.oldTagNonzero.symm)
     after.sameSlot
   refine ⟨r, ⟨again.row, again.tag, again.generation, facts, waits_⟩, rfl, fun handle isHandle => ?_⟩

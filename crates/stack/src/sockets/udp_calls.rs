@@ -58,18 +58,19 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 recv_queue: 0,
             };
         };
+        let (rx, tx) = (s.rx.sizes(), s.tx.sizes());
         UdpStatus {
             endpoint: ListenEndpoint {
                 address: s.address,
                 port: s.port,
             },
             is_open: s.port != 0,
-            can_send: s.tx.len < self.queue_entries,
+            can_send: s.tx.len < tx.entries,
             can_recv: s.rx.len > 0,
-            packet_recv_capacity: self.queue_entries,
-            packet_send_capacity: self.queue_entries,
-            payload_recv_capacity: self.queue_bytes,
-            payload_send_capacity: self.queue_bytes,
+            packet_recv_capacity: rx.entries,
+            packet_send_capacity: tx.entries,
+            payload_recv_capacity: rx.payload_bytes,
+            payload_send_capacity: tx.payload_bytes,
             send_queue: s.tx.octets(),
             recv_queue: s.rx.octets(),
         }

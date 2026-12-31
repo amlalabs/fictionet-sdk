@@ -3,15 +3,14 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
-public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
 public import FictionetLayerUdp.Groups.Queue_clear
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.memory_Layout
+public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_queues_fit_loop
 public import FictionetLayerUdp.Groups.memory_Arenas
-public import FictionetLayerUdp.Groups.memory_layout
 public import FictionetLayerUdp.Groups.memory_HostConfig
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.source4_of_loop
 public import FictionetLayerUdp.Groups.any_group
 public section
@@ -82,68 +81,59 @@ def Udp.new
   Result (Option (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
     Clause0_Addresses))
   := do
-  if (config.entries = 0#usize) || (config.payload_bytes < MIN_RECEIVE_BUFFER)
+  let b ← group4 host.source4
+  if (host.source4 != 0#u32) && b
   then ok none
   else
-    let b ← group4 host.source4
-    if (host.source4 != 0#u32) && b
+    let b1 ← group6 host.source6
+    if (host.source6 != 0#u128) && b1
     then ok none
     else
-      let b1 ← group6 host.source6
-      if (host.source6 != 0#u128) && b1
+      let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
+      let b3 ← memoryMemoryInst.AddressListInst.any_ip arenas.addresses
+      if b2 || b3
       then ok none
       else
-        let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
-        let b3 ← memoryMemoryInst.AddressListInst.any_ip arenas.addresses
-        if b2 || b3
+        let count ←
+          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+            arenas.rows
+        if count < config.sockets
         then ok none
         else
-          let need ← memory.layout config
-          if (need.entries_total = core.num.Usize.MAX) || (need.payload_total =
-            core.num.Usize.MAX)
-          then ok none
-          else
-            let count ←
-              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-                arenas.rows
-            if count < need.rows
-            then ok none
-            else
-              let b4 ←
-                memory.queues_fit
-                  memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                  memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                  memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-                  arenas.rows need
-              if b4
-              then
-                let rows ←
-                  Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-                let i ←
-                  source4_of memoryMemoryInst.AddressListInst host.source4
-                    arenas.addresses
-                let bm ← BootstrapMode.configured memoryMemoryInst
-                ok (some
-                  {
-                    rows,
-                    turn := 0#usize,
-                    chosen := core.num.Usize.MAX,
-                    source4 := i,
-                    source6 := host.source6,
-                    addresses := arenas.addresses,
-                    size4_max := host.size4_max,
-                    size6_max := host.size6_max,
-                    send_error := none,
-                    send_error_at := 0#usize,
-                    ephemeral_key := host.ephemeral_key,
-                    ephemeral_binds := 0#u64,
-                    deferred_at := core.num.U64.MAX,
-                    bootstrap := bm,
-                    too_big := none,
-                    config
-                  })
-              else ok none
+          let b4 ←
+            memory.queues_fit
+              memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+              arenas.rows
+          if b4
+          then
+            let rows ←
+              Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
+            let i ←
+              source4_of memoryMemoryInst.AddressListInst host.source4
+                arenas.addresses
+            let bm ← BootstrapMode.configured memoryMemoryInst
+            ok (some
+              {
+                rows,
+                turn := 0#usize,
+                chosen := core.num.Usize.MAX,
+                source4 := i,
+                source6 := host.source6,
+                addresses := arenas.addresses,
+                size4_max := host.size4_max,
+                size6_max := host.size6_max,
+                send_error := none,
+                send_error_at := 0#usize,
+                ephemeral_key := host.ephemeral_key,
+                ephemeral_binds := 0#u64,
+                deferred_at := core.num.U64.MAX,
+                bootstrap := bm,
+                too_big := none
+              })
+          else ok none
 
 end fictionet_layer_udp

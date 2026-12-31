@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_calls_TcpCalls
 public import FictionetStack.Groups.sockets_calls_TcpCallsMutATcpSockets_take_icmp_error
 public import FictionetStack.Groups.sockets_calls_TcpCalls_by_ref
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_view_Tcp
 public section

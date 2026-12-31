@@ -1,3 +1,4 @@
+import UdpLayer.Lemmas.Sim.HeldRefusal
 import UdpLayer.Top.Form.Retained
 
 /-! # `retainedUdpForm` against `udpConfiguredForm`
@@ -26,6 +27,14 @@ theorem retainedUdpEvent_step_forbids_withdrawn_send
     simpa [Udp.Host.PendingSend.requestAndSource, Udp.Host.PendingSend.taken] using h2
   exact retainedSendAllowed_never_sends_withdrawn_any hRep hZero hLost out (some src) hAllow
 
+/-- A run of `udpConfiguredForm` is one of `retainedUdpForm`. -/
+theorem runs_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List UdpConfiguredEvent} {q : RunWithConfig}
+    (run : Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) l q) :
+    Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l.map RetainedUdpEvent.configured) q := by
+  induction run with
+  | nil start => exact .nil start
+  | snoc _ step before => rw [List.map_append]; exact .snoc before step
+
 /-- Lossless lift of any `udpConfiguredForm` run and `Kept` witness into
 `retainedUdpForm` with identical boundary history `h`. -/
 theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
@@ -36,17 +45,7 @@ theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
       (l.map RetainedUdpEvent.configured) q ∧
     Kept (retainedUdpForm facts₀ c₀) udpPullReading
       (l.map RetainedUdpEvent.configured) h := by
-  have liftRun : ∀ (ls : List UdpConfiguredEvent) (st : RunWithConfig),
-      Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) ls st →
-      Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
-        (ls.map RetainedUdpEvent.configured) st := by
-    intro ls st hr
-    induction hr with
-    | nil hinit => exact .nil hinit
-    | snoc _ hstep ih =>
-      rw [List.map_append, List.map_singleton]
-      exact .snoc ih hstep
-  have lifted := liftRun l q hRun
+  have lifted := runs_retained hRun
   refine ⟨lifted, ⟨_, lifted⟩, ?_, ?_, ?_, ?_⟩
   · rw [flatMap_map_of_eq (udpConfiguredForm facts₀ c₀).below _ RetainedUdpEvent.configured (fun _ => rfl)]
     exact hKept.below
@@ -63,13 +62,13 @@ theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
 without requiring `QueueSourcesCompatible`, empty queues, or unchanged defaults. -/
 theorem retainedUdpForm_refresh_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
-    (lv : UdpLiveCfg) (rows : lv.slotCount = (cfgWithLive c₀ q.live).slotCount)
+    (lv : UdpLiveCfg)
     (hRun : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q)
     (hKept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h) :
     Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
       (l ++ [.refresh lv]) { q with live := some lv } ∧
     Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [.refresh lv]) h := by
-  have run' := Rfc.Runs.snoc hRun (show RetainedUdpEvent.step facts₀ c₀ q (.refresh lv) _ from ⟨rows, rfl⟩)
+  have run' := Rfc.Runs.snoc hRun (show RetainedUdpEvent.step facts₀ c₀ q (.refresh lv) _ from rfl)
   refine ⟨run', ⟨_, run'⟩, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, List.flatMap_singleton,
       show (retainedUdpForm facts₀ c₀).below (.refresh lv) = [] from rfl, List.append_nil]
@@ -189,27 +188,27 @@ theorem retainedUdpEvent_step_toConfigured {facts₀ : Udp.Host.Facts} {c₀ : C
     obtain ⟨hLive, hAgB, hAgA, hFNow, earlier, packet, later, hPendB, hRS, hNotEnd, hNotFail, _, hPendA, hUdpA⟩ := hStep
     have hReq : packet.request = req := congrArg Prod.fst hRS
     have hSrc : packet.reportedSource = some src := congrArg Prod.snd hRS
-    have hTakenEq : packet.taken = ⟨req, some src, false⟩ := by
+    have hTakenEq : packet.taken = ⟨req, some src, packet.slot, false⟩ := by
       unfold Udp.Host.PendingSend.taken; rw [hReq, hSrc, hNotEnd]
     have hSendB : before.res.udp.sending =
-        earlier.map Udp.Host.PendingSend.taken ++ ⟨req, some src, false⟩ :: later.map Udp.Host.PendingSend.taken := by
+        earlier.map Udp.Host.PendingSend.taken ++ ⟨req, some src, packet.slot, false⟩ :: later.map Udp.Host.PendingSend.taken := by
       rw [← hAgB, hPendB, List.map_append, List.map_cons, hTakenEq]
     have hRunStep : Udp.Host.RunStep (Message := Msg) before.res.udp
         (.send fNow req (some src) out) after.res.udp := by
       rw [hUdpA]
       exact Udp.Host.runStep_send_iff.mpr
-        ⟨⟨earlier.map Udp.Host.PendingSend.taken, later.map Udp.Host.PendingSend.taken,
-          hSendB, by simp [List.map_append]⟩, ⟨hProj, rfl⟩, rfl, rfl⟩
+        ⟨⟨earlier.map Udp.Host.PendingSend.taken, packet.slot, later.map Udp.Host.PendingSend.taken,
+          hSendB, by simp [List.map_append]⟩, ⟨hProj, rfl⟩, rfl, rfl, rfl⟩
     refine ⟨hLive, hAgB, hAgA, hFNow, hRunStep,
       ⟨earlier, packet, later, hPendB, hRS, hNotEnd, hNotFail, hPendA⟩⟩
   | retainedRefuse fNow req rep ended r =>
     obtain ⟨hLive, hAgB, hAgA, hFNow, earlier, packet, later, hPendB, hRS, hEnd, hNotFail, _, hPendA, hUdpA⟩ := hStep
     have hReq : packet.request = req := congrArg Prod.fst hRS
     have hSrc : packet.reportedSource = rep := congrArg Prod.snd hRS
-    have hTakenEq : packet.taken = ⟨req, rep, ended⟩ := by
+    have hTakenEq : packet.taken = ⟨req, rep, packet.slot, ended⟩ := by
       unfold Udp.Host.PendingSend.taken; rw [hReq, hSrc, hEnd]
     have hSendB : before.res.udp.sending =
-        earlier.map Udp.Host.PendingSend.taken ++ ⟨req, rep, ended⟩ :: later.map Udp.Host.PendingSend.taken := by
+        earlier.map Udp.Host.PendingSend.taken ++ ⟨req, rep, packet.slot, ended⟩ :: later.map Udp.Host.PendingSend.taken := by
       rw [← hAgB, hPendB, List.map_append, List.map_cons, hTakenEq]
     have hRunStep : Udp.Host.RunStep (Message := Msg) before.res.udp
         (refuseEv fNow req rep ended r) after.res.udp := by

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Effect.Sockets.TcpReadInto
+import StackProofs.Effect.Sockets.TcpSetOptions
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
@@ -71,39 +72,16 @@ theorem tcpSockets_set_options_frame (laws : TcpStorageLaws TcpMem) (law : Slice
     (slot : Usize) {table after : TcpSocks} {handle : sockets.TcpHandle} {options} {answer}
     (ran : sockets.tcp.TcpSockets.set_options tcp table handle options = ok (answer, after)) :
     TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp.TcpSockets.set_options at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-  | Ok at_ =>
-    obtain ⟨⟨hop, invalid⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases invalid with
-    | true => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨delay, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨timeout, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨alive, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨⟨entries, back⟩, write, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at ran
-      obtain ⟨stored, wrote, ran⟩ := Library.bind_ok_inv ran
-      have value : stored = back (entriesUpdated entries at_ fun e => { e with settings :=
-          { ack_delay_ms := delay, timestamps := options.timestamps, nagle := options.nagle_enabled,
-            hop_limit := hop, tos := options.tos, algorithm := options.congestion_control,
-            user_timeout_us := timeout, keep_alive_ms := alive } }) := by
-        unfold entriesUpdated
-        cases held : entries[at_]? <;> (rw [held] at wrote; exact (Library.ok_inj wrote).symm)
-      have first : TcpSlotFrame tcp slot table { table with entries := stored } :=
-        ⟨⟨.of_update law write value (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩), rfl, id, id⟩, .of_rows rfl⟩
-      obtain ⟨opened, _, ran⟩ := Library.bind_ok_inv ran
-      cases opened with
-      | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact first
-      | some _ =>
-        obtain ⟨_, changed, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact first.trans (tcpSockets_give_changed_frame laws slot changed)
+  rcases StackEffect.tcpSockets_set_options_ran ran with rfl | ⟨at_, _, new, es, back, _, _, write, rfl, ends⟩
+  · exact .refl slot _
+  · have update : es.set_opt at_ (es[at_]?.map fun e => { e with settings := new }) =
+        entriesUpdated es at_ fun e => { e with settings := new } := by unfold entriesUpdated; cases es[at_]? <;> rfl
+    have entry := TcpEntryRoomKept.of_update (slot := slot) (after := { table with entries := _ }) law write
+      (congrArg back update) fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
+    have first : TcpSlotFrame tcp slot table { table with entries := _ } := ⟨⟨entry, rfl, id, id⟩, .of_rows rfl⟩
+    rcases ends with rfl | ⟨_, -, changed⟩
+    · exact first
+    · exact first.trans (tcpSockets_give_changed_frame laws slot changed)
 
 /-- One entry written over by `TcpEntryWritten`, with the fields a room rests on kept. -/
 theorem TcpEntryWritten.frame_at {slot at_ : Usize} {before after : TcpSocks} {entry next : sockets.TcpEntry}

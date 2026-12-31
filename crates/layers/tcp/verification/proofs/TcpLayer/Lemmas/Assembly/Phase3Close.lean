@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The `arrive` obligation of `MeetsRfc` at one specific `(s, l, h, now, b)`. -/
 def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let m := tcpTakes mem
@@ -59,14 +59,14 @@ def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
      (a = .Done ∧ OwesReply mem s now ∧
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record b)) ∧
       ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- The `call` obligation of `MeetsRfc` at one specific `(s, l, h, now, q)`. -/
 def CallObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
   let api := tcpHostApi mem
@@ -130,7 +130,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
 segment is accepted into the host history (`.below b`) rather than left offered. -/
 def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -140,7 +140,7 @@ def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem TakenArriveObl.toArriveObl
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (taken : TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b) :

@@ -28,7 +28,7 @@ namespace TcpLayerTopAssemblyDischarges
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `Layer.unsent` on a chosen row keeps `TcpTopInvPlus` when the refusal puts the segment off. -/
 theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -43,7 +43,7 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧ SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧ SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have chosen := ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row slot
   obtain ⟨s'', run, waited, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'

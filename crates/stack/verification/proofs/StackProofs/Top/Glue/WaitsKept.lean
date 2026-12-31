@@ -55,7 +55,8 @@ structure WaitsIntake (p : PublicProfile) (Before Waits : stackOn! p.link p.ip �
   textWaits : ∀ {a ss host}, Waits a ss →
     fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Waits a { ss with tcp := { ss.tcp with host } }
-  finish : ∀ {a ss after swept}, Waits a ss →
+  /-- The end of the poll. UDP's table counts the rows in use then. -/
+  finish : ∀ {a ss after swept n}, Waits a ss → UdpSocketOccupiedTable p.udp after.udp n →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Waits a after
 
 /-- What each call of a poll does to it. -/
@@ -218,7 +219,7 @@ theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsI
   frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run).1 (deliver_frame_upper_run run).keeps_config_gen,
     kept.heard held.waits (Untold.deliver_frame run)⟩
   textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
-  finish held run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits run⟩
+  finish held table run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits table run⟩
 
 end WaitsIntake
 

@@ -41,7 +41,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `step_host_non_conn_event_with` at the relation's own witness. -/
 theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -52,12 +52,12 @@ theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
     (hnorep : noDeferredReply he = true)
     (htime : he.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
     (hevok : ∀ post cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
-      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩))
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
+      EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
     (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
       ∀ post cs,
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
         let pre := toHostLog l
         ∃ nm ∈ HostForm.names pre, ∃ c evs,
           current (cs nm) (HostForm.subLog nm pre).length = some (c, evs) ∧

@@ -48,11 +48,20 @@ theorem on_heap_keeps (T A G : Type) : SliceKeeps (OnHeap.Insts.CoreConvertAsMut
   cases Library.ok_inj ((on_heap_as_mut t).symm.trans run)
   rfl
 
+/-- The rows of a table on a heap. -/
+abbrev onHeapRows (T A G : Type) : fictionet_core.layer.Rows (OnHeap T A G) T :=
+  fictionet_core.layer.Rows.Blanket (OnHeap.Insts.CoreConvertAsRefSlice T A G) (OnHeap.Insts.CoreConvertAsMutSlice T A G)
+
+theorem on_heap_row (t : OnHeap T A G) (i : Usize) :
+    (onHeapRows T A G).row t i = ok t.table.written.slice.val[i.val]? :=
+  thenOk (on_heap_as_ref t) rfl
+
+theorem on_heap_count (t : OnHeap T A G) : (onHeapRows T A G).count t = ok t.table.written.slice.len :=
+  thenOk (on_heap_as_ref t) rfl
+
 /-- A row written in its place leaves the heap that the table grows from. -/
-theorem on_heap_write_heap {t : OnHeap T A G} {i : Usize} {row : T} {back : Option T → OnHeap T A G} (row' : T)
-    (run : (fictionet_core.layer.Rows.Blanket (OnHeap.Insts.CoreConvertAsRefSlice T A G)
-      (OnHeap.Insts.CoreConvertAsMutSlice T A G)).row_mut t i = ok (some row, back)) :
-    (back (some row')).heap = t.heap := by
+theorem on_heap_write_heap {t : OnHeap T A G} {i : Usize} {old : Option T} {back : Option T → OnHeap T A G} (new : Option T)
+    (run : (onHeapRows T A G).row_mut t i = ok (old, back)) : (back new).heap = t.heap := by
   obtain ⟨⟨_, _⟩, read, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj ((on_heap_as_mut t).symm.trans read)
   obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run

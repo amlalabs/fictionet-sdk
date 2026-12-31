@@ -20,9 +20,11 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {now : U64} {nm since : Nat}
+  {sizes : Option RowPlaces}
 
 /-- Text that rests in `row` waits from the same time as in `old`. It rested there too, or its timer runs, or the host
 marks it. The sequence numbers of `old` are those of the invariant. -/
@@ -82,16 +84,16 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
   case OpenActive => exact open_kept (open_active_same laws run)
   case OpenPassive => exact open_kept (open_passive_same laws run)
   case SendWritten =>
-    exact .of_host_send laws .refl (fun later sent marked => send_kept later sent fun _ => marked) run
+    exact .of_host_send laws (fun _ => .refl) (fun later sent marked => send_kept later sent fun _ => marked) run
   case ReceiveRead =>
     exact .of_host_receive laws (fun _ => .refl)
       (fun _ later consumed => (SameSend.trans { kept := .of_clock later } (.of_consume consumed)).resting.called)
       (fun later => (SameSend.resting { kept := .of_clock later }).called) run
   case Close =>
-    exact .of_host_close laws .refl
+    exact .of_host_close laws (fun _ => .refl)
       (fun later closed => ((SameSend.resting { kept := .of_clock later }).trans (.of_close closed)).called) run
-  case Abort => exact (RowsRel.of_host_abort laws .refl (fun _ _ aborted => (Resting.of_abort aborted).called) run).1
-  case Set => exact .of_host_set laws .refl (fun offset later applied => setting_kept offset later applied) run
+  case Abort => exact (RowsRel.of_host_abort laws (fun _ => .refl) (fun _ _ aborted => (Resting.of_abort aborted).called) run).1
+  case Set => exact .of_host_set laws (fun _ => .refl) (fun offset later applied => setting_kept offset later applied) run
   case Status =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -103,18 +105,18 @@ private theorem host_call_kept (laws : TcpStorageLaws mem) {call answer}
     cases o with
     | none =>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .of_named_mut (R := Called _) laws .refl named none fun _ _ found => by cases found
+      exact .of_named_mut (R := fun _ => Called _) laws (fun _ => .refl) named none fun _ _ found => by cases found
     | some =>
       obtain ⟨next, released, run⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      have kept := RowsRel.of_named_mut (R := Called (restore (some next)).text_untimed) laws .refl named (some next)
+      have kept := RowsRel.of_named_mut (R := fun _ => Called (restore (some next)).text_untimed) laws (fun _ => .refl) named (some next)
         fun _ _ found same => by
           cases found; cases same; exact (Resting.of_release released).called
       exact ⟨kept.back, kept.forth, kept.count⟩
 
 private theorem settle_kept (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {at_ : Usize}
-    {did : Bool} (run : Tcp.settle mem s at_ = ok (did, s')) : RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
+    {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) : RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   have others := settle_others laws run
   rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
   · exact .of_rows (fun _ => .refl) rfl
@@ -129,10 +131,10 @@ private theorem settle_kept (laws : TcpStorageLaws mem)
 /-- What a call of the application does to each row. -/
 theorem call_kept (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    {q : TcpSettleCall} {a : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) :
+    {q : TcpSettleCall} {a : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s')) :
     RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   match q with
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact settle_kept laws counted settle
@@ -214,7 +216,7 @@ theorem TextSince.of_consume_in_place (from_ : TextSince mem s nm since)
 /-- A call of the application. -/
 theorem TextSince.of_host_call (from_ : TextSince mem s nm since)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s'))
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (waited : WaitedOn config key cookieKey deviceMtu l es nm) : TextSince mem s' nm since :=
   have ⟨_, _, ⟨n, count, _⟩, _⟩ := from_

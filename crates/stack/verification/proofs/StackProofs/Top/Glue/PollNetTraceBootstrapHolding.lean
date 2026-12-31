@@ -48,13 +48,14 @@ theorem udpHoldingAfter_step {facts : Udp.Host.Facts} {c : Cfg} {q next : RunWit
     (step : RetainedUdpEvent.step facts c q e next) :
     next.res.udp.host.bootstrap = udpHoldingAfter q.res.udp.host.bootstrap e := by
   cases e with
-  | refresh live => obtain ⟨_, rfl⟩ := step; rfl
+  | refresh live => obtain rfl := step; rfl
   | retainedSend => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, same_⟩ := step; rw [same_]; rfl
   | retainedRefuse => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, same_⟩ := step; rw [same_]; rfl
   | configured e =>
     cases e with
-    | configure live => obtain ⟨_, rfl⟩ := step; rfl
+    | configure live => obtain rfl := step; rfl
     | grow => obtain rfl := step; rfl
+    | refit => obtain ⟨_, _, rfl⟩ := step; rfl
     | pull e =>
       cases e with
       | reportPull => obtain rfl := step; rfl
@@ -68,8 +69,9 @@ theorem udpHoldingAfter_step {facts : Udp.Host.Facts} {c : Cfg} {q next : RunWit
         | ordinary e =>
           obtain ⟨_, run, _⟩ := core
           cases e with
-          | step e r => exact holding_host run.2.2.1
-          | take => rw [run.2.1]; rfl
+          | step e r => exact holding_host (Udp.Host.runStep_step_iff.mp run).step
+          | bound => exact holding_host (Udp.Host.runStep_bound_iff.mp run).step
+          | take => rw [(Udp.Host.runStep_take_iff.mp run).host]; rfl
           | send => exact holding_host run.2.1
           | failSend => exact holding_host run.2.1
           | failEnded => exact holding_host run.2.1

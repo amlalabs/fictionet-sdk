@@ -1,8 +1,8 @@
-import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.TellsOne
 
 /-! # Which call may end the connection of a dial and leave the dial in the ledger
 
-Only a refused `connect`, `listen` or `accept` (`Tells.left_by_refused`): every other call that ends a connection takes
+Only a refused `connect` or `listen` (`TellsOne.left_by_refused`): every other call that ends a connection takes
 its dial from the ledger. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -12,9 +12,9 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- The call is a `connect`, `listen` or `accept` that was refused. -/
+/-- The call is a `connect` or `listen` that was refused. -/
 def OpenRefused : ProgramCall → Prop
-  | .tcpListen _ _ (.Err _) | .tcpConnect _ _ _ (.Err _) | .tcpAccept _ (.Err _) _ => True
+  | .tcpListen _ _ (.Err _) | .tcpConnect _ _ _ (.Err _) => True
   | _ => False
 
 /-- The user call ends the connection `nm`. -/
@@ -29,13 +29,6 @@ private theorem OpensOnce.ends {old : Option TcpName} {call : TcpHostCall} {new 
   have around := around c
   unfold EndsName at ends
   grind [AroundOpen]
-
-private theorem Relisted.ends {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
-    (relisted : Relisted calls g told r row listener) (asked : c ∈ calls) (ends : EndsName nm c) :
-    ∀ d ∈ told.dials, d.nm ≠ nm := by
-  obtain ⟨_, _, once, -, rfl, -⟩ := relisted
-  have := once.ends asked ends
-  grind [Program.opened]
 
 private theorem Refusals.ends (refused : Refusals calls) (asked : c ∈ calls) (ends : EndsName nm c) : False := by
   obtain ⟨_, _, rfl⟩ := refused c asked
@@ -52,15 +45,8 @@ private theorem Ends.ends {o : Offsets} {s : Settings} {old : Option TcpName} (m
       rfl
     · exact (refused.ends asked ends).elim
 
-private theorem NextRow.ends {s : Settings} {listener kept : sockets.listener.Listening}
-    (next : NextRow calls g told s r listener kept) (asked : c ∈ calls) (ends : EndsName nm c) :
-    ∀ d ∈ told.dials, d.nm ≠ nm := by
-  rcases next with ⟨-, refused, -⟩ | ⟨_, -, -, -, relisted⟩
-  · exact (refused.ends asked ends).elim
-  · exact relisted.ends asked ends
-
-theorem Tells.left_by_refused {o : Offsets} {s : Settings} {more : Records} {step : Step}
-    (tells : Tells o s r more g told step)
+theorem TellsOne.left_by_refused {o : Offsets} {s : Settings} {more : Records} {step : Step}
+    (tells : TellsOne o s r more g told step)
     (fresh : ∀ call nm h, .opened call nm ∈ userCalls more.tcpEvents → g.nm h ≠ some nm) {d : Dial}
     (dialled : d ∈ told.dials) (asked : c ∈ userCalls more.tcpEvents) (ends : EndsName d.nm c) :
     d ∈ g.dials ∧ OpenRefused step.call := by
@@ -68,8 +54,6 @@ theorem Tells.left_by_refused {o : Offsets} {s : Settings} {more : Records} {ste
   generalize step.call = call at tt ⊢
   generalize userCalls more.tcpEvents = calls at *
   cases call <;> try exact (List.ne_nil_of_mem asked tt).elim
-  case tcpAccept listener answer kept =>
-    rcases answer with (_ | _) | _ <;> grind [TellsTcp, → NextRow.ends, → Relisted.ends, OpenRefused]
   case tcpClose h answer => cases answer <;> grind [TellsTcp, EndsName, → Refusals.ends, Program.ending]
   all_goals
     rename_i answer
@@ -78,7 +62,5 @@ theorem Tells.left_by_refused {o : Offsets} {s : Settings} {more : Records} {ste
       simp only [TellsTcp] at tt
       grind [Program.opened, Program.withoutTcp, Program.ending, OpensOnce, → OpensOnce.ends, → Refusals.ends,
         → Ends.ends, EndsName, SendsOf, ReceivesOf, OpenRefused]
-
-#print axioms Tells.left_by_refused
 
 end StackAccept

@@ -62,13 +62,13 @@ variable {M Bf Rn Rw Ow : Type}
 obligation or changing which incarnation is live. -/
 theorem onTime_path_reduction
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h finalHistory : List LayerEv} {cs : Nat → List (Inc Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {last next : Inc Msg}
     {init : List (Inc Msg)} {t limit : Nat}
     (old : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row last)
     (selected : cs (slotRecordId slot row) = init ++ [last])
@@ -77,7 +77,7 @@ theorem onTime_path_reduction
     (oldClock : s.clock.val ≤ t) (newClock : after.clock.val ≤ t)
     (retainedNames : ∀ n ∈ names (toHostLog (l ++ es)), n ∈ names (toHostLog l))
     (post : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) finalHistory)
-    (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (nextReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])) (tcpCookieTags cookieKey))
     (nextRows : RowsInv mem laws config key cookieKey deviceMtu after
       (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es)) :
@@ -175,7 +175,7 @@ theorem emptyOptionNotSome {α : Type} {value : α}
     (impossible : (none : Option α) = some value) : False := by
   cases impossible
 
-theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_after_path_reduction {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (old : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (p : U8) (error : fictionet_interface_datagrams.Errored (Slice U8))
@@ -499,7 +499,7 @@ theorem path_reduction_due_checks
     (mss := (Nat.lt_or_ge sendMss.val row.agreed.send_mss.val).symm.imp_right lowered)
 
 theorem path_reduction_row_checks
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch L' : List (CallsEv Msg)} {t : Nat}

@@ -105,8 +105,15 @@ structure CountsRefusals {A G : Type} (heap : fictionet_net.iface.heap.Heap G A)
 abbrev noHeap (A : Type) : fictionet_net.iface.heap.Heap fictionet_net.iface.heap.NoHeap A :=
   fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap A
 
+/-- It has nothing to give later. -/
+theorem noHeap_later (A : Type) : (noHeap A).LATER = ok false := by
+  rw [noHeap, fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap,
+    fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.LATER]
+
 /-- It refuses every request. -/
 theorem noHeap_grows (A : Type) : Grows (noHeap A) where
+  later := ⟨false, noHeap_later A⟩
+  nothing gives := nomatch Library.ok_inj ((noHeap_later A).symm.trans gives)
   places _ _ g _ _ := ⟨none, g, rfl, nofun⟩
   grow g table _ := ⟨false, g, table, rfl, rfl, nofun, fun _ => rfl⟩
   give_back g _ := ⟨g, rfl⟩

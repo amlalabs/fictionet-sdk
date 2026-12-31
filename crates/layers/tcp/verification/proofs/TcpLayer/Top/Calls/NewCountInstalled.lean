@@ -16,6 +16,13 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The cookie key changes no row. -/
+theorem installed_rows {mem : memory.Memory M Bf Rn Rw Ow} {cookieKey : Option TcpCookieKey} {made host : Tcp M Bf Rn Rw Ow}
+    (installed : TcpLayerTopStart.InstallsCookieKey mem made host cookieKey) : host.rows = made.rows := by
+  cases cookieKey with
+  | none => exact congrArg Tcp.rows (show host = made from installed)
+  | some _ => cases Library.ok_inj ((TcpEffect.set_cookie_key_eq _ _ _).symm.trans installed); rfl
+
 theorem new_rows_count_installed {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
@@ -26,15 +33,7 @@ theorem new_rows_count_installed {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok n ∧
       config.connections.val ≤ n.val := by
   obtain ⟨n, counted, kept, enough⟩ := new_rows_count_kept rows new
-  have same : host.rows = made.rows := by
-    cases cookieKey with
-    | none => exact congrArg Tcp.rows (show host = made from installed)
-    | some k =>
-      have run : Tcp.set_cookie_key mem made { seed := k } = ok host := installed
-      rw [TcpEffect.set_cookie_key_eq] at run
-      obtain rfl := Library.ok_inj run
-      rfl
-  exact ⟨n, counted, by rw [same]; exact kept, enough⟩
+  exact ⟨n, counted, by rw [installed_rows installed]; exact kept, enough⟩
 
 #print axioms new_rows_count_installed
 

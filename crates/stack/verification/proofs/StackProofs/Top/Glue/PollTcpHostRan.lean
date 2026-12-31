@@ -42,17 +42,17 @@ native write back that reads the same, and `room` one that wrote in free room al
 `sent` is a SEND the table made on the row itself, of octets that lie in its free room. It
 is the host's SEND at `now`, but leaves the row's clock where it was. `received` is the same for a
 RECEIVE: `count` unread octets, the next ones, read and consumed on the row itself. An OPEN
-and a settlement ask for one of the rows `opens`. -/
+and a settlement ask for one of the rows `opens`. `memoryOf` is the memory a settlement brings. -/
 inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     (laws : TcpLayerTopInv.TcpStorageLaws mem) (deviceMtu : U32) (opens : Usize → Prop) (now : U64) :
     fictionet_layer_tcp.Tcp TM B G C O → List (TcpSettleCall × TcpSettleAnswer) →
       fictionet_layer_tcp.Tcp TM B G C O → Prop where
   | nil (host : fictionet_layer_tcp.Tcp TM B G C O) : TcpHostRan mem laws deviceMtu opens now host [] host
-  | call {host next last : fictionet_layer_tcp.Tcp TM B G C O} {question : TcpSettleCall}
+  | call {host next last : fictionet_layer_tcp.Tcp TM B G C O} {memoryOf} {question : TcpSettleCall}
       {answer : TcpSettleAnswer} {more : List (TcpSettleCall × TcpSettleAnswer)}
-      (admitted : (tcpHostApiWithSettleOn mem deviceMtu).admits host question)
+      (admitted : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).admits host question)
       (within : OpensWithin opens question)
-      (ran : (tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next))
+      (ran : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call host now question = ok (answer, next))
       (rest : TcpHostRan mem laws deviceMtu opens now next more last) :
       TcpHostRan mem laws deviceMtu opens now host ((question, answer) :: more) last
   | rows {host last : fictionet_layer_tcp.Tcp TM B G C O} {rows : C} {more : List (TcpSettleCall × TcpSettleAnswer)}

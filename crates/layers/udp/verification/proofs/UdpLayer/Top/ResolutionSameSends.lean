@@ -15,17 +15,14 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 /-- A receive-only update can use the new receive simulation together with the
 old socket-indexed SEND witness. Equal request metadata is irrelevant. -/
-theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
-    {s next : Udp X M P R AD} {l h q tagged} {l' h' q'}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
+    {s next : Udp X M P R AD} {l h q tagged} {ledger' : Ledger facts} {l' h' q'}
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (queues : SameSendQueues mem s.rows next.rows)
-    (run : Rfc.Runs (fun state : RunWithResolution =>
-      facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-      (ResolutionEvent.step facts) l' q')
-    (kept : Kept (formWithResolution Msg facts) udpResolutionReading l' h')
+    (held : ledger'.Holds l' h' q')
     (sim : Sim mem c next q'.udp (ups h') n)
     (agrees : q'.agrees) (pending : q'.pending = q.pending) :
-    ResolutionCallRel mem c facts n next l' h' q' tagged := by
+    ResolutionCallRel mem c ledger' n next l' h' q' tagged := by
   have rowBefore {i sock} (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
       ok (some sock)) :
       ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧ sock.tx = old.tx := by
@@ -35,11 +32,12 @@ theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
     · obtain rfl := Option.some.inj (Library.ok_inj (newRead.symm.trans read))
       exact ⟨old, oldRead, tx⟩
   obtain ⟨_, seen, _, _⟩ := sim.rows
-  refine { run, kept, sim, agrees, queueMap := related.queueMap.trans pending.symm, fifo := ?_, waits := ?_, tagPresent := ?_ }
+  refine { held, sim, agrees, queueMap := related.queueMap.trans pending.symm, fifo := ?_, waits := ?_, tagPresent := ?_ }
   · intro i sock inside read
     obtain ⟨old, oldRead, tx⟩ := rowBefore read
     have recv := seen i sock inside read
-    exact ⟨recv.handle, recv.rx, tx ▸ (related.fifo i old inside oldRead).tx⟩
+    exact ⟨recv.handle, recv.rx, tx ▸ (related.fifo i old inside oldRead).tx,
+      (related.fifo i old inside oldRead).slot⟩
   · intro i sock inside read
     obtain ⟨old, oldRead, tx⟩ := rowBefore read
     exact tx ▸ related.waits i old inside oldRead
@@ -51,12 +49,12 @@ theorem ResolutionCallRel.same_send_queues {c : Cfg} {facts : Facts} {n : Usize}
     · exact ⟨inside, sock, newRead⟩
 
 /-- So does one that changes only which datagrams wait. -/
-theorem ResolutionCallRel.rewaits {c : Cfg} {facts : Facts} {n : Usize} {s next : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+theorem ResolutionCallRel.rewaits {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize} {s next : Udp X M P R AD} {l h q tagged}
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (each : EachSocket mem Rewaits s.rows next.rows n) (sim : Sim mem c next q.udp (ups h) n) :
-    ResolutionCallRel mem c facts n next l h q tagged :=
-  related.same_send_queues (each.sendQueues rows related.sim.count fun _ _ h => h.tx) related.run related.kept sim
+    ResolutionCallRel mem c ledger n next l h q tagged :=
+  related.same_send_queues (each.sendQueues rows related.sim.count fun _ _ h => h.tx) related.held sim
     related.agrees rfl
 
 end UdpLayerTop

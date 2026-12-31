@@ -23,7 +23,7 @@ theorem RetainedSendOf.toSendOf_committed {c : Cfg} {ports boots : List Udp.Host
     (hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df →
       o.check ≠ .Withdrawn ∧ o.check ≠ .Revoked) :
     ps.taken.ended = false ∧
-    SendOf c pay m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), false⟩ := by
+    SendOf c pay m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), ps.taken.slot, false⟩ := by
   obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
   obtain ⟨hNotW, hNotR⟩ := hLive o hEnt
   have hReq : committedReq ps.request ps.taken.source = { ps.request with source := some (toAddress m.local) } := by

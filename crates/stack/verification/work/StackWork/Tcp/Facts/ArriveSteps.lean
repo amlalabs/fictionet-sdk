@@ -98,7 +98,8 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
 
 /-- Under the invariant each seated row is within its tables' places. -/
 theorem arrive_sized_of_inv {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h : _}
     (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {R E F : Nat}
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R)

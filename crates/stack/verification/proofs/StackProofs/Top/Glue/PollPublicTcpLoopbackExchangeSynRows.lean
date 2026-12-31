@@ -109,11 +109,6 @@ theorem loopback_seq_wire_of_cycle_add (iss32 : U32) (start : U64)
   rw [hand, hm, Nat.and_two_pow_sub_one_eq_mod, hVal, hcyc, Nat.add_mod_left,
     Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hlt]
 
-theorem loopback_tcp_buf_len : loopbackTcpBuf.slice.length = 8192 := by
-  unfold loopbackTcpBuf
-  change (Slice.from (List.replicate 8192 0#u8) _).val.length = 8192
-  rw [Slice.from_val, List.length_replicate]
-
 theorem loopback_listen_row_quiet_fields_from_open
     (closedRow listenRow : LoopbackTcpRow) (serverPort : U16)
     (closedState : closedRow.incarnation.state = .Closed)

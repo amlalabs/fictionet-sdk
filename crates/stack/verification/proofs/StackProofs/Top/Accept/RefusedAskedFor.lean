@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Glue.PollAskedFor
 import StackProofs.Top.Glue.PollAsksCall
+import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollRxDeviceTraceUnique
 

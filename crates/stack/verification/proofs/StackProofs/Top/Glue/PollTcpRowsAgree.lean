@@ -1,4 +1,3 @@
-import TcpLayer.Top.Calls.NewRowRuns
 import TcpLayer.Top.Join.InPlace.Names
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
@@ -42,7 +41,7 @@ theorem tcpTopInvPlus_of_rowsAgree
     TcpLayerTopRowsInvPlusHost.slotSome_iff_of_rows (s := s) (s' := s') hAgree.count hAgree.row
   have hClock : TcpLayerTopInv.ClockInv mem laws config key cookieKey deviceMtu s' l :=
     { H.clock_inv with
-      turn_bound := fun n hcnt hpos => H.clock_inv.turn_bound n (hAgree.count.symm.trans hcnt) hpos
+      turn_bound := fun n hcnt => H.clock_inv.turn_bound n (hAgree.count.symm.trans hcnt)
       row_now_le := fun i row hs => H.clock_inv.row_now_le i row ((hslot i row).mp hs)
       row_ecn_hold_clock := fun i row hs =>
         H.clock_inv.row_ecn_hold_clock i row ((hslot i row).mp hs)
@@ -98,14 +97,13 @@ theorem openResolutionRel_of_rowsAgree
     (H : TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s l h) :
     TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled
       { s with rows := rows' } l h := by
-  obtain ⟨base, names, waits, trace, agrees, accounted, held, due, skips, runs⟩ := H
+  obtain ⟨base, names, waits, trace, agrees, accounted, held, due, skips⟩ := H
   have kept : TcpLayerTopJoin.RowsKept mem s { s with rows := rows' } :=
     .of_reads hAgree.count fun i => .inl (hAgree.row i)
   have stable : TcpLayerTopJoin.ClearsWaits mem s { s with rows := rows' } [] :=
     .of_stable (.of_reads (fun _ _ => rfl) hAgree.count fun i => .inl (hAgree.row i))
   exact ⟨tcpTopInvPlus_of_rowsAgree hAgree base, names.of_same_log kept.holders, waits, trace, agrees,
-    accounted.of_rowsKept kept, held.of_same_log kept stable, due, skips,
-    (TcpTop.rowRuns_of_reads laws hAgree.row).trans runs⟩
+    accounted.of_rowsKept kept, held.of_same_log kept stable, due, skips⟩
 
 /-- Row-agreement transfer of `OpenResolutionRelWithSettle`. -/
 theorem openResolutionRelWithSettle_of_rowsAgree

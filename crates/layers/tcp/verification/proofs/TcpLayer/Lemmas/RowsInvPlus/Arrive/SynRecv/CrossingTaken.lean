@@ -435,7 +435,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
     have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
     rw [localUnicast, Bool.and_false]
   have hextra := TcpLayerTopRowsInvPlusArriveSynRecv.nonProcExtra_of_sr_run
-    (net := netSwap (netOf net)) (rb := config.receive_bytes) (key := key) (tr := entries inc.log)
+    (net := netSwap (netOf net)) (rb := config.receive_bytes (slotRecordId at_ row)) (key := key) (tr := entries inc.log)
     (act := .replyAck) (throttled := false) (bts := segIn.bytes)
     segIn.ip env sendRing wf0.planning board congestion rttConfig rtt hseg rfl hsent (Nat.le_trans hwin hle) hcnt
     hgen (Or.inr rfl) hdisc (fun e => by cases e)

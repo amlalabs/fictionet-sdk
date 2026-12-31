@@ -336,13 +336,13 @@ at arrival time `x.t` agrees exactly with the specification's
 `TcpProtoSpec.synSentUnsentEcho` under `tcpLocalConfigOf`. -/
 theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row)
@@ -354,7 +354,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
-      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x := by
+      synSentUnsentEcho (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.proto x := by
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by
@@ -365,7 +365,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
   have hincOk := hrec.incOk inc (by rw [list]; simp)
   obtain ⟨net, hnet, -, hep⟩ := hincOk
   have hshape : ShapeOk (entries inc.log) := hep.1
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 inc.agreed
       inc.proto := hep.valid_trace
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
@@ -460,7 +460,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     have hfirst_val : UInt32.ofNat row.incarnation.retrans.una_since.val +
         UInt32.ofNat row.incarnation.send_cold.ts_offset.val = first := by
       rw [htsVal_eq, hsrc_eq, hdst_eq, htime_eq, htsoff]
-      exact tcpLocalConfigOf_tsValue config.receive_bytes deviceMtu key net _ _ firstSyn.t
+      exact tcpLocalConfigOf_tsValue (config.receive_bytes (slotRecordId at_ row)) deviceMtu key net _ _ firstSyn.t
     rw [hstamps, ← hts, htsFirst]
     cases hd : d.options.timestamps with
     | none => rfl
@@ -486,13 +486,13 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
 /-- Clock-stepped form of `echoesUnsentAt_eq_synSentUnsentEcho`. -/
 theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx} {clock : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row)
@@ -505,7 +505,7 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
-      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x := by
+      synSentUnsentEcho (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.proto x := by
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

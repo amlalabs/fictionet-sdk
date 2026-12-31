@@ -25,7 +25,7 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Memory.BuffersFit
-import TcpLayer.Effect.Memory.Layout
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
 import TcpLayer.Effect.Memory.RowFits
@@ -56,7 +56,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 /-! # Base case (`Tcp.new`)
 
 Proves:
-* Per-function thin `*_spec` lemmas for `memory.MAX_HALF`, `memory.layout`,
+* Per-function thin `*_spec` lemmas for `memory.MAX_HALF`,
   `memory.buffers_fit`, `conn.Conn.reset_closed_in_place`, `memory.reset_rows`,
   and `Tcp.new`.
 * `tcp_new_inv`: for EVERY configuration `config`, arenas `arenas`, and ISN key
@@ -72,37 +72,6 @@ theorem max_half_spec {m : Usize} (h : memory.MAX_HALF = ok m) :
   rw [TcpEffect.max_half_eq] at h
   obtain rfl := Library.ok_inj h
   exact TcpEffect.maxHalf_val
-
-theorem layout_spec {config : memory.Config} {lay : memory.Layout}
-    (h : memory.layout config = ok lay) :
-    lay.rows = config.connections ∧
-    lay.receive_bytes = config.receive_bytes ∧
-    lay.send_bytes = config.send_bytes ∧
-    lay.runs = config.runs ∧
-    lay.early = config.early_runs ∧
-    lay.owed = config.resets := by
-  rw [TcpEffect.layout_eq] at h
-  obtain rfl := Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-private theorem ring_capacity_spec {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (cap : Usize)
-    (h : ring.Ring.capacity bR bM r = ok cap) :
-    cap.val = (lw.view r.storage).length := by
-  rw [TcpEffect.capacity_lawful lw] at h
-  obtain rfl := ok_inj h
-  exact Slice.len_val _
-
-private theorem runs_capacity_spec {E : Type}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (cap : Usize)
-    (h : assemble.Runs.capacity eR eM r = ok cap) :
-    cap.val = (lw.view r.rows).length := by
-  rw [TcpEffect.runs_capacity_eq, lw.as_ref, bind_ok] at h
-  obtain rfl := ok_inj h
-  exact Slice.len_val _
 
 private theorem shiftForGo_eq_tcpShiftFor_go (capacity : Nat) :
     ∀ (k s : Nat), s + k = 14 → TcpEffect.shiftForGo capacity k s = tcpShiftFor.go capacity s
@@ -132,43 +101,19 @@ theorem output_shift_for_spec (capacity : Usize) (s : U8)
   unfold TcpEffect.shiftForNat tcpShiftFor
   exact shiftForGo_eq_tcpShiftFor_go capacity.val 14 0 rfl
 
-/-- What `memory.row_fits` checks of one row: buffers of exactly `lay`'s
-lengths, and run tables at least as large as `lay`. -/
-theorem row_fits_spec {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    {row : conn.Conn B E} {lay : memory.Layout}
-    (h : memory.row_fits bR bM eR eM row lay = ok true) :
-    (lwB.view row.recv_buffer.storage).length = lay.receive_bytes.val ∧
-    (lwB.view row.send_buffer.storage).length = lay.send_bytes.val ∧
-    lay.early.val ≤ (lwE.view row.early.rows).length ∧
-    lay.runs.val ≤ (lwE.view row.sacked.rows).length := by
-  obtain ⟨recvRead, sendRead, earlyRead, sackedRead, result⟩ :=
-    (TcpEffect.row_fits_effect bR bM eR eM row lay true).mp h
-  obtain ⟨receive, send, early, sacked⟩ := result.mp rfl
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [← ring_capacity_spec lwB row.recv_buffer _ recvRead, receive]
-  · rw [← ring_capacity_spec lwB row.send_buffer _ sendRead, send]
-  · rw [← runs_capacity_spec lwE row.early _ earlyRead]; exact early
-  · rw [← runs_capacity_spec lwE row.sacked _ sackedRead]; exact sacked
-
+/-- What `memory.buffers_fit` checks: no buffer of a row is longer than `MAX_HALF`. -/
 theorem buffers_fit_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     {rowsI : fictionet_core.layer.Rows R (conn.Conn B E)}
-    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    {rows : R} {lay : memory.Layout} {count : Usize}
+    (lwB : PoolProofs.Lawful bR bM) {rows : R} {count : Usize}
     (hcnt : rowsI.count rows = ok count)
-    (h : memory.buffers_fit bR bM eR eM rowsI rows lay = ok true) :
+    (h : memory.buffers_fit bR bM eR eM rowsI rows = ok true) :
     ∀ i : Usize, i.val < count.val →
       ∀ row : conn.Conn B E, rowsI.row rows i = ok (some row) →
-        (lwB.view row.recv_buffer.storage).length = lay.receive_bytes.val ∧
-        (lwB.view row.send_buffer.storage).length = lay.send_bytes.val ∧
-        lay.early.val ≤ (lwE.view row.early.rows).length ∧
-        lay.runs.val ≤ (lwE.view row.sacked.rows).length := by
+        (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
+        (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 := by
   match TcpEffect.buffers_fit_effect.mp h with
   | .checked (count_read := read) (scan := scan) =>
     rw [hcnt] at read
@@ -181,7 +126,12 @@ theorem buffers_fit_spec {B E R : Type}
       | .fitting (read := read) (fits := fits) =>
         rw [present] at read
         obtain rfl := Option.some.inj (Library.ok_inj read)
-        exact row_fits_spec lwB lwE fits
+        obtain ⟨receive, send, answer⟩ := (TcpEffect.row_fits_effect bR bM eR eM row true).mp fits
+        cases Library.ok_inj ((TcpEffect.capacity_lawful lwB _).symm.trans receive)
+        cases Library.ok_inj ((TcpEffect.capacity_lawful lwB _).symm.trans send)
+        obtain ⟨receive, send⟩ := answer.mp rfl
+        rw [← Slice.len_val, ← Slice.len_val, ← TcpEffect.maxHalf_val]
+        exact ⟨receive, send⟩
 
 /-- Thin spec for `conn.Conn.reset_closed_in_place` using named projections only. -/
 theorem reset_closed_in_place_spec {B E : Type}
@@ -357,13 +307,13 @@ variable {M Bf Rn Rw Ow : Type}
 
 structure InitialRowFacts
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (row' : conn.Conn Bf Rn) : Prop where
+    (config : RowPlaces) (row' : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row'.recv_buffer
   send_ring : RingWf (bufLaw laws) row'.send_buffer
   recv_capacity : ((bufLaw laws).view row'.recv_buffer.storage).length = config.receive_bytes.val
   send_capacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
-  early_capacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
-  sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
+  early_capacity : ((runsLaw laws).view row'.early.rows).length = config.early_runs.val
+  sack_capacity : ((runsLaw laws).view row'.sacked.rows).length = config.runs.val
   flight_wf : PlanningFlightWf (runsLaw laws) row'
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
@@ -401,43 +351,32 @@ structure InitialRowFacts
   no_text : row'.send_buffer.len = 0#usize
   sending : row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64
 
-/-- A row whose buffers fit `config`'s layout (`row_fits_spec`), cleared to
-CLOSED in place, is a fresh row of that configuration. -/
+/-- A row with buffers no longer than `MAX_HALF`, cleared to CLOSED in place, is a fresh row with the memory it had. -/
 theorem initialRowFacts_of_reset
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    {config : memory.Config} {lay : memory.Layout} {row row' : conn.Conn Bf Rn}
-    (hlay : memory.layout config = ok lay)
-    (fits : ((bufLaw laws).view row.recv_buffer.storage).length = lay.receive_bytes.val ∧
-      ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
-      ((bufLaw laws).view row.send_buffer.storage).length = lay.send_bytes.val ∧
-      ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-      lay.early.val ≤ ((runsLaw laws).view row.early.rows).length ∧
-      lay.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
-      tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
-        tcpShiftFor lay.receive_bytes.val)
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
+    (receive : ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2)
+    (send : ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2)
     (hres : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
-    InitialRowFacts laws config row' := by
-  obtain ⟨-, hneed_rx, hneed_tx, hneed_runs, hneed_early, -⟩ := layout_spec hlay
-  obtain ⟨hrx_eq, hrx_le, htx_eq, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
+    InitialRowFacts laws (placesOf laws row) row' := by
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
     he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hgen, hquiet, hsending, hcms⟩ :=
     reset_closed_in_place_spec _ _ _ _ row row' hres
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
-    by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
+    by rw [hrx_st, placesOf, Slice.len_val],
     by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret, hwait, hgen, ⟨hrx_l0, hquiet⟩,
     htx_l0, hsending⟩
-  · refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
+  · refine ⟨by rw [hrx_st]; exact receive, by rw [hrx_l0]; exact Nat.zero_le _,
       fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
-  · refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,
+  · refine ⟨by rw [htx_st]; exact send, by rw [htx_l0]; exact Nat.zero_le _,
       fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
-  · rw [hrx_st, ← hneed_rx]; exact hrx_eq
-  · rw [htx_st, ← hneed_tx]; exact htx_eq
-  · rw [he_st, ← hneed_early]; exact he_ge
-  · rw [hs_st, ← hneed_runs]; exact hs_ge
+  · rw [hrx_st, placesOf, Slice.len_val]
+  · rw [htx_st, placesOf, Slice.len_val]
+  · rw [he_st, placesOf, Slice.len_val]
+  · rw [hs_st, placesOf, Slice.len_val]
   · refine ⟨?_, ?_⟩
     · unfold RowFlightWf
       rw [flightCleared]
@@ -455,7 +394,7 @@ theorem initialRowFacts_of_reset
 /-- A fresh CLOSED row holds the row clauses of `RowsInv`. -/
 theorem InitialRowFacts.rowClauses
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {row : conn.Conn Bf Rn}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {row : conn.Conn Bf Rn}
     (f : InitialRowFacts laws config row) : TcpLayerTopInv.RowClauses laws config key row where
   cold_mask_sound := f.cold_mask_sound
   live_no_reset := fun _ => f.reset

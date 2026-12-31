@@ -40,7 +40,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (cookie : prev.socketsAfter.tcp.host.cookie_sent_at = none)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (issEarlier : serverReceive.incarnation.send.iss.val < serverSeq.val)
     (timeWait : 0#u64 < serverReceive.incarnation.timers.time_wait)
@@ -104,7 +104,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (by change apps.consumed.tcp.host.micros = _; rw [host]; exact prev.readback.hostMicros)
     (by change apps.consumed.tcp.host.turn = _; rw [host]; exact prev.turn)
     (by change apps.consumed.tcp.host.device_mtu = _; rw [host]; exact prev.mtu)
-    now unchanged synced udpErr udpCount tcpCount pending issEarlier timeWait idle rto wake owes spareQuiet
+    now unchanged synced udpErr noUdp tcpCount pending issEarlier timeWait idle rto wake owes spareQuiet
 
 #print axioms bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields
 

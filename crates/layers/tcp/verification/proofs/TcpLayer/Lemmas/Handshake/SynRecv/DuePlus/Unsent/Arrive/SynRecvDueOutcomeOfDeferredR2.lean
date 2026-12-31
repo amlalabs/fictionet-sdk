@@ -83,7 +83,7 @@ variable {M Bf Rn Rw Ow : Type}
 three retries and its SYN retry origin is at least R2 for a SYN old. -/
 theorem synRecv_r2_hit_iff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

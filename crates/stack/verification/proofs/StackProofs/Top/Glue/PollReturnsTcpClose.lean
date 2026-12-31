@@ -46,7 +46,8 @@ theorem TcpTableLive.free_if_settled (live : TcpTableLive p m one) (at_ : Usize)
   obtain ⟨_, after, pulled, live⟩ := live.pull_reports one.now
   obtain ⟨settled, host, settles⟩ := live.settle at_
   obtain ⟨entries, back, _, borrow, _⟩ := p.storage.tcpEntries after.entries
-  simp only [pulled, settles, borrow, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut]
+  simp only [pulled, StackEffect.tcpSockets_settle_iff.mpr ⟨host, settles, rfl⟩, borrow, Std.bind_ok, uncurry_apply_pair,
+    core.slice.Slice.get_mut]
   cases settled <;> cases entries[at_]? <;> simp
 
 theorem TcpTableLive.remove (live : TcpTableLive p m one) (at_ : Usize) :

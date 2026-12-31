@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceSettingCalls
 import StackProofs.Top.Glue.PollNetTraceUdpCalls
 import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
 import StackProofs.Top.Glue.PollPublicUdpBindTable
+import UdpLayer.Top.Form.BindTold
 
 /-! # The step of a bind, and of a datagram that was queued
 
@@ -32,12 +33,6 @@ def selectedBindItems (slot : Usize) (req : BindRequest) (answer : BindOutcome) 
   [.above (.call (.inl (.Bind req, out))),
    .up (.answer (.inl (some (.Bound answer (boundHandle slot answer)), out)))]
 
-/-- The model's event of a bind. -/
-noncomputable def selectedBindEvent (c : Cfg) (q : Udp.Host.RunWithResolution) (req : BindRequest)
-    (answer : Udp.Host.BindOutcome) : Udp.Host.Ev Msg :=
-  let selection := ephemeralDrawOf c.ephemeralKey q.udp.ephemeralBinds q.udp.host.ports (bindOf req)
-  .step (.bind (hostAddressesOf c) ephemeralFacts selection (bindOf req) (some c.slotCount)) (.bind answer)
-
 /-- What a bind makes of the queued entries: those of its row are checked again. -/
 def bindSourceEntries (c : Cfg) (slot : Usize) (answer : BindOutcome)
     (entries : List PublicSourceEntry) : List PublicSourceEntry :=
@@ -57,8 +52,8 @@ variable {p : PublicProfile}
 /-- The step of a bind the layer answered `answer`. -/
 def UdpBindMade (m : PublicModel p) (slot : Usize) (req : BindRequest) (answer : BindOutcome) (next : PublicModel p)
     (seen : List (PublicObservation p)) : Prop :=
-  ∃ (cfg : Cfg) (q : Udp.Host.RunWithResolution) (reply : Udp.Host.BindOutcome),
-    let run := [RetainedUdpEvent.configured (.pull (.base (.ordinary (selectedBindEvent cfg q req reply))))]
+  ∃ (cfg : Cfg) (q : Udp.Host.Run) (place : Nat) (reply : Udp.Host.BindOutcome),
+    let run := [RetainedUdpEvent.configured (.pull (.base (.ordinary (bindTold cfg q req place reply))))]
     let items := selectedBindItems slot req answer (Slice.new U8)
     next = { m with
       udp := { m.udp with
@@ -106,7 +101,7 @@ variable {before after : p.State} {call : PublicCall p before after} {m next : P
 theorem UdpBindStep.udpRan {table : p.UdpTable} {handle : sockets.UdpHandle} {endpoint : sockets.ListenEndpoint}
     (step : UdpBindStep table handle endpoint m next seen) :
     next.tcpLog = m.tcpLog ∧ ∃ run items, seen = udpRanSeen run items := by
-  rcases step with ⟨rfl, rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, rfl, rfl⟩
+  rcases step with ⟨rfl, rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl, rfl⟩
   · exact ⟨rfl, [], [], rfl⟩
   · exact ⟨rfl, _, _, rfl⟩
 

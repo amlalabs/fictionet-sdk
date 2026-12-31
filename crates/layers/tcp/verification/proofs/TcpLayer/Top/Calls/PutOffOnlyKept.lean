@@ -4,13 +4,15 @@ import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
 import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
-import TcpLayer.Lemmas.NoHangs.KeepsSettle
+import TcpLayer.Lemmas.NoHangs.Keeps
+import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Calls.PutOffFirsts
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Calls.UnblockedKept
 import TcpLayer.Top.Join.Learned
+import TcpLayer.Top.Join.SettleRel
 
 /-! # The calls that put nothing off
 
@@ -19,17 +21,20 @@ ECN. A refusal (`unsent`) can
 put the segment off too. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 open Machines.Storage (RowsAgree)
 open TcpLayerStepClock (effNow)
-open TcpLayerTopInv TcpLayerNoHangs TcpRowKept
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerNoHangs TcpRowKept
 open TcpLayerTopJoin (RowsKept)
 
 set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat} {now : U64}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {t : Nat} {now : U64}
   {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
+  {sizes : Option RowPlaces}
 
 namespace PutOffOnly
 
@@ -42,9 +47,9 @@ theorem at_micros {micros : U64} (put : PutOffOnly mem t Q s) : PutOffOnly mem t
   { put with plain := { put.plain with }, reset := fun of_ at_ => ⟨{ (put.reset of_ at_).1 with }, (put.reset of_ at_).2⟩ }
 
 /-- The lesson on a path is taken. -/
-theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, s')) :
+theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (tcpLearns mem).learned s = ok (lesson, s')) :
     PutOffOnly mem t Q s' := by
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((TcpLayerTopJoin.learned_eq mem s).symm.trans run)
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((learned_eq mem s).symm.trans run)
   exact put.kept ((HostKept.refl _).of_frame (.refl _))
 
 variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
@@ -62,8 +67,28 @@ theorem pulled {report} (run : (tcpTakes mem).pull s now = ok (report, s')) {t' 
     PutOffOnly mem t' Q' s' :=
   (put.pull laws run).other fun now_ => (before.trans_le (pull_clock mem run now_.1)).not_ge now_.2.2
 
-theorem settle {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (settled, s')) : PutOffOnly mem t Q s' :=
-  put.kept (TcpLayerSettle.settle_kept laws run (.refl _))
+/-- Other memory in a row has no part in it. -/
+theorem refitted {at_ : Usize} (step : Refitted mem at_ s s') : PutOffOnly mem t Q s' := by
+  obtain ⟨⟨rows, rfl⟩, step⟩ := step
+  have counted := put.counted.imp fun _ => step.count.trans
+  have back {i row} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row)) :
+      ∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some old) ∧
+        (row = old ∨ ∃ memory, row = TcpEffect.withMemory old memory) := by
+    obtain ⟨old, prior, same⟩ := step.back i row (slotSome_of_read laws counted read)
+    exact ⟨old, prior.choose_spec.2.2, same.imp_right And.right⟩
+  refine ⟨counted, fun now_ i row read marked => ?_, fun on now_ => (put.reset on now_).kept .of_same,
+    fun i row read => ?_, put.plain.owed⟩
+  · obtain ⟨old, prior, rfl | ⟨_, rfl⟩⟩ := back read <;> exact (put.rows now_ prior :) marked
+  · obtain ⟨old, prior, rfl | ⟨_, rfl⟩⟩ := back read
+    · exact put.plain.rows i _ prior
+    · exact { put.plain.rows i old prior with }
+
+theorem settle {at_ : Usize} {settled : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (settled, s')) :
+    PutOffOnly mem t Q s' := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  · exact put
+  · exact put.kept (TcpLayerSettle.settle_kept laws settle (.refl _))
+  · exact (put.kept (TcpLayerSettle.settle_kept laws settle (.refl _))).refitted laws step
 
 theorem prepare {offer} (run : (tcpTakes mem).LayerInst.prepare s now = ok (offer, s')) : PutOffOnly mem t Q s' :=
   put.kept (prepare_kept laws put.counted.choose_spec run (Nat.zero_le _) (.refl _))
@@ -150,10 +175,14 @@ theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlace
 /-- A call of the application that does not offer ECN, a settlement or the pull of a report. -/
 theorem call {config key cookieKey deviceMtu l h question answer}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s'))
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now question = ok (answer, s'))
     (noEcn : ∀ call, question = .inl call → ¬ OffersEcn call.1) : PutOffOnly mem t Q s' := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.kept (settle_call_kept base run noEcn fun _ _ _ => trivial)
+  rcases question with q | ⟨_, _⟩ | ⟨⟩ <;> obtain ⟨⟨_, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  · exact put.kept (call_kept base call (noEcn _ rfl) fun _ => trivial)
+  · exact put.settle laws call
+  · exact put.pull laws call
 
 omit put in
 /-- What TCP put off, it put off no later than its clock. -/

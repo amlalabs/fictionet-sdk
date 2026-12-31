@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerTimersRun
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- The deadlines of TIME-WAIT and of the user timeout are after `now`. -/
@@ -49,7 +49,7 @@ private theorem clears_of_frame {at_ : Usize} {next : Tcp M Bf Rn Rw Ow}
     exact (changed rfl).elim
 
 /-- What the pass does at one place: the rest of the host stays, and the deadlines of the row there are ahead. -/
-structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+structure Ran (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (at_ : Usize)
     (next : Tcp M Bf Rn Rw Ow) (es : List (CallsEv Msg)) : Prop where

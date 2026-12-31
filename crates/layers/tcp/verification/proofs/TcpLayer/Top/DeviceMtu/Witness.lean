@@ -26,6 +26,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
     (oldLive : oldRow.incarnation.state ≠ .Closed)
     (oldMss : oldRow.incarnation.agreed.receive_mss = 1460#u64)
     (freshSeated : SlotSome mem s newSlot fresh)
+    (memory : Tcp.has_memory mem configured newSlot = ok true)
     (closed : fresh.state = .Closed) (noReset : fresh.reset = conn.Reset.None)
     (generation : configured.generation ≠ core.num.U64.MAX)
     (reports : fresh.reports.pending = false)
@@ -51,7 +52,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
         (dynLog ++ [.setDeviceMtu 576#u32, .settle (.base ev)])
         (history ++ [.above (.call (.inl (.OpenActive newSlot la lp ra rp, data))),
           .up (.answer (.inl (.Named { row := newSlot, generation := g }, [])))]) := by
-  obtain ⟨_, valid576, _, mss576, _, _⟩ := fixed_mtu_receive_mss_mismatch src dst config.receive_bytes key
+  obtain ⟨_, valid576, _, mss576, _, _⟩ := fixed_mtu_receive_mss_mismatch src dst 0#usize key
   have changed := rel.set_device_mtu valid576 write
   have current : effectiveMtu initMtu (dynLog ++ [.setDeviceMtu 576#u32]) = 576#u32 := by simp
   have positive : 0 < (TcpEffect.deviceMss (.V4 src dst) (effectiveMtu initMtu
@@ -59,7 +60,7 @@ theorem TcpEventMtuOpenRel.step_open_active_ipv4_1500_to_576
   have newSeated := (tcp_set_device_mtu_slotSome_iff write newSlot fresh).2 freshSeated
   obtain ⟨g, newRow, next, ev, native, mtu, seated, syn, _, mss, _, _, _, preserved, recorded, _⟩ :=
     changed.step_open_active now newSlot la lp ra rp data (.V4 src dst) fresh network port trivial positive
-      newSeated closed noReset generation reports free refusal none_
+      newSeated memory closed noReset generation reports free refusal none_
   have oldKept := (preserved oldSlot oldRow distinct).2 ((tcp_set_device_mtu_slotSome_iff write oldSlot oldRow).2 oldSeated)
   refine ⟨?_, g, newRow, next, ev, native, mtu.trans current, oldKept, oldLive, oldMss,
     seated, syn, mss.trans (by rw [current, mss576]), ?_⟩

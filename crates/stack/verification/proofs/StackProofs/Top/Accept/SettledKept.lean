@@ -58,7 +58,7 @@ theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.
     (call : PublicCall p before after) (notSending : PublicCall.isSendingPoll call = false)
     {g told : Program} {r' more : Records} {step : Step} {tcpNow : Nat}
     (beforeSettled : SettledOf before g) (shown : StepOf call step)
-    (kept : onInterface step.call = true → told.settledAt = g.settledAt) :
+    (kept : (onInterface step.call || onListener step.call) = true → told.settledAt = g.settledAt) :
     SettledOf after (told.after o s step r' more tcpNow) := by
   have said := shown.said
   cases call with
@@ -68,23 +68,23 @@ theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.
     obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
     intro polled last
     have h : g.settledAt = some polled := by
-      have onIface : onInterface step.call = true := by rw [said]; rfl
+      have onIface : (onInterface step.call || onListener step.call) = true := by rw [said]; rfl
       simpa [Program.after, said, shownBy, kept onIface] using last
     exact beforeSettled polled h
   | pollDelay _ _ _ ran =>
     obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
     intro polled last
     have h : g.settledAt = some polled := by
-      have onIface : onInterface step.call = true := by rw [said]; rfl
+      have onIface : (onInterface step.call || onListener step.call) = true := by rw [said]; rfl
       simpa [Program.after, said, shownBy, kept onIface] using last
     exact beforeSettled polled h
   | sourceFor | readNow | readAddressing | readIpAddrs
   | readRoutes | readHardwareAddr | readMedium | readReceiveLimit | readReassemblyTimeout
   | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes | tcpOptions | tcpStatus | udpOptions
-  | udpStatus =>
+  | udpStatus | listenerStatus | listenerOptions =>
     intro polled last
     have h : g.settledAt = some polled := by
-      have onIface : onInterface step.call = true := by rw [said]; rfl
+      have onIface : (onInterface step.call || onListener step.call) = true := by rw [said]; rfl
       simpa [Program.after, said, shownBy, kept onIface] using last
     exact beforeSettled polled h
   | _ =>
@@ -96,7 +96,7 @@ theorem settledOf_after_non_poll_of_tells {o : Offsets} {s : Settings} {before a
     (call : PublicCall p before after) (notSending : PublicCall.isSendingPoll call = false)
     {g told : Program} {r' more : Records} {step : Step} {tcpNow : Nat}
     (beforeSettled : SettledOf before g) (shown : StepOf call step)
-    (tells : Tells o s r' more g told step) :
+    {shown_ : Records} (tells : TellsOne o s shown_ more g told step) :
     SettledOf after (told.after o s step r' more tcpNow) :=
   settledOf_after_non_poll call notSending beforeSettled shown
     (fun h => congrArg Program.settledAt (tells.2.2 h))

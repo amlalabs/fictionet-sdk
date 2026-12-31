@@ -69,7 +69,7 @@ arrival's clock), for the record after it read under any `a'` and the call
 log with the arrival, given the new row's match (`hmatch'`). The clauses come
 from the relation before the arrival at that slot and the native run. -/
 theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore}
@@ -101,7 +101,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m))
     (hopen_a : row.incarnation.opened = .Active) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by
   ------------------------------------------------------------------

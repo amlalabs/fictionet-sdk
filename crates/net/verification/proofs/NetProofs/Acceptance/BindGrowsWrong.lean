@@ -1,17 +1,16 @@
 import NetProofs.Acceptance.BindGrows
+import NetProofs.Acceptance.HeapNetwork
 import NetProofs.Acceptance.HeapWitness
-import NetProofs.Acceptance.Sample
-import NetProofs.Acceptance.StartReads
-import NetProofs.Lemmas.Calls.UdpRowHeld
-import StackProofs.Top.Glue.PollNetTraceUdpRowWidth
-import UdpLayer.Top.New
-import UdpLayer.Top.NewFacts
 
 /-! # A table that keeps to its first rows does not meet the statement
 
 `neverAsks` binds while a row is free, and answers `Full` when none is, without a request to the heap. It meets the
 clause of `RefusalsMeet` on `Full`. It is tried on a network made for no UDP socket, with the premise that `native`
-makes one. -/
+makes one. `bindsOnHeaps` does as the code where memory comes later, and answers `Full` where none does, though a row is
+free there.
+
+`QueuesGoBack` names no call, so no other stack can be put in its place: it is about the one that runs. Here it is only
+shown that it speaks of some row (`free_udp_row`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls SameVec
@@ -23,58 +22,43 @@ namespace NetAccept
 open Classical in
 noncomputable def neverAsks : OpenCalls :=
   { nativeOpens with
-    bindUdpWith := fun p _ into n at_ options =>
-      if UdpRoom n then nativeOpens.bindUdpWith p into n at_ options else ok (.Err .Full, n) }
+    bindUdp := fun p _ into n at_ buffers options =>
+      if UdpRoom n buffers then nativeOpens.bindUdp p into n at_ buffers options else ok (.Err .Full, n) }
 
-/-- `few`, with no UDP socket. -/
-private def noUdp : NetLimits := { few with udp := { few.udp with sockets := 0#usize } }
-
-private theorem no_udp_good : Good noUdp := by
-  refine ⟨few_good.1, ?_, ?_⟩
-  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor noUdp few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold RowsNumbered sizesOf noUdp few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-
-/-- A network with no row for a UDP socket. -/
-private theorem without_udp (right : NewNetworkMeets native.{1}) :
-    ∃ n : NetOf (heapOf false (quiet (bareCaps 1500#usize)) counted_grows), Reached n ∧
-      n.sockets.udp.entries.written.slice.val = [] ∧
-      n.sockets.udp.queue_entries.val = 2 ∧ n.sockets.udp.queue_bytes.val = 1500 := by
-  obtain ⟨_, _, _, -, logged, told, starts⟩ := right.build (quiet (bareCaps 1500#usize)) generous _
-    generous_keeps counted counted_grows (limited noUdp) nothing (0, 0) false _ rfl ⟨0#i64⟩
-  obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare no_udp_good (none_refused logged)
-  obtain ⟨_, _, memory, -, -, new, -, start, asked⟩ := starts net rfl
-  obtain ⟨_, reached, -⟩ := public_net_udp_rows_fit start (.nil _)
-  have table := NetCalls.udp_table_of reached
-  refine ⟨net, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, ?_, ?_⟩
-  · obtain ⟨_, _, _, _, _, _, -, -, -, -, -, -, times, -⟩ := new.udpRows
-    have none_ : memory.udp_rows.table.written.slice.val = [] := times
-    have count := (UdpLayerTop.udp_new_rows _ (NetCalls.owned_udp_lawful false counted).rows _ _ _ _ start.udpNew
-      (by rw [asked.udpRows]; exact thenOk (NetCalls.on_heap_as_ref _) rfl)).1
-    rw [← (host_shown start).2] at count
-    obtain ⟨_, read, length, -⟩ := table.backing
-    cases Library.ok_inj ((NetCalls.table_as_ref net.sockets.udp.entries).symm.trans read)
-    refine List.eq_nil_of_length_eq_zero (length.trans ?_)
-    rw [← Library.ok_inj (count.symm.trans table.rowCount)]
-    exact congrArg List.length none_
-  · obtain ⟨_, told, entries, octets⟩ := (socket_set_new_fields start.socketsNew).udpTold
-    cases Library.ok_inj ((UdpLayerSim.udp_new_tells_config start.udpNew).symm.trans told)
-    rw [asked.udpSizes] at entries octets
-    exact ⟨congrArg (·.val) entries, congrArg (·.val) octets⟩
+open Classical in
+noncomputable def bindsOnHeaps : OpenCalls :=
+  { nativeOpens with
+    bindUdp := fun p _ into n at_ buffers options =>
+      if p.udp.AT_OPEN = ok true then nativeOpens.bindUdp p into n at_ buffers options else ok (.Err .Full, n) }
 
 theorem neverAsks_refuted (right : NewNetworkMeets native.{1}) : ¬ BindGrows neverAsks := by
   intro grows
-  obtain ⟨n, reached, empty, entries, octets⟩ := without_udp right
-  have noRoom : ¬ UdpRoom n := by
-    rintro ⟨_, e, read, held, -⟩
-    cases Library.ok_inj ((NetCalls.table_as_ref n.sockets.udp.entries).symm.trans read)
-    rw [empty] at held
-    cases held
-  have none_ : n.sockets.udp.entries.written.len.val = 0 := congrArg List.length empty
-  rcases grows (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 }) (options := ⟨none, .Want⟩)
-    counted_counts reached (ite_eq_right noRoom) with more | many | many | many
+  obtain ⟨n, new⟩ := unused right counted_grows (0, 0) no_udp_good
+  have none_ : n.sockets.udp.entries.written.len.val = 0 := new.udp
+  have noRoom : ¬ UdpRoom n defaultUdp := by
+    rintro ⟨_, _, _, _, read, held, -⟩
+    cases Library.ok_inj ((table_as_ref n.sockets.udp.entries).symm.trans read)
+    exact Nat.not_lt_zero _ ((List.getElem?_eq_some_iff.mp held).1.trans_eq none_)
+  rcases (grows (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 }) (buffers := defaultUdp)
+    (options := StackAccept.newUdpOptions) new.reached (ite_eq_right noRoom)).gives rfl
+    counted_counts with more | many | many
   · exact lt_irrefl _ more
   all_goals scalar_tac
 
-#print axioms neverAsks_refuted
+theorem bindsOnHeaps_refuted (right : NewNetworkMeets native.{1}) : ¬ BindGrows bindsOnHeaps := fun grows =>
+  have ⟨_, new⟩ := one_row right (shut_grows counted_grows) (0, 0)
+  ((grows (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 }) (buffers := noUdpBytes)
+    (options := StackAccept.newUdpOptions) new.reached (ite_eq_right fun on =>
+      nomatch Library.ok_inj ((owned_udp_at_open false (shut counted)).symm.trans on : ok false = ok true))).fixed rfl).1 (new.room rfl).2
+
+/-- A network on a heap has free rows, of which `QueuesGoBack` speaks. -/
+theorem free_udp_row (right : NewNetworkMeets native.{1}) :
+    ∃ (n : NetOf (heapOf false (quiet (bareCaps 1500#usize)) counted_grows)) (entry : sockets.UdpEntry), Reached n ∧
+      n.sockets.udp.entries.written.slice.val[0]? = some entry ∧ entry.state = .Free := by
+  obtain ⟨n, new⟩ := one_row right counted_grows (0, 0)
+  have inside : 0 < n.sockets.udp.entries.written.slice.val.length := Nat.lt_of_lt_of_eq Nat.one_pos new.udp.symm
+  have here := List.getElem?_eq_getElem inside
+  refine ⟨n, _, new.reached, here, ?_⟩
+  rw [new.udpFree 0#u32 _ ⟨_, table_as_ref _, here⟩, sockets.UdpEntry.EMPTY]
 
 end NetAccept

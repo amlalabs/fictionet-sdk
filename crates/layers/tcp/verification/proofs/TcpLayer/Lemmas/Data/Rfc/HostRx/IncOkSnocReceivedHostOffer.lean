@@ -29,7 +29,7 @@ silently dropped TIME-WAIT SYN carries the offer of the first matching listener
 before it, or the record's own setting when none matches; any other arrival
 carries the record's own setting. The record's log before the packet is read
 under any offers `anyOffer`. -/
-theorem incOk_snoc_received_host_offer {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem incOk_snoc_received_host_offer {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
@@ -46,12 +46,12 @@ theorem incOk_snoc_received_host_offer {Secret : Type} {cfgOf : Secret → Local
         x.d.timestampOffer = ((firstMatchingListener cs log last.pair).map (tsForNewAt cs log)).getD
           (tsOfferSetting last.agreed (entries last.log) last.start.isReopened)
       else x.d.timestampOffer = tsOfferSetting last.agreed (entries last.log) last.start.isReopened)
-    (before : (extendLast last (.entry (.received x m))).Ok cfgOf secret tolPpm cfg anyOffer
+    (before : (extendLast last (.entry (.received x m))).Ok (ownConfig cfgOf nm) secret tolPpm cfg anyOffer
       (hostHandedOff log cs nm last)) :
     let tag : Tagged Message := ⟨some last.pair, none, .entry (.received x m)⟩
     let after := extendLast last tag.ev
     let next := csSnoc cs nm init last tag.ev
-    after.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm tag]) next nm after)
+    after.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm tag]) next nm after)
       (hostHandedOff (log ++ [.conn nm tag]) next nm after) := by
   intro tag after next
   have old := reads.1 nm named

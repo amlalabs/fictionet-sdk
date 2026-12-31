@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_fail_v6_loop
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

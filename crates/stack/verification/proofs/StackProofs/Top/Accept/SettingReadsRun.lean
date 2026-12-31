@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Accept.GivenHeld
 import StackProofs.Top.Accept.GroupsHeld
@@ -142,7 +143,7 @@ private theorem groups_step {before after : p.State} {m : PublicModel p} (reache
 theorem SettingsHeld.step {before after : p.State} {m : PublicModel p} {call : PublicCall p before after}
     (reached : PublicReached p before m) {o : Offsets} {s : Settings} {r r' more : Records} {g told : Program}
     {step : Step} {tcpNow : Nat} (held : SettingsHeld before g) (shown : StepOf call step)
-    (tells : Tells o s r more g told step) : SettingsHeld after (told.after o s step r' more tcpNow) where
+    (tells : TellsOne o s r more g told step) : SettingsHeld after (told.after o s step r' more tcpNow) where
   limit := LimitHeld.step reached held.limit shown tells
   anyIp := by
     have native := PublicCall.any_ip_after call reached
@@ -211,7 +212,7 @@ def SettingReadsFrom (o : Offsets) (s : Settings) :
   | _, _, .nil _, _ => True
   | _, _, .cons call rest, g =>
     ∀ step, StepOf call step → SettingReadsTrue o s g step ∧
-      ∀ (told : Program) (r r' more : Records) (tcpNow : Nat), Tells o s r more g told step →
+      ∀ (told : Program) (r r' more : Records) (tcpNow : Nat), TellsOne o s r more g told step →
         SettingReadsFrom o s rest (told.after o s step r' more tcpNow)
 
 theorem setting_reads_from (o : Offsets) (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :

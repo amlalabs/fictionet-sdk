@@ -112,7 +112,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # Carried `SYN-SENT` matched-arrival leaf (`TcpLayerTopRowsInvPlusArriveSynSent`)
 
@@ -289,7 +289,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
   have synOn : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have clean := (rows.pre_sync_clean at_ row slot).2.2 state
   obtain ⟨act, actOk, -, -, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent (net := netSwap (TcpSegmentRfc.netOf net))
-    config.receive_bytes key matched decoded sg bytes 0#u8 _ x state sent
+    (config.receive_bytes (slotRecordId at_ row)) key matched decoded sg bytes 0#u8 _ x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 seqSpec specAck flagSpec textEq textBound (Slice.len bytes)
     optionsRep segment hpath
@@ -302,9 +302,9 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     · cases (processed isProc).1
     · exact isRst
   subst isRst
-  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := actOk
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
       else x.d.rstEcho = none := by
@@ -319,7 +319,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     intro n same; rw [pairNetwork] at same; cases same; exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found; rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=

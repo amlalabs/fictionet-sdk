@@ -26,7 +26,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
@@ -87,7 +87,7 @@ theorem place_not_named (rows : RowsInvPlus mem laws config key cookieKey device
 the name listens, and a later state while it has a TCB (RFC 9293 3.3.2). Which later state is
 `TcpLayerAcceptance.connState_of_slot`. -/
 theorem place_state
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (place : SlotSome mem s slot row)
     (named : slotRecordId slot row ∈ names (toHostLog l)) :
@@ -133,7 +133,7 @@ private theorem matched_last (live : row.state ≠ .Closed) :
 /-- What the row of a held connection has unread: the octets received in order that RECEIVE has not
 given, each as the peer sent it. -/
 private theorem unread_of_held
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : slotRecordId slot row ∈ names (toHostLog l)) (numbered : row.generation ≠ 0#u64)
     (current : row.orphaned = false) (kept : (entries inc.log).any Entry.discards = false) :
@@ -183,7 +183,7 @@ private theorem unread_of_held
 /-- `row_unread` and `row_ready` of a held connection: the octets received in order that RECEIVE has not
 given (RFC 9293 3.10.3), and whether there are any, CLOSED or not. -/
 theorem place_unread
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : slotRecordId slot row ∈ names (toHostLog l)) (numbered : row.generation ≠ 0#u64)
     (current : row.orphaned = false) (kept : (entries inc.log).any Entry.discards = false) :
@@ -195,7 +195,7 @@ theorem place_unread
 /-- `row_may_recv` of a held connection: octets are ready, or its state is one in which more may come
 (RFC 9293 3.10.3). -/
 theorem place_may_recv
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : slotRecordId slot row ∈ names (toHostLog l)) (numbered : row.generation ≠ 0#u64)
     (current : row.orphaned = false) (kept : (entries inc.log).any Entry.discards = false) :
@@ -233,7 +233,7 @@ theorem place_may_send : ∃ state may, stream.Tcp.row_state mem s slot = ok sta
 /-- `row_can_send`: a SEND goes out (`place_may_send`), and the octets given to SEND and not acknowledged
 do not fill the send buffer. -/
 theorem place_can_send
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey)) :
     ∃ state can, stream.Tcp.row_state mem s slot = ok state ∧ stream.Tcp.row_can_send mem s slot = ok can ∧
       (can = true ↔ ((state = some .Established ∨ state = some .CloseWait) ∧
@@ -289,7 +289,7 @@ has not given, each as the peer sent it (RFC 9293 3.10.3), CLOSED or not. -/
 theorem readable_held {who : TcpName}
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (place : SlotSome mem s who.row row) (last : (cs (tcpNameId who)).getLast? = some inc)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : tcpNameId who ∈ names (toHostLog l)) (numbered : who.generation ≠ 0#u64)
     (owned : TcpEffect.ownsName row who.generation) (kept : (entries inc.log).any Entry.discards = false) :

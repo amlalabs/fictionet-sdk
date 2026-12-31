@@ -86,7 +86,8 @@ include on has joined within
 
 /-- **The two logs before each call, with their entries in the order of the calls, are one pair.** -/
 theorem pair_of_joined : ∃ net iss joint,
-    Pair net (fun e => tcpHost o (host e).settings (host e).settings.tcpKey) (fun e => (conn e).inc.agreed) iss (fun _ => True) False
+    Pair net (fun e => (tcpHost o ((host e).settings.after ((host e).before run.length).2.tcpLog) (host e).settings.tcpKey).of
+        (tcpNameId (conn e).nm)) (fun e => (conn e).inc.agreed) iss (fun _ => True) False
       joint ∧ ∀ e, part e joint = (host e).log (conn e) i := by
   choose net _ ends using fun e => TcpTop.end_of_log (on e).reads (has e).1 (List.mem_of_getElem? (has e).2)
   exact ⟨net, pair_by_calls (fun e => (on e).log_start (has e)) (fun e _ within => Host.log_mono _ ((on e).tcp_grows within))

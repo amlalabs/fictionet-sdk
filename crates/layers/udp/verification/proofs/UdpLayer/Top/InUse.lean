@@ -1,3 +1,4 @@
+import UdpLayer.Top.RowsOk
 import UdpLayer.Effect.InUse
 import UdpLayer.Step.New
 
@@ -15,11 +16,9 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 theorem udp_new_not_in_use (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {cfg : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {udp : Udp X M P R AD}
     (new : Udp.new mem cfg host arenas = ok (some udp)) : Udp.in_use mem udp = ok false := by
-  obtain ⟨agree, write, past, noneBack⟩ := rows
-  obtain ⟨n, _, sim, _⟩ := UdpLayerSim.new_sim mem ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
-    cfg host arenas udp (UdpLayerSim.new_configures_bootstrap mem cfg host arenas udp new) new
+  obtain ⟨n, _, sim, _⟩ := UdpLayerSim.new_sim mem (rows_ok rows) cfg host arenas udp (UdpLayerSim.new_configures_bootstrap mem cfg host arenas udp new) new
   obtain ⟨sends, bound, _, all⟩ := sim.rows
-  refine (UdpLayerSim.in_use_false_iff mem ⟨agree, write, past, noneBack⟩ sim.count).mpr ⟨?_, fun i sock inside read => ⟨?_, ?_⟩⟩
+  refine (UdpLayerSim.in_use_false_iff mem rows sim.count).mpr ⟨?_, fun i sock inside read => ⟨?_, ?_⟩⟩
   · have none_ := sim.errs
     cases refused : udp.send_error with
     | none => rfl

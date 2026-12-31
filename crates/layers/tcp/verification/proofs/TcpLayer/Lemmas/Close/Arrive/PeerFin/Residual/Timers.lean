@@ -100,7 +100,7 @@ section Infrastructure
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Common timer/clock/idle/reopen readback directly from `arrive_ack_with` (`c2`) on any
 open-data state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`). -/

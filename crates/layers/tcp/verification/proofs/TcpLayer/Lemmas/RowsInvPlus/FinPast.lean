@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlus
 
 theorem RowsInvPlus.finPast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :

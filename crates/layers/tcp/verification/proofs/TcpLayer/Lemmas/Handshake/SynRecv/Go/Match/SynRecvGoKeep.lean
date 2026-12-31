@@ -89,7 +89,7 @@ variable {B E : Type}
 receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_keep {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

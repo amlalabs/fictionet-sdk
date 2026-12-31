@@ -1,3 +1,4 @@
+import UdpLayer.Top.RowsOk
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Socket
 import UdpLayer.Record.Build.Udp
@@ -33,44 +34,43 @@ theorem udp_new_on_closed (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_R
     (reads : UdpEffect.ReadsAs mem.AddressListInst addresses lists)
     (takes : UdpLayerSim.Takes config host lists count)
     (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok count)
-    (each : ∀ i : Usize, i.val < count.val → ∃ (rxm txm : M) (rxp txp : P) (places : UdpLayerSim.QueueSlices),
+    (each : ∀ i : Usize, i.val < count.val → ∃ (rxm txm : M) (rxp txp : P) (entries octets : Nat)
+        (places : UdpLayerSim.QueueSlices), UdpLayerSim.SizeFits entries octets ∧
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some
         (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp))) ∧
       UdpLayerSim.QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp)) config.entries.val
-        config.payload_bytes.val (Usize.max / 2) places) :
+        (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp)) entries octets
+        (Usize.max / 2) places) :
     Udp.new mem config host { rows, addresses } =
       ok (some (UdpBuild.udp rows addresses host.size4_max host.size6_max
         (source4 := if host.source4 ≠ 0#u32 then host.source4 else (lists.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
         (source6 := host.source6) (ephemeral_key := host.ephemeral_key)
-        (bootstrap := UdpBuild.bootstrapMode boot) (config := config))) := by
-  have rowsOk : UdpLayerSim.RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
-    ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩
+        (bootstrap := UdpBuild.bootstrapMode boot))) := by
+  have rowsOk := rows_ok lawful
   have held : ∀ (i : Usize) (sock : Socket M P), i.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
-      ∃ (rxm txm : M) (rxp txp : P) (places : UdpLayerSim.QueueSlices),
-        sock = UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp) ∧
+      ∃ (rxm txm : M) (rxp txp : P) (entries octets : Nat) (places : UdpLayerSim.QueueSlices),
+        UdpLayerSim.SizeFits entries octets ∧ sock = UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp) ∧
         UdpLayerSim.QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst
-          mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock config.entries.val config.payload_bytes.val
-          (Usize.max / 2) places := fun i sock inside was => by
-    obtain ⟨rxm, txm, rxp, txp, places, row, fits⟩ := each i inside
+          mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock entries octets (Usize.max / 2) places := fun i sock inside was => by
+    obtain ⟨rxm, txm, rxp, txp, entries, octets, places, size, row, fits⟩ := each i inside
     obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans row))
-    exact ⟨rxm, txm, rxp, txp, places, rfl, fits⟩
+    exact ⟨rxm, txm, rxp, txp, entries, octets, places, size, rfl, fits⟩
   obtain ⟨made, run, some_, _⟩ := UdpLayerSim.udp_new_answers rowsOk config host { rows, addresses } booted counted
     reads fun i sock inside was => by
-      obtain ⟨_, _, _, _, _, _, fits⟩ := held i sock inside was
+      obtain ⟨_, _, _, _, _, _, _, _, _, fits⟩ := held i sock inside was
       exact ⟨_, _, _, _, fits.rx_meta, fits.rx_payload, fits.tx_meta, fits.tx_payload⟩
   obtain ⟨s, rfl⟩ := Option.isSome_iff_exists.mp (some_.mpr ⟨takes,
-    fun i inside => let ⟨_, _, _, _, _, row, _⟩ := each i inside; ⟨_, row⟩,
+    fun i inside => let ⟨_, _, _, _, _, _, _, _, row, _⟩ := each i inside; ⟨_, row⟩,
     fun i sock inside was => by
-      obtain ⟨_, _, _, _, places, _, fits⟩ := held i sock inside was
-      exact ⟨places, fits⟩⟩)
+      obtain ⟨_, _, _, _, _, _, places, size, _, fits⟩ := held i sock inside was
+      exact ⟨_, _, places, size, fits⟩⟩)
   obtain ⟨_, _, _, given, state⟩ := UdpLayerSim.new_start mem run
   obtain rfl := Library.ok_inj (booted.symm.trans given.mode)
   obtain rfl := udpReadsAs_unique reads given.addresses
   obtain rfl := Library.ok_inj (counted.symm.trans given.count)
   have same : s.rows = rows := udp_new_keeps_closed lawful alike run counted fun i inside =>
-    let ⟨rxm, txm, rxp, txp, _, row, _⟩ := each i inside; ⟨rxm, txm, rxp, txp, row⟩
+    let ⟨rxm, txm, rxp, txp, _, _, _, _, row, _⟩ := each i inside; ⟨rxm, txm, rxp, txp, row⟩
   have fresh := state.fields
   rw [same, source4Of_eq_find_ne_zero host.source4 _ takes.no_group] at fresh
   exact run.trans (congrArg (fun host => ok (some host)) fresh)
@@ -86,22 +86,20 @@ theorem udp_new_unaddressed {X M P R : Type}
       (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i) → after = before)
     {boot : Bootstrap} (booted : mem.BOOTSTRAP = ok boot) (config : memory.Config) (key : Std.Array U8 32#usize)
-    {rows : R} (entries : config.entries.val ≠ 0) (payload : 1452 ≤ config.payload_bytes.val)
-    (metas : 2 * config.sockets.val * config.entries.val < Usize.max)
-    (bytes : 2 * config.sockets.val * config.payload_bytes.val < Usize.max)
+    {rows : R}
     (counted : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok config.sockets)
     (each : ∀ i : Usize, i.val < config.sockets.val →
-      ∃ (rxm txm : M) (rxp txp : P) (places : UdpLayerSim.QueueSlices),
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some
+      ∃ (rxm txm : M) (rxp txp : P) (entries octets : Nat) (places : UdpLayerSim.QueueSlices),
+        UdpLayerSim.SizeFits entries octets ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some
           (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp))) ∧
         UdpLayerSim.QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp)) config.entries.val
-          config.payload_bytes.val (Usize.max / 2) places) :
+          (UdpBuild.socket 0#u16 (UdpBuild.queue rxm rxp) (UdpBuild.queue txm txp)) entries octets
+          (Usize.max / 2) places) :
     Udp.new mem config { memory.HostConfig.ZERO with ephemeral_key := key }
         { rows, addresses := memory.AddressesArrayU324ArrayU1284.NONE } =
       ok (some (UdpBuild.udp rows memory.AddressesArrayU324ArrayU1284.NONE 0#usize 0#usize (ephemeral_key := key)
-        (bootstrap := UdpBuild.bootstrapMode boot) (config := config))) := by
+        (bootstrap := UdpBuild.bootstrapMode boot))) := by
   obtain ⟨lists, reads, noGroup, noAny⟩ := UdpLayerSim.no_addresses_read
   have none4 : lists.v4.val.find? (· ≠ 0#u32) = none := by
     rw [← Library.ok_inj reads.ipv4]
@@ -109,7 +107,7 @@ theorem udp_new_unaddressed {X M P R : Type}
   rw [← addressed] at reads
   rw [zero_host key]
   have run := udp_new_on_closed lawful alike booted reads (host := ⟨0#u32, 0#u128, 0#usize, 0#usize, key⟩)
-    ⟨entries, payload, metas, bytes, .inl rfl, .inl rfl, noGroup, noAny, le_rfl⟩ counted each
+    ⟨.inl rfl, .inl rfl, noGroup, noAny, le_rfl⟩ counted each
   rw [none4] at run
   simpa using run
 

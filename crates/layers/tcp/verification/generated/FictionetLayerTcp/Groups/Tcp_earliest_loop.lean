@@ -7,7 +7,6 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.cookie_CookieCodec
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_plan
@@ -44,8 +43,8 @@ def Tcp.earliest_loop
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i6 : Std.U32)
   (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U64) (b3 : Bool) (i10 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
-  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
+  (wake : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
   if «at» < count
@@ -57,7 +56,7 @@ def Tcp.earliest_loop
     | none =>
       let at1 ← «at» + 1#usize
       Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1 b2
-        o2 i6 i7 i8 i9 b3 i10 a1 bs count wake at1
+        o2 i6 i7 i8 i9 b3 i10 a1 count wake at1
     | some row =>
       if row.owes
       then
@@ -86,7 +85,7 @@ def Tcp.earliest_loop
             else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b
-            b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 bs count wake1 at1
+            b1 b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake1 at1
       else
         let wake1 ←
           if row.incarnation.timers.wake < wake
@@ -94,7 +93,7 @@ def Tcp.earliest_loop
           else ok wake
         let at1 ← «at» + 1#usize
         Tcp.earliest_loop memoryMemoryInst t t1 i i1 i2 a o o1 i3 i4 i5 p b b1
-          b2 o2 i6 i7 i8 i9 b3 i10 a1 bs count wake1 at1
+          b2 o2 i6 i7 i8 i9 b3 i10 a1 count wake1 at1
   else
     let i11 ← seq.FAR / 2#u64
     if (wake = seq.FAR) && (i10 >= i11)
@@ -123,8 +122,7 @@ def Tcp.earliest_loop
           deferred_at := i9,
           text_untimed := b3,
           clock := i10,
-          flows := a1,
-          sizes := bs
+          flows := a1
         }
     else ok wake
 partial_fixpoint
@@ -153,7 +151,7 @@ def Tcp.earliest
         self.cookie_sent_at self.cookie_ack_mtu self.generation self.turn
         self.prepared self.built self.reports_owed self.advice_owed
         self.too_big self.device_mtu self.micros self.deferred_mask
-        self.deferred_at self.text_untimed self.clock self.flows self.sizes
-        count seq.FAR 0#usize
+        self.deferred_at self.text_untimed self.clock self.flows count 
+        seq.FAR 0#usize
 
 end fictionet_layer_tcp

@@ -33,7 +33,7 @@ theorem names_append {Message : Type} (L₁ L₂ : List (HostEv Message)) :
 variable {settled : Nat → Nat → Prop}
 
 theorem own_ext_no_received {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L_pre : List (HostEv Message)} {ext : List (CallsEv Message)} {cs₂ : Nat → List (Inc Message)}
     (hR2 : HostReads cfgOf secret tolPpm cfg (L_pre ++ toHostLog ext) cs₂ cookies)

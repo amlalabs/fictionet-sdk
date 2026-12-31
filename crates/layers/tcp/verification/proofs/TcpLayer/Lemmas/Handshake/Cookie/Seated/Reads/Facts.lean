@@ -97,7 +97,7 @@ theorem confirms_pos {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment} 
   · cases h
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}

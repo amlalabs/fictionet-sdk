@@ -1,3 +1,4 @@
+import RfcFormTcpRowPlaces
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -28,7 +29,7 @@ namespace TcpLayerTopCloseAbort
 
 section main
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! # TcpLayerTopCloseAbort: call_abort with the records, in every state -/
 

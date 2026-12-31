@@ -53,7 +53,7 @@ structure Lost (st : State) (s : ReceiveSettings) (ctx : Udp.RecvCtx) (a : Arriv
   receive : Udp.Receive ctx a.bytes (.accept d)
   port_held : p ∈ st.ports
   receives : p.Receives d
-  cause : st.Waiting p ∨ s.ExceedsBuffer a d
+  cause : st.Waiting p ∨ s.ExceedsBuffer p a d
 
 theorem lost_iff {st : State} {s : ReceiveSettings} {ctx : Udp.RecvCtx} {a : Arrival}
     {p : ReceivePort} {d : Udp.Delivered} :
@@ -74,15 +74,6 @@ theorem familyMismatch_iff {hostAddresses : List Address} {ports : List ReceiveP
       ∃ la ra rp, FamilyMismatch req la ra rp := by
   simp only [familyMismatch_fields]
   exact Iff.rfl
-
-/-- `BindAllowed` at `.refused .familyMismatch` is that clause of
-`BindRefusalAllowed`. -/
-theorem bind_familyMismatch_iff {hostAddresses : List Address} {ports : List ReceivePort}
-    {f : Udp.Ephemeral.Facts} {d : Udp.Ephemeral.Draw} {req : BindRequest} {maxPorts : Option Nat} :
-    BindAllowed hostAddresses ports f d req maxPorts (.refused .familyMismatch) ↔
-      ∃ la ra rp, FamilyMismatch req la ra rp :=
-  familyMismatch_iff (hostAddresses := hostAddresses) (ports := ports) (f := f) (d := d)
-    (maxPorts := maxPorts)
 
 /-- The ephemeral arm of `BindAllowed` at `.bound p`, by name: the request
 asks for no port, and `p` is the request at a port the selection gives. -/

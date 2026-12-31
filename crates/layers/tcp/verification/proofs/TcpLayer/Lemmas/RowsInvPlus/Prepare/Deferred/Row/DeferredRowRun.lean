@@ -27,7 +27,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- What `deferred` changes on the host: its clock, and the row put off. -/
 structure RowPutOff (mem : memory.Memory M Bf Rn Rw Ow) (s s'' : Tcp M Bf Rn Rw Ow) (at_ : Usize)
@@ -192,9 +192,9 @@ theorem deferred_row_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {
       case owed_len_le => change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
       case owed_start_lt => change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
       case turn_bound =>
-        intro n' hn' _
+        intro n' hn'
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n' at hn'
-        rw [hcnt'] at hn'; obtain rfl := ok_inj hn'; exact hturn_lt
+        rw [hcnt'] at hn'; obtain rfl := ok_inj hn'; exact .inr hturn_lt
       case deferred_clock => intro _; change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
       case row_now_le =>
         intro j r' hs

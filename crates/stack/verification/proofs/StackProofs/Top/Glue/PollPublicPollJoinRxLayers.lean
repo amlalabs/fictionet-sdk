@@ -51,7 +51,7 @@ theorem PublicLinkSince.related {link : p.link.State} {h : List PollLinkEv} :
     PublicLinkSince m T takes link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h) :=
   fun ⟨_, ⟨rel, _⟩, _⟩ => ⟨_, _, rel.1.1⟩
 
-theorem publicTcp_lawful : Lawful (tcpTakes PTcp) (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp m.base.mtu).noCalls
+theorem publicTcp_lawful : Lawful (tcpTakes PTcp) (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp (fun _ => none) m.base.mtu).noCalls
     TcpProtoSpec.maxIpPayload TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True) (PublicTcpSince m host T) (fun _ _ => True)
     (fun rq len => len = rq.payload.val) (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
@@ -294,7 +294,7 @@ theorem publicOuter_lookups : JoinResolution (receiving (networkStill p.link p.i
 
 include udpLaws in
 theorem publicTransports_lawful : Lawful (transportsTakes PTcp PUdp)
-    (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp m.base.mtu).noCalls (publicUdpPollApi p))
+    (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp (fun _ => none) m.base.mtu).noCalls (publicUdpPollApi p))
     (max TcpProtoSpec.maxIpPayload Udp.maxLength) (pairBack TcpProtoSpec.HostCalls.tcpBack)
     (pairBackUp (fun _ _ => True) (fun _ _ => True)) TransportInv (pairSized (fun _ _ => True) (fun _ _ => True))
     (fun rq len => len = rq.payload.val) (fun now => now = T)

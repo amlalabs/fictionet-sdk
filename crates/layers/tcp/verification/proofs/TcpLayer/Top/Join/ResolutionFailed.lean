@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 private abbrev connRows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -125,7 +125,7 @@ private theorem failure_close_report (token : U128) (row : conn.Conn Bf Rn) :
   · cases h : row.settings.reports <;> simp [TcpEffect.failedResolutionRow, h]
   · rfl
 
-private theorem RowClauses.sendFailure {row : conn.Conn Bf Rn} (token : U128)
+private theorem RowClauses.sendFailure {config : RowPlaces} {row : conn.Conn Bf Rn} (token : U128)
     (before : RowClauses laws config key row) :
     RowClauses laws config key (TcpEffect.failIfWaiting token row) := by
   have close := failure_close_report token row
@@ -144,7 +144,7 @@ private theorem failure_matches_iff {l : List (CallsEv Msg)} {nm : Nat}
       cases after; constructor <;> assumption,
     fun before => TcpLayerSizeRefusal.RowMatchesInc.sendFields before _⟩
 
-private theorem RowSlotWf.sendFailure {l : List (CallsEv Msg)} {nm : Nat}
+private theorem RowSlotWf.sendFailure {config : RowPlaces} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {last : Option (Inc Msg)} (token : U128)
     (before : RowSlotWf deviceMtu laws config last l nm row) :
     RowSlotWf deviceMtu laws config last l nm (TcpEffect.failIfWaiting token row) := by
@@ -221,13 +221,19 @@ theorem failed_rows
         all_syns_ws := before.all_syns_ws
         slot_wf := ?_
         closed_inc_ended := ?_
+        ungiven_places := before.ungiven_places.of_slots (fun i row present => by
+          obtain ⟨old, held, rfl⟩ := (slots i row).mp present
+          exact ⟨old, held, .inl (by rw [← waitFailureFields_row])⟩)
+          (generation.ge)
         unique_tcb := ?_
         reopen_saved_sync := ?_ }
     · obtain ⟨count, seen, enough⟩ := before.count_ok
       exact ⟨count, sameCount.trans seen, enough⟩
     · intro i row present
       obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
-      exact RowClauses.sendFailure token (before.rows i old slot)
+      have after := RowClauses.sendFailure token (before.rows i old slot)
+      rw [← waitFailureFields_row] at after ⊢
+      exact after
     · intro i row present
       obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
       have after := RowSlotWf.sendFailure token (before.slot_wf i old slot)

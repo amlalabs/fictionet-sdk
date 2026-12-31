@@ -76,11 +76,11 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Clearing owes after the planner finds no output keeps the slot facts when
 the outstanding reply and timer obligations have their own retained evidence. -/
 theorem slotInv_planned_nothing
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
@@ -90,7 +90,7 @@ theorem slotInv_planned_nothing
       row.send_buffer.len = 0#usize)
     (records : HasFourTuple row.state → ∃ last,
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last) :
-    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with owes := false } := by
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i { row with owes := false } := by
   have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with owes := false } inc →
       ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
@@ -249,12 +249,12 @@ theorem slotInv_planned_nothing
 /-- At an unchanged host clock, the actual Nothing writeback uses the
 existing slot frame and keeps the protocol and layer histories. -/
 theorem offer_tail_planned_nothing_records
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s i row)
@@ -311,7 +311,7 @@ section Clauses
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Clause 4 of `progress_step` (both `r.clock l now < w.val` and rank drop / work on
 `prepare s' w`), given the post-`none` quietness characterization of `s'`. -/

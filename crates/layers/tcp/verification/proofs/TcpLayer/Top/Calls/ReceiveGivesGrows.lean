@@ -110,6 +110,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have openFirst := base'.opened.first (tcpNameId nm)
   have passiveFirst := Uniq.passiveFirst_of_hostRules own'.2 (tcpNameId nm)
   have stays := stays_of_logged own' base'.only_logged (tcpNameId nm)
+  rw [← (sameFor_after config l es deviceMtu).own inNames] at two
   rw [joined, Uniq.subLog_append] at two openFirst passiveFirst stays
   refine prefix_of_map_some ?_
   rw [List.map_append, ← same, ← same']

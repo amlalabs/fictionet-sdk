@@ -135,7 +135,7 @@ row's `SynRecvCong.not_fast` and `prev_loss_zero`, SND.UNA = ISS and
 `RowReads.synrecv_max`. -/
 theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

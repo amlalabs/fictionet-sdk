@@ -59,19 +59,19 @@ theorem queued_of_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
   exact queued_after_fin events state over
 
 theorem rowEnd_of_last_ack {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx}
     {m : RecvMore} {now1 : U64} {t : Nat} {rs : ReceiveState} {react : List (Entry Msg)}
     {net : Network} {reopened : Bool} {stale : Nat → List (Option Bool)} {handed cookie : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (open_ : row.state ≠ .Closed)
     (record : cs (slotRecordId slot row) = init ++ [inc])
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ [.received x m]) reopened stale handed cookie)
     (state : receiveState inc.agreed inc.proto = some rs) (over : rs.finDone = true)
     (live : ended (inc.proto ++ [.received x]) = false) (agreed : inc'.agreed = inc.agreed)
@@ -79,7 +79,7 @@ theorem rowEnd_of_last_ack {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (log : entries inc'.log = entries inc.log ++ .received x m ::
       (react ++ [.wire (.closed t .finished), .report t .closedNormally]))
     (proto : inc'.proto = (inc.proto ++ [.received x]) ++ [.closed t .finished])
-    (close : LastAckCloseRel laws config deviceMtu slot row row' now1)
+    (close : LastAckCloseRel laws (config.places (slotRecordId slot row)) deviceMtu slot row row' now1)
     (start : inc'.start = inc.start := by rfl) :
     RowEnd (bufLaw laws) row' (init ++ [inc']) := by
   have member : inc ∈ cs (slotRecordId slot row) := by rw [record]; simp
@@ -87,7 +87,7 @@ theorem rowEnd_of_last_ack {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   rw [show proj (entries inc.log ++ [.received x m]) = inc.proto ++ [.received x] by
     unfold proj; rw [List.filterMap_append]; rfl] at events
   have before : ∀ pe ∈ withPrefix inc.proto,
-      EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed pe :=
+      EventOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed pe :=
     fun pe listed => events pe (by rw [withPrefix_snoc_inv]; exact List.mem_append_left _ listed)
   have noEvent : proj react = [] := by
     unfold proj

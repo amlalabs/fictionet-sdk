@@ -88,8 +88,8 @@ theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} 
   have noneEnds : ∀ p', Udp.Host.Event.endBootstrap (Message := Msg) p = .permitBootstrap p' →
       Udp.Host.Result.bootstrap (Message := Msg) .ended = .bootstrap .permitted → False := fun _ no => by cases no
   have step : Udp.Host.RunStep (Message := Msg) q.res.udp (.step (.endBootstrap p) (.bootstrap .ended)) udp' :=
-    Udp.Host.runStep_step_iff.mpr ⟨(fun _ no => by cases no), (fun _ _ _ no => by cases no), answered.step,
-      (Udp.Host.sending_after_eq_self noneEnds _).symm, rfl, rfl⟩
+    Udp.Host.runStep_step_iff.mpr ⟨(fun _ no => by cases no), (fun _ _ _ no => by cases no), nofun, answered.step,
+      (Udp.Host.sending_after_eq_self noneEnds _).symm, rfl, rfl, rfl⟩
   have pending : q.res.pending = q.res.pending.map (Udp.Host.PendingSend.after q.res.udp.host
       (.endBootstrap p) (.bootstrap (Message := Msg) .ended)) := by
     refine (List.map_id _).symm.trans (List.map_congr_left fun x _ => ?_)
@@ -111,7 +111,7 @@ theorem PublicSourceState.end_permission {mem : memory.Memory UM U P Rows Addr} 
       (by rw [publicSourceOrdinaryState_rows refusal next]; exact agree) ?_
     rw [frame]
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl error,
+  refine ⟨{ q with res := { q.res with udp := udp' } }, runs, ?_, body.with_nonTx table sameTx rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep (by simp),
     fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary (.step (.endBootstrap p) (.bootstrap .ended))])

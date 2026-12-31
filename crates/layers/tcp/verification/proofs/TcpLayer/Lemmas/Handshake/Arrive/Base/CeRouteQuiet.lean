@@ -25,7 +25,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **A segment to a found row that reads no MTU, with no timer due at the
 stepped clock, is a `CeRoute`.** -/
 theorem ceRoute_of_quiet {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -49,7 +49,7 @@ theorem ceRoute_of_quiet {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
 /-- `ceRoute_of_quiet` with the row quiet at the call's host-form clock, which
 is the stepped clock (`clock_eq`). -/
 theorem ceRoute_of_hostQuiet {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

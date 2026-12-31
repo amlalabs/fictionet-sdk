@@ -40,7 +40,8 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Lo start calls
   refine ⟨_, { iface := { core }, sockets := ss' }, dev, start, calls, ?_, left.link, ?_, ?_⟩
   · obtain ⟨_, made, first⟩ := public_net_constructed_reached start
-    obtain ⟨m, reached, latest⟩ := StackAccept.ip_latest_of_trace calls first (by rw [made.ipLog]; exact Nat.zero_le _)
+    obtain ⟨m, reached, latest⟩ := StackAccept.ip_latest_of_trace calls first (start.tcpTableKept first)
+      (by rw [made.ipLog]; exact Nat.zero_le _)
     rw [left.clock] at latest
     obtain ⟨now, t, late⟩ := reached.ip_deadline (Nat.le_zero.mp (latest.trans (Nat.min_le_left _ _))) left.waits
     exact ⟨m, reached, t, now, late⟩

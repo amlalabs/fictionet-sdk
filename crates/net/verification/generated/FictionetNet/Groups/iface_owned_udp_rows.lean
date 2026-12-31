@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetStack.Groups.sockets_layout_UdpBuffers
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_owned_fill_udp_rows_loop
 public section
@@ -28,12 +28,14 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.udp_rows
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_udp.memory.Config) :
+  (count : Std.Usize)
+  (groups : Slice (Std.Usize × fictionet_stack.sockets.layout.UdpBuffers))
+  (bare : Bool) :
   Result ((Option (fictionet_block.block.Block (fictionet_layer_udp.Socket
     (fictionet_block.block.Block fictionet_layer_udp.Meta A)
     (fictionet_block.block.Block Std.U8 A)) A)) × H)
   := do
-  let (rows, heap1) ← heapHeapInst.room heap cfg.sockets
-  iface.owned.fill_udp_rows heapHeapInst heap1 rows cfg
+  let (rows, heap1) ← heapHeapInst.room heap count
+  iface.owned.fill_udp_rows heapHeapInst heap1 rows groups bare
 
 end fictionet_net

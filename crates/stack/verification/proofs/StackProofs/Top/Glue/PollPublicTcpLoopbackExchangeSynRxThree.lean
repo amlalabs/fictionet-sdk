@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
+import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
 
 /-! # Native receive of the first poll's SYN in the actual three-slot host -/
 
@@ -26,84 +27,11 @@ theorem loopback_three_tcp_closed_fields
     f.closedRow.incarnation.send_cold.urgent_active = false ∧
     f.closedRow.incarnation.retrans.negative_advice_owed = false ∧
     f.closedRow.incarnation.last_keep_alive = seq.FAR := by
-  obtain ⟨row, hNew⟩ := f.tcpNew
-  rw [TcpEffect.Tcp.new_eq] at hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  split at hNew
-  · cases Result.ok_injective hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  split at hNew
-  · cases Result.ok_injective hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  change (if _ then ok none else _) = _ at hNew
-  split at hNew
-  · cases Result.ok_injective hNew
-  obtain ⟨_, _, hNew⟩ := Library.bind_ok_inv hNew
-  split at hNew
-  swap
-  · cases Result.ok_injective hNew
-  obtain ⟨rows1, hRst, hNew⟩ := Library.bind_ok_inv hNew
-  have hTcp0 : f.tcp0 = _ := (Option.some.inj (Result.ok_injective hNew)).symm
-  have hMtu := f.tcpMtu
-  unfold Tcp.set_device_mtu at hMtu
-  have hTcp1 : f.tcp1 = { f.tcp0 with device_mtu := 1500#u32 } := (Result.ok_injective hMtu).symm
-  have hOwedEq : f.tcp1.owed = loopbackTcpOwed := by rw [hTcp1, hTcp0]
-  have hRows1 : rows1 = loopbackThreeTcpRows f.closedRow f.closedRow f.closedRow := by
-    have h1 := f.tcpRowsEq
-    rw [hTcp1, hTcp0] at h1
-    exact h1
-  unfold memory.reset_rows at hRst
-  have originalCount : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      (loopbackThreeTcpRows row row row) = ok 3#usize :=
-    loopbackTcpRowsOf_count row row (some row)
-  rw [originalCount, Std.bind_ok, memory.reset_rows_loop] at hRst
-  simp only [show (0#usize : Usize) < 3#usize by decide, ↓reduceIte, loopback_vec_row_mut,
-    Std.bind_ok, Std.uncurry_apply_pair] at hRst
-  obtain ⟨rowsMid0, hStep0, hRst⟩ := Library.bind_ok_inv hRst
-  obtain ⟨next0, hRst0, hMid0Eq⟩ := Library.bind_ok_inv hStep0
-  have hRowsMid0 : rowsMid0 = loopbackThreeTcpRows next0 row row := by
-    have := (Result.ok_injective hMid0Eq).symm; exact this
-  rw [hRowsMid0, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok, memory.reset_rows_loop] at hRst
-  simp only [show (1#usize : Usize) < 3#usize by decide, ↓reduceIte, loopback_vec_row_mut,
-    Std.bind_ok, Std.uncurry_apply_pair] at hRst
-  obtain ⟨rowsMid1, hStep1, hRst⟩ := Library.bind_ok_inv hRst
-  obtain ⟨next1, _, hMid1Eq⟩ := Library.bind_ok_inv hStep1
-  have hRowsMid1 : rowsMid1 = loopbackThreeTcpRows next0 next1 row := by
-    have := (Result.ok_injective hMid1Eq).symm; exact this
-  rw [hRowsMid1, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok, memory.reset_rows_loop] at hRst
-  simp only [show (2#usize : Usize) < 3#usize by decide, ↓reduceIte, loopback_vec_row_mut,
-    Std.bind_ok, Std.uncurry_apply_pair] at hRst
-  obtain ⟨rowsMid2, hStep2, hRst⟩ := Library.bind_ok_inv hRst
-  obtain ⟨next2, _, hMid2Eq⟩ := Library.bind_ok_inv hStep2
-  have hRowsMid2 : rowsMid2 = loopbackThreeTcpRows next0 next1 next2 :=
-    (Result.ok_injective hMid2Eq).symm
-  rw [hRowsMid2, StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok,
-    memory.reset_rows_loop] at hRst
-  simp only [show ¬ ((3#usize : Usize) < 3#usize) by decide, ↓reduceIte] at hRst
-  have hRowsEq := (Result.ok_injective hRst).trans hRows1
-  have hClosedEq : f.closedRow = next0 := by
-    have := congrArg (fun v : alloc.vec.Vec LoopbackTcpRow => v.slice.val[0]?) hRowsEq
-    exact (Option.some.inj this).symm
-  rw [conn.Conn.reset_closed_in_place_eq] at hRst0
-  obtain ⟨inc, hInc, hRst0⟩ := Library.bind_ok_inv hRst0
-  obtain ⟨_, _, hRst0⟩ := Library.bind_ok_inv hRst0
-  obtain ⟨_, _, hRst0⟩ := Library.bind_ok_inv hRst0
-  obtain ⟨_, _, hRst0⟩ := Library.bind_ok_inv hRst0
-  obtain ⟨_, _, hRst0⟩ := Library.bind_ok_inv hRst0
-  obtain ⟨_, _, hRst0⟩ := Library.bind_ok_inv hRst0
-  have hNext0Eq : next0 = _ := (Result.ok_injective hRst0).symm
-  rw [conn.Incarnation.EMPTY_eq] at hInc
-  obtain ⟨_, _, hInc⟩ := Library.bind_ok_inv hInc
-  obtain ⟨_, _, hInc⟩ := Library.bind_ok_inv hInc
-  have hIncEq : inc = _ := (Result.ok_injective hInc).symm
-  refine ⟨hOwedEq, ?_, ?_, ?_⟩
-  · rw [hClosedEq, hNext0Eq]; change inc.send_cold.urgent_active = false
-    rw [hIncEq]; unfold conn.SendCold.EMPTY; rfl
-  · rw [hClosedEq, hNext0Eq]; change inc.retrans.negative_advice_owed = false
-    rw [hIncEq]; unfold conn.RetransLimits.DEFAULT; rfl
-  · rw [hClosedEq, hNext0Eq]; change inc.last_keep_alive = seq.FAR
-    rw [hIncEq]
+  obtain ⟨_, created⟩ := f.tcpNew
+  obtain ⟨_, cleared⟩ := f.closed_row
+  refine ⟨?_, cleared.no_urgent, cleared.no_advice, cleared.last_keep_alive⟩
+  rw [TcpDeviceMtu.tcp_set_device_mtu_eq.mp f.tcpMtu]
+  exact (TcpTop.new_is vecTcpStorageLaws.rows created).owed
 
 theorem loopback_three_find_for_syn
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}

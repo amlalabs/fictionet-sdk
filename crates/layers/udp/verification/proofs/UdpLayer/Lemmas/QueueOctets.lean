@@ -69,7 +69,7 @@ private theorem octets_loop_view {q : Queue M P} {es : List Meta} {met : Slice M
     have := view.start
     have := view.fitsM
     obtain ⟨at_, atRun, atVal⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := seen) (by omega))
-    obtain ⟨slot, slotRun, slotVal⟩ := wrap_slot_spec at_ (Slice.len met) (by simpa using view.entries)
+    obtain ⟨slot, slotRun, slotVal⟩ := wrap_slot_spec at_ (Slice.len met) (by simpa using view.entries (by omega))
     have read : met.val[slot.val]? = some m := by
       rw [slotVal, atVal, ← here]; simpa using view.slots seen.val inside
     obtain ⟨sum', sumRun, sumVal⟩ := ok_of_spec (Usize.add_spec (x := sum) (y := m.len) (by omega))

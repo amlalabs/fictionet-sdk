@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpProtoSpec.HostCalls
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}
 
 theorem onTime_resolution {l : List (CallsEv Msg)} {e : ResolutionEvent} {t : Nat}

@@ -15,7 +15,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {o : Offsets} {s : Settings} {r : Records} {t : Tcp M Bf Rn Rw Ow}
 
 theorem connections_read (rel : TcpTop.TcpRel mem laws s.tcp s.tcpKey s.cookieKey s.mtu t r.tcpLog r.tcpEvents)
-    (host : tcpHost o s = tcpLocalConfigOf s.tcp.receive_bytes s.mtu)
+    (host : tcpHost o (s.after r.tcpLog) = tcpNamedConfigOf (s.tcp.after r.tcpLog).receive_bytes s.mtu)
     (cookie : s.cookieKey.map o.cookie = tcpCookieTags s.cookieKey) (first : ∀ v vs, o.option (v :: vs) = v)
     (nm) (named : tcpNameId nm ∈ names (toHostLog (project r.tcpLog))) : ConnectionNow o s r nm fun _ _ => True := by
   obtain ⟨cs, reads, took⟩ := TcpTop.reading_takes_first rel o.option first

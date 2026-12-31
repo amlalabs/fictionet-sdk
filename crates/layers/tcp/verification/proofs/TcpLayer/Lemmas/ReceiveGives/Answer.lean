@@ -91,7 +91,7 @@ theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ pr
   obtain ⟨e, inside, is⟩ := List.mem_flatMap.mp member
   cases e with
   | base => exact .inl (List.mem_singleton.mp is ▸ inside)
-  | settleFlush _ t nm => exact .inr ⟨t, nm, List.mem_singleton.mp is⟩
+  | settleFlush _ t nm _ => exact .inr ⟨t, nm, List.mem_singleton.mp is⟩
   | _ => cases is
 
 variable {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Array U8 32#usize}
@@ -130,7 +130,7 @@ theorem no_receive_event {es : List TcpSettleEv} {nm : Nat}
   · exact nomatch asks.symm.trans (quiet_of_nothing_above rfl here)
 
 theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project log) ++ toHostLog (project es)) ds (tcpCookieTags cookieKey))
     (below : es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).below = [])
     {nm : Nat} (above : es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).above =

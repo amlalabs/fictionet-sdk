@@ -21,7 +21,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn}
 
@@ -47,7 +47,7 @@ theorem deferred_kept (now : U64) (nm : Nat) (rel : TcpTopRel mem laws config ke
 /-- The log with the segment, or the probe, whose timer or count starts. -/
 theorem first_deferred_kept {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l at_ row inc) (four : HasFourTuple row.state)
@@ -57,7 +57,7 @@ theorem first_deferred_kept {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
     let after := l ++ [.deferred (effNow s now).val (slotRecordId at_ row),
       TcpLayerTopTimersChosen.firstDeferredEvent at_ row (effNow s now)]
     Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading after h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog after)
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog after)
         (TcpLayerTopTimersTickReads.csAppend cs (slotRecordId at_ row) pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ [entry]) inc.start.isReopened
         (cookie := inc.own.any Ev.isRebuilt) := by

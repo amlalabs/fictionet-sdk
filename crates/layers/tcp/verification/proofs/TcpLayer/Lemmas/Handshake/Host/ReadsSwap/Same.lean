@@ -165,7 +165,7 @@ end Readings
 log that is neither reopened nor resumed, which `last.agreed` and `a'` read
 the same and whose every prefix allows `a'`. -/
 theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message}
@@ -176,10 +176,10 @@ theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {S
     (hreo : last.start ≠ .reopened) (hres : last.start.isResumed = false)
     (hsame : Same last.agreed a' last.proto)
     (hag : ∀ net, network last.pair = some net → ∀ pe ∈ withPrefix last.proto,
-      AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
+      AgreedOk net.version ((cfgOf secret).of nm).rcvShiftWanted (pe.1 ++ [pe.2]) a')
     (hclk : ∀ net, network last.pair = some net → a'.tsOk = true →
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-      TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
+      TsClockOk ((cfgOf secret).of nm).clock tolPpm (bytesSent last.proto) mslMs) :
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') cookies := by
   have hrec := recordAt_swap a' hcs_nm
   have hheld := held_swap a' hcs_nm
@@ -299,11 +299,11 @@ theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {S
       listenerStart := by
         rw [TcpLayerTopDataAgreedIndep.phase_agreed_indep a' last.agreed]
         exact receipt.listenerStart }⟩
-  have lastOk : ({ last with agreed := a' } : Inc Message).Ok cfgOf secret tolPpm cfg
+  have lastOk : ({ last with agreed := a' } : Inc Message).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log (swapCs cs nm init last a') nm { last with agreed := a' })
       (hostHandedOff log (swapCs cs nm init last a') nm { last with agreed := a' }) := by
     obtain ⟨net, hnet, hev, htr⟩ := (hreads.1 nm named).incOk last (by rw [hcs_nm]; simp)
-    have trace := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same cfgOf secret net tolPpm cfg
+    have trace := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same (ownConfig cfgOf nm) secret net tolPpm cfg
       last.agreed a' _ hsame (hag net hnet) htr (hclk net hnet)
     have reading := trace.congr_staleOffer (fun i _ _ _ _ => (sameOffer i).symm)
     refine ⟨net, hnet, hev, reading.replace_isnClockDrivenOk fun notHanded ck => ?_⟩
@@ -332,7 +332,7 @@ theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {S
       rw [hcs_nm] at hr
       obtain ⟨hfirst, hlink, hplink, hreop, hlastend, hflat, hpw', htag, hok⟩ := hr
       refine ⟨?_, linked_swap last a' hres none init hlink, pairsLinked_swap last a' init hplink,
-        incReopens_replace_last cfgOf secret tolPpm last ({ last with agreed := a' } : Inc Message)
+        incReopens_replace_last (ownConfig cfgOf n) secret tolPpm last ({ last with agreed := a' } : Inc Message)
           rfl hreo hres init hreop, ?_, ?_, hpw',
         ?_, ?_⟩
       · obtain ⟨c, rest, heq, hs, hc⟩ := hfirst
@@ -441,7 +441,7 @@ theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {S
 read under `a'`: `hostReads_agreed_swap_same`, then
 `TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received`. -/
 theorem hostReads_snoc_conn_received_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
@@ -452,7 +452,7 @@ theorem hostReads_snoc_conn_received_swap_same {cookies : Option TcpProtoSpec.Co
     (hreo : last.start ≠ .reopened) (hres : last.start.isResumed = false)
     (hsame : Same last.agreed a' last.proto)
     (hag : ∀ net, network last.pair = some net → ∀ pe ∈ withPrefix last.proto,
-      AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
+      AgreedOk net.version ((cfgOf secret).of nm).rcvShiftWanted (pe.1 ++ [pe.2]) a')
     (hend : ended last.proto = false)
     (hph : phase last.agreed last.proto ≠ .start)
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ x.t)
@@ -460,7 +460,7 @@ theorem hostReads_snoc_conn_received_swap_same {cookies : Option TcpProtoSpec.Co
       let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
       let extended := ({ last with agreed := a', own := last.own ++ [.entry (.received x m)] } : Inc Message)
       let records := fun n => if n = nm then init ++ [extended] else cs n
-      extended.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
+      extended.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
         (hostHandedOff (log ++ [ev]) records nm extended))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hfits : x.seg.header.dstPort = last.pair.localSocket.port ∧
@@ -473,12 +473,12 @@ theorem hostReads_snoc_conn_received_swap_same {cookies : Option TcpProtoSpec.Co
       (fun n => if n = nm then
         init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) cookies := by
   have hsw := hostReads_agreed_swap_same a' hreads hcs_nm hmem hend hreo hres hsame hag
-    (fun _ _ => TcpLayerTopHandshakeHostReadsSwap.tsClockClause_of_ok_snoc_received last a' x m hlast_ok)
+    (fun _ _ => TcpLayerTopHandshakeHostReadsSwap.tsClockClause_of_ok_snoc_received (cfgOf := ownConfig cfgOf nm) last a' x m hlast_ok)
   have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by
     unfold swapCs; simp
   have hrecs := (hreads.1 nm hmem)
   rw [hcs_nm] at hrecs
-  have hreop := incReopens_replace_last cfgOf secret tolPpm last
+  have hreop := incReopens_replace_last (ownConfig cfgOf nm) secret tolPpm last
     { last with agreed := a', own := last.own ++ [.entry (.received x m)] } rfl hreo hres init
     hrecs.2.2.2.1
   have hph' : phase ({ last with agreed := a' } : Inc Message).agreed

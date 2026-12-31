@@ -4,8 +4,8 @@
  *
  * One fnet_net_t holds the interface and every socket. Its memory is the
  * program's: either one block handed in once (fnet_new), with which nothing
- * is ever allocated, or blocks from the program's allocator, all asked for
- * when the network is made (fnet_create). After that both are the same. The
+ * is ever allocated, or blocks from the program's allocator (fnet_create),
+ * asked for when the network is made and when a socket opens. The
  * program owns the clock and the loop: fnet_poll takes the frames the device received and sends
  * the frames owed, and the program reads its sockets after each poll.
  * No callback is stored for a socket: lwIP's tcp_accept, tcp_recv,
@@ -49,7 +49,7 @@ extern "C" {
 typedef int32_t fnet_err_t;
 
 #define FNET_OK 0
-#define FNET_ERR_FULL (-1)              /* no free socket row, or handle record */
+#define FNET_ERR_FULL (-1)              /* no memory for the socket: refused by the allocator, or no free one as large in fnet_limits_t */
 #define FNET_ERR_INVALID_HANDLE (-2)    /* closed or cleared */
 #define FNET_ERR_INVALID_STATE (-3)     /* the socket's state does not take the call */
 #define FNET_ERR_UNADDRESSABLE (-4)     /* address or port unspecified or unreachable */
@@ -61,14 +61,14 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_INVALID_COUNT (-10)    /* a count past the room or data given */
 #define FNET_ERR_TRUNCATED (-11)        /* datagram longer than the buffer; kept */
 #define FNET_ERR_TOO_LARGE (-12)        /* datagram longer than the interface sends */
-#define FNET_ERR_INVALID_OPTION (-13)   /* a setting out of range */
+#define FNET_ERR_INVALID_OPTION (-13)   /* a setting, a size or a backlog out of range */
 #define FNET_ERR_PORT_SHARED (-14)      /* bootstrap: another socket holds the port */
 #define FNET_ERR_IN_USE (-15)           /* bind: another socket holds the port */
 #define FNET_ERR_NOT_LOCAL (-16)        /* bind: an address the interface does not hold */
 #define FNET_ERR_NOT_BOUND (-17)        /* bootstrap: the socket is not bound */
 #define FNET_ERR_NOT_ANY_IPV4 (-18)     /* bootstrap: bound to an address or a remote */
 #define FNET_ERR_NOT_ACQUIRING (-19)    /* bootstrap: not allowed on this network */
-#define FNET_ERR_LAYOUT (-20)           /* no memory size for these limits */
+#define FNET_ERR_LAYOUT (-20)           /* no memory size for these limits or this capacity */
 #define FNET_ERR_DEVICE (-21)           /* the stack refused the device */
 #define FNET_ERR_HARDWARE_ADDRESS (-22) /* the hardware address was refused */
 #define FNET_ERR_ADDRESS (-23)          /* an address a host may not hold */
@@ -125,39 +125,89 @@ typedef struct {
     uint8_t has_cookie_key;                /* 1: SYN cookies on */
 } fnet_config_t;
 
-/* How many sockets a network has memory for when it is made, and their buffers.
- * Listeners and connections share the TCP rows: a server with one
- * listener and four open connections needs five. A network keeps handles
- * for up to twice as many TCP sockets as rows (a listener waiting for a
- * free row keeps its handle), and for as many UDP sockets as rows; past
- * that a call that makes a socket gives FNET_ERR_FULL. A network from
- * fnet_create takes memory for one more UDP socket instead, and gives
- * FNET_ERR_FULL when the allocator refuses it.
- * A network knows `neighbors` IPv4 and as many IPv6 neighbors on its
- * link; the default is the largest of 64, tcp_sockets + udp_sockets and
- * udp_datagrams. Set it when the sockets together talk to more hosts on
- * the link than that. More hosts are still reached, but slowly: a new host
- * takes the place of another, which is looked up again, and a place
- * changes hands at most once a second. The least is 3 (FNET_ERR_LAYOUT for
- * 1 and 2): two IPv6 default routers keep their places, and without one
- * more no other IPv6 host on the link could be reached.
- * `packet_bytes` is the largest IP packet the network sends, where the
- * device takes as much, without the link header. The default is 1500, the
- * least 68. Set it for a device with jumbo frames, or for a smaller network.
- * `icmp_messages` is how many ICMP messages, such as answers to pings, the
- * network keeps until they can be sent. The default is 16, the least 4. Each
- * takes 1,568 octets with packets of up to 1500. While all places are taken,
- * a ping gets no answer. */
+/* The sizes of a TCP socket's buffers. NULL for the defaults: 65536 and
+ * 65536. */
+typedef struct {
+    size_t receive_bytes; /* octets received that wait to be read */
+    size_t send_bytes;    /* octets that wait to be sent or acknowledged */
+} fnet_tcp_buffers_t;
+
+/* The sizes of each of a UDP socket's two queues, one for each direction.
+ * NULL for the defaults: 16 and 65536. The least is 1 datagram and 1452
+ * octets. */
+typedef struct {
+    size_t datagrams;
+    size_t bytes;
+} fnet_udp_buffers_t;
+
+/* What a network made by fnet_create has from the start.
+ *
+ * tcp_sockets and udp_sockets are places for sockets. More are made when they
+ * are needed. A place is not a buffer: the call that opens a socket still asks
+ * the allocator for its buffers, and can give FNET_ERR_FULL.
+ *
+ * The rest does not grow; 0 is the default. tcp_resets is how many clients can
+ * be refused between two polls, 4 by default. Those beyond it get no answer and
+ * ask again a little later. neighbors, packet_bytes and icmp_messages are
+ * explained at fnet_limits_t. */
 typedef struct {
     size_t tcp_sockets;
-    size_t tcp_receive_bytes;  /* each TCP receive buffer */
-    size_t tcp_send_bytes;     /* each TCP send buffer */
     size_t udp_sockets;
-    size_t udp_datagrams;      /* datagrams each UDP queue holds */
-    size_t udp_queue_bytes;    /* octets each UDP queue holds */
-    size_t neighbors;         /* neighbors known at once; 0: the default */
-    size_t packet_bytes;       /* the largest IP packet sent; 0: the default */
-    size_t icmp_messages;      /* ICMP messages kept to send; 0: the default */
+    size_t tcp_resets;
+    size_t neighbors;
+    size_t packet_bytes;
+    size_t icmp_messages;
+} fnet_capacity_t;
+
+/* count sockets, each with buffers of these sizes. */
+typedef struct {
+    size_t count;
+    fnet_tcp_buffers_t buffers;
+} fnet_tcp_group_t;
+typedef struct {
+    size_t count;
+    fnet_udp_buffers_t buffers;
+} fnet_udp_group_t;
+
+/* The sockets of a network made by fnet_new, in groups of one size each.
+ *
+ * A socket that is opened takes, of the free ones with at least the sizes the
+ * call asks for, the one with the fewest octets, and has the sizes of that
+ * one. FNET_ERR_FULL when there is none. A listener takes a TCP socket for each
+ * client of its backlog, and every open connection has one.
+ *
+ * A network keeps handles for twice as many TCP sockets as there are, and for
+ * as many UDP sockets as there are: past that, too, a call that opens a socket
+ * gives FNET_ERR_FULL.
+ *
+ * tcp_resets is as in fnet_capacity_t. The network knows `neighbors` IPv4 and
+ * as many IPv6 neighbors on its link. The default is the largest of 64, the
+ * number of sockets, and the most datagrams a UDP queue holds. Set it when the
+ * sockets together talk to more hosts on the link than that. More hosts are
+ * still reached, but slowly: a new host takes the place of another, which is
+ * looked up again, and a place changes hands at most once a second. The least
+ * is 3 (FNET_ERR_LAYOUT for 1 and 2): two IPv6 default routers keep their
+ * places, and without one more no other IPv6 host on the link could be
+ * reached.
+ *
+ * packet_bytes is the largest IP packet the network sends, where the device
+ * takes as much, without the link header. The default is 1500, the least 68.
+ * Set it for a device with jumbo frames, or for a smaller network.
+ * icmp_messages is how many ICMP messages, such as answers to pings, the
+ * network keeps until they can be sent. The default is 16, the least 4. Each
+ * takes 1,568 octets with packets of up to 1500. While all places are taken,
+ * a ping gets no answer.
+ *
+ * The arrays are read in the call only. */
+typedef struct {
+    const fnet_tcp_group_t *tcp;
+    size_t tcp_len;            /* how many groups are at tcp */
+    const fnet_udp_group_t *udp;
+    size_t udp_len;            /* how many groups are at udp */
+    size_t tcp_resets;         /* 0: the default */
+    size_t neighbors;          /* 0: the default */
+    size_t packet_bytes;       /* 0: the default */
+    size_t icmp_messages;      /* 0: the default */
 } fnet_limits_t;
 
 #define FNET_MEDIUM_IP 0       /* IP packets, no link header (a TUN device) */
@@ -197,6 +247,12 @@ fnet_err_t fnet_layout(const fnet_limits_t *limits, size_t *size);
  * No size and no block is ever 0 or NULL. A size may be no multiple of
  * its alignment, which aligned_alloc asks for: round it up for that one.
  *
+ * alloc and realloc are called only in fnet_create and in the calls that open a
+ * socket: fnet_listen, fnet_accept, fnet_connect and fnet_bind_udp. free is
+ * called in these too, in the calls that close a socket, in fnet_destroy, and
+ * in fnet_poll: the memory of a closed connection goes back in the poll in
+ * which the connection is over.
+ *
  * The functions and user stay valid until fnet_destroy. They must not call
  * back into the network. */
 typedef struct {
@@ -208,19 +264,27 @@ typedef struct {
 
 /* A network on the size octets at memory, writing it in *net.
  *
- * The call needs 80,000 to 160,000 octets of stack in a release build, depending
+ * The call needs 60,000 to 200,000 octets of stack in a release build, depending
  * on the compiler's flags: give the thread that makes it as much. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
                     int64_t now_us, fnet_net_t **net);
 
-/* A network on memory from *allocator, writing it in *net. The blocks for
- * *limits are asked for in this call: FNET_ERR_ALLOCATION when one is
- * refused, and then the others have gone back. FNET_ERR_ARGUMENT when a
- * function is missing. Needs as much stack as fnet_new. Later a call that
- * opens a socket may ask for more, and no other call does. */
+/* A network on memory from *allocator, writing it in *net. It has places for
+ * the sockets of *capacity (NULL: none yet) and makes more when they are
+ * needed; a socket takes its buffers when it opens. After an open that is
+ * refused every socket is as it was, and a table that grew for it stays grown.
+ *
+ * FNET_ERR_ALLOCATION when a block of this call is refused, and then the
+ * others have gone back. FNET_ERR_ARGUMENT when a function is missing. Needs as
+ * much stack as fnet_new.
+ *
+ * With some allocators, glibc's among them, opening and closing a socket with
+ * large buffers can take tens of microseconds more, since their memory comes
+ * from the operating system and goes back to it each time. Smaller buffers or
+ * another allocator avoid that. */
 fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *config,
-                       const fnet_limits_t *limits, const fnet_device_t *device,
+                       const fnet_capacity_t *capacity, const fnet_device_t *device,
                        int64_t now_us, fnet_net_t **net);
 
 /* Destroys *net and sets *net to NULL. The memory fnet_new was given is the
@@ -316,32 +380,37 @@ typedef struct {
     uint8_t timestamps;    /* 1: RFC 7323 timestamps from the next SYN */
 } fnet_tcp_options_t;
 
-/* tcp_new + tcp_bind + tcp_listen. local->addr family FNET_FAMILY_NONE:
- * every address. options may be NULL (the defaults).
+/* tcp_new + tcp_bind + tcp_listen_with_backlog. local->addr family
+ * FNET_FAMILY_NONE: every address. buffers and options may be NULL (the
+ * defaults); every connection made to the port has them.
  *
- * A listener takes one pending connection at a time, not a backlog. With
- * no cookie key, a client that connects while the listener's row holds a
- * connection not yet accepted is refused (FNET_ERR_REFUSED). To let two
- * clients connect together, call fnet_listen twice on the port. */
-fnet_err_t fnet_listen(fnet_net_t *net, const fnet_endpoint_t *local,
-                       const fnet_tcp_options_t *options, fnet_tcp_listener_t *listener);
+ * backlog is how many clients can wait for fnet_accept, 1 or more. Each has its
+ * own socket, and the memory of all of them is taken here: clients that come
+ * take none. With no cookie key, a client that comes when so many wait is
+ * refused (FNET_ERR_REFUSED at its end). */
+fnet_err_t fnet_listen(fnet_net_t *net, const fnet_endpoint_t *local, size_t backlog,
+                       const fnet_tcp_buffers_t *buffers, const fnet_tcp_options_t *options,
+                       fnet_tcp_listener_t *listener);
 /* After a poll: the next connection whose handshake is done, or
- * FNET_ERR_WOULD_BLOCK. The listener keeps listening on a fresh row. */
+ * FNET_ERR_WOULD_BLOCK. The listener takes a new socket in its place, so
+ * another client can wait. */
 fnet_err_t fnet_accept(fnet_net_t *net, fnet_tcp_listener_t listener, fnet_tcp_stream_t *stream);
-/* *listening: 1 if a row listens now, 0 while waiting for a free row
- * (call fnet_accept to re-arm once a row frees). */
+/* Whether the listener can take another client now. *listening: 1 if it can or
+ * is just taking one, 0 while as many as its backlog wait for fnet_accept, or
+ * there is no memory for more (call fnet_accept again once there is). A closed
+ * listener gives FNET_ERR_INVALID_HANDLE. */
 fnet_err_t fnet_is_listening(fnet_net_t *net, fnet_tcp_listener_t listener, uint8_t *listening);
 /* Closes the listener and clears *listener. */
 fnet_err_t fnet_listener_close(fnet_net_t *net, fnet_tcp_listener_t *listener);
 
-/* tcp_connect. local may be NULL (an ephemeral port); options may be
- * NULL. Only the SYN is queued; status may_send turns 1 when open.
+/* tcp_connect. local may be NULL (an ephemeral port); buffers and options may
+ * be NULL (the defaults). Only the SYN is queued; status may_send turns 1 when open.
  * FNET_ERR_UNADDRESSABLE: the remote port is 0, the address is not one of
  * a single host or is a loopback address, the network has no address of its
  * family, or no route leads there. */
 fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
-                        const fnet_endpoint_t *local, const fnet_tcp_options_t *options,
-                        fnet_tcp_stream_t *stream);
+                        const fnet_endpoint_t *local, const fnet_tcp_buffers_t *buffers,
+                        const fnet_tcp_options_t *options, fnet_tcp_stream_t *stream);
 /* tcp_write + tcp_output: queues what fits, *sent may be short.
  * FNET_ERR_WOULD_BLOCK when the send buffer is full. */
 fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t *data,
@@ -371,6 +440,17 @@ fnet_err_t fnet_tcp_close(fnet_net_t *net, fnet_tcp_stream_t *stream);
 fnet_err_t fnet_tcp_abort(fnet_net_t *net, fnet_tcp_stream_t *stream);
 
 /* ---- UDP ------------------------------------------------------------- */
+
+#define FNET_DF_WANT 0 /* routers may not cut a datagram, and the network learns the size that fits */
+#define FNET_DF_DONT 1 /* routers may cut a datagram */
+#define FNET_DF_DO 2   /* routers may never cut a datagram, and one that is too long is refused */
+
+/* A UDP socket's settings, given at fnet_bind_udp. A zeroed struct is the
+ * defaults, as NULL is. */
+typedef struct {
+    uint8_t hop_limit; /* 0: the interface's */
+    uint8_t df_mode;   /* FNET_DF_*: Linux's IP_MTU_DISCOVER */
+} fnet_udp_options_t;
 
 /* A UDP socket as its user reads it, a copy. */
 typedef struct {
@@ -404,9 +484,12 @@ typedef struct {
 } fnet_udp_error_t;
 
 /* udp_new + udp_bind. local->addr family FNET_FAMILY_NONE: every address.
- * Port 0 takes an ephemeral one. FNET_ERR_IN_USE: another socket holds the
- * port; FNET_ERR_NOT_LOCAL: the interface does not hold the address. */
-fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp_t *socket);
+ * Port 0 takes an ephemeral one. buffers and options may be NULL (the
+ * defaults). FNET_ERR_IN_USE: another socket holds the port;
+ * FNET_ERR_NOT_LOCAL: the interface does not hold the address. */
+fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local,
+                         const fnet_udp_buffers_t *buffers, const fnet_udp_options_t *options,
+                         fnet_udp_t *socket);
 /* udp_sendto: one datagram, sent at the next poll. FNET_ERR_UNADDRESSABLE:
  * the port is 0, the address names no other machine (0.0.0.0, 127.0.0.1,
  * ::1), the network has no address of its family, or no route leads there (ERR_RTE). */

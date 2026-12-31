@@ -73,24 +73,23 @@ theorem UdpRoomsMade.slot {before after : UdpSocks} (rooms : UdpRoomsMade udp be
     exact ⟨row, (wrote.rows slot same_).trans at', made⟩
 
 /-- `add`, full or not. -/
-theorem UdpRoomsMade.added {before after : UdpSocks} {more : Bool} (rooms : UdpRoomsMade udp before)
-    (entriesLaw : EntriesLaw udp) (added : UdpTableAdded udp more before after) : UdpRoomsMade udp after := by
-  refine rooms.carried fun new slot entry' read here stands => ?_
+theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp before)
+    (entriesLaw : EntriesLaw udp) (added : UdpTableAdded udp before after) : UdpRoomsMade udp after := by
+  refine rooms.carried fun new slot entry read here stands => ?_
   obtain ⟨old, _, readOld, _, _⟩ := entriesLaw before.entries
-  obtain ⟨new', readNew, each, fresh⟩ := added.entries old readOld
-  obtain rfl := Library.ok_inj (read.symm.trans readNew)
-  obtain ⟨e, was⟩ : ∃ e, old.val[slot.val]? = some e :=
-    Option.ne_none_iff_exists'.mp fun none_ => stands (fresh _ _ none_ here)
-  obtain ⟨e', there, same_⟩ := each _ e was
-  obtain rfl := Option.some.inj (here.symm.trans there)
-  have pending : entry'.pending = e.pending := by
-    rcases same_ with rfl | ⟨_, none_ | ⟨_, same_⟩⟩
-    · rfl
-    · exact absurd none_ stands
-    · exact same_
-  refine ⟨old, e, readOld, was, pending, fun row at_ _ => ?_⟩
+  obtain ⟨new', readNew, each⟩ := added.entries old readOld
+  cases Library.ok_inj (read.symm.trans readNew)
+  have each := each slot.val
+  rw [here] at each
+  obtain ⟨e, was, pending⟩ : ∃ e, old.val[slot.val]? = some e ∧ entry.pending = e.pending := by
+    generalize old.val[slot.val]? = was at each
+    cases each with
+    | same => exact ⟨entry, rfl, rfl⟩
+    | written _ room => exact ⟨_, rfl, (room.resolve_left stands).2⟩
+    | new none_ => exact absurd none_ stands
+  refine ⟨old, e, readOld, was, pending, fun row at_ bound => ?_⟩
   obtain ⟨_, now, one⟩ := added.some_ slot row at_
-  obtain ⟨_, rfl⟩ := one.waiting
+  obtain ⟨_, rfl⟩ := one.waiting bound
   exact ⟨_, now, rfl, rfl⟩
 
 /-- The place `send_room` takes says it. -/
@@ -130,7 +129,7 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     exact rooms.steady entriesLaw
       (.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
-        kept.rows.aged (by rw [kept.frame]; exact ⟨rfl, rfl⟩))
+        kept.rows.aged (by rw [kept.frame]))
   | room selected found _ _ _ _ rows entries =>
     have found := udpSendEnds_taken found
     exact rooms.slot ⟨entries, rows.other⟩ fun _ =>

@@ -21,7 +21,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusHost
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s t : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
   {i : Usize} {row : conn.Conn Bf Rn}
 
@@ -62,7 +62,7 @@ private theorem rowMayEnd_of_orphan (rows : RowsInvPlus mem laws config key cook
 
 /-- With nothing outstanding the retransmission timer runs for a first segment that was put off, or for a hold. -/
 private theorem put_off_of_retransmit
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state) (acked : ¬ row.send.una.val < row.send.max.val)
@@ -76,7 +76,7 @@ private theorem put_off_of_retransmit
 
 /-- The record of a row that a tick closes is one that a timer may end. -/
 theorem rowMayEnd_of_closed (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state) (tick : Tcp.tick_row_for_take mem s i s.clock = ok (true, t)) :
@@ -96,7 +96,7 @@ theorem rowMayEnd_of_closed (rel : TcpTopRel mem laws config key cookieKey devic
 /-- The main step of a row's due timer logs nothing, or ends its hold after an echo, or its record is one that a timer
 may end. -/
 theorem due_row_cases (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)

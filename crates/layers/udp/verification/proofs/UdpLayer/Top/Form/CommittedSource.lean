@@ -1,12 +1,12 @@
-import UdpLayer.Lemmas.Sim.HeldRefusal
+import RfcFormUdp
+import UdpLayer.Record.HeldFacts
 
 /-! # A queued send judged at the source reported for it
 
 `RetainedSendAllowed` is `Udp.Host.SendAllowed` with the source that was reported when the send was
 taken, under the facts of now: the source is not selected again. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
-open UdpLayerSim UdpLayerRfc Machines Machines.Calls
+open UdpLayerSim
 
 set_option autoImplicit false
 
@@ -45,7 +45,7 @@ theorem retainedSendAllowed_agrees_with_existing_on_compatible
     (t.req.source = none → fNow.chosenSource = some src →
       ∀ o, RetainedSendAllowed fNow t (.sent o (some src)) ↔
         Udp.Host.SendAllowed (heldFacts fNow t.ended) t.req (.sent o (some src))) := by
-  rcases t with ⟨req, rep, ended⟩
+  rcases t with ⟨req, rep, slot, ended⟩
   dsimp only at hRep ⊢; subst hRep
   refine ⟨by simp only [RetainedSendAllowed, Udp.Host.SendAllowed, Udp.Host.RefusalAllowed, sendFits_committedReq],
     fun hReq out => ?_, fun hNone hCh o => ?_⟩

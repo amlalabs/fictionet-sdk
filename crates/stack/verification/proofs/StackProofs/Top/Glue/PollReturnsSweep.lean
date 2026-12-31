@@ -2,6 +2,7 @@ import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
+import StackProofs.Effect.Sockets.UdpSettle
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.PollReturnsTcpClose
@@ -22,11 +23,11 @@ variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 
 /-- Settling one row of the table keeps it live. -/
 theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
-    ∃ settled next, Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (settled, next) ∧
+    ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next ∧
       ∀ two : p.TcpTable, two.host = next → two.now = one.now → TcpTableLive p m two := by
   obtain ⟨settled, next, run⟩ := live.settle at_
   exact ⟨settled, next, run, fun two same clock =>
-    live.ran (two := two) (.of_settle trivial (by rw [same]; exact run) clock)⟩
+    live.ran (two := two) (opens := fun _ => True) (.of_settle p.storage.tcpMemory trivial (by rw [same]; exact run) clock)⟩
 
 private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →
@@ -66,7 +67,7 @@ theorem TcpTableLive.wake_returns (live : TcpTableLive p m one) : ∃ wake,
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok wake := by
   obtain ⟨_, _, rel⟩ := live
-  obtain ⟨wake, run, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake rel
+  obtain ⟨wake, run, _⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).wake rel
   exact ⟨wake, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
 
 theorem TcpTableLive.settle_pending (live : TcpTableLive p m one) :
@@ -88,9 +89,9 @@ theorem TcpTableLive.settle_pending (live : TcpTableLive p m one) :
   · exact ⟨_, _, StackEffect.tcpSockets_settle_pending_iff.mpr
       ⟨_, _, sweeps, asks, .inl ⟨rfl, rfl⟩⟩, live.of_host rfl⟩
 
-theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
-  intro m ss tables
-  unfold sockets.upper.SocketSet.finish_egress_poll
+private theorem finish_tcp_returns {ss : p.Sockets} (tables : PollTables p m ss) :
+    ∃ told next, sockets.upper.SocketSet.finish_tcp_poll p.tcp p.udp ss = ok (told, next) ∧ next.udp = ss.udp := by
+  unfold sockets.upper.SocketSet.finish_tcp_poll
   split
   · have rest : ∀ entries epoch room_given, ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp
         { ss.tcp with touched := false, called := false, reported := false, entries, epoch, room_given } =
@@ -104,13 +105,26 @@ theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
     split <;> simp only [lift, lent, forgot, Std.bind_ok, uncurry_apply_pair]
     · split <;> simp only [Std.bind_ok, uncurry_apply_pair] <;> split
       all_goals first
-        | exact ⟨_, _, rfl⟩
+        | exact ⟨_, _, rfl, rfl⟩
         | (obtain ⟨_, _, run⟩ := rest _ _ _
-           exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩)
+           refine ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair], ?_⟩
+           rfl)
     · split
       · obtain ⟨_, _, run⟩ := rest _ _ _
-        exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩
-      · exact ⟨_, _, rfl⟩
+        refine ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair], ?_⟩
+        rfl
+      · exact ⟨_, _, rfl, rfl⟩
+  · exact ⟨_, _, rfl, rfl⟩
+
+theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
+  intro m ss tables
+  obtain ⟨told, next, ran, same⟩ := finish_tcp_returns tables
+  unfold sockets.upper.SocketSet.finish_egress_poll
+  rw [ran, Std.bind_ok, uncurry_apply_pair]
+  split
+  · obtain ⟨_, sweeps, -⟩ := StackEffect.udpSockets_sweep_leaving_spec p.storage.udpLayer p.storage.udpEntries
+      p.storage.udpMemory (before := next.udp) (by rw [same]; exact tables.udp.count)
+    exact ⟨_, _, by rw [sweeps, Std.bind_ok]⟩
   · exact ⟨_, _, rfl⟩
 
 theorem bootstrap_read_returns (p : PublicProfile) : BootstrapReadReturns p := by

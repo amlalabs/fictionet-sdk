@@ -26,7 +26,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 variable {s next : Tcp M Bf Rn Rw Ow} {l after : List (CallsEv Msg)} {h crossed : List LayerEv} {now : U64}
   {at_ : Usize} {row armed : conn.Conn Bf Rn}
 
@@ -106,7 +106,7 @@ theorem armed_waits {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
 theorem timerRuns_put_off {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (chosen : ChosenRow mem s at_ hd row)
     (run : (tcpTakes mem).LayerInst.deferred s now = ok next) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog after) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog after) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu next cs after) :
     slotRecordId at_ row ∈ names (toHostLog after) ∧

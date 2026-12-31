@@ -49,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The final row of a seated window probe meets `ProcRowOk`.** -/
 theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : Aeneas.Std.U32} {s0 s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
@@ -61,7 +61,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (ctx : ProbeCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce c')
     (hclk : eff.val ≤ s'.clock.val) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ openEvs nm p r rm s sm y ym) at_ c'
+    ProcRowOk mem laws (config.places (slotRecordId at_ c')) key cookieKey deviceMtu s' (l ++ openEvs nm p r rm s sm y ym) at_ c'
       (probeOf inc p a r rm s sm y ym) := by
   set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hcdef
   set incB := seatInc inc p a r rm s sm with hincB
@@ -74,8 +74,8 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   obtain ⟨start, hstart, hsent, hc⟩ := ctx.run.closed
   have f := ctx.run.seatedFacts
   have timers := seated_timers ctx.run
-  have hclauses0 : RowClauses laws config key c := seated_rowClauses ctx.run
-  obtain ⟨wf0, hgen0⟩ : RowSlotWfWith laws config (c.generation.val > 0) c ∧ c.generation.val > 0 := seated_slotWfWith ctx.run (matched := c.generation.val > 0) id
+  have hclauses0 : RowClauses laws (config.places (slotRecordId at_ row)) key c := seated_rowClauses ctx.run
+  obtain ⟨wf0, hgen0⟩ : RowSlotWfWith laws (config.places (slotRecordId at_ row)) (c.generation.val > 0) c ∧ c.generation.val > 0 := seated_slotWfWith ctx.run (matched := c.generation.val > 0) id
   obtain ⟨-, -, -, gen0, -, now0, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hirs0, hrnxt0, hedge0,
       -, stamps0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -91,6 +91,8 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     rw [← ctx.named]; unfold slotRecordId; rw [gen0]
   have hid' : slotRecordId at_ c' = nm := by
     rw [← hid0]; unfold slotRecordId; rw [hgen]
+  rw [ctx.named, ← hid'] at hclauses0
+  rw [ctx.named, ← hid0] at wf0
   -- RowMatchesInc on the seated row `c`, then lifted over the non-processing probe `y`.
   have hm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm c incB := by
     rw [hcdef, hc]
@@ -260,7 +262,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     rw [hid', ← hlogEq, ← hincEq]
     exact hrm_snoc
   -- RowClauses on c' framed from seated_rowClauses.
-  have hclauses' : RowClauses laws config key c' :=
+  have hclauses' : RowClauses laws (config.places (slotRecordId at_ c')) key c' :=
     hclauses0.frame [.coldRx]
       (by
         intro pt hpt
@@ -269,7 +271,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         row_rest
         case coldMaskSound => exact ctx.ack.nonProc.cold)
   -- RowSlotWfWith on c' from wf0.
-  have hwf' : RowSlotWfWith laws config
+  have hwf' : RowSlotWfWith laws (config.places (slotRecordId at_ c'))
       (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ openEvs nm p r rm s sm y ym)
         (slotRecordId at_ c') c' inc' ∧ c'.generation.val > 0) c' := by
     have hrm_w : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ openEvs nm p r rm s sm y ym)

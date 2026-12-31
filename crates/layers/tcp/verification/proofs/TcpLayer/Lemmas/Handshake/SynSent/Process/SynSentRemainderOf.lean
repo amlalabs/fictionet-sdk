@@ -100,7 +100,7 @@ slot, so the offer stays untaken (`listen_syn_would_owe_reset`) and only the
 host and row clocks advance. -/
 theorem arrive_synSent_zeroMss_full_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -130,7 +130,7 @@ theorem arrive_synSent_zeroMss_full_with
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
@@ -297,7 +297,7 @@ theorem arrive_synSent_zeroMss_full_with
     rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg decoded.options.mss
       update.at_row state 0#u64 steppedZero, synBit, rstBit]
     simp
-  have control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+  have control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synSent_sent_controlOnly rel selected state sent addresses network datagram decode segRead find
       (by rw [flags]; exact noRst)
@@ -338,7 +338,7 @@ theorem arrive_synSent_zeroMss_full_with
 
 theorem arrive_synSent_zeroMss_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -382,7 +382,7 @@ effective send MSS as `arrive.Conn.arrive_syn_sent` does (RFC 9293 3.7.1,
 `SynAckReactOk`), the text SYN,ACK (`SynAckTextArriveOk`) and `PathRoomOk`. -/
 theorem arrive_synSent_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -466,7 +466,7 @@ theorem arrive_synSent_process
 plain-relation form. -/
 structure SynSentAfterTickOk
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (h : List LayerEv) (now : U64) : Prop where
   /-- Open `SynSentProcessGuard` arm on a ticked quiet `SYN-SENT` row when `0 < after.owed_len.val`. -/
   processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
@@ -529,7 +529,7 @@ Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
 theorem synSentRemainder_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -552,10 +552,10 @@ theorem synSentRemainder_of
       TcpEffect.V6Device net deviceMtu →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs deviceMtu laws config key cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputs deviceMtu laws (config.places (slotRecordId slot row)) key cs slot row (effNow s now))
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key cookieKey deviceMtu after l' h →
       0 < after.owed_len.val → OwesReply mem after (effNow s now))

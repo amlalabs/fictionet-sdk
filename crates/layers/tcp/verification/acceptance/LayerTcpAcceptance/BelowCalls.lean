@@ -84,14 +84,14 @@ theorem Waiting.last {token : Nat} (waits : Waiting cs l nm token) :
 /-- A wait accounted for by a reading stays with its own incarnation. -/
 private theorem Waiting.live
     (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
-    (reads : Reads c l cs) {token : Nat} (waits : Waiting cs l nm token) :
+    (reads : Reads mem c l cs) {token : Nat} (waits : Waiting cs l nm token) :
     LiveWait (project l) nm token := by
   obtain ⟨-, _, base, -, _, _, -, -, held, -⟩ := given.1
   obtain ⟨_, _, split, noWait, noFail, noSent, open_⟩ := waits
   exact held.live_of_continuous base.toRel reads.tags split ⟨noWait, noFail, noSent⟩ open_
 
 theorem row_of_waiting
-    (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
+    (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads mem c l cs)
     (waits : Waiting cs l nm token.val) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
       row.incarnation.wait_v6 = token := by
@@ -101,7 +101,7 @@ theorem row_of_waiting
 /-- An open connection whose last segment did not go for want of `token` is told that the lookup failed, if its
 reports are on. Its settings are the same in every reading. -/
 theorem told_of_lastWait (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
-    (reads : Reads c l cs) {told : List Nat} (from_ : ToldFrom mem s token told) {last : Inc Msg}
+    (reads : Reads mem c l cs) {told : List Nat} (from_ : ToldFrom mem s token told) {last : Inc Msg}
     (waiting : Waiting cs l nm token.val)
     (is : lastLog (cs nm) = some last) (on : reportsOn tcpEndpointConfig (entries last.log) = true) :
     nm ∈ told := by
@@ -121,7 +121,7 @@ theorem told_of_lastWait (given : GivesRel mem laws (c.host mem) c.key c.cookieK
   rw [settings]
   exact on
 
-theorem toldOk (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads c l cs)
+theorem toldOk (given : GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h) (reads : Reads mem c l cs)
     {told : List Nat} (from_ : ToldFrom mem s token told) : ToldOk cs l token.val told := fun _ _ waits is on =>
   told_of_lastWait given reads from_ waits is on
 

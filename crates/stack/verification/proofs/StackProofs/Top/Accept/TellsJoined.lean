@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.EndTcpCalls
-import StackProofs.Top.Accept.TellsTcpAccept
+import StackProofs.Top.Accept.TellsTcpAdd
 import StackProofs.Top.Accept.TellsTcpConnect
 import StackProofs.Top.Accept.TellsTcpListen
 import StackProofs.Top.Accept.TellsTcpRead
@@ -13,7 +13,7 @@ import StackProofs.Top.Accept.TellsUdpTaken
 
 /-! # `Tells` after a call
 
-`tellsCall_joined` is `TellsCall` for every call, from the theorem of each. -/
+`tellsCall_joined` is `TellsCall` for every call on one socket at most, from the theorem of each. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -24,8 +24,7 @@ namespace StackAccept
 open StackGlue.Poll
 
 theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
-    (addresses : AddressesHeld before.ifaceState.cx) (sizes : SizesHeld s before) :
-    TellsCall codeOffsets s call := by
+    (one : call.onListener = false) (addresses : AddressesHeld before.ifaceState.cx) : TellsCall codeOffsets s call := by
   cases call with
   | addTcp => exact tellsCall_addTcp ..
   | removeTcp => exact tellsCall_removeTcp ..
@@ -37,7 +36,7 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | takeAbandoned => exact tellsCall_takeAbandoned ..
   | listen => exact tellsCall_listen ..
   | connect => exact tellsCall_connect addresses ..
-  | accept => exact tellsCall_accept ..
+  | openListener | accept | closeListener | abortListener | setListenerOptions => cases one
   | tcpSendSlice => exact tellsCall_tcpSendSlice ..
   | tcpSendRoom => exact tellsCall_tcpSendRoom ..
   | tcpSendWritten => exact tellsCall_tcpSendWritten ..
@@ -45,7 +44,7 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | tcpRecvSlice => exact tellsCall_tcpRecvSlice ..
   | tcpPeek => exact tellsCall_tcpPeek ..
   | tcpPeekSlice => exact tellsCall_tcpPeekSlice ..
-  | addUdp answer =>
+  | addUdp _ answer =>
     match answer with
     | .Ok _ => exact tellsCall_addUdp_given ..
     | .Err _ => exact tellsCall_addUdp_refused ..
@@ -57,8 +56,8 @@ theorem tellsCall_joined {p : PublicProfile} {before after : p.State} {s : Setti
   | closeUdp => exact tellsCall_closeUdp ..
   | setUdpOptions => exact tellsCall_setUdpOptions ..
   | takeUdpError => exact tellsCall_takeUdpError ..
-  | udpSendSlice => exact tellsCall_udpSendSlice addresses sizes ..
-  | udpSendRoom => exact tellsCall_udpSendRoom addresses sizes ..
+  | udpSendSlice => exact tellsCall_udpSendSlice addresses ..
+  | udpSendRoom => exact tellsCall_udpSendRoom addresses ..
   | udpSendWritten => exact tellsCall_udpSendWritten addresses ..
   | giveUpUdpRoom => exact tellsCall_giveUpUdpRoom ..
   | udpPeek => exact tellsCall_udpPeek ..

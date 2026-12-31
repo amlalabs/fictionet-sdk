@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Recoverable.ClosedAck
 
 /-! # TcpLayerTopRowsInvPlusHost: TcpTopInvPlus after splicing in a fresh opened row -/
 
@@ -50,7 +51,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A name the host log has not used takes no TIME-WAIT hand-off with its first event:
 the record's only log starts with nothing carried, so it is not a listener's. -/
@@ -101,14 +102,14 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (hnot_open_other : ∀ n, n ≠ nm' → awaitsAt n (toHostLog l ++ [.conn nm' tg]) = awaitsAt n (toHostLog l))
     (hsplice : ∀ cs cs_rel',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
         (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.host (.conn nm' tg)])) cs_rel' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s' cs_rel' (l ++ [.host (.conn nm' tg)]) →
       ∃ inc', cs_rel' nm' = [inc'] ∧
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ [.host (.conn nm' tg)]))
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
         LastRecords deviceMtu (runsLaw laws) row' [inc']) :
@@ -116,7 +117,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness
-  have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+  have hR_clean : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hR
   obtain ⟨inc', hcs_rel'_nm, hR_comb, hlast_new⟩ := hsplice cs cs_rel' hR_clean hRows hR_rel' hRows_rel'
@@ -334,7 +335,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
           simp only [cs_comb, ↓reduceIte] at hc0
           rw [← hcs_rel'_nm] at hc0
           obtain ⟨hend, hrest, _⟩ := hRows_rel'.closed_inc_ended n hn c0 hc0 hnot_own
-          exact ⟨hend, hrest, fun hrec' => closed_ack_of_recoverable_latest_local hR_comb
+          exact ⟨hend, hrest, fun hrec' => TcpLayerTopRecoverable.closed_ack_of_recoverable hR_comb
             (hreop' n hn) (hlis' n hn) (hws' n hn c0 (by simp only [cs_comb, ↓reduceIte]; rw [← hcs_rel'_nm]; exact hc0))
             (fun e he' ta hta => by rw [← hRel'.clock_inv.clock_eq]; exact hRel'.clock_inv.host_time_le e he' ta hta)
             hrec' hn (by simp only [cs_comb, ↓reduceIte]; rw [← hcs_rel'_nm]; exact hc0) hend⟩
@@ -351,10 +352,11 @@ theorem tcpTopInvPlus_of_fresh_open_splice
             · exact hnot_own ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne_j, hid,
                 hrm_other _ _ _ hnn hrm_j⟩
           obtain ⟨hend, hrest, _⟩ := hRows.closed_inc_ended n hn0 c0 hc0 hnot_own0
-          exact ⟨hend, hrest, fun hrec' => closed_ack_of_recoverable_latest_local hR_comb
+          exact ⟨hend, hrest, fun hrec' => TcpLayerTopRecoverable.closed_ack_of_recoverable hR_comb
             (hreop' n hn) (hlis' n hn) (hws' n hn c0 (by simp [cs_comb, hnn, hn0, hc0]))
             (fun e he' ta hta => by rw [← hRel'.clock_inv.clock_eq]; exact hRel'.clock_inv.host_time_le e he' ta hta)
             hrec' hn (by simp [cs_comb, hnn, hn0, hc0]) hend⟩
+      ungiven_places := hRows_rel'.ungiven_places
       unique_tcb := hRows_rel'.unique_tcb
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩

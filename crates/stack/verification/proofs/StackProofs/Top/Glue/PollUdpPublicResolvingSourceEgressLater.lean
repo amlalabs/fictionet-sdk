@@ -57,7 +57,7 @@ theorem PublicSourceState.waits_entry {mem : memory.Memory UM U P Rows Addr} (st
       (.refl st.body.agrees st.body.queueMap _)
       ((publicPending_entry _ (publicSourceAt_iff.mpr ⟨e, queued, chosen.symm, rfl⟩)).2 hop).symm)
     (by rw [row.fields]) (.waits entries _ _ hop)
-    (st.checks.queue_written (.of_tx row))
+    (st.checks.queue_written row)
   rwa [publicSource_same_place st.body.ordered ho queued (slot.trans chosen) pos]
 
 /-- Link named the lookup `hop` for the ordinary packet the row sends next. The run
@@ -96,7 +96,7 @@ theorem PublicSourceState.waits_ordinary {mem : memory.Memory UM U P Rows Addr} 
   exact ⟨run', publicUdpReading_append_layer (step := [.waiting hop.val]) st.kept ⟨_, run'⟩ rfl rfl .nil .nil,
     body.with_ups (handlePort_layer_quiet h (step := [.waiting hop.val]) rfl),
     fun _ => (st.slotSound noError).waiting step.2, fun _ => st.lookupSound noError,
-    st.checks.queue_written (.of_tx row)⟩
+    st.checks.queue_written row⟩
 
 end Later
 

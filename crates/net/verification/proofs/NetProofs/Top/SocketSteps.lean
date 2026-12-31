@@ -9,8 +9,8 @@ network takes: from `stateOf n dev`, with any device, the named `PublicCall` lea
 its answer is the program's. So a network of `PublicNetStart` after any calls stays one after these
 (`reached_after`), and the stack's theorem over `PublicTrace`, `public_net_trace_correspondence`, holds of it.
 
-`minted` says that the socket's handle has a tag other than 0. The ones `listen`, `connect`, `bind_udp` and `accept`
-give have one (`listen_with_names`, `connect_with_names`, `bind_udp_with_names`, `accept_stream`, `accept_listener`), and
+`minted` says that the socket's handle has a tag other than 0. The ones `listen`, `connect` and `bind_udp` give have one
+(`Listens.tag`, `connect_names`, `BindUdpCalls.names`), `accept` hands over a socket of its listener, and
 the program has no other way to a socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -81,44 +81,40 @@ theorem abort_stream {answer} (ran : nativeSockets.abortStream p n stream = ok (
 
 end
 
-/-! ## A listener
-
-One with no row runs nothing of the stack, and the network stays as it was. -/
+/-! ## A listener -/
 
 section
 
 variable {listener : TcpListener}
 
 theorem listener_set_options_waiting {options : sockets.tcp.TcpOptions} {answer kept}
-    (row : listener.listening.row = none)
+    (waits : listener.listening.first = none)
     (ran : nativeSockets.setListenerOptions p n listener options = ok (answer, n', kept)) : n' = n := by
-  rw [socket_calls_are_the_stacks.2.1.setWaitingOptions p n listener options row] at ran
-  split at ran <;> exact (Prod.mk.inj (Prod.mk.inj (Library.ok_inj ran)).2).1.symm
+  rw [socket_calls_are_the_stacks.2.1.setWaitingOptions p n listener options waits] at ran
+  split at ran <;> exact (Library.ok_triple_inj ran).2.1.symm
 
-theorem listener_set_options {h : sockets.TcpHandle} {options : sockets.tcp.TcpOptions} {answer kept}
-    (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
-    (ran : nativeSockets.setListenerOptions p n listener options = ok (answer, n', kept)) :
-    ∃ next below, kept.listening.row = some h ∧
-      Leaves (before := stateOf n dev) (one (.setTcpOptions h minted options answer next below)) (stateOf n' dev) := by
-  rw [socket_calls_are_the_stacks.2.1.setListenerOptions p n listener h options row] at ran
-  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
-  obtain ⟨rfl, left⟩ := Prod.mk.inj (Library.ok_inj rest)
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj left
-  refine ⟨r.2, (StackEffect.tcp_view_set_options _ ▸ run), ?_, rfl⟩
-  obtain ⟨given, _⟩ := r
-  cases given <;> exact row
-
-theorem abort_listener_waiting {answer} (row : listener.listening.row = none)
+theorem abort_listener_waiting {answer} (waits : listener.listening.first = none)
     (ran : nativeSockets.abortListener p n listener = ok (answer, n')) : answer = .Ok () ∧ n' = n := by
-  rw [socket_calls_are_the_stacks.2.1.abortWaiting p n listener row] at ran
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+  rw [socket_calls_are_the_stacks.2.1.abortWaiting p n listener waits] at ran
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨rfl, rfl⟩
 
-theorem abort_listener {h : sockets.TcpHandle} {answer} (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
-    (ran : nativeSockets.abortListener p n listener = ok (answer, n')) :
+variable (minted : ListenerMinted listener.listening)
+include minted
+
+theorem listener_set_options {options : sockets.tcp.TcpOptions} {answer kept}
+    (ran : nativeSockets.setListenerOptions p n listener options = ok (answer, n', kept)) :
+    ∃ next below, Leaves (before := stateOf n dev)
+      (one (.setListenerOptions listener.listening minted options answer next kept.listening below)) (stateOf n' dev) := by
+  rw [socket_calls_are_the_stacks.2.1.setListenerOptions] at ran
+  obtain ⟨⟨given, next, left⟩, run, rest⟩ := Counted.bind_ok_inv ran
+  obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj rest
+  exact ⟨next, tcp_view_set_listener_options ▸ run, rfl⟩
+
+theorem abort_listener {answer} (ran : nativeSockets.abortListener p n listener = ok (answer, n')) :
     ∃ given next below, answer = gives listener () given ∧ Leaves (before := stateOf n dev)
-      (one (.removeTcp h minted given next below)) (stateOf n' dev) := by
-  rw [socket_calls_are_the_stacks.2.1.abortListener p n listener h row] at ran
+      (one (.abortListener listener.listening minted given next below)) (stateOf n' dev) := by
+  rw [socket_calls_are_the_stacks.2.1.abortListener] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
   exact ⟨r.1, r.2, run, rfl, rfl⟩

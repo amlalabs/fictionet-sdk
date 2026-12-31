@@ -12,8 +12,6 @@ import FictionetStack.Groups.sockets_SocketSet_end_ipv4_bootstrap
 import FictionetStack.Groups.sockets_SocketSet_release_tcp
 import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 import FictionetStack.Groups.sockets_SocketSet_remove_udp
-import FictionetStack.Groups.sockets_listener_SocketSet_accept
-import FictionetStack.Groups.sockets_listener_SocketSet_listen_fresh
 import FictionetStack.Groups.sockets_udp_BootstrapError
 import FictionetStack.Groups.sockets_upper_SocketSet_unblocked_cold
 
@@ -37,8 +35,8 @@ variable {udp : sockets.UdpMemory UM UE U P D A} {ss : sockets.SocketSet TM UM T
 variable {N : sockets.tcp.TcpSockets TM TE B G C O}
 
 /-- `add_tcp`. -/
-theorem add_tcp_leaves (kept : TableKept tcp N ss.tcp) :
-    Answers (sockets.SocketSet.add_tcp tcp udp ss) (fun r => TableKept tcp N r.2.tcp) := by
+theorem add_tcp_leaves {buffers} (kept : TableKept tcp N ss.tcp) :
+    Answers (sockets.SocketSet.add_tcp tcp udp ss buffers) (fun r => TableKept tcp N r.2.tcp) := by
   unfold sockets.SocketSet.add_tcp
   table_run tcp N
 
@@ -59,22 +57,6 @@ theorem release_tcp_leaves {x1} (kept : TableKept tcp N ss.tcp) :
   table_run tcp N
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine release_tcp_leaves ?_); table_same)
-
-/-- `listen_fresh` adds a socket and listens on it, where a name is left. -/
-theorem listen_fresh_leaves {x1 x2} (kept : TableKept tcp N ss.tcp) :
-    Answers (sockets.listener.SocketSet.listen_fresh tcp udp ss x1 x2) (fun r => TableKept tcp N r.2.tcp) := by
-  unfold sockets.listener.SocketSet.listen_fresh
-  table_run tcp N
-
-macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine listen_fresh_leaves ?_); table_same)
-
-/-- `accept`. -/
-theorem accept_leaves {x1} (kept : TableKept tcp N ss.tcp) :
-    Answers (sockets.listener.SocketSet.accept tcp udp ss x1) (fun r => TableKept tcp N r.2.1.tcp) := by
-  unfold sockets.listener.SocketSet.accept
-  table_run tcp N
-
-macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine accept_leaves ?_); table_same)
 
 /-- `unblocked_cold` tells TCP and UDP that they may send. -/
 theorem unblocked_cold_leaves (kept : TableKept tcp N ss.tcp) :
@@ -101,8 +83,8 @@ theorem sync_sockets_leaves {im : IpMemory} {x1 : ifaceOn! lm im} (kept : TableK
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine sync_sockets_leaves ?_); table_same)
 
 /-- `add_udp` writes the UDP table. -/
-theorem add_udp_leaves (kept : TableKept tcp N ss.tcp) :
-    Answers (sockets.SocketSet.add_udp tcp udp ss) (fun r => TableKept tcp N r.2.tcp) := by
+theorem add_udp_leaves {buffers} (kept : TableKept tcp N ss.tcp) :
+    Answers (sockets.SocketSet.add_udp tcp udp ss buffers) (fun r => TableKept tcp N r.2.tcp) := by
   unfold sockets.SocketSet.add_udp
   table_run tcp N
 

@@ -19,28 +19,28 @@ namespace TcpTop
 
 local notation "Msg" => fictionet_interface_datagrams.IcmpMessage
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf then_ : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
   {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm k : Nat} {z : Inc Msg}
   {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
+  formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies (SettledBefore l)
 
 theorem octets_shown (reads : HostReads cfgOf secret tolPpm cfg (before ++ after) cs cookies) (named : nm ∈ names (before ++ after))
     (at_ : (cs nm)[k]? = some z) (opens : ∀ k x, (subLog nm (before ++ after))[k]? = some x → x.ev.isOpen = true → k = 0)
     (place : InPlace (cs nm) k z (subLog nm before).length)
-    (now : HostReads cfgOf secret tolPpm cfg (before ++ toHostLog (project es)) cs' cookies)
+    (now : HostReads then_ secret tolPpm cfg (before ++ toHostLog (project es)) cs' cookies)
     (answered : CallsAnswered xs) (below : (project es).flatMap CallsEv.below = [])
     (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs)
     (up : List.Forall₂ tcpReadingWithSettle.up (ups xs) (es.flatMap (settleForm).up))
     (noOpen : ∀ q, .above (.call (.inl q)) ∈ xs → OpensNone q.1) (given : ((callsIn xs).flatMap (octetsTaken nm)).flatten ≠ []) :
     ∃ (alt : Nat → List (Entry Msg)) (new : List (Entry Msg)) (net : Network) (a : Agreed),
-      alt 0 = [] ∧ (∀ {m m'}, m ≤ m' → alt m <+: alt m') ∧ EndOk net (cfgOf secret) a (alt (subLog nm before).length ++ new) ∧ Unbegun new ∧
+      alt 0 = [] ∧ (∀ {m m'}, m ≤ m' → alt m <+: alt m') ∧ EndOk net ((then_ secret).of nm) a (alt (subLog nm before).length ++ new) ∧ Unbegun new ∧
       (∀ m ≤ (subLog nm before).length, gists (alt m) = gists (logTo (cs nm) k z m)) ∧
       receivedStream (alt (subLog nm before).length ++ new) =
         receivedStream (logTo (cs nm) k z (subLog nm before).length) ++ ((callsIn xs).flatMap (octetsTaken nm)).flatten := by
-  have still := still_in_call now below above noOpen nm
+  have still := still_in_call (sackRuns := sackRuns) now below above noOpen nm
   have taken := (streams_added (after := []) (nm := nm) (by rwa [List.append_nil])).2.trans
     (congrArg List.flatten (octets_in_order answered above up nm).2)
   rw [← taken] at given ⊢

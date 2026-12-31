@@ -65,7 +65,7 @@ variable {M Bf Rn Rw Ow : Type}
 selected TIME-WAIT row and its history. -/
 structure TwRowFacts
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (b : Bl) : Prop where
   idle_off_probes : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
@@ -112,7 +112,7 @@ theorem ce_ignored_of_stay
 invariant and the two row facts. -/
 theorem time_wait_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64} {b : Bl}
     (facts : TwRowFacts mem laws config key cookieKey deviceMtu s l b) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →

@@ -345,10 +345,6 @@ mod direct {
         }
         let tcp_cfg = TcpConfig {
             connections: tcp_flows,
-            receive_bytes: TCP_BUF,
-            send_bytes: TCP_BUF,
-            runs: runs_for(TCP_BUF),
-            early_runs: fictionet_layer_tcp::EARLY_RUNS,
             resets: RESETS,
         };
         let mut key = [0u8; 32];
@@ -374,11 +370,7 @@ mod direct {
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         };
-        let udp_cfg = UdpConfig {
-            sockets: 1,
-            entries: UDP_META,
-            payload_bytes: UDP_BYTES,
-        };
+        let udp_cfg = UdpConfig { sockets: 1 };
         let udp_host = UdpHostConfig {
             source4: v4_bits(last),
             source6: v6_bits(last),

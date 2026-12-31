@@ -75,7 +75,7 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
     { emitted with udp := { emitted.udp with udp := after }, udp_quiet := true } stamp ready.lower ready.turn host
     (by change emitted.tcp.due_at = _; rw [went.tcp, sent.tcp]) (by change emitted.tcp.input = _; rw [went.tcp])
     (by change emitted.tcp.pending = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.1)
-    (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2) reports
+    (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2) reports went.leaving
   simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair] at poll
   have count : { next with local_turns := 0#u8 } = next := by rw [← begun]
   rw [count] at finish

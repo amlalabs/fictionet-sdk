@@ -9,8 +9,8 @@ import UdpLayer.Lemmas.Sim.Deferred
 * `burst n s`: the datagrams queued to send, every row's send queue length;
   `burst_eq`: in a state that stands for the run `q` (`Sim`) it is the number
   of sends taken, `q.sending.length`.
-* `free n now s`: those of them that do not wait at `now`; at most the arena's
-  slot count times the most places of a send queue (`free_le_slots`).
+* `free n now s`: those of them that do not wait at `now`; at most the places of
+  the send queues, added up (`free_le_places`).
   `free_le_of_retried`: trying deferred datagrams again at `now` does not raise
   it. `free_lt`: one more that waits at `now` lowers it.
 * `errs s`: 1 while an IP SEND error waits for `pull`, else 0; `errs_eq`: it
@@ -52,6 +52,10 @@ noncomputable def rowsTotal (size : Socket M P → Nat) (n : Usize) (t : R) : Na
 /-- The datagrams queued to send in the first `n` rows. -/
 noncomputable def burst (n : Usize) (s : Udp X M P R AD) : Nat :=
   rowsTotal mem (fun sock => sock.tx.len.val) n s.rows
+
+/-- The places for datagrams in a socket's send queue. -/
+noncomputable def places (sock : Socket M P) : Nat :=
+  (Udp.Host.readOr (mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref sock.tx.meta) (Slice.new Meta)).length
 
 /-- The datagrams of a socket that do not wait at `now`, the last deferral
 having been at `deferred_at`. -/
@@ -123,36 +127,6 @@ theorem total_lt (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) 
     | none => rfl
     | some sock => exact le sock
 
-/-- Sizes of at most `most` add up to at most `most` for each socket. -/
-theorem total_le_slots (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n) {most : Nat}
-    (each : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some sock) → size sock ≤ most) :
-    rowsTotal mem size n t ≤ Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst t * most := by
-  have add (p : Nat → Bool) (f : Nat → Nat) : ∀ l : List Nat, (∀ j ∈ l, f j ≤ if p j then most else 0) →
-      (l.map f).sum ≤ (l.filter p).length * most := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons j rest ih =>
-      intro le
-      have here := le j List.mem_cons_self
-      have rest := ih fun k later => le k (List.mem_cons_of_mem _ later)
-      rw [List.map_cons, List.sum_cons, List.filter_cons]
-      split at here
-      · next yes => rw [ite_eq_left yes, List.length_cons, Nat.succ_mul]; omega
-      · next no => rw [ite_eq_right no]; omega
-  rw [udpSlotCount_eq _ _ n count]
-  refine add _ _ _ fun j below => ?_
-  obtain ⟨i, rfl, inside⟩ := row_of_mem below
-  obtain ⟨slot, _, access⟩ := rows.law.agree t i
-  rw [rowSize_of inside access.row]
-  cases slot with
-  | none => exact Nat.zero_le _
-  | some sock =>
-    have is : UScalar.ofNatCore i.val i.hBounds = i := UScalar.eq_of_val_eq (UScalar.ofNatCore_val_eq _)
-    rw [ite_eq_left (@decide_eq_true _ (Classical.propDecidable _) ⟨i.hBounds, sock, is.symm ▸ access.row⟩)]
-    exact each i sock inside access.row
-
 /-- A sum weighted by `k + 1` falls when its weighted part falls and the
 rest is at most `k`. -/
 theorem lex_lt {k a a' f f' : Nat} (ha : a' < a) (hf' : f' ≤ k) :
@@ -199,14 +173,20 @@ theorem errs_eq {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up
   unfold errs
   cases s.send_error <;> rfl
 
-/-- No more datagrams are ready than the send queues have places, when none has more than `places`. -/
-theorem free_le_slots (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {s : Udp X M P R AD} {n : Usize} (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) {places octets : Nat}
-    (within : QueuesWithin mem places octets s) (now : U64) :
-    free mem n now s ≤ Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows * places :=
-  total_le_slots hRows count fun i sock _ read =>
-    have ⟨_, _, _, view, most, _⟩ := within i sock read
-    (ready_le ..).trans (view.room.trans most)
+/-- No more datagrams are ready than the send queues have places, when none has more than the one in the same row of
+`t`. -/
+theorem free_le_places (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize} {t : R}
+    {octets : Nat} (within : QueuesWithin mem (fun i => rowSize mem (places mem) n t i.val) octets s) (now : U64) :
+    free mem n now s ≤ rowsTotal mem (places mem) n t := by
+  refine List.sum_le_sum fun j below => ?_
+  obtain ⟨i, rfl, inside⟩ := row_of_mem below
+  obtain ⟨slot, _, access⟩ := rows.law.agree s.rows i
+  rw [rowSize_of inside access.row]
+  cases slot with
+  | none => exact Nat.zero_le _
+  | some sock =>
+    obtain ⟨_, _, _, view, most, _⟩ := within i sock access.row
+    exact (ready_le ..).trans (view.room.trans most)
 
 variable {mem}
 

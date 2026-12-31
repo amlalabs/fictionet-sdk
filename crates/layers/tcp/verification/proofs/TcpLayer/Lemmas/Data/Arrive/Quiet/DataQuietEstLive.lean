@@ -115,7 +115,7 @@ private theorem open_data_state6 {st : conn.State} (h : IsOpenDataState st) :
 unified `CloseRun` (`arrive_open_general_with`) execution. -/
 theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now1 : U64)
@@ -190,7 +190,7 @@ variable {M Bf Rn Rw Ow : Type}
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
 theorem dataQuiet_open_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now effective : U64) (b : Bl)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -222,7 +222,7 @@ theorem dataQuiet_open_step
     (challenge : ∀ (L : List (CallsEv Msg)) nm (row' : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) L nm row' inc →
       row'.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed (entries inc.log)
         row'.incarnation.challenge.window_ms.val) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -456,7 +456,7 @@ theorem dataQuiet_open_step
   -- Classify the general run across `reset`, `nonProc`, and `ackStage`
   have hnow0_far : row0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le at_ row0 hslot1b) rel1b.clock_inv.clock_lt_far
-  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
+  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with (config.receive_bytes (slotRecordId at_ row0)) key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr rfl hrecv hdisc hce' hrun hnow0_far
   have hnow0 : row0.now.val = r.clock L now1 := by
@@ -507,7 +507,7 @@ theorem dataQuiet_open_step
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf at_ row0 hslot1b
@@ -570,13 +570,13 @@ theorem dataQuiet_open_step
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
       (fun _ hp => by
-        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row0)) deviceMtu key) inc.agreed
           inc.proto row0.now.val = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t0 hnow0_far
-          config.receive_bytes key rfl]
+          (config.receive_bytes (slotRecordId at_ row0)) key rfl]
         exact hp)
       (fun ht => (hthrottle ht).2.2)
     have hon_of : row.agreed.stamps = conn.Stamps.On →
@@ -763,7 +763,7 @@ section Producers
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 5: Direct producers for `dataQuietEst`, `dataQuietOther` and data arrivals -/
 
@@ -775,7 +775,7 @@ theorem dataQuietEst_live
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+        (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (dataQuietGoInputs : (DataQuietGoInputs cookieKey deviceMtu)) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

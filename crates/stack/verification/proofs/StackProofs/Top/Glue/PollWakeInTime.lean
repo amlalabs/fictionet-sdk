@@ -72,7 +72,7 @@ theorem PublicReached.tcp_wake_before (reached : PublicReached p state m) :
     ∃ w, tcpHostWake p.tcp state.sockets = ok w ∧
       WakeBefore (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey
         m.base.cookieKey) m.tcpLog w := by
-  obtain ⟨w, run, before⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
+  obtain ⟨w, run, before⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).wake reached.tcp.1
   exact ⟨w, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run, before⟩
 
 /-- **The wake both calls answer from.** At a reached state whose TCP table is ready it is the

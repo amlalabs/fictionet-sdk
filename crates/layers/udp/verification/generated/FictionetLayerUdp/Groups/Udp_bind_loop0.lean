@@ -9,10 +9,11 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.Socket_receive_port
+public import FictionetLayerUdp.Groups.Socket_unbound
 public import FictionetLayerUdp.Groups.Socket_bind
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.overlaps
 public import FictionetLayerUdp.Groups.Udp_bind_ephemeral
@@ -56,9 +57,20 @@ def Udp.bind_loop0
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then ok «at»
-                      else ok free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then ok «at»
+            else ok free
+          else ok free
         let at1 ← «at» + 1#usize
         Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free1 at1
       else
@@ -129,9 +141,20 @@ def Udp.bind_loop1
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then ok «at»
-                      else ok free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then ok «at»
+            else ok free
+          else ok free
         let at1 ← «at» + 1#usize
         Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free1 at1
       else
@@ -203,9 +226,20 @@ def Udp.bind_loop2
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then ok «at»
-                      else ok free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then ok «at»
+            else ok free
+          else ok free
         let at1 ← «at» + 1#usize
         Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free1 at1
       else
@@ -279,9 +313,20 @@ def Udp.bind_loop3
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then ok «at»
-                      else ok free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then ok «at»
+            else ok free
+          else ok free
         let at1 ← «at» + 1#usize
         Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free1 at1
       else

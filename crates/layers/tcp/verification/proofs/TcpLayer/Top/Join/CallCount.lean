@@ -6,20 +6,22 @@ import TcpLayer.Top.Join.NumbersKept
 `call_keeps_count`: whatever is asked, a host call, a settlement or a pull. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 open TcpLayerTopInv
 
 set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {before after : Tcp M Bf Rn Rw Ow}
 
 theorem call_keeps_count (laws : TcpStorageLaws mem) {mtu : U32} {now : U64} {question : TcpSettleCall}
-    {answer : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem mtu).call before now question = ok (answer, after)) :
+    {answer : TcpSettleAnswer} (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now question = ok (answer, after)) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows := by
   match question with
-  | .inr (.inl _) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact (TcpTop.settle_others laws settle).count

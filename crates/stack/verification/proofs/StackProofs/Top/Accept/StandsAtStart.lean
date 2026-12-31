@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.ProgramOfStart
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.TcpPlacesAtStart
 import StackProofs.Top.Accept.UdpNamesStart
 import StackProofs.Top.Accept.UdpUnboundIdleCall
 
@@ -27,6 +28,8 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   program := programOf_start run initial reached
   table := start.tcpTableKept reached
   tcpDue := .start start reached
+  places := .start run.asked initial reached
+  freeBare := start.tcpFreeBare initial
   settings := .start run.asked initial reached
   holds := .of_start run initial
   unowed := start.udpUnowed
@@ -37,6 +40,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   leaving := start.leaving_kept
   counted := Nat.le_refl _
   names := .start start rfl fun _ => rfl
+  sizes := .start run rfl
   idle := start.udp_unbound_idle
   dials := .start s
   syns := .start s

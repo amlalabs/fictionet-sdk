@@ -31,7 +31,7 @@ namespace TcpLayerTopOpenGoRowRecords
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The receive tail, by the row's state.** CLOSE-WAIT, CLOSING, LAST-ACK rows
 have taken the peer's FIN (`recv_fin_state`, `closing_recv_fin`,
@@ -61,7 +61,7 @@ theorem tail_out {net : TcpProtoSpec.Network}
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ((c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) ∧ c.recv.fin = true) ∨
@@ -69,7 +69,7 @@ theorem tail_out {net : TcpProtoSpec.Network}
       TcpLayerTopOpenGoTail.OpenTailOut mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c c2 c' sg bytes ce arv.segment) := by
-  have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
+  have gv := TcpLayerTopOpenGoTail.goVerdict_of (config.receive_bytes (slotRecordId at_ c)) key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
   obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack

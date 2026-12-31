@@ -28,21 +28,22 @@
 //! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::address::HardwareAddress;
-//! use fictionet_net::{Limits, Net, Secrets};
+//! use fictionet_net::{Net, Secrets};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     let mut device = Loopback::new(Medium::Ip);
-//!     // Three TCP sockets: the listener and both ends of the connection.
-//!     let limits = Limits::new().tcp_sockets(3);
-//!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?, limits)
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?)
 //!         .build(&mut device, Instant::ZERO)?;
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 //!
-//!     let mut listener = net.listen(80)?;
-//!     let client = net.connect((address, 80), LocalPort::Any)?;
+//!     // At most 16 clients can wait until we accept them.
+//!     let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+//!     let mut listener = net.listen(80, 16, buffers, options)?;
+//!     let client = net.connect((address, 80), LocalPort::Any, buffers, options)?;
 //!     net.tcp_mut(&client).send(b"hello")?;
 //!
 //!     // Nothing has moved yet. Each poll takes the packets that have arrived
@@ -91,11 +92,11 @@
 //!   [`connect`](Net::connect) and [`bind_udp`](Net::bind_udp) give you a small
 //!   handle, and you name a socket by it: `net.tcp_mut(&stream).send(..)`.
 //!   Dropping the handle does not close the socket. [`Net::close`] does.
-//! - **Memory is set at the start.** [`Limits`] says how many sockets there are,
-//!   how large their buffers are and how many neighbors the network knows.
-//!   Nothing grows later. It comes from the global allocator, or from
-//!   [one of yours](Builder::allocator), and running out is an error, not a
-//!   panic.
+//! - **You choose the buffers.** Each call that opens a socket is told how large
+//!   its buffers are, and takes their memory then. A [`poll`](Net::poll) takes
+//!   none. The memory comes from the global allocator, from
+//!   [one of yours](Builder::allocator), or from [an array](guide::no_heap), and
+//!   running out is an error, not a panic.
 //!
 //! # Guides
 //!

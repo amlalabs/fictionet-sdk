@@ -31,11 +31,11 @@ theorem udpSockets_send_slice_occupied {im : IpMemory} {udp : sockets.UdpMemory 
     {i : ifaceOn! lm im}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     UdpSocketOccupiedTable udp after capacity := by
-  obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
+  obtain ⟨set, count, leaving, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same_ => rw [same_]; exact table
   | named selected entries rows =>
-    exact UdpSlotWritten.occupied ⟨entries, rows⟩ table set count rowCount (selected.named table minted) rfl rfl rfl
+    exact UdpSlotWritten.occupied ⟨entries, rows⟩ table set count leaving rowCount (selected.named table minted) rfl rfl rfl
 
 /-- `udpSendSlice` moves a reached state to a reached state, whatever it queues. -/
 theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
@@ -55,8 +55,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
   | Err why =>
     obtain ⟨_, same_, _⟩ := udp_send_slice_refused_of_run storage p.storage.udpEntries ran
     exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table rooms
-      ⟨by rw [same_.sameFields], by rw [same_.sameFields], by rw [same_.sameFields],
-        (udpSockets_send_slice_fields storage p.storage.udpEntries ran).2.2.1⟩ fun q tagged st =>
+      ⟨by rw [same_.sameFields], by rw [same_.sameFields], by rw [same_.sameFields]⟩ fun q tagged st =>
       ⟨q, by simpa using st.framed laws (same_.sourceFrame _)⟩
   | Ok result =>
     cases result

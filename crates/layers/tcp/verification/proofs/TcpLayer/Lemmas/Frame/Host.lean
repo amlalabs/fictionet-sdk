@@ -228,7 +228,7 @@ theorem inc_mem (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row ro
   rw [H.cs_nm]; simp
 
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
-theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem match_of_last {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
@@ -250,7 +250,7 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
     cases Option.some.inj hgl
     exact matched
 
-theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem active_after {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (i : Usize) (r0 : conn.Conn Bf Rn) (inc0 : Inc Msg)
@@ -274,7 +274,7 @@ theorem active_before (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ 
   ⟨H.slot, hne, by rw [H.cs_nm]; simp, H.match0⟩
 
 /-- `ChangedPairs` when the changed row keeps the ends and the state. -/
-theorem changedPairs_of_same {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem changedPairs_of_same {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hends : row'.ends = row.ends) (hstate : row'.state = row.state) :
@@ -324,10 +324,10 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The clauses of `RowsInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`
 and call log `l'`, and for the record's last log `inc2`. -/
 structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg)
-    : Prop extends RowClauses laws config key row' where
+    : Prop extends RowClauses laws (config.places (slotRecordId at_ row')) key row' where
   reopen_no_syn_data : ∀ y m, (inc2.start = .reopened ∧
     inc2.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
@@ -336,7 +336,7 @@ structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
   all_syns_ws : TcpProtoSpec.crossingSyns inc2.proto = false →
     ∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
-  slot_wf : RowSlotWf deviceMtu laws config (cs' (slotRecordId at_ row')).getLast? l'
+  slot_wf : RowSlotWf deviceMtu laws (config.places (slotRecordId at_ row')) (cs' (slotRecordId at_ row')).getLast? l'
     (slotRecordId at_ row') row'
   closed_inc_ended : ¬ ActiveRowOwns deviceMtu mem laws s' l' (slotRecordId at_ row') inc2 →
     TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey deviceMtu l' (slotRecordId at_ row') inc2
@@ -374,16 +374,16 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
 theorem rowsInv_after_handoff
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
@@ -552,7 +552,11 @@ theorem rowsInv_after_handoff
     (fun _ hnm => (names_after H _).mp hnm)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_,
+      ungiven_places := hRows.ungiven_places.of_slot H.slot (.inl H.generation_eq)
+        (fun j r hs => (slot_after H j r hs).imp_left (.imp .symm .symm))
+        (H.host_generation.ge),
+      unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
@@ -631,9 +635,9 @@ theorem rowsInv_after_handoff
 
 theorem rowsInv_after
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)

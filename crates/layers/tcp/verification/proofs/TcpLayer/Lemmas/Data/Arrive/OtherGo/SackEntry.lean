@@ -137,7 +137,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 open TcpLayerTopCloseArriveUnaSpec (DuplicateFirstGuard) in
 /-- **`ProcOut` + `ContainsEstimate` at an ESTABLISHED SACK entry on SEG.ACK = SND.UNA**
@@ -151,10 +151,10 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -183,7 +183,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
-      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+      ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -258,7 +258,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hestL : established inc.agreed inc.proto = true := by
     unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true oldSynAcked]; rfl
   have hsmssCap : ∀ q0, c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++
           [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
             (ce && ecnOn c) q0 none) m]) := by
@@ -330,7 +330,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
   have hstep : ∀ q0 (optUrg : Option Nat),
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
             (ce && ecnOn c) q0 none) m ::
@@ -339,7 +339,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     intro q0 optUrg
     show ReactionStep deviceMtu _ _ _ _ _ _ (lossSuffix c c' c.now.val (ecnOn c))
     rw [← hc2]
-    exact TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step config.receive_bytes key net
+    exact TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step (config.receive_bytes (slotRecordId at_ c)) key net
       (bufLaw laws) (runsLaw laws) env hmatch0 oldSynAcked
       (fun hfw2 => (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0
         hfw2).1) hgo hseg rfl hack hsyn hak (fun hf ⟨a, b, g⟩ => hnt ⟨a, b, g, TcpLayerTopDataGeneralGoReact.fin_bne_false hseg hf⟩)

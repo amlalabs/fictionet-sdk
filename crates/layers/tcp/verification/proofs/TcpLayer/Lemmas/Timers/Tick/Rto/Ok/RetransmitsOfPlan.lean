@@ -602,7 +602,7 @@ open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- An active row's saved loss flight is read at the actual entry in its
 valid log. The ordinary flight bound therefore applies at that earlier prefix. -/

@@ -232,7 +232,8 @@ theorem tcpSockets_free_if_settled_slot_spec {tcp : sockets.TcpMemory TM TE B G 
   unfold sockets.tcp.TcpSockets.free_if_settled at hFree
   obtain ⟨⟨_, ts1⟩, hPull, hFree⟩ := Library.bind_ok_inv hFree
   have ⟨hS1, hC1, hM1⟩ := tcpSockets_pull_reports_metaEq entriesLaw hPull
-  obtain ⟨⟨b, _⟩, _, hFree⟩ := Library.bind_ok_inv hFree
+  obtain ⟨⟨b, _⟩, settle, hFree⟩ := Library.bind_ok_inv hFree
+  obtain ⟨_, -, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp settle
   cases b with
   | true =>
     simp only at hFree

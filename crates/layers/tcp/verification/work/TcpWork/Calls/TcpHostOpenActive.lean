@@ -8,8 +8,8 @@ import FictionetLayerTcpCounted.user_Conn_open_active_on_device
 
 /-! # The work of `Tcp.host_open_active`
 
-The row read, one scan of the `n` rows for a connection with the same ends,
-one scan of the owed ring's `O` places for a
+The memory of the row checked (`Tcp.has_memory`), one scan of the `n` rows for a
+connection with the same ends, the row read, one scan of the owed ring's `O` places for a
 SYN,ACK owed to them (`Tcp.ends_in_use`), two scans of the rows for the resets
 that leave first (`Tcp.resets_first`, `Tcp.flush_resets_first`), and the open
 (`user.Conn.open_active_on_device`). -/
@@ -33,7 +33,7 @@ theorem Tcp.host_open_active.work {M : Type _} {Clause0_Buffer : Type _} {Clause
     (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
       p.length ≤ O) :
     Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu)
-      (121 + 19 * n.val + 4 * O) := by
+      (124 + 19 * n.val + 4 * O) := by
   have h0 : (0#usize : Std.Usize).val = 0 := by simp
   obtain ⟨la, lp⟩ := p
   obtain ⟨ra, rp⟩ := p1

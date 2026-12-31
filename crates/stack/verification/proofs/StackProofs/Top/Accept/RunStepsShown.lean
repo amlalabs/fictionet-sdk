@@ -50,9 +50,9 @@ theorem run_step {before after : p.State} (call : PublicCall p before after) {m 
   obtain ⟨next, seen, entries, calls, ordered, there⟩ :=
     call.ordered reached fun _ => public_call_steps call reached
   obtain ⟨clock, read, device⟩ := run_device call reached ordered.order ordered.native
-  refine ⟨⟨⟨shownBy call, clock.micros.val, readIn calls, wroteIn calls, refusedIn calls,
+  refine ⟨⟨⟨shownBy call, clock.micros.val, readIn calls, wroteIn calls, refusedIn calls, deniedBy call,
     after.ifaceState.cx.addressing⟩, ?_, ?_⟩, next, there⟩
-  · exact ⟨rfl, ⟨clock, read, rfl, device⟩, StackEffect.addressing_eq _⟩
+  · exact ⟨rfl, ⟨clock, read, rfl, device⟩, rfl, StackEffect.addressing_eq _⟩
   · exact ⟨entries, calls, ordered.order, ordered.native, rfl, rfl, rfl⟩
 
 theorem steps_from {iface last : p.Iface} {sockets final : p.Sockets}

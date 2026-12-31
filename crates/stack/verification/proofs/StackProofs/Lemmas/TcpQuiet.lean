@@ -22,7 +22,7 @@ namespace StackTcpQuiet
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **TCP's lesson is quiet** for any relation clearing `too_big` keeps: it
 answers `too_big`, clears it, and every call a join makes of a held or

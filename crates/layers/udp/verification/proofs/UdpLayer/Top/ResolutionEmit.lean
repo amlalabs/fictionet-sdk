@@ -17,10 +17,10 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 private theorem send_at_occurrence {facts : Facts} {q : RunWithResolution} {udp : Run}
-    {f : SendFacts} {request : SendRequest} {source : Option Address} {unit : IpSend}
+    {f : SendFacts} {request : SendRequest} {source : Option Address} {slot : Nat} {unit : IpSend}
     {earlier later : List PendingSend} {packet : PendingSend}
     (agrees : q.agrees) (position : q.pending = earlier ++ packet :: later)
-    (key : packet.taken = ⟨request, source, false⟩) (pending : packet.resolution.isFailed = false)
+    (key : packet.taken = ⟨request, source, slot, false⟩) (pending : packet.resolution.isFailed = false)
     (fact : (Udp.Host.Ev.send f request source unit : Udp.Host.Ev Msg).Factual facts q.udp)
     (step : RunAtSend (Message := Msg) q.udp f request source unit udp) :
     ResolutionEvent.step (Message := Msg) facts q (.ordinary (.send f request source unit))
@@ -30,27 +30,23 @@ private theorem send_at_occurrence {facts : Facts} {q : RunWithResolution} {udp 
   have ksrc : packet.reportedSource = source := congrArg Taken.source key
   have kend : packet.ended = false := congrArg Taken.ended key
   refine ⟨agrees, rfl, fact, runStep_send_iff.mpr
-    { step with held := ⟨earlier.map PendingSend.taken,
+    { step with held := ⟨earlier.map PendingSend.taken, slot,
                           later.map PendingSend.taken, ?_, List.map_append⟩ },
     earlier, packet, later, position,
     (by simp [PendingSend.requestAndSource, kreq, ksrc]), kend, pending, rfl⟩
   rw [← agrees, position, List.map_append, List.map_cons, key]
 
-private theorem kept_send_match {facts : Facts} {l h xs}
-    {events : List (Udp.Host.Ev Msg)} {after : RunWithResolution}
-    (kept : Kept (formWithResolution Msg facts) udpResolutionReading l h)
-    (run : Rfc.Runs (fun state : RunWithResolution =>
-      facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-      (ResolutionEvent.step facts) (l ++ events.map ResolutionEvent.ordinary) after)
+private theorem held_send_match {facts : Facts} {ledger : Ledger facts} {l h xs}
+    {events : List (Udp.Host.Ev Msg)} {q after : RunWithResolution} (held : ledger.Holds l h q)
+    (run : Rfc.Runs (· = q) (ResolutionEvent.step facts) (events.map ResolutionEvent.ordinary) after)
     (below : (events.flatMap Udp.Host.Ev.below).map Sum.inl =
       tookBelow udpResolutionReading h xs)
     (above : events.flatMap Udp.Host.Ev.above = tookAbove udpResolutionReading h xs)
     (noneUp : ups xs = []) (up : events.flatMap Udp.Host.Ev.up = [])
     (down : List.Forall₂ downRel (downs xs) (events.flatMap Udp.Host.Ev.down)) :
-    Kept (formWithResolution Msg facts) udpResolutionReading
-      (l ++ events.map ResolutionEvent.ordinary) (h ++ xs) := by
+    ledger.Holds (l ++ events.map ResolutionEvent.ordinary) (h ++ xs) after := by
   have belowMap : ∀ es : List (Udp.Host.Ev Msg),
-      (es.map ResolutionEvent.ordinary).flatMap (formWithResolution Msg facts).below =
+      (es.map ResolutionEvent.ordinary).flatMap ResolutionEvent.below =
         (es.flatMap Udp.Host.Ev.below).map Sum.inl := by
     intro es
     induction es with
@@ -58,11 +54,11 @@ private theorem kept_send_match {facts : Facts} {l h xs}
     | cons first rest ih =>
       simp only [List.map_cons, List.flatMap_cons, List.map_append, ih]
       rfl
-  refine extend_kept kept ⟨after, run⟩ (by rw [belowMap]; exact below) ?_ ?_ ?_
+  refine ledger.extend xs held run (by rw [belowMap]; exact below) ?_ ?_ ?_
   · rw [List.flatMap_map]
     exact above
   · rw [noneUp]
-    have lifted : (events.map ResolutionEvent.ordinary).flatMap (formWithResolution Msg facts).up = [] := by
+    have lifted : (events.map ResolutionEvent.ordinary).flatMap ResolutionEvent.up = [] := by
       rw [List.flatMap_map]
       exact up
     rw [lifted]
@@ -70,9 +66,9 @@ private theorem kept_send_match {facts : Facts} {l h xs}
   · simp only [List.flatMap_map]
     exact down.imp (fun x y reading => (udpReading_down_iff x y).2 reading)
 
-theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {hd : fictionet_core.layer.Header Rd}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -81,12 +77,12 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
     (now : U64) (reason : Nr) (sendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ next after events tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now reason = ok next ∧
-      ResolutionCallRel mem c facts n next (l ++ events)
+      ResolutionCallRel mem c ledger n next (l ++ events)
         (h ++ [.down (.request hd.requested), .unsent reason]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨next, native⟩ := unsent_sim_from_rows mem metaLaw payload rows related.sim ready rowView now reason facts sendFacts
-  obtain ⟨request, source, unit, _, _, _, udp, proof, consumed⟩ := native.after
+  obtain ⟨request, source, _, unit, _, _, _, udp, proof, consumed⟩ := native.after
   obtain ⟨earlier, packet, later, _, position, key, finish⟩ :=
     related.consumed_send rows canonical consumed proof.sim
   have pending := noDebt packet (by rw [position]; simp)
@@ -112,13 +108,8 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
       have refuse : ResolutionEvent.step facts mid (.ordinary refused) after := by
         refine ⟨rfl, rfl, refusedFact, runStep_takeError_iff.mpr ?_, rfl⟩
         exact { take with sending := rfl }
-      have run : Rfc.Runs (fun state : RunWithResolution =>
-          facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-          (ResolutionEvent.step facts) (l ++ events) after := by
-        simpa only [events, List.map_cons, List.map_nil, List.append_assoc, List.singleton_append]
-          using Rfc.Runs.snoc (Rfc.Runs.snoc related.run send) refuse
-      have kept := kept_send_match (xs := [.down (.request hd.requested), .unsent reason])
-        related.kept (events := [sent, refused]) run
+      have held := held_send_match (xs := [.down (.request hd.requested), .unsent reason])
+        related.held (events := [sent, refused]) (.snoc (runs_one send) refuse)
         (by
           rw [proof.below]
           change [Sum.inl (belowOf (.never reason))] =
@@ -134,12 +125,12 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {n : Usize}
         exact (sound.ordinary send (fun _ h => by dsimp only [sent] at h; cases h)).ordinary
           refuse (fun _ h => by dsimp only [refused] at h; cases h)
       have finished := finish (l ++ events) _ (fun i => by rw [up])
-        (by simpa only [List.map_append, after, newSending] using run) kept
+        (by simpa only [List.map_append, after, newSending] using held)
       simpa only [List.map_append, after, newSending] using finished
 
-theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {hd : fictionet_core.layer.Header Rd}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -150,13 +141,13 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
     ∃ next encoded after events tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
         ok (next, encoded) ∧ encoded.length = hd.len.val ∧
-      ResolutionCallRel mem c facts n next (l ++ events)
+      ResolutionCallRel mem c ledger n next (l ++ events)
         (h ++ [.down (.unit hd.requested encoded.val)]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨next, encoded, native⟩ :=
     emit_sim_from_rows mem metaLaw payload rows related.sim ready rowView now out length facts sendFacts
-  obtain ⟨request, source, unit, _, _, _, udp, proof, consumed⟩ := native.after
+  obtain ⟨request, source, _, unit, _, _, _, udp, proof, consumed⟩ := native.after
   obtain ⟨earlier, packet, later, _, position, key, finish⟩ :=
     related.consumed_send rows canonical consumed proof.sim
   have pending := noDebt packet (by rw [position]; simp)
@@ -167,9 +158,8 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
       pending := earlier.map Prod.snd ++ later.map Prod.snd }
   have send : ResolutionEvent.step facts q (.ordinary sent) after :=
     send_at_occurrence related.agrees position key pending proof.factual (runStep_send_iff.mp proof.step)
-  have run := Rfc.Runs.snoc related.run send
-  have kept := kept_send_match (xs := [.down (.unit hd.requested encoded.val)])
-    related.kept (events := [sent]) run rfl rfl rfl rfl proof.down
+  have held := held_send_match (xs := [.down (.unit hd.requested encoded.val)])
+    related.held (events := [sent]) (runs_one send) rfl rfl rfl rfl proof.down
   have up : ups (h ++ [.down (.unit hd.requested encoded.val)]) = ups h := by
     rw [ups_append]
     exact List.append_nil _
@@ -177,7 +167,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {n : Usize}
   swap
   · intro sound
     exact sound.ordinary send (fun _ h => by dsimp only [sent] at h; cases h)
-  have finished := finish (l ++ [.ordinary sent]) _ (fun i => by rw [up]) (by simpa only [List.map_append, after] using run) kept
+  have finished := finish (l ++ [.ordinary sent]) _ (fun i => by rw [up]) (by simpa only [List.map_append, List.map_cons, List.map_nil, after] using held)
   simpa only [List.map_append, after] using finished
 
 #print axioms ResolutionCallRel.unsent

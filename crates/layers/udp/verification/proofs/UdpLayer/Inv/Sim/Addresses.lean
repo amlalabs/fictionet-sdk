@@ -50,7 +50,7 @@ theorem Sim.with_addresses {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {up
   · have old := rows i s' below row
     obtain ⟨es, met, pay, rx⟩ := old.rx
     obtain ⟨es', met', pay', tx⟩ := old.tx
-    exact { handle := old.handle, rx := ⟨es, met, pay, { rx with }⟩,
+    exact { handle := old.handle, slot := old.slot, rx := ⟨es, met, pay, { rx with }⟩,
             tx := ⟨es', met', pay', { tx with sends := tx.sends.imp fun _ _ => SendOf.with_addresses keeps }⟩ }
   · exact { h.boot with
       ports := fun p => (h.boot.ports p).trans
@@ -78,7 +78,7 @@ theorem new_then_any_ip_on (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsS
     (turned : ∀ a, UdpEffect.ReadsAs mem.AddressListInst arenas.addresses a →
       UdpEffect.ReadsAs mem.AddressListInst ad (anyIpOn a)) :
     ∃ c n, c.addrs.any_ip = true ∧
-      Sim mem c { s₀ with addresses := ad } { host := { ports := [] }, sending := [], errors := [] } [] n := by
+      Sim mem c { s₀ with addresses := ad } { host := { ports := [] }, sockets := UdpLayerTop.socketsMade mem arenas.rows } [] n := by
   obtain ⟨n, _, sim, reads⟩ := new_sim mem hRows config host arenas s₀ boots made
   exact ⟨_, n, rfl, sim.any_ip_on (turned _ reads)⟩
 

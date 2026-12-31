@@ -31,7 +31,7 @@ private theorem ReplyLeft.fewer {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The `progress` clause of `MeetsRfc` for `tcp_meets_rfc_quiet_of_rows`, over `topRel`. -/
 theorem tcp_meets_rfc_progress {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst

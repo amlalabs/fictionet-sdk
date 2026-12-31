@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `wake` answers 0, or a time before which no ACK is due; `U64.max` when none is due at all. -/
 theorem wake_quiet {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (queue : HostQueueInv mem laws s l) (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timed : NotBeforeInv deviceMtu mem laws s cs l) :
@@ -134,7 +134,7 @@ theorem wake_quiet {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Complete unconditional proof of `MeetsRfc.wake`. -/
 theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)

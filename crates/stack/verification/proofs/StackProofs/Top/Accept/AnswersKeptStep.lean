@@ -8,7 +8,7 @@ import StackProofs.Top.Accept.LimitsKeptStep
 /-! # Every call keeps what the record of an answered dial has
 
 An answer that the program knew before stays the only one, since no frame came in the call, and a SET takes the program's
-answer away (`Tells.set_unknown`). An answer that came now came in a poll (`StandsWith.answer_heard`), when neither a time
+answer away (`TellsOne.set_unknown`). An answer that came now came in a poll (`StandsWith.answer_heard`), when neither a time
 limit nor keep-alives were set for the dial (`AnswerCame`, `LimitKept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -47,7 +47,7 @@ private theorem only_sends {nm : fictionet_interface_streams.tcp.TcpName}
 
 /-- **A call gives the record of an answered dial nothing but octets to send.** -/
 private theorem CallRan.sends (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     (dialled : d ∈ g.dials) {window : Nat} (answered : told.answered d.handle = some window) :
     OnlySends (recordOf (recordsSeen seen items) (tcpNameId d.nm)) := by
   have with_ := c.stood.with_
@@ -88,7 +88,7 @@ private theorem Stood.alone {state : p.State} (stood : Stood codeOffsets s n sta
       (TcpTop.dial_shaped (tcpRel_of_reached stood.with_.reached stood.with_.records stood.with_.holds) opened) unheard
 
 theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {tcpNow : Nat}
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) {tcpNow : Nat}
     (stands : StandsWith codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)))

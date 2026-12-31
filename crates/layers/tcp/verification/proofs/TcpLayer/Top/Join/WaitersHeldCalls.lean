@@ -68,6 +68,14 @@ theorem WaitersHeld.of_callRows (held : WaitersHeld mem before log)
       · obtain ⟨old, prior, same⟩ := others.back i row at_place slot
         exact keep prior same.toHeldAs
 
+theorem Cleared.clearsWaits (cleared : Cleared mem at_ before after) : ClearsWaits mem before after es := by
+  intro i old row prior slot _ live changed
+  by_cases here : i = at_
+  · subst here
+    exact (live (cleared.closed row slot)).elim
+  · cases SlotSome.unique prior ((cleared.elsewhere i row here).mp slot)
+    exact (changed rfl).elim
+
 theorem WaitersHeld.of_settle (held : WaitersHeld mem before log)
     (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es)
     (below : ∀ i g, tcpNameId { row := i, generation := g } ∈ HostForm.names (toHostLog log) →

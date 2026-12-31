@@ -100,7 +100,7 @@ section TwStay
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # Carried row records across Phase 3 close-arrival transitions
 
@@ -176,14 +176,14 @@ section TwLeaves
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Unconditional `RecordsStep` across the due `TIME-WAIT` arrival clock step and
 `tick_row_for_take` close (`TcpLayerTopCloseArriveDue.time_wait_arrival_tick`). -/
 theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -254,7 +254,7 @@ theorem finish_time_wait_due_untaken_records
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
-    (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    (control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record b)))
     (arrived : Tcp.arrive_ready mem s now b = ok (.Done, after))
     (kept : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
@@ -357,7 +357,7 @@ private theorem finish_time_wait_due_listener_records
 
 /-- The ignored segment after TIME-WAIT expiry preserves the listener records. -/
 theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -411,7 +411,7 @@ theorem arrive_time_wait_due_records
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -641,7 +641,7 @@ theorem arrive_time_wait_live_waits
       reads rows.1 notBefore hDue
       (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2.1,
         ((rows.reads matched.1 matched.2.2.1).challenge_sync (four_of_timeWait state)).2
-          config.receive_bytes key⟩)
+          (config.receive_bytes (slotRecordId i row)) key⟩)
       stayed
   exact ⟨.Done, final, run, trivial, .inl ⟨es,
     ⟨TcpTopInvPlus.of_step related records rows.2, by simpa only [List.drop_left] using retired⟩,
@@ -667,7 +667,7 @@ section ClosingLastAck
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A step that closes slot `at_` lifts its witness tuple to `RecordsStep` with the clause of
 the row it leaves. -/
@@ -681,7 +681,7 @@ theorem closed_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hstate : row'.state = .Closed) (hgen : row'.generation = row.generation)
     (H : ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
       DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row))) :
@@ -706,7 +706,7 @@ theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hstate : row'.state = .Closed) (hgen : row'.generation = row.generation)
     (H : ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
       DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       cs' (slotRecordId at_ row) = init ++ [last])

@@ -99,7 +99,7 @@ private theorem proj_entries_listenCarried {M : Type} (a : Agreed) (l : List (Ev
 /-- In `HostReads`, if a record `nm` has `c ∈ cs nm` and `phase c.agreed c.proto ≠ .start`,
 then every `.sent` or `.received` event in `c.proto` carries `c.pair`'s `(localPort, remotePort)`. -/
 theorem hostReads_proto_ports_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
@@ -257,7 +257,7 @@ theorem hostReads_proto_ports_match_pair {cookies : Option TcpProtoSpec.Cookie.T
 /-- In `HostReads`, every `.sent` or `.received` entry in `entries c.log`
 (including `c.carried`!) carries `c.pair`'s `(localPort, remotePort, localAddress)`. -/
 theorem hostReads_entries_ends_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
@@ -287,7 +287,7 @@ protocol projection does not end in a `.toListen` reception (e.g., `.user`,
 `.sent`, `.wire .closed`, `.report`, or any `.received` with `action ≠ .toListen`)
 preserves `IncReopens` (via `ReopenOkUntimed`). -/
 theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
@@ -299,16 +299,16 @@ theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.
     (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
+    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok (ownConfig cfgOf nm) secret tolPpm cfg staleOffer handedOff)
     (hrb : ∀ en, e ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
-    IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) := by
+    IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) := by
   set c' := TcpLayerTopRecoverable.extendLast c e with hc'
   have hrec := hR.1 nm hnm
   obtain ⟨_, hlink, hpairs, hreop, _, _, _, _, _⟩ := hrec
   rw [hcs] at hlink hpairs hreop
   obtain ⟨net_c, hnet_c, -, htr_c'⟩ := hok
-  have hvu_c' : ValidTraceUntimed cfgOf secret net_c tolPpm c.agreed c'.proto :=
+  have hvu_c' : ValidTraceUntimed (ownConfig cfgOf nm) secret net_c tolPpm c.agreed c'.proto :=
     htr_c'.2.2.2.2.1
   have hproto_c' : c'.proto = c.proto ++ proj (entries [e]) := proto_extend_eq c e
   have hnot_tl_last : ∀ ev ∈ proj (entries [e]), ∀ z, ev = Event.received z → z.d.action ≠ .toListen := by
@@ -353,8 +353,8 @@ theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.
   suffices ∀ (before : Option (Conn M)) (xs : List (Inc M)),
       Linked before ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →
-      IncReopens cfgOf secret tolPpm (xs ++ [c]) →
-      IncReopens cfgOf secret tolPpm (xs ++ [c']) by
+      IncReopens (ownConfig cfgOf nm) secret tolPpm (xs ++ [c]) →
+      IncReopens (ownConfig cfgOf nm) secret tolPpm (xs ++ [c']) by
     exact this none pre hlink hpairs hreop
   intro before xs
   induction xs generalizing before with
@@ -433,7 +433,7 @@ theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.
 /-- Extending the last incarnation `c` of `pre ++ [c]` with a non-received, non-SYN
 event `e` preserves `IncReopens`. -/
 theorem incReopens_extendLast_closeAbort {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
@@ -445,10 +445,10 @@ theorem incReopens_extendLast_closeAbort {cookies : Option TcpProtoSpec.Cookie.T
     (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
+    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok (ownConfig cfgOf nm) secret tolPpm cfg staleOffer handedOff)
     (hrb : ∀ en, e ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
-    IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) :=
+    IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) :=
   incReopens_extendLast_nonToListen hR hnm hcs ht het (fun r m he => absurd he (hnrx r m)) hntlt hiss hok
     hrb
 

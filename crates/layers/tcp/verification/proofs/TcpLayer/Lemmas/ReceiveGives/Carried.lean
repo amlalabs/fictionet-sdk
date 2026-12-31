@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace TcpLayerReceiveGives
 
-variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
 /-- While a connection opened actively lives, its last OPEN stays the active one. -/
 theorem active_stays {a : Agreed} {reopened : Bool} {before more after : List (Entry M)}

@@ -33,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- What the seated row's match reads: the accepted row, the record's side,
 and the seat at `start` with the <SYN,ACK> sent to `sent`. -/
 structure Seat {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : RowPlaces) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (row accepted : conn.Conn Bf Rn) (inc : Inc Msg)
     (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32)
     (deviceMtu : Aeneas.Std.U32) (net : Network) (tag : Cookie.Tag) (localMss : Nat)
@@ -50,7 +50,7 @@ structure Seat {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
   sentVal : sent.val = start.val + 1
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
   {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
   {net : Network} {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed}

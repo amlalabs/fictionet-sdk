@@ -145,11 +145,11 @@ reactions `es` of record `nm` at `x.t`. Given the segment fits `inc.pair`
 and was dispatched to its TCB, and the extended log meets the untimed
 endpoint rules, the host reads its events with `inc` extended by
 `.received x m :: es`. -/
-theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
+theorem hostReads_proc_burst {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hend : ended inc.proto = false)
@@ -164,11 +164,11 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
+      EndpointTraceUntimed (tcpLocalConfigOf (rb nm) deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc)
         (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt)) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) := by
   let y0 : Tagged Msg := ⟨some inc.pair, none, .entry (.received x m)⟩
@@ -293,7 +293,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
         (recordAt cs' ((toHostLog l).take i) n).listening =
           (recordAt cs ((toHostLog l).take i) n).listening :=
       congrArg (·.listening) (TcpLayerTopRecoverable.stateOf_congr _ (currentFrame i n))
-    have before : after.Ok (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    have before : after.Ok (tcpLocalConfigOf (rb nm) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
       rw [show after = procInc inc (Entry.received x m :: es) from hinc'.symm]
       refine ⟨net, hnet, fun e he => ?_, ?_⟩

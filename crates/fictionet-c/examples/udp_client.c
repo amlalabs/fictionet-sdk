@@ -27,10 +27,14 @@
         }                                                                        \
     } while (0)
 
+/* The queues of each socket. */
+static const fnet_udp_buffers_t buffers = {.datagrams = 4, .bytes = 2048};
+
 /* A network at 10.0.0.<host> with memory of its own. */
 static fnet_err_t host(uint8_t *memory, size_t cap, const fnet_device_t *device, uint8_t n,
                        fnet_net_t **net) {
-    fnet_limits_t limits = {.udp_sockets = 1, .udp_datagrams = 4, .udp_queue_bytes = 2048};
+    fnet_udp_group_t sockets = {.count = 1, .buffers = buffers};
+    fnet_limits_t limits = {.udp = &sockets, .udp_len = 1};
     size_t size;
     fnet_err_t e = fnet_layout(&limits, &size);
     if (e != FNET_OK) {
@@ -61,8 +65,8 @@ int main(void) {
     /* The echo service on b, port 7; the client on a, port 4000. */
     fnet_endpoint_t port7 = {.port = 7}, port4000 = {.port = 4000};
     fnet_udp_t echo, client;
-    CHECK(fnet_bind_udp(b, &port7, &echo));
-    CHECK(fnet_bind_udp(a, &port4000, &client));
+    CHECK(fnet_bind_udp(b, &port7, &buffers, NULL, &echo));
+    CHECK(fnet_bind_udp(a, &port4000, &buffers, NULL, &client));
 
     /* The client's datagram, written in place. */
     fnet_endpoint_t to = {.addr = ipv4(10, 0, 0, 2), .port = 7};

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_tcp_Algorithm
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_same_settings
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_each
 public section

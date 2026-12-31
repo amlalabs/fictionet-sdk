@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `ProcRowOk` of the row the crossing SYN,ACK leaves on the SYN-RECEIVED row
 `row` of slot `at_`, given that row's match against the record after it. -/
 theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
@@ -88,7 +88,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
       (finalRow row eff k) (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
   have hst := F.state
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -112,7 +112,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       cases hp
   -- The receive window shift.
   have hrshift : k.rsh.val = (match k.sc with
-      | .On => tcpShiftFor config.receive_bytes.val
+      | .On => tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
       | .Off => 0) := by
     obtain ⟨hsc, -, hrs⟩ := F.ws_keep
     have old := hRows.receive_shift_sync at_ row hslot hft
@@ -156,8 +156,8 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         case receiveShiftSync =>
           exact fun _ => by
             show k.rsh.val = (match row.state, k.sc with
-              | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-              | _, .On => tcpShiftFor config.receive_bytes.val
+              | .SynSent, _ => tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
+              | _, .On => tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
               | _, .Off => 0)
             rw [hst, hrshift]
             cases k.sc <;> rfl

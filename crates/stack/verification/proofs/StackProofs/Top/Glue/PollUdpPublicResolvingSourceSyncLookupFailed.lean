@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryHead
 import StackProofs.Top.Glue.PollUdpEgressRuns
 import UdpLayer.Top.LookupFailed
+import UdpLayer.Top.SocketsKept
 
 /-! # The notice that an IPv6 lookup failed
 
@@ -55,7 +56,15 @@ theorem PublicSourceBody.mark_failed {mem : memory.Memory UM U P Rows Addr} (sto
     exact ⟨inside, live inside was⟩
   exact { b with
     count := all.count.trans b.count
-    slots := (all.slots b.count).trans b.slots
+    sockets := b.sockets.back (fun now => by
+      obtain ⟨old, was, failed⟩ := all.back ((udpRowsOkOfLawful storage.rows).inside (all.count.trans b.count) now) now
+      exact ⟨old, was, failed.memory (.of_chain storage.metas), by rw [failed.others], by rw [failed.others]; rfl⟩)
+      fun {i} now => by
+        by_cases inside : i.val < n.val
+        · rcases all.row i inside with ⟨none_, _⟩ | ⟨_, _, _, some_, _⟩
+          · exact none_
+          · cases Library.ok_inj (now.symm.trans some_)
+        · exact (udpRowsOkOfLawful storage.rows).past _ _ _ b.count (Nat.le_of_not_lt inside)
     ports := fun p => (b.ports p).trans
       ⟨fun ⟨i, sock, at_, eq⟩ => let ⟨_, now⟩ := fwd at_.lt at_.row; ⟨i, _, ⟨at_.lt, now, at_.bound⟩, eq⟩,
         fun ⟨i, sock, at_, eq⟩ => by

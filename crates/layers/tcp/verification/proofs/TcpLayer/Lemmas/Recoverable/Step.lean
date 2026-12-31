@@ -36,7 +36,7 @@ variable {Message : Type}
 
 section Step
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- The record's logs with the last one extended. -/
@@ -66,9 +66,9 @@ theorem incOk_snoc_no_receive {cookies : Option TcpProtoSpec.Cookie.Tag} {L : Li
     {pre : List (Inc Message)} {c : Inc Message} (records : cs nm = pre ++ [c])
     (x : Tagged Message) (noReceive : ∀ r m, Entry.received r m ∉ entries [x.ev])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
-    (before : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
+    (before : (extendLast c x.ev).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
-    (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
+    (extendLast c x.ev).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
       (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)) := by
   let cs' := csSnoc cs nm pre c x.ev
@@ -108,7 +108,7 @@ theorem hostReads_snoc {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (Hos
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hxt : x.ev.time = some t)
     (hpair : TagOk c.pair x) (hnopen : x.ev.isOpen = false) (hcall : x.ev.openCall = none)
-    (hevok : ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hevok : ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).host.mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hnext : ended (extendLast c x.ev).toConn.proto = true →
       nextStart (extendLast c x.ev).toConn = .fresh)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c x.ev]) (total pre + c.own.length + 1)
@@ -117,10 +117,10 @@ theorem hostReads_snoc {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (Hos
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
     (issChange : HandoffIssChange L cs nm c (extendLast c x.ev))
-    (hok : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
+    (hok : (extendLast c x.ev).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
       (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c x.ev]))
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendLast c x.ev]))
     (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
@@ -414,12 +414,12 @@ theorem hostReads_close {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (Ho
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : cause ≠ .handOff)
-    (hok : (extendLast c (closeEv t cause)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendLast c (closeEv t cause)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ [HostEv.conn nm (closeTag t cause)])
         (csSnoc cs nm pre c (closeEv t cause)) nm (extendLast c (closeEv t cause)))
       (hostHandedOff (L ++ [HostEv.conn nm (closeTag t cause)])
         (csSnoc cs nm pre c (closeEv t cause)) nm (extendLast c (closeEv t cause))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (closeEv t cause)])) :
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendLast c (closeEv t cause)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (closeTag t cause)])
       (csSnoc cs nm pre c (closeEv t cause)) cookies := by
   refine hostReads_snoc hR hnm hcs (closeTag t cause) ht rfl (tagOk_close _ t cause) rfl rfl

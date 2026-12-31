@@ -119,7 +119,7 @@ theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey deviceM
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
   have hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
         m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)

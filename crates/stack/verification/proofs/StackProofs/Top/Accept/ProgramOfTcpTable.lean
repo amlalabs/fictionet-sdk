@@ -24,7 +24,6 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   tcps : ∀ h, h ∈ g.tcps ↔ ∃ e, TcpNamed set h e
   tcpOnce : g.tcps.Nodup
   unheld : ∀ h, h ∉ g.tcps → g.nm h = none
-  tcpPlaces : TcpPlaces s set.tcp
   tcp : ∀ h e, TcpNamed set h e → TcpSocketOf set g h e
   leaving : ∀ row e, TcpEntryAt set row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow set.tcp x
   tcpRows : ∀ row e, TcpEntryAt set row e → e.generation.val = g.tcpRows.count row
@@ -36,7 +35,7 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
 
 theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
     (program : ProgramOf o s state g r) : TcpTableOf o s state.sockets g r :=
-  ⟨program.tcps, program.tcpOnce, program.unheld, program.tcpPlaces, program.tcp, program.leaving,
+  ⟨program.tcps, program.tcpOnce, program.unheld, program.tcp, program.leaving,
     program.tcpRows, program.over, program.shown, program.ahead, program.runs⟩
 
 /-- A ledger that says the same of the TCP sockets holds the same of the TCP table. -/
@@ -45,7 +44,6 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   tcps := by rw [same.tcps]; exact table.tcps
   tcpOnce := by rw [same.tcps]; exact table.tcpOnce
   unheld := by rw [same.tcps, same.nm]; exact table.unheld
-  tcpPlaces := table.tcpPlaces
   tcp := by
     intro h e named
     have old := table.tcp h e named
@@ -55,6 +53,7 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
         listens := by rw [same.listens]; exact old.listens
         icmp := by rw [same.icmp]; exact old.icmp
         abandoned := by rw [same.abandoned]; exact old.abandoned
+        follows := by rw [same.follows]; exact old.follows
         options := by rw [same.options]; exact old.options
         room := by rw [same.room]; exact old.room
         dated := old.dated }
@@ -83,7 +82,7 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
       p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es)
     (host : set'.tcp.host = set.tcp.host) (epoch : set'.tcp.epoch = set.tcp.epoch) :
     TcpTableOf o s set' g r := by
-  obtain ⟨⟨n, rows, count⟩, ⟨es, read, length⟩, small⟩ := table.tcpPlaces
+  obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries set.tcp.entries
   have back : ∀ row e, TcpEntryAt set' row e → TcpEntryAt set row e := by
     rintro row e ⟨es', read', at'⟩
     obtain rfl := Library.ok_inj ((entries es read).symm.trans read')
@@ -97,11 +96,10 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
           fun ⟨e, minted, at_, tag⟩ => ⟨e, minted, back _ _ at_, tag⟩⟩
       tcpOnce := table.tcpOnce
       unheld := table.unheld
-      tcpPlaces := ⟨⟨n, by rw [tcpSockets_rows_of_host host]; exact rows, count⟩, ⟨es, entries es read, length⟩, small⟩
       tcp := fun h e ⟨minted, at_, tag⟩ => by
         have old := table.tcp h e ⟨minted, back _ _ at_, tag⟩
         exact ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, by rw [epoch]; exact old.room,
-          by rw [epoch]; exact old.dated⟩
+          by rw [epoch]; exact old.dated, old.follows⟩
       leaving := fun row e at_ => by simpa only [LeftRow, host] using table.leaving row e (back _ _ at_)
       tcpRows := fun row e at_ => table.tcpRows row e (back _ _ at_)
       over := table.over
@@ -143,11 +141,12 @@ structure Program.SameOthers (h : sockets.TcpHandle) (g g' : Program) : Prop whe
   over : ∀ k, k ≠ h → g'.over k = g.over k
   icmp : ∀ k, k ≠ h → g'.icmp k = g.icmp k
   abandoned : ∀ k, k ≠ h → g'.abandoned k = g.abandoned k
+  follows : ∀ k, k ≠ h → g'.follows k = g.follows k
   leaving : ∀ x ∈ g.leaving, x ∈ g'.leaving
 
 theorem Program.SameOthers.refl (h : sockets.TcpHandle) (g : Program) : Program.SameOthers h g g :=
   ⟨fun _ _ => .rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ => id⟩
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => id⟩
 
 /-- The entry of another socket is as true of the second ledger. -/
 theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.TcpHandle} {e : sockets.TcpEntry}
@@ -157,6 +156,7 @@ theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.Tcp
   listens := by rw [same.listens k ne]; exact is.listens
   icmp := is.icmp.trans (same.icmp k ne).symm
   abandoned := by rw [same.abandoned k ne]; exact is.abandoned
+  follows := by rw [same.follows k ne]; exact is.follows
   options := by rw [same.options k ne]; exact is.options
   room := by rw [same.room k ne]; exact is.room
   dated := is.dated
@@ -182,7 +182,6 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   tcps := table.tcps
   tcpOnce := table.tcpOnce
   unheld := table.unheld
-  tcpPlaces := table.tcpPlaces
   tcp := table.tcp
   leaving := table.leaving
   tcpRows := table.tcpRows

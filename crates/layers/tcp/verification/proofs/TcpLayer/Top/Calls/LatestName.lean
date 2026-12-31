@@ -54,7 +54,7 @@ theorem no_receive_of_aborted (rel : TcpRel mem laws config key cookieKey device
     (next : subLog (tcpNameId nm) more = between ++ x :: after) (quiet : Quiet (between.map Tagged.ev))
     (receive : x.ev = .entry (.user t (.receive d)))
     {ds : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l) ++ more) ds (tcpCookieTags cookieKey)) : False := by
   have before := rel
   obtain ⟨-, _, base, -, -⟩ := rel

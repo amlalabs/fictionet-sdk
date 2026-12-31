@@ -45,7 +45,7 @@ theorem Stood.dial_entry (stood : Stood codeOffsets s n state m g r) (dialled : 
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)} {c : Inc fictionet_interface_datagrams.IcmpMessage}
     {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
     (named : tcpNameId d.nm ∈ names (toHostLog (project r.tcpLog)))
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
       (s.cookieKey.map codeOffsets.cookie))
     (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log))
     {e : Entry fictionet_interface_datagrams.IcmpMessage} (inside : e ∈ entries log) (own : ∀ y m, e ≠ .received y m)
@@ -62,7 +62,7 @@ theorem Stood.dial_sent (stood : Stood codeOffsets s n state m g r) (dialled : d
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)} {c : Inc fictionet_interface_datagrams.IcmpMessage}
     {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
     (named : tcpNameId d.nm ∈ names (toHostLog (project r.tcpLog)))
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
       (s.cookieKey.map codeOffsets.cookie))
     (now : current (cs (tcpNameId d.nm)) (recordOf r (tcpNameId d.nm)).length = some (c, log)) {tx : Tx}
     (sent : tx ∈ txs (proj (entries log))) : ∃ x ∈ recordOf r (tcpNameId d.nm), ∃ more, x.ev = .entry (.sent tx more) := by

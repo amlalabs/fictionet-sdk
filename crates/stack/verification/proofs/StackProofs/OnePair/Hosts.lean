@@ -1,4 +1,4 @@
-import StackProofs.OnePair.DialNumbers
+import StackProofs.OnePair.ListenerCall
 import StackProofs.OnePair.ListenerAnswers
 import StackProofs.Top.Accept.Final
 import TcpLayer.Top.Calls.OpenedNames
@@ -25,7 +25,7 @@ variable {o : Offsets} {s : Settings}
 
 /-- The RFC's reading of all that TCP has on record after a replay. -/
 theorem reads_of_replay {steps : List Step} {g : Program} {r : Records} (replay : Replay o s steps g r) :
-    ∃ cs, HostReads (tcpHost o s) s.tcpKey 0 tcpEndpointConfig (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs
+    ∃ cs, HostReads (tcpHost o (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs
       (s.cookieKey.map o.cookie) := by
   cases replay with
   | nil =>
@@ -56,14 +56,17 @@ theorem trail_of_calls {p : PublicProfile} {initial : p.State} (start : PublicNe
   have stands := stands_start start run made reached
   have ⟨_, _, first⟩ := stands
   obtain ⟨_, g, r, listed, ⟨states, trail, last, dials, listeners⟩, _, _, stood⟩ :=
-    calls_through s m.linkLog.length (Holds := fun sockets => NumbersHeld (p := p) s sockets.tcp.host) (fun c tells placed held => by
-        obtain ⟨states, trail, last, dials, listeners⟩ := held
-        obtain ⟨hold, shows, does⟩ := c.replays tells placed
-        have early := (c.stoodAfter shows tells placed).tcp_clock
-        have long := trail.length
-        refine ⟨_, trail.step last _ _ _ _ hold shows tells does, ?_, dials.step long last c tells early,
-          listeners.step trail last c early⟩
-        rw [List.length_append, List.length_singleton, ← long, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl)
+    calls_through s m.linkLog.length (Holds := fun sockets => NumbersHeld (p := p) s sockets.tcp.host)
+      (fun one c tells placed ⟨_, trail, last, dials, listeners⟩ =>
+        have ⟨hold, shows, does⟩ := c.replays one tells placed
+        have early := (c.stoodAfter one shows tells placed).tcp_clock
+        ⟨_, trail.step last _ _ _ _ hold shows (c.told one tells placed) does, trail.last_state,
+          dials.ran trail.length last c tells early, listeners.ran trail last c early⟩)
+      (fun {_ _ _ _ _ _ _ call} _ _ _ _ _ _ one stands at_ on device ran ⟨_, trail, last, dials, listeners⟩ =>
+        ⟨_, trail.step last _ _ _ _ ran.along.hold (ran.shows stands at_ on device) (ran.tells on)
+            (by simp [(quiet_of_listener on).1]),
+          trail.last_state, dials.listener stands call one on ran last trail.length,
+          listeners.listener stands call one ran last trail⟩)
       calls ⟨_, .start, rfl, fun _ _ _ _ _ none_ => (nomatch none_), (ListenersHeld.start first :)⟩ stands
   obtain rfl := ProgramSteps.unique (shows := fun _ _ _ => RunStepOf) (fun _ _ _ _ _ _ => RunStepOf.unique) shown listed
   have rel := stood.with_.reached.tcp.1

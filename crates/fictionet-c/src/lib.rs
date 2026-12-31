@@ -23,8 +23,9 @@
 //!   network needs; `fnet_new(memory, size, ..)` makes the network on them
 //!   (any alignment). Nothing is allocated, then or later. Or
 //!   `fnet_create(&allocator, ..)` takes every block from the program's
-//!   `alloc` ([`allocator::CAllocator`]), and `fnet_destroy` gives them back
-//!   through its `free`. A refused request is `FNET_ERR_ALLOCATION`.
+//!   `alloc` ([`allocator::CAllocator`]), and a socket's when it opens. They
+//!   go back through its `free`, those of a socket once it is closed and done,
+//!   the rest in `fnet_destroy`.
 //! - **Polling.** `fnet_poll(net, &device, now_us, &changed)` takes every
 //!   frame the device received and sends every frame owed;
 //!   `fnet_poll_delay` says how long the program may sleep. Time is a

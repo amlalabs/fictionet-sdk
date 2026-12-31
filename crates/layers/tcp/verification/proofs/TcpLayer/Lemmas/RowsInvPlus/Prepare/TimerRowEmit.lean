@@ -102,7 +102,7 @@ section RowEmitAndUnsentPlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `Layer.emit` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and the log has the segment as sent. -/
 theorem timer_row_emit_told
@@ -123,7 +123,7 @@ theorem timer_row_emit_told
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       TcpLayerTopTimersRowUnsentCond.SegmentTold mem at_ s' s'' es' ∧
-      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
@@ -204,7 +204,7 @@ theorem timer_row_emit_told
   have hent_time : ∀ y ∈ entries inc.log, y.time ≤ t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hci.host_time_le hrm0.in_names inc hinc_mem
   obtain ⟨htr_sent, _⟩ := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
     0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened tx more
     htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
@@ -217,7 +217,7 @@ theorem timer_row_emit_told
       rw [hcs_nm] at read
       exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
         (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog (l ++ es)) cs nm inc)
       (hostHandedOff (toHostLog (l ++ es)) cs nm inc) := by
     refine ⟨TcpLayerTopTimersRowEmit.rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
@@ -274,7 +274,7 @@ theorem timer_row_emit_told
       rw [← tot]
       exact TcpLayerTopRecoverable.subLog_take_length_le nm _ i
     · simp [cs', TcpLayerTopTimersTickReads.csAppend, named]
-  have contextual : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have contextual : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog (l ++ es) ++ toHostLog evs) cs' nm inc2)
       (hostHandedOff (toHostLog (l ++ es) ++ toHostLog evs) cs' nm inc2) := by
     refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := sfx) hcs_nm updated
@@ -335,7 +335,7 @@ theorem timer_row_emit_told
     unfold ReopenIsnOk
     rw [← floorEq, Option.some.inj newIss]
     exact above
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ evs)) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, htoHost_evs]
     have hext_eq : TcpLayerTopTimersTickReads.extendMany inc
@@ -707,11 +707,11 @@ theorem timer_row_emit_told
   refine ⟨s'', out', evs, hemit, hout'_len,
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
     ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
-    .of_slot hStep hR hR' hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl)⟩
+    .of_slot hStep hR hR' hRows hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl)⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
 def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize),

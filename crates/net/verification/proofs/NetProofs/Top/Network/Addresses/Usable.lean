@@ -20,6 +20,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 variable {p : PublicProfile} {n left : NetOf p} {address : addresses.Address} {port : fictionet_net.socket.LocalPort}
+  {buffers : UdpBuffers} {options : UdpOptions}
 
 /-- What `Stack::holds_source` answers on a network the program reached. -/
 private theorem source_answers (standing : Standing n) :
@@ -30,24 +31,22 @@ private theorem source_answers (standing : Standing n) :
   obtain ⟨held, run⟩ := holds_source_returns stood.with_.reached.ipRead address
   exact ⟨held, run, holdsSource_reads run⟩
 
-/-- It is a bind with the options of a new socket. -/
-private theorem bindTo_eq : bindTo n address port =
-    fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem ⟨ok⟩ n { address := some address, port } newUdpOptions :=
-  native_runs_meet.bindUdp p ⟨ok⟩ n _
-
 /-- A bind to an address that IP has is not refused as one to another's. -/
 private theorem local_bind (standing : Standing n) (has : IpHas n.iface.core.stack.ip address) :
-    bindTo n address port ≠ ok (.Err .NotLocal, left) := by
+    bindTo n address port buffers options ≠ ok (.Err .NotLocal, left) := by
   intro ran
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
-  obtain ⟨_, converted, calls, made⟩ := bind_udp_with (dev := dev) (bindTo_eq.symm.trans ran)
+  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) ran
   cases Library.ok_inj converted
+  split at made
+  · cases made.1
+  obtain ⟨calls, made⟩ := made
   generalize stateOf left dev = last at calls made
   generalize told : (.Err .NotLocal : SocketAnswer BoundSocket BindError) = answer at made
   cases made with
   | full | refusedOptions | noPort | taken => cases told
   | refused h minted next added kept changed own asks e tried asked =>
-    have added : Standing (withSockets n next) := standing.step (.addUdp _ next added)
+    have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
     have set : Standing (withUdp (withSockets n next) kept) := added.step (.setUdpOptions h minted _ _ kept changed)
     obtain ⟨_, _, _, _, _, _, stood⟩ := set
     obtain ⟨_, _, _, table, bind, -⟩ := public_bind_of_run asked
@@ -65,21 +64,24 @@ theorem usable_of_ipHas (standing : Standing n) (has : IpHas n.iface.core.stack.
     cases held with
     | true => exact run
     | false => exact absurd has reads
-  binds _ _ := local_bind standing has
+  binds _ _ _ _ := local_bind standing has
 
 /-- A bind that is taken names an address IP has. -/
 private theorem taken_bind (standing : Standing n) (off : n.iface.core.stack.ip.host.config.any_ip = false)
-    {socket : fictionet_net.net.handles.UdpSocket} (ran : bindTo n address port = ok (.Ok socket, left)) :
+    {socket : fictionet_net.net.handles.UdpSocket} (ran : bindTo n address port buffers options = ok (.Ok socket, left)) :
     IpHas n.iface.core.stack.ip address := by
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
-  obtain ⟨_, converted, calls, made⟩ := bind_udp_with (dev := dev) (bindTo_eq.symm.trans ran)
+  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) ran
   cases Library.ok_inj converted
+  split at made
+  · cases made.1
+  obtain ⟨calls, made⟩ := made
   generalize stateOf left dev = last at calls made
   generalize told : (.Ok socket : SocketAnswer BoundSocket BindError) = answer at made
   cases made with
   | full | refusedOptions | noPort | refused => cases told
   | taken h minted next added kept changed own asks _ asked =>
-    have added : Standing (withSockets n next) := standing.step (.addUdp _ next added)
+    have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
     have set : Standing (withUdp (withSockets n next) kept) := added.step (.setUdpOptions h minted _ _ kept changed)
     obtain ⟨_, _, _, _, _, _, stood⟩ := set
     exact bound_ipHas stood.with_.reached off asked (forStack_port asks).1
@@ -91,7 +93,7 @@ theorem unusable_of_lacks (standing : Standing n) (off : n.iface.core.stack.ip.h
     cases held with
     | false => exact run
     | true => exact absurd reads (by simp [off, lacks])
-  binds _ _ _ ran := lacks (taken_bind standing off ran)
+  binds _ _ _ _ _ ran := lacks (taken_bind standing off ran)
 
 #print axioms usable_of_ipHas
 #print axioms unusable_of_lacks

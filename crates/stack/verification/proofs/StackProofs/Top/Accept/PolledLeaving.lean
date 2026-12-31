@@ -38,7 +38,7 @@ theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r
   obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
   obtain ⟨es, held, here⟩ := at_
   have slotVal := handleRow_val row
-  obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer (UScalar.cast .Usize row)
+  obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory (UScalar.cast .Usize row)
     (leaving_entry.mpr ⟨es, e, held, by rw [slice_getElem?_eq_val, slotVal]; exact here, leaves⟩)
   obtain ⟨es₀, e₀, held₀, here₀, leaves₀⟩ := leaving_entry.mp was
   obtain ⟨x, member, rfl, place, same⟩ := stands.program.leaving row e₀
@@ -55,14 +55,14 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
     ∃ x ∈ g.leaving, ¬ (Over codeOffsets s (r.and (recordsSeen seen items)) x.2 ∧
         ¬ OwesReset (r.and (recordsSeen seen items))) ∧ x.1 = row ∧ LeftRow after.sockets.tcp x := by
-  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows reached)
+  have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows)
   obtain ⟨x, member, rfl, place, number⟩ := stands.left_before up at_ leaves
   obtain ⟨es, held, here⟩ := at_
   replace here : es[UScalar.cast .Usize x.1]? = some e := by rw [slice_getElem?_eq_val, handleRow_val]; exact here
   refine ⟨x, member, ?_, rfl, place, number⟩
   rintro ⟨⟨_, _, _, _, reads, now, _, over⟩, nothing⟩
   rw [tcpHost_code, codeOffsets_cookie] at reads
-  obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es held (UScalar.cast .Usize x.1) e
+  obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated.row es held (UScalar.cast .Usize x.1) e
     here
   exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ (leaving_entry.mpr ⟨es, e, held, here, leaves⟩) slot
     (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))

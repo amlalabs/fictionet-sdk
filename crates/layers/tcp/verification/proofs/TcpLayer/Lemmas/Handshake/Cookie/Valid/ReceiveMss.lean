@@ -23,7 +23,7 @@ namespace TcpLayerCookieValid
 /-- The seated row's receive MSS fits MMS_R: it is the device MSS, at most
 what the device carries (`accept_syn_with_mtu` at the device MTU). -/
 theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg}
     {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool}

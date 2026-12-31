@@ -74,7 +74,7 @@ the consumed reset or the offered segment, or the listener found by the
 second lookup. -/
 theorem time_wait_due_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
@@ -242,7 +242,7 @@ theorem time_wait_due_full
 /-- The `time_wait_due_listener` field of `CloseArrivalLeaves`. -/
 theorem time_wait_due_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (total : PrepareTotal mem laws config key cookieKey deviceMtu)

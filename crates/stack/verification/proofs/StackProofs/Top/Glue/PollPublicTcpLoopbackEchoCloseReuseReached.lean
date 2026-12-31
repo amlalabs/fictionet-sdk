@@ -89,8 +89,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧

@@ -59,7 +59,12 @@ theorem UdpTableOf.same_rows {p : PublicProfile} {set set' : p.Sockets} {g g' : 
   unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted
   vacant := by rw [same.udps]; exact table.vacant
-  next := by rw [same.next, same.udps]; exact fun h is => (table.next h is).imp_right (·.same_rows rows)
+  next h is := by
+    rw [same.next] at is ⊢
+    rw [same.udps]
+    obtain ⟨held, shown⟩ := table.next h is
+    obtain ⟨e, named⟩ := (table.udps h).mp held
+    exact ⟨held, shown.same_rows rows named (table.udp h e named).named⟩
   drafted := drafted
 
 /-- The entries stay, and the receive queues only grew. -/

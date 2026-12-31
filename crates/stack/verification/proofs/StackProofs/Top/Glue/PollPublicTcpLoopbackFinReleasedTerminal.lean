@@ -42,13 +42,14 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     (config : fourth.socketsAfter.config_gen = fourth.ifcAfter.stack.config_gen)
     (report : LoopbackSoleNormalReport closed)
     (closedState : closed.incarnation.state = .Closed) (closedReset : closed.reset = .None)
+    (closedRoom : LoopbackRoom closed)
     (closedWake : 0#u64 < closed.incarnation.timers.wake) (closedOwes : closed.owes = false)
     (clientQuiet : (loopbackPureAckSentRow receiver).reports.pending = false ∧
       0#u64 < (loopbackPureAckSentRow receiver).incarnation.timers.wake)
     (spareQuiet : ∀ row, spare.map Prod.fst = some row →
       row.reports.pending = false ∧ 0#u64 < row.incarnation.timers.wake ∧ row.owes = false)
     (udpErr : fourth.socketsAfter.udp.udp.send_error = none)
-    (udpCount : fourth.socketsAfter.udp.count = 0#usize)
+    (noUdp : NoUdpSocket fourth.socketsAfter.udp)
     (receive : let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) (spare.map Prod.fst)
         reports_owed := true
@@ -75,7 +76,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     fun row found => (spareQuiet row found).1
   obtain ⟨arrive, pull, rows, reports, _, _, input, due, table, liveCount, pendingAfter, roomAfter, _, _⟩ :=
     bare_ip_loopback_tcp_last_ack_pull fourth closed flows leaving entryAt clock
-      report clientQuiet.1 extraReports udpErr udpCount receive
+      report clientQuiet.1 extraReports udpErr noUdp receive
   let clientRow := loopbackPureAckSentRow receiver
   let extra := spare.map Prod.fst
   let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
@@ -114,6 +115,8 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
     rows
     entries := (congrArg (·.val) table).trans entries
     closedState
+    closedRoom := { closedRoom with }
+    noUdp := { noUdp with }
     closedReports := rfl
     closedReset
     prepared
@@ -134,7 +137,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked fourth.socketsAfter 0#u64) fourth.udpQuiet
     have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter (tableClocked fourth.socketsAfter 0#u64) fourth.quiet
-      fourth.reports udpErr udpCount
+      fourth.reports udpErr noUdp
     rwa [hEq] at h
   exact ⟨start, bare_ip_loopback_tcp_fifth_close_poll_and_reuse prePull arrive pull due input prepare
     fourth.quiet now changed config fourth.hostMicros start⟩

@@ -141,7 +141,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
                         ⟨plain, put.plain.owed⟩⟩)
 
 /-- A row that is read is in its place. -/
-theorem slot_of_read {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem slot_of_read {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {cs l} (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i row} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row)) :
     SlotSome mem s i row := by
@@ -150,7 +150,7 @@ theorem slot_of_read {laws : TcpStorageLaws mem} {config : memory.Config} {key :
   cases Library.ok_inj ((laws.rows.2.2.1 s.rows count i counted past).symm.trans read)
 
 /-- In TCP's own relation a row that is put off is a connection's, and TCP knows that one is. -/
-theorem marked_flagged {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem marked_flagged {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))

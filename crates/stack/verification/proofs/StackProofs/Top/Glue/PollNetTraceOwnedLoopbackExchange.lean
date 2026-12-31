@@ -69,8 +69,8 @@ structure OwnedLoopbackExchange (portA portB : U16) (data out : Slice U8) (iface
   mintedB : handleB.tag ≠ 0#u64
   (pkt filled : Slice U8)
   count : Usize
-  addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss = ok (.Ok handleA, added₁)
-  addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
+  addA : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp ss sampleUdpBuffers = ok (.Ok handleA, added₁)
+  addB : sockets.SocketSet.add_udp OwnedLoopbackNet.tcp OwnedLoopbackNet.udp added₁ sampleUdpBuffers = ok (.Ok handleB, added₂)
   /-- The interface has no address yet. -/
   bindA : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
   bindB : iface.InterfaceOf.bind_udp OwnedLoopbackNet.link.mem OwnedLoopbackNet.ip.mem OwnedLoopbackNet.tcp OwnedLoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
@@ -113,8 +113,8 @@ abbrev final : OwnedLoopbackNet.State := ⟨e.iface3, ⟨[], none⟩, { e.delive
 /-- The two sockets are bound while the interface has no address. -/
 def bind {last : OwnedLoopbackNet.State} (rest : PublicTrace OwnedLoopbackNet ⟨iface0, ⟨[], none⟩, e.bound₂⟩ last) :
     PublicTrace OwnedLoopbackNet (initial iface0 ss) last :=
-  .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
-  .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
+  .cons (.addUdp _ (.Ok e.handleA) e.added₁ e.addA) <|
+  .cons (.addUdp _ (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA ⟨none, portA⟩ (.Ok ()) e.bound₁ e.bindA) <|
   .cons (.bindUdp e.handleB e.mintedB ⟨none, portB⟩ (.Ok ()) e.bound₂ e.bindB) rest
 
@@ -205,7 +205,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       linkArenas := _, ipArenas := _, packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting
       fresh, receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
-      caps := _, ifaceNew := make, limited := interface_set_receive_limit _ _, tcpNew := makeTcp, installed := rfl
+      ifaceNew := make, limited := interface_set_receive_limit _ _, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
       delivered, queued := table, taken, handleA := a, handleB := b, mintedA, mintedB, pkt := frame, filled, count := total

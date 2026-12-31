@@ -78,7 +78,7 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
     have planAll : ∀ (j : Usize) (r : conn.Conn Bf Rn), j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
         ∃ p, planOf mem r = ok p :=
-      fun j r hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
+      fun j r hj hr => planOf_total mem laws (config.after l) key rows ⟨count, counted, hj, hr⟩
     by_cases maskZero : s.deferred_mask = 0#u8
     · have noOwed : s.owed_len = 0#usize :=
         TcpEffect.owed_none_of_free maskZero (Nat.not_lt.mp waits)
@@ -141,7 +141,7 @@ theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws 
     have planAll : ∀ (j : Usize) (r : conn.Conn Bf Rn), j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
         ∃ p, planOf mem r = ok p :=
-      fun j r hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
+      fun j r hj hr => planOf_total mem laws (config.after l) key rows ⟨count, counted, hj, hr⟩
     have maskNe : s.deferred_mask ≠ 0#u8 := by
       intro z
       have hz : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
@@ -183,7 +183,7 @@ theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
     have planAll : ∀ (j : Usize) (r : conn.Conn Bf Rn), j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
         ∃ p, planOf mem r = ok p :=
-      fun j r hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
+      fun j r hj hr => planOf_total mem laws (config.after l) key rows ⟨count, counted, hj, hr⟩
     by_cases maskZero : s.deferred_mask = 0#u8
     · have noOwed : s.owed_len = 0#usize :=
         TcpEffect.owed_none_of_free maskZero (Nat.not_lt.mp waits)

@@ -28,12 +28,12 @@ structure ResetKeeps {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   ended : row'.incarnation.ended = some (TcpLayerReset.endReason row)
 
 theorem rowEnd_of_accepted_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {t : Nat} {rep : Report}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (connected : HasFourTuple row.state)

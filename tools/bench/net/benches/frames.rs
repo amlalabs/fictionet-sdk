@@ -109,7 +109,6 @@ pub mod smol {
     use std::collections::VecDeque;
     use std::rc::Rc;
 
-    use super::support::Fixed;
     use smoltcp::iface::{Config, Interface, SocketSet};
     use smoltcp::phy::{Device, DeviceCapabilities, Medium};
     use smoltcp::socket::{tcp, udp};
@@ -132,7 +131,7 @@ pub mod smol {
         let mut db = pipe(y, x, 'b', log.clone());
         let mk = |d: &mut Pipe, last: u8| {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-            let mut i = Interface::new(Config::fixed(hw), d, Instant::from_millis(0));
+            let mut i = Interface::new(Config::new(hw), d, Instant::from_millis(0));
             i.update_ip_addrs(|a| a.push(IpCidr::new(addr(last), 24)).unwrap());
             i
         };
@@ -225,16 +224,21 @@ pub mod ours {
     use std::collections::VecDeque;
     use std::rc::Rc;
 
-    use super::support::{SECRETS, net_limits};
+    use super::support::SECRETS;
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+    use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     use fictionet_net::time::Instant;
     use fictionet_net::{Net, OwnedNet};
 
     pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
     type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
     device!(fictionet_net);
+
+    const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(65535).send_bytes(65535);
+    const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 
     fn addr(v6: bool, last: u8) -> Address {
         if v6 {
@@ -252,8 +256,9 @@ pub mod ours {
         let mut db = pipe(y, x, 'b', log.clone());
         let mk = |d: &mut Pipe, last: u8| -> OwnedNet {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-            let limits = net_limits(1, 65535, 1, 8, 8192);
-            let mut n = Net::builder(hw, SECRETS, limits)
+            let mut n = Net::builder(hw, SECRETS)
+                .tcp_capacity(1)
+                .udp_capacity(1)
                 .build(d, Instant::from_millis(0))
                 .unwrap();
             n.set_ip_addrs(&[Cidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])
@@ -263,13 +268,10 @@ pub mod ours {
         let mut a = mk(&mut da, 1);
         let mut b = mk(&mut db, 2);
         let mut listener = b
-            .listen_with(
-                80,
-                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
-            )
+            .listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
-        let ua = a.bind_udp(5000).unwrap();
-        let _ub = b.bind_udp(5001).unwrap();
+        let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+        let _ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
         let mut srv = None;
         let mut now = 0i64;
         let mut sink = vec![0u8; 65535];
@@ -299,10 +301,11 @@ pub mod ours {
             now += 50;
         }
         let cli = a
-            .connect_with(
+            .connect(
                 Endpoint::new(addr(v6, 2), 80),
                 10000,
-                fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+                TCP,
+                TcpOptions::new().ack_delay(None),
             )
             .unwrap();
         for _ in 0..3 {

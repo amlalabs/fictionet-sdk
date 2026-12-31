@@ -11,7 +11,7 @@ upper side. Each arm is read off the native reads of the call: the place `row_of
 the row the table held there, and for a receive the oldest datagram of the row's queue and the layer's
 own `Socket.receive` on it. So the record is one (`PublicCall.UdpCallsOf.unique`).
 
-STATED SO FAR: `addUdp`, `udpSendRoom` and `giveUpUdpRoom` (no call of the layer: nothing), `closeUdp` and `removeUdp`
+STATED SO FAR: `addUdp` (places made and queues asked for), `udpSendRoom` and `giveUpUdpRoom` (no call of the layer: nothing), `closeUdp` and `removeUdp`
 (the layer's CLOSE of the row, where the place held one), `endBootstrap`, `permitBootstrap`, `udpRecv`
 and `udpRecvSlice`.
 
@@ -54,19 +54,18 @@ inductive UdpRecord where
   | ran (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
   | rewritten (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
       (g : PublicSourceEntry → PublicSourceEntry)
-  /-- The table got one more row, and has `rows` now. -/
-  | grown (rows : Usize)
+  /-- The table has `rows` rows now, some of them new or with other queues. -/
+  | resized (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem) (rows : Usize)
 
 /-- The model after it. -/
 def UdpRecord.next (model : PublicModel p) : UdpRecord → PublicModel p
   | .ran run items => model.udpRan run items
   | .rewritten run items g => model.udpRewritten run items g
-  | .grown rows => { model.udpRan [.configured .grow] [] with udpRows := rows }
+  | .resized run items rows => { model.udpRan run items with udpRows := rows }
 
 /-- What it shows. -/
 def UdpRecord.seen : UdpRecord → List (PublicObservation p)
-  | .ran run items | .rewritten run items _ => udpRanSeen run items
-  | .grown _ => udpRanSeen [.configured .grow] []
+  | .ran run items | .rewritten run items _ | .resized run items _ => udpRanSeen run items
 
 /-- The octets a permission call passes: none. -/
 abbrev udpNoOctets : Slice U8 := Array.to_slice (Array.repeat 0#usize 0#u8)
@@ -97,12 +96,14 @@ abbrev udpPermitRewrite (row : Socket U P) : PublicSourceEntry → PublicSourceE
   match row.bootstrap with | .Acquiring => id | .Off => .permittedOn row.port
 
 /-- The record of a close: nothing where the handle was refused, else the layer's CLOSE of the row
-the place held (nothing where it held none). -/
-abbrev UdpCloseRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) (handle : sockets.UdpHandle) :
+the place held (nothing where it held none), and then the memory that sockets without a name gave back. -/
+abbrev UdpCloseRecord (udp : sockets.UdpMemory UM UE U P Rows Addr) (table next : UdpSocks) (handle : sockets.UdpHandle) :
     core.result.Result Unit sockets.InvalidHandle → UdpRecord → Prop
   | .Err _, record => record = .ran [] []
-  | .Ok _, record => ∃ slot row, sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
-      (udpRowsOf udp).row table.udp.rows slot = ok row ∧ record = .ran (udpCloseRun row) (udpCloseCalls slot row)
+  | .Ok _, record => ∃ slot row run refits rows, sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
+      (udpRowsOf udp).row table.udp.rows slot = ok row ∧
+      (udpRowsOf udp).count next.udp.rows = ok rows ∧ UdpRefits (UdpRefitTold udp next fun _ _ => False) run refits ∧
+      record = .resized (udpCloseRun row ++ run) (udpCloseCalls slot row ++ refits) rows
 
 /-- The record of `end_ipv4_bootstrap`: nothing where the handle was refused or the place held no
 row, else the layer's call and the model's step. -/
@@ -167,18 +168,19 @@ def UdpBindEnters {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U 
       (row : Socket U P) :
     Prop :=
   sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot) ∧
-    (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧ row.port = 0#u16
+    (udpRowsOf udp).row table.udp.rows slot = ok (some row) ∧ UdpLayerSim.Unbound (udpMemOf udp) row
 
 /-- What the native code of the call added to the model, where the call is one on the UDP table. -/
 def PublicCall.UdpCallsOf {before after : p.State} : PublicCall p before after → PublicModel p → UdpRecord → Prop
-  | .addUdp _ after _, model, record => ∃ rows, (udpRowsOf p.udp).count after.udp.udp.rows = ok rows ∧
-      record = if rows = model.udpRows then .ran [] [] else .grown rows
+  | .addUdp buffers answer after _, _, record => ∃ run refits rows,
+      (udpRowsOf p.udp).count after.udp.udp.rows = ok rows ∧
+      UdpRefits (UdpRefitTold p.udp after.udp (UdpOpenedOn buffers answer)) run refits ∧ record = .resized run refits rows
   | .udpSendRoom .., _, record => record = .ran [] []
   | .giveUpUdpRoom .., _, record => record = .ran [] []
   | .udpSendSlice _ _ _ _ (.Err _) _ _, _, record => record = .ran [] []
   | .udpSendWritten _ _ (.Err _) _ _, _, record => record = .ran [] []
-  | .closeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record
-  | .removeUdp handle _ answer _ _, _, record => UdpCloseRecord p.udp before.sockets.udp handle answer record
+  | .closeUdp handle _ answer next _, _, record => UdpCloseRecord p.udp before.sockets.udp next handle answer record
+  | .removeUdp handle _ answer next _, _, record => UdpCloseRecord p.udp before.sockets.udp next.udp handle answer record
   | .endBootstrap handle _ _ _ _, model, record =>
     UdpEndRecord p.udp before.sockets.udp model.udp.log.model handle record
   | .permitBootstrap handle _ answer _ _, model, record =>

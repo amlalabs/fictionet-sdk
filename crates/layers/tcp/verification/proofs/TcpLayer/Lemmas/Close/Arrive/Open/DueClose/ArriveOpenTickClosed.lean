@@ -89,7 +89,7 @@ second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
 theorem finish_open_after_closing_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -137,7 +137,7 @@ theorem finish_open_after_closing_tick
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
@@ -299,7 +299,7 @@ abort by `SND.UNA < SND.MAX`, a deferred first send's R2 abort by
 lookup. The tick's records are the caller's. -/
 theorem arrive_open_tick_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -310,7 +310,7 @@ theorem arrive_open_tick_closed
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
     (startRel : TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows } l h)
-    (startReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (startReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (startRecords : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu
       { s with rows := rows } cs l)
@@ -351,7 +351,7 @@ theorem arrive_open_tick_closed
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (v6ev : TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by

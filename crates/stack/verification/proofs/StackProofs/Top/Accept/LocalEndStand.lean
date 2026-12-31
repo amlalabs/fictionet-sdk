@@ -115,13 +115,7 @@ private theorem OpensOnce.no_dial_local {calls : List UserCall} {old call nm at_
   obtain ⟨-, _, _, is, -⟩ := listens
   cases is.symm.trans (once.eq_of_mem inside).1
 
-private theorem NextRow.no_dial_local {calls : List UserCall} {listener kept}
-    (next : NextRow calls g told s r listener kept) : ∀ c ∈ calls, NoDialLocal c := by
-  rcases next with ⟨-, refused, -⟩ | ⟨_, -, -, -, _, _, once, listens, -⟩
-  · exact refused.no_dial_local
-  · exact once.no_dial_local listens
-
-private theorem Tells.connects_local {step : Step} (tells : Tells o s r more g told step)
+private theorem TellsOne.connects_local {step : Step} (tells : TellsOne o s r more g told step)
     {row la lp ra rp nm}
     (opened : .opened (.OpenActive row la lp ra rp) nm ∈ userCalls more.tcpEvents) :
     ∃ h remote from_, step.call = .tcpConnect h remote from_ (.Ok ()) ∧
@@ -139,16 +133,6 @@ private theorem Tells.connects_local {step : Step} (tells : Tells o s r more g t
       cases sameCall
       exact (no ⟨h, remote, from_, rfl, fromSource⟩).elim
     · exact fun c inside => (tcp.1 c inside).no_dial_local
-  case tcpAccept listener answer _ =>
-    rcases answer with (_ | _) | _
-    · obtain ⟨-, -, next⟩ := tcp
-      split at next
-      · exact next.no_dial_local
-      · rcases next.2 with ⟨none_, -⟩ | ⟨_, _, once, listens, -⟩
-        · simp [none_]
-        · exact once.no_dial_local listens
-    · exact tcp.2.2.2.1.no_dial_local
-    · exact fun c inside => (tcp.1 c inside).no_dial_local
   case tcpListen _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, once, listens, -⟩ := tcp
@@ -164,14 +148,14 @@ private theorem Tells.connects_local {step : Step} (tells : Tells o s r more g t
         → SendsOf.no_dial_local, → ReceivesOf.no_dial_local]
 
 private theorem answered_or_none_local {step : Step} (saw : call.Saw m next seen)
-    (shown : StepOf call step) (tells : Tells o s r (recordsSeen seen items) g told step) :
+    (shown : StepOf call step) (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     TcpTop.CallsAnswered (recordsSeen seen items).tcpEvents ∨
       userCalls (recordsSeen seen items).tcpEvents = [] := by
   have told_ := tells.1
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => exact .inr rfl
-  | tcp _ calls _ steps _ _ _ _ ran =>
+  | tcp _ calls _ steps _ _ _ _ _ ran =>
     exact .inl ((congrArg Records.tcpEvents (recordsSeen_tcpRanSeen (p := p) steps calls)) ▸ ran.1.answered)
   | taken => exact .inr told_
   | poll _ polls => exact .inr (by cases call <;> first | exact told_ | cases polls)
@@ -183,7 +167,7 @@ theorem OpensLocal.step {step : Step} (local_ : OpensLocal r) (reached : PublicR
     (records : RecordsOf n m r) (saw : call.Saw m next seen) (base : next.base = m.base)
     (reached' : PublicReached p after next)
     (records' : RecordsOf n next (r.and (recordsSeen seen items))) (shown : StepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     OpensLocal (r.and (recordsSeen seen items)) := by
   intro id x inside port remote t here b route opens is
   change x ∈ subLog id (toHostLog (TcpLayerTopJoin.project (r.tcpLog ++ (recordsSeen seen items).tcpLog))) at inside

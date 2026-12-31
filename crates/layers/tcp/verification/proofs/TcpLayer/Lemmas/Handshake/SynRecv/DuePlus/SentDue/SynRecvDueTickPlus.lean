@@ -73,12 +73,12 @@ branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
 `SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
 theorem synRecv_due_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s0 cs l)
     (hDue : DueInv deviceMtu mem laws s0 cs l)
@@ -87,13 +87,13 @@ theorem synRecv_due_tick_plus
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs slot row eff) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws (config.places (slotRecordId slot row)) key cookieKey cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
       SlotSome mem after slot current ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧

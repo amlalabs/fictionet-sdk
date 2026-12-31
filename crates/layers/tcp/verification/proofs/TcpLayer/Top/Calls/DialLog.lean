@@ -48,7 +48,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem dial_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) b route))⟩ ∈ toHostLog (project l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) :
@@ -65,7 +65,7 @@ theorem dial_log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
 theorem dial_given (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) b route))⟩ ∈ toHostLog (project l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) :

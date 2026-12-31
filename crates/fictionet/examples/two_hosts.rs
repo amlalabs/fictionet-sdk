@@ -8,8 +8,9 @@
 use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::LocalPort;
+use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet::net::time::Instant;
-use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets};
+use fictionet::net::{Error, Net, OwnedNet, Secrets};
 use fictionet::wire::{Due, Link, Memory, Network, Node, Setup, Size};
 use fictionet::{Address, Cidr, Time};
 use std::collections::VecDeque;
@@ -17,9 +18,16 @@ use std::{mem, ops::Range};
 
 fn main() -> Result<(), Error> {
     let mut world = World::new()?;
-    let mut listener = world.hosts[0].net.listen(80)?;
+    let mut listener = world.hosts[0]
+        .net
+        .listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
     let client = &mut world.hosts[1].net;
-    let stream = client.connect((address(0), 80), LocalPort::Any)?;
+    let stream = client.connect(
+        (address(0), 80),
+        LocalPort::Any,
+        TcpBuffers::new(),
+        TcpOptions::new(),
+    )?;
     client.tcp_mut(&stream).send(b"hello")?;
     world.run(0..50); // The connection is open, and "hello" is on its way.
 
@@ -97,8 +105,8 @@ impl Host {
             neighbor_times: secret(5),
             duplicate_address_nonces: secret(6),
         };
-        let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(2))
-            .build(&mut device, Instant::ZERO)?;
+        let mut net =
+            Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
         net.set_ip_addrs(&[Cidr::new(address(host), 24)?])?;
         Ok(Self { net, device })
     }

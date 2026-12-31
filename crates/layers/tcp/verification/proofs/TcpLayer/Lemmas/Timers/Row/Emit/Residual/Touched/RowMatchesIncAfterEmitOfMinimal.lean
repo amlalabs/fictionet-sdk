@@ -142,7 +142,7 @@ fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agre
 `no_abort_call`, `no_pending_obl`). -/
 theorem rowMatchesInc_after_emit_of_minimal
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -188,13 +188,13 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hearly_fin : row.recv.fin = false →
       row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
-    (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (hvu' : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
-    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more (handedOff || inc.start.isReopened))
     (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -274,7 +274,7 @@ theorem rowMatchesInc_after_emit_of_minimal
   have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hentries' : entries inc2.log = entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
   have hlog' : inc2.log = inc.log ++ [.entry (.sent tx more)] := appendOwn_log inc sfx
-  have hobs := emit_obs_kept_all (mem := mem) (laws := laws) (config := config) (key := key)
+  have hobs := emit_obs_kept_all (mem := mem) (laws := laws) (config := config.places (slotRecordId at_ row)) (key := key)
     (l := l) (at_ := at_) (row := row) (inc := inc) (planSeq := s'.built.plan.seq) (tx := tx) (more := more)
     hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts opened
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by

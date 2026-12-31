@@ -113,7 +113,7 @@ theorem covers_of_arrival {a a' : Agreed} {p added : List Event} (covers : Sends
     exact TcpLayerTopAgreedSameBase.same_append_left same
 
 /-- The events of a record's log in the host's reading meet the rules. -/
-theorem events_of_reads {loc : Std.Array U8 32#usize → LocalConfig} {key : Std.Array U8 32#usize} {start : Nat}
+theorem events_of_reads {loc : Std.Array U8 32#usize → NamedConfig} {key : Std.Array U8 32#usize} {start : Nat}
     {ecfg : EndpointConfig} {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {tags}
     (reads : HostReads loc key start ecfg L cs tags) (named : nm ∈ names L) (member : inc ∈ cs nm) :
     ∃ net cfg, ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe := by
@@ -121,7 +121,7 @@ theorem events_of_reads {loc : Std.Array U8 32#usize → LocalConfig} {key : Std
   exact ⟨net, _, trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2⟩
 
 /-- **The step of one row**: its last log grows by events that go one way. -/
-theorem sendsCovered_step {loc : Std.Array U8 32#usize → LocalConfig} {key : Std.Array U8 32#usize} {start : Nat}
+theorem sendsCovered_step {loc : Std.Array U8 32#usize → NamedConfig} {key : Std.Array U8 32#usize} {start : Nat}
     {ecfg : EndpointConfig} {tags} {l' : List (CallsEv Msg)} {cs cs' : Nat → List (Inc Msg)}
     {init : List (Inc Msg)} {inc' : Inc Msg} {added : List Event}
     (covered : SendsCovered cs l)
@@ -147,7 +147,7 @@ theorem sendsCovered_step {loc : Std.Array U8 32#usize → LocalConfig} {key : S
 holds the last one, with no reset about to end it (`not_awaiting_rst`, `not_pending_abort`), and the
 others have ended. -/
 theorem refusals_kept {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (covered : SendsCovered cs l)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)

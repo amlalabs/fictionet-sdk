@@ -34,11 +34,11 @@ private theorem userCalls_pulls_nil {pulls : List (TcpSettleCall × TcpSettleAns
     obtain ⟨p, rfl⟩ := hPulls head (List.mem_cons_self ..)
     exact ih (fun c hc => hPulls c (List.mem_cons_of_mem _ hc))
 
-private theorem userCalls_abort_settle {who : TcpName} {ans : TcpHostAnswer} {slot : Usize} {settled : Bool}
+private theorem userCalls_abort_settle {who : TcpName} {ans : TcpHostAnswer} {slot : Usize} {sizes} {settled : Bool}
     {pulls : List (TcpSettleCall × TcpSettleAnswer)}
     (hPulls : ∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) :
     userCalls (tcpHostEvents ((.inl (.Abort who, tcpNoOctets), .inl (ans, [])) ::
-      (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]))) =
+      (pulls ++ [(.inr (.inl (slot, sizes)), .inr (.inl settled))]))) =
     userCalls (tcpHostEvents [(.inl (.Abort who, tcpNoOctets), .inl (ans, []))]) := by
   rw [userCalls_tcpHostEvents_cons_inl, userCalls_tcpHostEvents_append, userCalls_pulls_nil hPulls]; rfl
 
@@ -84,7 +84,7 @@ theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
     (step : Step) :
     TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.ending handle (some .aborted))
       (.tcpAbort handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨_, named', made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
@@ -107,11 +107,11 @@ theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
     (step : Step) :
     TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
       (.tcpRemove handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨_, named', made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows p.storage.tcpMemory ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
-  obtain ⟨_, _, _, _, slot, _, number, ans, pulls, settled, hRow, rfl, said, hPulls, _⟩ :=
+  obtain ⟨_, _, _, _, slot, _, number, ans, pulls, sizes, settled, hRow, rfl, said, hPulls, _⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
   refine ⟨hHeld, ?_, rfl⟩
@@ -132,16 +132,16 @@ theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
     (step : Step) :
     TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
       (.tcpRelease handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨_, named', made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows p.storage.tcpMemory ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, hRow, _, _, _, _, hKind⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
   have hNameAt := stands.program.tcp_name_at minted hRow
   refine ⟨hHeld, rfl, ?_⟩
-  rcases hKind with ⟨nm, hNa, rfl⟩ | ⟨_, number, ans, pulls, settled, hPref, rfl, said, hPulls, -⟩
+  rcases hKind with ⟨nm, hNa, rfl⟩ | ⟨_, number, ans, pulls, sizes, settled, hPref, rfl, said, hPulls, -⟩
   · rw [show g.nm handle = some nm from Library.ok_inj (hNameAt.symm.trans hNa)]
     exact .inl rfl
   · have hEnds := ends_of_abort stands.program stands.reached stands.table minted hRow made (fun c mem => by

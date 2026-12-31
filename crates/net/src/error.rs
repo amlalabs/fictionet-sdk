@@ -51,8 +51,9 @@ pub enum BuildError {
 /// Why [`Net::listen`](crate::Net::listen) opened no port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListenError {
-    /// All TCP sockets are in use. Close one, or allow more with
-    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets).
+    /// There is no memory for one more TCP socket: the allocator refused it, or the
+    /// network is in an array of yours and none of its free sockets has buffers as large
+    /// as asked. Close one, or begin with more by [`Limits::tcp`](crate::Limits::tcp).
     Full,
     /// A hop limit of zero.
     InvalidOption,
@@ -66,8 +67,9 @@ pub enum ListenError {
 /// [`Tcp::recv`](crate::Tcp::recv).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectError {
-    /// All TCP sockets are in use. Close one, or allow more with
-    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets).
+    /// There is no memory for one more TCP socket: the allocator refused it, or the
+    /// network is in an array of yours and none of its free sockets has buffers as large
+    /// as asked. Close one, or begin with more by [`Limits::tcp`](crate::Limits::tcp).
     Full,
     /// A hop limit of zero.
     InvalidOption,
@@ -88,8 +90,8 @@ pub enum ConnectError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindError {
     /// There is no memory for one more UDP socket: the allocator refused it, or the
-    /// network is in an array of yours and all its sockets are in use. Close one, or
-    /// begin with more by [`Limits::udp_sockets`](crate::Limits::udp_sockets).
+    /// network is in an array of yours and none of its free sockets has buffers as large
+    /// as asked. Close one, or begin with more by [`Limits::udp`](crate::Limits::udp).
     Full,
     /// A hop limit of zero.
     InvalidOption,

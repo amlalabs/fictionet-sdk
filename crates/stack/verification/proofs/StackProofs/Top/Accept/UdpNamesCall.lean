@@ -3,11 +3,13 @@ import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
+import StackProofs.Top.Glue.PollPublicListenerSteps
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
+import StackProofs.Top.Glue.PollPublicUdpLifecycleConstruction
 import StackProofs.Top.Glue.PollPublicUdpRowNames
-import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollTcpTableRanAdd
 import StackProofs.Top.Glue.PollTcpTableRanClose
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
@@ -44,14 +46,19 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     | _ => udpNames after = udpNames before := by
   have storage := p.storage.udpLayer
   have entries := p.storage.udpEntries
+  have memory := p.storage.udpMemory
   have rows := storage.rows
   have table := reached.udp.carrier.table
   have same : ∀ {x y : p.UdpTable}, y.udp = x.udp →
       udpNameAt (udpMemOf p.udp) y.udp.rows = udpNameAt (udpMemOf p.udp) x.udp.rows := fun h => by rw [h]
+  have polled : (∃ mid, UdpTableAged p.udp before.sockets.udp mid ∧ StackEffect.UdpSwept p.udp mid after.sockets.udp) →
+      udpNames after = udpNames before := fun ⟨_, aged, swept⟩ =>
+    ((swept.reused storage entries memory).added.names rows).trans (aged.rows.names rows)
+  have listener on := same (congrArg (·.udp) (call.listener_steps on .any trivial fun _ _ => trivial).1.udp_kept)
   cases call with
-  | poll _ _ _ ran => exact (public_poll_udp_aged storage entries ran).rows.names rows
-  | pollIngressSingle _ _ _ ran => exact (public_poll_ingress_single_udp_aged storage entries ran).rows.names rows
-  | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entries ran).rows.names rows
+  | poll _ _ _ ran => exact polled (public_poll_udp_aged storage entries ran)
+  | pollIngressSingle _ _ _ ran => exact polled (public_poll_ingress_single_udp_aged storage entries ran)
+  | pollEgress _ _ _ ran => exact polled (public_poll_egress_udp_aged storage entries ran)
   | applyRoutes _ _ waits ran => exact (public_sync_udp_aged storage (StackEffect.apply_routes_ran waits ran).2).rows.names rows
   | setAnyIp _ _ _ ran => exact (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).rows.names rows
   | setIpAddrs _ _ _ _ ran =>
@@ -60,24 +67,20 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
     · exact (tell_ip_addrs_udp_aged storage entries tells).rows.names rows
   | learnNeighbour4 _ _ _ _ ran =>
     exact (udpSocketUnblocked_aged storage (interface_learn_neighbour4_told ran)).rows.names rows
-  | addTcp _ _ ran => exact same (congrArg (·.udp.udp) (tcp_add_only ran))
+  | addTcp _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_add_only ran))
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_release_only ran))
-  | accept _ _ _ _ _ ran =>
-    obtain ⟨_, _, _, alone⟩ :=
-      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-        p.storage.tcpLayer.rows ran
-    exact same (congrArg (·.udp.udp) alone)
-  | addUdp _ _ ran =>
-    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact rows entries p.storage.udpGrow table ran
-    exact (add.added rows entries).elim fun _ added => added.names rows
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact listener rfl
+  | addUdp _ answer _ ran =>
+    have added := (socketSet_add_udp_native_exact storage entries memory table ran).1.added.names rows
+    cases answer <;> exact added
   | removeUdp handle minted answer next ran =>
-    have closed := udpSockets_close_names rows entries table minted
+    have closed := udpSockets_close_names storage entries memory table minted
       (udpRoomCall_of_remove (before := before) (after := before.withSockets next) ran).1
     cases answer <;> exact closed
   | closeUdp handle minted answer next ran =>
     rw [StackEffect.udp_view_close] at ran
-    have closed := udpSockets_close_names rows entries table minted ran
+    have closed := udpSockets_close_names storage entries memory table minted ran
     cases answer <;> exact closed
   | bindUdp _ _ _ answer _ ran =>
     obtain ⟨_, copied, _, table, bind, rfl⟩ := public_bind_of_run ran

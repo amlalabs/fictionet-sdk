@@ -10,6 +10,7 @@ use crate::assemble::{Run, Runs};
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
 use crate::flight::Flight;
+use crate::memory::RowMemory;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, max64, min64, sub0};
 use crate::user::CallError;
@@ -1440,6 +1441,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             sacked: Runs::new(sacked),
             flight: Flight::new(flights),
         }
+    }
+
+    /// Gives a cleared row `memory` in place of its own.
+    pub(crate) fn set_memory(&mut self, memory: RowMemory<B, E>) {
+        self.recv_buffer = Ring::new(memory.receive);
+        self.send_buffer = Ring::new(memory.send);
+        self.early = Runs::new(memory.early);
+        self.sacked = Runs::new(memory.scoreboard);
+        self.flight = Flight::new(Some(memory.flights));
     }
 
     /// Reinitializes the row while retaining its backing allocations.

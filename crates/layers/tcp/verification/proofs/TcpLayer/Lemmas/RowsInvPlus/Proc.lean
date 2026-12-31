@@ -58,14 +58,14 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The processed-row arrival step, carried.** -/
 theorem arrive_process_step_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -84,7 +84,7 @@ theorem arrive_process_step_records
     -- The record's logs after the events:
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)) cs' (tcpCookieTags cookieKey))
     (hcarried' : inc'.carried = inc.carried)
     (hsyns' : TcpProtoSpec.crossingSyns inc'.proto = false →
@@ -134,7 +134,7 @@ theorem arrive_process_step_records
     (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
     (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
       ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
-    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu s'
+    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (hrecords : RowRecords deviceMtu (runsLaw laws) row inc →
       RowRecords deviceMtu (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
@@ -189,14 +189,14 @@ processed-row host step from the row's `ProcOut`, the new row's records from the
 row's (`hrecords`) (`TcpLayerTopRowsInvPlusProc.arrive_process_step_records`). -/
 theorem arrive_process_step_records_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)

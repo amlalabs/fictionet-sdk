@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 appended send (`htx`, `hmore`); `end1` is the end of the segment's sequence space. -/
 structure EmitRecCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
@@ -85,7 +85,7 @@ structure EmitRecCtx
       loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   hmore : more = rowSendMore row inc.pair
-  hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l
   hNB : NotBeforeInv deviceMtu mem laws s' cs l
   hDue : DueInv deviceMtu mem laws s' cs l

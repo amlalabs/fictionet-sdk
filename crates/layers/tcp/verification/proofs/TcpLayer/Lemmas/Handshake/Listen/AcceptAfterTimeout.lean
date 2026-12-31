@@ -110,7 +110,7 @@ the run at the device MTU, the child row's relation and its records. The arrival
 glue is the caller's (`listener_accept_after_timeout` passes the layer's own run;
 the carried relation passes one up to `TcpObsEq`). -/
 theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -140,7 +140,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))

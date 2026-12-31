@@ -15,14 +15,14 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {w : U64}
 
 /-- An ACK is not 500 ms late before the wake, unless the layer below put the connection off at the
 host's clock. -/
 theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {i : Nat} {x : Rx} (owed : Unacked inc i x) :
@@ -45,7 +45,7 @@ theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey devi
 /-- The wake is not later than two MSL after a connection entered TIME-WAIT, or entered it again. -/
 theorem wake_before_time_wait_over (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) :

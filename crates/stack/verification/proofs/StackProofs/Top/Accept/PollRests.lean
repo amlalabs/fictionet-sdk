@@ -29,16 +29,16 @@ private theorem loop_rests {start mid : p.State} {next : p.Sockets} {now : time.
   subst at_
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
-  have swept_ {I} := end_egress_poll_keeps (tcp := p.tcp) (udp := p.udp) (I := I) (ss := mid.sockets) (after := next)
+  have swept_ {I} := end_egress_poll_keeps p.storage.tcpMemory (tcp := p.tcp) (udp := p.udp) (I := I) (ss := mid.sockets) (after := next)
     (swept := swept) (now := mid.ifaceState.stack.last_now)
-  have kept := (swept_ (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
+  have kept := (swept_ (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial) sweep trivial).2.2
   rcases egress_loop_tcp_ends laws loop here covers (kept.symm.trans time) with rests | ⟨_, _, -, waits, timers⟩
   · obtain ⟨⟨_, public_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
     obtain ⟨_, _, _, rests⟩ := sweep_tcp_rests public_ synced rests sweep
     exact .inl ⟨_, rests.frame (next := tcpAtMtu next.tcp.host n.base.mtu)
       { rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ } fun _ => rfl⟩
   · exact .inr (swept_ (I := fun host => host.text_untimed = false) (fun _ off run => (TcpTop.pull_keeps_timed run).trans off)
-      (fun off run => (TcpTop.settle_keeps_timed run).trans off) sweep
+      (fun off _ run => (TcpTop.settle_keeps_timed p.storage.tcpLayer run).trans off) sweep
       ((TcpTop.run_timers_keeps_timed timers).trans (TcpTop.held_text_waits_timed waits))).1
 
 /-- **A poll that sends** leaves TCP at rest, or with a time on all text that it holds back. -/

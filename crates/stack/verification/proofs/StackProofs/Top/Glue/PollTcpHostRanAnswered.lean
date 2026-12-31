@@ -19,7 +19,7 @@ theorem TcpHostRan.answered (ran : TcpHostRan mem laws deviceMtu opens now host 
     TcpTop.CallsAnswered (tcpHostEvents calls) := by
   induction ran with
   | nil => exact .nil
-  | @call _ _ _ question _ _ _ _ ran _ ih =>
+  | @call _ _ _ _ question _ _ _ _ ran _ ih =>
     rcases question with _ | _ | _
     · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv ran
       cases (Library.ok_pair_inj run).1
@@ -38,7 +38,7 @@ theorem TcpHostRan.named_by_opens (ran : TcpHostRan mem laws deviceMtu opens now
   intro question nm out named
   induction ran with
   | nil => cases named
-  | call _ _ ran _ ih =>
+  | @call _ _ _ _ question _ _ _ _ ran _ ih =>
     rcases List.mem_cons.mp named with is | later
     · cases is
       rcases question with ⟨call, data⟩ | _ | _

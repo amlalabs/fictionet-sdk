@@ -8,7 +8,7 @@ public import FictionetStack.Groups.iface_egress_lent
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.tx_EthPlan
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

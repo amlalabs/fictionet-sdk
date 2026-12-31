@@ -221,20 +221,20 @@ theorem run_timers_keeps_settle {log : List TcpSettleEv} {h : List LayerEvSettle
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
   obtain ⟨after, es, run, kept, atTime, onTime, rows, cleared, fixed, clock, notOver⟩ := run_timers_plus now baseRel.1
-  have time : r.clock log now =
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now :=
-    (settle_clock_eq hk.allowed.2 now).trans ((resolution_clock _ _).trans (strict_clock _ _))
+  have time := settle_clock_host (config := config) (deviceMtu := deviceMtu) (key := key) (cookieKey := cookieKey)
+    hk.allowed.2 now
   have named : NamesOk mem (SettledBefore log) after (project log ++ es) := by
     have opened := baseRel.2.1.opened.of_quiet (xs := []) baseRel.1.kept
       (by simpa only [List.append_nil] using kept.toRel) (by simp [tookAbove]) atTime
     exact baseRel.2.1.of_quiet (xs := []) (lasting_settledBefore log) baseRel.1.kept
       (by simpa only [List.append_nil] using kept.kept) kept.only_logged (by simp [tookAbove]) rows.holders opened
-  have next : OpenResolutionRelOf mem laws config key cookieKey deviceMtu (SettledBefore log) after
+  have next : OpenResolutionRelOf mem laws (config.after log) key cookieKey deviceMtu (SettledBefore log) after
       (project log ++ es) (hBase ++ []) :=
     baseRel.of_rowsKept ⟨by simpa only [List.append_nil] using kept, by simpa only [List.append_nil] using named⟩
-      rfl rows cleared fixed.runs
+      rfl rows cleared
   rw [time]
-  refine ⟨after, es.map TcpSettleEv.base, run, ?_, settle_at_map_base (settled := SettledBefore log) atTime,
+  refine ⟨after, es.map TcpSettleEv.base, run, ?_, 
+    settle_at_map_base (config' := config.after log) (settled := SettledBefore log) atTime,
     settle_onTime_of_base hk.allowed.2 (next.onTime (onTime_strict named.refused onTime)), rows, clock, notOver⟩
   simpa only [List.map_nil, List.append_nil] using step_base hk baseRel next
 

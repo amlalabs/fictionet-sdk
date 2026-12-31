@@ -59,7 +59,7 @@ structure RevokeLoopOut (port : U16) (start len entries : Usize) (es : List Meta
 entry's slot is revoked; the slots before `seen` keep what they hold. -/
 theorem revoke_loop_spec
     (hM : Lawful refM mutM) (port : U16) (start len entries : Usize)
-    (hent : 0 < entries.val) (hlen : len.val ≤ entries.val) (hst : start.val < entries.val)
+    (hlen : len.val ≤ entries.val) (hst : 0 < entries.val → start.val < entries.val)
     (hfit : entries.val + entries.val ≤ Usize.max) (es : List Meta) (hes : es.length = len.val) :
     ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k →
       seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
@@ -79,6 +79,7 @@ theorem revoke_loop_spec
   | succ k ih =>
     intro seen t met hk hle hm hml hslots
     have hlt : seen.val < len.val := by omega
+    have hent : 0 < entries.val := by omega
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
     obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i2 entries hent
     have hslotlt : slot.val < met.length := by
@@ -191,7 +192,7 @@ theorem revoke_view
   have hml := slice_len_val met
   obtain ⟨t', met', hlo⟩ :=
     revoke_loop_spec refM mutM hM port q.start q.len (Slice.len met)
-      (by rw [hml]; exact v.entries) (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
+      (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
       (by rw [hml]; exact v.fitsM) es v.len.symm (q.len.val - 0) 0#usize q.meta met
       (by simp) (by simp) v.hmeta hml.symm
       (fun j hj _ => by rw [hml]; exact v.slots j hj)
@@ -209,7 +210,7 @@ theorem revoke_view
   · unfold Queue.revoke_unspecified
     simp only [v.hmeta, bind_ok, hlo.call]
   · refine {
-      hmeta := hlo.metas, hpay := v.hpay, entries := by rw [hml']; exact v.entries,
+      hmeta := hlo.metas, hpay := v.hpay,
       len := by rw [List.length_map]; exact v.len, room := by rw [hml']; exact v.room,
       start := by rw [hml']; exact v.start, slots := fun j hj => ?_,
       layout := by rw [hrun]; exact v.layout, fitsP := v.fitsP, fitsM := by rw [hml']; exact v.fitsM }

@@ -7,9 +7,8 @@ public import FictionetLayerUdpCounted.Socket_close
 public import FictionetLayerUdpCounted.any_group
 public import FictionetLayerUdpCounted.group4
 public import FictionetLayerUdpCounted.group6
-public import FictionetLayerUdpCounted.memory_Layout
 public import FictionetLayerUdpCounted.memory_Memory
-public import FictionetLayerUdpCounted.memory_layout
+public import FictionetLayerUdpCounted.memory_queues_fit_loop
 public import FictionetLayerUdpCounted.source4_of_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -69,69 +68,60 @@ def Udp.new
     Clause0_Addresses))
   := counted_do
   _root_.Counted.tick.{0}
-  if (config.entries = 0#usize) || (config.payload_bytes < MIN_RECEIVE_BUFFER)
+  let b ← group4 host.source4
+  if (host.source4 != 0#u32) && b
   then _root_.Counted.C.pure none
   else
-    let b ← group4 host.source4
-    if (host.source4 != 0#u32) && b
+    let b1 ← group6 host.source6
+    if (host.source6 != 0#u128) && b1
     then _root_.Counted.C.pure none
     else
-      let b1 ← group6 host.source6
-      if (host.source6 != 0#u128) && b1
+      let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
+      let b3 ← _root_.Counted.storage (memoryMemoryInst.AddressListInst.any_ip arenas.addresses)
+      if b2 || b3
       then _root_.Counted.C.pure none
       else
-        let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
-        let b3 ← _root_.Counted.storage (memoryMemoryInst.AddressListInst.any_ip arenas.addresses)
-        if b2 || b3
+        let count ←
+          _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+            arenas.rows)
+        if count < config.sockets
         then _root_.Counted.C.pure none
         else
-          let need ← memory.layout config
-          if (need.entries_total = core.num.Usize.MAX) || (need.payload_total =
-            core.num.Usize.MAX)
-          then _root_.Counted.C.pure none
-          else
-            let count ←
-              _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-                arenas.rows)
-            if count < need.rows
-            then _root_.Counted.C.pure none
-            else
-              let b4 ←
-                memory.queues_fit
-                  memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                  memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                  memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-                  arenas.rows need
-              if b4
-              then
-                let rows ←
-                  Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-                let i ←
-                  source4_of memoryMemoryInst.AddressListInst host.source4
-                    arenas.addresses
-                let bm ← BootstrapMode.configured memoryMemoryInst
-                _root_.Counted.C.pure (some
-                  {
-                    rows,
-                    turn := 0#usize,
-                    chosen := core.num.Usize.MAX,
-                    source4 := i,
-                    source6 := host.source6,
-                    addresses := arenas.addresses,
-                    size4_max := host.size4_max,
-                    size6_max := host.size6_max,
-                    send_error := none,
-                    send_error_at := 0#usize,
-                    ephemeral_key := host.ephemeral_key,
-                    ephemeral_binds := 0#u64,
-                    deferred_at := core.num.U64.MAX,
-                    bootstrap := bm,
-                    too_big := none,
-                    config
-                  })
-              else _root_.Counted.C.pure none
+          let b4 ←
+            memory.queues_fit
+              memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+              memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+              arenas.rows
+          if b4
+          then
+            let rows ←
+              Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
+            let i ←
+              source4_of memoryMemoryInst.AddressListInst host.source4
+                arenas.addresses
+            let bm ← BootstrapMode.configured memoryMemoryInst
+            _root_.Counted.C.pure (some
+              {
+                rows,
+                turn := 0#usize,
+                chosen := core.num.Usize.MAX,
+                source4 := i,
+                source6 := host.source6,
+                addresses := arenas.addresses,
+                size4_max := host.size4_max,
+                size6_max := host.size6_max,
+                send_error := none,
+                send_error_at := 0#usize,
+                ephemeral_key := host.ephemeral_key,
+                ephemeral_binds := 0#u64,
+                deferred_at := core.num.U64.MAX,
+                bootstrap := bm,
+                too_big := none
+              })
+          else _root_.Counted.C.pure none
 
 theorem Udp.new_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -196,7 +186,6 @@ theorem Udp.new.up
   have := @fictionet_layer_udp.Counted.group4.up
   have := @fictionet_layer_udp.Counted.group6.up
   have := @fictionet_layer_udp.Counted.any_group.up
-  have := @fictionet_layer_udp.Counted.memory.layout.up
   have := @fictionet_layer_udp.Counted.memory.queues_fit.up
   have := @fictionet_layer_udp.Counted.Udp.new_loop.up
   have := @fictionet_layer_udp.Counted.source4_of.up
@@ -215,7 +204,6 @@ theorem Udp.new.down
   have := @fictionet_layer_udp.Counted.group4.down
   have := @fictionet_layer_udp.Counted.group6.down
   have := @fictionet_layer_udp.Counted.any_group.down
-  have := @fictionet_layer_udp.Counted.memory.layout.down
   have := @fictionet_layer_udp.Counted.memory.queues_fit.down
   have := @fictionet_layer_udp.Counted.Udp.new_loop.down
   have := @fictionet_layer_udp.Counted.source4_of.down

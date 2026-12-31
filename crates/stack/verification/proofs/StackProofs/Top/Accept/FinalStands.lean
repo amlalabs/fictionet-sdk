@@ -9,7 +9,6 @@ import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
 import StackProofs.Top.Accept.IpHeldStep
 import StackProofs.Top.Accept.IpTimes
-import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesStart
@@ -68,7 +67,6 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
     (r : Records) : Prop where
   with_ : StandsWith o s n state m g r
   settings : SettingsStand s state g
-  sizes : SizesHeld s state
   starts : StartsWithTicks n state.ifaceState.stack.last_now m
   tcp : TcpStand o s g r
   texts : TextSincePolls state m g
@@ -130,12 +128,14 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_on stood.with_.table driver
         tcpDue := { stood.with_.tcpDue with }
+        places := { stood.with_.places with }
+        freeBare := stood.with_.freeBare
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }
+        sizes := { stood.with_.sizes with }
         names := stood.with_.names.on driver device }
     settings := stood.settings.on driver device
-    sizes := { stood.sizes with }
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
@@ -161,12 +161,14 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
         program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_back (driver := driver) stood.with_.table
         tcpDue := { stood.with_.tcpDue with }
+        places := { stood.with_.places with }
+        freeBare := stood.with_.freeBare
         holds := { stood.with_.holds with }
         settings := { stood.with_.settings with }
         answered := { stood.with_.answered with }
+        sizes := { stood.with_.sizes with }
         names := stood.with_.names.back device }
     settings := stood.settings.back device
-    sizes := { stood.sizes with }
     starts := { stood.starts with }
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
@@ -205,7 +207,7 @@ theorem records (c : CallRan o s n call m next seen entries calls items g r step
 
 /-- The settings are those of the model after the call. -/
 theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
-  c.stood.with_.holds.follows c.ordered.valid.follows c.there
+  c.stood.with_.holds.follows c.ordered.valid.follows
 
 theorem starts (c : CallRan o s n call m next seen entries calls items g r step) :
     StartsWithTicks n after.ifaceState.stack.last_now next :=

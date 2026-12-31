@@ -5,8 +5,9 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetLayerUdp.Groups.ephemeral_draw
+public import FictionetLayerUdp.Groups.Socket_unbound
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_port_overlaps_loop
 public import FictionetLayerUdp.Groups.Udp_select_ephemeral_loop
 public import FictionetLayerUdp.Groups.Udp_bind_invalid
@@ -52,11 +53,13 @@ def Udp.bind_at
       ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, self)
     | some s =>
-      if s.port != 0#u16
+      let b ←
+        Socket.unbound memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+      if b
       then
-        ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
-          fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, self)
-      else
         if req.port = 0#u16
         then
           let rand ← ephemeral_draw self.ephemeral_key self.ephemeral_binds
@@ -73,12 +76,15 @@ def Udp.bind_at
             Udp.bind_row memoryMemoryInst { self with ephemeral_binds := i }
               «at» { req with port }
         else
-          let b ← Udp.port_overlaps memoryMemoryInst self req
-          if b
+          let b1 ← Udp.port_overlaps memoryMemoryInst self req
+          if b1
           then
             ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
               fictionet_interface_datagrams_with_ports.BindRefusal.InUse, self)
           else Udp.bind_row memoryMemoryInst self «at» req
+      else
+        ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+          fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, self)
   | some why =>
     ok (fictionet_interface_datagrams_with_ports.BindOutcome.Refused why, self)
 

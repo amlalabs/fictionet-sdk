@@ -12,9 +12,9 @@ use crate::LinkMemory;
 use crate::iface::InterfaceOf;
 
 use super::{
-    CloseError, ConnectError, InvalidHandle, ListenEndpoint, ListenError, OptionsError, RecvError,
-    SendError, TcpHandle, TcpMemory, TcpOptions, TcpSockets, UdpError, UdpHandle, UdpMemory,
-    UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets, UdpTo,
+    CloseError, ConnectError, InvalidHandle, ListenEndpoint, ListenError, Listening, OptionsError,
+    RecvError, SendError, TcpHandle, TcpMemory, TcpOptions, TcpSockets, UdpError, UdpHandle,
+    UdpMemory, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpSockets, UdpTo,
 };
 
 /// The TCP table of a set, to change: from [`SocketSet::tcp_mut`](super::SocketSet::tcp_mut).
@@ -70,6 +70,21 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
     #[inline]
     pub fn set_options(self, h: TcpHandle, options: &TcpOptions) -> Result<(), OptionsError> {
         self.0.set_options(h, options)
+    }
+
+    /// Sets the settings of a listener: those of every row it holds, and of each
+    /// one it takes later.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidHandle` when the listener was closed, `InvalidOption` for a hop
+    /// limit of zero; nothing changes then.
+    pub fn set_listener_options(
+        self,
+        listener: &mut Listening,
+        options: &TcpOptions,
+    ) -> Result<(), OptionsError> {
+        self.0.set_listener_options(listener, options)
     }
 
     /// Listens on `local` (a passive OPEN). Several sockets may listen on

@@ -28,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The host half of a seated cookie confirmation.** -/
 theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {now : U64} {b : Bl} {tag : Cookie.Tag}
@@ -38,7 +38,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
@@ -57,7 +57,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
+    (valid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 a
       [.received r, .sent sx, .received y])
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr row.bound = some address →
       net.localAddress = address)
@@ -75,7 +75,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (synThrottle : r.d.hostThrottled = false ∧ r.d.throttled = false)
     (ackThrottle : y.d.hostThrottled = false ∧ y.d.throttled = false)
     (urgent : UrgentOk a (entries inc.log ++ [.received r rm, .sent sx sm]) y optUrg)
-    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net a
+    (record : CongestionRecordOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) net a
       (entries inc.log ++ [.received r rm, .sent sx sm] ++ Entry.received y ym ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report y.t (.urgent n))) cv)
     (hrest_host : toHostLog rest =
@@ -99,7 +99,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     let evs := openEvs nm p r rm sx sm y ym ++ rest
     let cs' := seatedLogs cs (toHostLog l) nm (init ++ [openInc inc p a r rm sx sm y ym (cookieEs y.t optUrg cv)])
     Kept R tcpReading (l ++ evs) (h ++ [.below b]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
       (tcpCookieTags cookieKey) ∧
     R.At t evs ∧
     (RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ evs) → OnTime R l evs t t) := by

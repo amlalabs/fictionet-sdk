@@ -30,11 +30,12 @@ def TellsReport : TcpLayerTopJoin.LayerEvSettle → Prop
   | .up (.record (.Report _)) | .up (.answer (.inr (.inr (.Up (.Report _))))) => True
   | _ => False
 
-/-- TCP took no record from IP, and neither transport handed anything up. -/
+/-- TCP took no record from IP, and neither transport handed anything up. That a socket has other queues now is told to the
+socket table alone. -/
 structure PublicUnheard {p : PublicProfile} (seen : List (PublicObservation p)) : Prop where
   taken : belows (PublicObservation.tcps seen) = []
   reports : ∀ e ∈ PublicObservation.tcps seen, ¬ TellsReport e
-  udp : ∀ t, .model (.up t) ∉ PublicObservation.udps seen
+  udp : ∀ t, .model (.up t) ∈ PublicObservation.udps seen → t = .answer (.inl (.inr (.refitted true)))
 
 theorem PublicUnheard.append {p : PublicProfile} {one two : List (PublicObservation p)} (first : PublicUnheard one)
     (then_ : PublicUnheard two) : PublicUnheard (one ++ two) where
@@ -80,7 +81,7 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
   noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
   noSend : (PublicObservation.udps seen).sends = []
   udpCrossed : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed
-  noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item
+  noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent p.udp item
   heard : SocketsMarked before.sockets ∨ ¬ PublicUnheard seen → told
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
@@ -91,7 +92,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
     (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed)
     (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) (sends : (PublicObservation.udps seen).sends = [])
-    (udpCalls : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item)
+    (udpCalls : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent p.udp item)
     (heard : SocketsMarked before.sockets ∨ ¬ PublicUnheard seen → told) :
     PublicPollQuiet before after seen prior told where
   changed h := hch ▸ h

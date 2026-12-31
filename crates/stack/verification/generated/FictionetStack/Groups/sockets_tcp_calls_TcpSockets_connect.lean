@@ -9,9 +9,11 @@ public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetStack.Groups.iface_context_Context_draw_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
 public import FictionetStack.Groups.sockets_tcp_ConnectError

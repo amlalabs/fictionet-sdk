@@ -98,8 +98,8 @@ theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas)
         ok (some fresh, ⟨[], none⟩) ∧
       StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
       (initialTcpMtu = 0#u32 → StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) ∧
-      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory ss = ok (.Ok a, one) ∧
-      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory one = ok (.Ok b, two) ∧
+      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory ss sampleUdpBuffers = ok (.Ok a, one) ∧
+      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory one sampleUdpBuffers = ok (.Ok b, two) ∧
       a ≠ b ∧
       ownedUdpBind two a portA = ok (.Ok (), firstBound) ∧
       ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧

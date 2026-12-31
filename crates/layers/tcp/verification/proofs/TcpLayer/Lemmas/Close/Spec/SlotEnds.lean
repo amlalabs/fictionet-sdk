@@ -35,7 +35,7 @@ theorem ended_snoc_sent {p : List Event} {x : Tx} (live : ended p = false)
 section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {slot : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc' : Inc Msg} {es : List (Entry Msg)}
@@ -63,7 +63,7 @@ theorem acked_of_slot (rows : RowsInv mem laws config key cookieKey deviceMtu s 
 
 /-- What the log says of a RECEIVE before the end holds after entries that refuse none. -/
 theorem untold_of_slot
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (member : inc ∈ cs (slotRecordId slot row))
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
@@ -105,7 +105,7 @@ theorem numbered_of_slot
 
 /-- The deletion `cause` closes the slot's row (`rowEnd_of_deleted`). -/
 theorem rowEnd_of_slot_deleted
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (open_ : row.state ≠ .Closed)
@@ -137,7 +137,7 @@ theorem rowEnd_of_slot_deleted
 /-- The peer's reset closes the slot's row (`rowEnd_of_reset`), with entries of this side
 after it. -/
 theorem rowEnd_of_slot_reset
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (connected : HasFourTuple row.state)

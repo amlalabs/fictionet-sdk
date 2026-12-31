@@ -209,7 +209,7 @@ theorem u32_ne_sub_one (x : UInt32) : (x == x - 1) = false := by
   omega
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **`RowMatchesInc.karn_sync` across a row emit** (RFC 6298 section 3, `output.rs`
 `sent_karn`). A send that occupies sequence space with Timestamps off clears the marker
@@ -223,7 +223,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64} {net : Network} {bs : Bytes}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)

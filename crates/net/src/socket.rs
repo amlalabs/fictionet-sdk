@@ -124,14 +124,14 @@ impl fmt::Display for LocalEndpoint {
     }
 }
 
-/// Settings and states of TCP sockets.
+/// Settings, buffers and states of TCP sockets.
 pub mod tcp {
     pub use fictionet_interface_datagrams::IcmpMessage;
-    pub use fictionet_stack::sockets::{Algorithm, State, TcpOptions, TcpStatus};
+    pub use fictionet_stack::sockets::{Algorithm, State, TcpBuffers, TcpOptions, TcpStatus};
 }
 
-/// Settings, states and errors of UDP sockets.
+/// Settings, buffers, states and errors of UDP sockets.
 pub mod udp {
     pub use fictionet_interface_datagrams::{DfMode, SendRefusal};
-    pub use fictionet_stack::sockets::{UdpError, UdpOptions, UdpStatus};
+    pub use fictionet_stack::sockets::{UdpBuffers, UdpError, UdpOptions, UdpStatus};
 }

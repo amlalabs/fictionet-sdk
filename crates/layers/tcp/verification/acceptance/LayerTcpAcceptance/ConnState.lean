@@ -98,11 +98,11 @@ theorem connState_of_row
   all_goals simp
 
 /-- The state of a row past LISTEN is the state of its record's last connection log. -/
-theorem connState_of_slot {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem connState_of_slot {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize}
     (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (four : HasFourTuple row.state) :

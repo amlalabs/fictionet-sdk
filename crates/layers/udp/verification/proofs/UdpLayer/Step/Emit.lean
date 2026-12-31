@@ -119,11 +119,11 @@ theorem emit_sim_from_rows
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
-      (∃ request source packet at_ old new q2,
+      (∃ request source slot packet at_ old new q2,
         EmitStep mem facts q hd out' c s2 ups n
           (.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet) q2 ∧
-        ConsumedSend mem c s1 s2 q q2 ups n g ⟨request, source, false⟩ at_ old.waiting.val old new) := by
-  obtain ⟨sock, es, met, pay, m, req, rep, source, _, A, port, next, goes, total, sends⟩ := hready.sends hs rowView
+        ConsumedSend mem c s1 s2 q q2 ups n g ⟨request, source, slot, false⟩ at_ old.waiting.val old new) := by
+  obtain ⟨sock, es, met, pay, m, req, rep, slot, source, _, A, port, next, goes, total, sends⟩ := hready.sends hs rowView
   obtain ⟨turn, after, _⟩ := ok_of_spec (Usize.add_spec (x := s1.chosen) (y := 1#usize) (by
     have := next.within
     have := n.hBounds
@@ -142,7 +142,7 @@ theorem emit_sim_from_rows
     rw [outbound.src_port, next.send.dst_port, given]
   rw [datagram] at written
   obtain ⟨packet, allowed, _, down⟩ := sends.sends _ written
-  exact ⟨_, out', emitted, req, rep, packet, s1.chosen, sock, _,
+  exact ⟨_, out', emitted, req, rep, slot, packet, s1.chosen, sock, _,
     { q with host := { q.host with sent := q.host.sent + 1 }, sending := earlier ++ later }, {
     length := by
       show out'.val.length = _
@@ -150,7 +150,8 @@ theorem emit_sim_from_rows
       rfl
     factual := by show _ = facts.sendFacts _ _ _; rw [hsendFacts]
     step := Udp.Host.runStep_send_iff.mpr
-      { held := ⟨earlier, later, split, rfl⟩, step := ⟨allowed, rfl⟩, errors := rfl, ephemeral_binds := rfl }
+      { held := ⟨earlier, slot, later, split, rfl⟩, step := ⟨allowed, rfl⟩, errors := rfl, ephemeral_binds := rfl
+        sockets := rfl }
     below := rfl, above := rfl, up := rfl, down := .cons (down _ rfl) .nil, sim, shrinks := by simp [split] }, consumed⟩
 
 /-- `Layer.emit` returns, and does what `EmitStep` says. -/
@@ -167,7 +168,7 @@ theorem emit_sim
   obtain ⟨g, view⟩ := hs.rows
   obtain ⟨next, encoded, result⟩ :=
     emit_sim_from_rows mem hM hP hRows hs hready view now out hout facts hsendFacts
-  obtain ⟨request, source, packet, _, _, _, after, emit, _⟩ := result.after
+  obtain ⟨request, source, _, packet, _, _, _, after, emit, _⟩ := result.after
   exact ⟨next, encoded, result.returns, .send _ request source packet, after, emit⟩
 
 end UdpLayerSim

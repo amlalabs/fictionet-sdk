@@ -102,13 +102,13 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
   rw [← whole, grown] at named
   rw [log_at grown, log_at (i := i) rfl]
   by_cases sets : setsTcpClock step.call = true
-  · obtain ⟨none_, wroteNone, tookNone⟩ := quiet_of_sets _ sets tells.1
+  · obtain ⟨none_, wroteNone, tookNone⟩ := quiet_of_sets _ sets tells.1.1
     have quiet := TcpTop.no_octets above (fun q here => userCalls_ne_nil here none_) (tcpNameId c.nm)
     rw [TcpTop.sent_without reads named has.2 (by rw [quiet.1]; rfl), TcpTop.received_without reads named has.2 (by rw [quiet.2]; rfl),
       wroteNone, tookNone]
     exact ⟨(List.append_nil _).symm, [], .nil, (List.append_nil _).symm⟩
   have callsOnly := callsOnly (Bool.eq_false_of_not_eq_true sets)
-  have moved := Tells.moved tells
+  have moved := TellsSockets.moved tells.1
   obtain ⟨answered, sent, taken⟩ := calls_octets c.nm callsOnly moved.answered
   have still := nothing_below before after callsOnly
   cases moved with
@@ -124,7 +124,7 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
     | some p => simp [Host.part, wroteNone p.1 p.2 did, tcpOcts]
   | wrote h who _ did tookNone holds sends =>
     obtain ⟨parts, calls, rfl⟩ := sends
-    obtain ⟨sentTo, takenFrom⟩ := TcpTop.streams_of_call reads named has.2 now_ answered still above up
+    obtain ⟨sentTo, takenFrom⟩ := TcpTop.streams_of_call (sackRuns := host.settings.tcp.runs) reads named has.2 now_ answered still above up
       (opens_none fun c here => .inl (by rw [calls] at here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; exact ⟨_, _, rfl⟩))
     rw [sent, calls, sentIn_sent] at sentTo
     rw [taken, calls, List.flatMap_eq_nil_iff.mpr (by simp [takenIn])] at takenFrom
@@ -136,7 +136,7 @@ theorem OnRecord.call_streams (on : OnRecord o run e ran host) (has : host.Has r
       simp_all [tcpOcts, Host.events]
   | took h who seen _ did wroteNone holds saw receives =>
     obtain ⟨parts, calls, rfl⟩ := receives
-    obtain ⟨sentTo, takenFrom⟩ := TcpTop.streams_of_call reads named has.2 now_ answered still above up
+    obtain ⟨sentTo, takenFrom⟩ := TcpTop.streams_of_call (sackRuns := host.settings.tcp.runs) reads named has.2 now_ answered still above up
       (opens_none fun c here => .inr (by rw [calls] at here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; exact ⟨_, _, rfl⟩))
     rw [sent, calls, List.flatMap_eq_nil_iff.mpr (by simp [sentIn])] at sentTo
     rw [taken, calls, takenIn_received] at takenFrom

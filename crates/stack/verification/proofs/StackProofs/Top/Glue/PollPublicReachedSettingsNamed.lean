@@ -1,3 +1,4 @@
+import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import FictionetStack
 
@@ -8,6 +9,7 @@ import FictionetStack
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
 
@@ -26,67 +28,51 @@ variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
 namespace TcpSettingsFrame
 
-private theorem add_loop (frame : TcpSettingsFrame tcp I) (set : U32) (rows : Usize) (base : TcpSocks) :
-    ∀ (t : TE) (count index : Usize) res,
-      sockets.tcp.TcpSockets.add_loop tcp t count set rows index = ok res →
-      I { base with entries := t } → I { base with entries := res.2.1 } := by
-  apply sockets.tcp.TcpSockets.add_loop.fixpoint_induct tcp set rows
-    (motive := fun loop => ∀ t count index res, loop t count index = ok res →
-      I { base with entries := t } → I { base with entries := res.2.1 })
-  · exact Loop.answers_admissible3 _
-  · intro loop ih t count index res run start
-    dsimp only at run
-    split at run
-    · obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
-      cases here : entries[index]? with
-      | none =>
-        rw [here] at run
-        dsimp only at run
-        pop run
-        exact ih _ _ _ _ run (frame.entry.none_written start lent ⟨rfl, rfl, rfl⟩)
-      | some e =>
-        rw [here] at run
-        dsimp only at run
-        have given : I { base with entries := back (entries.set_opt index (some e)) } :=
-          frame.entry.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
-        pop run
-        split at run
-        · split at run
-          · obtain ⟨generation, grown, run⟩ := Library.bind_ok_inv run
-            obtain ⟨tag, tagged, run⟩ := Library.bind_ok_inv run
-            pop run
-            have nonzero : tag ≠ 0#u64 := tag_of_ne_zero tagged fun zero => by
-              have sum := Library.add_val grown
-              rw [zero] at sum
-              exact absurd sum (Nat.succ_ne_zero _).symm
-            obtain ⟨row, _, run⟩ := Library.bind_ok_inv run
-            cases row with
-            | none =>
-              dsimp only at run
-              pop run
-              exact ih _ _ _ _ run (frame.written (a := { base with entries := t }) start lent fun _ eq => .inl
-                (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩))
-            | some _ =>
-              cases Library.ok_inj run
-              exact frame.written (a := { base with entries := t }) start lent fun _ eq => .inl
-                (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero⟩)
-          · pop run
-            exact ih _ _ _ _ run given
-        · pop run
-          exact ih _ _ _ _ run given
-    · cases Library.ok_inj run; exact start
+private theorem names (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {at_ : Usize} {answer}
+    (run : sockets.tcp.TcpSockets.name tcp a at_ = ok (answer, b)) (start : I a) : I b := by
+  unfold sockets.tcp.TcpSockets.name at run
+  obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
+  obtain ⟨row, _, run⟩ := Library.bind_ok_inv run
+  cases here : entries[at_]? with
+  | none =>
+    rw [here] at run
+    cases (Library.ok_pair_inj run).2
+    exact frame.entry.none_written start lent rfl
+  | some e =>
+    rw [here] at run
+    cases row with
+    | none =>
+      cases (Library.ok_pair_inj run).2
+      exact frame.entry.kept_written start lent here rfl rfl
+    | some _ =>
+      obtain ⟨generation, grown, run⟩ := Library.bind_ok_inv run
+      obtain ⟨tag, tagged, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).2
+      have nonzero : tag ≠ 0#u64 := tag_of_ne_zero tagged fun zero => by
+        have sum := Library.add_val grown
+        rw [zero] at sum
+        exact absurd sum (Nat.succ_ne_zero _).symm
+      exact frame.same (frame.written start lent fun _ eq => .inl
+        (by cases eq; exact ⟨by rw [sockets.TcpEntry.EMPTY], nonzero, by rw [sockets.TcpEntry.EMPTY]⟩)) rfl
 
-theorem add_tcp (frame : TcpSettingsFrame tcp I) {ss after : Socks} {answer}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, after)) (start : I ss.tcp) : I after.tcp := by
-  unfold sockets.SocketSet.add_tcp at run
-  obtain ⟨⟨_, _⟩, add, run⟩ := Library.bind_ok_inv run
-  cases (Library.ok_pair_inj run).2
-  unfold sockets.tcp.TcpSockets.add at add
-  pop add
-  obtain ⟨⟨_, _, _⟩, loop, add⟩ := Library.bind_ok_inv add
-  cases (Library.ok_pair_inj add).2
-  exact frame.same (frame.add_loop _ _ ss.tcp _ _ _ _ loop start) ⟨rfl, rfl, rfl⟩
+theorem add_tcp (frame : TcpSettingsFrame tcp I)
+    (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (memory : TcpMemoryLaws tcp)
+    {ss after : Socks} {answer} {buffers} (run : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (answer, after)) (start : I ss.tcp) :
+    I after.tcp := by
+  obtain ⟨_, found, mid, looked, last⟩ := StackEffect.tcpSockets_add_ran (StackEffect.add_tcp_iff.mp run).1
+  have larger {more larger} (gives : tcp.AT_OPEN = ok true) (grew : sockets.tcp.TcpSockets.grow tcp ss.tcp = ok (more, larger)) : I larger :=
+    frame.grown start (StackEffect.tcpSockets_grown laws.rows memory gives grew)
+  have held : I mid := by
+    cases looked with
+    | kept => exact start
+    | free => exact frame.same start rfl
+    | full gives _ _ grew => exact larger gives grew
+    | made gives _ _ grew => exact frame.same (larger gives grew) rfl
+  cases found with
+  | none => rw [last.2]; exact held
+  | some _ => exact frame.names last held
 
 end TcpSettingsFrame
 
@@ -101,11 +87,11 @@ private theorem leave (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usi
   | none =>
     rw [here] at run
     simp only [lift, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at run
-    cases Library.ok_inj run; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
+    cases Library.ok_inj run; exact frame.none_written start lent rfl
   | some e =>
     rw [here] at run
     simp only [lift, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at run
-    cases Library.ok_inj run; exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
+    cases Library.ok_inj run; exact frame.kept_written start lent here rfl rfl
 
 private theorem free_if_settled (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp a slot = ok b) (start : I a) : I b := by
@@ -113,15 +99,16 @@ private theorem free_if_settled (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {
   obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
   have first := frame.polled.pull_reports pull start
   simp only [uncurry_apply_pair] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp settle
   simp only [uncurry_apply_pair] at run
   split at run
   · obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
     cases here : entries[slot]? with
-    | none => rw [here] at run; cases Library.ok_inj run; exact frame.none_written first lent ⟨rfl, rfl, rfl⟩
-    | some e => rw [here] at run; cases Library.ok_inj run; exact frame.kept_written first lent here ⟨rfl, rfl, rfl⟩ rfl
-  · cases Library.ok_inj run; exact frame.same first ⟨rfl, rfl, rfl⟩
+    | none => rw [here] at run; cases Library.ok_inj run; exact frame.none_written first lent rfl
+    | some e => rw [here] at run; cases Library.ok_inj run; exact frame.kept_written first lent here rfl rfl
+  · cases Library.ok_inj run; exact frame.same first rfl
 
 private theorem remove (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usize}
     (run : sockets.tcp.TcpSockets.remove tcp a slot = ok b) (start : I a) : I b := by
@@ -132,7 +119,7 @@ private theorem remove (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Us
   simp only [uncurry_apply_pair] at run
   pop run
   obtain ⟨_, left, run⟩ := Library.bind_ok_inv run
-  exact frame.free_if_settled run (frame.leave left (frame.same start ⟨rfl, rfl, rfl⟩))
+  exact frame.free_if_settled run (frame.leave left (frame.same start rfl))
 
 theorem remove_tcp (frame : TcpEntryFrame tcp I) {ss after : Socks} {handle answer}
     (run : sockets.SocketSet.remove_tcp tcp udp ss handle = ok (answer, after)) (start : I ss.tcp) : I after.tcp := by
@@ -173,9 +160,9 @@ theorem release_tcp (frame : TcpEntryFrame tcp I) {ss after : Socks} {handle ans
         obtain ⟨⟨_, _⟩, _, called⟩ := Library.bind_ok_inv called
         simp only [uncurry_apply_pair] at called
         pop called
-        cases (Library.ok_pair_inj called).1; exact frame.same start ⟨rfl, rfl, rfl⟩
+        cases (Library.ok_pair_inj called).1; exact frame.same start rfl
     split at released
-    · exact frame.leave released (frame.same first ⟨rfl, rfl, rfl⟩)
+    · exact frame.leave released (frame.same first rfl)
     · exact frame.remove released first
 
 end TcpEntryFrame

@@ -21,16 +21,16 @@ set_option autoImplicit false
 namespace TcpLayerAcceptance
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {cs ds : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- What the last log of an open row says is the same in every reading. -/
 theorem open_every_reading (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) :
     ∃ d, (ds (slotRecordId i row)).getLast? = some d ∧ d.log ≠ [] ∧
@@ -75,12 +75,12 @@ theorem open_every_reading (rel : TcpTopRel mem laws config key cookieKey device
 /-- A row that refuses a CLOSE, because its FIN is queued or sent, has the CLOSE of its application
 in its log, under every reading. -/
 theorem closed_every_reading (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s i row) (open_ : row.state ≠ .Closed)
     (refuses : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     {c : Inc Msg} {evs : List (Ev Msg)}
     (now : current (ds (slotRecordId i row)) (subLog (slotRecordId i row) (toHostLog l)).length = some (c, evs)) :

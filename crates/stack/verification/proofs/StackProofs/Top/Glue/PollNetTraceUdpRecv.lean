@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressRead
+import UdpLayer.Top.SocketSizes
 
 /-! # The public receives on a reached state -/
 
@@ -10,33 +11,6 @@ open StackEffect.StorageSliceVec
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-section Table
-
-variable {UM UE U P Rows Addr : Type}
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- A write of one row that leaves its send queue keeps the table. -/
-theorem UdpSocketOccupiedTable.rowWritten {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}
-    {capacity slot : Usize} {row next : Socket U P} (table : UdpSocketOccupiedTable udp us capacity)
-    (facade : us' = { us with udp := us'.udp })
-    (write : UdpRowWritten udp.fictionet_layer_udpmemoryMemoryInst us.udp us'.udp slot row next)
-    (tx : next.tx = row.tx) : UdpSocketOccupiedTable udp us' capacity := by
-  obtain ⟨entries, read, length, count, all⟩ := table.backing
-  rw [facade]
-  refine ⟨write.count.trans table.rowCount, entries, read, length, count, fun i entry below here => ?_⟩
-  have facts := all i entry below here
-  cases state : entry.state <;> rw [state] at facts
-  · refine ⟨facts.1, fun sock found => ?_⟩
-    by_cases hit : i = slot
-    · subst hit
-      obtain rfl := Option.some.inj (Library.ok_inj (write.written.symm.trans found))
-      rw [tx]; exact facts.2 row write.read
-    · exact facts.2 sock ((write.other i hit).symm.trans found)
-  · exact facts
-  · exact facts
-
-end Table
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
@@ -75,8 +49,9 @@ theorem PublicCall.StepsSaw.udpTaken {handle : sockets.UdpHandle} {slot : Usize}
   refine .udpRan (ip := ip) (passes := received_finish_nothing slot) device reached (run := (udpReceivedEvents slot row m pay run run' copied).ordinary)
     (named _ ⟨slot, row, back, m, rest, met, pay, rx', run, run', copied, head, record, rfl⟩)
     (received_host_items slot (row := row) (m := m) (pay := pay) (run := run) (run' := run') (copied := copied))
-    (reached.udp.carrier.table.rowWritten rfl received.write rfl)
-    (reached.udp.rooms.sameEntries rfl fun i old read => ?_) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun q tagged st => ?_
+    ((udpReceive_steady p.storage.udpLayer head.access rx'
+      (UdpLayerSim.SameMemory.popped popped.pop).rx).occupied reached.udp.carrier.table p.storage.udpLayer.rows)
+    (reached.udp.rooms.sameEntries rfl fun i old read => ?_) ⟨rfl, rfl, rfl⟩ fun q tagged st => ?_
   · by_cases hit : i = slot
     · subst hit
       obtain rfl := Option.some.inj (Library.ok_inj (received.write.read.symm.trans read))
@@ -103,9 +78,11 @@ theorem PublicCall.StepsSaw.udpSameRows {next : p.UdpTable} {call : PublicCall p
     call.StepsSaw model := by
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   refine .udpRan (ip := ip) device reached (run := []) (items := []) named (fun _ here => nomatch here)
-    (reached.udp.carrier.table.framed rows facade (same_.sourceFrame _))
+    ((UdpTableSteady.of_rows (by rw [facade]) (by rw [facade]) (by rw [facade])
+      (UdpSplitRowsSame.aged ⟨same_.countEq, same_.rowEq⟩) (by rw [facade])).occupied reached.udp.carrier.table
+      p.storage.udpLayer.rows)
     (reached.udp.rooms.sameEntries (by rw [facade]) fun i row read => ⟨row, (same_.rowEq i).trans read, rfl, rfl⟩)
-    (by rw [facade, same_.sameFields]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
+    (by rw [facade, same_.sameFields]; exact ⟨rfl, rfl, rfl⟩) fun q tagged st => ⟨q, ?_⟩
   have framed := st.framed rows (same_.sourceFrame _)
   simpa using framed
 
@@ -121,7 +98,6 @@ theorem PublicCall.StepsSaw.udpNothing {next : p.UdpTable} {handle : sockets.Udp
   | empty _ read access =>
     exact .udpSameRows (ip := ip) device reached rfl (.of_row_write_same p.storage.udpLayer.rows read access) named
 
-#print axioms UdpSocketOccupiedTable.rowWritten
 #print axioms PublicCall.StepsSaw.udpTaken
 #print axioms PublicCall.StepsSaw.udpSameRows
 #print axioms PublicCall.StepsSaw.udpNothing

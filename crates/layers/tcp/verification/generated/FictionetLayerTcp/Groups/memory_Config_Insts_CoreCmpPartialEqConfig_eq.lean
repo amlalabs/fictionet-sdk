@@ -25,19 +25,7 @@ namespace fictionet_layer_tcp
 def memory.Config.Insts.CoreCmpPartialEqConfig.eq
   (self : memory.Config) (other : memory.Config) : Result Bool := do
   if self.connections = other.connections
-  then
-    if self.receive_bytes = other.receive_bytes
-    then
-      if self.send_bytes = other.send_bytes
-      then
-        if self.runs = other.runs
-        then
-          if self.early_runs = other.early_runs
-          then ok (self.resets = other.resets)
-          else ok false
-        else ok false
-      else ok false
-    else ok false
+  then ok (self.resets = other.resets)
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::memory::{impl core::cmp::PartialEq<fictionet_layer_tcp::memory::Config> for fictionet_layer_tcp::memory::Config}]

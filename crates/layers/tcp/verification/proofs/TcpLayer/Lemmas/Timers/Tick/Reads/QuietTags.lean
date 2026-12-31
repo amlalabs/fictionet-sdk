@@ -28,7 +28,7 @@ theorem openCall_quiet {e : Entry Message} (he : QuietEntry e) :
 
 section Step
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- **Quiet entries of one record under any tags.** Record `nm`'s connection
@@ -48,17 +48,17 @@ theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {
     (hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E)
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P,
-      EvOk (cfgOf secret).mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+      EvOk (cfgOf secret).host.mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendMany c (E.map Ev.entry)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
-  have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
+  have hre_orig : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
     rw [← hcs]; exact hrec_nm.2.1
@@ -73,7 +73,7 @@ theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {
   have sameIss : (sndState c.agreed (extendMany c (E.map Ev.entry)).proto).iss =
       (sndState c.agreed c.proto).iss := by
     rw [proto_extendMany, sndState_append_nonTxRx c.agreed c.proto _ noSegment]
-  have hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)]) :=
+  have hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)]) :=
     incReopens_extendMany hre_orig hlk_orig hpl_orig
       (fun ev member => (noSegment ev member).2)
       (fun t0 hmem => by
@@ -129,7 +129,7 @@ theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {
       rw [← count]
       exact subLog_take_length_le nm L i
     · rw [show csAppend cs nm pre c (E.map Ev.entry) n = cs n by simp [csAppend, named]]
-  have okAfter : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+  have okAfter : (extendMany c (E.map Ev.entry)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (E.map Ev.entry)) nm
         (extendMany c (E.map Ev.entry)))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (E.map Ev.entry)) nm

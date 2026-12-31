@@ -33,12 +33,12 @@ theorem UdpSendWrittenCall.occupied {before after : UdpSocks} {handle : sockets.
   | invalidHandle => exact table
   | noRoom selected _ entries frame | noRow selected _ _ entries frame =>
     exact UdpSlotWritten.occupied ⟨entries, fun _ _ => by rw [frame]⟩ table (by rw [frame]) (by rw [frame])
-      (by rw [frame]) (selected.named table minted) rfl rfl rfl
+      (by rw [frame]) (by rw [frame]) (selected.named table minted) rfl rfl rfl
   | moved selected _ _ _ _ rows entries frame | refused selected _ _ _ _ rows entries frame =>
-    exact UdpSlotWritten.occupied ⟨entries, fun j _ => rows.rows j⟩ table (by rw [frame]) (by rw [frame]) rows.count
+    exact UdpSlotWritten.occupied ⟨entries, fun j _ => rows.rows j⟩ table (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
   | queued selected _ _ _ _ rows entries frame =>
-    exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) rows.count
+    exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
 
 /-- A refused `send_written` leaves every row as it read. -/
@@ -56,10 +56,10 @@ theorem UdpSendWrittenCall.report_slot {before after : UdpSocks} {handle : socke
     (call : UdpSendWrittenCall udp before st handle answer after) :
     UdpCallKept before after := by
   cases call with
-  | invalidHandle => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | invalidHandle => exact ⟨rfl, rfl, rfl⟩
   | noRoom _ _ _ frame | noRow _ _ _ _ frame | moved _ _ _ _ _ _ _ frame | refused _ _ _ _ _ _ _ frame
   | queued _ _ _ _ _ _ _ frame =>
-    rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rw [frame]; exact ⟨rfl, rfl, rfl⟩
 
 end Native
 

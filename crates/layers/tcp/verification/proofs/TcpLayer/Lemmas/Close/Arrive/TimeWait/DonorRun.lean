@@ -130,12 +130,12 @@ received row starts its wait for the window and is written to slot `i`, and the 
 segment the donor discards leaves the row as its wake check left it. -/
 theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {input : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (frame : RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timing : NotBeforeInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (state : row.state = .TimeWait)

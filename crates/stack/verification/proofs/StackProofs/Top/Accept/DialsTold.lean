@@ -1,9 +1,9 @@
-import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.TellsOne
 
 /-! # The dials of a ledger after a call
 
-A call leaves the dials that it does not end, and a `connect` adds one (`Tells.dials`), for which no answer is known
-(`Tells.answered`). -/
+A call leaves the dials that it does not end, and a `connect` adds one (`TellsOne.dials`), for which no answer is known
+(`TellsOne.answered`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -13,16 +13,14 @@ namespace StackAccept
 
 /-- **A dial after a call** is one the ledger had, or the one the call made: then it has the time of the call, the
 record has its active OPEN, and no frame came or went since. No call tells of a frame. -/
-theorem Tells.dials {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) : told.got = g.got ∧ told.sent = g.sent ∧
+theorem TellsOne.dials {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) : told.got = g.got ∧ told.sent = g.sent ∧
       told.under = g.under ∧ ∀ d ∈ told.dials, d ∈ g.dials ∨
       (d.got = g.got.length ∧ d.sent = g.sent.length ∧ d.now = step.now ∧ ∃ row,
         .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈ userCalls more.tcpEvents) := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> try exact (ti rfl) ▸ ⟨rfl, rfl, rfl, fun _ => .inl⟩
-  case tcpAccept listener answer kept =>
-    rcases answer with (_ | _) | _ <;> grind [TellsTcp, NextRow, Relisted, OpensOnce, Program.opened]
   case tcpClose h answer => cases answer <;> grind [TellsTcp, Program.ending]
   all_goals
     rename_i answer
@@ -32,13 +30,11 @@ theorem Tells.dials {o : Offsets} {s : Settings} {r more : Records} {g told : Pr
       grind [Program.opened, Program.withoutTcp, Program.withoutUdp, Program.ending, OpensOnce]
 
 /-- No call tells of the setter. -/
-theorem Tells.moved {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) : told.moved = g.moved := by
+theorem TellsOne.moved {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) : told.moved = g.moved := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> try exact (ti rfl) ▸ rfl
-  case tcpAccept listener answer kept =>
-    rcases answer with (_ | _) | _ <;> grind [TellsTcp, NextRow, Relisted, OpensOnce, Program.opened]
   case tcpClose h answer => cases answer <;> grind [TellsTcp, Program.ending]
   all_goals
     rename_i answer
@@ -55,15 +51,12 @@ private theorem answered_elsewhere {g told : Program} {h k : sockets.TcpHandle} 
   grind [put]
 
 /-- **An answer that the program knows of** after a call it knew before. -/
-theorem Tells.answered {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) {d : Dial} (dialled : d ∈ told.dials) {window : Nat}
+theorem TellsOne.answered {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) {d : Dial} (dialled : d ∈ told.dials) {window : Nat}
     (answered : told.answered d.handle = some window) : d ∈ g.dials ∧ g.answered d.handle = some window := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> try exact (ti rfl) ▸ ⟨dialled, answered⟩
-  case tcpAccept listener answer kept =>
-    rcases answer with (_ | _) | _ <;>
-      grind [TellsTcp, NextRow, Relisted, OpensOnce, Program.opened, → answered_elsewhere]
   case tcpClose h answer => cases answer <;> grind [TellsTcp, Program.ending]
   all_goals
     rename_i answer

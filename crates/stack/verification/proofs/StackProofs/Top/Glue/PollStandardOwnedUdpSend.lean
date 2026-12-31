@@ -35,21 +35,15 @@ theorem owned_udp_empty_queue_view (q : TxQueue) (len : q.len = 0#usize)
     (metaSize : q.meta.slice.length = 2) (payloadSize : q.payload.slice.length = 1452) :
     UdpQueue.View metaRead payloadRead q [] q.meta.slice q.payload.slice := by
   have zero : q.len.val = 0 := by rw [len]; rfl
-  refine ⟨rfl, rfl, by omega, zero, by omega, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [start, metaSize]
-    decide
-  · intro k range
-    simp at range
-  · rw [tail]
-    rfl
-  · rw [payloadSize]
-    scalar_tac
-  · rw [metaSize]
-    scalar_tac
+  exact
+  { hmeta := rfl, hpay := rfl, len := zero, room := by omega, start := fun some_ => by rw [start]; exact some_
+    slots := fun _ below => by simp at below, layout := by rw [tail]; rfl
+    fitsP := by rw [payloadSize]; scalar_tac
+    fitsM := by rw [metaSize]; scalar_tac }
 
 private theorem push_nonempty (q : TxQueue)
     (v : UdpQueue.View metaRead payloadRead q [] q.meta.slice q.payload.slice)
-    (payloadSize : q.payload.slice.length = 1452)
+    (metaSize : q.meta.slice.length = 2) (payloadSize : q.payload.slice.length = 1452)
     (src : Array U8 4#usize) (dest : addresses.Address) (port : U16) (outbound : Entry)
     (data : Slice U8) (fits : data.length ≤ 1452) :
     ∃ q' at' waited meta' pay',
@@ -62,8 +56,9 @@ private theorem push_nonempty (q : TxQueue)
     v (.V4 src) dest port outbound data
   have success : okPush = true := by
     cases okPush
-    · rcases (run.refused rfl).2 with impossible | tooLarge
+    · rcases (run.refused rfl).2 with impossible | none_ | tooLarge
       · exact (impossible rfl).elim
+      · exact absurd (none_ _ rfl) (by omega)
       · rw [UdpLayerRfc.slice_len_val] at tooLarge
         omega
     · rfl
@@ -165,7 +160,7 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstRow : ss.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
   obtain ⟨q, at', waited, meta', pay', push, queued⟩ := push_nonempty rowA.tx
-    (owned_udp_empty_queue_view rowA.tx empty first tail metaSize paySize)
+    (owned_udp_empty_queue_view rowA.tx empty first tail metaSize paySize) metaSize
     paySize src (.V4 ip) toPort (.Outbound rowA.port check 0#u8 e.hop_limit e.df_mode) data fits
   have notDo : e.df_mode ≠ .Do := by
     change sockets.UdpEntry.EMPTY.df_mode ≠ .Do

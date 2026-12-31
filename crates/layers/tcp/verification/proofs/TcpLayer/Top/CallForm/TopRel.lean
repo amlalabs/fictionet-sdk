@@ -109,14 +109,14 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The rules of the form that read only the log before an event of an IP refusal, of a refused RECEIVE or of a
 RELEASE: the timer runs while a segment is kept, and the last three. -/
-def RefusalRules {Secret : Type} (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+def RefusalRules {Secret : Type} (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig) (l : List (TcpProtoSpec.HostCalls.CallsEv Msg)) : Prop :=
   (∃ cs, TcpProtoSpec.HostCalls.TimerRunsWhileKept cs l) ∧
     TcpProtoSpec.HostCalls.LastRulesOk cfgOf secret tolPpm cfg l none fun _ _ => False
 
 namespace RefusalRules
 
-variable {Secret : Type} {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : TcpProtoSpec.EndpointConfig} {l d : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
 
 /-- A log the form allows meets them. -/
@@ -131,7 +131,7 @@ theorem of_kept
   ⟨⟨cs, runs⟩, last⟩
 
 /-- Events that are no size refusal, refuse no RECEIVE and hold no RELEASE without its CLOSE keep them. -/
-theorem append (rules : RefusalRules cfgOf secret tolPpm cfg l) (sized : ∀ x ∈ d, x.sizeQuiet = true)
+theorem append {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} (rules : RefusalRules cfgOf secret tolPpm cfg l) (sized : ∀ x ∈ d, x.sizeQuiet = true)
     (calls : ∀ x ∈ d, x.callQuiet = true := by call_quiet) :
     RefusalRules cfgOf secret tolPpm cfg (l ++ d) :=
   let ⟨⟨cs, runs⟩, last⟩ := rules
@@ -139,7 +139,7 @@ theorem append (rules : RefusalRules cfgOf secret tolPpm cfg l) (sized : ∀ x �
     TcpProtoSpec.HostCalls.lastRulesOk_append last sized calls⟩
 
 /-- A log that names no connection keeps no segment, by any reading. -/
-theorem runs (rules : RefusalRules cfgOf secret tolPpm cfg l)
+theorem runs {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} (rules : RefusalRules cfgOf secret tolPpm cfg l)
     (none_ : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)) :
     TcpProtoSpec.HostCalls.TimerRunsWhileKept cs l :=
   let ⟨⟨_, runs⟩, _⟩ := rules
@@ -158,7 +158,7 @@ macro "refusals_kept" : tactic =>
 /-- A log whose host events name no connection, with only replies owed, no report pending
 and non-decreasing times, is recoverable at every time. -/
 theorem topRel_recoverable {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {q : List TcpProtoSpec.HostCalls.QueuedReply}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
@@ -174,7 +174,7 @@ theorem topRel_recoverable {Secret : Type}
 
 /-- Such a log is allowed. -/
 theorem topRel_allowed {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {q : List TcpProtoSpec.HostCalls.QueuedReply}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
@@ -202,7 +202,7 @@ theorem clock_step_effNow {E B U W D : Type} (r : Rfc E B U W D) (s₀ : Tcp M B
 /-- A clock tick at or after the log's latest time keeps the owed replies, the pending
 reports, the non-decreasing times and `HostNoConnOk`. -/
 theorem tick_keeps {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {q : List TcpProtoSpec.HostCalls.QueuedReply}
     (t : Nat)

@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace TcpLayerNothingLeft
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : RowPlaces} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {own : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clock : U64} {reports advice : Bool}
   {i : Usize} {row : conn.Conn Bf Rn}
 

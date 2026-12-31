@@ -373,7 +373,7 @@ theorem pairsLinked_of_eq (p : Pair Address) : ∀ (cs : List (Inc Message)),
     ⟨Or.inl (by rw [h d (by simp), h c (by simp)]),
       pairsLinked_of_eq p (d :: rest) (fun e he => h e (List.mem_cons_of_mem _ he))⟩
 
-theorem reopens_of_inc {p : Pair Address} {net : Network} (hnet : network p = some net) :
+theorem reopens_of_inc {cfgOf : Secret → LocalConfig} {p : Pair Address} {net : Network} (hnet : network p = some net) :
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) → IncReopens cfgOf secret tolPpm cs →
       Reopens cfgOf secret net tolPpm (cs.map Inc.toConn)
   | [], _, _ => trivial
@@ -382,7 +382,7 @@ theorem reopens_of_inc {p : Pair Address} {net : Network} (hnet : network p = so
     ⟨fun hs => h.1 hs net (by rw [hp b (by simp)]; exact hnet),
       reopens_of_inc hnet (c :: rest) (fun d hd => hp d (List.mem_cons_of_mem _ hd)) h.2⟩
 
-theorem incReopens_of {p : Pair Address} {net : Network} (hnet : network p = some net) :
+theorem incReopens_of {cfgOf : Secret → LocalConfig} {p : Pair Address} {net : Network} (hnet : network p = some net) :
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
       Reopens cfgOf secret net tolPpm (cs.map Inc.toConn) → IncReopens cfgOf secret tolPpm cs
   | [], _, _ => trivial
@@ -402,7 +402,7 @@ theorem own_flatten (cs : List (Inc Message)) :
 /-- A record's reading, with one pair `p` named by all its events, gives
 the connection form's reading over `p`'s IP layer, with the same logs: all
 its logs are for `p`, and its events fit `p`. -/
-theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
+theorem reads_of_recReads {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {p : Pair Address} {net : Network} (hnet : network p = some net) (hne : tl ≠ [])
     (hp : ∀ x ∈ tl, x.pair = some p) (h : RecReads cfgOf secret tolPpm cfg tl cs) :
     (∀ c ∈ cs, c.pair = p) ∧
@@ -471,7 +471,7 @@ theorem reads_of_recReads {tl : List (Tagged Message)} {cs : List (Inc Message)}
 /-- Conversely, connection logs all for `p` that the connection form reads
 over `p`'s IP layer are a record's reading, when its events name `p` and
 fit it. -/
-theorem recReads_of_reads {tl : List (Tagged Message)} {cs : List (Inc Message)}
+theorem recReads_of_reads {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {p : Pair Address} {net : Network} (hnet : network p = some net)
     (hp : ∀ x ∈ tl, x.pair = some p) (hall : ∀ c ∈ cs, c.pair = p)
     (h : Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) (cs.map Inc.toConn))
@@ -527,7 +527,7 @@ theorem incsOf_pair (p : Pair Address) (cs : List (Conn Message)) :
 form reads its events over `p`'s IP layer, both ways: nothing of the
 endpoint rules is left out or added, and the record adds only that its
 events fit `p`. -/
-theorem record_iff_form {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
+theorem record_iff_form {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
     (hnet : network p = some net) (hne : tl ≠ []) (hp : ∀ x ∈ tl, x.pair = some p) :
     (∃ cs, RecReads cfgOf secret tolPpm cfg tl cs) ↔
       (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Allowed (tl.map Tagged.ev) ∧
@@ -541,7 +541,7 @@ theorem record_iff_form {tl : List (Tagged Message)} {p : Pair Address} {net : N
     rw [incsOf_toConn]
     exact r
 
-theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some net) :
+theorem incLive_iff {cfgOf : Secret → LocalConfig} {p : Pair Address} {net : Network} (hnet : network p = some net) :
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
       (IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs ↔
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
@@ -559,11 +559,11 @@ theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some 
         exact h
       · intro h
         exact ⟨net, by rw [hp c List.mem_cons_self]; exact hnet, h⟩
-    have ih := incLive_iff hnet rest (fun d hd => hp d (List.mem_cons_of_mem _ hd))
+    have ih := incLive_iff (cfgOf := cfgOf) hnet rest (fun d hd => hp d (List.mem_cons_of_mem _ hd))
     simp only [IncLive, List.map_cons, AllLive, hc, ih]
 
 /-- The same for finished logs. -/
-theorem record_finished_iff {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
+theorem record_finished_iff {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {p : Pair Address} {net : Network}
     (hnet : network p = some net) (hne : tl ≠ []) (hp : ∀ x ∈ tl, x.pair = some p) :
     (∃ cs, RecReads cfgOf secret tolPpm cfg tl cs ∧
         (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
@@ -734,7 +734,7 @@ theorem firstMatchingListener_eq_some {cs : Nat → List (Inc Message)} {pre : L
       · exact absurd yes bound
       · exact le
 
-theorem recReads_congr_staleOffer {tl : List (Tagged Message)} {cs : List (Inc Message)}
+theorem recReads_congr_staleOffer {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)}
     {h₀ : Inc Message → Bool}
     (hagree : ∀ c ∈ cs, ∀ i x m, (entries c.log)[i]? = some (.received x m) →
@@ -746,7 +746,7 @@ theorem recReads_congr_staleOffer {tl : List (Tagged Message)} {cs : List (Inc M
   obtain ⟨net, hnet, hev, htr⟩ := oks c hc
   exact ⟨net, hnet, hev, htr.congr_staleOffer (hagree c hc)⟩
 
-theorem recReads_replace_handedOff {tl : List (Tagged Message)} {cs : List (Inc Message)}
+theorem recReads_replace_handedOff {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {s : Inc Message → Nat → List (Option Bool)}
     {h₁ h₂ : Inc Message → Bool}
     (hagree : ∀ c ∈ cs, h₂ c = false → h₁ c = false)
@@ -757,7 +757,7 @@ theorem recReads_replace_handedOff {tl : List (Tagged Message)} {cs : List (Inc 
   obtain ⟨net, hnet, hev, htr⟩ := oks c hc
   exact ⟨net, hnet, hev, htr.replace_isnClockDrivenOk (fun hf => htr.isnClockDrivenOk (hagree c hc hf))⟩
 
-theorem recReads_iff_of_all_none {tl : List (Tagged Message)} {cs : List (Inc Message)}
+theorem recReads_iff_of_all_none {cfgOf : Secret → LocalConfig} {tl : List (Tagged Message)} {cs : List (Inc Message)}
     {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
     (hnone : ∀ c ∈ cs, ∀ i x m, (entries c.log)[i]? = some (.received x m) →
       isTwSynDrop c.agreed (proj ((entries c.log).take i)) x = true → ∀ o ∈ s c i, o = none) :
@@ -773,7 +773,7 @@ theorem recReads_iff_of_all_none {tl : List (Tagged Message)} {cs : List (Inc Me
     obtain ⟨net, hnet, hev, htr⟩ := oks c hc
     exact ⟨net, hnet, hev, (EndpointTraceUntimed.iff_of_all_none (hnone c hc)).mpr htr⟩
 
-theorem incLive_congr_staleOffer {s₁ s₂ : Inc Message → Nat → List (Option Bool)}
+theorem incLive_congr_staleOffer {cfgOf : Secret → LocalConfig} {s₁ s₂ : Inc Message → Nat → List (Option Bool)}
     {h₀ : Inc Message → Bool}
     (cs : List (Inc Message))
     (hagree : ∀ c ∈ cs, ∀ i x m, (entries c.log)[i]? = some (.received x m) →
@@ -793,7 +793,7 @@ theorem incLive_congr_staleOffer {s₁ s₂ : Inc Message → Nat → List (Opti
       c.agreed (entries c.log) c.start.isReopened (s₂ c) (h₀ c) (c.own.any Ev.isRebuilt)).mpr
       ⟨hut.1.congr_staleOffer (hagree c List.mem_cons_self), hut.2⟩, hfin.2⟩
 
-theorem incLive_replace_handedOff {s : Inc Message → Nat → List (Option Bool)}
+theorem incLive_replace_handedOff {cfgOf : Secret → LocalConfig} {s : Inc Message → Nat → List (Option Bool)}
     {h₁ h₂ : Inc Message → Bool}
     (cs : List (Inc Message))
     (hagree : ∀ c ∈ cs, h₂ c = false → h₁ c = false) :
@@ -813,7 +813,7 @@ theorem incLive_replace_handedOff {s : Inc Message → Nat → List (Option Bool
       ⟨hut.1.replace_isnClockDrivenOk (fun hf => hut.1.isnClockDrivenOk (hagree c List.mem_cons_self hf)),
        hut.2⟩, hfin.2⟩
 
-theorem incLive_iff_of_all_none {s : Inc Message → Nat → List (Option Bool)}
+theorem incLive_iff_of_all_none {cfgOf : Secret → LocalConfig} {s : Inc Message → Nat → List (Option Bool)}
     {h₀ : Inc Message → Bool}
     (cs : List (Inc Message))
     (hnone : ∀ c ∈ cs, ∀ i x m, (entries c.log)[i]? = some (.received x m) →

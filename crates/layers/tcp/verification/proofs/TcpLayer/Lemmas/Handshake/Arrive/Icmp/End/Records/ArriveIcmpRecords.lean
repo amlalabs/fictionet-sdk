@@ -95,11 +95,11 @@ open TcpLayerScoreboard (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreadsW : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnbW : NotBeforeInv deviceMtu mem laws s cs l) (hdueW : DueInv deviceMtu mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs) :
@@ -115,7 +115,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →
       ((tcpErroredOf e).protocol = 6 →
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
-          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+          ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog l)).tcbs) →
       IcmpArrivalRecords mem laws config key cookieKey deviceMtu s cs l h now
         (.Upward (.Error p e)) := by

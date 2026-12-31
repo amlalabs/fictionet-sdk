@@ -26,7 +26,7 @@ theorem PublicCall.Saw.no_lower {p : PublicProfile} {before after : p.State} {ca
     (quiet : call.IsQuietLower) :
     PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = [] := by
   have still : call.handsUp = false := by cases call <;> first | rfl | exact (quiet : False).elim
-  rcases saw.cases still with ⟨_, rfl, _⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨record, _, _, rfl⟩ | set | made
+  rcases saw.cases still with ⟨_, rfl, _⟩ | ⟨_, _, _, _, _, _, rfl⟩ | ⟨record, _, _, rfl⟩ | set | made
   · exact ⟨rfl, rfl⟩
   · exact tcpRanSeen_lower _ _
   · cases record <;> exact ⟨(udpRan_seen_others _ _).1, (udpRan_seen_others _ _).2.2.1⟩

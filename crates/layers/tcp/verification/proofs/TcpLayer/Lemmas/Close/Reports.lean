@@ -673,7 +673,7 @@ theorem replay_after_pull {ext : List (CallsEv Msg)} {prs₁ prs₂ : List (Nat 
 
 /-- Pulling an existing report `(nm, r)` from a `NoDupSlot` pending-report list
 at time `t ≥ latest l` preserves `Recoverable` (`OnTime`). -/
-theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
+theorem onTime_pullReport (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {prs prs' : List (Nat × Report)} {t nm : Nat} {r : Report}
     (hprs : pendingReports l = some prs) (hnd : NoDupSlot prs)
     (hrem : removeReport nm r prs = some prs')
@@ -721,7 +721,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     rw [pendingReportsFrom_append, pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, reportsStep, hrem]
     exact hpend'
-  have hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+  have hicmp' : UnmatchedIcmpOk (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (l ++ ([CallsEv.pullReport t nm r] ++ ext')) (tcpCookieTags cookieKey) := by
     have prefixSafe := (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp hicmp).1
     apply unmatchedIcmpOk_append prefixSafe
@@ -756,7 +756,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
 /-- Dropping a `pullReport` at `t ≥ latest l` preserves `Recoverable`: any
 finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`
 by prepending `.pullReport t nm r` (which is `Own` with time `t ≥ latest l`). -/
-theorem recoverable_drop_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
+theorem recoverable_drop_pullReport (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {t nm : Nat} {r : Report} {t' : Nat}
     (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) (hle : t ≤ t')
     (hrec : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [.pullReport t nm r]) t') :

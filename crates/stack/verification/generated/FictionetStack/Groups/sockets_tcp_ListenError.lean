@@ -6,7 +6,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpState
 public import FictionetLayerTcp.Groups.stream_Tcp_row_state
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
 public section

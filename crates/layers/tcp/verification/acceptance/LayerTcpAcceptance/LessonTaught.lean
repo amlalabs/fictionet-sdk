@@ -44,10 +44,10 @@ private theorem not_in_flight {a : Agreed} {p : List Event} (none_ : ourSyns p =
 
 /-- A quoted sequence number of an open connection is in flight in every reading or in none. -/
 theorem seqInFlight_same
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (last : (ds (slotRecordId i row)).getLast? = some d) (live : ended d.proto = false) (e : IcmpError Msg) :
@@ -137,7 +137,7 @@ private theorem finds (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.de
 
 /-- The lesson the host keeps after an ICMP error is the lesson of that error, in every reading. -/
 theorem error_teaches (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
-    (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads c l cs)
+    (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads mem c l cs)
     (is : s'.too_big = some t) : Lesson cs l (.Upward (.Error proto e)) t := by
   cases finds rel run with
   | nothing kept => rw [kept] at is; cases is
@@ -161,7 +161,7 @@ theorem error_teaches (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.de
 
 /-- The lesson of an ICMP error for a connection of the log is kept. -/
 theorem lesson_is_kept (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
-    (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads c l cs)
+    (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) (reads : Reads mem c l cs)
     {p : Lookup.Pair AddressesRoutes.Address} {nm : Nat} {last : Inc Msg} (tcp : e.protocol.val = 6)
     (big : fictionet_interface_datagrams.ErroredSharedASliceU8.too_big e = ok (some t))
     (pair : icmpQuotedPair (tcpErroredOf e) = some p) (named : nm ∈ HostForm.names (toHostLog (project l)))
@@ -205,7 +205,7 @@ theorem lesson_is_kept (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.d
 /-- The lesson kept after an ICMP error was taught by it. -/
 theorem error_keeps_lesson (rel : TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s l h)
     (run : (tcpTakes mem).arrive s now (.Upward (.Error proto e)) = ok (a, s')) :
-    LessonKept c s' l (h ++ [.below (.Upward (.Error proto e))]) := by
+    LessonKept mem c s' l (h ++ [.below (.Upward (.Error proto e))]) := by
   intro t is
   refine ⟨l, [], h, [], _, (List.append_nil l).symm, rfl, ?_, fun cs reads => error_teaches rel run reads is⟩
   obtain ⟨-, _, base, -⟩ := rel

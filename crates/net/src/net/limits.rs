@@ -1,11 +1,13 @@
-//! How many sockets a [`Net`](super::Net) has, their buffers, how many
-//! neighbors its link knows, and its IP packets.
+//! How many sockets of each size a [`Net`](super::Net) in memory you lend has,
+//! how many neighbors its link knows, and its IP packets.
 
 use fictionet_block::Borrowed;
 use fictionet_layer_link::OWED_UP;
 use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_stack::sockets::layout::{add, mul};
-use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
+use fictionet_stack::sockets::{
+    LayoutError, SocketConfig, SocketLayout, TcpBuffers, UdpBuffers, queue_sizes, socket_layout,
+};
 use fictionet_stack::{message_arena, reassembly_arena};
 
 use crate::iface::borrowed::octets;
@@ -26,45 +28,48 @@ const FEWEST_PACKET_BYTES: usize = 68;
 /// each datagram that can be in reassembly.
 const FEWEST_MESSAGES: usize = fictionet_layer_ip::SLOTS;
 
-/// How many sockets a network has, how large their buffers are, and how many
-/// neighbors it knows. It sets the memory the network takes.
+/// How many sockets of each size a network without a heap has, how many
+/// neighbors it knows, and its IP packets. It sets the memory the network takes:
+/// [`Builder::build_in`](crate::Builder::build_in).
 ///
-/// Say how many sockets you need: without that there are none. The buffers have
-/// a size by default, with which a TCP socket takes 256 KiB and a UDP socket
-/// 133 KiB (on a 64-bit machine).
-///
-/// All TCP sockets of a network have the same buffers, and so have all UDP
-/// sockets.
+/// Sockets come in groups: so many with buffers of this size. There are no
+/// others, so a call that opens one answers `Full` when all that are large enough
+/// are taken. It takes, of the free sockets whose buffers are both at least as
+/// large as it asks, the one with the fewest bytes, and of several the first in
+/// the order given here.
 ///
 /// ```
 /// use fictionet_net::Limits;
+/// use fictionet_net::socket::tcp::TcpBuffers;
+/// use fictionet_net::socket::udp::UdpBuffers;
 ///
+/// const SMALL: TcpBuffers = TcpBuffers::new()
+///     .receive_bytes(2048)
+///     .send_bytes(2048)
+///     .early_runs(8);
 /// const MAX: Limits = Limits::new()
-///     .tcp_sockets(4)
-///     .tcp_receive_bytes(2048)
-///     .tcp_send_bytes(2048)
-///     .tcp_early_runs(8)
-///     .udp_sockets(2)
-///     .udp_datagrams(4)
-///     .udp_queue_bytes(2048);
+///     .tcp(&[(3, SMALL), (1, TcpBuffers::new())])
+///     .udp(&[(2, UdpBuffers::new().datagrams(4).bytes(2048))]);
 /// assert!(MAX.try_memory_bytes().is_ok());
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    tcp: fictionet_layer_tcp::Config,
-    udp: fictionet_layer_udp::Config,
-    neighbors: Neighbors,
+#[derive(Clone, Copy, Debug, Eq)]
+#[must_use]
+pub struct Limits<'a> {
+    pub(super) tcp: &'a [(usize, TcpBuffers)],
+    pub(super) udp: &'a [(usize, UdpBuffers)],
+    pub(super) resets: usize,
+    pub(super) neighbors: Neighbors,
     pub(super) packet_bytes: usize,
-    icmp_messages: usize,
+    pub(super) icmp_messages: usize,
 }
 
 /// How many neighbors of each family a network knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Neighbors {
+pub enum Neighbors {
     /// The largest of [`NEIGHBORS`], a place for each socket, and a place for
-    /// each datagram in one socket's queue.
+    /// each datagram in the longest queue of a socket.
     ForSockets,
-    /// What [`Limits::neighbors`] set.
+    /// What `neighbors` set.
     Set(usize),
 }
 
@@ -85,67 +90,36 @@ pub struct Layout {
     pub message_bytes: usize,
 }
 
-impl Limits {
-    /// No sockets yet, and the default size of every buffer.
-    #[must_use]
+impl<'a> Limits<'a> {
+    /// No sockets yet, and the default of everything else.
     pub const fn new() -> Self {
         Self {
-            tcp: fictionet_layer_tcp::Config {
-                connections: 0,
-                receive_bytes: 65_536,
-                send_bytes: 65_536,
-                runs: fictionet_layer_tcp::runs_for(65_536),
-                early_runs: fictionet_layer_tcp::EARLY_RUNS,
-                resets: fictionet_layer_tcp::RESETS,
-            },
-            udp: fictionet_layer_udp::Config {
-                sockets: 0,
-                entries: 16,
-                payload_bytes: 65_536,
-            },
+            tcp: &[],
+            udp: &[],
+            resets: fictionet_layer_tcp::RESETS,
             neighbors: Neighbors::ForSockets,
             packet_bytes: 1500,
             icmp_messages: fictionet_layer_ip::QUEUE,
         }
     }
 
-    /// How many TCP sockets there are. The default is 0.
+    /// How many TCP sockets there are of each size.
     ///
-    /// Each listener takes one, and each connection takes one until it has
-    /// ended, also after [`Net::close`](super::Net::close). That can be four minutes later, if
-    /// your side closed first. When all are taken, `listen` and `connect` answer `Full`.
-    #[must_use]
-    pub const fn tcp_sockets(mut self, count: usize) -> Self {
-        self.tcp.connections = count;
+    /// A listener takes as many as its backlog, and each connection takes one until
+    /// it has ended, also after [`Net::close`](super::Net::close). That can be four
+    /// minutes later, if your side closed first. With the default sizes one takes
+    /// 256 KiB (on a 64-bit machine).
+    pub const fn tcp(mut self, groups: &'a [(usize, TcpBuffers)]) -> Self {
+        self.tcp = groups;
         self
     }
 
-    /// How many received bytes each TCP socket holds until you read them. The
-    /// default is 65,536.
+    /// How many UDP sockets there are of each size.
     ///
-    /// The other side sends no more than fits, so a small buffer makes a
-    /// connection over a long way slow. There is no least size.
-    #[must_use]
-    pub const fn tcp_receive_bytes(mut self, bytes: usize) -> Self {
-        self.tcp.receive_bytes = bytes;
-        self
-    }
-
-    /// How many bytes each TCP socket holds until the other side has confirmed
-    /// them. The default is 65,536, and there is no least size. It takes about three times as much memory.
-    #[must_use]
-    pub const fn tcp_send_bytes(mut self, bytes: usize) -> Self {
-        self.tcp.send_bytes = bytes;
-        self.tcp.runs = fictionet_layer_tcp::runs_for(bytes);
-        self
-    }
-
-    /// How many separate pieces of data each TCP socket can hold that arrived
-    /// before the data in front of them. The default is 256, each 16 bytes of
-    /// memory. Data beyond that is dropped, and the other side sends it again.
-    #[must_use]
-    pub const fn tcp_early_runs(mut self, count: usize) -> Self {
-        self.tcp.early_runs = count;
+    /// A closed socket counts until the datagrams it still had to send have gone.
+    /// With the default sizes one takes 133 KiB (on a 64-bit machine).
+    pub const fn udp(mut self, groups: &'a [(usize, UdpBuffers)]) -> Self {
+        self.udp = groups;
         self
     }
 
@@ -155,53 +129,16 @@ impl Limits {
     /// A client is refused when it asks for a port that is not open, or for one whose
     /// listener is busy. Those beyond the limit get no answer and ask again a little
     /// later. [`Net::abort`](super::Net::abort) does not count.
-    #[must_use]
     pub const fn tcp_resets(mut self, count: usize) -> Self {
-        self.tcp.resets = count;
-        self
-    }
-
-    /// How many UDP sockets there is memory for from the start. The default is 0.
-    ///
-    /// A closed socket counts until the datagrams it still had to send have
-    /// gone. When all are taken, `bind_udp` asks the allocator for one more. In an
-    /// array of yours ([`build_in`](crate::Builder::build_in)) it answers `Full`.
-    #[must_use]
-    pub const fn udp_sockets(mut self, count: usize) -> Self {
-        self.udp.sockets = count;
-        self
-    }
-
-    /// How many datagrams each UDP socket holds to be read, and how many to be
-    /// sent. The default is 16, each 104 bytes of memory beside its data. It
-    /// must be at least 1.
-    ///
-    /// Datagrams that arrive while the queue is full are dropped.
-    #[must_use]
-    pub const fn udp_datagrams(mut self, count: usize) -> Self {
-        self.udp.entries = count;
-        self
-    }
-
-    /// How many bytes of data each UDP socket holds to be read, and how many to
-    /// be sent. The default is 65,536, which has room for any datagram. It must
-    /// be at least 1,452.
-    ///
-    /// A datagram is held in one piece. So when more than half of the queue is in
-    /// use, a datagram may be dropped or refused though it would fit by the
-    /// numbers.
-    #[must_use]
-    pub const fn udp_queue_bytes(mut self, bytes: usize) -> Self {
-        self.udp.payload_bytes = bytes;
+        self.resets = count;
         self
     }
 
     /// How many neighbors on the link the network knows at once, `count` of
     /// IPv4 and `count` of IPv6, together 240 octets of memory for each. The
-    /// default is the largest of 64, `tcp_sockets + udp_sockets` and
-    /// `udp_datagrams`. Set it when the sockets together talk to more hosts on
-    /// the link than that. A `count` set here is taken as it is. The number does not
-    /// grow when more UDP sockets are opened than `udp_sockets`.
+    /// default is the largest of 64, the number of sockets, and the most datagrams
+    /// a UDP socket holds. Set it when the sockets together talk to more hosts on
+    /// the link than that. A `count` set here is taken as it is.
     ///
     /// The least `count` is 3; a smaller one has no layout. The network keeps
     /// the places of its two IPv6 default routers, and without one more it
@@ -211,7 +148,6 @@ impl Limits {
     /// reaches all of them, but slowly: a new host takes the place of
     /// another, which is looked up again before the next packet to it, and a
     /// place changes hands at most once a second.
-    #[must_use]
     pub const fn neighbors(mut self, count: usize) -> Self {
         self.neighbors = Neighbors::Set(count);
         self
@@ -225,7 +161,6 @@ impl Limits {
     /// [the guide](crate::guide::devices#large-packets) has a program. The memory for it
     /// is about four times this number to put packets back together in, and once for each of
     /// the [`icmp_messages`](Self::icmp_messages).
-    #[must_use]
     pub const fn packet_bytes(mut self, bytes: usize) -> Self {
         self.packet_bytes = bytes;
         self
@@ -237,7 +172,6 @@ impl Limits {
     ///
     /// Answers wait when the hardware address of the other machine is not known yet, or
     /// when the device is full. While all places are taken, a `ping` gets no answer.
-    #[must_use]
     pub const fn icmp_messages(mut self, count: usize) -> Self {
         self.icmp_messages = count;
         self
@@ -251,20 +185,21 @@ impl Limits {
         false
     }
 
-    /// The places for neighbors of each family, `None` when the count does
-    /// not fit a `usize`.
-    const fn neighbor_places(&self) -> Option<usize> {
+    /// The places for neighbors of each family, for `sockets` in all; `None` when
+    /// the count does not fit a `usize`.
+    const fn neighbor_places(&self, sockets: &SocketLayout) -> Option<usize> {
         if let Neighbors::Set(count) = self.neighbors {
             return Some(count);
         }
-        let Some(mut places) = add(self.tcp.connections, self.udp.sockets) else {
+        let Some(mut places) = add(sockets.tcp, sockets.udp) else {
             return None;
         };
-        if places < self.udp.entries {
-            places = self.udp.entries;
-        }
         if places < NEIGHBORS {
             places = NEIGHBORS;
+        }
+        let datagrams = most_datagrams(self.udp);
+        if places < datagrams {
+            places = datagrams;
         }
         Some(places)
     }
@@ -293,10 +228,12 @@ impl Limits {
     ///
     /// # Errors
     ///
-    /// - [`LayoutError::InvalidConfig`]: a limit is under the least value its
-    ///   method names, or a TCP buffer is above half of `usize::MAX`. The UDP
-    ///   limits count even with no UDP socket.
+    /// - [`LayoutError::InvalidConfig`]: a limit or a size is under the least value
+    ///   its method names, or a size is above half of `usize::MAX`. Those of a group
+    ///   of no sockets count too.
     /// - [`LayoutError::Overflow`]: the size does not fit a `usize`.
+    ///
+    /// When both are so, either may come.
     pub const fn try_memory_bytes(&self) -> Result<usize, LayoutError> {
         match self.layout() {
             Ok(need) => octets::<Borrowed<'_>>(&self.config(), &need),
@@ -316,7 +253,7 @@ impl Limits {
             Ok(sockets) => sockets,
             Err(e) => return Err(e),
         };
-        let Some(neighbors) = self.neighbor_places() else {
+        let Some(neighbors) = self.neighbor_places(&sockets) else {
             return Err(LayoutError::Overflow);
         };
         // One notice for each neighbor that does not answer, beside the rest.
@@ -343,17 +280,67 @@ impl Limits {
 
     /// These limits as the socket set's. The stack still gives each set a
     /// number, and every set takes this one.
-    #[must_use]
-    pub(crate) const fn config(&self) -> SocketConfig {
+    pub(crate) const fn config(&self) -> SocketConfig<'a> {
         SocketConfig {
             id: 0,
+            resets: self.resets,
             tcp: self.tcp,
             udp: self.udp,
         }
     }
 }
 
-impl Default for Limits {
+/// The most datagrams a queue of the UDP sockets of `groups` holds.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of the groups"
+)]
+const fn most_datagrams(groups: &[(usize, UdpBuffers)]) -> usize {
+    let (mut most, mut at) = (0, 0);
+    while at < groups.len() {
+        let (_, buffers) = groups[at];
+        let datagrams = queue_sizes(&buffers).entries;
+        if most < datagrams {
+            most = datagrams;
+        }
+        at += 1;
+    }
+    most
+}
+
+impl PartialEq for Limits<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        same_groups(self.tcp, other.tcp)
+            && same_groups(self.udp, other.udp)
+            && self.resets == other.resets
+            && self.neighbors == other.neighbors
+            && self.packet_bytes == other.packet_bytes
+            && self.icmp_messages == other.icmp_messages
+    }
+}
+
+/// The two have the same sizes, and as many sockets of each, in the same order.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of both"
+)]
+fn same_groups<B: PartialEq>(a: &[(usize, B)], b: &[(usize, B)]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < a.len() {
+        if a[at].0 != b[at].0 || a[at].1 != b[at].1 {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+impl Default for Limits<'_> {
     fn default() -> Self {
         Self::new()
     }

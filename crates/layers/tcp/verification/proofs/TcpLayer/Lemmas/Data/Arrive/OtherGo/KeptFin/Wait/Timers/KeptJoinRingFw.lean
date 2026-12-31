@@ -55,7 +55,7 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitTimers
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The receive ring of the CLOSING / TIME-WAIT row** (the FIN-WAIT analog of
 `TcpLayerTopDataArriveOtherGoKeptFin.kept_join_ring`): `BackedFinReceiveBytes` keeps the storage
@@ -87,9 +87,9 @@ theorem kept_join_ring_fw
     (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg) :
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-        tcpShiftFor config.receive_bytes.val ∧
+        tcpShiftFor (config.receive_bytes (slotRecordId at_ c)).val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.receive_bytes (slotRecordId at_ c)).val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
   obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, _, _, beforeFin, -, -, hb, hring, -⟩ :=

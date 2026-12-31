@@ -28,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **`RowsInv` after a seated cookie confirmation.** -/
 theorem seated_rowsInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg} {at_ : Usize} {row c' : conn.Conn Bf Rn}
     {srcA dstA : fictionet_core.addresses.Address} {net0 : fictionet_proto_tcp.segment.Network}
@@ -36,7 +36,7 @@ theorem seated_rowsInv
     {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
@@ -51,7 +51,7 @@ theorem seated_rowsInv
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (synTaken : r.d.action = .process) (values : FirstOf a r.seg) (_ackTaken : y.d.action = .process)
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv)]))
@@ -65,7 +65,7 @@ theorem seated_rowsInv
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs2_gen : s2.generation = s.generation)
     (hr'_gen : c'.generation = row.generation) (hest : c'.state = .Established)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s2
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv))) :
     RowsInv mem laws config key cookieKey deviceMtu s2

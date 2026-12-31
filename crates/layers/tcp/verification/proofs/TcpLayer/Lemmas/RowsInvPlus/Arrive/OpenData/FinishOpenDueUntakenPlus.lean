@@ -272,7 +272,7 @@ section CoreSteps
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `stalledSince` is unchanged across any non-`.process` arrival `.received x m`. -/
 theorem stalledSince_snoc_np {M' : Type} {x : Rx} (hne : x.d.action ≠ .process)
@@ -657,7 +657,7 @@ section UnifiedOpenStep
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 2: Unified classified open-data step (`openData_classified_step_records`) -/
 
@@ -666,7 +666,7 @@ row (`hasFin = false` or `true`): the row stays open, so its records are those o
 processed arrival leaves against the log it makes. -/
 def OpenGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rs0 : ReceiveState}
@@ -677,7 +677,7 @@ def OpenGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U
     {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {urg : Option Nat},
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ c → IsCloseOrOpenState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -703,7 +703,7 @@ def OpenGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U
     (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true) →
     (rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs) →
-    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →
     sg.at.val + sg.text.val ≤ bytes.length →
     -- the SACK blocks the run hands the ACK check are the decoded options' blocks, or none
@@ -723,7 +723,7 @@ section ClosingTickSecondLookup
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 3: Closing-tick second-lookup `ArriveOblPlus` (`arrive_open_tick_closed_plus`) -/
 
@@ -846,7 +846,7 @@ theorem finish_open_due_untaken_plus
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (prepare : 0 < s.owed_len.val → OwesReply mem s now)
-    (control : MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    (control : MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record b)))
     (arrived : Tcp.arrive_ready mem s now b = ok (.Done, sf))
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } after)
@@ -884,7 +884,7 @@ section ResidualsAndEntry
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 5: Minimal residual bundle & drop-in `arrive_openData_plus` -/
 
@@ -896,7 +896,7 @@ records (`fourTuple_deferred_controlOnly_of_plus`); the prepare step, the tick c
 deferred tick receipt and the quiet / peer-FIN Go steps are parameters of
 `arrive_openData_plus`, supplied by the top theorem's own inputs. -/
 structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   goRecords : (OpenGoRowRecords cookieKey deviceMtu)
 
 end ResidualsAndEntry

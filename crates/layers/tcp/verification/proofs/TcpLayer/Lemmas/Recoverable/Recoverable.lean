@@ -90,9 +90,9 @@ theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalC
     active⟩
 
 theorem hostChallengeThrottleOk_without_host_limit
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {l : List (CallsEv Msg)} {cookies : Option Cookie.Tag}
-    (limit : (cfgOf secret).hostChallengeLimit = none) :
+    (limit : (cfgOf secret).host.hostChallengeLimit = none) :
     HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies := by
   intro cs reads i nm tag r more atTag event throttled
   have member := List.mem_of_getElem? atTag
@@ -117,12 +117,13 @@ theorem hostChallengeThrottleOk_without_host_limit
       -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, challenge, -⟩ := trace
   have impossible := (challenge k r more get).1 throttled
+  have limit : (ownConfig cfgOf nm secret).hostChallengeLimit = none := limit
   simp [limit] at impossible
 
 variable {settled : Nat → Nat → Prop}
 
 theorem unmatchedIcmpOk_of_recoverable
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
     (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
     UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
@@ -136,7 +137,7 @@ theorem unmatchedIcmpOk_of_recoverable
   exact finding reads
 
 theorem lastRulesOk_of_recoverable
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
     (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
     LastRulesOk cfgOf secret tolPpm cfg l cookies settled := by
@@ -151,11 +152,11 @@ Every `TcpTopRel` state with `s.clock.val ≤ t`, `AckDeadlinesOkCalls` on all i
 and no missed `needsAck` deadline by `t` on any active row is finished by events at `t`, which end
 every connection log (`Finishes`). -/
 theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (ht : s.clock.val ≤ t)
     (hack_all : ∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm,
@@ -169,12 +170,12 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     ∃ (ext : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)),
       (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e ∧
         e.time = some t) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ ext)) cs' (tcpCookieTags cookieKey) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ ext) ∧
       ∀ nm ∈ names (toHostLog (l ++ ext)), nm ∈ names (toHostLog l) ∧
@@ -210,7 +211,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [Option.bind_some]
     exact drainReports_pendingReports t prs
   have hnd1 : NonDecreasing l1 :=
-    nonDecreasing_append_const (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key)
+    nonDecreasing_append_const (cfgOf := tcpNamedConfigOf config.receive_bytes deviceMtu) (secret := key)
       (tolPpm := 0) (cfg := tcpEndpointConfig) hClk.non_decreasing hlat_l (drainAll_time t ost prs)
   have hlat1 : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l1 ≤ t := by
     show Machines.Rfc.latest _ (l ++ dr) ≤ t
@@ -285,14 +286,14 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         exact Option.some.inj (TcpLayerScoreboard.ok_inj (h1.symm.trans h2))
       rw [hrow_eq, hieq]
   let finishedOn (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat) (c : Inc Msg) :=
-    IncFinishedCalls (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' nm c
+    IncFinishedCalls (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig l' nm c
       (hostStaleOffer (toHostLog l') cs' nm c) (hostHandedOff (toHostLog l') cs' nm c) ∧
       ∃ before ∈ cs nm, Finishes before c
   have hclosed_fin : ∀ (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat),
       nm ∈ names (toHostLog l) → ∀ c ∈ cs nm, ¬ ActiveRowOwns deviceMtu mem laws s l nm c →
       (∀ c' ∈ cs nm, AckDeadlinesOkCalls l' nm c'.agreed c'.proto) →
       (∀ r, AckDeferredBelow l nm r → AckDeferredBelow l' nm r) →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) →
       nm ∈ names (toHostLog l') → c ∈ cs' nm → finishedOn l' cs' nm c := by
     intro l' cs' nm hnm c hc hna hack' hdef_mono reads named member
     have hcl := hRows.closed_inc_ended nm hnm c hc hna
@@ -315,7 +316,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ nm, nm ∈ todo → nm ∉ done) →
       ∀ (l_cur : List (CallsEv Msg)) (cs_cur : Nat → List (Inc Msg)),
         (∀ nm r, AckDeferredBelow l nm r → AckDeferredBelow l_cur nm r) →
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur (tcpCookieTags cookieKey) →
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur (tcpCookieTags cookieKey) →
         TimerRunsWhileKept cs_cur l_cur →
         TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l_cur) →
         owedState l_cur = some OwedState.empty →
@@ -329,7 +330,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           ∀ c ∈ cs_cur n, finishedOn l_cur cs_cur n c) →
         ∃ (ext : List (CallsEv Msg)) (cs_fin : Nat → List (Inc Msg)),
           (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e ∧ e.time = some t) ∧
-          HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin (tcpCookieTags cookieKey) ∧
+          HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin (tcpCookieTags cookieKey) ∧
           TimerRunsWhileKept cs_fin (l_cur ++ ext) ∧
           owedState (l_cur ++ ext) = some OwedState.empty ∧
           pendingReports (l_cur ++ ext) = some [] ∧
@@ -507,7 +508,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ext_live, cs_fin, hext_own, hR_fin, runs_fin, how_fin, hpr_fin, hnd_fin, hnames_fin, hsame_fin, hdone_fin, hdef_fin⟩ :=
     hstep_all liveNms [] hlive_nodup (fun _ h => h) (fun _ h => by cases h) (fun _ _ h => by cases h)
       l1 cs (fun nm r hr => ackDeferredBelow_append_right hr) (by rw [hhost1]; exact hR)
-      (hRows.timers_kept.append (own_keeps_none (drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu)
+      (hRows.timers_kept.append (own_keeps_none (drainAll_own (cfgOf := tcpNamedConfigOf config.receive_bytes deviceMtu)
         (secret := key) (tolPpm := 0) (cfg := tcpEndpointConfig) t ost prs)))
       (by rw [hhost1]; exact hRows.handOffs_complete) how1 hpr1 hnd1 hth1 hlat1 (fun n => by rw [hhost1]) (fun _ _ => rfl) (fun _ h => by cases h)
   -- Combine `dr ++ ext_live`!
@@ -552,18 +553,18 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨(hnames_fin nm).mp hnm, fun c hc => (allFin nm hnm c hc).2⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · exact ⟨drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key)
+    · exact ⟨drainAll_own (cfgOf := tcpNamedConfigOf config.receive_bytes deviceMtu) (secret := key)
         (tolPpm := 0) (cfg := tcpEndpointConfig) t ost prs e h1, drainAll_time t ost prs e h1⟩
     · exact hext_own e h2
   · have hle_eq : l ++ (dr ++ ext_live) = l1 ++ ext_live := (List.append_assoc l dr ext_live).symm
     rw [hle_eq]
-    have safe : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have safe : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (l ++ (dr ++ ext_live)) (tcpCookieTags cookieKey) := by
       apply unmatchedIcmpOk_append icmp
       intro e mem when feedback eq
       have owned : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e := by
         rcases List.mem_append.mp mem with drained | generated
-        · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
+        · exact drainAll_own (cfgOf := tcpNamedConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
             (cfg := tcpEndpointConfig) t ost prs e drained
         · exact (hext_own e generated).1
       subst e
@@ -576,7 +577,7 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e := by
           intro e mem
           rcases List.mem_append.mp mem with drained | generated
-          · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
+          · exact drainAll_own (cfgOf := tcpNamedConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
               (cfg := tcpEndpointConfig) t ost prs e drained
           · exact (hext_own e generated).1
         exact lastRulesOk_append pathOk
@@ -596,11 +597,11 @@ theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `finished_of_rel_at`, without what the finishing events are. -/
 theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (ht : s.clock.val ≤ t)
     (hack_all : ∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm,
@@ -614,8 +615,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
   obtain ⟨ext, _, own, _, finished, _⟩ :=
     finished_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed hno_missed icmp pathOk

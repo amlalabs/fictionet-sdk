@@ -12,14 +12,10 @@ set_option autoImplicit false
 
 namespace UdpBuild
 
-/-- A queue configuration: sockets, entries per queue and payload octets per queue. -/
+/-- A configuration for this many sockets. -/
 @[simp] abbrev config
-    (sockets : Usize)
-    (entries : Usize)
-    (payload_bytes : Usize) :
+    (sockets : Usize) :
     memory.Config :=
-  { sockets := sockets,
-    entries := entries,
-    payload_bytes := payload_bytes }
+  { sockets := sockets }
 
 end UdpBuild

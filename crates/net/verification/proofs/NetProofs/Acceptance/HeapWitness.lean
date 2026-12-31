@@ -51,21 +51,43 @@ def counted : fictionet_net.iface.heap.Heap (Nat × Nat) Unit where
   give_back := fun g _ => ok g
 
 theorem counted_grows : Grows counted where
-  places
-    | _, _, (0, _), _, _ => ⟨none, _, rfl, nofun⟩
-    | _, _, (_ + 1, _), n, value => ⟨_, _, rfl, by rintro _ ⟨⟩; exact same_val value n⟩
+  later := ⟨true, rfl⟩
+  nothing _ _ _ _ _ value := ⟨same value 0#usize, rfl⟩
+  places _ _ g n value := by
+    by_cases none_ : n = 0#usize
+    · exact ⟨some (same value n), g, congrArg ok (ite_eq_left none_), by rintro _ ⟨⟩; exact same_val value n⟩
+    rcases g with ⟨_ | _, _⟩
+    · exact ⟨none, _, congrArg ok (ite_eq_right none_), nofun⟩
+    · exact ⟨some (same value n), _, congrArg ok (ite_eq_right none_), by rintro _ ⟨⟩; exact same_val value n⟩
   grow
     | (0, _), table, _ => ⟨false, _, table, rfl, rfl, nofun, fun _ => rfl⟩
     | (_ + 1, _), _, _ => ⟨true, _, _, rfl, rfl, fun _ => le_rfl, nofun⟩
   give_back g _ := ⟨g, rfl⟩
 
 theorem counted_counts : CountsRefusals counted (·.2) where
-  places {_ _ g} _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
+  places {_ _ g _ n} _ _ run := by
+    have run := Library.ok_inj run
+    split at run
+    · cases run; rfl
+    · rcases g with ⟨_ | _, _⟩ <;> cases run <;> rfl
   grow {_ g} _ _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
   give_back run := by cases Library.ok_inj run; rfl
 
 /-- The heap that says it has nothing to give later. -/
 def shut {G A : Type} (heap : fictionet_net.iface.heap.Heap G A) : fictionet_net.iface.heap.Heap G A :=
   { heap with LATER := ok false }
+
+theorem shut_grows {G A : Type} {heap : fictionet_net.iface.heap.Heap G A} (grows : Grows heap) : Grows (shut heap) where
+  later := ⟨false, rfl⟩
+  nothing gives := nomatch Library.ok_inj (gives : ok false = ok true)
+  places := grows.places
+  grow := grows.grow
+  give_back := grows.give_back
+
+theorem shut_counts {G A : Type} {heap : fictionet_net.iface.heap.Heap G A} {refusals : G → Nat}
+    (counts : CountsRefusals heap refusals) : CountsRefusals (shut heap) refusals where
+  places := counts.places
+  grow := counts.grow
+  give_back := counts.give_back
 
 end NetAccept

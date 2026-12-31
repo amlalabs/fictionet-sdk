@@ -96,7 +96,7 @@ structure TableBetween (server client : sockets.TcpHandle) (spare : Option (Loop
   unchanged : i.changed = false
   config : ss.config_gen = i.stack.config_gen
   udpError : ss.udp.udp.send_error = none
-  udpCount : ss.udp.count = 0#usize
+  noUdp : NoUdpSocket ss.udp
   rows : ss.tcp.host.rows = loopbackTcpRowsOf serverRow clientRow (spare.map Prod.fst)
   entries : ss.tcp.entries.val = loopbackEntriesList serverEntry clientEntry (spare.map Prod.snd)
   count : ss.tcp.count.val = 2 + spare.toList.length
@@ -146,6 +146,7 @@ structure AfterSend (server client : sockets.TcpHandle) (serverPort clientPort :
   serverFin : serverRow.incarnation.send.fin = .None ∧ serverRow.incarnation.recv.fin = false
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
+  serverSends : serverRow.send_buffer.storage.val.length = 8192
   holds : Holds serverRow
   client : RowBetween clientRow .Established clientPort serverPort clientSeq serverSeq 8180 8186
   clientFin : clientRow.incarnation.send.fin = .None ∧ clientRow.incarnation.recv.fin = false
@@ -169,6 +170,7 @@ structure AfterFin (server client : sockets.TcpHandle) (serverPort clientPort : 
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverHot : serverRow.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  serverSends : serverRow.send_buffer.storage.val.length = 8192
   holds : Holds serverRow
   client : RowBetween clientRow .FinWait2 clientPort serverPort clientSeq serverSeq 8179 8186
   clientFin : clientRow.incarnation.send.fin = .Sent clientFinAt ∧ clientRow.incarnation.recv.fin = false
@@ -185,6 +187,7 @@ structure AfterClose (server client : sockets.TcpHandle) (spare : Option (Loopba
   closed : serverRow.incarnation.state = .Closed
   owned : serverRow.orphaned = false
   finished : serverRow.incarnation.recv.fin = true
+  serverSends : serverRow.send_buffer.storage.val.length = 8192
   holds : Holds serverRow
   recvCapacity : serverRow.recv_buffer.storage.val.length = 8192
   serverNow : serverRow.now = 0#u64

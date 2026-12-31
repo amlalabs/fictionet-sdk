@@ -23,11 +23,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem live_last
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     {nm : fictionet_interface_streams.tcp.TcpName}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {row : conn.Conn Bf Rn} (slot : SlotSome mem s nm.row row)
     (owned : TcpEffect.ownsName row nm.generation) (live : row.state ≠ .Closed) :
@@ -35,7 +35,7 @@ theorem live_last
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last ∧
       row.generation.val > 0 ∧
       (∀ net, network last.pair = some net →
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
           last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt)) ∧

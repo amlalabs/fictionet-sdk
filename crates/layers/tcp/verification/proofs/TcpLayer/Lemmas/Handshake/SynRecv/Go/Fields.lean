@@ -80,7 +80,7 @@ the send-ready flag for our FIN and owes an ACK outside the receive window, unle
 pacing withholds it. -/
 theorem synRecv_go_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

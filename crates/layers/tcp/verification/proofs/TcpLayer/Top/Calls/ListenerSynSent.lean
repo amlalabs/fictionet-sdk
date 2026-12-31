@@ -26,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- An open row has the number of each SYN that its connection sent, and its ends. -/
 private theorem sent_number (rows : RowsInv mem laws config key cookieKey deviceMtu s cs (project l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
       (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs (project l) i row inc) (sent : tx ∈ txs inc.proto)
     (syn : tx.seg.header.flags.syn = true) :
@@ -60,7 +60,7 @@ def NotDialled (log : List (HostEv Msg)) (nm : Nat) : Prop := ∀ x, .conn nm x 
 
 theorem NotDialled.undialled {log : List (HostEv Msg)} (passive : NotDialled log nm) (rules : RecordRules log) {cs : Nat → List (Inc Msg)}
     {cookies : Option Cookie.Tag}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs cookies)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs cookies)
     (named : nm ∈ names log) : Undialled (cs nm) := fun z there t here b route active => by
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp there
   obtain ⟨q, x, -, there, dials⟩ := dials_of_active rules reads named at_ active
@@ -88,7 +88,9 @@ theorem new_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   have two := CodeRead.of_host base'.only_logged base'.opened reads' rows'.1 named'
   rw [project_append, subLog_hostLog_append] at two
   obtain ⟨some_, c₀, last₀, live₀, known₀, late⟩ := syn_of_open (xs := cs nm) (fun some_ =>
-    ⟨_, _, .of_host base.only_logged base.opened reads rows.1 (TcpLayerCookie.mem_names_of_subLog_ne_nil' some_)⟩) two deaf
+    have named := TcpLayerCookie.mem_names_of_subLog_ne_nil' some_
+    ⟨_, _, (sameFor_after config l es deviceMtu).own named ▸
+      CodeRead.of_host base.only_logged base.opened reads rows.1 named⟩) two deaf
       (passive.undialled rel'.record_rules reads' named') inside sent syn
   -- The row of that connection, before the call and after it.
   have named := TcpLayerCookie.mem_names_of_subLog_ne_nil' some_

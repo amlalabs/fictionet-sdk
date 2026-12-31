@@ -212,7 +212,7 @@ private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry 
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
-theorem entries_time_le_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem entries_time_le_of_hostReads {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)

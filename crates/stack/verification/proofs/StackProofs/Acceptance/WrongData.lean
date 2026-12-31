@@ -227,7 +227,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     rw [show (keepsData q).read = [answerFrame] from readQ.1, List.mem_singleton] at inside
     rw [inside, medium]
     simp [answerFrame, typeIs, packetIn, linkHeader, accepts, fromPeer, ipHead, bothEnds, two, octet, word]
-  have tcp := tells.1
+  have tcp := tells.1.1
   rw [callA] at tcp
   obtain ⟨_, _, rfl, _, _⟩ := tcp
   have addrs₁ : heldBy p.addressing false = [(3221225985, 24)] := held₁.trans k.fresh.addrs

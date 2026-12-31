@@ -66,7 +66,7 @@ theorem action_of_refused {net : Network} {cfg : LocalConfig} {a : Agreed} {p : 
     · rw [ite_eq_left refused] at reply
       exact replies (by rw [ite_eq_left refused]; exact reply)
 
-variable {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret Message : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log : List (HostEv Message)}
   {cs : Nat → List (Inc Message)}
 
@@ -78,7 +78,7 @@ theorem refused_action (reads : HostReads cfgOf secret tolPpm cfg log cs cookies
       (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && phase c.agreed (c.proto.take i) == .synchronized &&
               !timeWait c.agreed (c.proto.take i)) ||
             (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)) = true ∧
-          invalidAckPaced (cfgOf secret) c.agreed (c.proto.take i) x.t = true) ∨
+          invalidAckPaced ((cfgOf secret).of nm) c.agreed (c.proto.take i) x.t = true) ∨
         (timeWait c.agreed (c.proto.take i) = true ∧
           x.seg.isInitialSyn = true ∧
           rfc6191Honor x.d.timestampOffer c.agreed (c.proto.take i) x.seg = false))) := by

@@ -182,7 +182,7 @@ section EstablishedProcOut
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The host events of the optional urgent report and the reaction after a
 receive are the connection events of their entries. -/
@@ -210,11 +210,11 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     {x : Rx} {rs : List (Entry Msg)}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -240,7 +240,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
-      ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
+      ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -260,7 +260,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         AckDeferredBelow l (slotRecordId at_ c) r)
     (hrs : ∀ e ∈ rs, QuietReact e) (hrt : ∀ e ∈ rs, e.time = c.now.val)
     (hstep : ∀ q (optUrg : Option Nat),
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none) m ::
           optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
@@ -504,6 +504,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc hpbs o hor))
       (hfields1 f hts hack_timer hsnd hedge_f ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs hprobe)
+  have sameName : slotRecordId at_ c' = slotRecordId at_ c := TcpLayerTopCloseRowEnd.recordId_same t_gen
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -513,7 +514,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (c'.state = .SynSent →
         c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
         c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        c'.agreed.receive_shift.val = tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val ∧
         c'.early.len = 0#usize) := by
     rw [t_st]
     exact ⟨(fun hh => by rcases hest with e | e | e <;> rw [e] at hh <;> cases hh),
@@ -522,12 +523,12 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have h_receive_shift_sync : HasFourTuple c'.state →
       c'.agreed.receive_shift.val =
         (match c'.state, c'.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
+         | .SynSent, _ => tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val
+         | _, .On => tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val
          | _, .Off => 0) := by
     intro _
     have h0 := hRows.receive_shift_sync at_ c hslot hft
-    rw [t_st, t_agr]; exact h0
+    rw [t_st, t_agr, sameName]; exact h0
   have hncl0 : c.state ≠ .Closed := by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
   have hreset0 := hRows.live_no_reset at_ c hslot hncl0
   have h_live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None :=
@@ -544,8 +545,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have h_live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None :=
     fun _ => by rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot hncl0
   have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val := by
-    rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
+      tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val := by
+    rw [t_slen, sameName]; exact hRows.rx_shift_eq at_ c hslot
   obtain ⟨-, -, -, h_slot_wf⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot
       hmatch0 env hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd
@@ -584,8 +585,9 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val :=
     TcpLayerTopSndShift.snd_shift_sync hR (by rw [hcs_nm]; simp) hmatch0 hft hnss hphase
       hreads.shift_off
-  have hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' :=
-    same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
+  have hok : ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' := by
+    rw [← congrArg config.places sameName]
+    exact same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       history
       hfin hverd hnoadv hce_back none

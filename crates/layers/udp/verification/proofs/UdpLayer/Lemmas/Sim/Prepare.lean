@@ -99,8 +99,8 @@ theorem unicast_valid {a : fictionet_core.addresses.Address} (h : Unicast a) :
 whenever `CfgOk c`, `facts.ephemeral.Permitted`, and every environment draw
 is valid for `facts.ephemeral`. -/
 theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
-    (hset : facts.settings = { receiveBuffer := some c.cap })
-    (hsbuf : facts.sendBuffer = some c.cap)
+    (hset : facts.settings = {})
+    (hsockets : ∀ s ∈ facts.sockets, Udp.Host.HoldsLeast s.octets ∧ s.port = none)
     (hmopt : facts.maxSendOptions = some 0)
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
@@ -140,10 +140,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       · exact unicast_valid ((mem_everyUnicast x).1 hx)
   refine (Udp.Host.coherent_iff facts).2
     { host_addresses := by rw [hview, hhosts]; rfl
-      receive_buffer := by
-        rw [hset]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.min_receive_buffer
-      send_buffer := by
-        rw [hsbuf]; intro cap hc; simp only [Option.some.injEq] at hc; subst hc; exact hcfg.min_receive_buffer
+      sockets := hsockets
       unicast := by rw [hhosts]; exact hvalid
       source_sound := ⟨by rw [hview]; exact hvalid, ?_⟩
       ephemeral := hef
@@ -170,8 +167,8 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
         exact ⟨by rw [hview]; exact listed_mem_hostAddressesOf (by simp [listedAddressesOf, hc6]),
           by simp [Udp.Host.Address.sameFamily, toAddress, Udp.Host.Address.isV4]⟩
   · cases facts
-    dsimp only at hsend hhosts htp hfrag hview hsbuf hmopt
-    subst hsend hhosts htp hfrag hview hsbuf hmopt
+    dsimp only at hsend hhosts htp hfrag hview hmopt
+    subst hsend hhosts htp hfrag hview hmopt
     exact
       { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
         max_options := rfl, owns_source_port := fun _ => rfl, bootstrap := rfl,
@@ -260,10 +257,10 @@ theorem held_source_false_of_unfit
 
 theorem runs_of_runSteps {facts : Udp.Host.Facts} {l es : List (Udp.Host.Ev Msg)}
     {q q' : Udp.Host.Run}
-    (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
     (hs : RunSteps facts q es q') :
-    Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ es) q' := by
   induction hs generalizing l with
   | nil => simpa using hr

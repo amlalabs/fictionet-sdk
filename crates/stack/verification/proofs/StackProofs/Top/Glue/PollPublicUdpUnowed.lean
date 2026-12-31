@@ -11,10 +11,11 @@ import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollPublicUdpGiveUpRoom
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
+import StackProofs.Top.Glue.PollPublicUdpLifecycleConstruction
 import StackProofs.Top.Glue.PollPublicUdpLifecycleRemoveClose
 import StackProofs.Top.Glue.PollPublicUdpRefusalTold
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
-import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollPublicListenerSteps
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPermit
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressReadNative
@@ -55,14 +56,15 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   have closed {next : p.UdpTable} {handle : sockets.UdpHandle} {answer} (minted : handle.tag ≠ 0#u64)
       (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, next)) :
       next.udp.send_error = none := by
-    have done := (udpSockets_close_outcome layer.rows entries table minted ran).2
+    have done := (udpSockets_close_outcome layer entries p.storage.udpMemory table minted ran).2
     cases answer with
     | Err _ => exact kept (by rw [done.2])
     | Ok _ => obtain ⟨_, _, _, _, done⟩ := done; exact kept (by rw [done.fields])
+  have listener on := (call.listener_steps on .any trivial fun _ _ => trivial).1.udp_kept
   cases call with
-  | poll _ _ _ ran => exact poll_told ran
-  | pollIngressSingle _ _ _ ran => exact poll_ingress_single_told ran
-  | pollEgress _ _ _ ran => exact poll_egress_told ran
+  | poll _ _ _ ran => exact poll_told layer entries p.storage.udpMemory ran
+  | pollIngressSingle _ _ _ ran => exact poll_ingress_single_told layer entries p.storage.udpMemory ran
+  | pollEgress _ _ _ ran => exact poll_egress_told layer entries p.storage.udpMemory ran
   | applyRoutes _ _ waits ran => exact synced_unowed unowed (StackEffect.apply_routes_ran waits ran).2
   | setAnyIp _ _ _ ran => exact synced_unowed unowed (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ _ _ _ ran =>
@@ -73,7 +75,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran (interface_learn_neighbour4_told ran)
     exact kept (udp_unblock_told unblocks)
-  | addTcp _ next ran =>
+  | addTcp _ _ next ran =>
     change next.udp.udp.send_error = none
     rw [socketSet_add_tcp_keeps_udp ran]; exact unowed
   | removeTcp _ _ _ next ran =>
@@ -82,15 +84,11 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | releaseTcp _ _ _ next ran =>
     change next.udp.udp.send_error = none
     rw [socketSet_release_tcp_keeps_udp ran]; exact unowed
-  | accept _ _ _ next _ ran =>
-    obtain ⟨_, _, _, alone⟩ :=
-      public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-        p.storage.tcpLayer.rows ran
-    change next.udp.udp.send_error = none
-    rw [alone]; exact unowed
-  | addUdp _ next ran =>
-    obtain ⟨_, add, _⟩ := socketSet_add_udp_native_exact layer.rows entries p.storage.udpGrow table ran
-    exact (add.added layer.rows entries).elim fun _ added => kept (next := next.udp) (by rw [added.layer])
+  | openListener | accept | closeListener | abortListener | setListenerOptions =>
+    exact (congrArg (·.udp.send_error) (listener rfl)).trans unowed
+  | addUdp _ _ next ran =>
+    have add := (socketSet_add_udp_native_exact layer entries p.storage.udpMemory table ran).1
+    exact kept (next := next.udp) (by rw [add.added.layer])
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran =>

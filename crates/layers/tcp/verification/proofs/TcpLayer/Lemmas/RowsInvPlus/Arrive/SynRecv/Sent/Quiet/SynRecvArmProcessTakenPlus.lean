@@ -93,7 +93,7 @@ returns, the processed row meets `RowRecords` against the record's new last inca
 (as `TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords` for an open row). -/
 def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -108,7 +108,7 @@ def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) 
     SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     NotBeforeInv deviceMtu mem laws s cs l →
     DueInv deviceMtu mem laws s cs l →
@@ -150,7 +150,7 @@ def GoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) 
       rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
     (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
     (∀ ceHon q samp,
-      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp)) →
     (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -190,7 +190,7 @@ variable {M Bf Rn Rw Ow : Type}
 `TcpLayerTopHandshakeSynRecvDuePlus.SynRecvProcArmTakenPlus`'s, with `go` the native
 run and `goRecords` the processed row's records. -/
 theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -206,7 +206,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -245,7 +245,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -300,7 +300,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hnoKept : ¬ TcpLayerArrive.KeptFin ({ row with now := eff } : conn.Conn Bf Rn) :=
     TcpLayerTopRowReads.noKeptFin_of_far ((readsR.syn_recv_fresh hsr).early_far)
   have past : TcpLayerOldSyn.PastSyn ({ row with now := eff } : conn.Conn Bf Rn) sg seg :=
-    TcpLayerOldSyn.pastSyn_of_process config.receive_bytes key hm1 env hrfin hseg hflags.1
+    TcpLayerOldSyn.pastSyn_of_process (config.receive_bytes (slotRecordId at_ row)) key hm1 env hrfin hseg hflags.1
       (hact false [] none)
   have hgv : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict ({ row with now := eff } : conn.Conn Bf Rn)
       seg := by
@@ -308,7 +308,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | accept => exact Or.inl hv
     | outsideWindow =>
       exact Or.inr ⟨hv, TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk
-        config.receive_bytes key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
+        (config.receive_bytes (slotRecordId at_ row)) key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1
         (past.no_syn (rxInWin_of_outside hv)) hflags.2⟩
     | rejectSendAck => exact absurd hv hverd.1

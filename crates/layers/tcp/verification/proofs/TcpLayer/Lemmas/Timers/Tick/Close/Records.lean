@@ -43,12 +43,12 @@ theorem closeEntries_last (t : Nat) (adv fresh expired : Bool) (cause : CloseCau
     LastEvent (TcpLayerTopTimersTickCloseRel.closeEntries t adv fresh expired cause r) :=
   ⟨_, _, [.report t r], rfl, rfl, rfl⟩
 
-theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {events : List (Entry Msg)} {t : Nat} {cause : CloseCause}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (connected : HasFourTuple row.state)

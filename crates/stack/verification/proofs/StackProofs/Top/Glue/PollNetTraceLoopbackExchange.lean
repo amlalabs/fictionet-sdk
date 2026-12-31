@@ -86,8 +86,8 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
   mintedB : handleB.tag ≠ 0#u64
   (pkt filled : Slice U8)
   count : Usize
-  addA : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp ss = ok (.Ok handleA, added₁)
-  addB : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp added₁ = ok (.Ok handleB, added₂)
+  addA : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp ss sampleUdpBuffers = ok (.Ok handleA, added₁)
+  addB : sockets.SocketSet.add_udp LoopbackNet.tcp LoopbackNet.udp added₁ sampleUdpBuffers = ok (.Ok handleB, added₂)
   /-- The interface has no address yet. -/
   bindA : iface.InterfaceOf.bind_udp LoopbackNet.link.mem LoopbackNet.ip.mem LoopbackNet.tcp LoopbackNet.udp iface0 added₂ handleA ⟨none, portA⟩ = ok (.Ok (), bound₁)
   bindB : iface.InterfaceOf.bind_udp LoopbackNet.link.mem LoopbackNet.ip.mem LoopbackNet.tcp LoopbackNet.udp iface0 bound₁ handleB ⟨none, portB⟩ = ok (.Ok (), bound₂)
@@ -129,8 +129,8 @@ abbrev final : LoopbackNet.State := ⟨e.iface3, ⟨[], none⟩, { e.delivered w
 /-- The setup, up to the send: the sockets are bound while the interface has no address. -/
 def setUp {last : LoopbackNet.State} (rest : PublicTrace LoopbackNet ⟨e.iface1, ⟨[], none⟩, e.told⟩ last) :
     PublicTrace LoopbackNet (initial iface0 ss) last :=
-  .cons (.addUdp (.Ok e.handleA) e.added₁ e.addA) <|
-  .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
+  .cons (.addUdp _ (.Ok e.handleA) e.added₁ e.addA) <|
+  .cons (.addUdp _ (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA ⟨none, portA⟩ (.Ok ()) e.bound₁ e.bindA) <|
   .cons (.bindUdp e.handleB e.mintedB ⟨none, portB⟩ (.Ok ()) e.bound₂ e.bindB) <|
   .cons (.setIpAddrs bareIpLoopbackCidrs true e.iface1 e.told e.setIpAddrs) rest
@@ -205,7 +205,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       fresh := iface0, receiveLimit := iface0.stack.link.receive_limit, id, tcpCfg := concreteTcpCfg, tcpArenas := concreteTcpArenas
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState
-      udpEntries := concreteUdpEntries, caps := concreteCapacities, ifaceNew := cfg.ifaceNew
+      udpEntries := concreteUdpEntries, ifaceNew := cfg.ifaceNew
       limited := interface_set_receive_limit _ _
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, told, emitted := s₆, delivered := s₇

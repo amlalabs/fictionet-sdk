@@ -59,7 +59,7 @@ namespace TcpLayerTopAssemblyDischarges
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A size refusal taken as a lost segment whose limit lowers the path limit
 keeps `TcpTopInvPlus`, with events at the call. -/
@@ -79,9 +79,9 @@ theorem lost_unsent_step
       if j = at_ then ok (some x) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (turn' : Usize)
     (turnBound : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n →
-      0 < n.val → turn'.val < n.val)
+      turn' = 0#usize ∨ turn'.val < n.val)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (hNB : NotBeforeInv deviceMtu mem laws s' cs (l ++ es)) (hDue : DueInv deviceMtu mem laws s' cs (l ++ es))
@@ -95,9 +95,9 @@ theorem lost_unsent_step
       fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
         limit.val < cfgPath deviceMtu rb key (rowIpVersion row) inc.proto)
     (loweredAll : ∀ (cs₀ : Nat → List (Inc Msg)),
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
+      lowersPath (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
         (slotRecordId at_ row) inc.pair limit.val = true) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ after : conn.Conn Bf Rn,
@@ -115,7 +115,7 @@ theorem lost_unsent_step
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         TcpLayerTopTimersRowUnsentCond.SentIn (slotRecordId at_ row) es' ∧
         TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
-        TcpLayerTopRowsInvPlus.SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+        TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have rel := H.toRel
   have rel' := H'.toRel
@@ -206,7 +206,7 @@ theorem lost_unsent_step
     rw [toHostLog_append (L ++ es1) [ev], toHostLog_append L es1, toHostLog_append L esB,
       List.append_assoc, hostLog1, hostLogB]
     congr 1
-  have hR_B : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR_B : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ esB)) cs2 (tcpCookieTags cookieKey) := by
     rw [← hostSame]; exact P.reads
   have evTimes : ∀ e ∈ esB, e.time = some t :=
@@ -429,7 +429,7 @@ theorem lost_unsent_step
           rcases he with rfl | rfl <;> intro hc <;> cases hc⟩,
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B rowsB fun old => P.skips ?_⟩
+  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B hRows rowsB fun old => P.skips ?_⟩
   · obtain rfl | here := List.mem_cons.mp here
     · refine ⟨P.fits.trans ?_, P.plain⟩
       rw [out1.proto, pathLimit, List.foldl_append]

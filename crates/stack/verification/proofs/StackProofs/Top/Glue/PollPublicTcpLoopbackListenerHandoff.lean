@@ -1,8 +1,11 @@
 import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Glue.PollTcpRowReads
-import StackProofs.Top.Glue.PollPublicNetAcceptLaws
+import StackProofs.Top.Glue.PollPublicNetAcceptOne
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
+import StackProofs.Top.Glue.PollTcpStateAtRow
+import TcpLayer.Top.Calls.NamesLeft
 import TcpLayer.Top.Calls.Status
 
 open Aeneas Aeneas.Std Result
@@ -99,6 +102,7 @@ theorem loopback_tcp_status_of_reached_row
     unfold sockets.tcp.TcpSockets.state_at stream.Tcp.row_state
     simp only [hMem, hRow, Std.bind_ok]
     exact state
+  have sizes := tcpSockets_buffer_sizes (tcp := vecTcpSocketsMemory) (table := ts) vecTcpStorageLaws hRow
   have listen : ∃ endpoint, sockets.tcp.TcpSockets.listened_at vecTcpSocketsMemory ts i expected =
       ok endpoint := by
     have read : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries =
@@ -125,7 +129,7 @@ theorem loopback_tcp_status_of_reached_row
   | none =>
       cases expected <;>
         simp only [Option.map_none, Std.bind_ok, Std.uncurry_apply_pair, tcp_row_unread_eq hRow, sendRead, recvRead,
-          roomRead, readyRead, listen, Bool.false_eq_true, ↓reduceIte] <;>
+          roomRead, readyRead, sizes, listen, Bool.false_eq_true, ↓reduceIte] <;>
         exact ⟨_, rfl, rfl⟩
   | some gen =>
       obtain ⟨opt, read⟩ := layer gen
@@ -133,7 +137,7 @@ theorem loopback_tcp_status_of_reached_row
       simp only [read, Std.bind_ok, Std.uncurry_apply_pair]
       cases opt <;> cases expected <;>
         simp only [Std.bind_ok, Std.uncurry_apply_pair, tcp_row_unread_eq hRow, sendRead, recvRead, roomRead, readyRead,
-          listen, Bool.false_eq_true, ↓reduceIte] <;>
+          sizes, listen, Bool.false_eq_true, ↓reduceIte] <;>
         exact ⟨_, rfl, rfl⟩
 
 theorem row_of_named_entry (ts : LoopbackTcpSockets) (handle : sockets.TcpHandle)
@@ -152,35 +156,6 @@ theorem row_of_named_entry (ts : LoopbackTcpSockets) (handle : sockets.TcpHandle
     rw [hEntry]
   simp only [get, Std.bind_ok, tag, ite_eq_left rfl, ite_true]
 
-private theorem rows_call (ts : LoopbackTcpSockets) (n : Usize)
-    (count : tcpRows.count ts.host.rows = ok n) :
-    sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ts = ok n := by
-  unfold sockets.tcp.TcpSockets.rows Tcp.memory
-  simp only [Std.bind_ok]
-  exact count
-
-private theorem add_loop_skip_named (entries : alloc.vec.Vec sockets.TcpEntry)
-    (count : Usize) (set : U32) (limit i next : Usize) (entry : sockets.TcpEntry)
-    (inside : i < limit) (get : entries.slice.val[i.val]? = some entry)
-    (named : entry.state = .Named) (incr : i + 1#usize = ok next) :
-    sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries count set limit i =
-      sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries count set limit next := by
-  have write : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut entries =
-      ok (entries.slice, alloc.vec.Vec.mk) := rfl
-  have entryMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      entries.slice i = ok (some entry, fun x => entries.slice.set_opt i x) := by
-    change ok (entries.slice.val[i.val]?, fun x => entries.slice.set_opt i x) = _
-    rw [get]
-  have same : entries.slice.set_opt i (some entry) = entries.slice := by
-    apply Slice.ext
-    rw [Slice.set_opt_val_eq, list_set_opt_some]
-    obtain ⟨hi, eq⟩ := List.getElem?_eq_some_iff.mp get
-    subst entry
-    exact List.set_getElem_self hi
-  conv_lhs => rw [sockets.tcp.TcpSockets.add_loop]
-  simp only [inside, ↓reduceIte, write, Std.bind_ok, Std.uncurry_apply_pair, entryMut, Prod.casesOn,
-    named, Bool.false_eq_true, incr, same]
-
 /-- A fully occupied reached two-row TCP table refuses a replacement listener.
 The translated allocation call leaves the complete socket set untouched. -/
 theorem loopback_add_tcp_full_of_two_named (ss : AppVecSockets)
@@ -188,45 +163,78 @@ theorem loopback_add_tcp_full_of_two_named (ss : AppVecSockets)
     (hRows : ss.tcp.host.rows = loopbackTwoTcpRows server client)
     (entries : ss.tcp.entries.slice.val = [first, second])
     (firstNamed : first.state = .Named) (secondNamed : second.state = .Named) :
-    sockets.SocketSet.add_tcp vecTcpSocketsMemory udpMem ss = ok (.Err (), ss) := by
+    sockets.SocketSet.add_tcp vecTcpSocketsMemory udpMem ss loopbackTcpBuffers = ok (.Err (), ss) := by
   have count : tcpRows.count ss.tcp.host.rows = ok 2#usize := by
     rw [hRows]
     exact loopback_row_count server client
-  have firstRead : ss.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
-    rw [entries]; rfl
-  have secondRead : ss.tcp.entries.slice.val[(1#usize : Usize).val]? = some second := by
-    rw [entries]; rfl
-  have loop0 := add_loop_skip_named ss.tcp.entries ss.tcp.count ss.tcp.set 2#usize
-    0#usize 1#usize first (by decide) firstRead firstNamed
-      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  have loop1 := add_loop_skip_named ss.tcp.entries ss.tcp.count ss.tcp.set 2#usize
-    1#usize 2#usize second (by decide) secondRead secondNamed
-      (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-  have last : sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory ss.tcp.entries ss.tcp.count ss.tcp.set
-      2#usize 2#usize = ok (.Err (), ss.tcp.entries, ss.tcp.count) := by
-    rw [sockets.tcp.TcpSockets.add_loop, ite_eq_right (lt_irrefl _)]
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add
-  simp only [rows_call ss.tcp 2#usize count, Std.bind_ok, loop0, loop1, last,
-    Std.uncurry_apply_pair, Prod.casesOn]
+  refine StackEffect.add_tcp_full vecTcpStorageLaws rfl (es := ss.tcp.entries.slice) rfl
+    ((StackEffect.tcpSockets_rows_eq ss.tcp).trans count) fun i inside => ?_
+  rw [slice_getElem?_eq_val, entries]
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.lt_succ_iff.mp inside) with is | is <;> rw [is]
+  · exact ⟨first, rfl, by rw [firstNamed]; exact nofun⟩
+  · exact ⟨second, rfl, by rw [secondNamed]; exact nofun⟩
+
+/-- An entry that no other follows is in no list: taking it out changes nothing. -/
+private theorem alone_unlinked {ts : LoopbackTcpSockets} {handle : sockets.TcpHandle} {i : Usize} {entry : sockets.TcpEntry}
+    (found : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ts handle = ok (.Ok i))
+    (here : ts.entries.slice.val[i.val]? = some entry) (alone : entry.next = none) :
+    sockets.tcp_calls.TcpSockets.next_of vecTcpSocketsMemory ts handle = ok none ∧
+      sockets.tcp_calls.TcpSockets.set_next vecTcpSocketsMemory ts handle none = ok ts := by
+  have read : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries =
+      ok ts.entries.slice := rfl
+  have write : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries =
+      ok (ts.entries.slice, alloc.vec.Vec.mk) := rfl
+  have entryMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) ts.entries.slice i =
+      ok (some entry, fun x => ts.entries.slice.set_opt i x) := by
+    change ok (ts.entries.slice.val[i.val]?, _) = _
+    rw [here]
+  have same_ : ts.entries.slice.set_opt i (some { entry with next := none }) = ts.entries.slice := by
+    apply Slice.ext
+    rw [Slice.set_opt_val_eq, list_set_opt_some, ← alone]
+    obtain ⟨_, is⟩ := List.getElem?_eq_some_iff.mp here
+    rw [← is, List.set_getElem_self]
+  constructor
+  · simp only [sockets.tcp_calls.TcpSockets.next_of, found, read, tcp_entry_read ts i entry here, alone, Std.bind_ok]
+  · simp only [sockets.tcp_calls.TcpSockets.set_next, found, write, entryMut, same_, Std.bind_ok, uncurry_apply_pair]
+
+/-- The server's socket, established and in no list, is handed over, and a fresh one takes its place where there is
+room. -/
+private theorem accept_established {ss after : AppVecSockets} {handle : sockets.TcpHandle} {i : Usize}
+    {row : LoopbackTcpRow} {entry : sockets.TcpEntry} {at_ : sockets.ListenEndpoint} {options : sockets.tcp.TcpOptions}
+    {socket : Option sockets.TcpHandle}
+    (found : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp handle = ok (.Ok i))
+    (read : tcpRows.row ss.tcp.host.rows i = ok (some row)) (here : ss.tcp.entries.slice.val[i.val]? = some entry)
+    (alone : entry.next = none) (established : row.incarnation.state = .Established)
+    (acknowledged : stream.Tcp.row_syn_acknowledged vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
+      ss.tcp.host i = ok true)
+    (fresh : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory udpMem ss
+      (listenerOfOne none at_ loopbackTcpBuffers options) = ok (socket, after)) :
+    sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem ss
+      (listenerOfOne (some handle) at_ loopbackTcpBuffers options) =
+        ok (.Ok (some handle), after, listenerOfOne socket at_ loopbackTcpBuffers options) := by
+  obtain ⟨last, left⟩ := alone_unlinked found here alone
+  refine accept_one found ?_ ((StackEffect.tcpSockets_syn_acknowledged_at found).trans acknowledged) last left fresh
+  rw [tcp_state_at read, established]
+  rfl
 
 /-- Accept the reached established server through the full listener handoff
 branch, preserving the socket set and returning the original live stream.
 The listener is unarmed because both slots are named. -/
 theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
-    (before : AppVecState lm im D) (listener : sockets.listener.Listening)
-    (serverHandle : sockets.TcpHandle) (server client : LoopbackTcpRow)
+    (before : AppVecState lm im D) (at_ : sockets.ListenEndpoint)
+    (options : sockets.tcp.TcpOptions) (serverHandle : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (first second : sockets.TcpEntry)
-    (hListener : listener.row = some serverHandle) (usable : ListenerUsable listener)
     (hIndex : serverHandle.row = 0#u32) (hTag : first.tag = serverHandle.tag)
     (hRows : before.sockets.tcp.host.rows = loopbackTwoTcpRows server client)
     (entries : before.sockets.tcp.entries.slice.val = [first, second])
-    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
+    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named) (alone : first.next = none)
+    (left : stream.Tcp.names_left vecTcpMemory before.sockets.tcp.host = ok true)
     (established : server.incarnation.state = .Established)
     (acknowledged : stream.Tcp.row_syn_acknowledged vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
-      before.sockets.tcp.host 0#usize = ok true)
-    (fits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer) :
-    sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
-        ok (.Ok (some serverHandle), before.sockets, { listener with row := none }) ∧
+      before.sockets.tcp.host 0#usize = ok true) :
+    sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets
+        (listenerOfOne (some serverHandle) at_ loopbackTcpBuffers options) =
+        ok (.Ok (some serverHandle), before.sockets, listenerOfOne none at_ loopbackTcpBuffers options) ∧
       (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) := by
   have getEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
     rw [entries]; rfl
@@ -236,16 +244,12 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
   have getHandle := row_of_named_entry before.sockets.tcp serverHandle 0#usize first cast getEntry hTag
   have getRow : tcpRows.row before.sockets.tcp.host.rows 0#usize = ok (some server) := by
     rw [hRows, loopback_row_at]; rfl
-  have nativeState : (do let native ← tcp_state_of server.incarnation.state
-                         sockets.tcp.state_of native) = ok .Established := by
-    simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
-  obtain ⟨status, queried, openedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
-    serverHandle 0#usize server first .Established getHandle getRow getEntry nativeState fits
-  refine ⟨accept_handoff hListener queried
-    (by rw [openedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [openedState] at closed; cases closed)
-    (fun _ => (StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans acknowledged)
-    (listen_fresh_full (loopback_add_tcp_full_of_two_named before.sockets server client first second
-      hRows entries firstNamed secondNamed)) usable, rfl, rfl⟩
+  refine ⟨accept_established getHandle getRow getEntry alone established acknowledged ?_, rfl, rfl⟩
+  have full := loopback_add_tcp_full_of_two_named before.sockets server client first second hRows entries firstNamed
+    secondNamed
+  have memory : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
+  simp only [sockets.listener.SocketSet.listen_fresh, listenerOfOne, memory, left, full, Std.bind_ok, uncurry_apply_pair,
+    ↓reduceIte]
 
 /-- The listener uses the same ten millisecond ACK delay as the loopback
 socket constructor's default entry. -/
@@ -281,65 +285,29 @@ private theorem allocate_listener_third (ss : AppVecSockets) (server client spar
     (hRows : ss.tcp.host.rows = loopbackTcpRowsOf server client (some spare))
     (entries : ss.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY])
     (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
-    (busy : ss.tcp.count = 2#usize) :
+    (busy : ss.tcp.count = 2#usize) (room : LoopbackRoom spare) :
     ∃ tag : U64,
       sockets.tag_of ss.tcp.set 1#u32 = ok tag ∧
-      sockets.SocketSet.add_tcp vecTcpSocketsMemory udpMem ss =
+      sockets.SocketSet.add_tcp vecTcpSocketsMemory udpMem ss loopbackTcpBuffers =
         ok (.Ok ⟨tag, 2#u32⟩, install_listener_entry ss tag) ∧
       (install_listener_entry ss tag).tcp.entries.slice.val = [first, second, loopbackNamedTcpEntry tag] := by
-  have count : tcpRows.count ss.tcp.host.rows = ok 3#usize := by
-    rw [hRows, loopbackTcpRowsOf_count]
-  have firstRead : ss.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
-    rw [entries]; rfl
-  have secondRead : ss.tcp.entries.slice.val[(1#usize : Usize).val]? = some second := by
-    rw [entries]; rfl
-  have freshRead : ss.tcp.entries.slice.val[(2#usize : Usize).val]? = some sockets.TcpEntry.EMPTY := by
-    rw [entries]; rfl
+  have count : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 3#usize :=
+    (StackEffect.tcpSockets_rows_eq ss.tcp).trans (by rw [hRows]; exact loopbackTcpRowsOf_count _ _ _)
   obtain ⟨tag, tagOf⟩ := tag_of_exists ss.tcp.set 1#u32
-  have loop0 := add_loop_skip_named ss.tcp.entries ss.tcp.count ss.tcp.set 3#usize
-    0#usize 1#usize first (by decide) firstRead firstNamed
-      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  have loop1 := add_loop_skip_named ss.tcp.entries ss.tcp.count ss.tcp.set 3#usize
-    1#usize 2#usize second (by decide) secondRead secondNamed
-      (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-  have fresh :
-      sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory ss.tcp.entries ss.tcp.count ss.tcp.set
-        3#usize 2#usize = ok (.Ok ⟨tag, 2#u32⟩, (install_listener_entry ss tag).tcp.entries, 3#usize) := by
-    have write : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ss.tcp.entries =
-        ok (ss.tcp.entries.slice, alloc.vec.Vec.mk) := rfl
-    have entryMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-        ss.tcp.entries.slice 2#usize =
-          ok (some sockets.TcpEntry.EMPTY, fun x => ss.tcp.entries.slice.set_opt 2#usize x) := by
-      change ok (ss.tcp.entries.slice.val[(2#usize : Usize).val]?, _) = _
-      rw [freshRead]
-    have genAdd : (0#u32 + 1#u32 : Result U32) = ok 1#u32 := by
-      obtain ⟨n, run, val⟩ := Library.ok_of_spec
-        (U32.add_spec (x := 0#u32) (y := 1#u32) (by scalar_tac))
-      rwa [show n = 1#u32 from UScalar.eq_of_val_eq val] at run
-    have rowNum : sockets.row_u32 2#usize = ok (some 2#u32) := by
-      unfold sockets.row_u32
-      have cast : UScalar.cast .U32 (2#usize : Usize) = 2#u32 :=
-        UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-      have fits : ¬ (2#usize : Usize) > UScalar.cast .Usize core.num.U32.MAX := by
-        change ¬ (2#usize : Usize).val > (UScalar.cast .Usize core.num.U32.MAX).val
-        rw [U32.cast_Usize_val_eq]
-        decide
-      simp only [lift, Std.bind_ok, fits, ↓reduceIte, cast]
-    rw [sockets.tcp.TcpSockets.add_loop]
-    simp only [show (2#usize : Usize) < 3#usize by decide, ↓reduceIte, write, Std.bind_ok,
-      Std.uncurry_apply_pair, entryMut, Prod.casesOn]
-    have free : sockets.TcpEntry.EMPTY.state = .Free := by unfold sockets.TcpEntry.EMPTY; rfl
-    have initialGen : sockets.TcpEntry.EMPTY.generation = 0#u32 := by unfold sockets.TcpEntry.EMPTY; rfl
-    simp only [free, Std.bind_ok, ↓reduceIte, initialGen, show (0#u32 : U32) < core.num.U32.MAX by decide,
-      genAdd, tagOf, busy, StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, rowNum,
-      install_listener_entry, loopbackNamedTcpEntry]
-  refine ⟨tag, tagOf, ?_, ?_⟩
-  · unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add
-    simp only [rows_call ss.tcp 3#usize count, Std.bind_ok, loop0, loop1, fresh, Std.uncurry_apply_pair,
-      Prod.casesOn, install_listener_entry]
-  · change (ss.tcp.entries.slice.set_opt 2#usize (some (loopbackNamedTcpEntry tag))).val = _
-    rw [Slice.set_opt_val_eq, list_set_opt_some, entries]
-    rfl
+  have added := loopback_add_tcp (n := 2#usize) count (by decide)
+    (by rw [hRows]; exact loopbackTcpRowsOf_row2 server client spare) room (fun i before => ?_)
+    (by rw [slice_getElem?_eq_val, entries]; rfl) empty_entry_free (by decide) empty_entry_grown tagOf
+    (by rw [busy]; exact StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl)
+  · refine ⟨tag, tagOf, ?_, ?_⟩
+    · rwa [show UScalar.cast .U32 (2#usize : Usize) = 2#u32 from
+        UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)] at added
+    · change (ss.tcp.entries.slice.set_opt 2#usize (some (loopbackNamedTcpEntry tag))).val = _
+      rw [Slice.set_opt_val_eq, list_set_opt_some, entries]
+      rfl
+  · rw [slice_getElem?_eq_val, entries]
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.lt_succ_iff.mp before) with is | is <;> rw [is]
+    · exact ⟨first, rfl, by rw [firstNamed]; exact nofun⟩
+    · exact ⟨second, rfl, by rw [secondNamed]; exact nofun⟩
 
 private theorem listener_options_on_fresh (ss : AppVecSockets) (first second : sockets.TcpEntry)
     (tag : U64) (entries : ss.tcp.entries.slice.val = [first, second, loopbackNamedTcpEntry tag]) :
@@ -422,7 +390,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
     (clock : host.clock = 0#u64) (generation : host.generation = 2#u64)
     (closed : spare.incarnation.state = .Closed) (pending : spare.reports.pending = false)
     (reset : spare.reset = .None) (now : spare.now = 0#u64)
-    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
+    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) (send : spare.send_buffer.storage.val.length = 8192) :
     ∃ listening : LoopbackTcpRow,
       Tcp.host_call vecTcpMemory host 0#u64 (.OpenPassive 2#usize port .Any) =
         ok (.Named ⟨2#usize, 3#u64⟩, { host with
@@ -482,7 +450,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
         rows := loopbackTcpRowsOf server client (some listening)
         generation := 3#u64 }) :=
     (TcpLayerHostOpenPassive.host_open_passive_effect vecTcpMemory host 2#usize port .Any _ _).mpr
-      (.opened (back := put) hRow refusal reusable flush next hMut rfl passive)
+      (.opened (back := put) (loopback_has_memory hRow send) hRow refusal reusable flush next hMut rfl passive)
   refine ⟨listening, ?_, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound, reports⟩
   simp only [TcpEffect.Tcp.host_call_eq, loopback_step_clock_zero host clock, Std.bind_ok,
     Std.uncurry_apply_pair, Prod.casesOn, opened]
@@ -586,7 +554,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     (clock : ts.host.clock = 0#u64) (time : ts.now = 0#u64) (generation : ts.host.generation = 2#u64)
     (closed : spare.incarnation.state = .Closed) (pending : spare.reports.pending = false)
     (reset : spare.reset = .None) (now : spare.now = 0#u64)
-    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
+    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) (send : spare.send_buffer.storage.val.length = 8192) :
     ∃ (out : LoopbackTcpSockets) (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
       sockets.tcp_calls.TcpSockets.listen vecTcpSocketsMemory ts ⟨tag, 2#u32⟩ ⟨none, port⟩ =
         ok (.Ok (), out) ∧
@@ -603,7 +571,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any ∧
       listening.reports = spare.reports ∧ RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer := by
   obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound, reports⟩ :=
-    third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits
+    third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits send
   let listening := { initial with settings.ack_delay_ms := 10#u64 }
   let openedHost : AppVecTcpHost := { ts.host with
     rows := loopbackTcpRowsOf server client (some initial)
@@ -706,20 +674,27 @@ structure LoopbackListenerRearmContinuity {D : Type}
   listeningReports : listening.reports = spare.reports
   listeningSendRing : RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer
 
+/-- The calls that give the listener its next socket. -/
+def LoopbackRearmed (before after : AppVecSockets) (fresh : sockets.TcpHandle) (port : U16) : Prop :=
+  ∃ added set, sockets.SocketSet.add_tcp vecTcpSocketsMemory udpMem before loopbackTcpBuffers = ok (.Ok fresh, added) ∧
+    sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory added.tcp fresh loopbackListenerTcpOptions =
+      ok (.Ok (), set) ∧
+    sockets.tcp_calls.TcpSockets.listen vecTcpSocketsMemory set fresh ⟨none, port⟩ = ok (.Ok (), after.tcp) ∧
+    after = { added with tcp := after.tcp }
+
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
 original established handle to the caller and preserving both live rows. -/
 theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
-    (before : AppVecState lm im D) (listener : sockets.listener.Listening)
+    (before : AppVecState lm im D)
     (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
     (first second : sockets.TcpEntry) (port : U16)
-    (hListener : listener.row = some serverHandle) (endpoint : listener.«local» = ⟨none, port⟩)
-    (options : listener.options = loopbackListenerTcpOptions) (usablePort : port ≠ 0#u16)
+    (usablePort : port ≠ 0#u16)
     (serverIndex : serverHandle.row = 0#u32) (clientIndex : clientHandle.row = 1#u32)
     (serverTag : first.tag = serverHandle.tag) (clientTag : second.tag = clientHandle.tag)
     (rows : before.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some spare))
     (entries : before.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY])
-    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
+    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named) (alone : first.next = none)
     (busy : before.sockets.tcp.count = 2#usize)
     (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
     (generation : before.sockets.tcp.host.generation = 2#u64)
@@ -728,13 +703,16 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
       before.sockets.tcp.host 0#usize = ok true)
     (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
-    (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
-    (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
+    (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer)
+    (spareRoom : LoopbackRoom spare) :
     ∃ (after : AppVecState lm im D) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
-          ok (.Ok (some serverHandle), after.sockets, { listener with row := some fresh }) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets
+          (listenerOfOne (some serverHandle) ⟨none, port⟩ loopbackTcpBuffers loopbackListenerTcpOptions) =
+          ok (.Ok (some serverHandle), after.sockets,
+            listenerOfOne (some fresh) ⟨none, port⟩ loopbackTcpBuffers loopbackListenerTcpOptions) ∧
         (after.ifaceState = before.ifaceState ∧ after.dev = before.dev)) ∧
+      LoopbackRearmed before.sockets after.sockets fresh port ∧
       fresh.row = 2#u32 ∧ fresh ≠ serverHandle ∧ fresh ≠ clientHandle ∧
       sockets.tag_of before.sockets.tcp.set 1#u32 = ok fresh.tag ∧
       after.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some listening) ∧
@@ -747,7 +725,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
       sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
       status.state = .Listen ∧ LoopbackListenerRearmContinuity before after spare listening := by
   obtain ⟨tag, tagRun, add, allocatedEntries⟩ := allocate_listener_third before.sockets
-    server client spare first second rows entries firstNamed secondNamed busy
+    server client spare first second rows entries firstNamed secondNamed busy spareRoom
   let ssAdd := install_listener_entry before.sockets tag
   let fresh : sockets.TcpHandle := ⟨tag, 2#u32⟩
   let stAdd := { before with sockets := ssAdd }
@@ -757,6 +735,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     tcpRoom, wake, owes, nativeBound, reports, sendRing⟩ :=
     listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
       allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
+      spareRoom.send
   let after := { stAdd with sockets := { ssAdd with tcp := ts } }
   have oldEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
     rw [entries]; rfl
@@ -775,21 +754,15 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   have getHandle := row_of_named_entry before.sockets.tcp serverHandle 0#usize first cast0 oldEntry serverTag
   have getRow : tcpRows.row before.sockets.tcp.host.rows 0#usize = ok (some server) := by
     rw [rows, loopbackTcpRowsOf_row0]
-  have oldState : (do let native ← tcp_state_of server.incarnation.state
-                      sockets.tcp.state_of native) = ok .Established := by
-    simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
-  obtain ⟨oldStatus, oldRead, acceptedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
-    serverHandle 0#usize server first .Established getHandle getRow oldEntry oldState serverFits
   have rearms : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory udpMem before.sockets
-      listener.«local» listener.options = ok (some fresh, after.sockets) := by
-    rw [endpoint, options]
-    exact listen_fresh_rearmed (TcpTop.names_left_of _ (by rw [generation]; decide)) add opts listen
+      (listenerOfOne none ⟨none, port⟩ loopbackTcpBuffers loopbackListenerTcpOptions) = ok (some fresh, after.sockets) := by
+    have left := TcpTop.names_left_of vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
+      (s := before.sockets.tcp.host) (by rw [generation]; decide)
+    simp only [sockets.listener.SocketSet.listen_fresh, listenerOfOne, left, add, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+    simp only [fresh, ssAdd, after, opts, listen, Std.bind_ok, uncurry_apply_pair]
   refine ⟨after, fresh, listening, status,
-    ⟨accept_handoff hListener oldRead
-      (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)
-      (fun _ => (StackEffect.tcpSockets_syn_acknowledged_at getHandle).trans acknowledged)
-      rearms ⟨by rw [endpoint]; exact usablePort, by rw [options]; exact nofun⟩, rfl, rfl⟩,
-    rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
+    ⟨accept_established getHandle getRow oldEntry alone established acknowledged rearms, rfl, rfl⟩,
+    ⟨ssAdd, ssAdd.tcp, add, opts, listen, rfl⟩, rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
     row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
     row_of_named_entry after.sockets.tcp clientHandle 1#usize second cast1 afterSecond clientTag,
     afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, ?_⟩

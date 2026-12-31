@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import UdpLayer.Top.InUse
 import TcpLayer.Top.Calls.Sizes
 import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
+import StackProofs.Top.Glue.PollNoUdpSocket
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
+import StackProofs.Lemmas.VecMemoryMatches
 
 /-! # Constructive two-row owned TCP `SocketSet` and pair-addition fixture
 
@@ -49,14 +51,6 @@ def loopbackTcpEntriesTwo : alloc.vec.Vec sockets.TcpEntry :=
 def loopbackUdpEntriesTwo : alloc.vec.Vec sockets.UdpEntry :=
   vecOf [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] (by scalar_tac)
 
-/-- Socket capacities matching `loopbackTcpConfig` and `loopbackUdpConfig`. -/
-def loopbackSocketCapacities : sockets.Capacities :=
-  ⟨8192#usize, 8192#usize, 2#usize, 1452#usize⟩
-
-/-- Named entry created by a first-generation `add_tcp` call. -/
-def loopbackNamedTcpEntry (tag : U64) : sockets.TcpEntry :=
-  { sockets.TcpEntry.EMPTY with tag, generation := 1#u32, state := .Named }
-
 private theorem slice_update_id {α : Type} (s : Slice α) (i : Usize) (entry : α)
     (within : i.val < s.length) (same : s.val.set i.val entry = s.val) :
     Slice.update s i entry = ok s := by
@@ -99,93 +93,9 @@ private theorem udp_entries_two_match :
     slice_update_id loopbackUdpEntriesTwo.slice 0#usize sockets.UdpEntry.EMPTY (by decide) rfl,
     Std.bind_ok, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, one]
 
-private theorem small_row_u32_two (n : Usize) (small : n = 0#usize ∨ n = 1#usize ∨ n = 2#usize) :
-    sockets.row_u32 n = ok (some (UScalar.cast .U32 n)) := by
-  unfold sockets.row_u32
-  simp [lift]
-  rcases small with rfl | rfl | rfl <;> decide
-
-private theorem tag_first_tcp (id : U32) : ∃ tag, sockets.tag_of id 1#u32 = ok tag := by
-  unfold sockets.tag_of
-  obtain ⟨high, shift, _, _⟩ := Library.ok_of_spec
-    (U64.ShiftLeft_IScalar_spec (x := UScalar.cast .U64 id) (y := 32#i32) (by decide) (by decide))
-  exact ⟨high ||| (UScalar.cast .U64 1#u32),
-    thenOk (by simp [lift]) (thenOk shift (thenOk (by simp [lift]) rfl))⟩
-
-private theorem incr_gen_zero : (0#u32 + 1#u32 : Result U32) = ok 1#u32 := by
-  obtain ⟨n, step, value⟩ :=
-    Library.ok_of_spec (U32.add_spec (x := 0#u32) (y := 1#u32) (by scalar_tac))
-  rwa [show n = 1#u32 from UScalar.eq_of_val_eq value] at step
-
 private def replaceTcpEntry (v : alloc.vec.Vec sockets.TcpEntry) (n : Usize)
     (entry : sockets.TcpEntry) : alloc.vec.Vec sockets.TcpEntry :=
   alloc.vec.Vec.mk (v.slice.set_opt n (some entry))
-
-private theorem tcp_entry_mut (entries : alloc.vec.Vec sockets.TcpEntry) (n : Usize)
-    (e : sockets.TcpEntry) (entry : entries.slice.val[n.val]? = some e) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      entries.slice n = ok (some e, fun v => entries.slice.set_opt n v) := by
-  have read : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      entries.slice n = ok (entries.slice.val[n.val]?, fun v => entries.slice.set_opt n v) := by
-    unfold core.slice.Slice.get_mut
-    rfl
-  rwa [entry] at read
-
-private theorem add_tcp_at_free (entries : alloc.vec.Vec sockets.TcpEntry) (id : U32)
-    (count next limit n : Usize) (tag : U64) (small : n = 0#usize ∨ n = 1#usize)
-    (inside : n < limit)
-    (entry : entries.slice.val[n.val]? = some sockets.TcpEntry.EMPTY)
-    (tagCall : sockets.tag_of id 1#u32 = ok tag) (incr : count + 1#usize = ok next) :
-    sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries count id limit n =
-      ok (.Ok ⟨tag, UScalar.cast .U32 n⟩, replaceTcpEntry entries n (loopbackNamedTcpEntry tag), next) := by
-  have free : sockets.TcpEntry.EMPTY.state = .Free := by rw [sockets.TcpEntry.EMPTY]
-  have generation : sockets.TcpEntry.EMPTY.generation = 0#u32 := by rw [sockets.TcpEntry.EMPTY]
-  have fits : (0#u32 : U32) < core.num.U32.MAX := by decide
-  have rnum : sockets.row_u32 n = ok (some (UScalar.cast .U32 n)) :=
-    small_row_u32_two n (by rcases small with rfl | rfl <;> simp)
-  rw [sockets.tcp.TcpSockets.add_loop]
-  simp only [inside, ↓reduceIte]
-  apply thenOk (vec_write entries)
-  apply thenOk (tcp_entry_mut entries n sockets.TcpEntry.EMPTY entry)
-  change (((match sockets.TcpEntry.EMPTY.state with
-    | .Free => ok true
-    | .Named => ok false
-    | .Leaving => ok false) : Result Bool) >>= (fun b => if b then _ else _)) = _
-  rw [free]
-  apply thenOk (rfl : ok true = ok true)
-  simp only [↓reduceIte, generation, fits, incr_gen_zero, Std.bind_ok, tagCall, incr, rnum,
-    loopbackNamedTcpEntry, replaceTcpEntry]
-
-private theorem add_tcp_after_named (entries : alloc.vec.Vec sockets.TcpEntry) (id : U32)
-    (e : sockets.TcpEntry) (entry : entries.slice.val[0]? = some e) (named : e.state = .Named)
-    (limit : Usize) (inside : (0#usize : Usize) < limit)
-    (keep : replaceTcpEntry entries 0#usize e = entries) :
-    sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries 1#usize id limit 0#usize =
-      sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries 1#usize id limit 1#usize := by
-  rw [sockets.tcp.TcpSockets.add_loop]
-  simp only [inside, ↓reduceIte]
-  apply thenOk (vec_write entries)
-  apply thenOk (tcp_entry_mut entries 0#usize e entry)
-  change (((match e.state with
-    | .Free => ok true
-    | .Named => ok false
-    | .Leaving => ok false) : Result Bool) >>= (fun b => if b then _ else _)) = _
-  rw [named]
-  apply thenOk (rfl : ok false = ok false)
-  simp only [Bool.false_eq_true, ↓reduceIte, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
-    Std.bind_ok]
-  exact congrArg (fun entries' =>
-    sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory entries' 1#usize id limit 1#usize) keep
-
-private theorem add_tcp_of_loop (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (entries : alloc.vec.Vec sockets.TcpEntry) (next limit : Usize)
-    (rows : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok limit)
-    (run : sockets.tcp.TcpSockets.add_loop vecTcpSocketsMemory ss.tcp.entries ss.tcp.count ss.tcp.set
-      limit 0#usize = ok (.Ok h, entries, next)) :
-    sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss =
-      ok (.Ok h, { ss with tcp := { ss.tcp with entries, count := next } }) := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add
-  exact thenOk (thenOk rows (thenOk run rfl)) rfl
 
 /-- Constructive two-row owned `SocketSet` and configured bare-IP loopback
 interface (`192.0.2.1/32`, MTU 1500), followed by two `add_tcp` calls producing
@@ -225,11 +135,11 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arena
   udpNew : fictionet_layer_udp.Udp.new (vecUdpMemory .Off) loopbackUdpConfig
       (loopbackUdpHostCfg udpKey) loopbackUdpArenas = ok (some udp0)
   sockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
+      id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) =
         ok (.Ok ss0)
-  addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 =
+  addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok server, ss1)
-  addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 =
+  addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 loopbackTcpBuffers =
       ok (.Ok client, ss2)
   tagEq : sockets.tag_of id 1#u32 = ok tag
   serverEq : server = ⟨tag, 0#u32⟩
@@ -240,7 +150,7 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arena
   tcpHostEq : ss2.tcp.host = tcp1
   tcpRowsEq : tcp1.rows = loopbackTwoTcpRows closedRow closedRow
   tcpCount : ss2.tcp.count = 2#usize
-  udpCount : ss2.udp.count = 0#usize
+  noUdp : NoUdpSocket ss2.udp
   configGen : ss2.config_gen = 0#u64
   tcpSet : ss2.tcp.set = id
   tcpNow : ss2.tcp.now = 0#u64
@@ -276,6 +186,21 @@ structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arena
   udpDeferredAt : ss2.udp.udp.deferred_at = core.num.U64.MAX
   udpRowsEq : ss2.udp.udp.rows = loopbackUdpArenas.rows
 
+/-- A new socket set takes a TCP table whose rows have the loopback buffers. -/
+private theorem loopback_tcp_memory {table : sockets.tcp.TcpSockets Unit _ _ _ _ _} {closed : LoopbackTcpRow}
+    (buffer : closed.send_buffer.storage = loopbackTcpBuf) (rows : ∀ row ∈ table.host.rows.slice.val, row = closed) :
+    sockets.tcp.TcpSockets.memory_matches vecTcpSocketsMemory table = ok true :=
+  SameVec.tcp_memory_matches fun i row read => by
+    obtain rfl := rows row (List.mem_of_getElem? (Library.ok_inj ((SameVec.vec_row _ _).symm.trans read)))
+    rw [buffer]
+    exact (Nat.succ_pos _).trans_eq loopback_tcp_buf_len.symm
+
+/-- And a UDP table on the loopback rows. -/
+private theorem loopback_udp_memory {table : sockets.udp.UdpSockets Unit _ _ _ _ _}
+    (rows : table.udp.rows = loopbackUdpArenas.rows) :
+    sockets.udp.UdpSockets.memory_matches (vecUdpSocketsMemory .Off) table = ok true :=
+  SameVec.udp_memory_matches fun row member => loopback_udp_places row (rows ▸ member)
+
 /-- Constructive two-TCP-row owned `SocketSet` and configured bare-IP loopback
 interface (`192.0.2.1/32`, MTU 1500) with both server and client handles added
 and zero caller setup premises. -/
@@ -302,8 +227,6 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
       (alloc.vec.Vec fictionet_layer_tcp.Owed) := {
     set := id, host := tcp1, entries := loopbackTcpEntriesTwo, count := 0#usize,
-    receive_bytes := loopbackSocketCapacities.tcp_receive,
-    send_bytes := loopbackSocketCapacities.tcp_send,
     now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
     reported := false, pending := false, epoch := 0#u64, room_given := false }
   let u0 : sockets.udp.UdpSockets Unit (alloc.vec.Vec sockets.UdpEntry)
@@ -311,8 +234,7 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
       (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
         (alloc.vec.Vec U8))) UdpAddresses := {
     set := id, udp := udp0, entries := loopbackUdpEntriesTwo, count := 0#usize,
-    queue_entries := loopbackSocketCapacities.udp_entries,
-    queue_bytes := loopbackSocketCapacities.udp_payload }
+    leaving := 0#usize }
   let ss0 : AppVecSockets :=
     { tcp := t0, udp := u0, config_gen := 0#u64, arrived_changed := false, udp_quiet := false }
   have hTcpRowsCall : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0 = ok 2#usize :=
@@ -339,14 +261,16 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     exact thenOk udp_entries_two_match rfl
   have hSockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
+      id (tcp1, loopbackTcpEntriesTwo) (udp0, loopbackUdpEntriesTwo) =
         ok (.Ok ss0) := by
     exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
       hTcpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)),
       hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
-      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp0 1500#u32).trans (TcpTop.new_buffer_sizes hTcpNew),
-        UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩
-  obtain ⟨tag, hTag⟩ := tag_first_tcp id
+      loopback_tcp_memory hTxBuf fun row (member : row ∈ t0.host.rows.slice.val) => by
+        rw [show t0.host.rows = _ from hTcpRows] at member
+        simpa using (show row ∈ [closedRow, closedRow] from member),
+      loopback_udp_memory hUdpRows, rfl⟩
+  obtain ⟨tag, hTag⟩ := tag_of_exists id 1#u32
   let e1 := replaceTcpEntry loopbackTcpEntriesTwo 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)
   let hServer : sockets.TcpHandle := ⟨tag, 0#u32⟩
@@ -355,22 +279,28 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
   let ss2 : AppVecSockets := { ss1 with tcp := { ss1.tcp with entries := e2, count := 2#usize } }
   have hCastU32_0 : UScalar.cast .U32 0#usize = 0#u32 := UScalar.eq_of_val_eq (by scalar_tac)
   have hCastU32_1 : UScalar.cast .U32 1#usize = 1#u32 := UScalar.eq_of_val_eq (by scalar_tac)
-  have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 =
+  have hRowAt (i : Usize) (small : i.val ≤ 1) :
+      vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp1.rows i = ok (some closedRow) := by
+    refine (SameVec.vec_row tcp1.rows i).trans (congrArg ok ?_)
+    rw [show tcp1.rows = _ from hTcpRows]
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp small with is | is <;> rw [is] <;> rfl
+  have hRoom : LoopbackRoom closedRow :=
+    ⟨by rw [hRxBuf]; exact loopback_tcp_buf_len, by rw [hTxBuf]; exact loopback_tcp_buf_len⟩
+  have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok hServer, ss1) := by
-    apply add_tcp_of_loop ss0 hServer e1 1#usize 2#usize hTcpRowsCall
-    have hLoop := add_tcp_at_free loopbackTcpEntriesTwo id 0#usize 1#usize 2#usize 0#usize tag (Or.inl rfl) (by decide)
-      rfl hTag (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-    rwa [hCastU32_0] at hLoop
+    have added := loopback_add_tcp (ss := ss0) (n := 0#usize) hTcpRowsCall (by decide) (hRowAt 0#usize (by decide)) hRoom
+      (fun _ before => absurd before (Nat.not_lt_zero _)) rfl empty_entry_free (by decide) empty_entry_grown hTag
+      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
+    rwa [hCastU32_0] at added
   have hE1Val : e1.slice.val = [loopbackNamedTcpEntry tag, sockets.TcpEntry.EMPTY] := rfl
   have hE2Val : e2.slice.val = [loopbackNamedTcpEntry tag, loopbackNamedTcpEntry tag] := rfl
-  have hKeepE1 : replaceTcpEntry e1 0#usize (loopbackNamedTcpEntry tag) = e1 := rfl
-  have hAdd2 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 =
+  have hAdd2 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 loopbackTcpBuffers =
       ok (.Ok hClient, ss2) := by
-    apply add_tcp_of_loop ss1 hClient e2 2#usize 2#usize hTcpRowsCall
-    rw [add_tcp_after_named e1 id (loopbackNamedTcpEntry tag) (by rw [hE1Val]; rfl) rfl 2#usize (by decide) hKeepE1]
-    have hLoop := add_tcp_at_free e1 id 1#usize 2#usize 2#usize 1#usize tag (Or.inr rfl) (by decide)
-      (by rw [hE1Val]; rfl) hTag (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-    rwa [hCastU32_1] at hLoop
+    have added := loopback_add_tcp (ss := ss1) (n := 1#usize) hTcpRowsCall (by decide) (hRowAt 1#usize (by decide)) hRoom
+      (fun i before => ⟨loopbackNamedTcpEntry tag, by
+        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (Nat.lt_one_iff.mp before)
+        rfl, nofun⟩) rfl empty_entry_free (by decide) empty_entry_grown hTag (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
+    rwa [hCastU32_1] at added
   have hRowOfS : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss2.tcp hServer = ok (.Ok 0#usize) := by
     unfold sockets.tcp.TcpSockets.row_of
     simp only [lift, Std.bind_ok]
@@ -406,7 +336,7 @@ theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (
     tcpNew := ⟨row, hTcpNew⟩, tcpMtu := hTcpMtu, udpNew := hUdpNew, sockNew := hSockNew,
     addServer := hAdd1, addClient := hAdd2, tagEq := hTag, serverEq := rfl, clientEq := rfl,
     handlesNe := hNe, rowOfServer := hRowOfS, rowOfClient := hRowOfC,
-    tcpHostEq := rfl, tcpRowsEq := hTcpRows, tcpCount := rfl, udpCount := rfl, configGen := rfl,
+    tcpHostEq := rfl, tcpRowsEq := hTcpRows, tcpCount := rfl, noUdp := ⟨rfl, rfl⟩, configGen := rfl,
     tcpSet := rfl, tcpNow := rfl, tcpReported := rfl, tcpPending := rfl, tcpRoomGiven := rfl,
     tcpGen := hGen, tcpClock := hClk, tcpOwedLen := hOwed,
     tcpPrepared := hPrep, tcpTurn := hTurn, tcpKeyEq := hKey, tcpCookies := hCook,
@@ -488,11 +418,11 @@ structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Aren
   udpNew : fictionet_layer_udp.Udp.new (vecUdpMemory .Off) loopbackUdpConfig
       (loopbackUdpHostCfg udpKey) loopbackUdpArenas = ok (some udp0)
   sockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
+      id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) =
         ok (.Ok ss0)
-  addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 =
+  addServer : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok server, ss1)
-  addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 =
+  addClient : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 loopbackTcpBuffers =
       ok (.Ok client, ss2)
   tagEq : sockets.tag_of id 1#u32 = ok tag
   serverEq : server = ⟨tag, 0#u32⟩
@@ -504,7 +434,7 @@ structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Aren
   tcpRowsEq : tcp1.rows = loopbackThreeTcpRows closedRow closedRow closedRow
   tcpHostCount : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss2.tcp = ok 3#usize
   tcpCount : ss2.tcp.count = 2#usize
-  udpCount : ss2.udp.count = 0#usize
+  noUdp : NoUdpSocket ss2.udp
   configGen : ss2.config_gen = 0#u64
   tcpSet : ss2.tcp.set = id
   tcpNow : ss2.tcp.now = 0#u64
@@ -570,8 +500,6 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
       (alloc.vec.Vec fictionet_layer_tcp.Owed) := {
     set := id, host := tcp1, entries := loopbackTcpEntriesThree, count := 0#usize,
-    receive_bytes := loopbackSocketCapacities.tcp_receive,
-    send_bytes := loopbackSocketCapacities.tcp_send,
     now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
     reported := false, pending := false, epoch := 0#u64, room_given := false }
   let u0 : sockets.udp.UdpSockets Unit (alloc.vec.Vec sockets.UdpEntry)
@@ -579,8 +507,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
       (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
         (alloc.vec.Vec U8))) UdpAddresses := {
     set := id, udp := udp0, entries := loopbackUdpEntriesTwo, count := 0#usize,
-    queue_entries := loopbackSocketCapacities.udp_entries,
-    queue_bytes := loopbackSocketCapacities.udp_payload }
+    leaving := 0#usize }
   let ss0 : AppVecSockets :=
     { tcp := t0, udp := u0, config_gen := 0#u64, arrived_changed := false, udp_quiet := false }
   have hTcpRowsCall : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory t0 = ok 3#usize :=
@@ -607,13 +534,15 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     exact thenOk udp_entries_two_match rfl
   have hSockNew : sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) loopbackSocketCapacities =
+      id (tcp1, loopbackTcpEntriesThree) (udp0, loopbackUdpEntriesTwo) =
         ok (.Ok ss0) := by
     exact StackEffect.socketSet_new_ok_iff.mpr ⟨t0, u0, t0, u0, _, _, _, _, rfl, rfl, hTcpMatch, hUdpMatch,
       hTcpRowsCall, row_u32_three, hUdpRowsCall, small_row_u32_two 2#usize (Or.inr (Or.inr rfl)), hTcpFree, hUdpFree,
-      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp0 1500#u32).trans (TcpTop.new_buffer_sizes hTcpNew),
-        UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩
-  obtain ⟨tag, hTag⟩ := tag_first_tcp id
+      loopback_tcp_memory hTxBuf fun row (member : row ∈ t0.host.rows.slice.val) => by
+        rw [show t0.host.rows = _ from hTcpRows] at member
+        simpa using (show row ∈ [closedRow, closedRow, closedRow] from member),
+      loopback_udp_memory hUdpRows, rfl⟩
+  obtain ⟨tag, hTag⟩ := tag_of_exists id 1#u32
   let e1 := replaceTcpEntry loopbackTcpEntriesThree 0#usize (loopbackNamedTcpEntry tag)
   let e2 := replaceTcpEntry e1 1#usize (loopbackNamedTcpEntry tag)
   let hServer : sockets.TcpHandle := ⟨tag, 0#u32⟩
@@ -622,22 +551,28 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
   let ss2 : AppVecSockets := { ss1 with tcp := { ss1.tcp with entries := e2, count := 2#usize } }
   have hCastU32_0 : UScalar.cast .U32 0#usize = 0#u32 := UScalar.eq_of_val_eq (by scalar_tac)
   have hCastU32_1 : UScalar.cast .U32 1#usize = 1#u32 := UScalar.eq_of_val_eq (by scalar_tac)
-  have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 =
+  have hRowAt (i : Usize) (small : i.val ≤ 1) :
+      vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp1.rows i = ok (some closedRow) := by
+    refine (SameVec.vec_row tcp1.rows i).trans (congrArg ok ?_)
+    rw [show tcp1.rows = _ from hTcpRows]
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp small with is | is <;> rw [is] <;> rfl
+  have hRoom : LoopbackRoom closedRow :=
+    ⟨by rw [hRxBuf]; exact loopback_tcp_buf_len, by rw [hTxBuf]; exact loopback_tcp_buf_len⟩
+  have hAdd1 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss0 loopbackTcpBuffers =
       ok (.Ok hServer, ss1) := by
-    apply add_tcp_of_loop ss0 hServer e1 1#usize 3#usize hTcpRowsCall
-    have hLoop := add_tcp_at_free loopbackTcpEntriesThree id 0#usize 1#usize 3#usize 0#usize tag (Or.inl rfl) (by decide)
-      rfl hTag (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-    rwa [hCastU32_0] at hLoop
+    have added := loopback_add_tcp (ss := ss0) (n := 0#usize) hTcpRowsCall (by decide) (hRowAt 0#usize (by decide)) hRoom
+      (fun _ before => absurd before (Nat.not_lt_zero _)) rfl empty_entry_free (by decide) empty_entry_grown hTag
+      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
+    rwa [hCastU32_0] at added
   have hE1Val : e1.slice.val = [loopbackNamedTcpEntry tag, sockets.TcpEntry.EMPTY, sockets.TcpEntry.EMPTY] := rfl
   have hE2Val : e2.slice.val = [loopbackNamedTcpEntry tag, loopbackNamedTcpEntry tag, sockets.TcpEntry.EMPTY] := rfl
-  have hKeepE1 : replaceTcpEntry e1 0#usize (loopbackNamedTcpEntry tag) = e1 := rfl
-  have hAdd2 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 =
+  have hAdd2 : sockets.SocketSet.add_tcp vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss1 loopbackTcpBuffers =
       ok (.Ok hClient, ss2) := by
-    apply add_tcp_of_loop ss1 hClient e2 2#usize 3#usize hTcpRowsCall
-    rw [add_tcp_after_named e1 id (loopbackNamedTcpEntry tag) (by rw [hE1Val]; rfl) rfl 3#usize (by decide) hKeepE1]
-    have hLoop := add_tcp_at_free e1 id 1#usize 2#usize 3#usize 1#usize tag (Or.inr rfl) (by decide)
-      (by rw [hE1Val]; rfl) hTag (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-    rwa [hCastU32_1] at hLoop
+    have added := loopback_add_tcp (ss := ss1) (n := 1#usize) hTcpRowsCall (by decide) (hRowAt 1#usize (by decide)) hRoom
+      (fun i before => ⟨loopbackNamedTcpEntry tag, by
+        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (Nat.lt_one_iff.mp before)
+        rfl, nofun⟩) rfl empty_entry_free (by decide) empty_entry_grown hTag (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
+    rwa [hCastU32_1] at added
   have hRowOfS : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss2.tcp hServer = ok (.Ok 0#usize) := by
     unfold sockets.tcp.TcpSockets.row_of
     simp only [lift, Std.bind_ok]
@@ -673,7 +608,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
     tcpNew := ⟨row, hTcpNew⟩, tcpMtu := hTcpMtu, udpNew := hUdpNew, sockNew := hSockNew,
     addServer := hAdd1, addClient := hAdd2, tagEq := hTag, serverEq := rfl, clientEq := rfl,
     handlesNe := hNe, rowOfServer := hRowOfS, rowOfClient := hRowOfC,
-    tcpHostEq := rfl, tcpRowsEq := hTcpRows, tcpHostCount := hTcpRowsCall, tcpCount := rfl, udpCount := rfl, configGen := rfl,
+    tcpHostEq := rfl, tcpRowsEq := hTcpRows, tcpHostCount := hTcpRowsCall, tcpCount := rfl, noUdp := ⟨rfl, rfl⟩, configGen := rfl,
     tcpSet := rfl, tcpNow := rfl, tcpReported := rfl, tcpPending := rfl, tcpRoomGiven := rfl,
     tcpGen := hGen, tcpClock := hClk, tcpOwedLen := hOwed,
     tcpPrepared := hPrep, tcpTurn := hTurn, tcpKeyEq := hKey, tcpCookies := hCook,
@@ -689,7 +624,6 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoo
 
 #print axioms loopbackTcpEntriesTwo
 #print axioms loopbackUdpEntriesTwo
-#print axioms loopbackSocketCapacities
 #print axioms loopbackNamedTcpEntry
 #print axioms BareIpLoopbackTcpPairFixture
 #print axioms bare_ip_loopback_tcp_pair_fixture

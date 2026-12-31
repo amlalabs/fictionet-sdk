@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.QueueRevoke
+import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Effect.RevokeEnded
 import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Lemmas.Sim.SendSource
@@ -124,27 +125,15 @@ theorem forall₂_sendOf_revoke {c : Cfg} {pay : List U8}
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 /-- The sockets of rows revoked are those of the rows before, one for one. -/
-theorem _root_.UdpEffect.RevokeRowsOut.fw {port : U16} {n : Usize} {t t' : R}
-    (hout : UdpEffect.RevokeRowsOut mem port n 0#usize t t') (i : Usize) (s0 : Socket M P)
-    (hi : i.val < n.val) (h : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0)) :
-    ∃ s1, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) ∧ SameSocket s1 s0 := by
-  cases hout.revoked i (Nat.zero_le _) hi with
-  | empty before _ => rw [before, Result.ok.injEq] at h; cases h
-  | socket before _ after =>
-    rw [before, Result.ok.injEq, Option.some.injEq] at h
-    subst h
-    exact ⟨_, after, ⟨rfl, rfl, rfl, rfl⟩⟩
-
-theorem _root_.UdpEffect.RevokeRowsOut.bw {port : U16} {n : Usize} {t t' : R}
-    (hout : UdpEffect.RevokeRowsOut mem port n 0#usize t t') (i : Usize) (s1 : Socket M P)
-    (hi : i.val < n.val) (h : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1)) :
-    ∃ s0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) ∧ SameSocket s1 s0 := by
-  cases hout.revoked i (Nat.zero_le _) hi with
-  | empty _ after => rw [after, Result.ok.injEq] at h; cases h
-  | socket before _ after =>
-    rw [after, Result.ok.injEq, Option.some.injEq] at h
-    subst h
-    exact ⟨_, before, ⟨rfl, rfl, rfl, rfl⟩⟩
+theorem _root_.UdpEffect.RevokeRowsOut.each {port : U16} {n : Usize} {t t' : R}
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hout : UdpEffect.RevokeRowsOut mem port n 0#usize t t') : SameSockets mem t t' n where
+  count := hout.count
+  row i inside := by
+    cases hout.revoked i (Nat.zero_le _) inside with
+    | empty before after => exact .inl ⟨before, after⟩
+    | socket before call after =>
+      exact .inr ⟨_, _, before, after, ⟨rfl, rfl, rfl, rfl⟩, rfl, revoke_unspecified_sizes hM _ call⟩
 
 /-- Revoking keeps every row's socket where it was, its queued datagrams waiting
 for the same lookups. -/
@@ -202,7 +191,8 @@ theorem rows_revoke
         rx := RxQueue.socket r0.rx rfl rfl rfl rfl
         tx := ⟨_, met', pay, { htq with
           view := hro.view
-          sends := forall₂_sendOf_revoke hp hnot htq.sends }⟩ }
+          sends := forall₂_sendOf_revoke hp hnot htq.sends }⟩
+        slot := by simpa [Udp.Host.Taken.after] using r0.slot }
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok none at hsk
     cases hout.revoked i (Nat.zero_le _) hi with
     | empty before _ =>
@@ -216,50 +206,20 @@ theorem rows_revoke
 taken each after the permission. -/
 theorem sim_revoke
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) {port : U16} {p : Udp.Host.ReceivePort}
     (hp : p.port = port.val) (hnot : q.host.bootstrap.contains p = false)
     {t' : R} (hout : UdpEffect.RevokeRowsOut mem port n 0#usize s.rows t') :
     Sim mem c { s with rows := t' } { q with sending := q.sending.map (permitAfter q.host p) }
       ups n := by
-  have hcount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n := by
-    rw [hout.count, hs.count]
   obtain ⟨g, rows⟩ := hs.rows
-  refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
-  sim_rest
-  case count => exact hcount
-  case slots =>
-    show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst t' = c.slotCount
-    rw [udpSlotCount_replace mem.fictionet_corelayerRowsSelf_RowsSocketInst hs.count hcount
-      (fun i hi => ⟨fun ⟨s1, h1⟩ => let ⟨s0, h0, _⟩ := hout.bw i s1 hi h1; ⟨s0, h0⟩,
-        fun ⟨s0, h0⟩ => let ⟨s1, h1, _⟩ := hout.fw i s0 hi h0; ⟨s1, h1⟩⟩), hs.slots]
-  case ports =>
-    intro p'
-    rw [hs.ports p']
-    constructor
-    · rintro ⟨i, si, hb, rfl⟩
-      obtain ⟨s1, h1, e⟩ := hout.fw i si hb.lt hb.row
-      exact ⟨i, s1, { hb with row := h1, bound := by rw [e.port]; exact hb.bound },
-        e.portOfSock.symm⟩
-    · rintro ⟨i, s1, hb, rfl⟩
-      obtain ⟨s0, h0, e⟩ := hout.bw i s1 hb.lt hb.row
-      exact ⟨i, s0, { hb with row := h0, bound := by rw [← e.port]; exact hb.bound },
-        e.portOfSock⟩
-  case apart =>
-    intro i j si sj hi hj hsi hsj hpi hpj hij
-    obtain ⟨si0, hsi0, ei⟩ := hout.bw i si hi hsi
-    obtain ⟨sj0, hsj0, ej⟩ := hout.bw j sj hj hsj
-    rw [ei.portOfSock, ej.portOfSock]
-    exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 (by rw [← ei.port]; exact hpi)
-      (by rw [← ej.port]; exact hpj) hij
-  case rows => exact ⟨fun i => (g i).map (permitAfter q.host p), rows_revoke hM hp hnot hout rows⟩
-  case boot => exact boot_congr hs.boot rfl hout.fw hout.bw
-  case waits =>
-    refine hs.waits.congr fun i sock inside read => ?_
-    cases hout.revoked i (Nat.zero_le _) inside with
-    | empty _ after => rw [after] at read; cases Library.ok_inj read
-    | socket before call after =>
-      obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans read))
-      exact ⟨_, before, id⟩
+  refine sim_sockets hRows hs (hout.each hM) (rows_revoke hM hp hnot hout rows)
+    (hs.waits.congr fun i sock inside read => ?_) hs.errs hs.sentBound
+  cases hout.revoked i (Nat.zero_le _) inside with
+  | empty _ after => rw [after] at read; cases Library.ok_inj read
+  | socket before call after =>
+    obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans read))
+    exact ⟨_, before, id⟩
 
 end UdpLayerSim

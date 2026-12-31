@@ -110,7 +110,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The keep-alive probe-limit active-RST abort of a row tick.** -/
 theorem tick_row_ka_abort_rel_with_timing
@@ -119,7 +119,7 @@ theorem tick_row_ka_abort_rel_with_timing
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (oldDue : DueInv deviceMtu mem laws s cs l)
@@ -143,7 +143,7 @@ theorem tick_row_ka_abort_rel_with_timing
       (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
@@ -265,7 +265,7 @@ theorem tick_row_ka_abort_rel_with_timing
     | .On => some (UInt32.ofNat tv.val, UInt32.ofNat ts_e.val)
     | .Off => none
   have hts_val : ∀ tv0 te0, ts_opt = some (tv0, te0) →
-      tv0 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+      tv0 = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue net
         inc.pair.localSocket.port inc.pair.remoteSocket.port now.val := by
     intro tv0 te0 hts_eq
     cases hstmp : row.agreed.stamps with
@@ -286,19 +286,19 @@ theorem tick_row_ka_abort_rel_with_timing
       simp only [tcpLocalConfigOf, id, Nat.zero_add, UInt32.toNat_ofNat', hbumped_now, hoff']
       omega
   have hts_clk : ts_opt.isSome = true →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0
+      TsClockOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).clock 0
         (bytesSent (proj (entries inc.log))) mslMs := by
     intro hsome
     cases hstmp : row.agreed.stamps with
     | Off => simp [ts_opt, hstmp] at hsome
-    | On => exact tsClockOk_of_ts_sync config.receive_bytes key inc.proto (hrmi.ts_sync hft hstmp).2.2.2.1
+    | On => exact tsClockOk_of_ts_sync (config.receive_bytes (slotRecordId at_ row)) key inc.proto (hrmi.ts_sync hft hstmp).2.2.2.1
   have hrto_far : row.incarnation.rtt.rto.val ≤ seq.FAR.val :=
     Nat.le_trans p9 (by rw [seq.FAR_val]; decide)
   obtain ⟨heo, hka_on, hut_none, hprobes, hrto_elapsed, habMay, hla0, htw0, -⟩ :=
     keep_alive_abort_due_true_rfc now hrmi hka_due hidle_on hka_eq helig hft hnot_tw hms hmax howed
       a2 (by rw [hmax]) (by rw [hmax]; omega) hS.slot_wf.keep_alive_probes_ok.1 hrto_far
   have hpl_ts : ts_opt.isSome = true →
-      32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
+      32 ≤ pathLimit ((tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).pathVersion net.version)
         (proj (entries inc.log)) := by
     intro hsome
     cases hstmp : row.agreed.stamps with
@@ -323,20 +323,22 @@ theorem tick_row_ka_abort_rel_with_timing
       have hest : TcpProtoSpec.established inc.agreed inc.proto = true := by
         simp [TcpProtoSpec.established, hpeer, hsyn_ack]
       have hags := hrmi.agreed_sync hft hne_ss
+      change EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu)
+        _ _ _ _ _ _ _ _ _ _ at htr0
       have hOk := htr0.events_ok
       obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := agreedOk_tsOk_exists_sent_ts
         (fun pe hpe => (hOk pe hpe).1) hest
         (by simpa [conn.Conn.agreed, hstmp] using hags.2.2.2.1)
         (hags.2.2.2.2.2 hest)
-      have hSendOk : TcpProtoSpec.SendOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+      have hSendOk : TcpProtoSpec.SendOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
           inc.agreed p1 x1 := (hOk (p1, .sent x1) hx1_mem).2.2.2.2.2.2
       have h32 : 32 ≤ x1.bytes.length := encodes_timestamps_len hSendOk.1 hx1_ts
       have hmms_le : x1.bytes.length + x1.loc.ipOptionSize ≤
-          TcpProtoSpec.mmsSFor ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version) p1 x1 :=
+          TcpProtoSpec.mmsSFor ((tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).pathVersion net.version) p1 x1 :=
         hSendOk.2.2.2.2.1
       have hinit_le := mmsSFor_le_initial hOk hx1_mem
       have hdev : 32 ≤ tcpDeviceMms net.version deviceMtu.val := by
-        have hpl := tcpLocalConfigOf_path_limits config.receive_bytes deviceMtu key
+        have hpl := tcpLocalConfigOf_path_limits (config.receive_bytes (slotRecordId at_ row)) deviceMtu key
         cases hv : net.version with
         | v4 =>
           have h1 := hpl.1; simp only [TcpProtoSpec.pathLimit, List.foldl_nil] at h1
@@ -344,7 +346,7 @@ theorem tick_row_ka_abort_rel_with_timing
         | v6 =>
           have h1 := hpl.2; simp only [TcpProtoSpec.pathLimit, List.foldl_nil] at h1
           rw [hv] at hmms_le hinit_le; omega
-      exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto hdev hrmi.path_room
+      exact pathLimit_ge_32_of_room (config.receive_bytes (slotRecordId at_ row)) key net inc.proto hdev hrmi.path_room
   have hends_inc := hostReads_entries_ends_match_pair hR hnm inc hmem
   have hph_ne_start : phase inc.agreed inc.proto ≠ .start := by
     rw [hrmi.phase_eq]
@@ -371,7 +373,7 @@ theorem tick_row_ka_abort_rel_with_timing
   have hsyn_tx : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   obtain ⟨htr', hno', _, hNoReplies, hNoAbort, hret', hact'⟩ :=
     endpointTraceUntimed_and_noPending_append_ka_abort_rst
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened inc.pair.localSocket.port inc.pair.remoteSocket.port
       now.val ts_opt rfl htr0 hrmi.no_pending_obl htimes hrmi.not_ended hrmi.not_awaiting_rst
       hrmi.not_pending_abort hrmi.no_owed_rst hla0 htw0 habMay heo hka_on hut_none hprobes
@@ -422,7 +424,7 @@ theorem tick_row_ka_abort_rel_with_timing
     · exact tagOk_some_nonopen inc.pair (.wire (.closed now.val .abort)) (fun _ _ _ h => by cases h) rfl
     · exact tagOk_none inc.pair (.report now.val .aborted) rfl rfl rfl
   have hE_evok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Msg)) P,
-      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs₀ P (HostEv.conn nm x) (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin := by
+      EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs₀ P (HostEv.conn nm x) (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin := by
     intro x hx cs₀ P
     simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl <;> trivial
@@ -439,7 +441,7 @@ theorem tick_row_ka_abort_rel_with_timing
       sndState_snoc_closed]
     unfold sndState; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [sndStep, hrst_tx]
-  have hok' : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hok' : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun e he => ?_, ?_⟩
     · simp only [inc', extendMany] at he
@@ -453,7 +455,7 @@ theorem tick_row_ka_abort_rel_with_timing
       show inc.own.any Ev.isRebuilt = (inc.own ++ E.map Ev.entry).any Ev.isRebuilt
       exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
-  have hre' : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc']) := by
+  have hre' : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (pre ++ [inc']) := by
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm
     apply TcpLayerTopTimersTickReads.incReopens_extendMany hrec_nm.2.2.2.1 hrec_nm.2.1 hrec_nm.2.2.1
@@ -552,7 +554,7 @@ theorem tick_row_ka_abort_rel_with_timing
     intro x hx u
     simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl <;> simp [x1, x2, x3, x4]
-  have context : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have context : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre inc (E.map Ev.entry)) nm inc')
       (hostHandedOff (toHostLog l ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre inc (E.map Ev.entry)) nm inc') := by
     have reads := hR.1 nm hnm
@@ -577,7 +579,7 @@ theorem tick_row_ka_abort_rel_with_timing
         rw [← count]
         exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) j
       · simp [csAppend, named]
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) := by
     rw [hhost_eq]
     have h1 := hostReads_append_entries hR hnm hcs xs hhost_t hE_time hE_tag hE_open hE_evok
@@ -607,7 +609,7 @@ theorem tick_row_ka_abort_rel_with_timing
   have hgen1 : row1.generation = row.generation := by rw [hrow]
   have hends1 : row1.ends = row.ends := by rw [hrow]
   have hid : slotRecordId at_ row1 = nm := by simp only [nm, slotRecordId, hgen1]
-  have hslot1 : SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
+  have hslot1 : SlotInv laws (config.places nm) key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
     refine slotInv_after_discard (now := now) (ended := some .ConnectionTimedOut)
       (reports := { row.reports with close := .Aborted, pending := true }) row1.reset hS hft ?_ ?_
     · conv_lhs => rw [hrow]

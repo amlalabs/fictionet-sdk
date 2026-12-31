@@ -28,7 +28,7 @@ namespace TcpLayerTopTimersOfferRow
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {reports advice : Bool}
 
 /-- The log of an open row whose SYN is acknowledged is established. -/
@@ -52,7 +52,7 @@ theorem established_of_open {inc : Inc Msg} (four : HasFourTuple row.state)
 
 /-- With nothing in flight an established row is outside fast recovery. -/
 theorem notFast_of_idle {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey)) (last : (cs (slotRecordId i row)).getLast? = some inc)
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (four : HasFourTuple row.state) {P : Prop} (wf : ConnectedRowWfWith laws P row)
@@ -69,9 +69,9 @@ theorem notFast_of_idle {inc : Inc Msg}
 
 /-- With nothing in flight a row whose plan passes by what waits stands established, outside fast recovery. -/
 theorem rest_of_passed {inc : Inc Msg} {out : output.Planned}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc) (passed : PassedBy row out)
     (run : TcpLayerTopTimersWake.planOf mem row = ok out)
     (acked : row.send.iss.val < row.send.una.val) (una : row.send.una = row.send.max) :
@@ -83,9 +83,9 @@ theorem rest_of_passed {inc : Inc Msg} {out : output.Planned}
 
 /-- A row whose text may go, and is passed by, has used up this millisecond's octets for Timestamps. -/
 theorem stampSpent_of_passed {inc : Inc Msg} {out : output.Planned}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc)
     (floor : TcpLayerTopRowReads.CwndFloor row) (mssPos : TcpLayerTopRowReads.MssPos row)
     (passed : PassedBy row out) (run : TcpLayerTopTimersWake.planOf mem row = ok out)
@@ -119,9 +119,9 @@ theorem stampSpent_of_passed {inc : Inc Msg} {out : output.Planned}
 
 /-- **`hold` keeps the clause on text that may go.** -/
 theorem textKept_held {persist wake : U64} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc)
     (floor : TcpLayerTopRowReads.CwndFloor row) (mssPos : TcpLayerTopRowReads.MssPos row)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) (atTime : row.now = clock)

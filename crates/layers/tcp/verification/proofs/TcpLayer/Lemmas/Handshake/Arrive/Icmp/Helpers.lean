@@ -49,7 +49,7 @@ open TcpLayerScoreboard (ok_inj)
 /-! ## Pure helpers for entry times, `caSum`, `IncReopens`, and `HostCalls` -/
 
 theorem inc_entries_time_le {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     {nm : Nat} {inc : Inc M} {t : Nat}
@@ -108,7 +108,7 @@ theorem finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls {Secret M : Type}
     · exact Or.inl ⟨k', tx, hik', hk', Or.inl hkt', hacks'⟩
     · exact Or.inr ⟨k, e, hik, hk_get, Or.inr hdef, hend_k⟩
 
-theorem latest_append_const {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_append_const {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     (l es : List (CallsEv Msg)) (now : U64) (hne : es ≠ [])
     (ht : ∀ e ∈ es, e.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) =
@@ -137,7 +137,7 @@ theorem latest_append_const {receiveBytes : Usize} {key : Std.Array U8 32#usize}
   exact Nat.max_eq_right (Nat.le_max_right (callTime now) (r.latest l))
 
 theorem nonDecreasing_append2 {l : List (CallsEv Msg)} {e1 e2 : CallsEv Msg}
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {t : Nat}
     (hnd : NonDecreasing l)
     (ht1 : e1.time = some t) (ht2 : e2.time = some t)
     (hle : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :

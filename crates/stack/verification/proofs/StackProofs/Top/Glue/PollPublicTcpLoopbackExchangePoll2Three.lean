@@ -70,7 +70,7 @@ structure BareIpLoopbackThreePoll2Outcome
   ss2TcpPending : ss2.tcp.pending = false
   ss2TcpRoomGiven : ss2.tcp.room_given = false
   ss2TcpCount : ss2.tcp.count = 2#usize
-  ss2UdpCount : ss2.udp.count = 0#usize
+  ss2NoUdp : NoUdpSocket ss2.udp
   ss2UdpSendErr : ss2.udp.udp.send_error = none
   ss2UdpDeferredAt : ss2.udp.udp.deferred_at = core.num.U64.MAX
   ss2UdpQuiet : ss2.udp_quiet = true
@@ -143,10 +143,10 @@ theorem bare_ip_loopback_three_tcp_poll2
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked p1.ss1 0#u64) p1.ss1UdpQuiet
     have h := bare_ip_loopback_pull_phase_quiet p1.iface1 (tableClocked p1.ss1 0#u64) p1.quiet1
-      hostReports p1.ss1UdpSendErr p1.ss1UdpCount
+      hostReports p1.ss1UdpSendErr p1.ss1NoUdp
     rwa [hEq] at h
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
-    hostReports p1.ss1UdpSendErr p1.ss1UdpCount
+    hostReports p1.ss1UdpSendErr p1.ss1NoUdp
   have spareQuiet : ∀ spare, some f.closedRow = some spare →
       spare.incarnation.state = .Closed ∧ spare.owes = false ∧
         spare.incarnation.timers.wake = seq.FAR := by
@@ -168,7 +168,8 @@ theorem bare_ip_loopback_three_tcp_poll2
       arrived_changed := false }
   have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
       ok (true, ss2) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := ssSent) p1.ss1NoUdp.leaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
     apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from p1.ss1TcpRoomGiven,
@@ -212,7 +213,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     ss2TcpDueAt := rfl,
     ss2TcpInput := rfl, ss2TcpTouched := rfl, ss2TcpCalled := rfl, ss2TcpReported := rfl,
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
-    ss2TcpCount := p1.ss1TcpCount, ss2UdpCount := p1.ss1UdpCount,
+    ss2TcpCount := p1.ss1TcpCount, ss2NoUdp := p1.ss1NoUdp,
     ss2UdpSendErr := p1.ss1UdpSendErr, ss2UdpDeferredAt := p1.ss1UdpDeferredAt,
     ss2UdpQuiet := rfl,
     ss2TcpSet := p1.ss1TcpSet,

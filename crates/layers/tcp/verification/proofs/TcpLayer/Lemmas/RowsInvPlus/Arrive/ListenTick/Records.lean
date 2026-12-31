@@ -90,7 +90,7 @@ namespace TcpLayerTopRowsInvPlusArriveListenTick
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, at the witness `cs` of `after`.** -/
 theorem listen_tick_records
@@ -111,7 +111,7 @@ theorem listen_tick_records
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hs0_clk_eq : s0.clock = eff)
     (sameLen : after.owed_len = s.owed_len)
@@ -126,7 +126,7 @@ theorem listen_tick_records
     (heff_clk : eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     {cs : Nat → List (Inc Msg)}
-    (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads0 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows0 : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (nb0 : NotBeforeInv deviceMtu mem laws after cs (l ++ events)) (due0 : DueInv deviceMtu mem laws after cs (l ++ events))

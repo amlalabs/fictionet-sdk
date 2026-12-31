@@ -85,7 +85,7 @@ section StepClockAndUnblocked
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # Phase 4: `RowsInvPlus` & `TcpTopInvPlus` Preservation (`TcpLayerTopRowsInvPlusPrepare`)
 
@@ -262,7 +262,7 @@ theorem rowsInv_same_host_same_rows
 while advancing `clock` monotonically. -/
 theorem recordsStep_same_host_same_rows
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
@@ -371,7 +371,7 @@ at the same witness `cs`. -/
 theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -400,6 +400,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
           rw [hcnt', hn0], hcfg⟩
       rows := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+        rw [walkRow_id]
         exact (hrows.1.rows i row hrow).walkRow b
       reopen_no_syn_data := hrows.1.reopen_no_syn_data
       listen_start_clean := hrows.1.listen_start_clean
@@ -425,6 +426,9 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
             exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
       closed_inc_ended := fun nm hnm inc hinc hno =>
         hrows.1.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
+      ungiven_places := hrows.1.ungiven_places.of_slots fun i r hs => by
+        obtain ⟨old, held, rfl⟩ := slot_back (b := b) hiff hs
+        exact ⟨old, held, .inl (walkRow_generation b old)⟩
       unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by
         obtain ⟨r1, hr1, rfl⟩ := slot_back (b := b) hiff hs1
         obtain ⟨r2, hr2, rfl⟩ := slot_back (b := b) hiff hs2

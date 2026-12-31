@@ -60,29 +60,5 @@ theorem PublicSourceHistory.OnRows.carrier {history : PublicSourceHistory} {set 
     · obtain rfl := Option.some.inj (carried.symm.trans carried')
       exact native, aligned⟩
 
-theorem UdpSocketOccupiedTable.framed (laws : RowsOk (udpRowsOf udp))
-    {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
-    (table : UdpSocketOccupiedTable udp us capacity) (facade : us' = { us with udp := us'.udp })
-    (frame : UdpSourceFrame (udpMemOf udp) capacity us.udp us'.udp) : UdpSocketOccupiedTable udp us' capacity := by
-  obtain ⟨entries, read, length, count, all⟩ := table.backing
-  have rowCount := frame.count.trans table.rowCount
-  refine ⟨rowCount, entries, by rw [facade]; exact read, length, by rw [facade]; exact count,
-    fun i entry inside here => ?_⟩
-  have old := all i entry inside here
-  have tag : us'.set = us.set := by rw [facade]
-  revert old
-  cases entry.state with
-  | Named => rw [tag]; exact id
-  | Leaving => exact id
-  | Free =>
-    refine fun ⟨zero, empty⟩ => ⟨zero, fun sock now => ?_⟩
-    obtain ⟨o, _, access⟩ := laws.law.agree us.udp.rows i
-    cases o with
-    | none => cases Library.ok_inj (((frame.rows i inside).1 access.row).symm.trans now)
-    | some before =>
-      obtain ⟨d, after⟩ := (frame.rows i inside).2 before access.row
-      obtain rfl := Option.some.inj (Library.ok_inj (after.symm.trans now))
-      exact empty before access.row
-
 #print axioms PublicSourceHistory.OnRows.carrier
 end StackGlue.Poll

@@ -45,7 +45,7 @@ private theorem loopback_echo_third_poll_from_reached_application_with_reply_fie
     (cookie : ss.tcp.host.cookie_sent_at = none)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     ∃ hostRx clientAcked,
@@ -85,7 +85,7 @@ private theorem loopback_echo_third_poll_from_reached_application_with_reply_fie
       serverPort clientPort serverSeq clientSeq received.next fields cf distinct listen retainedCookie
       (first.readback.now.trans now) (first.readback.changed.trans unchanged)
       (first.readback.socketConfig.trans (synced.trans first.readback.stackConfig.symm))
-      (by rw [first.readback.udp]; exact udpErr) (by rw [first.readback.udp]; exact udpCount)
+      (by rw [first.readback.udp]; exact udpErr) (by rw [first.readback.udp]; exact noUdp)
       (by rwa [first.readback.tcpCount]) (first.readback.pending.trans pending)
       (by
         change row.incarnation.send.iss.val < serverSeq.val
@@ -124,7 +124,7 @@ theorem loopback_echo_third_poll_from_reached_application_with_reply_fields
     (cookie : ss.tcp.host.cookie_sent_at = none)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     ∃ hostRx clientAcked,
@@ -138,7 +138,7 @@ theorem loopback_echo_third_poll_from_reached_application_with_reply_fields
       LoopbackEchoClientReplyAfterAck clientAcked := by
   obtain ⟨hostRx, opened, read, cookie, third, controls⟩ :=
     loopback_echo_third_poll_from_reached_application_with_reply_fields_core first received second hAccepted scratch app clientFields state una max recv bound quiet data rto
-      distinct listen cookie now unchanged synced udpErr udpCount tcpCount pending spareQuiet
+      distinct listen cookie now unchanged synced udpErr noUdp tcpCount pending spareQuiet
   exact ⟨hostRx, opened, read, cookie, third, controls beforeAck⟩
 
 /-- Actual third public data exchange on the full original pair. -/
@@ -201,8 +201,9 @@ theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
     exact p4.hostCookieSentAt
   · change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  · change p4.polled.ss4.udp.count = 0#usize
-    rw [p4.polled.udp, p3.ss3UdpCount]
+  · change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   · change p4.polled.ss4.tcp.count ≠ 0#usize
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
@@ -221,8 +222,8 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
@@ -291,10 +292,11 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     rw [continuity.native.udp]
     change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  · change after.sockets.udp.count = 0#usize
+  · change NoUdpSocket after.sockets.udp
     rw [continuity.native.udp]
-    change p4.polled.ss4.udp.count = 0#usize
-    rw [p4.polled.udp, p3.ss3UdpCount]
+    change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   · change after.sockets.tcp.count ≠ 0#usize
     rw [continuity.tcpCount]
     decide

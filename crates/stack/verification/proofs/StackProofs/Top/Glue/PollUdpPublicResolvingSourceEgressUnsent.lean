@@ -65,7 +65,7 @@ theorem PublicSourceState.unsent_ordinary {mem : memory.Memory UM U P Rows Addr}
   have owes : RetainedUdpEvent.step facts₀ c₀ (udpRunSent q (earlier ++ later))
       (.configured (.pull (.base (.ordinary (.takeError (ipSendRefusalOf why))))))
       (udpRunRefused q (earlier ++ later) why) :=
-    ⟨rfl, rfl, rfl, trivial, Udp.Host.runStep_takeError_iff.mpr ⟨by simp, rfl, rfl, by simp, rfl⟩, rfl⟩
+    ⟨rfl, rfl, rfl, trivial, Udp.Host.runStep_takeError_iff.mpr ⟨by simp, rfl, rfl, by simp, rfl, rfl⟩, rfl⟩
   have run' : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
       (l ++ udpRefusedEvents c₀ q packet src sent why) (udpRunRefused q (earlier ++ later) why) := by
     simpa only [List.append_assoc, List.singleton_append] using Rfc.Runs.snoc (Rfc.Runs.snoc st.run asked) owes

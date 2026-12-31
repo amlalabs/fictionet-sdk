@@ -68,7 +68,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
     | told _ heard _ => exact .unblocked heard
   textWaits held _ := held
   runTimers _ held _ := held
-  finish held _ := held
+  finish held _ _ := held
 
 /-- The clock and the routes are set. -/
 theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s timed cfg : p.Iface} {timestamp eff : time.Instant}

@@ -24,7 +24,7 @@ namespace TcpLayerSizeRefusal
 
 variable {cookieKey : Option TcpCookieKey}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem size_armed_options {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}

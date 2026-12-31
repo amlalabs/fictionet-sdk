@@ -44,7 +44,7 @@ noncomputable def tcpEgressWork
 
 /-- Reachable TCP invariant matching `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`. -/
 def TcpLive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpProtoSpec.HostCalls.TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h
@@ -208,7 +208,7 @@ theorem tcp_waiting_v6_preserves_egressWork
 section WithInv
 
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 private theorem tcp_prepare_inv {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

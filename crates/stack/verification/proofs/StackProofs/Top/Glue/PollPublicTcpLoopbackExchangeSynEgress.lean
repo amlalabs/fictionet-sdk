@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEgressIdle
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTx
 import StackProofs.Top.Glue.TcpBareEmit
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
@@ -201,7 +202,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     (hQuiet : BareIpLoopbackStackQuiet start.stack)
     (hDue : ss.tcp.due_at = 0#u64)
     (hPend : ss.tcp.pending = false)
-    (hRoom : ss.tcp.room_given = false)
+    (hRoom : ss.tcp.room_given = false) (unswept : ss.udp.leaving = 0#usize)
     (hSrc : req.source = .V4 loopbackIpv4Octets)
     (hDst : req.destination = .V4 loopbackIpv4Octets)
     (hProto : req.protocol = 6#u8)
@@ -416,7 +417,8 @@ theorem bare_ip_loopback_egress_one_tcp_frame
         { ssSent with
           tcp := { tsDone with touched := false, called := false, reported := false },
           arrived_changed := false }) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := { ssSent with tcp := tsDone }) unswept]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     have hTouched : tsDone.touched = true := rfl
     have hRoom' : tsDone.room_given = false := hRoom
     have hPend' : tsDone.pending = false := hPend
@@ -459,7 +461,7 @@ structure BareIpLoopbackPoll1SynOutcome
   ss1TcpPending : ss1.tcp.pending = false
   ss1TcpRoomGiven : ss1.tcp.room_given = false
   ss1TcpCount : ss1.tcp.count = 2#usize
-  ss1UdpCount : ss1.udp.count = 0#usize
+  ss1NoUdp : NoUdpSocket ss1.udp
   ss1UdpSendErr : ss1.udp.udp.send_error = none
   ss1UdpDeferredAt : ss1.udp.udp.deferred_at = core.num.U64.MAX
   ss1TcpSet : ss1.tcp.set = opened.ssConnect.tcp.set
@@ -497,7 +499,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
   obtain ⟨synTx⟩ := bare_ip_loopback_tcp_syn_tx opened
   obtain ⟨hQuiet0, hNow0, hChg0⟩ := bare_ip_loopback_configured_quiet f loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
-  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef⟩ :=
+  obtain ⟨udpSynced, hSyncCall, hSyncedNoUdp, hSyncedUdpErr, hSyncedUdpDef⟩ :=
     bare_ip_loopback_sync_sockets_slow_empty_udp f.iface1 opened.ssConnect hQuiet0
       f.deviceMtu opened.hostDeviceMtu opened.hostDeferredMask
       (by rw [opened.configGenEq]; decide)
@@ -509,19 +511,19 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
       tcp := { opened.ssConnect.tcp with due_at := 0#u64, input := true, touched := true },
       udp := udpSynced,
       config_gen := f.iface1.stack.config_gen }
-  have hUdpCnt0 : ssSynced.udp.count = 0#usize := by
-    change udpSynced.count = 0#usize; rw [hSyncedUdpCnt, opened.udpEq]; exact f.udpCount
+  have hNoUdp0 : NoUdpSocket ssSynced.udp := by
+    exact hSyncedNoUdp (by rw [opened.udpEq]; exact f.noUdp)
   have hPull := bare_ip_loopback_pull_phase_quiet f.iface1 ssSynced hQuiet0
-    opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
+    opened.hostReportsOwed hSyncedUdpErr hNoUdp0
   have hPull2 := bare_ip_loopback_pull_phase_quiet f.iface1 { ssSynced with udp_quiet := true } hQuiet0
-    opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
+    opened.hostReportsOwed hSyncedUdpErr hNoUdp0
   have hEgress := bare_ip_loopback_egress_one_tcp_frame f.iface1
     { ssSynced with udp_quiet := true } synTx.hostPrep synTx.hostAfter
     opened.listenRow synTx.rowAfter loopbackSynIpSend 32#usize 52#usize
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
       (loopbackSynSpec serverPort clientPort synTx.iss32)) false hQuiet0
-    rfl opened.tcpPending opened.tcpRoomGiven
+    rfl opened.tcpPending opened.tcpRoomGiven hNoUdp0.leaving
     rfl rfl (by unfold loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synTx.prepareSyn synTx.emitSyn
@@ -583,7 +585,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     ss1TcpPending := opened.tcpPending,
     ss1TcpRoomGiven := opened.tcpRoomGiven,
     ss1TcpCount := opened.tcpCount,
-    ss1UdpCount := hUdpCnt0, ss1UdpSendErr := hSyncedUdpErr, ss1UdpDeferredAt := hSyncedUdpDef,
+    ss1NoUdp := hNoUdp0, ss1UdpSendErr := hSyncedUdpErr, ss1UdpDeferredAt := hSyncedUdpDef,
     ss1TcpSet := rfl,
     ss1TcpEntries := rfl,
     frameLen := hFLen, ipv4Encodes := hEnc, ipIhl := hIhl, ipTotalLen := hTot, ipTos := hTos,

@@ -30,9 +30,9 @@ theorem udp_finish_is_unit {item : PublicUdpHistoryItem}
     | answer answer =>
       rcases answer with (_ | pull) | _
       · cases finish
-      · cases pull with
-        | Up report => exact False.elim (udpReportFinish_ne_written finish)
-        | _ => cases finish
+      · rcases pull with (report | _) | _
+        · exact False.elim (udpReportFinish_ne_written finish)
+        all_goals cases finish
       · cases finish
   | _ => cases finish
 

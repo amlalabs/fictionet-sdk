@@ -16,6 +16,7 @@ SYN-SENT.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -25,7 +26,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -36,7 +37,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem seated_rowClauses
     (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    RowClauses laws config key (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
+    RowClauses laws (config.places (slotRecordId at_ row)) key (TcpEffect.cookieSynAckSent seatedRow sent eff) := by
   obtain ⟨start, hstart, hsent, heq⟩ := run.closed
   rw [heq]
   have acc := run.acceptedFacts

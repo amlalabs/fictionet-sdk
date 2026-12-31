@@ -35,10 +35,10 @@ theorem host_call_open_passive_keeps_count (laws : TcpStorageLaws mem) {s s' : T
   simp only [Std.uncurry_apply_pair] at run
   have hR1 : s1.rows = s.rows := (step_clock_rows clock).1
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s1 row port bound ans s').mp run with
-  | vacant | refused | busy => exact congrArg _ hR1
-  | gone _ _ _ flush _ slot =>
+  | unfilled | refused | busy => exact congrArg _ hR1
+  | gone _ _ _ _ flush _ slot =>
     exact (congrArg _ (laws.rows.2.2.2 _ _ _ slot)).trans ((rowsKept_flush_row_reset laws flush).2.2.trans (congrArg _ hR1))
-  | opened _ _ _ flush _ slot _ _ | failed _ _ _ flush _ slot _ _ _ =>
+  | opened _ _ _ _ flush _ slot _ _ | failed _ _ _ _ flush _ slot _ _ _ =>
     exact (laws.rows.2.1 _ _ _ _ slot _).1.trans ((rowsKept_flush_row_reset laws flush).2.2.trans (congrArg _ hR1))
 
 /-- `host_call (.OpenActive ...)` keeps `Rows.count`. -/

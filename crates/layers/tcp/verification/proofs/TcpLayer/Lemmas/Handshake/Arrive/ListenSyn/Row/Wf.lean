@@ -118,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Row, storage and timing facts installed by the ordinary listener SYN receipt. -/
 structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : RowPlaces)
     (row row' : conn.Conn Bf Rn) (ends : conn.Ends) (clock : U64) : Prop where
   coldMask : ColdMaskSound row'
   state : row'.state = .SynReceived
@@ -137,8 +137,8 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   sendRing : RingWf (bufLaw laws) row'.send_buffer
   receiveCapacity : ((bufLaw laws).view row'.recv_buffer.storage).length = config.receive_bytes.val
   sendCapacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
-  earlyCapacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
-  sackedCapacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
+  earlyCapacity : ((runsLaw laws).view row'.early.rows).length = config.early_runs.val
+  sackedCapacity : ((runsLaw laws).view row'.sacked.rows).length = config.runs.val
   sackBoard : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   earlyRuns : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
       (min row'.recv.edge.val
@@ -202,7 +202,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   stamped : row'.send_cold.ts_bytes_at = 0#u64
 
 theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
@@ -215,7 +215,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok row') :
-    AcceptedSynRowFacts laws config row row' ends eff := by
+    AcceptedSynRowFacts laws (config.places (slotRecordId at_ row)) row row' ends eff := by
   obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, h1_isn, h1_rst, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, h1_sbs, h1_sbst, h1_sbl,
       h1_irs, h1_rnxt, h1_red, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, -, h1_sr, h1_sl, h1_ss, h1_rs,
@@ -314,7 +314,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The ordinary accepted SYN installs the same row clauses and storage
 bounds whether the listener was selected directly or by a handoff. -/
 theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l finalLog : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
@@ -330,7 +330,8 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     (latest : last = some inc') :
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
-    RowClauses laws config key finalRow ∧ RowSlotWf deviceMtu laws config last finalLog recordId finalRow := by
+    RowClauses laws (config.places (slotRecordId at_ row)) key finalRow ∧
+      RowSlotWf deviceMtu laws (config.places (slotRecordId at_ row)) last finalLog recordId finalRow := by
   intro finalRow matchedFinalRow
   have rowFacts :=
     @accept_syn_row_wf _ _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'

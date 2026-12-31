@@ -45,15 +45,14 @@ theorem UdpEntryAged.trans {a b c : sockets.UdpEntry} (first : UdpEntryAged a b)
 /-- The same entries, count and set, and rows that aged. -/
 theorem UdpTableMoved.of_rows {before after : UdpSocks} (set : after.set = before.set) (count : after.count = before.count)
     (entries : after.entries = before.entries) (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
-    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    (leaving : after.leaving = before.leaving := by rfl) :
     UdpTableMoved udp before after :=
-  ⟨set, count, sizes, fun old read => ⟨old, by rw [entries]; exact read, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, rows⟩
+  ⟨set, count, leaving, fun old read => ⟨old, by rw [entries]; exact read, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, rows⟩
 
 theorem UdpTableMoved.trans {a b c : UdpSocks} (first : UdpTableMoved udp a b) (second : UdpTableMoved udp b c) :
     UdpTableMoved udp a c := by
-  refine ⟨second.set.trans first.set, second.count.trans first.count,
-    ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
-      first.rows.trans second.rows⟩
+  refine ⟨second.set.trans first.set, second.count.trans first.count, second.leaving.trans first.leaving,
+    fun old read => ?_, first.rows.trans second.rows⟩
   obtain ⟨mid, readMid, size, each⟩ := first.entries old read
   obtain ⟨new, readNew, size', each'⟩ := second.entries mid readMid
   refine ⟨new, readNew, size'.trans size, fun i e h => ?_⟩
@@ -64,9 +63,9 @@ theorem UdpTableMoved.trans {a b c : UdpSocks} (first : UdpTableMoved udp a b) (
 /-- The same with UDP's state aged. -/
 theorem UdpTableAged.of_rows {before after : UdpSocks} (set : after.set = before.set) (count : after.count = before.count)
     (entries : after.entries = before.entries) (aged : UdpAged (memOf udp) before.udp after.udp)
-    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    (leaving : after.leaving = before.leaving := by rfl) :
     UdpTableAged udp before after :=
-  { UdpTableMoved.of_rows set count entries aged.rows sizes with
+  { UdpTableMoved.of_rows set count entries aged.rows leaving with
     idle := fun i was => ⟨aged.idle i was, fun old read => ⟨old, by rw [entries]; exact read, rfl⟩⟩ }
 
 theorem UdpTableAged.refl (table : UdpSocks) : UdpTableAged udp table table := .of_rows rfl rfl rfl (.refl _)
@@ -96,7 +95,7 @@ theorem udpNoteError_moved (entriesLaw : EntriesLaw udp) {before after : UdpSock
       UdpTableMoved udp before { before with entries := back (es.set_opt slot (some next)) } := by
     intro e next at_ aged
     obtain ⟨old, new, readOld, readNew, at0, isNew⟩ := udpSplitEntryWritten_of_back read keep at_ next
-    refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old' read' => ?_, .refl _⟩
+    refine ⟨rfl, rfl, rfl, fun old' read' => ?_, .refl _⟩
     obtain rfl := Library.ok_inj (readOld.symm.trans read')
     refine ⟨new, readNew, by simp only [Slice.length, isNew, List.length_set], fun i x h => ?_⟩
     by_cases same_ : slot.val = i
@@ -108,7 +107,7 @@ theorem udpNoteError_moved (entriesLaw : EntriesLaw udp) {before after : UdpSock
   | none =>
     rw [at_] at run
     obtain rfl := Library.ok_inj run
-    refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old read' => ?_, .refl _⟩
+    refine ⟨rfl, rfl, rfl, fun old read' => ?_, .refl _⟩
     obtain rfl := Library.ok_inj (read.symm.trans read')
     have same_ : es.set_opt slot none = es := by
       apply Slice.ext

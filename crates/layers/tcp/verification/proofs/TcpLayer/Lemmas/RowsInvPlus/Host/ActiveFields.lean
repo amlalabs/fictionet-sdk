@@ -81,7 +81,7 @@ namespace TcpLayerTopRowsInvPlusHost
 
 section OpenCalls
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- Extra `RowRecords` fields established by `user.Conn.open_active` (on top of
 `open_active_full_spec` and `open_active_extra_spec`). -/

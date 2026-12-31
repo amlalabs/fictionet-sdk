@@ -69,7 +69,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A row whose receive buffer changed only outside the held octets keeps the relation and the witness `cs`. -/
 theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
@@ -99,7 +99,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       ok (some { row with recv_buffer := r_buf }))
     (hslot_b : SlotSome mem s_b at_ row)
     (hR : TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h')
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s_b cs l')
     (hnb : NotBeforeInv deviceMtu mem laws s_b cs l') (hdue : DueInv deviceMtu mem laws s_b cs l')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
@@ -269,7 +269,7 @@ theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpLayerCookieListenSplit.SeatsAt mem s now proto dg net bytes decoded deviceMtu →
@@ -344,7 +344,7 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val)
       (.drop (decodeErrorOf decErr)))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TakenOver mem config key cookieKey deviceMtu
@@ -405,7 +405,7 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TakenOver mem config key cookieKey deviceMtu
@@ -457,10 +457,10 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hrep_ev : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
     (hevok : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
-      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩))
+      EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
@@ -480,7 +480,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length]? = some item)
     (hmatch : OwedItemMatches item (.reply arr r_seg bs))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -492,7 +492,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧
     NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧
@@ -516,17 +516,17 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hnorep : noDeferredReply he = true)
     (htime : he.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
     (hevok : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
-      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩))
+      EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
@@ -534,7 +534,7 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [.host he]
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu { s with clock := eff } cs (l ++ [.host he]) ∧
     NotBeforeInv deviceMtu mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
@@ -570,7 +570,7 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -619,7 +619,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -671,7 +671,7 @@ theorem replace_listener_after_zero_mss_with
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
     (notBefore : NotBeforeInv deviceMtu mem laws host cs log) (due : DueInv deviceMtu mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
@@ -737,7 +737,8 @@ theorem replace_listener_after_zero_mss_with
       (unended := fun quiet => listener_unended quiet accepts restore shape)
       (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-  · simpa only [update.clock, reports, advice] using newFacts
+  · rw [← congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same newGen)]
+    simpa only [update.clock, reports, advice] using newFacts
 
 
 end

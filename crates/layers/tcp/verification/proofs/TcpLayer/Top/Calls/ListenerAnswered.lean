@@ -22,7 +22,7 @@ variable {config : TcpHostConfig} {key : Std.Array U8 32#usize} {deviceMtu : U32
 
 /-- A name whose connection sent a segment and has no active OPEN on its log was never dialled. -/
 private theorem not_dialled (rules : RecordRules log)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none)
     (at_ : (cs nm)[k]? = some c) (passive : ∀ t here b route, .user t (.openActive here b route) ∉ entries c.log)
     (inside : .entry (.sent tx more) ∈ c.own) : NotDialled log nm := fun x there pair dials => by
   have opened := mem_subLog_of_entry there
@@ -51,7 +51,7 @@ private theorem not_dialled (rules : RecordRules log)
 the connection shows no SYN of the peer where the host's record is `before`, and `rx` where it is `upTo`; so the record got `rx` between
 the two, at `q`. -/
 theorem SynsNumbered.answers (numbered : SynsNumbered config key none deviceMtu micros log) (rules : RecordRules log)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none) (named : nm ∈ names log)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none) (named : nm ∈ names log)
     (at_ : (cs nm)[k]? = some c) (passive : ∀ t here b route, .user t (.openActive here b route) ∉ entries c.log) {seg : Segment}
     (syn : seg ∈ ourSyns c.proto) {before upTo : List (HostEv Msg)} (early : before <+: log) (late : upTo <+: log)
     (unknown : peerSyn (proj (logTo (cs nm) k c (subLog nm before).length)) = none) {rx : Rx}
@@ -99,7 +99,7 @@ theorem SynsNumbered.answers (numbered : SynsNumbered config key none deviceMtu 
     obtain ⟨past, same⟩ := Option.ite_none_right_eq_some.mp known
     cases same
     have fresh := fun reached => Option.some_ne_none _ ((ite_eq_left reached).symm.trans unknown)
-    refine ⟨_, x, m, ?_, ?_, atX, xIs, number.grows (List.take_prefix _ _)⟩
+    refine ⟨_, x, m, ?_, ?_, atX, xIs, number.grows .refl (List.take_prefix _ _)⟩
     · by_contra lt
       have := count_mono nm log (Nat.succ_le_of_lt (Nat.lt_of_not_le lt))
       rw [count_succ atX, countX, ← List.prefix_iff_eq_take.mp early] at this

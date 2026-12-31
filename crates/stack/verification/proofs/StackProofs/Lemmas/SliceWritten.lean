@@ -25,6 +25,14 @@ theorem list_set_opt_none {α : Type} (l : List α) (k : Nat) :
   | nil => cases k <;> rfl
   | cons hd tl ih => cases k <;> simp [List.set_opt, ih]
 
+/-- What was read, written back in its place. -/
+theorem slice_set_opt_same {α : Type} (s : Slice α) (i : Usize) : s.set_opt i s[i]? = s := by
+  apply Slice.ext
+  rw [Slice.set_opt_val_eq, slice_getElem?_eq_val]
+  cases was : s.val[i.val]? with
+  | none => exact list_set_opt_none _ _
+  | some e => rw [list_set_opt_some, ← (List.getElem?_eq_some_iff.mp was).2, List.set_getElem_self]
+
 theorem slice_set_opt_none_getElem? {α : Type} (s : Slice α) (slot i : Usize) :
     (s.set_opt slot none)[i]? = s[i]? := by
   rw [slice_getElem?_eq_val, slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_none]

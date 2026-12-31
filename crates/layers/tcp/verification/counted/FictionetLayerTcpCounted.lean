@@ -44,6 +44,7 @@ public import FictionetLayerTcpCounted.Tcp_flow_holds
 public import FictionetLayerTcpCounted.Tcp_flush_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
 public import FictionetLayerTcpCounted.Tcp_follows_same_host_loop
+public import FictionetLayerTcpCounted.Tcp_has_memory
 public import FictionetLayerTcpCounted.Tcp_host_abort
 public import FictionetLayerTcpCounted.Tcp_host_call
 public import FictionetLayerTcpCounted.Tcp_host_close
@@ -55,7 +56,6 @@ public import FictionetLayerTcpCounted.Tcp_host_send
 public import FictionetLayerTcpCounted.Tcp_host_set
 public import FictionetLayerTcpCounted.Tcp_host_status
 public import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
-public import FictionetLayerTcpCounted.Tcp_new
 public import FictionetLayerTcpCounted.Tcp_next_owed_loop
 public import FictionetLayerTcpCounted.Tcp_offer
 public import FictionetLayerTcpCounted.Tcp_offer_after_tick
@@ -394,10 +394,11 @@ public import FictionetLayerTcpCounted.mapped_source
 public import FictionetLayerTcpCounted.matches_peer
 public import FictionetLayerTcpCounted.matches_row
 public import FictionetLayerTcpCounted.memory_Config
-public import FictionetLayerTcpCounted.memory_Layout
 public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.memory_buffers_fit_loop
+public import FictionetLayerTcpCounted.memory_lengths_fit
 public import FictionetLayerTcpCounted.memory_reset_rows_loop
+public import FictionetLayerTcpCounted.memory_row_fits
 public import FictionetLayerTcpCounted.network_of
 public import FictionetLayerTcpCounted.output_Built_length
 public import FictionetLayerTcpCounted.output_Conn_after_fin_sent

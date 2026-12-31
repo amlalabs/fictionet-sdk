@@ -119,7 +119,7 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     obtain ⟨mtu_, called'⟩ := tcp_host_call_send_ignores_device_mtu called mtu
     obtain ⟨rows, _, _, replay, agree, _⟩ := tcp_send_written_replay laws buffers (host := tcpAtMtu ts.host mtu)
       (.refl _ _) (fun conn at_ => rings _ conn at_) (named.row ▸ read) called'
-    refine ⟨.call (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)), .inl mtu_,
+    refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)), .inl mtu_,
       clock⟩
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]

@@ -107,7 +107,7 @@ theorem pendingReports_snoc_connRst (L : List (CallsEv Msg)) (t nm : Nat)
   | none => rfl
   | some prs => simp [pendingReportsFrom, reportsStep]
 
-theorem kept_snoc_connRst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_connRst {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (b : Bl) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)

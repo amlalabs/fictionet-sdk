@@ -4,7 +4,7 @@ import UdpLayer.Top.RowsOk
 
 /-! # When UDP asks for its next poll
 
-At once while it holds a datagram it may send (`wake_ready`), never while it holds none (`wake_idle`), and otherwise at
+At once while it holds a datagram it may send (`wake_ready`, `wake_now`), never while it holds none (`wake_idle`), and otherwise at
 the end of the times (`wake_far`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp Machines.Storage UdpLayerSim
@@ -27,6 +27,13 @@ theorem wake_ready {i : Usize} {sock : Socket M P} (busy : BusyRow mem s.rows n 
     (free : sock.waiting.val < sock.tx.len.val) :
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 :=
   UdpLayerSim.wake_ready mem (rows_ok rows) count ⟨busy.lt, sock, busy.row, free⟩
+
+/-- A wake of 0 is for a datagram that does not wait. -/
+theorem wake_now (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64) :
+    ∃ i sock, BusyRow mem s.rows n i sock ∧ sock.waiting.val < sock.tx.len.val := by
+  by_contra none_
+  refine UdpLayerSim.wake_later mem (rows_ok rows) count (fun i sock inside read => Nat.le_of_not_lt fun more => ?_) call
+  exact none_ ⟨i, sock, ⟨inside, read, fun empty => by simp [empty] at more⟩, more⟩
 
 /-- Nothing is queued to send: UDP asks for no poll. -/
 theorem wake_idle (idle : NoneQueued mem s.rows n) :

@@ -313,7 +313,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A real Held result has something to wait for: text in the send buffer, or a
 FIN still to go that the peer's window has no place for. -/
 theorem plan_held_waits (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
@@ -350,7 +350,7 @@ theorem plan_held_waits (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Totality of `planOf mem row` for a well-formed slot. -/
 theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :

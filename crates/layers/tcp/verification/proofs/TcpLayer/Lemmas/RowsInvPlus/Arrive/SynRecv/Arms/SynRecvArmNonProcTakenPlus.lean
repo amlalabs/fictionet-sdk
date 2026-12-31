@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Carried drop / ACK on a sent row**, through
 `synRecv_nonProcess_step_plus`, the row's challenge state by `nonProcExtra_of_sr_run`. -/
 theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -88,7 +88,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -126,11 +126,11 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (refusal : off = TcpLayerEcnRefused.refusesEcn inc.proto
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act false rs.queued none throttled))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act false rs.queued none throttled))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed
       inc.proto (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act false rs.queued none throttled))
     (hrow : NonProcRow (TcpEffect.ecnOffIf off { row with now := eff }) c')
@@ -184,7 +184,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rttConfig, rtt, _, _, _, _, _, _, _,
     congestion, _⟩ := hConnected (by show HasFourTuple row.state; exact hft0)
   have hextra := nonProcExtra_of_sr_run (net := netSwap (netOf net))
-    (rb := config.receive_bytes) (key := key) segIn.ip env sendRing wf0.planning board congestion rttConfig rtt
+    (rb := config.receive_bytes (slotRecordId at_ row)) (key := key) segIn.ip env sendRing wf0.planning board congestion rttConfig rtt
     hsegrel rfl hsent (Nat.le_trans hwin hle0) hcnt hgen hact hdisc (fun _ => hrecvN)
     (show c'.state = _ from congrArg (·.state) hrow.eq) hthrottle
   have hft : HasFourTuple row.state := by rw [hsr]; trivial

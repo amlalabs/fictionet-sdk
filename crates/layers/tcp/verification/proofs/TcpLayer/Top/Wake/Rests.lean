@@ -2,11 +2,10 @@ import TcpLayer.Effect.Tcp.LayerWake
 import TcpLayer.Lemmas.Late.UserTimeoutAhead
 import TcpLayer.Lemmas.NoHangs.WakeBound
 import TcpLayer.Lemmas.Close.Pull
-import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Calls.Relation
-import TcpLayer.Top.Join.NamesSettle
+import TcpLayer.Top.Wake.SettleClears
 
 /-! # A host with nothing to do until a time
 
@@ -19,7 +18,6 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv 
 open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)
 open TcpLayerTopTimersWakeStep (isDefRow)
 open TcpLayerTopTimersQuiet (FullRing)
-open TcpLayerTopStart (reset_closed_in_place_spec)
 
 set_option autoImplicit false
 
@@ -29,6 +27,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s next : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle} {t : Nat}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- A row at rest at `t` in the host `s`: it owes nothing, or it is CLOSED and its reset waits behind a full
 ring whose head the layer below put off; and its timers are after `t`, unless it is put off itself. -/
@@ -106,7 +105,7 @@ theorem prepare_none_rests (rel : TcpRel mem laws config key cookieKey deviceMtu
     (prepare_none_inv mem laws.rows s _ now count counted far quiet)
   obtain ⟨-, owed, putOff, -, -⟩ := none_ rfl
   obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs laws.rows
-    laws.owed config key).prepare now base.1
+    laws.owed (config.after log) key).prepare now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)
   refine ⟨max s.clock.val (callTime now), by unfold callTime; omega, time, owed, putOff,
@@ -128,7 +127,7 @@ theorem RestsAt.wake_later (rests : RestsAt mem s t)
   rw [TcpEffect.Tcp.layer_wake_eq] at wake
   have := TcpLayerNoHangs.wake_bound mem (laws := laws) s count t counted rests.far rests.owed rests.putOff
     (fun j row inside found =>
-      TcpLayerTopTimersPlan.planOf_total mem laws config key rows ⟨count, counted, inside, found⟩)
+      TcpLayerTopTimersPlan.planOf_total mem laws (config.after log) key rows ⟨count, counted, inside, found⟩)
     (fun j row inside found free => (rests.rows j row ⟨count, counted, inside, found⟩).imp_right (· free))
     (fun some_ j row inside found => (rests.putOff some_).1 ▸ rests.timeouts some_ j row ⟨count, counted, inside, found⟩) wake
   have := U64.max_eq
@@ -139,53 +138,31 @@ theorem RestsAt.wake_later (rests : RestsAt mem s t)
 theorem settle_gives_no_work (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (idle : ∀ row, SlotSome mem s at_ row → row.incarnation.state = .Closed → row.reset = .None ∨ FullRing mem s)
-    (run : Tcp.settle mem s at_ = ok (did, next)) : GivesNoWork mem s next ∧ next.clock = s.clock := by
-  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨rfl, -, row, read, shut, told, over⟩
-  · exact ⟨{ rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩ }, rfl⟩
-  have slot : SlotSome mem s at_ row := slotSome_of_read laws counted read
-  have none_ : row.reset = .None := by
-    by_contra some_
-    obtain ⟨ring, taken, room⟩ := over.resolve_left some_
-    rcases idle row slot shut with none_ | ⟨ring', taken', full⟩
-    · exact some_ none_
-    · obtain rfl := Library.ok_inj (taken.symm.trans taken')
-      exact absurd room (Nat.not_lt.mpr full)
-  have shut : row.incarnation.state = .Closed := shut
-  rw [TcpEffect.Tcp.settle_eq, read] at run
-  simp only [bind_ok, shut, told, none_, not_true_eq_false, Bool.false_eq_true, decide_false, Bool.or_self,
-    ↓reduceIte] at run
-  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨prepared, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨o, back⟩, select, run⟩ := Library.bind_ok_inv run
-  cases o with
-  | none =>
-    obtain ⟨entry, _, seen, again⟩ := laws.rows.1 s.rows at_
-    obtain rfl : entry = none := congrArg Prod.fst (Library.ok_inj (again.symm.trans select))
-    cases Library.ok_inj (read.symm.trans seen)
-  | some old =>
-    obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨-, idle, -, -, -, timers, empty, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, timeout,
-      -⟩ := reset_closed_in_place_spec _ _ _ _ _ _ reset
-    have timers : fresh.incarnation.timers = conn.Timers.NONE := timers
-    refine ⟨{ count := (laws.rows.2.1 s.rows at_ old back select fresh).1, rows := fun i found put => ?_ }, rfl⟩
-    obtain ⟨others, here, -⟩ := slot_write laws select (after := { s with rows := back (some fresh), prepared }) rfl
-    by_cases chosen : i = at_
-    · subst chosen
-      obtain ⟨rfl, -⟩ := here found put
-      exact .inl ⟨idle, empty, by rw [timers, conn.Timers.NONE_eq], timeout⟩
-    · exact .inr ⟨found, (others i found chosen).mp put, rfl, rfl, rfl⟩
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) :
+    GivesNoWork mem s next ∧ next.clock = s.clock := by
+  obtain ⟨⟨_, _, rfl⟩, count, rows⟩ := settle_clears laws counted idle run
+  refine ⟨{ count, rows := fun i row slot => ?_ }, rfl⟩
+  exact (rows i row slot).imp
+    (fun clear => ⟨clear.owes, clear.reset, by rw [clear.timers, conn.Timers.NONE_eq], clear.timeout⟩)
+    fun prior => ⟨row, prior.2, rfl, rfl, rfl⟩
+
+/-- A row that owes a reset has work to do. -/
+theorem TcpRel.owes_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {i : Usize}
+    {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) (some_ : row.reset ≠ .None) : row.owes = true := by
+  obtain ⟨_, _, base⟩ := rel
+  obtain ⟨_, _, _, _, due⟩ := base.1.toRel.witness
+  exact due.pending_reset_tracked i row slot some_
 
 /-- Clearing a place keeps the host at rest. -/
 theorem RestsAt.settle (rests : RestsAt mem s t)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem s at_ = ok (did, next)) : RestsAt mem next t := by
-  obtain ⟨_, _, base⟩ := rel
-  obtain ⟨_, _, held, _, due⟩ := base.1.toRel.witness
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : RestsAt mem next t := by
+  obtain ⟨_, _, base⟩ := id rel
+  obtain ⟨_, _, held, _, _⟩ := base.1.toRel.witness
   obtain ⟨count, counted, _⟩ := held.count_ok
   obtain ⟨step, clock⟩ := settle_gives_no_work laws ⟨count, counted⟩ (fun row slot _ =>
     (rests.rows at_ row slot).1.imp
-      (fun idle => by_contra fun some_ => by rw [due.pending_reset_tracked at_ row slot some_] at idle; cases idle)
+      (fun idle => by_contra fun some_ => nomatch idle.symm.trans (rel.owes_reset slot some_))
       (·.2.2)) run
   exact rests.frame step fun _ => clock
 

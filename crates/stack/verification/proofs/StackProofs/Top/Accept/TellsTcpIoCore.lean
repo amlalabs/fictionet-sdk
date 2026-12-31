@@ -194,7 +194,7 @@ theorem receiveRefused_of_empty (stands : StandsWith codeOffsets s n before m g 
 /-- If every RFC reading has `ended = false` and `userEnded = false`, then `g.over handle = none`. -/
 theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} {nm : TcpName} (hasNm : g.nm handle = some nm)
-    (openAll : ∀ ds, HostReads (tcpLocalConfigOf s.tcp.receive_bytes s.mtu) s.tcpKey 0 tcpEndpointConfig
+    (openAll : ∀ ds, HostReads (tcpNamedConfigOf (s.tcp.after r.tcpLog).receive_bytes s.mtu) s.tcpKey 0 tcpEndpointConfig
         (toHostLog (TcpLayerTopJoin.project r.tcpLog)) ds (tcpCookieTags s.cookieKey) →
       ∀ c log, current (ds (tcpNameId nm))
           (subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project r.tcpLog))).length = some (c, log) →
@@ -238,7 +238,7 @@ theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {han
   | none =>
     rw [opened, Option.map_none] at connection
     refine .inl ⟨connection, fun held there => ?_⟩
-    obtain ⟨seat, at_⟩ := stands.table.seated es read slot entry here
+    obtain ⟨seat, at_⟩ := stands.table.seated.row es read slot entry here
     have kept := stands.table.named es read slot entry seat here inUse at_
     obtain ⟨_, _, _, place⟩ := at_
     obtain rfl := Option.some.inj (Library.ok_inj (place.symm.trans there))
@@ -257,7 +257,7 @@ theorem StandsWith.row_at (stands : StandsWith codeOffsets s n before m g r) {ha
         g.nm handle = some ⟨slot, row.generation⟩ ∧ row.generation ≠ 0#u64 ∧ row.orphaned = false) := by
   rcases stands.found minted at_ with ⟨none_, zero⟩ | ⟨nm, has, rfl, numbered, row, read, same, owned⟩
   · obtain ⟨es, e, read, here, -⟩ := stands.program.tcp_row minted at_
-    obtain ⟨row, there⟩ := stands.table.seated es read slot e here
+    obtain ⟨row, there⟩ := stands.table.seated.row es read slot e here
     have place := there.choose_spec.2.2
     exact ⟨row, place, .inl ⟨none_, stands.reached.tcpLive.unopened slot row there (zero row place)⟩⟩
   · rw [← same] at numbered

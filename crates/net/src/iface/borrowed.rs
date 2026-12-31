@@ -6,15 +6,20 @@ use core::alloc::Allocator;
 use fictionet_block::{Block, Borrowed, Filling, Region, Table};
 use fictionet_layer_ip::Message;
 use fictionet_layer_link::{Neighbour, OwedUp, nd::Neighbour6};
-use fictionet_layer_tcp::{Owed, Run, flight_runs_for};
+use fictionet_layer_tcp::{Owed, Run};
 use fictionet_layer_udp::Meta;
-use fictionet_stack::sockets::{LayoutError, SocketConfig, TcpEntry, UdpEntry};
+use fictionet_stack::sockets::{
+    LayoutError, SocketConfig, SocketLayout, TcpBuffers, TcpEntry, TcpPlaces, UdpBuffers, UdpEntry,
+    queue_sizes,
+};
 
 use super::heap::Heap;
 use super::owned::{OwnedTcpRow, OwnedUdpRow};
 use crate::net::Layout;
 
 impl<'a> Heap<Borrowed<'a>> for Region<'a> {
+    const LATER: bool = false;
+
     fn places<T: Clone>(&mut self, n: usize, value: T) -> Option<Block<T, Borrowed<'a>>> {
         Some(Filling::cut(n, self)?.repeat(value))
     }
@@ -47,29 +52,72 @@ const fn and<T, A: Allocator>(sum: Option<usize>, times: usize, places: usize) -
 
 /// How many octets are enough for the blocks [`owned_on`](super::owned_on)
 /// asks a [`Heap<A>`](Heap) for with `cfg` and `need`, wherever they lie.
-pub const fn octets<A: Allocator>(cfg: &SocketConfig, need: &Layout) -> Result<usize, LayoutError> {
-    let (t, u) = (&cfg.tcp, &cfg.udp);
+pub const fn octets<A: Allocator>(
+    cfg: &SocketConfig<'_>,
+    need: &Layout,
+) -> Result<usize, LayoutError> {
+    let SocketLayout { tcp, udp } = need.sockets;
     let sum = and::<Neighbour, A>(Some(0), 1, need.neighbors);
     let sum = and::<Neighbour6, A>(sum, 1, need.neighbors);
     let sum = and::<OwedUp, A>(sum, 1, need.link_notices);
     let sum = and::<u8, A>(sum, 1, need.reassembly);
     let sum = and::<Message, A>(sum, 1, need.messages);
     let sum = and::<u8, A>(sum, 1, need.message_bytes);
-    let sum = and::<OwnedTcpRow<A>, A>(sum, 1, t.connections);
-    let sum = and::<u8, A>(sum, t.connections, t.receive_bytes);
-    let sum = and::<u8, A>(sum, t.connections, t.send_bytes);
-    let sum = and::<Run, A>(sum, t.connections, t.early_runs);
-    let sum = and::<Run, A>(sum, t.connections, t.runs);
-    let sum = and::<Run, A>(sum, t.connections, flight_runs_for(t.send_bytes));
-    let sum = and::<Owed, A>(sum, 1, t.resets);
-    let sum = and::<TcpEntry, A>(sum, 1, t.connections);
-    let sum = and::<OwnedUdpRow<A>, A>(sum, 1, u.sockets);
-    let sum = and::<Meta, A>(sum, u.sockets, u.entries);
-    let sum = and::<Meta, A>(sum, u.sockets, u.entries);
-    let sum = and::<u8, A>(sum, u.sockets, u.payload_bytes);
-    let sum = and::<u8, A>(sum, u.sockets, u.payload_bytes);
-    match and::<UdpEntry, A>(sum, 1, u.sockets) {
+    let sum = and::<OwnedTcpRow<A>, A>(sum, 1, tcp);
+    let sum = and::<Owed, A>(sum, 1, cfg.resets);
+    let sum = and::<TcpEntry, A>(sum, 1, tcp);
+    let sum = and::<OwnedUdpRow<A>, A>(sum, 1, udp);
+    let sum = tcp_octets::<A>(sum, cfg.tcp);
+    let sum = udp_octets::<A>(sum, cfg.udp);
+    match and::<UdpEntry, A>(sum, 1, udp) {
         Some(octets) => Ok(octets),
         None => Err(LayoutError::Overflow),
     }
+}
+
+/// `sum`, and the octets that the TCP sockets of `groups` have.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of the groups"
+)]
+const fn tcp_octets<A: Allocator>(
+    mut sum: Option<usize>,
+    groups: &[(usize, TcpBuffers)],
+) -> Option<usize> {
+    let mut at = 0;
+    while at < groups.len() {
+        let (count, buffers) = groups[at];
+        let row = TcpPlaces::of(&buffers);
+        sum = and::<u8, A>(sum, count, row.receive);
+        sum = and::<u8, A>(sum, count, row.send);
+        sum = and::<Run, A>(sum, count, row.early);
+        sum = and::<Run, A>(sum, count, row.scoreboard);
+        sum = and::<Run, A>(sum, count, row.flights);
+        at += 1;
+    }
+    sum
+}
+
+/// `sum`, and the octets that the UDP sockets of `groups` have.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`at` is below the length of the groups"
+)]
+const fn udp_octets<A: Allocator>(
+    mut sum: Option<usize>,
+    groups: &[(usize, UdpBuffers)],
+) -> Option<usize> {
+    let mut at = 0;
+    while at < groups.len() {
+        let (count, buffers) = groups[at];
+        let row = queue_sizes(&buffers);
+        sum = and::<Meta, A>(sum, count, row.entries);
+        sum = and::<Meta, A>(sum, count, row.entries);
+        sum = and::<u8, A>(sum, count, row.payload_bytes);
+        sum = and::<u8, A>(sum, count, row.payload_bytes);
+        at += 1;
+    }
+    sum
 }

@@ -5,6 +5,7 @@ import all FictionetLayerUdp.Groups.Udp_bind_loop0
 public import FictionetLayerUdpCounted.Socket_bind
 public import FictionetLayerUdpCounted.Socket_check_source
 public import FictionetLayerUdpCounted.Socket_receive_port
+public import FictionetLayerUdpCounted.Socket_unbound
 public import FictionetLayerUdpCounted.Udp_bind_ephemeral
 public import FictionetLayerUdpCounted.Udp_own
 public import FictionetLayerUdpCounted.overlaps
@@ -42,9 +43,20 @@ def Udp.bind_loop0
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then _root_.Counted.C.pure «at»
-                      else _root_.Counted.C.pure free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            counted_do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then _root_.Counted.C.pure «at»
+            else _root_.Counted.C.pure free
+          else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free1 at1
       else
@@ -113,9 +125,20 @@ def Udp.bind_loop1
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then _root_.Counted.C.pure «at»
-                      else _root_.Counted.C.pure free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            counted_do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then _root_.Counted.C.pure «at»
+            else _root_.Counted.C.pure free
+          else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free1 at1
       else
@@ -185,9 +208,20 @@ def Udp.bind_loop2
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then _root_.Counted.C.pure «at»
-                      else _root_.Counted.C.pure free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            counted_do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then _root_.Counted.C.pure «at»
+            else _root_.Counted.C.pure free
+          else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free1 at1
       else
@@ -259,9 +293,20 @@ def Udp.bind_loop3
     | some s =>
       if s.port = 0#u16
       then
-        let free1 ← if free = core.num.Usize.MAX
-                      then _root_.Counted.C.pure «at»
-                      else _root_.Counted.C.pure free
+        let free1 ←
+          if free = core.num.Usize.MAX
+          then
+            counted_do
+            let b ←
+              Socket.unbound
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+            if b
+            then _root_.Counted.C.pure «at»
+            else _root_.Counted.C.pure free
+          else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free1 at1
       else
@@ -415,6 +460,7 @@ theorem Udp.bind_loop0.up
   (t : Clause0_Rows) (i : Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses)
   (i2 : Std.U16) (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at») (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.up
   have := @fictionet_layer_udp.Counted.Socket.receive_port.up
   have := @fictionet_layer_udp.Counted.overlaps.up
   have := @fictionet_layer_udp.Counted.Socket.bind.up
@@ -440,6 +486,7 @@ theorem Udp.bind_loop0.down
   (t : Clause0_Rows) (i : Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses)
   (i2 : Std.U16) (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at») (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.down
   have := @fictionet_layer_udp.Counted.Socket.receive_port.down
   have := @fictionet_layer_udp.Counted.overlaps.down
   have := @fictionet_layer_udp.Counted.Socket.bind.down
@@ -475,6 +522,7 @@ theorem Udp.bind_loop1.up
   (a : fictionet_core.addresses.Address) (i2 : Std.U16) (count : Std.Usize)
   (free : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at») (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.up
   have := @fictionet_layer_udp.Counted.Socket.receive_port.up
   have := @fictionet_layer_udp.Counted.overlaps.up
   have := @fictionet_layer_udp.Counted.Socket.bind.up
@@ -501,6 +549,7 @@ theorem Udp.bind_loop1.down
   (a : fictionet_core.addresses.Address) (i2 : Std.U16) (count : Std.Usize)
   (free : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at») (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.down
   have := @fictionet_layer_udp.Counted.Socket.receive_port.down
   have := @fictionet_layer_udp.Counted.overlaps.down
   have := @fictionet_layer_udp.Counted.Socket.bind.down
@@ -537,6 +586,7 @@ theorem Udp.bind_loop2.up
   (i2 : Std.U16) (ra : fictionet_core.addresses.Address) (i3 : Std.U16)
   (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at») (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.up
   have := @fictionet_layer_udp.Counted.Socket.receive_port.up
   have := @fictionet_layer_udp.Counted.overlaps.up
   have := @fictionet_layer_udp.Counted.Socket.bind.up
@@ -563,6 +613,7 @@ theorem Udp.bind_loop2.down
   (i2 : Std.U16) (ra : fictionet_core.addresses.Address) (i3 : Std.U16)
   (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at») (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.down
   have := @fictionet_layer_udp.Counted.Socket.receive_port.down
   have := @fictionet_layer_udp.Counted.overlaps.down
   have := @fictionet_layer_udp.Counted.Socket.bind.down
@@ -600,6 +651,7 @@ theorem Udp.bind_loop3.up
   (ra : fictionet_core.addresses.Address) (i3 : Std.U16) (count : Std.Usize)
   (free : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at») (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.up
   have := @fictionet_layer_udp.Counted.Socket.receive_port.up
   have := @fictionet_layer_udp.Counted.overlaps.up
   have := @fictionet_layer_udp.Counted.Socket.bind.up
@@ -627,6 +679,7 @@ theorem Udp.bind_loop3.down
   (ra : fictionet_core.addresses.Address) (i3 : Std.U16) (count : Std.Usize)
   (free : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at») (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.down
   have := @fictionet_layer_udp.Counted.Socket.receive_port.down
   have := @fictionet_layer_udp.Counted.overlaps.down
   have := @fictionet_layer_udp.Counted.Socket.bind.down

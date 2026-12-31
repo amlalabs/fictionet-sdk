@@ -59,7 +59,7 @@ events, it reads the witness `cs` of `s` (its row table is that of `s` with
 the LISTEN row's clock moved to `eff`: `RowBumpAt`), and the lookup on `s0`
 names the row there, which takes the segment. -/
 theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -71,7 +71,7 @@ theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       ok (some at_))
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
@@ -198,7 +198,7 @@ theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
 witness.** The host `s2` the tick left reads the
 witness `cs` of `s` with the clock step's events (`listenTick_with`). -/
 theorem seatFront_of_listen_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -209,7 +209,7 @@ theorem seatFront_of_listen_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : Tcp
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row)
     (R : ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
@@ -242,7 +242,7 @@ theorem seatFront_of_listen_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : Tcp
 /-- The seated step's `SeatOut` from the host the tick left, composed into a
 taken arrival over the relation with the records step from `s` and `cs`. -/
 theorem taken_of_seatOut {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 s2 : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
@@ -281,7 +281,7 @@ datagram, at a witness** (RFC 4987 §3.6): as `listen_seated_taken`, from what
 the step reads of the datagram (`seatOut_of_datagram`), whatever the reply
 ring holds: the hook runs before the ring is read. -/
 theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
@@ -307,7 +307,7 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (seated : SeatedRun mem s2 at_ net decoded sg sy eff deviceMtu)
     (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
@@ -331,7 +331,7 @@ stood for on the host the row's tick left, and the same call takes the
 segment; the arrival is taken, over the relation with the records step from
 `s` and its witness `cs`. -/
 theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -343,7 +343,7 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
       segIn decoded seg at_ row)
     (R : ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg)
     (seated : SeatedRun mem s2 at_ net decoded sg syns eff deviceMtu)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)

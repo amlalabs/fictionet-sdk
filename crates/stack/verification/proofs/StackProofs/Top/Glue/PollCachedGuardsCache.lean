@@ -11,7 +11,7 @@ import TcpLayer.Effect.Tcp.EarliestNearMax
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.LayerWake
 import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
-import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
+import StackProofs.Effect.Sockets.FinishEgressPoll
 
 /-! Cache-write preservation (`single_row_idle_wake`, `egress_done`, `mark_input`,
 `pull_transports`) and closing-sweep idle wake invariants (`settle_pending`,
@@ -32,230 +32,6 @@ variable {TM TE B G C O : Type}
 private theorem u64_le_far (x : U64) : x ≤ fictionet_layer_tcp.seq.FAR := by
   have := fictionet_layer_tcp.seq.FAR_val
   scalar_tac
-
-/-- `TcpSockets.mark_input` resets `due_at` to `0`, satisfying both
-`TcpDueCacheRaw` and `TcpDueCacheOk`. -/
-theorem tcp_due_cache_ok_of_mark_input
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts after : sockets.tcp.TcpSockets TM TE B G C O} {now : U64}
-    (marked : sockets.tcp.TcpSockets.mark_input tcp ts = ok after) :
-    TcpDueCacheRaw tcp after now ∧ TcpDueCacheOk tcp after now := by
-  unfold sockets.tcp.TcpSockets.mark_input at marked
-  obtain rfl := Library.ok_inj marked
-  have hZero : (0#u64 : U64) ≤ now := by scalar_tac
-  exact ⟨.inl hZero, .inl hZero⟩
-
-/-- Writing a nonzero `single_row_idle_wake` tick into `due_at` establishes
-`TcpDueCacheOk` whenever the host has no reservation and its clock is at most
-`now`. -/
-theorem tcp_due_cache_ok_of_single_row_idle_wake
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts : sockets.tcp.TcpSockets TM TE B G C O} {now tick : U64}
-    (fast : fictionet_layer_tcp.Tcp.single_row_idle_wake
-      tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok tick)
-    (nz : tick ≠ 0#u64)
-    (noReservation : ts.host.prepared = .Nothing)
-    (clockLe : ts.host.clock ≤ now) :
-    TcpDueCacheOk tcp { ts with due_at := tick } now := by
-  by_cases hDue : tick ≤ now
-  · exact .inl hDue
-  · have hLt : now < tick := lt_of_not_ge hDue
-    exact .inr ⟨hLt, noReservation, clockLe,
-      .inl ⟨tick, fast, nz, hLt, lt_of_le_of_lt clockLe hLt⟩⟩
-
-/-- An all-closed (all-quiet, `wake = FAR`) TCP table satisfies both
-`TcpDueCacheRaw` and `TcpDueCacheOk` for any `due_at` (including `U64.MAX` from
-`TcpSockets.new`). -/
-theorem tcp_due_cache_ok_of_all_closed
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {count : Usize}
-    (countRead : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      ts.host.rows = ok count)
-    (owed : ts.host.owed_len = 0#usize) (deferred : ts.host.deferred_mask = 0#u8)
-    (noReservation : ts.host.prepared = .Nothing) (clockLe : ts.host.clock ≤ now)
-    (closed : ∀ (i : Usize) row, i < count →
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        ts.host.rows i = ok (some row) →
-      row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR) :
-    TcpDueCacheRaw tcp ts now ∧ TcpDueCacheOk tcp ts now := by
-  have hLeFar : ts.due_at ≤ fictionet_layer_tcp.seq.FAR := u64_le_far ts.due_at
-  refine ⟨.inr (.inr (.inr ⟨owed, deferred, count, countRead, fun i row hi hRead =>
-    let ⟨hO, hW⟩ := closed i row hi hRead
-    ⟨hO, hW ▸ hLeFar⟩⟩)), ?_⟩
-  by_cases hDue : ts.due_at ≤ now
-  · exact .inl hDue
-  · have hLt : now < ts.due_at := lt_of_not_ge hDue
-    refine .inr ⟨hLt, noReservation, clockLe, .inr (.inr (.inl ⟨count, countRead, owed, deferred, ?_⟩))⟩
-    intro i row hi hRead
-    obtain ⟨hO, hW⟩ := closed i row hi hRead
-    have hWakeLt : now < row.incarnation.timers.wake := lt_of_lt_of_le hLt (hW ▸ hLeFar)
-    exact ⟨hO, hWakeLt, lt_of_le_of_lt clockLe hWakeLt⟩
-
-/-- When `quiet_wake` produces a nonzero wake on a single-row undeferred host
-whose clock is below `FAR / 2` and whose row does not owe a packet, that wake
-equals `single_row_idle_wake`. -/
-theorem quiet_wake_single_row_to_idle_wake
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts : sockets.tcp.TcpSockets TM TE B G C O} {wake : U64}
-    {row : fictionet_layer_tcp.conn.Conn B G}
-    (quiet : sockets.tcp.TcpSockets.quiet_wake tcp ts = ok wake)
-    (nz : wake ≠ 0#u64)
-    (countOne : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      ts.host.rows = ok 1#usize)
-    (readRow : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-      ts.host.rows 0#usize = ok (some row))
-    (deferred : ts.host.deferred_mask = 0#u8)
-    (clockLow : ts.host.clock.val < fictionet_layer_tcp.seq.FAR.val / 2)
-    (notOwes : row.owes = false) :
-    fictionet_layer_tcp.Tcp.single_row_idle_wake
-      tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok wake := by
-  have hLe1 : (1#usize : Usize) ≤ 1#usize := le_refl _
-  rw [StackEffect.tcp_quiet_wake_eq, countOne, Std.bind_ok, ite_eq_left ⟨hLe1, deferred⟩] at quiet
-  rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at quiet
-  have hNone : ¬ TcpEffect.chosenOwed ts.host < ts.host.owed_len := fun owes =>
-    nz (Library.ok_inj ((ite_eq_left owes).symm.trans quiet)).symm
-  have hOwedZero := TcpEffect.owed_none_of_free deferred (not_lt.mp hNone)
-  simp only [hNone, deferred, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, countOne,
-    Std.bind_ok] at quiet
-  rw [TcpEffect.Tcp.earliest_loop_eq] at quiet
-  have hLt01 : (0#usize : Usize) < 1#usize := by decide
-  obtain ⟨oneV, hAdd01, hOneVal⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-  have hOneEq : oneV = 1#usize := UScalar.eq_of_val_eq (by scalar_tac)
-  subst hOneEq
-  simp only [hLt01, ↓reduceIte, readRow, Std.bind_ok, notOwes, Bool.false_eq_true, hAdd01] at quiet
-  have hRowWake : (if row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-      then ok row.incarnation.timers.wake else ok fictionet_layer_tcp.seq.FAR : Result U64) =
-      ok row.incarnation.timers.wake := by
-    by_cases hLt : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-    · rw [ite_eq_left hLt]
-    · rw [ite_eq_right hLt]
-      have hLe := u64_le_far row.incarnation.timers.wake
-      have hEq : row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR :=
-        UScalar.eq_of_val_eq (by
-          have : ¬ (row.incarnation.timers.wake.val < fictionet_layer_tcp.seq.FAR.val) := hLt
-          change row.incarnation.timers.wake.val ≤ fictionet_layer_tcp.seq.FAR.val at hLe
-          omega)
-      rw [hEq]
-  rw [hRowWake, Std.bind_ok, TcpEffect.Tcp.earliest_loop_eq] at quiet
-  have hNotLt11 : ¬ ((1#usize : Usize) < 1#usize) := lt_irrefl _
-  obtain ⟨half, hDiv, hHalfVal⟩ := Library.ok_of_spec
-    (U64.div_spec (x := fictionet_layer_tcp.seq.FAR) (y := 2#u64) (by decide))
-  have hHalfLt : ts.host.clock < half := by
-    change ts.host.clock.val < half.val
-    have h2 : (2#u64 : U64).val = 2 := rfl
-    rw [h2] at hHalfVal
-    omega
-  have hNotGe : ¬ (ts.host.clock ≥ half) := not_le.mpr hHalfLt
-  simp only [hNotLt11, ↓reduceIte, hDiv, Std.bind_ok, hNotGe, decide_false, Bool.and_false,
-    Bool.false_eq_true, ok.injEq] at quiet
-  unfold fictionet_layer_tcp.Tcp.single_row_idle_wake
-  have hMask0 : (0#usize ||| UScalar.cast .Usize 0#u8) = 0#usize := by
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.val_or, UScalar.cast_val_eq]
-    simp
-  simp only [hOwedZero, deferred, lift, Std.bind_ok, hMask0, ↓reduceIte, countOne, hLe1,
-    hDiv, hHalfLt, readRow, notOwes, Bool.false_eq_true, quiet]
-
-/-- `TcpSockets.egress_done` preserves `TcpDueCacheOk` when the host has no
-reservation, its clock is at most `now`, and any `quiet_wake` write occurs on an
-undeferred table whose row (if present) does not owe a packet. -/
-theorem tcp_due_cache_ok_of_egress_done
-    (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts after : sockets.tcp.TcpSockets TM TE B G C O} {now : U64} {sent : Bool}
-    (prior : TcpDueCacheOk tcp ts now)
-    (done : sockets.tcp.TcpSockets.egress_done tcp ts sent = ok after)
-    (noReservation : ts.host.prepared = .Nothing)
-    (clockLe : ts.host.clock ≤ now)
-    (quietNonDeferred : (sent || ts.input) = false →
-      ts.host.deferred_mask = 0#u8 ∧
-      ∀ row,
-        tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-          ts.host.rows 0#usize = ok (some row) →
-        row.owes = false) :
-    TcpDueCacheOk tcp after now := by
-  unfold sockets.tcp.TcpSockets.egress_done at done
-  by_cases hKeep : (sent || ts.input) = true
-  · simp only [hKeep, ↓reduceIte, ok.injEq] at done
-    subst after
-    exact prior
-  · have hKeepFalse : (sent || ts.input) = false := by simpa using hKeep
-    obtain ⟨hDef, hRowQuiet⟩ := quietNonDeferred hKeepFalse
-    simp only [hKeep, Bool.false_eq_true, ↓reduceIte] at done
-    obtain ⟨tick, hQuiet, hRest⟩ := Library.bind_ok_inv done
-    have hAfter : { ts with due_at := tick, input := false, touched := true } = after :=
-      Library.ok_inj hRest
-    subst hAfter
-    by_cases hDue : tick ≤ now
-    · exact .inl hDue
-    · have hLt : now < tick := lt_of_not_ge hDue
-      have hNz : tick ≠ 0#u64 := by
-        intro h0; subst h0; exact (not_lt_of_ge (show (0#u64 : U64) ≤ now by scalar_tac)) hLt
-      rw [StackEffect.tcp_quiet_wake_eq] at hQuiet
-      obtain ⟨count, hCount, hQuiet⟩ := Library.bind_ok_inv hQuiet
-      by_cases hLe1 : count ≤ 1#usize
-      · rw [ite_eq_left ⟨hLe1, hDef⟩] at hQuiet
-        rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq] at hQuiet
-        have hNone : ¬ TcpEffect.chosenOwed ts.host < ts.host.owed_len := fun owes =>
-          hNz (Library.ok_inj ((ite_eq_left owes).symm.trans hQuiet)).symm
-        have hOwedZero := TcpEffect.owed_none_of_free hDef (not_lt.mp hNone)
-        by_cases hZero : count = 0#usize
-        · subst hZero
-          exact .inr ⟨hLt, noReservation, clockLe, .inr (.inl ⟨hCount, hOwedZero, hDef⟩)⟩
-        · have hCountOne : count = 1#usize := by scalar_tac
-          subst hCountOne
-          simp only [hNone, hDef, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hCount,
-            Std.bind_ok] at hQuiet
-          rw [TcpEffect.Tcp.earliest_loop_eq] at hQuiet
-          have hLt01 : (0#usize : Usize) < 1#usize := by decide
-          simp only [hLt01, ↓reduceIte] at hQuiet
-          obtain ⟨o, hRead0, hQuiet⟩ := Library.bind_ok_inv hQuiet
-          refine .inr ⟨hLt, noReservation, clockLe,
-            .inr (.inr (.inl ⟨1#usize, hCount, hOwedZero, hDef, ?_⟩))⟩
-          intro i row hi hRead
-          have hi0 : i = 0#usize := by scalar_tac
-          subst hi0
-          have hSome : o = some row := Library.ok_inj (hRead0.symm.trans hRead)
-          subst hSome
-          have hNotOwes : row.owes = false := hRowQuiet row hRead
-          obtain ⟨oneV, hAdd01, hOneVal⟩ := Library.ok_of_spec
-            (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-          have hOneEq : oneV = 1#usize := UScalar.eq_of_val_eq (by scalar_tac)
-          subst hOneEq
-          simp only [hNotOwes, Bool.false_eq_true, ↓reduceIte, hAdd01, Std.bind_ok] at hQuiet
-          have hRowWake : (if row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-              then ok row.incarnation.timers.wake
-              else ok fictionet_layer_tcp.seq.FAR : Result U64) =
-              ok row.incarnation.timers.wake := by
-            by_cases hLtF : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-            · rw [ite_eq_left hLtF]
-            · rw [ite_eq_right hLtF]
-              have hLe := u64_le_far row.incarnation.timers.wake
-              have hEq : row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR :=
-                UScalar.eq_of_val_eq (by
-                  have : ¬ (row.incarnation.timers.wake.val < fictionet_layer_tcp.seq.FAR.val) := hLtF
-                  change row.incarnation.timers.wake.val ≤ fictionet_layer_tcp.seq.FAR.val at hLe
-                  omega)
-              rw [hEq]
-          rw [hRowWake, Std.bind_ok, TcpEffect.Tcp.earliest_loop_eq] at hQuiet
-          have hNotLt11 : ¬ ((1#usize : Usize) < 1#usize) := lt_irrefl _
-          obtain ⟨half, hDiv, _⟩ := Library.ok_of_spec
-            (U64.div_spec (x := fictionet_layer_tcp.seq.FAR) (y := 2#u64) (by decide))
-          simp only [hNotLt11, ↓reduceIte, hDiv, Std.bind_ok] at hQuiet
-          have hTickLe : tick ≤ row.incarnation.timers.wake := by
-            split at hQuiet
-            · rename_i hCond
-              have hWakeFar : row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hCond
-                exact hCond.1
-              rw [hWakeFar]
-              exact u64_le_far tick
-            · have hEq : row.incarnation.timers.wake = tick := Library.ok_inj hQuiet
-              rw [hEq]
-          have hEarly : now < row.incarnation.timers.wake := lt_of_lt_of_le hLt hTickLe
-          exact ⟨hNotOwes, hEarly, lt_of_le_of_lt clockLe hEarly⟩
-      · rw [ite_eq_right (fun asked => hLe1 asked.1), ok.injEq] at hQuiet
-        exact (hNz hQuiet.symm).elim
 
 end TcpCacheWrites
 
@@ -313,7 +89,7 @@ private theorem earliest_loop_closed
         host.owed_len host.owed_behind host.key host.cookies host.cookie_sent_at host.cookie_ack_mtu
         host.generation host.turn host.prepared host.built host.reports_owed
         host.advice_owed host.too_big host.device_mtu host.micros host.deferred_mask
-        host.deferred_at host.text_untimed host.clock host.flows host.sizes count fictionet_layer_tcp.seq.FAR atIdx =
+        host.deferred_at host.text_untimed host.clock host.flows count fictionet_layer_tcp.seq.FAR atIdx =
       ok fictionet_layer_tcp.seq.FAR := by
   intro fuel
   induction fuel with
@@ -402,7 +178,9 @@ theorem tcp_finish_egress_poll_idle_wake
     ss'.tcp.count = 0#usize → ss'.tcp.pending = false →
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host = ok core.num.U64.MAX := by
-  unfold sockets.upper.SocketSet.finish_egress_poll at finished
+  replace finished := StackEffect.socketSet_finish_egress_poll_ran finished
+  obtain ⟨_, _, finished, -, -, rfl⟩ := finished
+  unfold sockets.upper.SocketSet.finish_tcp_poll at finished
   cases hTouched : ss.tcp.touched with
   | false =>
     simp only [hTouched, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at finished
@@ -440,11 +218,6 @@ theorem udp_idle_wake_of_no_named_empty
 
 end ClosingWakeInvariants
 
-#print axioms tcp_due_cache_ok_of_mark_input
-#print axioms tcp_due_cache_ok_of_single_row_idle_wake
-#print axioms tcp_due_cache_ok_of_all_closed
-#print axioms quiet_wake_single_row_to_idle_wake
-#print axioms tcp_due_cache_ok_of_egress_done
 #print axioms tcp_wake_max_of_all_closed
 #print axioms tcp_settle_pending_idle_wake
 #print axioms tcp_finish_egress_poll_idle_wake

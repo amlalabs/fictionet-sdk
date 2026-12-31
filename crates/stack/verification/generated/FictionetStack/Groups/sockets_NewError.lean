@@ -28,7 +28,7 @@ inductive sockets.NewError where
 | TooManyRows : sockets.NewError
 | TcpInUse : sockets.NewError
 | UdpInUse : sockets.NewError
-| Capacities : sockets.NewError
+| RowMemory : sockets.NewError
 
 /-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::NewError}::clone]:
     Source: 'crates/stack/src/sockets/mod.rs'

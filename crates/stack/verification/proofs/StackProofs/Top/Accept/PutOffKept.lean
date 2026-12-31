@@ -57,12 +57,15 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     have kept := held.configure configured
     cases applied <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj made; exact kept)
   have polls := PutOffWaits.polls p m.base.medium
+  obtain ⟨_, _, -, there⟩ := public_call_steps call reached
   have over (off : after.ifaceState.stack.lookups = .PutOff) : False :=
     nomatch (call.keeps_lookups_over reached over).symm.trans off
   cases call
-  case poll ran => exact (polls.poll (PutOffWaits.entered held · ·) rfl reached ran).mono over
-  case pollEgress ran => exact (polls.poll_egress (PutOffWaits.entered held · ·) rfl reached ran).mono over
-  case pollIngressSingle ran => exact (polls.poll_ingress_single (PutOffWaits.entered held · ·) ran).mono over
+  case poll ran => exact (polls.poll (PutOffWaits.entered held · ·) there.udp.carrier.table rfl reached ran).mono over
+  case pollEgress ran =>
+    exact (polls.poll_egress (PutOffWaits.entered held · ·) there.udp.carrier.table rfl reached ran).mono over
+  case pollIngressSingle ran =>
+    exact (polls.poll_ingress_single (PutOffWaits.entered held · ·) there.udp.carrier.table ran).mono over
   case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact still (set_routes_frame ran).1

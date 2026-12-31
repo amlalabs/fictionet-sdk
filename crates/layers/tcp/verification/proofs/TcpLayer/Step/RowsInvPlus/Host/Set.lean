@@ -60,7 +60,7 @@ section StatusSet
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Field 7 (`call_set`) — EXACT `RecordsPreserved.call_set` signature.**
 Modular on `SettingPreserves` / `SettingWf` / `RowStepOk` / `SettingRecordsKept`

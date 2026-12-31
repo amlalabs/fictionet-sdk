@@ -13,9 +13,9 @@ namespace TcpLayerTopCloseArriveCommon
 
 /-- Its FIN is acknowledged, so all its text is. -/
 theorem timeWait_empty {M B E W O : Type} {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M B E W O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn B E}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l)

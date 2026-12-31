@@ -4,7 +4,6 @@ import TcpWork.Flight.RingWriteAt
 import TcpWork.Hosts.ChooseRounds
 import TcpWork.Hosts.EarliestNearMax
 import TcpWork.Hosts.ResetClosedInPlace
-import TcpWork.Hosts.RowFits
 import TcpWork.Loops.ArriveConnHoldFinLoop
 import TcpWork.Loops.ArriveConnIngestSackBlocksLoop
 import TcpWork.Loops.ArriveConnRecordSackRecentLoop

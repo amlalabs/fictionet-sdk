@@ -314,12 +314,12 @@ Timestamps and ECN not agreed, no zero-window probe running (a SYN is never
 a probe), and the row opened actively (only `open_active` enters SYN-SENT). -/
 def CrossingSynSentExtra (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
     TcpTopRel mem laws config key cookieKey deviceMtu base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu base cs l →
     TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →

@@ -92,9 +92,9 @@ when `persistent_listener_slot` answers a row for a segment on `net` from `sp` t
 record's latest passive OPEN awaits the segment's pair (`ends_of`): a record in LISTEN, or a
 record past LISTEN whose accepted connection is open and not released (`kept`). -/
 theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
@@ -170,10 +170,10 @@ theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
 /-- The form the cookie steps read: with no record in LISTEN taking the pair, the row
 `persistent_listener_slot` finds is a port the host keeps (`kept`). -/
 theorem persistent_slot_kept_of_no_listener {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)

@@ -72,7 +72,7 @@ section StatusSet
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem step_status_or_setting_conn_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
@@ -194,9 +194,9 @@ theorem step_status_or_setting_conn_plus
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact (hrm.live_sync (by simp [HasFourTuple, hst])).1
   obtain ⟨htrace', hno'⟩ := TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t uc htrace hrm.no_pending_obl hent_le (Or.inl huc) hlive_uc
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact (TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release hR (Or.inl huc)
@@ -293,7 +293,7 @@ theorem step_status_or_setting_conn_plus
       clk_le := by rw [hf_clk]; exact hclk_le
       reports_owed := fun owed => by rw [hf_rep]; exact owed }
   have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) i row' inc' :=
-    { toRowClauses :=
+    { toRowClauses := hid_eq ▸
         (hRows.rows i row hslot).of_setting hpres hstep.retrans_r2_syn hstep.cold_mask_sound hts
       reopen_no_syn_data := fun y m hre =>
         hRows.reopen_no_syn_data nm hrm.in_names inc hinc_mem y m hre
@@ -309,8 +309,9 @@ theorem step_status_or_setting_conn_plus
       all_syns_ws := by rw [hinc'_proto]; exact hRows.all_syns_ws nm hrm.in_names inc hinc_mem
       slot_wf := by
         refine ⟨hpres.recv_buffer ▸ hwf_i.recv_ring, hpres.send_buffer ▸ hwf_i.send_ring,
-          hpres.recv_buffer ▸ hwf_i.recv_storage, hpres.send_buffer ▸ hwf_i.send_storage,
-          hpres.early ▸ hwf_i.early_rows, hpres.sacked ▸ hwf_i.sacked_rows,
+          by rw [hid_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
+          by rw [hid_eq, hpres.send_buffer]; exact hwf_i.send_storage,
+          by rw [hid_eq, hpres.early]; exact hwf_i.early_rows, by rw [hid_eq, hpres.sacked]; exact hwf_i.sacked_rows,
           by unfold TcpLayerSackInv.SackBoardInv
              change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
              rw [hpres.sacked, hpres.send]; exact hwf_i.sack_board,

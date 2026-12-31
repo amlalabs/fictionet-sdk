@@ -120,7 +120,7 @@ closes is a listener at a different slot: any matching connection at an
 untouched slot would violate `RowsInv.unique_tcb`. -/
 theorem open_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i j : Usize} {old closed listener : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
@@ -192,7 +192,7 @@ FIN-WAIT-2 row, or unanswered probes of the closed window allow a timeout to
 close the connection. -/
 theorem due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -212,7 +212,7 @@ theorem due_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨_, reads, rows, _, _⟩ := rel.witness
   obtain ⟨sourcePort, destinationPort, _⟩ := header_of_decoded decode
@@ -228,7 +228,7 @@ no-row path at the device MTU: the take on `after` (`restart`, answered as
 (`receiveReset`). -/
 theorem open_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

@@ -1,6 +1,6 @@
 import Library
 import StackProofs.Effect.Sockets.TableKept
-import FictionetStack.Groups.sockets_tcp_TcpSockets
+import FictionetStack.Groups.sockets_layout_TcpBuffers
 import FictionetStack.Groups.sockets_udp_UdpSockets
 
 /-! # What every answer of a run meets, and the walk of a translated body for what it keeps of the TCP table

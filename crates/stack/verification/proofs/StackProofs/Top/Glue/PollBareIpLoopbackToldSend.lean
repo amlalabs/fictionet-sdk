@@ -45,6 +45,7 @@ structure LoopbackSent {im : IpMemory} (s : ifaceOn! lm im) (bound told queued :
     rows := queued.udp.udp.rows, source4 := bareIpLoopbackCidr.address, source6 := 0#u128
     addresses := s.stack.addresses, size4_max := 1480#usize, size6_max := 1460#usize }
   count : queued.udp.count = 2#usize
+  leaving : queued.udp.leaving = 0#usize
   generation : queued.config_gen = s.stack.config_gen
   entries : queued.udp.entries = bound.udp.entries
   lookupA : sockets.udp.UdpSockets.row_of udpMemory queued.udp a = ok (.Ok 0#usize)
@@ -114,6 +115,7 @@ theorem bare_ip_loopback_told_send {im : IpMemory} {s : ifaceOn! lm im}
       tcp := congrArg sockets.SocketSet.tcp frame
       udp := congrArg (fun s : AppVecSockets => s.udp.udp) frame
       count := (congrArg (fun s : AppVecSockets => s.udp.count) frame).trans count
+      leaving := (congrArg (fun s : AppVecSockets => s.udp.leaving) frame).trans idle.udpLeaving
       generation := (congrArg sockets.SocketSet.config_gen frame).trans current
       entries := kept, lookupA := (names a rfl).trans lookupA, lookupB := (names b entries).trans lookupB
       rows := sentRows, atA, atB, wildA := rfl, wildB := rfl, remoteA, emptyA, emptyB, idleB, free

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
+import StackProofs.Top.Glue.PollTcpSlotFrameSteps
 import StackProofs.Effect.Sockets.Close
 import StackProofs.Effect.Sockets.TcpConnect
 
@@ -10,7 +10,8 @@ may pull reports, which go to their own entries and change no room. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Storage
-open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
+open TcpLayerTopInv (TcpStorageLaws)
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
 
@@ -121,19 +122,6 @@ theorem tcpSockets_open_refused_other (laws : TcpStorageLaws TcpMem) (law : Slic
       have kept := tcpHostCall_other laws other called
       cases said <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact .of_host kept rfl rfl id id)
 
-theorem tcpSockets_open_passive_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    {slot at_ : Usize} {table after : TcpSocks} {port : U16} {bound} {answer} (other : slot ≠ at_)
-    (ran : sockets.tcp_calls.TcpSockets.open_passive tcp table at_ port bound = ok (answer, after)) :
-    TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp_calls.TcpSockets.open_passive at ran
-  obtain ⟨⟨said, host⟩, called, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  have kept : TcpSlotFrame tcp slot table { table with host := host } :=
-    .of_host (tcpHostCall_other laws (by exact other) called) rfl rfl id id
-  cases said with
-  | Refused _ => exact kept.trans (tcpSockets_open_refused_other laws law (by exact other) ran)
-  | _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact kept
-
 theorem tcpSockets_open_active_once_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
     {slot at_ : Usize} {table after : TcpSocks} {ends} {answer} (other : slot ≠ at_)
     (ran : sockets.tcp_calls.TcpSockets.open_active_once tcp table at_ ends = ok (answer, after)) :
@@ -199,93 +187,17 @@ theorem tcpSockets_open_active_other (laws : TcpStorageLaws TcpMem) (law : Slice
       | false => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact kept
     | _ => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran; exact kept
 
-theorem tcpSockets_abort_before_open_other (laws : TcpStorageLaws TcpMem) {slot at_ : Usize}
-    {table after : TcpSocks} (other : slot ≠ at_)
-    (ran : sockets.tcp_calls.TcpSockets.abort_before_open tcp table at_ = ok after) :
-    TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp_calls.TcpSockets.abort_before_open at ran
-  obtain ⟨⟨outcome, host⟩, aborted, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  have kept := tcpAbortAt_other laws other aborted
-  obtain ⟨⟨host', reset⟩, same, ran⟩ := Library.bind_ok_inv ran
-  obtain rfl : host' = host := by cases outcome <;> exact (Library.ok_pair_inj same).1.symm
-  cases reset with
-  | true => obtain rfl := Library.ok_inj ran; exact .of_host kept rfl rfl id (fun _ => rfl)
-  | false => obtain rfl := Library.ok_inj ran; exact .of_host kept rfl rfl id id
-
-theorem tcpSockets_finish_open_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    {slot at_ : Usize} {table after : TcpSocks} {connection} {endpoint} (other : slot ≠ at_)
-    (ran : sockets.tcp.TcpSockets.finish_open tcp table at_ connection endpoint = ok after) :
-    TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp.TcpSockets.finish_open at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨entries, back⟩, write, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at ran
-  obtain ⟨⟨stored, connection'⟩, wrote, ran⟩ := Library.bind_ok_inv ran
-  simp only [uncurry_apply_pair] at ran
-  have value : stored = back (entriesUpdated entries at_ fun e =>
-      { e with opened := some connection.generation, listen := endpoint, icmp := none, abandoned := 0#u64,
-               room := 0#usize, shown := 0#usize }) := by
-    unfold entriesUpdated
-    cases held : entries[at_]? <;> (rw [held] at wrote; exact (Library.ok_pair_inj wrote).1.symm)
-  refine TcpSlotFrame.trans ?_ (tcpSockets_give_changed_frame laws slot ran)
-  exact ⟨⟨.of_update law write value (fun here => (other here).elim), rfl, id, fun _ => rfl⟩, .of_rows rfl⟩
-
-theorem tcpSockets_listen_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
+theorem tcpSockets_listen_other (laws : TcpStorageLaws TcpMem) (memory : TcpMemoryLaws tcp)
+    (law : SliceLawful EntriesRef EntriesMut)
     {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {endpoint} {answer}
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
     (ran : sockets.tcp_calls.TcpSockets.listen tcp table handle endpoint = ok (answer, after)) :
-    TcpSlotFrame tcp slot table after := by
-  unfold sockets.tcp_calls.TcpSockets.listen at ran
-  obtain ⟨found, lookup, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-  | Ok at_ =>
-    have other := other at_ lookup
-    dsimp only at ran
-    split at ran
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .refl slot _
-    · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨⟨said, opened⟩, open_, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      have kept := tcpSockets_open_passive_other laws law other open_
-      cases said with
-      | Ok _ =>
-        obtain ⟨_, finish, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-        exact kept.trans (tcpSockets_finish_open_other laws law other finish)
-      | Err _ =>
-        obtain ⟨⟨said, last⟩, again, ran⟩ := Library.bind_ok_inv ran
-        simp only [uncurry_apply_pair] at ran
-        have second : TcpSlotFrame tcp slot opened last := by
-          unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at again
-          obtain ⟨_, _, again⟩ := Library.bind_ok_inv again
-          obtain ⟨waiting, _, again⟩ := Library.bind_ok_inv again
-          cases waiting with
-          | false => obtain ⟨_, rfl⟩ := Library.ok_pair_inj again; exact .refl slot _
-          | true =>
-            simp only [↓reduceIte] at again
-            obtain ⟨_, aborted, again⟩ := Library.bind_ok_inv again
-            obtain ⟨⟨reply, _⟩, open_, again⟩ := Library.bind_ok_inv again
-            simp only [uncurry_apply_pair] at again
-            have both := (tcpSockets_abort_before_open_other laws other aborted).trans
-              (tcpSockets_open_passive_other laws law other open_)
-            cases reply <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj again; exact both)
-        cases said with
-        | Ok _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-          obtain ⟨_, finish, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-          exact (kept.trans second).trans (tcpSockets_finish_open_other laws law other finish)
-        | Err _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from] at ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-          exact kept.trans second
+    TcpSlotFrame tcp slot table after :=
+  tcpSockets_listen_keeps (R := fun a b => TcpSlotFrame tcp slot a b) (.refl slot _)
+    (fun at_ row => tcpSlotFrame_steps laws memory law (other at_ row)) laws ran
 
-theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
+theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (memory : TcpMemoryLaws tcp)
+    (law : SliceLawful EntriesRef EntriesMut)
     {slot : Usize} {table after : TcpSocks} {handle : sockets.TcpHandle} {i i' : ifaceOn! lm im}
     {remote} {endpoint} {answer}
     (other : ∀ at_, sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Ok at_) → slot ≠ at_)
@@ -295,9 +207,10 @@ theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawf
   | stale | busy | ends => exact .refl slot _
   | @asked _ _ _ _ _ _ mid _ opened _ _ _ row _ _ _ _ aborted wide open_ ended =>
     have other := other _ row
+    have steps := tcpSlotFrame_steps laws memory law other
     have first : TcpSlotFrame tcp slot table mid := by
       split at aborted
-      · exact tcpSockets_abort_before_open_other laws other aborted
+      · exact steps.abort_before_open aborted
       · exact Library.ok_inj aborted ▸ .refl slot _
     cases Library.ok_inj wide
     have both := first.any.trans (by
@@ -306,7 +219,9 @@ theorem tcpSockets_connect_other (laws : TcpStorageLaws TcpMem) (law : SliceLawf
     cases opened with
     | Ok _ =>
       obtain ⟨rfl, finish⟩ := ended
-      exact both.trans (tcpSockets_finish_open_other laws law other finish).any
+      obtain ⟨_, _, _, _, lent, gave⟩ := StackEffect.tcpSockets_finish_open_ran finish
+      refine both.trans (TcpSlotFrame.trans ?_ (tcpSockets_give_changed_frame laws slot gave)).any
+      exact steps.wrote lent rfl rfl ⟨rfl, rfl, fun _ => rfl⟩
     | Err _ => obtain ⟨rfl, rfl⟩ := ended; exact both
 
 end StackGlue.Poll

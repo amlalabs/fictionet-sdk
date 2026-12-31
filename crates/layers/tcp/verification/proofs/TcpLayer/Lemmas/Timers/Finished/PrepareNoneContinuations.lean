@@ -67,7 +67,7 @@ when `prepare s now = ok (none, s')`, `pull s' now = ok (.Nothing, s'')`,
 `wake s' = ok w` with `w.val = U64.max`, `TcpTopRel` holds at `(s', l ++ es, h)`,
 and `Recoverable (l ++ es) (latest (l ++ es))` holds, the log `l ++ es` is `Finished`! -/
 theorem prepare_none_finished_of_rel
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -474,7 +474,7 @@ theorem prepare_none_finished_of_rel
 /-- Once the native row walk returns no header, these are its quiet and
 finished continuations from the actual post-prepare relation. -/
 theorem prepare_none_continuations
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))

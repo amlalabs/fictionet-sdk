@@ -21,7 +21,7 @@ variable {Message : Type}
 /-- Read a non-stale received packet using the host observations of the
 updated log. Historical observations are transported through the shared
 current-record read frame. -/
-theorem incOk_snoc_received_non_stale {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem incOk_snoc_received_non_stale {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
@@ -29,12 +29,12 @@ theorem incOk_snoc_received_non_stale {cookies : Option TcpProtoSpec.Cookie.Tag}
     (named : nm ∈ names log) (records : cs nm = init ++ [last])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (notStale : isTwSynDrop last.agreed last.proto x = false)
-    (before : (extendLast last (.entry (.received x m))).Ok cfgOf secret tolPpm cfg
+    (before : (extendLast last (.entry (.received x m))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
     let tag : Tagged Message := ⟨some last.pair, none, .entry (.received x m)⟩
     let after := extendLast last tag.ev
     let next := csSnoc cs nm init last tag.ev
-    after.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm tag]) next nm after)
+    after.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm tag]) next nm after)
       (hostHandedOff (log ++ [.conn nm tag]) next nm after) := by
   intro tag after next
   have old := reads.1 nm named
@@ -95,7 +95,7 @@ theorem incOk_snoc_received_non_stale {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 /-- Append a received packet to the existing TCB selected by native dispatch. -/
 theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
@@ -110,7 +110,7 @@ theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cooki
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
     (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
-    (hreopen : IncReopens cfgOf secret tolPpm
+    (hreopen : IncReopens (ownConfig cfgOf nm) secret tolPpm
       (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }]))
     (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
@@ -118,7 +118,7 @@ theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cooki
       let ev := HostEv.conn nm (⟨some last.pair, none, .entry (.received x m)⟩ : Tagged Message)
       let extended := TcpLayerTopRecoverable.extendLast last (.entry (.received x m))
       let records := fun n => if n = nm then init ++ [extended] else cs n
-      extended.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
+      extended.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
         (hostHandedOff (log ++ [ev]) records nm extended)) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
@@ -149,7 +149,7 @@ theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cooki
     simp only [tag, Ev.ends, Option.some.injEq, Prod.mk.injEq] at eq
     obtain ⟨rfl, rfl, rfl⟩ := eq
     exact hfits
-  have arrivalOk : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm tag) (cfgOf secret).dropListenSynFin := by
+  have arrivalOk : EvOk (cfgOf secret).host.mmsSAtOpen cs log (.conn nm tag) (cfgOf secret).host.dropListenSynFin := by
     refine ⟨.tcb last.pair, ?_, ?_, fun _ impossible => nomatch impossible⟩
     · rw [samePair]
       exact hdispatch

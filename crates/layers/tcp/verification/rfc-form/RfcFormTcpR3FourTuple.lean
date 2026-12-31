@@ -138,7 +138,7 @@ private theorem r3c9Pos_recReads_2 :
         (by unfold IsnFormulaOk; decide +kernel))).1
 
 /-- The two records read `r3c9PosLog`. -/
-theorem r3c9Pos_reads : HostReads exWireCfgOf 0 0 ecfg r3c9PosLog r3c9PosCs := by
+theorem r3c9Pos_reads : HostReads (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg r3c9PosLog r3c9PosCs := by
   refine ⟨?recs, ?rules⟩
   · intro nm hnm
     simp only [r3c9PosLog, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
@@ -337,7 +337,7 @@ theorem r3c9Pos_reads : HostReads exWireCfgOf 0 0 ecfg r3c9PosLog r3c9PosCs := b
 and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +
 wire `<SYN>` endpoint logs satisfy FULL `(HostForm.form ...).Allowed`. -/
 theorem r3c9_pos_two_connections_allowed :
-    (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9PosLog ∧
+    (HostForm.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed r3c9PosLog ∧
     p1 ∈ (recordAt r3c9PosCs (r3c9PosLog.take 2) 1).tcbs ∧
     p1 ∈ (recordAt r3c9PosCs r3c9PosLog 1).tcbs ∧
     p2 ∈ (recordAt r3c9PosCs r3c9PosLog 2).tcbs ∧
@@ -358,7 +358,7 @@ private def r3c9NegDupLog : List (HostEv Unit) :=
 /-- Negative witness 1: two distinct records (`1 ≠ 2`)
 simultaneously holding live TCBs for `p1` are NOT `Allowed` for ANY `cs`. -/
 theorem r3c9_neg_duplicate_four_tuple_not_allowed :
-    ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9NegDupLog := by
+    ¬ (HostForm.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed r3c9NegDupLog := by
   rintro ⟨cs, hrecs, hrules⟩
   have hrr1 := hrecs 1 (by simp [r3c9NegDupLog, names])
   have hrr2 := hrecs 2 (by simp [r3c9NegDupLog, names])
@@ -387,7 +387,7 @@ private def r3c9NegOpenLog : List (HostEv Unit) :=
 /-- Negative witness 2: record `2` issuing `.openActive`
 for `p1` while record `1` holds a live TCB for `p1` is NOT `Allowed` for ANY `cs`. -/
 theorem r3c9_neg_openActive_collision_not_allowed :
-    ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9NegOpenLog := by
+    ¬ (HostForm.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed r3c9NegOpenLog := by
   rintro ⟨cs, hrecs, hrules⟩
   have hrr1 := hrecs 1 (by simp [r3c9NegOpenLog, names])
   simp only [r3c9NegOpenLog, subLog, ↓reduceIte, show ¬ ((2 : Nat) = 1) by decide] at hrr1
@@ -434,7 +434,7 @@ theorem r3c9_m1_neg_openActive_pair_none_violates_hostRules {mmsS : TcpProtoSpec
 `.openActive` for `p1` with `x.pair = none` while record `1` holds a live TCB for
 `p1` is NOT `Allowed` for ANY `cs`. -/
 theorem r3c9_m1_neg_openActive_pair_none_not_allowed :
-    ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9NegOpenNoneLog := by
+    ¬ (HostForm.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed r3c9NegOpenNoneLog := by
   rintro ⟨cs, hrecs, hrules⟩
   have hrr1 := hrecs 1 (by simp [r3c9NegOpenNoneLog, names])
   have hrr2 := hrecs 2 (by simp [r3c9NegOpenNoneLog, names])

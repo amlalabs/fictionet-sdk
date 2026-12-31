@@ -56,7 +56,7 @@ namespace TcpLayerTopEmitSendHOptionsEcnFill
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
@@ -241,8 +241,8 @@ theorem ws_of_ctx :
       (emitTx s' row inc hd out' seg).seg.header.flags.syn = true ∧
         ((emitTx s' row inc hd out' seg).seg.header.flags.ack = true →
             (peerInitialSynHas inc.proto fun o => !o.wsValues.isEmpty) = true) ∧
-          c = (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted ∧
-            (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted ≤ maxShift := by
+          c = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted ∧
+            (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted ≤ maxShift := by
   dsimp only [emitTx]
   intro c hc
   obtain ⟨_, hws, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
@@ -270,19 +270,19 @@ theorem ws_of_ctx :
       cases hsc : row.incarnation.agreed.scaling with
       | On => rfl
       | Off => rw [hsc] at hrest; simp [TcpLayerTopTimersRowEmitActive.scalingIsOn] at hrest
-    have hval : row.incarnation.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val := by
+    have hval : row.incarnation.agreed.receive_shift.val = tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val := by
       change row.agreed.receive_shift.val = _
       rw [hshift]
       by_cases hss : row.incarnation.state = .SynSent
       · change (match row.incarnation.state, row.incarnation.agreed.scaling with
-          | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-          | _, .On => tcpShiftFor config.receive_bytes.val
+          | .SynSent, _ => tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val
+          | _, .On => tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val
           | _, .Off => 0) = _
         rw [hss]
       · have hon := (synAck hss).2
         change (match row.incarnation.state, row.incarnation.agreed.scaling with
-          | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-          | _, .On => tcpShiftFor config.receive_bytes.val
+          | .SynSent, _ => tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val
+          | _, .On => tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val
           | _, .Off => 0) = _
         rw [hon]
         cases row.incarnation.state <;> rfl
@@ -314,7 +314,7 @@ theorem ws_of_ctx :
       unfold peerInitialSynHas
       rw [hpi]
       rwa [TcpLayerTopPeerWsOffered.peerWsOffered_of_peerInitialSyn hpi] at hwo
-    · change tcpShiftFor config.receive_bytes.val ≤ 14
+    · change tcpShiftFor (config.receive_bytes (slotRecordId at_ row)).val ≤ 14
       rw [← hval]
       exact hle
 

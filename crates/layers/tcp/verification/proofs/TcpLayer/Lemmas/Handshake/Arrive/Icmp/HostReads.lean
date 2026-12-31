@@ -13,7 +13,7 @@ namespace TcpLayerTopHandshakeArriveIcmp
 /-- A quiet ICMP entry extends the existing incarnation without changing
 the protocol history or the observations supplied by the host. -/
 theorem hostReads_snoc_icmp {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     {nm t : Nat} {ie : IcmpError M} {init : List (Inc M)} {inc : Inc M}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
@@ -21,9 +21,9 @@ theorem hostReads_snoc_icmp {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (live : ended inc.proto = false)
     (time : ∀ e ∈ log, ∀ u, e.time = some u → u ≤ t)
-    (valid : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩)
-      (cfgOf secret).dropListenSynFin)
-    (ok : (extendLast inc (.entry (.icmp t ie))).Ok cfgOf secret tolPpm cfg
+    (valid : EvOk (cfgOf secret).host.mmsSAtOpen cs log (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩)
+      (cfgOf secret).host.dropListenSynFin)
+    (ok : (extendLast inc (.entry (.icmp t ie))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc))
     (unique : ∀ n p, n ≠ nm →
       p ∈ (stateOf (init ++ [extendLast inc (.entry (.icmp t ie))])

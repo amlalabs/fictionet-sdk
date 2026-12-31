@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Normalize a `MtuHostReads` witness outside `names log` without changing any named
 record's incarnations or per-incarnation opening MTUs. -/
-theorem mtuHostReads_clean {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem mtuHostReads_clean {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {incMtu : Nat → Nat → U32} {evMtu : Nat → U32}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : MtuHostReads receiveBytes key cookieKey incMtu evMtu log cs) :
@@ -187,7 +187,7 @@ theorem mtuHostReads_clean {receiveBytes : Usize} {key : Std.Array U8 32#usize}
       (fun n hn => by simp only [cs', hn, ↓reduceIte])
 
 theorem mtu_fresh_name_handoff_frame {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {incMtu incMtu' : Nat → Nat → U32}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {tg : Tagged Msg}
@@ -382,7 +382,7 @@ theorem fresh_open_hostQueueInv {mem : memory.Memory M Bf Rn Rw Ow}
             · exact ⟨j, rj, hsj, hid, hrp⟩ }
 
 theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {curMtu : U32} {s s_in s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {nm : Nat} {tg : Tagged Msg}

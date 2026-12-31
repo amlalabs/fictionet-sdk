@@ -1,19 +1,19 @@
 import StackProofs.Effect.CountedUserTimeout
+import StackProofs.Effect.Sockets.MemoryMatches
 import StackProofs.Effect.Sockets.TcpListen
 import StackProofs.Effect.Sockets.TcpOpen
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
 import StackProofs.Top.Glue.PollToldSockets
-import FictionetStack.Groups.sockets_Capacities
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.InUse
+import TcpLayer.Top.Calls.RowMemory
 import TcpLayer.Top.Calls.Sizes
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
-import FictionetStack.Groups.sockets_SocketSet_add_tcp
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
 import FictionetStack.Groups.sockets_tcp_ListenError
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
@@ -393,43 +393,14 @@ theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i 
         rw [again, Std.bind_ok]
         exact run
 
-/-- `add_tcp` gives the same after the word of any device MTU, whatever else is in the set. -/
-theorem add_tcp_told {ss next : Socks} {answer}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, next)) (other : Socks) (mtu : U32) :
-    sockets.SocketSet.add_tcp tcp udp { other with tcp := toldTable ss.tcp mtu } =
-      ok (answer, { other with tcp := toldTable next.tcp mtu }) := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run ⊢
-  obtain ⟨⟨_, _⟩, added, run⟩ := Library.bind_ok_inv run
-  obtain ⟨rows, count, added⟩ := Library.bind_ok_inv added
-  obtain ⟨⟨_, _, _⟩, loop, added⟩ := Library.bind_ok_inv added
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj added
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  have same_ : sockets.tcp.TcpSockets.rows tcp (toldTable ss.tcp mtu) = ok rows := count
-  simp only [same_, loop, Std.bind_ok, Std.uncurry_apply_pair]
-
-/-- `add_tcp` reads only the entries of TCP's table and how many are in use. -/
-theorem adds_tcp_of_same {ss other : Socks} {answer} (entries : other.tcp.entries = ss.tcp.entries)
-    (count : other.tcp.count = ss.tcp.count) (set : other.tcp.set = ss.tcp.set) (rows : other.tcp.host.rows = ss.tcp.host.rows) :
-    (∃ after, sockets.SocketSet.add_tcp tcp udp ss = ok (answer, after)) →
-      ∃ after, sockets.SocketSet.add_tcp tcp udp other = ok (answer, after) := by
-  rintro ⟨_, run⟩
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run ⊢
-  obtain ⟨⟨_, _⟩, added, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, counted, added⟩ := Library.bind_ok_inv added
-  obtain ⟨⟨_, _, _⟩, loop, added⟩ := Library.bind_ok_inv added
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj added
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
-  rw [StackEffect.tcpSockets_rows_eq, ← rows, ← StackEffect.tcpSockets_rows_eq] at counted
-  simp [entries, count, set, counted, loop]
-
 theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} {layer_ : fictionet_layer_udp.Udp UM U P Rows Addr}
-    {udpEntries : UE} {caps : sockets.Capacities} {ss : Socks}
-    (run : sockets.SocketSet.new tcp udp id (host, entries) (layer_, udpEntries) caps = ok (.Ok ss)) (mtu : U32) :
-    sockets.SocketSet.new tcp udp id ({ host with device_mtu := mtu }, entries) (layer_, udpEntries) caps =
+    {udpEntries : UE} {ss : Socks}
+    (run : sockets.SocketSet.new tcp udp id (host, entries) (layer_, udpEntries) = ok (.Ok ss)) (mtu : U32) :
+    sockets.SocketSet.new tcp udp id ({ host with device_mtu := mtu }, entries) (layer_, udpEntries) =
       ok (.Ok { ss with tcp := tableAtMtu ss.tcp mtu }) := by
   obtain ⟨one, _, two, _, _, _, _, _, made, udpMade, matched, udpMatched, tcpCount, tcpWidth, udpCount, udpWidth,
-    tcpFree, udpFree, ⟨_, _, tcpTold, udpTold, sizes⟩, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp run
-  have made' : sockets.tcp.TcpSockets.new tcp id { host with device_mtu := mtu } entries caps.tcp_receive caps.tcp_send =
+    tcpFree, udpFree, tcpMemory, udpMemory, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp run
+  have made' : sockets.tcp.TcpSockets.new tcp id { host with device_mtu := mtu } entries =
       ok (tableAtMtu one mtu) := by
     unfold sockets.tcp.TcpSockets.new at made ⊢
     cases Library.ok_inj made; rfl
@@ -448,16 +419,16 @@ theorem socket_set_new_at_mtu {id : U32} {host : Tcp TM B G C O} {entries : TE} 
       obtain ⟨_, looped, matched⟩ := Library.bind_ok_inv matched
       rw [looped, Std.bind_ok]
       cases (Library.ok_pair_inj matched).2; rfl
+  obtain ⟨_, counted, each⟩ := StackEffect.tcp_memory_matches_iff.mp tcpMemory
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
     tcpCount, tcpWidth, udpCount, udpWidth,
     (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree,
-    ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes two.host mtu).trans tcpTold, udpTold, sizes⟩, rfl⟩
+    StackEffect.tcp_memory_matches_iff.mpr ⟨_, counted, fun i inside =>
+      (each i inside).imp fun _ is => is.imp_right (TcpTop.has_memory_of_row rfl).trans⟩, udpMemory, rfl⟩
 
 #print axioms tcp_listen_told
 #print axioms tcp_listen_marks
 #print axioms tcp_connect_at_mtu
-#print axioms add_tcp_told
-#print axioms adds_tcp_of_same
 #print axioms socket_set_new_at_mtu
 
 end StackGlue.Poll

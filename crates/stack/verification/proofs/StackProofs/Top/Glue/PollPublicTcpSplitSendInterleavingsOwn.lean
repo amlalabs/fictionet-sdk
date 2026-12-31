@@ -42,11 +42,20 @@ theorem tcpRowState_sending {laws : TcpStorageLaws TcpMem} {host : Tcp TM B G C 
   rw [TcpTop.row_state_some read]
   rcases sending.state with state | state | state | state <;> rw [state] <;> exact ⟨_, rfl, by simp⟩
 
+/-- A room stands only where the buffer has free octets. -/
+theorem TcpRoomRun.free {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {law : PoolProofs.Lawful bR bM} {loan : TcpRoomLoan} {r : ring.Ring B} (run : TcpRoomRun law loan r) :
+    r.len.val < (law.view r.storage).length := by
+  have positive := run.nonempty
+  rw [run.whole] at positive
+  unfold tcpFirstRun at positive
+  omega
+
 theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpRoomLoan}
     {table after : TcpSocks} {endpoint} {answer} (stands : TcpRoomStands tcp laws loan table)
     (ran : sockets.tcp_calls.TcpSockets.listen tcp table loan.handle endpoint = ok (answer, after)) :
     (∃ e, answer = .Err e) ∧ TcpSlotFrame tcp loan.slot table after := by
-  obtain ⟨conn, read, _, _, sending, _⟩ := stands.row
+  obtain ⟨conn, read, _, _, sending, run⟩ := stands.row
   unfold sockets.tcp_calls.TcpSockets.listen at ran
   rw [stands.found, Std.bind_ok] at ran
   dsimp only at ran
@@ -57,7 +66,8 @@ theorem TcpRoomStands.listen_refused {laws : TcpStorageLaws TcpMem} {loan : TcpR
     obtain ⟨⟨said, opened⟩, open_, ran⟩ := Library.bind_ok_inv ran
     unfold sockets.tcp_calls.TcpSockets.open_passive at open_
     obtain ⟨⟨_, host⟩, called, open_⟩ := Library.bind_ok_inv open_
-    obtain ⟨rfl, rows⟩ := tcpHostCall_openPassive_sending read sending called
+    obtain ⟨rfl, rows⟩ := tcpHostCall_openPassive_sending read sending
+      (Nat.zero_le _ |>.trans_lt run.free) called
     unfold sockets.tcp_calls.TcpSockets.open_refused at open_
     simp only [uncurry_apply_pair, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at open_
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj open_
@@ -96,15 +106,6 @@ theorem TcpRoomStands.connect_refused {laws : TcpStorageLaws TcpMem} {loan : Tcp
   · simp only [state, Std.bind_ok, sockets.tcp.state_of, Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨rfl, same⟩ := Library.ok_pair_inj ran
     exact ⟨rfl, (Prod.mk.inj same).1.symm⟩
-
-/-- A room stands only where the buffer has free octets. -/
-theorem TcpRoomRun.free {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {law : PoolProofs.Lawful bR bM} {loan : TcpRoomLoan} {r : ring.Ring B} (run : TcpRoomRun law loan r) :
-    r.len.val < (law.view r.storage).length := by
-  have positive := run.nonempty
-  rw [run.whole] at positive
-  unfold tcpFirstRun at positive
-  omega
 
 /-- The loan's octets are the ones that lie past the held ones. -/
 theorem TcpRoomRun.tail {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

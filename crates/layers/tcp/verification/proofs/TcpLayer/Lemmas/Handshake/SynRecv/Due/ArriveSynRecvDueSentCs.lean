@@ -189,7 +189,7 @@ private theorem slot_row_eq
 with the same `ends`, `find_for` on `after` still selects `slot`. -/
 theorem find_for_after_same_ends
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
@@ -283,11 +283,11 @@ row may listen on the port too; `take_general` keeps the selected slot when the
 tick leaves it open.) -/
 theorem listenerTakes_after_return_listen
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    (readsBefore : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (readsBefore : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsBefore : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (frame : TickFrame mem s after slot)
     (oldSlot : SlotSome mem s slot row)
@@ -352,7 +352,7 @@ theorem listenerTakes_after_return_listen
 back to `ArriveObl` on `s` (at `now`, log `l`). -/
 theorem arriveObl_of_open_tick_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -438,7 +438,7 @@ on the open-ticked host `after` back to `ArriveObl` on `s` when control-only
 classification for a refused segment carries back to the original log. -/
 theorem arriveObl_of_open_tick_owed_pos
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -487,9 +487,9 @@ theorem arriveObl_of_open_tick_owed_pos
     (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hcontrol :
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) (l ++ events)
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) (l ++ events)
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hobl : ArriveObl mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by

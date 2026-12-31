@@ -10,8 +10,9 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, Secrets};
+use fictionet_net::{Error, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
@@ -25,15 +26,20 @@ fn main() -> Result<(), Error> {
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
     };
-    let limits = Limits::new().tcp_sockets(3);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(3)
+        .build(&mut device, Instant::ZERO)?;
     // A unique local address (RFC 4193).
     let address = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(address, 64)?])?;
 
-    let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(address, 80), LocalPort::Any)?;
+    let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
+    let client = net.connect(
+        Endpoint::new(address, 80),
+        LocalPort::Any,
+        TcpBuffers::new(),
+        TcpOptions::new(),
+    )?;
     // It goes out once the connection is open.
     net.tcp_mut(&client).send(b"hello over IPv6")?;
     let mut server = None;

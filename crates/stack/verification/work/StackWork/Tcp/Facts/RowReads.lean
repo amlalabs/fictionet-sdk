@@ -17,7 +17,8 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
 
 /-- A row the table reads is a row in a slot. -/

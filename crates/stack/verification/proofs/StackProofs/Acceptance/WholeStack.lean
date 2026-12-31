@@ -732,7 +732,7 @@ theorem Replay.last {o : Offsets} {s : Settings} {steps : List Step} {step : Ste
     (replay : Replay o s (steps ++ [step]) g r) :
     ∃ g₀ r₀ more told tcpNow, Replay o s steps g₀ r₀ ∧ r = r₀.and more ∧
       g = told.after o s step (r₀.and more) more tcpNow ∧ RecordsHold o s (r₀.and more) ∧
-      CallShows o s g₀ r₀ more step tcpNow ∧ Tells o s (r₀.and more) more g₀ told step ∧
+      CallShows o s g₀ told r₀ more step tcpNow ∧ Tells o s r₀ more g₀ told step ∧
       (sends step.call = true → PollDoes o s g r₀ more step) := by
   generalize list : steps ++ [step] = all at replay
   cases replay with
@@ -741,6 +741,22 @@ theorem Replay.last {o : Offsets} {s : Settings} {steps : List Step} {step : Ste
     obtain ⟨rfl, same⟩ := List.append_inj' list rfl
     cases same
     exact ⟨_, _, _, _, _, before, rfl, rfl, hold, shown, tells, does⟩
+
+/-- **After every sequence of calls** each UDP socket of the program has queues of the size it was opened with, whatever was
+opened, closed or sent in between. `rfc/udp` judges it by just that size (`UdpLayerTop.octets_of_run`). -/
+theorem Replay.udpSizes {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records}
+    (replay : Replay o s steps g r) : ∀ h ∈ g.udps, UdpSizesInForce s r h.row (g.udpQueues h) := by
+  cases replay with
+  | nil => simp
+  | next before step more told tcpNow hold shown tells does => exact tells.2.2.2.2
+
+/-- **After every sequence of calls** each TCP socket of the program has memory of the size it was opened with, whatever was
+opened, closed or sent in between. -/
+theorem Replay.tcpSizes {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records}
+    (replay : Replay o s steps g r) : ∀ h ∈ g.tcps, g.memory s r h = g.tcpMemory h := by
+  cases replay with
+  | nil => simp
+  | next before step more told tcpNow hold shown tells does => exact tells.2.2.1
 
 end
 

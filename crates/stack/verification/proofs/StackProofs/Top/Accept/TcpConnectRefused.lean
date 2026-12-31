@@ -66,7 +66,7 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
     (chosen : sockets.tcp_calls.active_ends p.link.mem p.ip.mem i.cx i.stack remote from_ = ok (.Ok (source, drawn)))
     (run : sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem ts handle i remote from_ = ok (.Err e, next, i')) :
     e = .InvalidState ∧ drawn = decide (from_.port = 0#u16) ∧
-      (given = core.num.U64.MAX ∨ ∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
+      (TcpTop.Bare TcpMem next.host nm ∨ given = core.num.U64.MAX ∨ ∃ net, fictionet_layer_tcp.network_of source remote.address = ok (some net) ∧
         ((∀ port : U16, (if drawn then Ephemeral port else port = from_.port) →
             TcpTop.EndsInUse p.storage.tcpLayer next.host nm.row ⟨net, port, remote.port⟩) ∨
           ∃ port : U16, (if drawn then Ephemeral port else port = from_.port) ∧
@@ -126,10 +126,11 @@ theorem tcp_connect_refused (device : i.cx.device_ip_mtu = mtu)
         | false => rw [drew.2.2 rfl]; exact .rfl
       refine ⟨by rcases cause with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl, drew.1, ?_⟩
       simp only [asked]
-      rcases cause with ⟨-, taken⟩ | ⟨-, last | held⟩
-      · exact .inr ⟨net, may.addresses, .inl taken⟩
-      · exact .inl last
-      · exact .inr ⟨net, may.addresses, .inr held⟩
+      rcases cause with ⟨-, taken⟩ | ⟨-, bare | last | held⟩
+      · exact .inr (.inr ⟨net, may.addresses, .inl taken⟩)
+      · exact .inl bare
+      · exact .inr (.inl last)
+      · exact .inr (.inr ⟨net, may.addresses, .inr held⟩)
 
 #print axioms mayConnect_of_active_ends
 #print axioms tcp_connect_refused

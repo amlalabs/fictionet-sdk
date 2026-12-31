@@ -9,7 +9,7 @@ public import FictionetLayerUdp.Groups.Meta_Insts_CoreCloneClone_clone
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_new
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.memory_QueueSizes
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_heap_with
 public section
@@ -33,18 +33,18 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.queue
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_udp.memory.Config) :
+  (sizes : fictionet_layer_udp.memory.QueueSizes) :
   Result ((Option (fictionet_layer_udp.Queue (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A))) × H)
   := do
   let (o, heap1) ←
     heapHeapInst.places fictionet_layer_udp.Meta.Insts.CoreCloneClone heap
-      cfg.entries fictionet_layer_udp.Meta.EMPTY
+      sizes.entries fictionet_layer_udp.Meta.EMPTY
   match o with
   | none => ok (none, heap1)
   | some entries =>
     let (payload, heap2) ←
-      heapHeapInst.places core.clone.CloneU8 heap1 cfg.payload_bytes 0#u8
+      heapHeapInst.places core.clone.CloneU8 heap1 sizes.payload_bytes 0#u8
     let (o1, heap3) ← iface.heap.with heapHeapInst heap2 entries payload
     match o1 with
     | none => ok (none, heap3)

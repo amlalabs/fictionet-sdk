@@ -115,9 +115,9 @@ passive OPEN keeps its port (`persistent_slot_kept`), and it confirms a
 cookie of the form's tag at `t`, the host's clock after the call
 (`confirms_of_validate`). -/
 theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
@@ -139,7 +139,7 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
     (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
     (dropSynFin : Bool) (mmsR : Nat) :
-    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.cookieHeld t arr) dropSynFin
+    EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.cookieHeld t arr) dropSynFin
       (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with
@@ -170,9 +170,9 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
 /-- The host form's rule for a bare `<SYN>` from an IPv4-mapped IPv6 source
 dropped on the cookie-overflow path (`HostForm.EvOk (.dropped t arr .mappedSyn)`). -/
 theorem cookieMapped_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
@@ -189,7 +189,7 @@ theorem cookieMapped_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorage
     (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
     (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
     (dropSynFin : Bool) (mmsR : Nat) :
-    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l)
+    EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l)
       (.dropped t arr .mappedSyn) dropSynFin (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with

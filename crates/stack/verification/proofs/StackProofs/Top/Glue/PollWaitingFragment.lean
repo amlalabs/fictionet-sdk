@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Iface.New
 import StackProofs.Effect.Sockets.FinishPoll
 import IpLayer.Top.RouteEnds
@@ -99,6 +100,7 @@ structure ToldIdle (row : RoutedUdpRow) (ss : AppVecSockets) : Prop where
   tcpIdle : OwnedTcpIdle ss.tcp.host
   tcpFacade : ss.tcp.pending = false ∧ ss.tcp.room_given = false
   udpCount : ss.udp.count = 0#usize
+  udpLeaving : ss.udp.leaving = 0#usize
 
 /-- `set_ip_addrs` that gives a new interface the loopback's address leaves new sockets with nothing to do. -/
 theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm im} {id : U32}
@@ -122,7 +124,7 @@ theorem StandardOwnedSocketStart.set_ip_addrs {fresh next : ifaceOn! lm im} {id 
     still.udpError still.tcpReports still.tcpDeferred noNotices linkLater sixCurrent
   exact ⟨_, _, set_ip_addrs_first gives still.generation generation ⟨_, _, sync, pull⟩,
     (first_sync_current (ss := clockedSockets ss next.stack.last_now next.clockMicros) still.generation generation sync).1, rows, empty, still.tcpDeferred,
-    still.tcpReports, still.udpDeferred, still.udpError, { still.tcpIdle with }, still.tcpFacade, udpCount⟩
+    still.tcpReports, still.udpDeferred, still.udpError, { still.tcpIdle with }, still.tcpFacade, udpCount, still.udpLeaving⟩
 
 /-- The interface gets its address, and then one call takes the fragment in. -/
 theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas} (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
@@ -202,7 +204,8 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
       obtain ⟨_, held, finish⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
       obtain rfl := Library.ok_inj (((TcpEffect.held_text_waits_effect _).mpr (.timed idle.tcpIdle.timed)).symm.trans held)
-      unfold sockets.upper.SocketSet.finish_egress_poll at finish
+      replace finish := (StackEffect.socketSet_finish_egress_poll_unswept (by exact idle.udpLeaving)).symm.trans finish
+      unfold sockets.upper.SocketSet.finish_tcp_poll at finish
       simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
       refine ⟨quiet.lastNow, waits, ?_, ?_, idle.udpCount⟩

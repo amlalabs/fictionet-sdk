@@ -26,20 +26,25 @@ that a network gets its memory when it is made.
   `fnet_tcp_status` for what `tcp_sent`, `tcp_err` and `connected` would
   have said. Nothing runs inside the stack but the device callbacks, and a
   device callback that calls back into the network gets `FNET_ERR_BUSY`.
-- **Memory is sized when the network is made.** `fnet_limits_t` says how many TCP and UDP
-  sockets and how large their buffers. Then either `fnet_layout` gives the
-  octets and `fnet_new` takes them (any alignment), as with lwIP's static
-  pools, or `fnet_create` takes the blocks from the program's own `alloc`,
-  `realloc` and `free`, as with `MEM_LIBC_MALLOC`. There is no `pbuf` pool and
-  no `MEMP_NUM_*`, and no packet allocates. After `fnet_create`, `fnet_bind_udp`
-  takes memory for one more socket when all are in use. Listeners and connections share the TCP rows:
-  a server with one listener and four open connections needs five.
-- **Packets have a size too.** `packet_bytes` of `fnet_limits_t` is the
-  largest IP packet the network sends, 1500 by default, like lwIP's
-  `netif->mtu`. `icmp_messages` is how many ICMP messages, such as answers to
-  pings, it keeps until they can be sent, 16 by default and 4 at least.
+- **Each socket has its own memory.** Each call that opens a socket takes the
+  sizes of its buffers, where lwIP has `TCP_WND` and `TCP_SND_BUF` for all.
+  `fnet_create` takes the blocks from the program's own `alloc`, `realloc` and
+  `free`, as with `MEM_LIBC_MALLOC`: a socket's buffers when it opens, and more
+  places for sockets when they are needed. `fnet_capacity_t` makes places from
+  the start. With `fnet_new` nothing is allocated, as with lwIP's static pools:
+  `fnet_limits_t` says how many sockets there are of which sizes, and
+  `fnet_layout` how many octets they take (any alignment). A socket that is
+  opened takes the smallest free one that is large enough. There is no `pbuf`
+  pool and no `MEMP_NUM_*`, and no packet allocates. A listener takes a TCP
+  socket for each client of its backlog: a server with one listener, a backlog
+  of 1 and four open connections needs five.
+- **Packets have a size too.** `packet_bytes` of `fnet_capacity_t` and
+  `fnet_limits_t` is the largest IP packet the network sends, 1500 by default,
+  like lwIP's `netif->mtu`. `icmp_messages` is how many ICMP messages, such as
+  answers to pings, it keeps until they can be sent, 16 by default and 4 at
+  least.
 - **Making a network takes stack.** `fnet_new` and `fnet_create` need
-  80,000 to 160,000 octets of stack in a release build, depending on the
+  60,000 to 200,000 octets of stack in a release build, depending on the
   compiler's flags. Call them on a thread that has as much.
 - **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
   `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.
@@ -51,7 +56,7 @@ that a network gets its memory when it is made.
   `stream`, so a second close is refused instead of freeing twice.
 - **A listener stays a listener.** `tcp_listen` returns a new pcb and
   frees the old one; `fnet_listen` gives a listener that keeps listening
-  after each `fnet_accept`, on a fresh row.
+  after each `fnet_accept`.
 - **Randomness is the program's.** `fnet_config_t` takes one secret
   source per use (TCP sequence numbers, TCP ports, UDP ports, neighbor
   discovery). lwIP calls `LWIP_RAND()`.
@@ -65,11 +70,10 @@ that a network gets its memory when it is made.
   times a connection out. Pass `NULL` for the defaults, or set every field:
   `timeout_us` -1, `keep_alive_us` -1, `ack_delay_us` 10000, `nagle` 1,
   `hop_limit` 0, `tos` 0, `congestion` `FNET_RENO`, `timestamps` 0.
-- **A listener takes one pending connection at a time**, not a backlog as
-  with `tcp_listen_with_backlog`. With no cookie key, a client that connects
-  while the listener's row holds a connection not yet accepted gets
-  `FNET_ERR_REFUSED`. To let two clients connect together, call
-  `fnet_listen` twice on the port.
+- **The backlog's memory is taken at once.** `fnet_listen` takes a backlog, as
+  `tcp_listen_with_backlog` does, and the sockets for all those clients, so a
+  flood of clients takes no memory. With no cookie key, a client that comes
+  when so many wait gets `FNET_ERR_REFUSED`.
 
 ## Calls
 
@@ -83,9 +87,9 @@ that a network gets its memory when it is made.
 | `netif_set_addr`, `netif_set_ipaddr`, `netif_set_netmask` | `fnet_set_addresses` |
 | `netif_set_gw` | `fnet_set_default_route` (the router's address); `fnet_remove_default_route` |
 | `igmp_joingroup`, `mld6_joingroup` and the leaves | `fnet_join_multicast`, `fnet_leave_multicast` |
-| `tcp_new` + `tcp_bind` + `tcp_listen` | `fnet_listen(net, &local, options_or_NULL, &listener)` |
+| `tcp_new` + `tcp_bind` + `tcp_listen_with_backlog` | `fnet_listen(net, &local, backlog, buffers_or_NULL, options_or_NULL, &listener)` |
 | `tcp_accept` callback | after a poll, `fnet_accept(net, listener, &stream)`: `FNET_OK`, or `FNET_ERR_WOULD_BLOCK` for none yet |
-| `tcp_new` + `tcp_connect` | `fnet_connect(net, &remote, &local_or_NULL, options_or_NULL, &stream)` |
+| `tcp_new` + `tcp_connect` | `fnet_connect(net, &remote, &local_or_NULL, buffers_or_NULL, options_or_NULL, &stream)` |
 | `ERR_RTE` from `tcp_connect` | `FNET_ERR_UNADDRESSABLE` from `fnet_connect` |
 | `connected` callback | after a poll, `fnet_tcp_status`: `may_send` is 1 |
 | `tcp_write` + `tcp_output` | `fnet_tcp_send` (queues what fits; the next poll sends), or `fnet_tcp_reserve` and `fnet_tcp_commit` to write in place |
@@ -99,7 +103,7 @@ that a network gets its memory when it is made.
 | `tcp_abort` | `fnet_tcp_abort(net, &stream)` |
 | closing a listening pcb | `fnet_listener_close(net, &listener)` |
 | `tcp_nagle_disable`, `SOF_KEEPALIVE`, `pcb->ttl`, `pcb->tos` | `fnet_tcp_options`, change the field, `fnet_tcp_set_options` |
-| `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, &socket)` |
+| `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, buffers_or_NULL, options_or_NULL, &socket)` |
 | `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
 | `ERR_RTE` from `udp_sendto` | `FNET_ERR_UNADDRESSABLE` from `fnet_udp_send_to`; if the route goes away after the send, `fnet_udp_take_error` tells |
 | `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_peek` and `fnet_udp_consume` to read in place |
@@ -152,7 +156,7 @@ fnet_endpoint_t local = {.port = 7};
 fnet_tcp_listener_t listener;
 fnet_tcp_stream_t conns[MAX_CONNS];
 int nconns = 0;
-fnet_listen(net, &local, NULL, &listener);
+fnet_listen(net, &local, 4, NULL, NULL, &listener);
 for (;;) {
     fnet_poll(net, &device, now_us(), NULL);
     fnet_tcp_stream_t conn;
@@ -208,8 +212,9 @@ crate's tests build both with the system's C compiler and run them.
   each send and check the sender of each datagram.
 - **The local address a datagram came to, or goes from**: the Rust API's
   `UdpMetadata` carries it; the C calls give and take the remote end only.
-- **UDP settings** (`udp_pcb->ttl`, the Don't Fragment mode) and the
-  status of a bootstrap socket: in the Rust API, no C call yet.
+- **Changing the settings of an open UDP socket** (`udp_pcb->ttl`, the Don't
+  Fragment mode) or reading them back, and the status of a bootstrap socket: in
+  the Rust API, no C call yet. `fnet_bind_udp` takes the settings.
 - **Changing the hardware address of a network**, `netif_set_link_up`
   and `netif_set_down`, the partial polls (`poll_ingress_single`,
   `poll_egress`), and the interface's other settings (`any_ip`, the
@@ -218,8 +223,8 @@ crate's tests build both with the system's C compiler and run them.
   BSD socket layer**: none. DHCP and DNS are engines in the SDK that run
   over a UDP socket (`fictionet-engine-dhcp`, `fictionet-engine-dns`), in
   Rust; a C DHCP client uses `fnet_start_bootstrap`.
-- **Tuning the TCP layer's run and reset tables** (`Limits::tcp_early_runs`
-  and `Limits::tcp_resets` in Rust): the C limits take their defaults.
+- **Choosing how many runs of early octets a TCP socket keeps**
+  (`TcpBuffers::early_runs` in Rust): C takes the default.
 - **`LWIP_TCP_KEEPALIVE` defaults and `TCP_MSS` as build options**: the
   settings are per socket (`fnet_tcp_options_t`), and the MSS follows the
   device's MTU.

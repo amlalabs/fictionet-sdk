@@ -22,12 +22,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
 
-variable {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+variable {Secret Message : Type} {cfgOf : Secret → NamedConfig}
   {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
 /-- A TIME-WAIT donor closes before its ordinary deadline. It still owes its
 normal close report. -/
-private theorem endpointTraceUntimed_snoc_timeWaitHandoff     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+private theorem endpointTraceUntimed_snoc_timeWaitHandoff {cfgOf : Secret → LocalConfig}     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
@@ -57,7 +57,7 @@ private theorem endpointTraceUntimed_snoc_timeWaitHandoff     {staleOffer : Nat 
 
 /-- The donor's TIME-WAIT handoff is a normal close before its deadline.
 The intervening listener arrival belongs to the listener's own history. -/
-theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff {cfgOf : Secret → LocalConfig}     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
@@ -121,11 +121,11 @@ theorem hostReads_snoc_handoff_donor {cookies : Option TcpProtoSpec.Cookie.Tag} 
     (fun _ impossible => by cases impossible)
     (fun net' observed => by
       obtain rfl := Option.some.inj (network.symm.trans observed)
-      change ValidTraceUntimed cfgOf secret net tolPpm inc.agreed closed.proto
-      change ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (proj (entries closed.log))
+      change ValidTraceUntimed (ownConfig cfgOf donor) secret net tolPpm inc.agreed closed.proto
+      change ValidTraceUntimed (ownConfig cfgOf donor) secret net tolPpm inc.agreed (proj (entries closed.log))
       rw [entryLog]
       exact closedTrace.valid_trace)
-  have oldRead : closed.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs donor inc)
+  have oldRead : closed.Ok (ownConfig cfgOf donor) secret tolPpm cfg (hostStaleOffer log cs donor inc)
       (hostHandedOff log cs donor inc) := by
     refine ⟨net, network, ?_, ?_⟩
     · intro e member
@@ -168,13 +168,13 @@ theorem handoff_recipient_dispatch
     (listenerHolds : Holds cs log listener (.listen waiting))
     (takes : waiting.takes inc.pair) (pair : pairOf inc.pair rx = inc.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged rx (cfgOf secret).dropListenSynFin)
+    (logged : ListenLogged rx (cfgOf secret).host.dropListenSynFin)
     (unmapped : mappedSource inc.pair.remoteSocket.address = false) :
     let x := closeTag (Message := Message) rx.t .handOff
     let after := csSnoc cs donor pre inc x.ev
     let afterClose := log ++ [HostEv.conn donor x]
-    EvOk (cfgOf secret).mmsSAtOpen after afterClose (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
-      (cfgOf secret).dropListenSynFin ∧
+    EvOk (cfgOf secret).host.mmsSAtOpen after afterClose (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
+      (cfgOf secret).host.dropListenSynFin ∧
     ∀ nm, inc.pair ∉ (recordAt after afterClose nm).tcbs := by
   let x := closeTag (Message := Message) rx.t .handOff
   let after := csSnoc cs donor pre inc x.ev
@@ -337,7 +337,7 @@ theorem handoff_pair_receipt
 
 /-- Append the recipient SYN to the prefix ending in its donor close.
 The listener uses the ordinary SYN writer and completes the exact handoff. -/
-theorem hostReads_snoc_handoff_listener {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_snoc_handoff_listener {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv TcpLayerTopInv.Msg)} {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
     {donor listener : Nat} {tag : Tagged TcpLayerTopInv.Msg} {init : List (Inc TcpLayerTopInv.Msg)}
@@ -359,9 +359,9 @@ theorem hostReads_snoc_handoff_listener {cookies : Option TcpProtoSpec.Cookie.Ta
     (fits : TagOk pair (⟨some pair, none, .entry (.received rx more)⟩ : Tagged TcpLayerTopInv.Msg))
     (ok : ({ inc with
       pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] } :
-      Inc TcpLayerTopInv.Msg).Ok cfgOf secret tolPpm cfg)
-    (receive : EvOk (cfgOf secret).mmsSAtOpen cs (log ++ [.conn donor tag])
-      (.conn listener ⟨some pair, none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
+      Inc TcpLayerTopInv.Msg).Ok (ownConfig cfgOf listener) secret tolPpm cfg)
+    (receive : EvOk (cfgOf secret).host.mmsSAtOpen cs (log ++ [.conn donor tag])
+      (.conn listener ⟨some pair, none, .entry (.received rx more)⟩) (cfgOf secret).host.dropListenSynFin)
     (time : ∀ a ∈ log ++ [.conn donor tag], ∀ t, a.time = some t → t ≤ rx.t)
     (unique : ∀ other, other ≠ listener →
       pair ∉ (recordAt cs (log ++ [.conn donor tag]) other).tcbs) :
@@ -458,7 +458,7 @@ theorem handoff_prior_listener_index {cookies : Option TcpProtoSpec.Cookie.Tag} 
 
 /-- The native handoff writer uses the donor close prefix and the ordinary
 listener acceptance. All old records are read at their original offsets. -/
-theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
@@ -479,7 +479,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (pair : pairOf previous.pair rx = previous.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
-      rx (cfgOf secret).dropListenSynFin)
+      rx (cfgOf secret).host.dropListenSynFin)
     (unmapped : mappedSource previous.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l listener bound waiting)
     (passive : listens waiting.log = true)
@@ -488,7 +488,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
       Tagged TcpLayerTopInv.Msg))
     (ok : ({ waiting with
       pair := previous.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] } :
-      Inc TcpLayerTopInv.Msg).Ok cfgOf secret tolPpm cfg)
+      Inc TcpLayerTopInv.Msg).Ok (ownConfig cfgOf listener) secret tolPpm cfg)
     (time : ∀ a ∈ TcpProtoSpec.HostCalls.toHostLog l, ∀ t, a.time = some t → t ≤ rx.t) :
     let log := TcpProtoSpec.HostCalls.toHostLog l
     let close := closeTag (Message := TcpLayerTopInv.Msg) rx.t .handOff

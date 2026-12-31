@@ -24,7 +24,7 @@ open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv TcpLayerTopCloseArrive
 open TcpProtoSpec.HostCalls
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {tcpKey : Array U8 32#usize}
+  {config : TcpHostConfig} {tcpKey : Array U8 32#usize}
   {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -35,7 +35,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 incoming SYN and the selected listener's timestamp offer. -/
 theorem handoff_fresh_of_native
     {inc : Inc Msg} {wire : Segment}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws host cs l donor previous inc)
     (timeWait : previous.state = .TimeWait)
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
@@ -75,7 +75,7 @@ theorem handoff_old_name
 record at the handoff clock. -/
 theorem handoff_close_donor
     (clock : ClockInv mem laws config tcpKey cookieKey deviceMtu host l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
     (timing : NotBeforeInv deviceMtu mem laws host cs l)
@@ -86,7 +86,7 @@ theorem handoff_close_donor
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous host.clock = false)
     (listening : ∃ bound ∈ (held cs (toHostLog l)).listening, bound.takes inc.pair)
     {t : Nat} (atTime : host.clock.val = t) :
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l ++ [.conn (slotRecordId donor previous) (closeTag t .handOff)])
       (csSnoc cs (slotRecordId donor previous) pre inc (closeEv t .handOff)) (tcpCookieTags cookieKey) := by
   have four : HasFourTuple previous.state := by rw [state]; trivial
@@ -117,7 +117,7 @@ theorem handoff_host_reads
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (beforeClock : ClockInv mem laws config tcpKey cookieKey deviceMtu host l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
     (timing : NotBeforeInv deviceMtu mem laws host cs l)
@@ -138,7 +138,7 @@ theorem handoff_host_reads
     (pair : pairOf priorDonor.pair rx = priorDonor.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
-      rx (tcpLocalConfigOf config.receive_bytes deviceMtu tcpKey).dropListenSynFin)
+      rx (tcpLocalConfigOf (config.receive_bytes (slotRecordId listener next)) deviceMtu tcpKey).dropListenSynFin)
     (unmapped : mappedSource priorDonor.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) bound waiting)
     (passive : listens waiting.log = true)
@@ -146,7 +146,7 @@ theorem handoff_host_reads
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (openedOk : ({ waiting with
       pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
-        (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig) :
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId listener next)) deviceMtu) tcpKey 0 tcpEndpointConfig) :
     let donorId := slotRecordId donor previous
     let listenerId := slotRecordId listener next
     let report := reportTag rx.t .closedNormally
@@ -157,7 +157,7 @@ theorem handoff_host_reads
     let lf := l ++ handoffEvents donorId listenerId priorDonor.pair rx more
     ∃ after, ∃ _frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report,
       after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened (retired.own.any Ev.isRebuilt) := by
   intro donorId listenerId report close receive opened retired lf
   have different : donorId ≠ listenerId :=
@@ -217,7 +217,7 @@ listener's original SYN at the same host offsets after the report. -/
 theorem handoff_reported_receipt
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {donorPre listenerPre : List (Inc Msg)} {prevInc waiting : Inc Msg}
     {bound : conn.Bound} {agreed : Agreed} (rx : Rx) (more : RecvMore)
@@ -354,7 +354,7 @@ host history. The timed read comes from the shared closed-record proof. -/
 theorem handoff_donor_closed_inc
     {inc : Inc Msg} {n t : Nat}
     (clock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
     (facts : ∀ n ∈ names (toHostLog lf), ∀ c ∈ after n,
       TcpLayerTopTimersTickFrameRe.IncFacts c)
@@ -384,7 +384,7 @@ theorem handoff_donor_closed_inc
 theorem handoff_closed_source
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     {close receive report : Tagged Msg}
@@ -460,9 +460,9 @@ theorem handoff_closed_inc_facts
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
+    (afterReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) tcpKey 0 tcpEndpointConfig
       (toHostLog lf) after (tcpCookieTags cookieKey))
     (afterClock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)

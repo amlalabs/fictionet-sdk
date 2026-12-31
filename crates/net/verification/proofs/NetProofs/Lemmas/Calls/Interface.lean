@@ -25,12 +25,12 @@ def macOf : fictionet_net.address.HardwareAddress → Option (Std.Array U8 6#usi
   | .Ip => none
   | .Ethernet a => some a
 
-/-- The interface's settings, of a builder's. -/
-def configOf {A : Type} {acquire : Bool} (b : fictionet_net.net.builder.Builder A acquire) :
+/-- The interface's settings: a builder's, and the longest packet it sends. -/
+def configOf {A : Type} {acquire : Bool} (b : fictionet_net.net.builder.Builder A acquire) (packetBytes : Usize) :
     fictionet_net.iface.types.Config where
   hardware_addr := b.hardware
   receive_limit := b.receive_limit
-  packet_bytes := b.limits.packet_bytes
+  packet_bytes := packetBytes
   ports := ⟨b.secrets.tcp_ports⟩
   link_sources := { nd := ⟨b.secrets.neighbor_times⟩, dad := ⟨b.secrets.duplicate_address_nonces⟩ }
   ipv4_ids := ⟨b.secrets.ipv4_identifications⟩
@@ -68,9 +68,9 @@ theorem iface_new_ok {D : Type} {driver : device.Device D} {config : fictionet_n
 
 /-- `Builder::interface` is Net's constructor of the interface on the builder's settings, and its keys. -/
 private theorem interface_runs {D : Type} {A : Type} {acquire : Bool} {driver : device.Device D}
-    (b : fictionet_net.net.builder.Builder A acquire) (device : D) (now : time.Instant) :
-    fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas device now = (do
-      let (made, dev) ← fictionet_net.iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas (configOf b) device now
+    (b : fictionet_net.net.builder.Builder A acquire) (packetBytes : Usize) (device : D) (now : time.Instant) :
+    fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) device now = (do
+      let (made, dev) ← fictionet_net.iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas (configOf b packetBytes) device now
       ok (match made with
         | .Ok on => .Ok (on, keysOf b)
         | .Err _ => .Err .Device, dev)) := by
@@ -83,12 +83,12 @@ private theorem interface_runs {D : Type} {A : Type} {acquire : Bool} {driver : 
 /-- The interface and keys `interface` gave: the stack's constructor and its
 receive limit, on the user's settings. -/
 theorem interface_ok {D : Type} {A : Type} {acquire : Bool} {driver : device.Device D}
-    {b : fictionet_net.net.builder.Builder A acquire} {device dev : D} {now : time.Instant}
+    {b : fictionet_net.net.builder.Builder A acquire} {packetBytes : Usize} {device dev : D} {now : time.Instant}
     {on : InterfaceOn lm im} {keys : fictionet_net.iface.build.SetKeys}
-    (ran : fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas device now = ok (.Ok (on, keys), dev)) :
+    (ran : fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) device now = ok (.Ok (on, keys), dev)) :
     ∃ fresh,
-      iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas (macOf b.hardware) (configOf b).link_sources (configOf b).ports
-        (configOf b).ipv4_ids b.limits.packet_bytes device now = ok (some fresh, dev) ∧
+      iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas (macOf b.hardware) (configOf b packetBytes).link_sources (configOf b packetBytes).ports
+        (configOf b packetBytes).ipv4_ids packetBytes device now = ok (some fresh, dev) ∧
       iface.settings.InterfaceOf.set_receive_limit lm.mem im.mem fresh b.receive_limit = ok on.core ∧ keys = keysOf b := by
   rw [interface_runs] at ran
   obtain ⟨⟨made, left⟩, new, ran⟩ := Counted.bind_ok_inv ran
@@ -130,13 +130,13 @@ private theorem iface_new_answers {D : Type} {driver : device.Device D} {dev : D
 /-- `Builder::interface` always answers, and leaves the device as it was. -/
 theorem interface_cases {D : Type} {A : Type} {acquire : Bool} {driver : device.Device D} {dev : D}
     {caps : device.DeviceCapabilities} (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) :
-    (¬ Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes ∧
-        fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Err .Device, dev)) ∨
-      (Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes ∧ ∃ on,
-        fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Ok (on, keysOf b), dev)) := by
+    (b : fictionet_net.net.builder.Builder A acquire) (packetBytes : Usize) (now : time.Instant) :
+    (¬ Suits arenas ipArenas caps (macOf b.hardware) packetBytes ∧
+        fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) dev now = ok (.Err .Device, dev)) ∨
+      (Suits arenas ipArenas caps (macOf b.hardware) packetBytes ∧ ∃ on,
+        fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) dev now = ok (.Ok (on, keysOf b), dev)) := by
   rw [interface_runs]
-  rcases iface_new_answers (arenas := arenas) (ipArenas := ipArenas) capable (configOf b) now with ⟨suits, on, run⟩ | ⟨refused, run⟩
+  rcases iface_new_answers (arenas := arenas) (ipArenas := ipArenas) capable (configOf b packetBytes) now with ⟨suits, on, run⟩ | ⟨refused, run⟩
   · exact .inr ⟨suits, on, thenOk run rfl⟩
   · exact .inl ⟨refused, thenOk run rfl⟩
 

@@ -123,6 +123,17 @@ private theorem bind_row_returns (storage : UdpStorageLaws mem) {host : Udp UM U
     simp only [run, Std.bind_ok, uncurry_apply_pair, checked.call]
     exact ⟨_, rfl⟩
 
+private theorem unbound_returns (storage : UdpStorageLaws mem) (row : Socket U P) :
+    ∃ free, Socket.unbound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst row = ok free := by
+  obtain ⟨_, _, met, -⟩ := storage.metas row.rx.meta
+  obtain ⟨_, _, pay, -⟩ := storage.payload row.rx.payload
+  unfold Socket.unbound
+  split
+  · simp only [UdpLayerSim.sizes_of_reads met pay, memory.QueueSizes.none, Std.bind_ok]
+    exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
 /-- `bind_at` returns on any row, for any request. -/
 theorem udp_bind_at_returns (storage : UdpStorageLaws mem) {host : Udp UM U P Rows Addr} {count : Usize}
     (counts : layer.Rows.count rowsIn host.rows = ok count) (queues : SendsRead mem host.rows) {c : Cfg}
@@ -141,8 +152,10 @@ theorem udp_bind_at_returns (storage : UdpStorageLaws mem) {host : Udp UM U P Ro
     | none => exact ⟨_, rfl⟩
     | some row =>
       dsimp only
+      obtain ⟨free, asked⟩ := unbound_returns storage row
+      rw [asked, Std.bind_ok]
       split
-      · exact ⟨_, rfl⟩
+      case isFalse => exact ⟨_, rfl⟩
       split
       · simp only [ephemeral_draw_eq, Std.bind_ok, lift]
         obtain ⟨port, select⟩ := select_ephemeral_returns storage

@@ -46,7 +46,7 @@ variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tol
 that send no text. -/
 theorem hostSackedSkipOk_of_reading (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (clean : CleanStarts log cs)
-    (skips : ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk (sackRuns (nameRow nm)) c.agreed (entries c.log))
+    (skips : ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk (sackRuns nm) c.agreed (entries c.log))
     (quiet : SendsNoText es := by rfl) : HostSackedSkipOk cfgOf secret tolPpm cfg sackRuns (log ++ es) cookies := by
   intro cs' reads' nm named
   have two := reads'.1 nm named

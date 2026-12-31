@@ -29,7 +29,7 @@ host, it asks for port zero, and the socket at the row is unbound. -/
 def UdpBindDraws (mem : memory.Memory UM U P Rows Addr) (s : Udp UM U P Rows Addr) (at_ : Usize)
     (req : BindRequest) : Prop :=
   Udp.bind_invalid mem s req = ok none ∧ req.port = 0#u16 ∧
-    ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock) ∧ sock.port = 0#u16
+    ∃ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock) ∧ UdpLayerSim.Unbound mem sock
 
 /-- What a bind from `s` to `s'` and the same bind over the other table share. -/
 structure UdpBindShadowed (mem : memory.Memory UM U P Rows Addr) (n : Usize) (s : Udp UM U P Rows Addr)
@@ -45,6 +45,15 @@ structure UdpBindShadowed (mem : memory.Memory UM U P Rows Addr) (n : Usize) (s 
   drew : UdpBindDraws mem s at_ req → s'.ephemeral_binds = core.num.U64.wrapping_add s.ephemeral_binds 1#u64
   /-- With no draw the count stays. -/
   kept : ¬ UdpBindDraws mem s at_ req → s'.ephemeral_binds = s.ephemeral_binds
+
+/-- A socket is unbound or not by its port and its receive queue. -/
+theorem unbound_nonTx {mem : memory.Memory UM U P Rows Addr} {a b : Socket U P} (same : NonTxEq a b)
+    {free : Bool}
+    (is : Socket.unbound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst a = ok free) :
+    Socket.unbound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst b = ok free := by
+  rwa [Socket.unbound, ← same.port, ← same.rx]
 
 /-- The source check of a socket reads its address and the host's addresses, and writes the
 two stored checks and its send queue. -/
@@ -168,35 +177,35 @@ theorem udp_bind_at_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     exact ⟨rfl, rfl, same, fun ⟨_, _, _, found, _⟩ => (nomatch Library.ok_inj (read.symm.trans found)), fun _ => rfl⟩
   | occupied valid read bound =>
     obtain ⟨sock₀, read₀, socks⟩ := same.row_some_of_left rows (inside read) read
-    simp only [valid, Std.bind_ok, read₀, ← socks.port, bne_iff_ne.mpr bound, ↓reduceIte] at ran₀
+    simp only [valid, Std.bind_ok, read₀, unbound_nonTx socks bound, Bool.false_eq_true, ↓reduceIte] at ran₀
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran₀)
     refine ⟨rfl, rfl, same, fun ⟨_, _, _, found, free⟩ => ?_, fun _ => rfl⟩
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans found))
-    exact (bound free).elim
+    cases Library.ok_inj (bound.symm.trans free)
   | noPort valid read free zero draw select =>
     obtain ⟨sock₀, read₀, socks⟩ := same.row_some_of_left rows (inside read) read
     have select₀ := (select_ephemeral_sameNonTx rows (s := drewPort s) same req.address req.remote _).symm.trans select
-    simp only [valid, Std.bind_ok, read₀, ← socks.port, free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [valid, Std.bind_ok, read₀, unbound_nonTx socks free, ↓reduceIte,
       zero, draw, lift, select₀] at ran₀
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran₀)
     exact ⟨rfl, rfl, same, fun _ => rfl, fun none_ => (none_ ⟨valid, zero, _, read, free⟩).elim⟩
   | drawn valid read free zero draw select write =>
     obtain ⟨sock₀, read₀, socks⟩ := same.row_some_of_left rows (inside read) read
     have select₀ := (select_ephemeral_sameNonTx rows (s := drewPort s) same req.address req.remote _).symm.trans select
-    simp only [valid, Std.bind_ok, read₀, ← socks.port, free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [valid, Std.bind_ok, read₀, unbound_nonTx socks free, ↓reduceIte,
       zero, draw, lift, select₀] at ran₀
     obtain ⟨answer, fields, tables, count⟩ := bind_row_nonTx rows (s := drewPort s) same (inside read) write
       ((bind_row_effect mem _ _ _ _ _).mp ran₀)
     exact ⟨answer, fields, tables, fun _ => count, fun none_ => (none_ ⟨valid, zero, _, read, free⟩).elim⟩
   | inUse valid read free named overlap =>
     obtain ⟨sock₀, read₀, socks⟩ := same.row_some_of_left rows (inside read) read
-    simp only [valid, Std.bind_ok, read₀, ← socks.port, free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [valid, Std.bind_ok, read₀, unbound_nonTx socks free, ↓reduceIte,
       named, overlaps, overlap] at ran₀
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran₀)
     exact ⟨rfl, rfl, same, fun draws => (named draws.2.1).elim, fun _ => rfl⟩
   | named valid read free named apart write =>
     obtain ⟨sock₀, read₀, socks⟩ := same.row_some_of_left rows (inside read) read
-    simp only [valid, Std.bind_ok, read₀, ← socks.port, free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    simp only [valid, Std.bind_ok, read₀, unbound_nonTx socks free, ↓reduceIte,
       named, overlaps, apart] at ran₀
     obtain ⟨answer, fields, tables, count⟩ := bind_row_nonTx rows same (inside read) write
       ((bind_row_effect mem _ _ _ _ _).mp ran₀)

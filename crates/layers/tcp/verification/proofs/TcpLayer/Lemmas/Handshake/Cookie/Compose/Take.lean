@@ -28,6 +28,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataGeneralRxBridge
 open TcpLayerCookieSeatedPremises
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 
 set_option autoImplicit false
 
@@ -55,7 +56,7 @@ theorem lookup_parts {mem : memory.Memory M Bf Rn Rw Ow} {clocked after : Tcp M 
 
 /-- **The take of a seated confirmation.** See the module comment. -/
 theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {start clocked after : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}

@@ -516,6 +516,7 @@ public import FictionetLayerTcp.Groups.flight_Flight_new
 public import FictionetLayerTcp.Groups.conn_Conn_with_flight_arena
 public import FictionetLayerTcp.Groups.conn_Conn_closed
 public import FictionetLayerTcp.Groups.conn_Conn_closed_with_flight
+public import FictionetLayerTcp.Groups.memory_RowMemory
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle
@@ -552,7 +553,6 @@ public import FictionetLayerTcp.Groups.cookie_CookieCodec_syn_ack
 public import FictionetLayerTcp.Groups.cookie_CookieCodec_validate
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Tcp_persistent_listener_slot_loop
@@ -657,12 +657,12 @@ public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
-public import FictionetLayerTcp.Groups.memory_Layout
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
+public import FictionetLayerTcp.Groups.memory_lengths_fit
+public import FictionetLayerTcp.Groups.memory_row_fits
 public import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_Config
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
-public import FictionetLayerTcp.Groups.Tcp_new
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetLayerTcp.Groups.Tcp_set_micros
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
@@ -856,6 +856,7 @@ public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 public import FictionetLayerTcp.Groups.user_Conn_open_passive
 public import FictionetLayerTcp.Groups.bound_of
+public import FictionetLayerTcp.Groups.Tcp_has_memory
 public import FictionetLayerTcp.Groups.Tcp_host_open_passive
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 public import FictionetLayerTcp.Groups.user_invalid_remote
@@ -865,12 +866,13 @@ public import FictionetLayerTcp.Groups.user_Conn_open_active
 public import FictionetLayerTcp.Groups.user_Conn_open_active_on_device
 public import FictionetLayerTcp.Groups.Tcp_host_open_active
 public import FictionetLayerTcp.Groups.Tcp_host_call
-public import FictionetLayerTcp.Groups.Tcp_buffer_sizes
+public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Tcp_memory
 public import FictionetLayerTcp.Groups.Tcp_memory_mut
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public import FictionetLayerTcp.Groups.Tcp_single_row_idle_wake
 public import FictionetLayerTcp.Groups.Tcp_settle
+public import FictionetLayerTcp.Groups.Tcp_refit
 public import FictionetLayerTcp.Groups.tcp_report_of
 public import FictionetLayerTcp.Groups.Tcp_pull_report_loop
 public import FictionetLayerTcp.Groups.Tcp_pull_report_at
@@ -899,10 +901,6 @@ public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCloneClone_c
 public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCmpPartialEqBufferSizes_eq
 public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreCloneClone_clone
-public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
-public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
-public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.memory_EARLY_RUNS
 public import FictionetLayerTcp.Groups.memory_runs_for
 public import FictionetLayerTcp.Groups.output_Built_Insts_CoreCloneClone_clone

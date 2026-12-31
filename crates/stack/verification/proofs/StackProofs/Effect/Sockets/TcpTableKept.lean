@@ -1,13 +1,17 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.Close
+import StackProofs.Effect.Sockets.TcpAdd
+import StackProofs.Effect.Sockets.TcpGrow
+import TcpLayer.Top.Calls.MemoryMut
+import TcpLayer.Top.Wake.IdleGrown
 import StackProofs.Effect.Sockets.TcpMarkInput
 import StackProofs.Effect.Sockets.ReportsTaken
+import StackProofs.Lemmas.TcpSettleAsked
 import StackProofs.Effect.Sockets.TcpConsume
 import StackProofs.Effect.Sockets.TcpPeekSlice
 import StackProofs.Effect.Sockets.TcpReadInto
 import CoreProofs.Lemmas.Loop.Admissible
-import FictionetStack.Groups.sockets_tcp_TcpSockets_add_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_finish_open
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
@@ -50,6 +54,7 @@ functions, walked by `table_run`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
 
@@ -91,9 +96,9 @@ theorem pull_reports_leaves {now : U64} (kept : TableKept tcp N s) :
   rintro ⟨more, b⟩ ran
   have taken := StackEffect.tcpSockets_pull_reports_taken ran
   obtain ⟨-, due, marks⟩ := reports_taken_keep (I := fun _ => True) (fun _ _ => trivial) taken trivial
-  exact ⟨kept.marks.trans marks, kept.2.imp due.trans fun ⟨same, idle⟩ => ⟨due.trans same, fun laws wake was =>
+  exact ⟨kept.marks.trans marks, kept.2.imp due.trans fun ⟨same, idle⟩ => ⟨due.trans same, fun laws memory wake was =>
     (reports_taken_keep (I := (TcpTop.IdleUntil _ · wake)) (fun idle pull => idle.pull laws pull) taken
-      (idle laws wake was)).1⟩⟩
+      (idle laws memory wake was)).1⟩⟩
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine pull_reports_leaves ?_); table_same)
 
@@ -104,7 +109,7 @@ theorem close_leaves {h : sockets.TcpHandle} (kept : TableKept tcp N s) :
   cases StackEffect.close_to_run ran with
   | stale => exact kept
   | gone _ drop close left =>
-    exact (drop_room_leaves kept _ drop).host fun laws _ idle => idle.close_at laws close (by rintro rfl; exact left)
+    exact (drop_room_leaves kept _ drop).host fun laws _ _ idle => idle.close_at laws close (by rintro rfl; exact left)
   | taken _ drop => exact .due (.of_touched (drop_room_leaves kept _ drop).marks rfl) rfl
 
 /-- `give` hands the layer one setting. -/
@@ -144,7 +149,7 @@ theorem open_refused_leaves {x1 x2} (kept : TableKept tcp N s) (quiet : QuietRef
     Answers (sockets.tcp_calls.TcpSockets.open_refused tcp s x1 x2) (fun r => OpenKept tcp N r) := by
   unfold sockets.tcp_calls.TcpSockets.open_refused
   table_run tcp N
-  all_goals exact TableKept.host ‹_› fun laws _ idle => quiet laws idle ‹_› (by nofun)
+  all_goals exact TableKept.host ‹_› fun laws _ _ idle => quiet laws idle ‹_› (by nofun)
 
 /-- `open_passive`: the layer's passive OPEN. -/
 theorem open_passive_leaves {x1 x2 x3} (kept : TableKept tcp N s) :
@@ -153,8 +158,8 @@ theorem open_passive_leaves {x1 x2 x3} (kept : TableKept tcp N s) :
   unfold sockets.tcp_calls.TcpSockets.open_passive
   table_run tcp N
   all_goals first
-    | exact kept.host fun laws _ idle => quiet laws idle ‹_› (by nofun)
-    | exact open_refused_leaves (kept.host fun laws _ idle => quiet laws idle ‹_› (by nofun)) quiet
+    | exact kept.host fun laws _ _ idle => quiet laws idle ‹_› (by nofun)
+    | exact open_refused_leaves (kept.host fun laws _ _ idle => quiet laws idle ‹_› (by nofun)) quiet
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine open_passive_leaves ?_); table_same)
 
@@ -167,7 +172,7 @@ theorem abort_unmarked {at_ : Usize} {said : Option Bool} {host host' : fictione
     (unmarked : ¬ marks = true) : TableKept tcp N { s with host := host' } := by
   obtain ⟨rfl, same⟩ : host = host' ∧ said ≠ some true := by
     rcases said with _ | _ | _ <;> simp_all
-  exact kept.host fun laws _ idle => idle.abort_at laws run same
+  exact kept.host fun laws _ _ idle => idle.abort_at laws run same
 
 /-- `abort_before_open`: the layer's ABORT of the row. -/
 theorem abort_before_open_leaves {x1} (kept : TableKept tcp N s) :
@@ -201,8 +206,8 @@ theorem open_active_once_leaves {x1 x2} (kept : TableKept tcp N s) :
   unfold sockets.tcp_calls.TcpSockets.open_active_once
   table_run tcp N
   all_goals first
-    | exact kept.host fun laws _ idle => quiet laws idle ‹_› (by nofun)
-    | exact open_refused_leaves (kept.host fun laws _ idle => quiet laws idle ‹_› (by nofun)) quiet
+    | exact kept.host fun laws _ _ idle => quiet laws idle ‹_› (by nofun)
+    | exact open_refused_leaves (kept.host fun laws _ _ idle => quiet laws idle ‹_› (by nofun)) quiet
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine open_active_once_leaves ?_); table_same)
 
@@ -257,7 +262,7 @@ macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine open_ac
 
 -- `connect` tells the host the MTU of the device before it opens.
 macro_rules
-  | `(tactic| table_same) => `(tactic| exact TableKept.host ‹_› fun _ _ idle => idle.set_device_mtu ‹_›)
+  | `(tactic| table_same) => `(tactic| exact TableKept.host ‹_› fun _ _ _ idle => idle.set_device_mtu ‹_›)
 
 /-- `connect`. -/
 theorem connect_leaves {im : IpMemory} {x1} {x2 : ifaceOn! lm im} {x3 x4} (kept : TableKept tcp N s) :
@@ -305,7 +310,7 @@ theorem send_slice_leaves {x1 x2} (kept : TableKept tcp N s) :
     Answers (sockets.tcp_data.TcpSockets.send_slice tcp s x1 x2) (fun r => TableKept tcp N r.2) := by
   unfold sockets.tcp_data.TcpSockets.send_slice
   table_run tcp N
-  all_goals exact TableKept.host ‹_› fun laws _ idle => idle.write_send_at laws ‹_› (by simp_all)
+  all_goals exact TableKept.host ‹_› fun laws _ _ idle => idle.write_send_at laws ‹_› (by simp_all)
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine send_slice_leaves ?_); table_same)
 
@@ -316,9 +321,9 @@ theorem send_room_leaves {x1} (kept : TableKept tcp N s) :
   table_run tcp N
   all_goals first
     | exact fun _ => kept
-    | exact fun _ => kept.host fun laws _ idle => idle.send_room laws ‹_› _
+    | exact fun _ => kept.host fun laws _ _ idle => idle.send_room laws ‹_› _
     | exact fun _ =>
-        ⟨.of_touched (was := s.touched) kept.marks rfl, (kept.host fun laws _ idle => idle.send_room laws ‹_› _).2⟩
+        ⟨.of_touched (was := s.touched) kept.marks rfl, (kept.host fun laws _ _ idle => idle.send_room laws ‹_› _).2⟩
 
 /-- `send_written`. -/
 theorem send_written_leaves {x1 x2} (kept : TableKept tcp N s) :
@@ -333,14 +338,14 @@ theorem read_into_leaves {x1 x2} (kept : TableKept tcp N s) :
     Answers (sockets.tcp_data.TcpSockets.read_into tcp s x1 x2) (fun r => TableKept tcp N r.2.1) := by
   rintro ⟨_, _, _⟩ ran
   cases tcpSockets_read_into_effect.mp ran with
-  | refused read => exact kept.host fun laws _ idle => idle.read_recv_at laws read nofun
+  | refused read => exact kept.host fun laws _ _ idle => idle.read_recv_at laws read nofun
   | @given _ _ owes _ _ mid read _ lowered =>
     obtain ⟨_, rfl⟩ : ∃ entries, mid = { s with entries } := by
       split at lowered
       · exact ⟨_, lowered.frame⟩
       · exact ⟨_, lowered⟩
     cases owes with
-    | false => exact kept.host fun laws _ idle => idle.read_recv_at laws read nofun
+    | false => exact kept.host fun laws _ _ idle => idle.read_recv_at laws read nofun
     | true => exact .due (.of_touched kept.marks rfl) rfl
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine read_into_leaves ?_); table_same)
@@ -373,11 +378,60 @@ theorem consume_leaves {x1 x2} (kept : TableKept tcp N s) :
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine consume_leaves ?_); table_same)
 
-/-- `add` takes a free entry. -/
-theorem add_leaves (kept : TableKept tcp N s) :
-    Answers (sockets.tcp.TcpSockets.add tcp s) (fun r => TableKept tcp N r.2) := by
-  unfold sockets.tcp.TcpSockets.add
+/-- A row that gets memory keeps an idle host idle. -/
+private theorem idle_fitted (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (memory : TcpMemoryLaws tcp) {host next : fictionet_layer_tcp.Tcp TM B G C O} {at_ : Usize} {places found}
+    (fitted : TcpRowFitted tcp host at_ places found next) {wake : U64}
+    (idle : TcpTop.IdleUntil tcp.fictionet_layer_tcpmemoryMemoryInst host wake) :
+    TcpTop.IdleUntil tcp.fictionet_layer_tcpmemoryMemoryInst next wake := by
+  obtain ⟨_, _, brought, same, -⟩ := memory.rowMemory host.rows places
+  have rows {rows} (is : rows = _) : TcpTop.IdleUntil tcp.fictionet_layer_tcpmemoryMemoryInst { host with rows } wake :=
+    idle.of_rows_agree (is ▸ same)
+  cases fitted with
+  | refused refused => exact rows (Library.ok_pair_inj (refused.symm.trans brought)).2
+  | @fits new _ _ _ given refit =>
+    exact (rows (Library.ok_pair_inj (given.symm.trans brought)).2).settle laws (memoryOf := fun _ => some new)
+      (sizes := some ⟨0#usize, 0#usize, 0#usize, 0#usize⟩) refit
+
+/-- `name` takes one entry. -/
+theorem name_leaves {at_} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp.TcpSockets.name tcp s at_) (fun r => TableKept tcp N r.2) := by
+  unfold sockets.tcp.TcpSockets.name
   table_run tcp N
+
+/-- A row that `grow` puts after the others is idle. -/
+theorem grow_leaves (gives : tcp.AT_OPEN = ok true) (kept : TableKept tcp N s) :
+    Answers (sockets.tcp.TcpSockets.grow tcp s) (fun r => TableKept tcp N r.2) := by
+  rintro ⟨_, larger⟩ run
+  have ran := run
+  unfold sockets.tcp.TcpSockets.grow at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  dsimp only at ran
+  split at ran
+  · simp only [TcpTop.memory_mut_eq, Std.bind_ok, uncurry_apply_pair] at ran
+    obtain ⟨⟨_, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
+    exact kept.host fun laws memory _ idle =>
+      have ⟨_, _, grown, without⟩ := (tcpSockets_grown laws.rows memory gives run).storage.rows
+      idle.grown laws grown without
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
+    exact kept
+
+/-- `add` may make a row, and gives one its memory. It gives TCP no work. -/
+theorem add_leaves {buffers} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp.TcpSockets.add tcp s buffers) (fun r => TableKept tcp N r.2) := by
+  rintro ⟨_, after⟩ ran
+  obtain ⟨_, found, mid, looked, last⟩ := tcpSockets_add_ran ran
+  suffices TableKept tcp N mid by
+    cases found with
+    | none => rw [last.2]; exact this
+    | some _ => exact name_leaves this _ last
+  cases looked with
+  | kept => exact kept
+  | free _ _ _ _ fitted => exact kept.host fun laws memory _ => idle_fitted laws memory fitted
+  | full gives _ _ grow => exact grow_leaves gives kept _ grow
+  | made gives _ _ grow _ fitted => exact (grow_leaves gives kept _ grow).host fun laws memory _ => idle_fitted laws memory fitted
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine add_leaves ?_); table_same)
 
@@ -389,12 +443,22 @@ theorem leave_leaves {x1} (marks : MarksKept N s) :
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine leave_leaves ?_); table_same)
 
+/-- `settle` has the layer let go of a row that is over. -/
+theorem settle_leaves {x1} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp.TcpSockets.settle tcp s x1) (fun r => TableKept tcp N r.2) := by
+  rintro ⟨_, _⟩ ran
+  obtain ⟨_, settled, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp ran
+  exact kept.host fun laws memory _ idle =>
+    have ⟨_, _, _, _, settle⟩ := settled.asked memory
+    idle.settle laws settle
+
+macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine settle_leaves ?_); table_same)
+
 /-- `free_if_settled` frees the entry of a row the layer has settled. -/
 theorem free_if_settled_leaves {x1} (kept : TableKept tcp N s) :
     Answers (sockets.tcp.TcpSockets.free_if_settled tcp s x1) (fun r => TableKept tcp N r) := by
   unfold sockets.tcp.TcpSockets.free_if_settled
   table_run tcp N
-  all_goals exact TableKept.host ‹_› fun laws _ idle => idle.settle laws ‹_›
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine free_if_settled_leaves ?_); table_same)
 

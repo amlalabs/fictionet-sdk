@@ -54,5 +54,9 @@ name = "workloads"
 harness = false
 
 [[bench]]
+name = "lent"
+harness = false
+
+[[bench]]
 name = "goodput"
 harness = false

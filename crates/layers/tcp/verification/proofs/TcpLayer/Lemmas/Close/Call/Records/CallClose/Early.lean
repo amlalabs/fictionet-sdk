@@ -24,14 +24,14 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 open CallCloseInternal
 
 
 /-- Prepare the same early CLOSE trace after recording the application's RELEASE. -/
 private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
@@ -47,21 +47,21 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     let tr := entries released.log
     let first := tr ++ [Entry.user t .close]
     let closed := first ++ [Entry.wire (.closed t .userClose)]
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig host record (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig host record (tcpCookieTags cookieKey) ∧
     released.proto = inc.proto ∧
     ∃ net, network inc.pair = some net ∧ (∀ e ∈ released.own, e.Ok net) ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
         inc.agreed first inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
         inc.agreed closed inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
       (queued inc.agreed (entries inc.log) = 0 →
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) ∧
       (0 < queued inc.agreed (entries inc.log) →
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
           inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
@@ -69,7 +69,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
           (closed ++ [.report t .closing]) inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) := by
   intro ev released host record tr first closed
   obtain ⟨reads', obligations, _⟩ := release_call_reads reads matched last times complete
-  have hostReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig host record (tcpCookieTags cookieKey) := by
+  have hostReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig host record (tcpCookieTags cookieKey) := by
     rw [toHostLog_append] at reads'
     exact reads'
   have original : nm ∈ names host := by
@@ -103,7 +103,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     rw [entriesEq, TcpLayerTopHandshakeStatusSet.sentNew_snoc_status_or_setting]
     simp [written, sendStream, List.filterMap_append]
   obtain ⟨closeTrace, endTrace, noReport, report⟩ :=
-    endpoint_close_early_steps (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    endpoint_close_early_steps (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed tr inc.start.isReopened t trace (by exact_flag obligations) eachTime
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_ended)
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_awaiting_rst)
@@ -118,7 +118,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
 /-- Append the early CLOSE and its closed observation to the selected release record. -/
 private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
@@ -136,11 +136,11 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       .entry (.wire (.closed t .userClose))] ++ if report then [.entry (.report t .closing)] else []
     let next := TcpLayerTopFrame.Inc.appendOwn inc log
     let records := fun n => if n = nm then init ++ [next] else cs n
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) records (tcpCookieTags cookieKey) ∧
     next.proto = inc.proto ++ [.closeRequested t, .closed t .userClose] ∧
     ∃ net, network inc.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
         inc.agreed (entries next.log) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ es)) records nm next)
         (hostHandedOff (toHostLog (l ++ es)) records nm next) (next.own.any Ev.isRebuilt) ∧
@@ -160,7 +160,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
   let L0 := toHostLog l ++ [.conn nm ⟨none, none, release⟩]
   let L1 := L0 ++ [.conn nm ⟨none, none, close⟩]
   let L2 := L1 ++ [.conn nm ⟨none, none, closed⟩]
-  have read0 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L0 c0 (tcpCookieTags cookieKey) := afterRelease
+  have read0 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L0 c0 (tcpCookieTags cookieKey) := afterRelease
   have names0 : nm ∈ names L0 := by
     dsimp only [L0]
     rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ matched.in_names
@@ -203,10 +203,10 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       exact entry
   have own1 := addOwn r0 close trivial releaseOwn
   have own2 := addOwn r1 closed trivial own1
-  have good1Before : r1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have good1Before : r1.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
     ⟨net, networkEq, own1, by rw [r1Entry]; exact_flag closeTrace⟩
-  have good2Before : r2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have good2Before : r2.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
     ⟨net, networkEq, own2, by rw [r2Entry, r1Entry]; exact_flag endTrace⟩
   have last0 : c0 nm = init ++ [r0] := by simp [c0]
@@ -224,7 +224,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
   have r1Live : ended r1.proto = false := by rw [r1Proto, ended_snoc_closeRequested]; exact matched.not_ended
   have beforeClosed : phase r0.agreed r1.proto = phase r0.agreed r0.proto := by
     rw [r1Proto, keptProto, phase_snoc_closeRequested]
-  have read1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L1 c1 (tcpCookieTags cookieKey) := by
+  have read1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L1 c1 (tcpCookieTags cookieKey) := by
     exact TcpLayerTopRecoverable.hostReads_snoc read0 names0 last0 ⟨none, none, close⟩ time0 rfl
       (tagOk_none r0.pair (.user t .close) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun endNow => by change ended r1.proto = true at endNow; rw [r1Live] at endNow; cases endNow)
@@ -251,9 +251,9 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       (other : ∀ n, n ≠ nm → afterRecords n = c0 n)
       (noReceive : ∀ r m, Entry.received r m ∉ entries tailEntries)
       (ordinary : ∀ n x u, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed u .handOff)))
-      (before : after.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (before : after.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0)) :
-      after.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      after.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (L0 ++ suffix) afterRecords nm after)
         (hostHandedOff (L0 ++ suffix) afterRecords nm after) := by
     subst after
@@ -277,7 +277,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
           rw [List.getElem?_append_right outside] at found
           exact (ordinary donor x u (List.mem_of_getElem? found) closes).elim)
       frame before
-  have good2 : r2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have good2 : r2.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer L2 c2 nm r2) (hostHandedOff L2 c2 nm r2) := by
     have result := carry (suffix := [HostEv.conn nm ⟨none, none, close⟩, HostEv.conn nm ⟨none, none, closed⟩])
       (tailEntries := [close, closed])
@@ -291,7 +291,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
             dsimp only [close, closed] at closes <;> cases closes)
       good2Before
     simpa only [L2, L1, List.append_assoc, List.singleton_append] using result
-  have read2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L2 c2 (tcpCookieTags cookieKey) := by
+  have read2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L2 c2 (tcpCookieTags cookieKey) := by
     exact TcpLayerTopRecoverable.hostReads_snoc read1 names1 last1 ⟨none, none, closed⟩ time1 rfl
       (tagOk_none r1.pair (.wire (.closed t .userClose)) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun _ => nextStart_of_closed r1 t .userClose (by decide))
@@ -343,7 +343,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       change proj (entries r3.log) = proj (entries r2.log)
       rw [r3Entry, TcpLayerTopCloseUserRfc.proj_snoc_report]
     obtain ⟨trace, pending⟩ := queueReport hasQueued
-    have good3Before : r3.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have good3Before : r3.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
       ⟨net, networkEq, addOwn r2 closing trivial own2, by rw [r3Entry, r2Entry, r1Entry]; exact_flag trace⟩
     let c3 := TcpLayerTopRecoverable.csSnoc c2 nm init r2 closing
@@ -354,7 +354,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
       dsimp only [closed] at same
       cases same
-    have good3 : r3.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have good3 : r3.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer L3 c3 nm r3) (hostHandedOff L3 c3 nm r3) := by
       have result := carry (suffix := [HostEv.conn nm ⟨none, none, close⟩,
         HostEv.conn nm ⟨none, none, closed⟩, HostEv.conn nm ⟨none, none, closing⟩])
@@ -410,7 +410,7 @@ private def earlyReleaseRow (row : conn.Conn Bf Rn) (clock : U64) (clear report 
       reports := if report then { row.reports with close := .Closing, pending := true }
         else row.reports } with orphaned := true }
 
-private theorem early_release_slot
+private theorem early_release_slot {config : RowPlaces}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {clock : U64} {ro ao : Bool}
     {i : Usize} {row : conn.Conn Bf Rn} {clear report : Bool}
     (old : SlotInv laws config key cookieKey deviceMtu cs l clock ro ao i row)
@@ -443,7 +443,7 @@ private theorem early_release_frame
     {inc : Inc Msg} {init : List (Inc Msg)} {placed : Rw}
     (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) (clear report : Bool)
     (rel0 : TcpTopRel mem laws config key cookieKey deviceMtu before L h)
-    (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs (tcpCookieTags cookieKey))
+    (reads0 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows0 : RowsInv mem laws config key cookieKey deviceMtu before cs L)
     (nb0 : NotBeforeInv deviceMtu mem laws before cs L) (due0 : DueInv deviceMtu mem laws before cs L)
     (slot0 : SlotSome mem before nm.row row) (notClosed : row.state ≠ .Closed)
@@ -485,7 +485,7 @@ private theorem early_release_frame
   let records := fun j => if j = n then init ++ [record] else cs j
   obtain ⟨reads1, proto, net, netEq, trace, pending⟩ :=
     release_early_reads reads0 matched initEq times rows0.handOffs_complete phaseRead stillEarly live noClose report queue
-  have reads1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have reads1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ es)) records (tcpCookieTags cookieKey) := reads1
   have proto : record.proto = inc.proto ++ [.closeRequested t, .closed t .userClose] := proto
   let tags : List (Tagged Msg) := suffix.map (fun e => ⟨none, none, e⟩)
@@ -688,7 +688,7 @@ theorem call_release_early_records
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)

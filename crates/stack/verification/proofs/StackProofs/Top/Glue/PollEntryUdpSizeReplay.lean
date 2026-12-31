@@ -12,8 +12,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- Boundary history items appended by a sequence of addressed `UdpPullCall.inr ()` reports. -/
+/-- Boundary history items appended by a sequence of addressed `.inr .report` calls. -/
 def pullHistoryOfReports (reports : List Ab) : List UdpPullHistoryItem :=
-  reports.flatMap (fun r => [.above (.call (.inr ())), .up (.answer (.inr (.Up r)))])
+  reports.flatMap (fun r => [.above (.call (.inr .report)), .up (.answer (.inr (.pulled (.Up r))))])
 
 end StackGlue.Poll

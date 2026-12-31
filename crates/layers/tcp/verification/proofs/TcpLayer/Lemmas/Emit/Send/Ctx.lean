@@ -69,13 +69,13 @@ variable {M Bf Rn Rw Ow : Type}
 `rowEmitStepResidual_of_minimal`, without the residual step itself. -/
 structure EmitSendCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l
   hNB : NotBeforeInv deviceMtu mem laws s' cs l
   hDue : DueInv deviceMtu mem laws s' cs l
@@ -122,7 +122,7 @@ structure EmitSendCtx
   hclock_far : s'.clock.val < seq.FAR.val
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}

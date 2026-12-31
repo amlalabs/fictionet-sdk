@@ -114,7 +114,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     invalid_ack_sync := hp.invalid_ack_sync,
     next_rtt_config := hp.next_rtt_config }
 
-def TwBranchResult (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
+def TwBranchResult (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (config : RowPlaces) (key : Std.Array U8 32#usize)
     (row c1 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -141,7 +141,7 @@ variable {M Bf Rn Rw Ow : Type}
 variable {offers : Bool}
 
 structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
-    (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (mem : memory.Memory M Bf Rn Rw Ow) (config : RowPlaces) (key : Std.Array U8 32#usize)
     (row c1 c2 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)

@@ -18,7 +18,7 @@ variable {settled : Nat → Nat → Prop}
 /-- Every `CallsEv.deferred t_def nm ∈ l ++ ext` with `t_def < r.t + ackDelayMs`,
 when `r.From t' ext` and `r.t + ackDelayMs ≤ t'`, must already be in `l`. -/
 theorem ackDeferredBelow_of_from {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {l ext : List (CallsEv Message)} {nm : Nat} {r : Rx} {t' : Nat}
     (hfrom : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).From t' ext)
@@ -159,7 +159,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           simp only [hds] at hfol
 
 theorem proto_event_time_le {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
@@ -201,7 +201,7 @@ If `l` is `HostReads`-read by `cs₁` (all events in `toHostLog l` at `≤ t'`) 
 `SynsWsConsistent c₁.proto` (with `AllReopenClean (cs₁ nm)`) satisfies
 `AckDeadlinesOkCalls l nm c₁.agreed c₁.proto`. -/
 theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
     (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
@@ -224,8 +224,8 @@ theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
   · have hc₂_mem : c₂ ∈ cs₂ nm := hsuf.subset List.mem_cons_self
     obtain ⟨net₁, -, -, htr1⟩ := hrec1.2.2.2.2.2.2.2.2 c₁ hc₁
     obtain ⟨net₂, -, -, htr2⟩ := hrec2.2.2.2.2.2.2.2.2 c₂ hc₂_mem
-    have hv1 : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := htr1.2.2.2.2.1
-    have hv2 : ValidTraceUntimed cfgOf secret net₂ tolPpm c₂.agreed c₂.proto := htr2.2.2.2.2.1
+    have hv1 : ValidTraceUntimed (ownConfig cfgOf nm) secret net₁ tolPpm c₁.agreed c₁.proto := htr1.2.2.2.2.1
+    have hv2 : ValidTraceUntimed (ownConfig cfgOf nm) secret net₂ tolPpm c₂.agreed c₂.proto := htr2.2.2.2.2.1
     have hsplit : ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p := by
       cases he : ended c₁.proto with
       | true => exact ⟨c₂.proto, [], hEnd he, (List.append_nil _).symm⟩
@@ -270,7 +270,7 @@ arrival `r` in `c₁.proto` is either already acknowledged in `c₁.proto` (with
 `< r.t + ackDelayMs` or `AckDeferredBelow l nm r`), or `t' < r.t + ackDelayMs`,
 or `AckDeferredBelow l nm r`. -/
 theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
     (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
@@ -301,14 +301,14 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     obtain ⟨hext_sub, hnsup_fn⟩ := hlast_info hlast
     have hnsup' : ¬ Superseded (rest₂.map Inc.toConn) := hnsup_fn hnorx
     -- Extract `IncFinishedCalls` on `c₂` from `hlive2 nm hnm2` and `c₂ :: rest₂ <:+ cs₂ nm`.
-    have hfin_c2 : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+    have hfin_c2 : IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c₂
         (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c₂)
         (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c₂) := by
       have hgo : ∀ (xs : List (Inc Message)),
-          IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c
+          IncLive (fun c => IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c
             (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c)
             (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c)) xs →
-          c₂ :: rest₂ <:+ xs → IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+          c₂ :: rest₂ <:+ xs → IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c₂
             (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c₂)
             (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c₂) := by
         intro xs
@@ -330,8 +330,8 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     have hc₂_mem : c₂ ∈ cs₂ nm := hsuf.subset List.mem_cons_self
     obtain ⟨net₁, -, -, htr1⟩ := hrec1.2.2.2.2.2.2.2.2 c₁ hc₁
     obtain ⟨net₂, -, -, htr2⟩ := hrec2.2.2.2.2.2.2.2.2 c₂ hc₂_mem
-    have hv1 : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := htr1.2.2.2.2.1
-    have hv2 : ValidTraceUntimed cfgOf secret net₂ tolPpm c₂.agreed c₂.proto := htr2.2.2.2.2.1
+    have hv1 : ValidTraceUntimed (ownConfig cfgOf nm) secret net₁ tolPpm c₁.agreed c₁.proto := htr1.2.2.2.2.1
+    have hv2 : ValidTraceUntimed (ownConfig cfgOf nm) secret net₂ tolPpm c₂.agreed c₂.proto := htr2.2.2.2.2.1
     rw [hc2_eq] at hv2 hfinAck2
     have hlen : c₁.proto.length = p₂.length := hrel.length
     -- Every event in `ext_p` came from `ext` (`Own` + `From t' ext`), hence has `t' ≤ ev.time`!

@@ -115,7 +115,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -129,7 +129,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -209,7 +209,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hsingle : c'.cc.cubic.epoch_active = true →
       ((burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit ++ rr).filter
       Entry.isCongestion).length ≤ 1)
-    (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit) rr)
     (hthird : ∀ ack0 : U64, seq.lift_seq c.send.una sg.ack = ok ack0 →
@@ -221,7 +221,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         es2Of (X).t optCong emit rr = TcpLayerTopDataProcBurst.optEntry optUrg
           (fun n => Entry.report c.now.val (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced)
-    (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+    (hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
       (entries inc.log) X m (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
     (hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr) NM c'
@@ -322,8 +322,8 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hsamp := TcpLayerTopDataGeneralGoRttInputs.open_ts_sample (config := config)
     (key := key) hRows H.slot H.match0 H.env hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.go
     H.lift H.tsval
-  have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto X :=
-    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net H.env c.now.val bts arv
+  have hrecvx : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto X :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go (config.receive_bytes (slotRecordId at_ c)) key net H.env c.now.val bts arv
       H.recv rfl H.disc H.v2 H.rst H.syn H.ackf (arv.ce && rxInWin c arv.segment)
       (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
       (fun h0 hacc _ => by simp [h0, rxInWin_of_accept hacc])
@@ -416,7 +416,7 @@ theorem classA_out (H : CTX) (hA : ClassA c c2 sg ack) (hretx : RetxArmed c' s'.
     ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hA.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _) (no_third H hA.1 hA.2.2.1 _ _) (classA_reaction H hA) (classA_cong H hA)
     (classA_ecn H hA) (sc_rx_noCut H hA.1 hA.2.2.2.1 _)
     (adv_es_closed H _ false (Or.inr (Or.inl
@@ -547,7 +547,7 @@ theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.
     ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _) (no_third H hE.1 hE.2.2.1 _ _) (classE_reaction H hE) (classE_cong H hE)
     (fun _ => classE_ecn H hE) (sc_rx_noCut H hE.1 hE.2.2.2.1 _) (quiet_es_closed _ _)⟩
 
@@ -562,7 +562,7 @@ theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.
     ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hF.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _) (no_third H hF.1 hF.2.2.1 _ _) (classF_reaction H hF) (classF_cong H hF)
     (fun _ => classF_ecn H hF) (sc_rx_noCut H hF.1 hF.2.2.2.1 _) (quiet_es_closed _ _)⟩
 
@@ -574,7 +574,7 @@ theorem classB_adv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hretx 
     ∃ optCong emit rr, OUT (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hiu hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _)
     (fun ack0 hl0 hn _ => by
       rw [H.lift] at hl0

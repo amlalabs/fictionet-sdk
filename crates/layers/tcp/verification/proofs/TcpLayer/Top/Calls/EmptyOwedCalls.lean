@@ -20,6 +20,7 @@ open TcpTop (OwedFromPutOff QuietUnput RingFrom SameRowEnds rowTos)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {mid s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64}
@@ -89,6 +90,7 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {mid s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : OwedFromPutOff mem t P mid next := by
@@ -177,7 +179,7 @@ theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
   · rw [hNone] at hReset; cases hReset
   · exact kept.rowResets i old ends seqNo tos hop tsP tsV tsE prior (hSame.symm.trans hReset)
 
-theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
+private theorem OwedFromPutOff.of_settle_alone (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {at_ : Usize} {did : Bool} (run : Tcp.settle mem s at_ = ok (did, next)) :
     OwedFromPutOff mem t P mid next := by
   rw [TcpEffect.Tcp.settle_eq] at run
@@ -303,6 +305,18 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
               exact ⟨hCleared.early, hCleared.clock, hCleared.counted, hCleared.openRows,
                 hCleared.rowResets, hS1Ring⟩
           exact clearTail hS1 run
+
+theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s) {at_ : Usize}
+    {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : OwedFromPutOff mem t P mid next := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨was, settle, rfl | ⟨-, step⟩⟩
+  · exact kept
+  · exact kept.of_settle_alone laws settle
+  · have kept := kept.of_settle_alone laws settle
+    obtain ⟨rows, rfl⟩ := id step.host
+    exact ⟨kept.early, kept.clock, counted_of_sameCount kept step.rows.count,
+      openRows_step kept (fun _ => .of_refitted step) (fun _ quiet => quiet.of_refitted step),
+      rowResets_of_rowsRel kept step.rows fun _ _ _ same => by rcases same with rfl | ⟨-, _, rfl⟩ <;> exact .inl rfl,
+      kept.ring⟩
 
 theorem OwedFromPutOff.of_learned (kept : OwedFromPutOff mem t P mid s) {lesson}
     (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, next)) :

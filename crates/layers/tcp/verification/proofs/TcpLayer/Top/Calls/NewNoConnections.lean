@@ -1,5 +1,4 @@
 import TcpLayer.Effect.Memory.BuffersFit
-import TcpLayer.Effect.Memory.Layout
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
 import TcpLayer.Effect.Tcp.New
@@ -23,8 +22,6 @@ variable {M B E R O : Type}
 theorem tcp_new_no_connections (mem : memory.Memory M B E R O) {config : memory.Config}
     {arenas : memory.Arenas M B E R O} {owed : Slice Owed} (key : Std.Array U8 32#usize)
     (connections : config.connections = 0#usize)
-    (receive : config.receive_bytes.val ≤ Usize.max / 2)
-    (send : config.send_bytes.val ≤ Usize.max / 2)
     (noRows : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok 0#usize)
     (owedRead : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref arenas.owed = ok owed)
     (owedSome : owed.length ≠ 0) (owedEnough : config.resets.val ≤ owed.length)
@@ -41,7 +38,7 @@ theorem tcp_new_no_connections (mem : memory.Memory M B E R O) {config : memory.
       TcpEffect.BuffersFitRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        arenas.rows (TcpEffect.layoutOf config) true)
+        arenas.rows true)
   have resets := TcpEffect.reset_rows_effect.mpr (.reset (count_read := noRows)
     (fold := .done (past := none 0#usize)) :
       TcpEffect.ResetRowsRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -49,9 +46,7 @@ theorem tcp_new_no_connections (mem : memory.Memory M B E R O) {config : memory.
         mem.coreconvertAsMutSelf_RunsSliceRunInst mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         arenas.rows arenas.rows)
   have host := (TcpEffect.Tcp.new_some mem config arenas key _).mpr
-    { receive_le := show config.receive_bytes.val ≤ TcpEffect.maxHalf.val by omega
-      send_le := show config.send_bytes.val ≤ TcpEffect.maxHalf.val by omega
-      rows_enough := ⟨_, noRows, show config.connections ≤ 0#usize by rw [connections]⟩
+    { rows_enough := ⟨_, noRows, show config.connections ≤ 0#usize by rw [connections]⟩
       owed_enough := ⟨owed, owedRead, show config.resets.val ≤ (Slice.len owed).val by omega,
         fun zero => owedSome (len ▸ congrArg UScalar.val zero),
         show (Slice.len owed).val ≤ TcpEffect.maxHalf.val by omega⟩

@@ -2,14 +2,15 @@ import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpTableRanOpen
-import TcpLayer.Top.Calls.OpenRefused
+import TcpLayer.Top.Calls.OpenWithoutMemory
 
 /-! # An open the host refused, and the host after it
 
 `open_refused` takes the reports of the layer, and asks again where there was one. So where it answers "insufficient
 resources" no report was left to be the cause of the last refusal (`open_asked_refused`).
 
-`tcp_open_passive_left`: the row keeps its state. `tcp_open_passive_held`: a CLOSED one holds its reset, if a name is left. -/
+`tcp_open_passive_keeps`: the rows stay but for their reports, so `tcp_open_passive_left`: the row keeps its state.
+`tcp_open_passive_held`: a CLOSED one has no memory, or holds its reset, if a name is left. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpBound TcpError TcpHostAnswer TcpHostCall TcpName)
@@ -100,23 +101,31 @@ private theorem passive_runs (one : sockets.tcp.TcpSockets TM TE B G C O) :
   ⟨(tcp_host_call_ignores_mtu (mem := TcpMem) _ (.OpenPassive nm.row port bound) nofun).at called mtu,
     .of_host_call ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) called⟩
 
+theorem tcp_open_passive_keeps
+    (rel : TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
+    (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts nm.row port bound = ok (.Err e, next)) :
+    TcpTop.OpenKeeps TcpMem ts.host next.host := by
+  obtain ⟨_, _, _, _, _, -, first, second, -⟩ := open_asked_refused rfl (fun one _ => passive_runs one) rel
+    (StackEffect.tcpSockets_open_passive_ran run)
+  exact first.trans second
+
 theorem tcp_open_passive_left {state : fictionet_layer_tcp.conn.State}
     (rel : TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (stands : TcpTop.RowStands TcpMem ts.host given nm state)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts nm.row port bound = ok (.Err e, next)) :
-    TcpTop.RowStands TcpMem next.host given nm state := by
-  obtain ⟨_, _, _, _, _, -, first, second, -⟩ := open_asked_refused rfl (fun one _ => passive_runs one) rel
-    (StackEffect.tcpSockets_open_passive_ran run)
-  exact (stands.of_keeps first).of_keeps second
+    TcpTop.RowStands TcpMem next.host given nm state :=
+  stands.of_keeps (tcp_open_passive_keeps rel run)
 
 theorem tcp_open_passive_held
     (rel : TcpTop.TcpRel TcpMem laws config key cookieKey mtu (tcpAtMtu ts.host mtu) log events)
     (closed : TcpTop.RowStands TcpMem ts.host given nm .Closed)
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts nm.row port bound = ok (.Err e, next)) :
-    given = core.num.U64.MAX ∨ TcpTop.ResetHeld laws next.host nm := by
+    TcpTop.Bare TcpMem next.host nm ∨ given = core.num.U64.MAX ∨ TcpTop.ResetHeld laws next.host nm := by
   obtain ⟨_, _, _, _, _, rel', first, second, last, none_⟩ := open_asked_refused rfl (fun one _ => passive_runs one) rel
     (StackEffect.tcpSockets_open_passive_ran run)
-  exact (TcpTop.open_passive_refused rel' (closed.of_keeps first) none_ last).imp_right (·.of_keeps second)
+  have closed := closed.of_keeps first
+  exact (TcpTop.open_passive_refused rel' closed none_ last).imp (fun bare => (closed.bare bare).of_keeps laws second)
+    (.imp_right (·.of_keeps second))
 
 #print axioms open_asked_refused
 #print axioms tcp_open_passive_left

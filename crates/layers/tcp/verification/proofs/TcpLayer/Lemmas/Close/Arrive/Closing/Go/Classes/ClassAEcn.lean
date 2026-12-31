@@ -114,7 +114,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -128,7 +128,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -295,7 +295,7 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- `AdvReactionOk` of class A: `adv_open_reaction_ok_any` with the receive tail of `adv_tail`
 (`close_tail_any`). -/
 theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none (some (congOf c')) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -563,7 +563,7 @@ tail keeps the ACK check's congestion state (`adv_tail`): `adv_fast_reaction_ok_
 theorem classB_adv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none (some (congOf c')) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep

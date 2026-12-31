@@ -101,11 +101,11 @@ local macro "xfer " f:term : tactic =>
 records. A writeback of the same row need only preserve the table's reads. -/
 theorem tcpTopRel_of_obsEq_with_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey deviceMtu b l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu b cs l)
     (hNB : NotBeforeInv deviceMtu mem laws b cs l) (hDue : DueInv deviceMtu mem laws b cs l) :
     TcpTopRel mem laws config key cookieKey deviceMtu a l h ∧ RowsInv mem laws config key cookieKey deviceMtu a cs l ∧
@@ -177,7 +177,7 @@ theorem tcpTopRel_of_obsEq_with_records
 /-- The host relation depends on row observations rather than the backing table. -/
 theorem tcpTopRel_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey deviceMtu b l h) :
     TcpTopRel mem laws config key cookieKey deviceMtu a l h := by

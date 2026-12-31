@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.memory_Addresses
-public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_QueueSizes
+public import FictionetLayerUdp.Groups.memory_RowMemory
 public import FictionetStack.Groups.sockets_udp_UdpError
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public section
@@ -50,6 +51,7 @@ structure sockets.UdpEntry where
 structure sockets.UdpMemory (Self : Type _) (Self_Entries : Type _)
   (Self_Clause0_Meta : Type _) (Self_Clause0_Payload : Type _)
   (Self_Clause0_Rows : Type _) (Self_Clause0_Addresses : Type _) where
+  AT_OPEN : Result Bool
   fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory Self
     Self_Clause0_Meta Self_Clause0_Payload Self_Clause0_Rows
     Self_Clause0_Addresses
@@ -57,9 +59,11 @@ structure sockets.UdpMemory (Self : Type _) (Self_Entries : Type _)
     Self_Entries (Slice sockets.UdpEntry)
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst : core.convert.AsMut
     Self_Entries (Slice sockets.UdpEntry)
-  grow : Self_Clause0_Rows → Self_Entries →
-    fictionet_layer_udp.memory.Config → Result (Bool × Self_Clause0_Rows ×
-    Self_Entries)
+  row_memory : Self_Clause0_Rows → fictionet_layer_udp.memory.QueueSizes →
+    Result ((Option (fictionet_layer_udp.memory.RowMemory Self_Clause0_Meta
+    Self_Clause0_Payload)) × Self_Clause0_Rows)
+  grow : Self_Clause0_Rows → Self_Entries → Result (Bool ×
+    Self_Clause0_Rows × Self_Entries)
   set_addresses : Self_Clause0_Addresses →
     fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize) → Result Self_Clause0_Addresses

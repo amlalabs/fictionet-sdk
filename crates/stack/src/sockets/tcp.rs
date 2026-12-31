@@ -12,10 +12,11 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport,
     TcpSetting, TcpState,
 };
-use fictionet_layer_tcp::{Tcp, full_limit};
+use fictionet_layer_tcp::{BufferSizes, Tcp, full_limit};
 
 use super::{
-    Full, InvalidHandle, ListenEndpoint, TcpEntry, TcpHandle, TcpMemory, Use, row_u32, tag_of,
+    Full, InvalidHandle, ListenEndpoint, TcpBuffers, TcpEntry, TcpHandle, TcpMemory, TcpPlaces,
+    Use, row_u32, tag_of,
 };
 use crate::time::Duration;
 
@@ -564,8 +565,6 @@ pub struct TcpSockets<TM: TcpMemory> {
     pub(crate) entries: TM::Entries,
     /// Rows a handle names.
     pub(crate) count: usize,
-    receive_bytes: usize,
-    send_bytes: usize,
     /// The moment of the set's last poll, in milliseconds.
     pub(crate) now: u64,
     /// The moment the layer's egress is next asked: zero after an input
@@ -616,8 +615,6 @@ where
             host: self.host.clone(),
             entries: self.entries.clone(),
             count: self.count,
-            receive_bytes: self.receive_bytes,
-            send_bytes: self.send_bytes,
             now: self.now,
             due_at: self.due_at,
             input: self.input,
@@ -632,20 +629,12 @@ where
 }
 
 impl<TM: TcpMemory> TcpSockets<TM> {
-    pub(crate) const fn new(
-        set: u32,
-        host: Tcp<TM>,
-        entries: TM::Entries,
-        receive_bytes: usize,
-        send_bytes: usize,
-    ) -> Self {
+    pub(crate) const fn new(set: u32, host: Tcp<TM>, entries: TM::Entries) -> Self {
         Self {
             set,
             host,
             entries,
             count: 0,
-            receive_bytes,
-            send_bytes,
             now: 0,
             due_at: u64::MAX,
             input: false,
@@ -673,6 +662,19 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let mut at = 0;
         while at < rows {
             entries[at] = TcpEntry::EMPTY;
+            at += 1;
+        }
+        true
+    }
+
+    /// Whether each row has memory, or none has where a row takes it at the open.
+    pub(crate) fn memory_matches(&self) -> bool {
+        let rows = self.rows();
+        let mut at = 0;
+        while at < rows {
+            if self.host.has_memory(at) == TM::AT_OPEN {
+                return false;
+            }
             at += 1;
         }
         true
@@ -803,7 +805,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let mut at = 0;
         while at < rows {
             if self.leaving(at)
-                && self.host.settle(at)
+                && self.settle(at)
                 && let Some(e) = self.entries.as_mut().get_mut(at)
             {
                 e.state = Use::Free;
@@ -811,6 +813,18 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             at += 1;
         }
         reported
+    }
+
+    /// Whether the row at `at` settled ([`Tcp::settle`]). It has then given its
+    /// memory back, when rows take it at the open.
+    fn settle(&mut self, at: usize) -> bool {
+        if TM::AT_OPEN
+            && let Some(none) = TM::row_memory(self.host.memory_mut(), &TcpPlaces::NONE)
+        {
+            self.host.refit(at, none)
+        } else {
+            self.host.settle(at)
+        }
     }
 
     /// Whether a removed socket's row still owes something.
@@ -845,30 +859,108 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         reported
     }
 
-    /// Names a free row.
-    pub(crate) fn add(&mut self) -> Result<TcpHandle, Full> {
-        let set = self.set;
+    /// Names a free row with memory for `buffers`: some it takes now, or, when
+    /// rows keep what they have, that of the free row with the fewest octets that
+    /// has enough.
+    pub(crate) fn add(&mut self, buffers: &TcpBuffers) -> Result<TcpHandle, Full> {
+        let found = if TM::AT_OPEN {
+            self.fitted_row(buffers)
+        } else {
+            self.free_row(&buffers.sizes())
+        };
+        match found {
+            Some(at) => self.name(at),
+            None => Err(Full),
+        }
+    }
+
+    /// A free row, or a new one when none is free, on memory for `buffers` that it
+    /// has just taken; `None` when it is refused.
+    fn fitted_row(&mut self, buffers: &TcpBuffers) -> Option<usize> {
         let rows = self.rows();
+        let at = match self.free_row(&BufferSizes {
+            receive_bytes: 0,
+            send_bytes: 0,
+        }) {
+            Some(at) => at,
+            None if self.grow() => rows,
+            None => return None,
+        };
+        let places = TcpPlaces::of(buffers);
+        if let Some(memory) = TM::row_memory(self.host.memory_mut(), &places)
+            && self.host.refit(at, memory)
+        {
+            Some(at)
+        } else {
+            None
+        }
+    }
+
+    /// Makes one more row, free and with no memory; `false` when there is no
+    /// room for it or when a handle could not name it. The other rows stay as
+    /// they are.
+    fn grow(&mut self) -> bool {
+        row_u32(self.rows()).is_some() && TM::grow(self.host.memory_mut(), &mut self.entries)
+    }
+
+    /// Of the free rows with buffers of at least the sizes `least`, the one with
+    /// the fewest octets, and of several the first.
+    fn free_row(&self, least: &BufferSizes) -> Option<usize> {
+        let enough = least.receive_bytes.saturating_add(least.send_bytes);
+        let rows = self.rows();
+        let (mut found, mut fewest) = (None, usize::MAX);
         let mut at = 0;
-        while at < rows {
-            if let Some(e) = self.entries.as_mut().get_mut(at) {
-                let state = e.state;
-                if matches!(state, Use::Free) && (e.generation < u32::MAX) {
-                    let generation = e.generation + 1;
-                    *e = TcpEntry::EMPTY;
-                    let tag = tag_of(set, generation);
-                    e.generation = generation;
-                    e.tag = tag;
-                    e.state = Use::Named;
-                    self.count += 1;
-                    if let Some(row) = row_u32(at) {
-                        return Ok(TcpHandle { tag, row });
-                    }
-                }
+        while (at < rows) & (fewest > enough) {
+            let held = self.buffer_sizes(at);
+            let octets = held.receive_bytes.saturating_add(held.send_bytes);
+            if self.free(at)
+                && (held.receive_bytes >= least.receive_bytes)
+                && (held.send_bytes >= least.send_bytes)
+                && (octets < fewest)
+            {
+                (found, fewest) = (Some(at), octets);
             }
             at += 1;
         }
-        Err(Full)
+        found
+    }
+
+    /// Whether entry `at` can name a socket.
+    fn free(&self, at: usize) -> bool {
+        match self.entries.as_ref().get(at) {
+            Some(e) => {
+                let state = e.state;
+                matches!(state, Use::Free) && (e.generation < u32::MAX)
+            }
+            None => false,
+        }
+    }
+
+    /// The octets of the two buffers of the row at `at`, none past the last.
+    fn buffer_sizes(&self, at: usize) -> BufferSizes {
+        match self.host.buffer_sizes(at) {
+            Some(sizes) => sizes,
+            None => BufferSizes {
+                receive_bytes: 0,
+                send_bytes: 0,
+            },
+        }
+    }
+
+    /// Names the free row at `at`.
+    fn name(&mut self, at: usize) -> Result<TcpHandle, Full> {
+        let set = self.set;
+        let (Some(e), Some(row)) = (self.entries.as_mut().get_mut(at), row_u32(at)) else {
+            return Err(Full);
+        };
+        let generation = e.generation + 1;
+        *e = TcpEntry::EMPTY;
+        let tag = tag_of(set, generation);
+        e.generation = generation;
+        e.tag = tag;
+        e.state = Use::Named;
+        self.count += 1;
+        Ok(TcpHandle { tag, row })
     }
 
     /// The row `h` names, when it names a live socket of set `set`.
@@ -962,7 +1054,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// Frees the leaving entry at `at` when its row owes nothing.
     fn free_if_settled(&mut self, at: usize) {
         let _ = self.pull_reports(self.now);
-        if self.host.settle(at)
+        if self.settle(at)
             && let Some(e) = self.entries.as_mut().get_mut(at)
         {
             e.state = Use::Free;
@@ -1013,6 +1105,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             Some(s) => (s.ready, s.queued, None, None),
             None => (self.host.row_unread(at), 0, None, None),
         };
+        let capacity = self.buffer_sizes(at);
         TcpStatus {
             state,
             is_open: !matches!(state, State::Closed | State::TimeWait),
@@ -1022,8 +1115,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             may_recv: self.host.row_may_recv(at),
             can_send: self.host.row_can_send(at),
             can_recv: self.host.row_ready(at),
-            recv_capacity: self.receive_bytes,
-            send_capacity: self.send_bytes,
+            recv_capacity: capacity.receive_bytes,
+            send_capacity: capacity.send_bytes,
             recv_queue,
             send_queue,
             local,

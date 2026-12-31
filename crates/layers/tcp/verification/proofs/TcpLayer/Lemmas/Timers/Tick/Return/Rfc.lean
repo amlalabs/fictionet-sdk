@@ -202,7 +202,7 @@ theorem r2ToListen_cond (now : U64)
     cases entry <;> exact active
 
 /-- **The entries of an R2 return meet the endpoint rules.** -/
-theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+theorem return_entries_rfc {config : RowPlaces} {key : Std.Array U8 32#usize} {net : Network}
     (now : U64) (fresh : Bool)
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynReceived)

@@ -50,7 +50,7 @@ and moves RCV.NXT up to at most the edge with the text it takes
 for unsent octets (`tailOwes`). The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_tail_rows {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -515,7 +515,7 @@ idle on; with idle off the probes are the old row's, none with keep-alives off,
 the log with the arrival, `adoptedZero_of_snd_sync` on `synRecv_go_snd_sync`). -/
 theorem synRecv_go_alive_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -603,7 +603,7 @@ at now plus `ack_delay_ms <= 200` (`TcpLayerTopDataGeneralGo.arrive_text_arm_ope
 the ACK stage keeps the timer, `synRecv_go_ack_timer`). -/
 theorem synRecv_go_ack_armed {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm0 : Nat} {l l0 l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm0 : Nat} {l l0 l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {clock clock' : Nat}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

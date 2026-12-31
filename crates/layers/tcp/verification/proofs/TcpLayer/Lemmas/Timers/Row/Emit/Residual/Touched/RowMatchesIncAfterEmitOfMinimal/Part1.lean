@@ -127,7 +127,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem rowMatchesInc_after_emit_part1
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -173,13 +173,13 @@ theorem rowMatchesInc_after_emit_part1
     (_hearly_fin : row.recv.fin = false →
       row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (_ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
-    (_hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (_hvu' : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
-    (_hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (_hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more (handedOff || inc.start.isReopened))
     (_hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

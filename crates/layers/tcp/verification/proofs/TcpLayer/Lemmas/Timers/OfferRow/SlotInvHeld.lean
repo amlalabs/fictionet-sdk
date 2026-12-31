@@ -405,7 +405,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Clearing `owes` and arming `persist` keeps the slot of a connected row well formed. -/
 theorem slotWf_held (mem : memory.Memory M Bf Rn Rw Ow)
-    {laws : TcpStorageLaws mem} {config : memory.Config}
+    {laws : TcpStorageLaws mem} {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}
     (wf : RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row)
@@ -433,12 +433,12 @@ theorem slotWf_held (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
 theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (h : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row)
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i row)
     (slot : SlotSome mem s i row)
     (noReset : row.reset = .None)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
@@ -470,7 +470,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } s.clock =
         ok { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }) :
-    SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
     { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
@@ -579,7 +579,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- When every event in `prior` occurred at `r.clock l now`, asking at either
 `clockAt now` or `effNow s now` leaves `r.clock (l ++ prior) asked = r.clock l now`. -/
 theorem r_clock_append_of_at
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hAsked : asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now)

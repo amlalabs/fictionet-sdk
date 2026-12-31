@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.Loop.Admissible
 import FictionetBlock.Groups.block_Block_repeat
 import Library
 
@@ -27,35 +28,44 @@ theorem push_size {self self' : Filling T A} {value : T} {r : core.result.Result
     rfl
 
 /-- The loop of `repeat` keeps the number of places. -/
-theorem repeat_loop_size {cl : core.clone.Clone T} {self : Filling T A} {value : T} {left : Usize}
-    {r : room.Room T A} (run : Filling.repeat_loop cl self value left = ok r) : r.size = self.size := by
-  unfold Filling.repeat_loop at run
+theorem repeat_loop_size {cl : core.clone.Clone T} {value : T} {last : Usize} : ∀ (self : Filling T A) (r : room.Room T A),
+    Filling.repeat_loop cl self value last = ok r → r.size = self.size := by
+  apply Filling.repeat_loop.fixpoint_induct cl value last
+    (motive := fun again => ∀ (self : Filling T A) (r : room.Room T A), again self = ok r → r.size = self.size)
+  · exact Loop.answers_admissible1 fun (self : Filling T A) (r : room.Room T A) => r.size = self.size
+  intro again step self r run
+  dsimp only at run
+  obtain ⟨_, -, run⟩ := Library.bind_eq_ok.mp run
   split at run
   · obtain ⟨_, -, run⟩ := Library.bind_eq_ok.mp run
     obtain ⟨⟨_, _⟩, push, run⟩ := Library.bind_eq_ok.mp run
-    obtain ⟨_, less, run⟩ := Library.bind_eq_ok.mp run
-    exact (repeat_loop_size run).trans (push_size push)
+    exact (step _ _ run).trans (push_size push)
   · rw [← Library.ok_inj run]
-termination_by left.val
-decreasing_by have := Library.sub_val less; scalar_tac
 
 /-- A `Filling` that `repeat` closes gives as many values as it has places. -/
 theorem filling_repeat_len {cl : core.clone.Clone T} {self : Filling T A} {value : T} {b : Block T A}
     (run : Filling.repeat cl self value = ok b) : b.len = self.size := by
+  have closed {filled : Filling T A} (size : filled.size = self.size)
+      (run : (do
+        let (_, full) ← Filling.push filled value
+        let v ← room.Room.close full
+        ok v) = ok b) : b.len = self.size := by
+    obtain ⟨⟨_, _⟩, push, run⟩ := Library.bind_eq_ok.mp run
+    obtain ⟨_, close, run⟩ := Library.bind_eq_ok.mp run
+    obtain rfl := Library.ok_inj run
+    unfold room.Room.close at close
+    split at close
+    · rename_i full
+      rw [← Library.ok_inj close]
+      exact full.trans ((push_size push).trans size)
+    · simp at close
   unfold Filling.repeat at run
   obtain ⟨_, -, run⟩ := Library.bind_eq_ok.mp run
   obtain ⟨_, -, run⟩ := Library.bind_eq_ok.mp run
-  obtain ⟨_, -, run⟩ := Library.bind_eq_ok.mp run
-  obtain ⟨_, loop, run⟩ := Library.bind_eq_ok.mp run
-  obtain ⟨⟨_, _⟩, push, run⟩ := Library.bind_eq_ok.mp run
-  obtain ⟨_, close, run⟩ := Library.bind_eq_ok.mp run
-  obtain rfl := Library.ok_inj run
-  unfold room.Room.close at close
-  split at close
-  · rename_i full
-    rw [← Library.ok_inj close]
-    exact full.trans ((push_size push).trans (repeat_loop_size loop))
-  · simp at close
+  split at run
+  · exact closed rfl run
+  · obtain ⟨_, loop, run⟩ := Library.bind_eq_ok.mp run
+    exact closed (repeat_loop_size _ _ loop) run
 
 /-- After `Block::repeat` a function goes on with a refusal, or with a block of
 the length asked for. -/

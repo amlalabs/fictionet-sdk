@@ -19,7 +19,7 @@ namespace TcpLayerLate
 
 variable {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row next : conn.Conn Bf Rn} {inc : Inc Msg}
-  {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+  {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag}
 
 theorem restedWith_of_row (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) (member : inc ∈ cs nm)

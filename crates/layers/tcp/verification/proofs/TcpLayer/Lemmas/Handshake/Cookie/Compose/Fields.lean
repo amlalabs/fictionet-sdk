@@ -120,6 +120,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) run.listening run.accept run.seatIss
       run.synAckEnd
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
+  rw [named] at wf
   have recv := seated_receive run
   have timers := seated_timers run
   have logs := seated_log run op.toSeating (l' := l) (nm' := nm)

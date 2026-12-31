@@ -34,7 +34,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `ack_state_route_rev` for a row in SynReceived. -/
 theorem ack_state_route_rev_synReceived {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)

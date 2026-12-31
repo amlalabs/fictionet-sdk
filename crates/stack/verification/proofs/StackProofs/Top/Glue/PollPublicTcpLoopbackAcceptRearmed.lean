@@ -57,10 +57,11 @@ def BareIpLoopbackThreeHandshake.state
     AppVecState .owned .owned BareIpLoopbackState :=
   ⟨handshake.third.iface3, ⟨[], none⟩, handshake.established.polled.ss4⟩
 
+/-- The listener, with `socket`. -/
 def BareIpLoopbackThreeHandshake.listener
-    (handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort) :
-    sockets.listener.Listening :=
-  ⟨some handshake.fixture.server, ⟨none, serverPort⟩, loopbackListenerTcpOptions⟩
+    (_ : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort)
+    (socket : sockets.TcpHandle) : sockets.listener.Listening :=
+  listenerOfOne (some socket) ⟨none, serverPort⟩ loopbackTcpBuffers loopbackListenerTcpOptions
 
 private theorem three_fixture_spare_send_ring
     (fixture : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey) :
@@ -100,30 +101,6 @@ private theorem three_open_client_entry_tag
   rw [ite_eq_right noTag] at found
   cases Result.ok_injective found
 
-private theorem rearmed_accept_added_handle
-    {handshake : BareIpLoopbackThreeHandshake arenas ipArenas sources ports ipv4Ids id tcpKey udpKey serverPort clientPort}
-    {after : AppVecState .owned .owned BareIpLoopbackState} {fresh : sockets.TcpHandle}
-    (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-      handshake.listener =
-      ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }))
-    (_same : after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev) :
-    ∃ added, sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem handshake.state.sockets =
-      ok (.Ok fresh, added) := by
-  have arm := accept_run accepted
-  generalize keptEq : ({ handshake.listener with row := some fresh } : sockets.listener.Listening) = kept at arm
-  generalize answerEq : (core.result.Result.Ok (some handshake.fixture.server) :
-    core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) = answer at arm
-  generalize after.sockets = ss' at arm
-  cases arm with
-  | handover _ _ _ _ _ run =>
-    have rowEq := congrArg sockets.listener.Listening.row keptEq
-    cases run with
-    | listening _ add _ _ =>
-      cases rowEq
-      exact ⟨_, add⟩
-    | noName | full => cases rowEq
-  | _ => simp_all
-
 /-- Readback relative to the actual completed four-poll fixture, including the
 two complete socket entries retained from the native open and a quiet fresh
 listener. -/
@@ -139,13 +116,14 @@ structure LoopbackReachedListenerContinuity
   tcpCount : after.sockets.tcp.count = 3#usize
   entries : ∀ (fresh : sockets.TcpHandle),
     sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-      handshake.listener =
-      ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) →
+      (handshake.listener handshake.fixture.server) =
+      ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) →
     (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev) →
     ∃ first second : sockets.TcpEntry,
       handshake.state.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] ∧
       after.sockets.tcp.entries.slice.val =
-        [first, second, loopbackRearmedListenerEntry fresh.tag serverPort]
+        [first, second, loopbackRearmedListenerEntry fresh.tag serverPort] ∧
+      LoopbackRearmed handshake.state.sockets after.sockets fresh serverPort
 
 /-- Accept on the actual fourth-poll state and install a fresh listener in
 the original spare slot. The result retains the original live server and
@@ -156,8 +134,8 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus) (first second : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       fresh.row = 2#u32 ∧ fresh ≠ handshake.fixture.server ∧ fresh ≠ handshake.fixture.client ∧
       sockets.tag_of handshake.state.sockets.tcp.set 1#u32 = ok fresh.tag ∧
@@ -183,6 +161,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     change established.polled.ss4.tcp.entries.slice.val = _
     rw [established.polled.tcpEntries, handshake.third.ss3TcpEntries]
     exact entries
+  have alone := opened.alone first (by rw [show opened.ssConnect.tcp.entries.val = _ from entries]; exact .head _)
   have serverIndex : fixture.server.row = 0#u32 := by rw [fixture.serverEq]
   have clientIndex : fixture.client.row = 1#u32 := by rw [fixture.clientEq]
   have actualServerTag : first.tag = fixture.server.tag := by rw [serverTag, fixture.serverEq]
@@ -206,15 +185,16 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     established.polled.poll4
     ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ (some fixture.closedRow))).trans
       (by rw [established.serverState]; rfl))
-  obtain ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, rows,
+  obtain ⟨after, fresh, listening, status, accepted, rearmed, index, freshServer, freshClient, tag, rows,
       entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
       delay, nativeStatus, state, native⟩ :=
-    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity handshake.state handshake.listener
+    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity handshake.state
       fixture.server fixture.client established.server handshake.third.ackTx.clientQuiet fixture.closedRow
-      first second serverPort rfl rfl rfl serverNonzero serverIndex clientIndex actualServerTag clientTag
-      established.rows actualEntries firstNamed secondNamed actualCount actualClock established.polled.tcpNow
+      first second serverPort serverNonzero serverIndex clientIndex actualServerTag clientTag
+      established.rows actualEntries firstNamed secondNamed alone actualCount actualClock established.polled.tcpNow
       actualGeneration established.serverState acknowledged fixture.closedState
-      fixture.closedPending fixture.closedReset fixture.closedNow established.serverQuiet.sendRing (three_fixture_spare_send_ring fixture)
+      fixture.closedPending fixture.closedReset fixture.closedNow (three_fixture_spare_send_ring fixture)
+      ⟨by rw [fixture.closedRecvBuf]; exact loopback_tcp_buf_len, by rw [fixture.closedSendBuf]; exact loopback_tcp_buf_len⟩
   refine ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
     rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,
     delay, nativeStatus, state, ?_⟩
@@ -230,12 +210,10 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     change established.polled.ss4.tcp.host.cookie_sent_at = none
     rw [established.polled.tcpHost]
     exact established.hostCookieSentAt
-  · intro reportedFresh reportedAccept reportedSame
-    obtain ⟨_, add⟩ := rearmed_accept_added_handle accepted.1 accepted.2
-    obtain ⟨_, reportedAdd⟩ := rearmed_accept_added_handle reportedAccept reportedSame
-    have same : fresh = reportedFresh :=
-      core.result.Result.Ok.inj (Prod.mk.inj (Result.ok_injective (add.symm.trans reportedAdd))).1
-    exact ⟨first, second, actualEntries, same ▸ entriesAfter⟩
+  · intro reportedFresh reportedAccept _
+    have same : fresh = reportedFresh := Option.some.inj (congrArg sockets.listener.Listening.first
+      (Library.ok_triple_inj (accepted.1.symm.trans reportedAccept)).2.2)
+    exact ⟨first, second, actualEntries, same ▸ entriesAfter, same ▸ rearmed⟩
 
 
 #print axioms bare_ip_loopback_three_tcp_established

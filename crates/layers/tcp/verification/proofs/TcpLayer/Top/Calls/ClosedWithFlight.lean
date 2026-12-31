@@ -2,7 +2,12 @@ import TcpLayer.Effect.Assemble.RunsNew
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.IncarnationEmpty
+import TcpLayer.Effect.Conn.ResetClosedInPlace
+import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Flight.Clear
+import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Effect.Flight.New
+import TcpLayer.Effect.Flight.PacketRunEmpty
 import TcpLayer.Effect.Ring.New
 
 /-! # `Conn::closed_with_flight`: a CLOSED row on the buffers given
@@ -29,7 +34,8 @@ private theorem closed_with_flight_made {B E : Type} (bR : core.convert.AsRef B 
     (bM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (rx tx : B) (early sacked flights : E) :
     ∃ row, conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row ∧
-      RowOn rx tx early sacked row ∧ row.flight.arena = some flights := by
+      RowOn rx tx early sacked row ∧ row.flight.arena = some flights ∧ row.orphaned = false ∧
+      conn.Conn.reset_closed_in_place bR bM eR eM row = ok row := by
   have initial : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     rw [conn.DEFAULT_MSS_V4_eq]
     unfold congestion.initial_window
@@ -43,7 +49,9 @@ private theorem closed_with_flight_made {B E : Type} (bR : core.convert.AsRef B 
     simp [lift, rto]
   unfold conn.Conn.closed_with_flight conn.Conn.with_flight_arena
   simp only [ring_new_eq, runs_new_eq, flight_new_eq, conn.Incarnation.EMPTY_eq, cwnd, rtt, bind_ok]
-  exact ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  refine ⟨_, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, ?_⟩
+  simp only [conn.Conn.reset_closed_in_place_eq, ring_clear_eq, runs_clear_eq, flight_clear_eq,
+    conn.Incarnation.EMPTY_eq, cwnd, rtt, bind_ok, flightNew, flight.PacketRun.EMPTY_eq]
 
 /-- `Conn::closed_with_flight` always makes a row, on the buffers given. -/
 theorem closed_with_flight_on {B E : Type} (bR : core.convert.AsRef B (Slice U8))
@@ -60,8 +68,18 @@ theorem closed_with_flight_flights {B E : Type} {bR : core.convert.AsRef B (Slic
     {eM : core.convert.AsMut E (Slice assemble.Run)} {rx tx : B} {early sacked flights : E} {row : conn.Conn B E}
     (made : conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row) :
     row.flight.arena = some flights := by
-  obtain ⟨_, ran, -, given⟩ := closed_with_flight_made bR bM eR eM rx tx early sacked flights
+  obtain ⟨_, ran, -, given, -⟩ := closed_with_flight_made bR bM eR eM rx tx early sacked flights
   cases Library.ok_inj (ran.symm.trans made)
   exact given
+
+/-- The row belongs to a program, and a clearing leaves it as it is. -/
+theorem closed_with_flight_clear {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+    {bM : core.convert.AsMut B (Slice U8)} {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)} {rx tx : B} {early sacked flights : E} {row : conn.Conn B E}
+    (made : conn.Conn.closed_with_flight bR bM eR eM rx tx early sacked flights = ok row) :
+    row.orphaned = false ∧ conn.Conn.reset_closed_in_place bR bM eR eM row = ok row := by
+  obtain ⟨_, ran, -, -, owned, clear⟩ := closed_with_flight_made bR bM eR eM rx tx early sacked flights
+  cases Library.ok_inj (ran.symm.trans made)
+  exact ⟨owned, clear⟩
 
 end TcpEffect

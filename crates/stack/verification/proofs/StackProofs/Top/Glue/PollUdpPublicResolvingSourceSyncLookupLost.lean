@@ -95,10 +95,11 @@ theorem PublicSourceDraining.queue_failed (storage : UdpStorageLaws mem)
   | @dropped i before waiting sock back es es' met met' pay pay' tx _ inside read write view failed out _ =>
     have one := OneRow.of_write laws (new := { sock with tx, waiting }) write
     have w := UdpSendRowWritten.of_tx one
+      (.of_reads view.hmeta view.hpay out.view.hmeta out.view.hpay out.places out.size)
     obtain ⟨m, get, wait⟩ := Option.map_eq_some_iff.mp failed
     have here := (List.getElem?_eq_some_iff.mp get).1
     have queued : UdpQueuedAt mem u i before.val sock es met pay m := ⟨read, view, get⟩
-    have checks := st.checks.queue_written w
+    have checks := st.checks.queue_written one
     cases ordinary : publicSourceAt entries i before.val with
     | true =>
       obtain ⟨e, member, rfl, place⟩ := publicSourceAt_iff.mp ordinary

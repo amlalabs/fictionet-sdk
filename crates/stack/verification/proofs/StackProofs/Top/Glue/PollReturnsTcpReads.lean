@@ -1,4 +1,5 @@
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Effect.Sockets.TcpFreeRow
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
 import StackProofs.Top.Glue.PollCopyRuns
 import StackProofs.Effect.Sockets.TcpPeekSlice
@@ -34,21 +35,22 @@ private theorem listened_at_returns (table : p.TcpTable) (at_ : Usize) (state : 
 theorem TcpTableLive.status_at (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ status, sockets.tcp.TcpSockets.status_at p.tcp one at_ = ok status := by
   unfold sockets.tcp.TcpSockets.status_at
-  obtain ⟨state, states⟩ := tcp_state_at_returns one at_
+  obtain ⟨state, states⟩ := tcp_state_at_returns p.storage.tcpLayer.rows one at_
   obtain ⟨nm, named⟩ := tcp_name_at_returns one at_
   obtain ⟨unread, unreads⟩ := tcp_row_unread_returns one at_
   obtain ⟨_, sends⟩ := tcp_row_may_send_returns one at_
   obtain ⟨_, receives⟩ := tcp_row_may_recv_returns one at_
   obtain ⟨_, can⟩ := live.row_can_send at_
   obtain ⟨_, ready⟩ := tcp_row_ready_returns one at_
+  obtain ⟨_, sizes⟩ := StackEffect.tcpSockets_buffer_sizes_returns (table := one) p.storage.tcpLayer at_
   obtain ⟨endpoint, listens⟩ := listened_at_returns one at_ state
   simp only [states, named, Std.bind_ok]
   cases nm with
   | none =>
-    cases state <;> simp [unreads, sends, receives, can, ready, listens]
+    cases state <;> simp [unreads, sends, receives, can, sizes, ready, listens]
   | some nm =>
     obtain ⟨status, reads⟩ := live.layer_status nm
-    cases status <;> cases state <;> simp [reads, unreads, sends, receives, can, ready, listens]
+    cases status <;> cases state <;> simp [reads, unreads, sends, receives, can, sizes, ready, listens]
 
 theorem PublicReached.tcpStatus_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.tcpStatus handle minted : PublicAsk p).Returns before := by

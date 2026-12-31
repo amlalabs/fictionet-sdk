@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopAssemblyDischarges
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s' s'' : Tcp M Bf Rn Rw Ow}
   {cs cs' : Nat → List (Inc Msg)} {L : List (CallsEv Msg)} {ev queueEv : CallsEv Msg} {t : Nat} {at_ : Usize}
   {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg} {tx : Tx}
@@ -22,7 +22,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem PlainOut.fits
     (out : PlainOut mem laws config key cookieKey deviceMtu s' s'' cs cs' L ev t at_ row row' init inc inc2 tx queueEv) :
     tx.bytes.length ≤
-      pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (pairVersion inc.pair)) inc.proto := by
+      pathLimit ((ownConfig (tcpNamedConfigOf config.receive_bytes deviceMtu) (slotRecordId at_ row) key).pathVersion
+        (pairVersion inc.pair)) inc.proto := by
   obtain ⟨net, is, -, trace⟩ := (out.reads.1 _ out.matched.in_names).2.2.2.2.2.2.2.2 inc2 (by rw [out.step.cs'_nm]; simp)
   have version : net.version = pairVersion inc.pair := by
     rw [out.step.pair_eq] at is
@@ -34,10 +35,10 @@ theorem PlainOut.fits
   simp only [mmsSFor, out.plain.probes, version] at sent
   omega
 
-theorem fits_of_kept {cfgOf : Std.Array U8 32#usize → LocalConfig} {log : List (HostEv Msg)} {nm limit : Nat}
+theorem fits_of_kept {cfgOf : Std.Array U8 32#usize → NamedConfig} {log : List (HostEv Msg)} {nm limit : Nat}
     (reads : HostReads cfgOf key 0 tcpEndpointConfig log cs (tcpCookieTags cookieKey)) (named : nm ∈ names log)
     (last : cs nm = init ++ [inc]) (kept : lowersPath (cfgOf key) cs log nm inc.pair limit = false)
-    (fits : tx.bytes.length ≤ pathLimit ((cfgOf key).pathVersion (pairVersion inc.pair)) inc.proto) :
+    (fits : tx.bytes.length ≤ pathLimit (((cfgOf key).of nm).pathVersion (pairVersion inc.pair)) inc.proto) :
     limit < 48 ∨ tx.bytes.length ≤ limit := by
   unfold lowersPath at kept
   rw [TcpLayerSizeRefusal.length_eq_own_sum (reads.1 nm named),

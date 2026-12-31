@@ -62,7 +62,7 @@ theorem NamedHeld.inside (held : NamedHeld m g) (ordered : call.Ordered m next s
 theorem NamedHeld.step {o : Offsets} {s : Settings} (held : NamedHeld m g)
     (ordered : call.Ordered m next seen entries calls) (low : call.LowerShown seen) (ran : RunStepOf call shown)
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) {r more : Records}
-    (tells : Tells o s r more g told shown) {r' more' : Records} {tcpNow : Nat} :
+    (tells : TellsOne o s r more g told shown) {r' more' : Records} {tcpNow : Nat} :
     NamedHeld next (told.after o s shown r' more' tcpNow) := by
   have follows := ordered.valid.follows
   have sameNamed := tells.named

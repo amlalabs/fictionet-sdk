@@ -63,7 +63,7 @@ theorem send_allowed_in_sim
             exact ⟨m, List.mem_cons_of_mem _ hm, hsm⟩
       exact hmem hfa hpg
     obtain ⟨m, -, hsm⟩ := hex
-    rcases p with ⟨req, rep, ended⟩
+    rcases p with ⟨req, rep, slot, ended⟩
     by_cases hsf : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req
     · cases ended
       · rcases sendOf_sendAllowed hsm hsf with h | h
@@ -83,7 +83,7 @@ theorem recoverable_udp
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {ups : List Up'} {n : Usize}
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     {l : List (Udp.Host.Ev Msg)} {q : Udp.Host.Run}
-    (hrun : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    (hrun : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
     (hs : Sim mem c s q ups n)
     (t : Nat) :
@@ -93,7 +93,7 @@ theorem recoverable_udp
   have hdrainErrs : ∀ (es : List StackBoundary.SendRefusal) (l : List (Udp.Host.Ev Msg))
       (q : Udp.Host.Run),
       q.sending = [] → q.errors = es → es.length ≤ q.host.sent →
-      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
         (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q →
       (Udp.Host.form Msg facts).Recoverable l t := by
     intro es
@@ -108,7 +108,7 @@ theorem recoverable_udp
       set q1 : Udp.Host.Run :=
         { q with host := { q.host with sent := q.host.sent - 1 }, errors := rest }
       have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-        (Udp.Host.runStep_deliverError_iff.mpr { held := ⟨[], rest, her, rfl⟩, step := ⟨hpos, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl })
+        (Udp.Host.runStep_deliverError_iff.mpr { held := ⟨[], rest, her, rfl⟩, step := ⟨hpos, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl, sockets := rfl })
       obtain ⟨ext, hown, hfrom, hfin⟩ :=
         ih (l ++ [e]) q1 hsn rfl (by simp at hle; simp [q1]; omega)
           (Rfc.Runs.snoc hr ⟨trivial, hstep⟩)
@@ -130,7 +130,7 @@ theorem recoverable_udp
           Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap p.req) p.req (.sent o p.source)) ∨
         ∃ r, Udp.Host.SendAllowed (heldFacts (sendFactsOf c st.ports st.bootstrap p.req) p.ended) p.req
           (.refused r)) →
-      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
         (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q →
       (Udp.Host.form Msg facts).Recoverable l t := by
     intro ss
@@ -140,8 +140,8 @@ theorem recoverable_udp
       exact hdrainErrs q.errors l q hq rfl hle hr
     | cons p rest ih =>
       intro l q hq hle hall hr
-      rcases p with ⟨req, rep, ended⟩
-      rcases hall ⟨req, rep, ended⟩ List.mem_cons_self q.host with ⟨hend, o, hallow⟩ | ⟨rf, hrefuse⟩
+      rcases p with ⟨req, rep, slot, ended⟩
+      rcases hall ⟨req, rep, slot, ended⟩ List.mem_cons_self q.host with ⟨hend, o, hallow⟩ | ⟨rf, hrefuse⟩
       · dsimp only at hend
         subst hend
         set e : Udp.Host.Ev Msg := .send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep o
@@ -150,7 +150,7 @@ theorem recoverable_udp
         have hf : e.Factual facts q := by
           show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]
         have hstep : Udp.Host.RunStep (Message := Msg) q e q1 :=
-          (Udp.Host.runStep_send_iff.mpr { held := ⟨[], rest, hq, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl })
+          (Udp.Host.runStep_send_iff.mpr { held := ⟨[], slot, rest, hq, rfl⟩, step := ⟨hallow, rfl⟩, errors := rfl, ephemeral_binds := rfl, sockets := rfl })
         obtain ⟨ext, hown, hfrom, hfin⟩ :=
           ih (l ++ [e]) q1 rfl (Nat.le_trans hle (Nat.le_succ _))
             (fun p' hp' => hall p' (List.mem_cons_of_mem _ hp'))

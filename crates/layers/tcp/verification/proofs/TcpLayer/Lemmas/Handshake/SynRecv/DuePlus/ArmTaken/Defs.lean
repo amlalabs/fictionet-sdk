@@ -66,7 +66,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 for the `Outcome.process` arm on a post-tick quiet `SYN-RECEIVED` row. -/
 def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -81,7 +81,7 @@ def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aenea
     SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     NotBeforeInv deviceMtu mem laws s cs l →
     DueInv deviceMtu mem laws s cs l →
@@ -120,7 +120,7 @@ def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) (deviceMtu : Aenea
       rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
     (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
     (∀ ceHon q samp,
-      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp)) →
     (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),

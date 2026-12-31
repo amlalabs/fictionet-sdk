@@ -60,7 +60,7 @@ def TimeWaitArrivalDue
 
 theorem timeWaitUserTimeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
@@ -78,7 +78,7 @@ theorem timeWaitUserTimeout
 selected row. Live TIME-WAIT uses its observer facts. -/
 structure CloseArrivalInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
   time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
@@ -95,14 +95,14 @@ structure CloseArrivalInputs
   time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait →
     ∃ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
       NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
       ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val
   prepare_owed : 0 < s.owed_len.val → OwesReply mem s now
   closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →

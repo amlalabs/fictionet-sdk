@@ -156,7 +156,7 @@ after `L` (`hev0`) and the others meet them after anything (`hevs`), and the
 extended log meets the connection's rules with the host's observations after
 the events (`hok`, `hre`). No event is a hand-off close: the log stays live. -/
 theorem hostReads_append_live {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
@@ -166,21 +166,21 @@ theorem hostReads_append_live {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret
     (htag : ∀ x ∈ xs, TagOk c.pair x)
     (hnopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
-    (hev0 : ∀ y, xs.head? = some y → EvOk (cfgOf secret).mmsSAtOpen cs L (.conn nm y) (cfgOf secret).dropListenSynFin)
-    (hevs : ∀ x ∈ xs.tail, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).mmsSAtOpen cs₀ P (.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hev0 : ∀ y, xs.head? = some y → EvOk (cfgOf secret).host.mmsSAtOpen cs L (.conn nm y) (cfgOf secret).host.dropListenSynFin)
+    (hevs : ∀ x ∈ xs.tail, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).host.mmsSAtOpen cs₀ P (.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hlive : ∀ j ≤ xs.length,
       ended (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) = false ∧
       phase c.agreed (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) ≠ .start)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (issChange : HandoffIssChange L cs nm c (extendOwn c (xs.map Tagged.ev)))
-    (hok : (extendOwn c (xs.map Tagged.ev)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendOwn c (xs.map Tagged.ev)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm))
         (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) nm
         (extendOwn c (xs.map Tagged.ev)))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm))
         (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) nm
         (extendOwn c (xs.map Tagged.ev))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)]))
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) cookies := by

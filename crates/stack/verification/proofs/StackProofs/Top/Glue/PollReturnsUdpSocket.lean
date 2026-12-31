@@ -2,7 +2,7 @@ import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
-import StackProofs.Top.Glue.PollPublicUdpLifecycleCanClose
+import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 
 /-! # Closing a UDP socket, its options, its ICMP error and its room given up: the calls return -/
 
@@ -30,7 +30,7 @@ theorem PublicReached.closeUdp_returns (reached : PublicReached p before model) 
     unfold sockets.udp_calls.UdpSockets.close
     simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
-  · obtain ⟨after, run⟩ := udpSockets_close_selected_returns p.storage.udpLayer.rows p.storage.udpEntries
+  · obtain ⟨after, _, _, _, run, -⟩ := udpSockets_close_selected p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory
       reached.udp.carrier.table minted found
     exact ⟨_, after, run⟩
 

@@ -16,7 +16,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 Provides concrete, non-vacuous witnesses:
 1. Constructive `Tcp.new`, `Tcp.set_device_mtu`,
    `Udp.new` (at `MIN_RECEIVE_BUFFER = 1452`), and `SocketSet.new` successes
-   on a 2-row borrowed-slice socket set, plus `UdpSocketTableInv`.
+   on a 2-row borrowed-slice socket set.
 2. Symbolic-tail O(1) payload slices (`concretePayloadSlice`) and helper
    definitions shared by the concrete handle reuse and UDP exchange theorems. -/
 
@@ -118,10 +118,9 @@ def concreteUdpAddresses : UdpAddresses :=
     v6 := Std.Array.repeat 4#usize 0#u128
     any_ip := false }
 
-/-- Concrete 2-row UDP configuration (`sockets = 2`, `entries = 2`,
-`payload_bytes = 1452 = MIN_RECEIVE_BUFFER`). -/
+/-- Concrete 2-row UDP configuration. -/
 def concreteUdpCfg : fictionet_layer_udp.memory.Config :=
-  { sockets := 2#usize, entries := 2#usize, payload_bytes := 1452#usize }
+  { sockets := 2#usize }
 
 /-- Concrete 2-row borrowed UDP arenas. -/
 def concreteUdpArenas : AppBorrowUdpArenas :=
@@ -130,8 +129,7 @@ def concreteUdpArenas : AppBorrowUdpArenas :=
 
 /-- Concrete 0-connection, 1-reset TCP configuration and borrowed arenas. -/
 def concreteTcpCfg : fictionet_layer_tcp.memory.Config :=
-  { connections := 0#usize, receive_bytes := 0#usize, send_bytes := 0#usize,
-    runs := 0#usize, early_runs := 0#usize, resets := 1#usize }
+  { connections := 0#usize, resets := 1#usize }
 
 def concreteTcpOwed : fictionet_layer_tcp.Owed :=
   { ends :=
@@ -154,9 +152,6 @@ def concreteTcpArenas : AppBorrowTcpArenas :=
 
 def concreteUdpEntries : Slice sockets.UdpEntry :=
   mkSlice [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] (by decide)
-
-def concreteCapacities : sockets.Capacities :=
-  { tcp_receive := 0#usize, tcp_send := 0#usize, udp_entries := 2#usize, udp_payload := 1452#usize }
 
 private theorem concreteUdpArenas_rows_len : concreteUdpArenas.rows.len = 2#usize :=
   mkSlice_len [concreteEmptySocket, concreteEmptySocket] (by decide) 2#usize rfl
@@ -208,14 +203,7 @@ theorem concrete_tcp_new (key : Std.Array U8 32#usize) :
       Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
     exact congrArg ok (UScalar.eq_of_val_eq rfl)
   exact TcpLayerTopStart.tcp_new_no_connections (owed := concreteTcpArenas.owed) borrowTcpMemory key
-    rfl (Nat.zero_le _) (Nat.zero_le _)
-    noRows rfl (by omega) one.ge (by omega)
-
-theorem tag_of_exists (set gen : U32) : ∃ t, sockets.tag_of set gen = ok t := by
-  unfold sockets.tag_of; simp only [lift, Std.bind_ok]
-  obtain ⟨sh, hsh, _⟩ := Library.ok_of_spec
-    (U64.ShiftLeft_IScalar_spec (UScalar.cast .U64 set) 32#i32 (by scalar_tac) (by scalar_tac))
-  rw [hsh, Std.bind_ok]; exact ⟨_, rfl⟩
+    rfl noRows rfl (by omega) one.ge (by omega)
 
 theorem usize_max_ge_u32_max : core.num.U32.MAX.val < 2 ^ UScalarTy.Usize.numBits := by
   have hM32 : core.num.U32.MAX.val = 2 ^ 32 - 1 := rfl

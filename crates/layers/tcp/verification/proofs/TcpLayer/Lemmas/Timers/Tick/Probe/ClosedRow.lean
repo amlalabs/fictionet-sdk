@@ -124,7 +124,7 @@ theorem coldMaskSound_probeClosed {row : conn.Conn Bf Rn} (sound : ColdMaskSound
 section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 theorem slotInv_probeClosed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}

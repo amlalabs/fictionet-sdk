@@ -188,7 +188,6 @@ def onNet {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas} {D : Type} {drive
   udpArenas := start.udpArenas
   udp := start.udp
   udpEntries := start.udpEntries
-  caps := start.caps
   ifaceNew := made
   waiting := StackEffect.sampleIp_waiting
   limited := interface_set_receive_limit _ _

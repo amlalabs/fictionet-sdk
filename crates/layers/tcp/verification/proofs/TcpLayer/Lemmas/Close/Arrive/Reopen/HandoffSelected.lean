@@ -37,7 +37,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 decoded packet and records the donor close in the same public arrival. -/
 theorem public_handoff_of_selected_decoded
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {original start clocked stepped : Tcp M B E R O}
     {donor listener : Usize} {previous : conn.Conn B E} {prior : Inc Msg}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -46,7 +46,7 @@ theorem public_handoff_of_selected_decoded
     {wire : Segment} {packet : SegmentIn} {input : Bl}
     {cs : Nat → List (Inc Msg)} {l beforeEvents : List (CallsEv Msg)} {h : List LayerEv}
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ beforeEvents)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ beforeEvents))
     (timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
@@ -190,7 +190,7 @@ theorem public_handoff_of_selected_decoded
   have admittedWire : Lookup.discardsIngress rx.arrival = false := by
     exact Bool.or_eq_false_iff.mpr ⟨broadcast, admitted⟩
   have logged : ListenLogged
-      rx (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin :=
+      rx (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin :=
     ⟨rfl, admitted, broadcast, noRst, noAck, syn, Or.inr noFin⟩
   have fresh := handoff_fresh_of_native reads donorActive timeWait run
     (wire := wire) (by rw [header, seqRead]; rfl) wireFlags
@@ -257,7 +257,7 @@ theorem public_handoff_of_selected_decoded
 /-- The original receive reached its live TIME-WAIT donor and the native
 decision retained that slot. The receive still has the clock and row frames. -/
 structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M B E R O) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (input : Bl) (i : Usize) (row : conn.Conn B E) (inc : Inc Msg) where
   start : Tcp M B E R O
@@ -297,7 +297,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   preserved : TwPreserved row ticked (effNow start now)
   live : ActiveRowInc deviceMtu mem laws stepped cs (l ++ events) i ticked inc
   related : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ events) h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs
     (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ events)
   timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ events)
@@ -318,12 +318,12 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
 the live donor tick. A selected listener yields both public record updates. -/
 theorem public_time_wait_handoff_or_donor
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} {s : Tcp M B E R O}
+    {config : TcpHostConfig} {key : Array U8 32#usize} {s : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn B E} {inc : Inc Msg} {hasFin : Bool}
     (now : U64) (input : Bl)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timing : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (target : TargetsRow mem s input i row hasFin)

@@ -39,8 +39,8 @@ theorem StandsWith.row_since {o : Offsets} (stands : StandsWith o s n before m g
   obtain ⟨-, ⟨es, read, here⟩, -⟩ := named
   rw [← handleRow_val h.row] at here
   rw [at_]
-  obtain ⟨row, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es read _ e here
-  obtain ⟨_, _, back⟩ := moved.named_rows p.storage.tcpEntries p.storage.tcpLayer es read
+  obtain ⟨row, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated.row es read _ e here
+  obtain ⟨_, _, back⟩ := moved.named_rows p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory es read
   obtain ⟨old, prior, same⟩ := (back _ e here inUse).2 row slot
   exact ⟨old, row, prior, slot, same⟩
 
@@ -63,7 +63,7 @@ theorem StandsWith.over_polled (stands : StandsWith codeOffsets s n before m g r
   obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
   have kept := stands.name_since up has moved
   exact stands.over_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows reached)) rfl over has kept
+    (stands.holds.follows valid.follows)) rfl over has kept
 
 /-- What the program was shown before a poll that records no call of the program, and did not take, may be received
 after it, or the connection is over and nothing waits. -/
@@ -73,7 +73,7 @@ theorem StandsWith.shown_polled (stands : StandsWith codeOffsets s n before m g 
     (quiet : ∀ asked, .above (.call (.inl asked)) ∉ (recordsSeen seen items).tcpEvents) (h : sockets.TcpHandle) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) (g.shown h) := by
   refine stands.shown_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows reached)) rfl rfl (taken := []) (fun nm has was there => ?_)
+    (stands.holds.follows valid.follows)) rfl rfl (taken := []) (fun nm has was there => ?_)
     fun _ _ => .nothing fun _ _ _ asked => (quiet _ asked).elim
   obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
   obtain ⟨old, row, prior, slot, held⟩ := stands.row_since up has moved

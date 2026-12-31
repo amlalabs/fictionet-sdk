@@ -3,6 +3,7 @@ import NetProofs.Lemmas.Calls.UdpRow
 import StackProofs.Effect.AddTcp
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Top.Accept.TcpRowsFilled
 import StackProofs.Top.Glue.PollReturnsTrace
 
 /-! # A network a program reached, from one stack call to the next
@@ -25,6 +26,14 @@ theorem Reached.live (reached : Reached n) : ∃ dev : p.D, Live (stateOf n dev)
   obtain ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ := reached
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   exact ⟨dev, calls.tablesKept first (start.tablesKept first)⟩
+
+theorem Reached.tcp_sized (reached : Reached n) : StackEffect.TcpTableSized p.tcp n.sockets.tcp :=
+  have ⟨_, _, _, kept⟩ := reached.live
+  kept.tcp.seated.sized
+
+theorem Reached.tcp_filled (reached : Reached n) : StackAccept.TcpRowsFilled p n.sockets.tcp :=
+  have ⟨_, _, ⟨start⟩, ⟨calls⟩⟩ := reached
+  StackAccept.public_net_tcp_rows_filled start calls
 
 theorem Live.step (live : Live before) (call : PublicCall p before after) : Live after := by
   obtain ⟨_, reached, kept⟩ := live
@@ -59,21 +68,23 @@ private theorem tcp_given_back {S E : Type} {opened : Result (SocketAnswer S E �
     rfl
 
 /-- What opens the new TCP socket returns on every live network, and leaves one: then the whole does. -/
-theorem on_new_tcp_returns {S E : Type} {full noOption : E} {options : TcpOptions}
+theorem on_new_tcp_returns {S E : Type} {full noOption : E} {buffers : TcpBuffers} {options : TcpOptions}
     {opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)} (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.TcpHandle), h.tag ≠ 0#u64 →
       made.iface = n.iface → Live (stateOf made dev) →
         ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewTcp full noOption n options opening = ok answer := by
-  obtain ⟨added, next, add⟩ := live.returns .addTcp rfl trivial
-  have made : Live (stateOf (withSockets n next) dev) := live.step (.addTcp added next add)
-  have add : sockets.SocketSet.add_tcp p.tcp p.udp n.sockets = ok (added, next) := add
+    ∃ answer, onNewTcp full noOption n buffers options opening = ok answer := by
+  obtain ⟨added, next, add⟩ := live.returns (.addTcp buffers) rfl trivial
+  have made : Live (stateOf (withSockets n next) dev) := live.step (.addTcp buffers added next add)
+  have add : sockets.SocketSet.add_tcp p.tcp p.udp n.sockets buffers = ok (added, next) := add
   unfold onNewTcp
+  split
+  · exact ⟨_, rfl⟩
   rw [add, Std.bind_ok, Std.uncurry_apply_pair]
   cases added with
   | Err e => exact ⟨_, rfl⟩
   | Ok h =>
-    have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
+    have ⟨minted, _⟩ := StackEffect.add_tcp_named p.storage.tcpEntries add
     obtain ⟨set, tcp, change⟩ := made.returns (.setTcpOptions h minted options) rfl trivial
     have changed : Live (stateOf (withTcp (withSockets n next) tcp) dev) :=
       made.step (.setTcpOptions h minted options set tcp change)
@@ -109,16 +120,18 @@ private theorem udp_given_back {S E : Type} {opened : Result (SocketAnswer S E �
     rfl
 
 /-- The same for UDP. -/
-theorem on_new_udp_returns {S E : Type} {full noOption : E} {options : UdpOptions}
+theorem on_new_udp_returns {S E : Type} {full noOption : E} {buffers : UdpBuffers} {options : UdpOptions}
     {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)}
     (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
       Live (stateOf made dev) → ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewUdp full noOption n options opening = ok answer := by
-  obtain ⟨added, next, add⟩ := live.returns .addUdp rfl trivial
-  have made : Live (stateOf (withSockets n next) dev) := live.step (.addUdp added next add)
-  have add : sockets.SocketSet.add_udp p.tcp p.udp n.sockets = ok (added, next) := add
+    ∃ answer, onNewUdp full noOption n buffers options opening = ok answer := by
+  obtain ⟨added, next, add⟩ := live.returns (.addUdp buffers) rfl trivial
+  have made : Live (stateOf (withSockets n next) dev) := live.step (.addUdp buffers added next add)
+  have add : sockets.SocketSet.add_udp p.tcp p.udp n.sockets buffers = ok (added, next) := add
   unfold onNewUdp
+  split
+  · exact ⟨_, rfl⟩
   rw [add, Std.bind_ok, Std.uncurry_apply_pair]
   cases added with
   | Err e => exact ⟨_, rfl⟩

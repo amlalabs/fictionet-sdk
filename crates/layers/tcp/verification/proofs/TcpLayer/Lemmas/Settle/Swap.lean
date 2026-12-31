@@ -16,8 +16,11 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Recoverable.ClosedAck
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Settle.Resized
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
+import TcpLayer.Top.Join.RowsKept
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
@@ -31,12 +34,13 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # A clean CLOSED row changes for a fresh one
 
 `swap_keeps`: `TcpTopInvPlus` holds after a step that changes only the host's
-rows and its prepared choice, when every row the new table holds is the row
+rows and its prepared choice, when the new table is no shorter, every row the new table holds is the row
 the old table held in the same place or a fresh CLOSED row
 (`TcpLayerTopStart.InitialRowFacts`), and every row the old table held is
 still there or was a CLOSED row that owes no reset and has no report pending
 (`ClosedClean`). The log, what crossed, the names and the host's generation are
-unchanged. No clause of the invariant reads `prepared`.
+unchanged. No clause of the invariant reads `prepared`. The connections that have no name yet may get memory of other
+sizes (`config'`).
 
 The RFC reading does not tell an empty place from a CLOSED row: every clause
 about a connection's log reads only rows that are not CLOSED
@@ -60,7 +64,7 @@ namespace TcpLayerSettle
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config config' : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A CLOSED row that owes no reset and has no report pending. -/
 structure ClosedClean {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
@@ -69,31 +73,59 @@ structure ClosedClean {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   pending : row.reports.pending = false
 
 /-- A fresh row has no report to give. -/
-theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {row : conn.Conn Bf Rn}
+theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {config : RowPlaces} {row : conn.Conn Bf Rn}
     (f : InitialRowFacts laws config row) : rowPendingReports row = [] := by
   simp [rowPendingReports, f.reports, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq]
+
+/-- What a closed record of the log owes stays so when connections that have no name get other memory. -/
+private theorem closedInc_resized {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
+    {s : Tcp M Bf Rn Rw Ow} (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (clock : ClockInv mem laws config' key cookieKey deviceMtu s l)
+    (reads : HostReads (tcpNamedConfigOf config'.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      (tcpCookieTags cookieKey))
+    (named : nm ∈ names (toHostLog l)) (member : inc ∈ cs nm)
+    (closed : TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey deviceMtu l nm inc) :
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config' key cookieKey deviceMtu l nm inc :=
+  ⟨closed.1, closed.2.1, fun rec => TcpLayerTopRecoverable.closed_ack_of_recoverable reads
+    (rows.reopen_no_syn_data nm named) (rows.listen_start_clean nm named) (rows.all_syns_ws nm named inc member)
+    (fun e among ta timed => clock.clock_eq ▸ clock.host_time_le e among ta timed) rec named member closed.1⟩
 
 theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (t : Rw) (p : Prepared)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (size : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n ∧
+      config'.connections.val ≤ n.val ∧ NoMemoryPast config' n)
+    (more : ∀ n n', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n' → n.val ≤ n'.val)
     (added : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∨
-        InitialRowFacts laws config r)
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
+          config'.places (slotRecordId j r) = config.places (slotRecordId j r) ∨
+        InitialRowFacts laws (config'.places (slotRecordId j r)) r)
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r) :
-    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := t, prepared := p } l h := by
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r)
+    (ungiven : UngivenPlaces mem config' { s with rows := t, prepared := p })
+    (limits : config'.toConfig = config.toConfig)
+    (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu)) :
+    TcpTopInvPlus mem laws config' key cookieKey deviceMtu { s with rows := t, prepared := p } l h := by
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := t, prepared := p }
-  have back : ∀ j r, SlotSome mem s' j r → SlotSome mem s j r ∨ InitialRowFacts laws config r := by
-    rintro j r ⟨n, hn, hlt, hr⟩
-    rcases added j r hr with hr0 | hf
-    · exact Or.inl ⟨n, by rw [← count]; exact hn, hlt, hr0⟩
-    · exact Or.inr hf
+  have hq := H.host_queue
+  obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
+  obtain ⟨n, counted, -⟩ := hRows.count_ok
+  obtain ⟨n', counted', -⟩ := id size
+  have places : ∀ j r, SlotSome mem s' j r → (SlotSome mem s j r ∧
+      config'.places (slotRecordId j r) = config.places (slotRecordId j r)) ∨
+        InitialRowFacts laws (config'.places (slotRecordId j r)) r := by
+    rintro j r ⟨_, -, -, hr⟩
+    exact (added j r hr).imp_left fun kept =>
+      ⟨TcpLayerTopJoin.slotSome_of_read laws ⟨n, counted⟩ kept.1, kept.2⟩
+  have back : ∀ j r, SlotSome mem s' j r →
+      SlotSome mem s j r ∨ InitialRowFacts laws (config'.places (slotRecordId j r)) r :=
+    fun j r hs => (places j r hs).imp_left And.left
   have fwd : ∀ j r, SlotSome mem s j r → SlotSome mem s' j r ∨ ClosedClean r := by
-    rintro j r ⟨n, hn, hlt, hr⟩
+    rintro j r ⟨m, hm, hlt, hr⟩
     rcases removed j r hr with hr1 | hc
-    · exact Or.inl ⟨n, by rw [show s'.rows = t from rfl, count]; exact hn, hlt, hr1⟩
+    · exact Or.inl ⟨n', counted', hlt.trans_le (more m n' hm counted'), hr1⟩
     · exact Or.inr hc
   have active_back : ∀ cs j r c, ActiveRowInc deviceMtu mem laws s' cs l j r c → ActiveRowInc deviceMtu mem laws s cs l j r c := by
     rintro cs j r c ⟨hs, hne, hlast, hm⟩
@@ -105,30 +137,31 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     rcases fwd j r hs with hs1 | hc
     · exact ⟨j, r, hs1, hne, hid, hm⟩
     · exact absurd hc.closed hne
-  have hq := H.host_queue
-  obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  refine ⟨H.kept, ?_, ?_, ⟨cs, hR, ⟨?_, ?_⟩, ?_, ?_⟩, H.only_logged,
-    H.opened⟩
-  · -- ClockInv: only the rows change.
-    refine H.clock_inv.frame [.rows] ?_ ?_
+  have hClk : ClockInv mem laws config' key cookieKey deviceMtu s l := H.clock_inv.resized limits
+  have hR' := sizes.reads hR
+  refine ⟨kept_resized sizes H.kept, ?_, ?_, ⟨cs, hR', ⟨?_, ?_⟩, ?_, ?_⟩, H.only_logged, H.opened⟩
+  · -- ClockInv: only the rows and their count change.
+    refine hClk.frame [.rows, .count] ?_ ?_
     · clock_same
     · clock_rest
+      case turn_bound =>
+        exact fun m hm => (hClk.turn_bound n counted).imp_right (·.trans_le (more n m counted hm))
       case row_now_le =>
         intro i r hs
         rcases back i r hs with hs0 | hf
-        · exact H.clock_inv.row_now_le i r hs0
+        · exact hClk.row_now_le i r hs0
         · simp [hf.now]
       case row_ecn_hold_clock =>
         intro i r hs
         rcases back i r hs with hs0 | hf
-        · exact H.clock_inv.row_ecn_hold_clock i r hs0
+        · exact hClk.row_ecn_hold_clock i r hs0
         · intro four
           rw [hf.state] at four
           exact False.elim four
       case row_fresh_isn =>
         intro i r hs
         rcases back i r hs with hs0 | hf
-        · exact H.clock_inv.row_fresh_isn i r hs0
+        · exact hClk.row_fresh_isn i r hs0
         · exact FreshIsnClock.of_closed hf.state
   · -- HostQueueInv
     obtain ⟨ost, host, hlen, hring, hnd, haborts, hrows⟩ := hq.owed_match
@@ -191,17 +224,17 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     exact
       (hRows.keep_same_history
         (activeBack := fun i r c ha => ⟨r, active_back cs i r c ha, rfl, rfl⟩)
-      { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [← count] at hn; exact hn, hle⟩
+      { count_ok := size
         rows := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.rows i r hs0
+          rcases places i r hs with ⟨hs0, same⟩ | hf
+          · exact same ▸ hRows.rows i r hs0
           · exact hf.rowClauses
         reopen_no_syn_data := hRows.reopen_no_syn_data
         listen_start_clean := hRows.listen_start_clean
         all_syns_ws := hRows.all_syns_ws
         slot_wf := fun i r hs => by
-          rcases back i r hs with hs0 | facts
-          · exact hRows.slot_wf i r hs0
+          rcases places i r hs with ⟨hs0, same⟩ | facts
+          · exact same ▸ hRows.slot_wf i r hs0
           · refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
               facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
               ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
@@ -221,7 +254,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
             · intro hlis; rw [facts.state] at hlis; cases hlis
             · intro hft; rw [facts.state] at hft; exact False.elim hft
         closed_inc_ended := fun nm hnm c hc hno =>
-          hRows.closed_inc_ended nm hnm c hc (fun ho => hno (owns_back nm c ho))
+          closedInc_resized hRows hClk hR' hnm hc (hRows.closed_inc_ended nm hnm c hc fun ho => hno (owns_back nm c ho))
+        ungiven_places := ungiven
         unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
           rcases back i r1 hs1 with h1 | f1
           · rcases back j r2 hs2 with h2 | f2

@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.Queue_failed_v6_loop
 public import FictionetLayerUdp.Groups.Socket_drop_send
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

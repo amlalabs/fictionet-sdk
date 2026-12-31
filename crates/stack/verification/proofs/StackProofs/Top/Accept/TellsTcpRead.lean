@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r : Records}
 
 /-- The look was refused: the handle is unknown, opened no connection, or its connection gives no more octets. -/
-private theorem receiveRefused_of_looked (stands : StandsWith codeOffsets s n before m g r)
+theorem receiveRefused_of_looked (stands : StandsWith codeOffsets s n before m g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {e : sockets.tcp.RecvError}
     (looked : TcpLooked p.tcp before.sockets.tcp handle (.refused e)) :
     ReceiveRefused codeOffsets s r g handle none e := by

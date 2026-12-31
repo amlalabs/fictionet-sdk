@@ -349,7 +349,7 @@ stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 the row has no Timestamps in use. -/
 theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -511,24 +511,24 @@ theorem arrive_synSent_zeroMss_bare_taken
   have synOn : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have clean := (rows.pre_sync_clean at_ row slot).2.2 state
   obtain ⟨act, actOk, -, -, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent (net := netSwap (TcpSegmentRfc.netOf net))
-    config.receive_bytes key matched decoded sg bytes 0#u8 (.ResetAck reply) x state sent
+    (config.receive_bytes (slotRecordId at_ row)) key matched decoded sg bytes 0#u8 (.ResetAck reply) x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
     hpath
     (by revert reverseNetwork; cases net <;> cases row.ends.network <;> intro h <;> first | rfl | exact h.elim)
     hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
-  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (netSwap (TcpSegmentRfc.netOf net)).version)
+  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).pathVersion (netSwap (TcpSegmentRfc.netOf net)).version)
       inc.proto) (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
     rcases (actionOk_synSent_bare _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOff rstOff synOn).mp actOk with
       proc | ⟨room, -⟩
     · cases (processed proc).1
     · exact room
-  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x :=
     (actionOk_synSent_bare _ inc.agreed inc.proto x phaseSent ackOff rstOff synOn).mpr
       (Or.inr ⟨noRoom, rfl⟩)
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -549,7 +549,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -678,7 +678,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
     matched.no_pending_obl phaseStarted flightBound matched.path_room
     (by
-      cases net <;> simp only [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+      cases net <;> simp only [Network.version, LocalConfig.pathVersion,
         fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
           rel.clock_inv.device_mtu_range (fun e => nomatch e)
@@ -719,7 +719,7 @@ theorem arrive_synSent_zeroMss_bare_taken
 #print axioms owedItem_rstTx_noAck
 theorem arrive_synSent_zeroMss_bare
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)

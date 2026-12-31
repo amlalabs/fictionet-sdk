@@ -58,7 +58,7 @@ namespace TcpLayerTopRowsInvPlusArrive
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The relation with an offered record appended: an offered record adds no
 host input. -/
@@ -94,7 +94,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs l)
     (nb : NotBeforeInv deviceMtu mem laws after cs l) (due : DueInv deviceMtu mem laws after cs l) :

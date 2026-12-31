@@ -139,11 +139,11 @@ section UnifiedBranches
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Below R2, both retries of a put-off SYN or SYN,ACK leave the row's segments and
 what its user timeout reads as they were, and arm the retransmission timer anew. -/
-theorem deferred_retry_waiting_fields
+theorem deferred_retry_waiting_fields {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (clock : now = clk)
@@ -243,7 +243,7 @@ theorem deferred_r2_abort_branch
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
@@ -374,7 +374,7 @@ theorem deferred_r2_abort_branch
     ⟨fun _ => List.ne_nil_of_mem ((hrpr .aborted).2 (Or.inl rfl)), fun _ => by rw [hrowF]⟩
   have hstClosed : row1.state = .Closed := by rw [hrowF]
   have hslot1 : ∀ (cs1 : Nat → List (Inc Msg)) (l1 : List (CallsEv Msg)),
-      SlotInv laws config key cookieKey deviceMtu cs1 l1 s.clock (row1.reports.pending || s.reports_owed)
+      SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs1 l1 s.clock (row1.reports.pending || s.reports_owed)
         (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1 := fun cs1 l1 =>
     slotInv_closed (row0 := row) (row1 := row1) hS hft hstClosed hclk
       (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
@@ -473,7 +473,7 @@ theorem deferred_r2_abort_branch
       have waits := hrec.waits hrmi hft (hS.slot_wf.connected hft) finPast htr0
       have unexpired := TcpLayerTopTimersTickRow.unexpired_at_retransmit hS hrmi hft hntw waits (hRel.no_wire_close_entries hR hrmi hmem)
         idle.1 idle.2.1 ⟨hret, hretFar⟩
-      have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+      have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 inc.agreed
           (proj (entries inc.log) ++ [.closed now.val .timeout]) := by
         refine validTraceUntimed_snoc_closed _ _ _ _ _ inc.proto _ .timeout htr0.2.2.2.2.1
           (fun ev hev => by
@@ -496,7 +496,7 @@ theorem deferred_r2_abort_branch
             cases hst' : row.state <;> simp [hst']
             exact hntw hst')
       obtain ⟨htr', hno', hret', hact'⟩ :
-          EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
+          EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig inc.agreed
             (entries inc.log ++ entriesC) inc.start.isReopened _ _ (inc.own.any Ev.isRebuilt) ∧
           NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ entriesC) inc.start.isReopened
             (inc.own.any Ev.isRebuilt) ∧

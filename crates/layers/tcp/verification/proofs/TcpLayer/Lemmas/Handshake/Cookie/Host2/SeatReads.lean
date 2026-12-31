@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The host's reading after a seated cookie confirmation.** See the
 module comment. -/
 theorem hostReads_seat_open {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row : conn.Conn Bf Rn} {tag : Cookie.Tag}
@@ -64,7 +64,7 @@ theorem hostReads_seat_open {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {a : Agreed} {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
@@ -98,8 +98,8 @@ theorem hostReads_seat_open {mem : memory.Memory M Bf Rn Rw Ow}
     -- The opened log has not ended, and meets its rules at any offer.
     (notEnded : ended ([Event.received r, .sent sx] ++ proj (Entry.received y ym :: es)) = false)
     (incOk : ∀ offer handed, (openInc inc p a r rm sx sm y ym es).Ok
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig offer handed) :
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig offer handed) :
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest))
       (seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))

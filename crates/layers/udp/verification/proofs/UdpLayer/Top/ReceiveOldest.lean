@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Lemmas.QueueOctets
+import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Step.Receive
 import UdpLayer.Top.Form.Retained
@@ -84,14 +85,14 @@ local notation "refP" => mem.coreconvertAsRefSelf_PayloadSliceU8Inst
 local notation "mutP" => mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 /-- The sockets of `rows` hold, each in its ring, what waits on the port its handle names. -/
-structure PortQueues (mem : memory.Memory X M P R AD) (c : Cfg) (rows : R) (n : Usize) (named : Usize → ReceivePort)
+structure PortQueues (mem : memory.Memory X M P R AD) (rows : R) (n : Usize) (named : Usize → ReceivePort)
     (host : State) : Prop where
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok n
   /-- A handle names its socket's port, and the ring holds the datagrams for it. -/
   socket : ∀ (i : Usize) sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) →
     named i = (if sock.port = 0#u16 then nullPort else portOfSock sock) ∧
     ∃ es met pay, RxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      c host.held sock es met pay
+      host.held sock es met pay
   /-- Any other handle names no port. -/
   empty : ∀ i : Usize, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none →
     named i = nullPort
@@ -106,7 +107,7 @@ structure PortQueues (mem : memory.Memory X M P R AD) (c : Cfg) (rows : R) (n : 
 
 /-- The relation the layer's rules are proved with has it. -/
 theorem port_queues_of_sim {c : Cfg} {s : Udp X M P R AD} {q : Run} {ups : List Up'} {n : Usize}
-    (sim : Sim mem c s q ups n) : PortQueues mem c s.rows n (handlePort ups) q.host := by
+    (sim : Sim mem c s q ups n) : PortQueues mem s.rows n (handlePort ups) q.host := by
   obtain ⟨_, held, none_, _⟩ := sim.rows
   exact
     { count := sim.count
@@ -118,14 +119,14 @@ theorem port_queues_of_sim {c : Cfg} {s : Udp X M P R AD} {q : Run} {ups : List 
       onPort := fun d there => port_ne_zero sim (sim.heldPorts d there) }
 
 /-- One socket written back on its port, its ring what waits there now, and the other queues as they were. -/
-private theorem PortQueues.write {c : Cfg} {rows : R} {n hd : Usize} {named : Usize → ReceivePort} {host next : State}
-    (queues : PortQueues mem c rows n named host) (rowsOk : RowsOk Rows) {old new : Socket M P}
+private theorem PortQueues.write {rows : R} {n hd : Usize} {named : Usize → ReceivePort} {host next : State}
+    (queues : PortQueues mem rows n named host) (rowsOk : RowsOk Rows) {old new : Socket M P}
     {back : Option (Socket M P) → R} (row : (Rows).row rows hd = ok (some old))
     (write : (Rows).row_mut rows hd = ok (some old, back)) (inside : hd.val < n.val)
     (port : new.port = old.port) (alike : portOfSock new = portOfSock old)
-    (ring : ∃ es met pay, RxQueue refM refP c next.held new es met pay)
+    (ring : ∃ es met pay, RxQueue refM refP next.held new es met pay)
     (others : ∀ p, p ≠ portOfSock old → waitingOn next p = waitingOn host p)
-    (from_ : ∀ d ∈ next.held, d ∈ host.held) : PortQueues mem c (back (some new)) n named next := by
+    (from_ : ∀ d ∈ next.held, d ∈ host.held) : PortQueues mem (back (some new)) n named next := by
   have wrote := rowsOk.law.write rows hd old back write new
   have there : ∀ {i : Usize} {o}, (Rows).row (back (some new)) i = ok o → (i = hd ∧ o = some new) ∨
       (i ≠ hd ∧ (Rows).row rows i = ok o) := by
@@ -166,8 +167,8 @@ private theorem PortQueues.write {c : Cfg} {rows : R} {n hd : Usize} {named : Us
     · exact queues.apart i j si sj hi hj ri rj pi pj ne
 
 /-- A datagram needs the octets of its entry. -/
-private theorem octets_of_entry {c : Cfg} {kept : List Held} {sock : Socket M P} {es : List Meta} {met : Slice Meta}
-    {pay : Slice U8} (ring : RxQueue refM refP c kept sock es met pay) {m : Meta} (there : m ∈ es) :
+private theorem octets_of_entry {kept : List Held} {sock : Socket M P} {es : List Meta} {met : Slice Meta}
+    {pay : Slice U8} (ring : RxQueue refM refP kept sock es met pay) {m : Meta} (there : m ∈ es) :
     octetsHeld (heldOfEntry sock pay.val m) = m.len.val := by
   obtain ⟨_, _, _, entry⟩ := ring.datagrams m there
   have within : m.offset.val + m.len.val ≤ pay.val.length :=
@@ -180,8 +181,8 @@ private theorem octets_of_entry {c : Cfg} {kept : List Held} {sock : Socket M P}
 
 /-- **A receive queue holds what waits on its socket's port**: as many datagrams, and as many octets. An unbound socket
 has no port, nothing waits there, and its queue is empty. -/
-theorem receive_queue_counts {c : Cfg} {rows : R} {n i : Usize} {named : Usize → ReceivePort} {host : State}
-    {sock : Socket M P} (queues : PortQueues mem c rows n named host) (inside : i.val < n.val)
+theorem receive_queue_counts {rows : R} {n i : Usize} {named : Usize → ReceivePort} {host : State}
+    {sock : Socket M P} (queues : PortQueues mem rows n named host) (inside : i.val < n.val)
     (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock)) :
     sock.rx.len.val = (waitingOn host (named i)).length ∧
     ∃ total, Queue.octets mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -205,13 +206,13 @@ private inductive Takes (room : Nat) : List Held → Udp.Host.Result Msg → Lis
   | short {d : Held} {rest : List Held} (longer : room < octetsHeld d) :
       Takes room (d :: rest) (.receiveTooSmall (octetsHeld d)) (d :: rest)
 
-private theorem receive_run {c : Cfg} {s : Udp X M P R AD} {n : Usize} {named : Usize → ReceivePort} {host : State}
-    (rowsOk : RowsOk Rows) (queues : PortQueues mem c s.rows n named host) (now : U64) (hd : Usize) (out : Slice U8) :
+private theorem receive_run {s : Udp X M P R AD} {n : Usize} {named : Usize → ReceivePort} {host : State}
+    (rowsOk : RowsOk Rows) (queues : PortQueues mem s.rows n named host) (now : U64) (hd : Usize) (out : Slice U8) :
     ∃ x next out' result host', Udp.call mem s now (.Receive hd) out = ok (x, next, out') ∧
       (∀ u, udpReading.up (.answer (x, out')) u ↔ u = .result result) ∧
       Takes out.length (waitingOn host (named hd)) result (waitingOn host' (named hd)) ∧
       Step host (.receive (named hd) (some out.length)) result host' ∧
-      (∀ p, p ≠ named hd → waitingOn host' p = waitingOn host p) ∧ PortQueues mem c next.rows n named host' := by
+      (∀ p, p ≠ named hd → waitingOn host' p = waitingOn host p) ∧ PortQueues mem next.rows n named host' := by
   obtain ⟨o, back, reads⟩ := rowsOk.law.agree s.rows hd
   have nothing (nobody : waitingOn host (named hd) = []) : ∀ d ∈ host.held, d.port ≠ named hd := by
     intro d waits on
@@ -234,7 +235,7 @@ private theorem receive_run {c : Cfg} {s : Udp X M P R AD} {n : Usize} {named : 
       by_contra past
       cases Library.ok_inj ((rowsOk.past s.rows n hd queues.count (by omega)).symm.trans reads.row)
     obtain ⟨handle, es, met, pay, ring⟩ := queues.socket hd sock inside reads.row
-    have kept : PortQueues mem c (back (some sock)) n named host :=
+    have kept : PortQueues mem (back (some sock)) n named host :=
       queues.write rowsOk reads.row reads.row_mut inside rfl rfl ⟨es, met, pay, ring⟩ (fun _ _ => rfl) (fun _ h => h)
     cases es with
     | nil =>
@@ -300,14 +301,14 @@ private theorem receive_run {c : Cfg} {s : Udp X M P R AD} {n : Usize} {named : 
         · rw [head.split]; simp
         · exact size.symm
 
-variable {c : Cfg} {s next : Udp X M P R AD} {n : Usize} {named : Usize → ReceivePort} {host : State} {now : U64}
+variable {s next : Udp X M P R AD} {n : Usize} {named : Usize → ReceivePort} {host : State} {now : U64}
   {hd : Usize} {out out' : Slice U8}
   {x : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize fictionet_interface_datagrams.IcmpMessage)}
 
 /-- **What a RECEIVE is answered with**, against what waits on the handle's port. With a datagram exactly when it is
 the oldest there and the buffer takes it, with none exactly when nothing waits, and with the length it needs exactly
 when the oldest is longer than the buffer. -/
-theorem receive_gives_oldest (rowsOk : RowsOk Rows) (queues : PortQueues mem c s.rows n named host)
+theorem receive_gives_oldest (rowsOk : RowsOk Rows) (queues : PortQueues mem s.rows n named host)
     (ran : Udp.call mem s now (.Receive hd) out = ok (x, next, out')) :
     (∀ d, udpReading.up (.answer (x, out')) (.result (.received (some d))) ↔
       (waitingOn host (named hd)).head? = some d ∧ octetsHeld d ≤ out.length) ∧
@@ -342,7 +343,7 @@ theorem receive_gives_oldest (rowsOk : RowsOk Rows) (queues : PortQueues mem c s
 given takes the oldest datagram of the port if it was the answer, and nothing else from any queue; and the sockets hold
 the queues after it. -/
 theorem receive_takes_oldest {facts : Facts} {start : Cfg} {before : RunWithConfig} (rowsOk : RowsOk Rows)
-    (queues : PortQueues mem c s.rows n named before.res.udp.host) (agrees : before.res.agrees)
+    (queues : PortQueues mem s.rows n named before.res.udp.host) (agrees : before.res.agrees)
     (ran : Udp.call mem s now (.Receive hd) out = ok (x, next, out')) :
     ∃ result after, udpReading.up (.answer (x, out')) (.result result) ∧
       RetainedUdpEvent.step facts start before
@@ -352,7 +353,7 @@ theorem receive_takes_oldest {facts : Facts} {start : Cfg} {before : RunWithConf
           | .received (some _) => (waitingOn before.res.udp.host (named hd)).tail
           | _ => waitingOn before.res.udp.host (named hd)) ∧
       (∀ p, p ≠ named hd → waitingOn after.res.udp.host p = waitingOn before.res.udp.host p) ∧
-      PortQueues mem c next.rows n named after.res.udp.host := by
+      PortQueues mem next.rows n named after.res.udp.host := by
   obtain ⟨_, _, _, result, host, run, reads, takes, step, others, kept⟩ := receive_run rowsOk queues now hd out
   obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans run)) |>.imp_right Prod.mk.inj
   have noEnd : ∀ p, Event.receive (Message := Msg) (named hd) (some out.length) = .permitBootstrap p →
@@ -361,10 +362,12 @@ theorem receive_takes_oldest {facts : Facts} {start : Cfg} {before : RunWithConf
     ⟨rfl, agrees, agrees, trivial, runStep_step_iff.mpr
       { send_error_room := fun _ eq => by cases eq
         unreachable := fun _ _ _ eq => by cases eq
+        not_bound := fun _ is => by subst is; exact step
         step
         sending := (sending_after_eq_self noEnd _).symm
         errors := rfl
-        ephemeral_binds := by cases result <;> rfl }, (pending_after_eq_self noEnd _).symm⟩, ?_, others, kept⟩
+        ephemeral_binds := by cases result <;> rfl
+        sockets := rfl }, (pending_after_eq_self noEnd _).symm⟩, ?_, others, kept⟩
   change waitingOn host (named hd) = _
   generalize waitingOn before.res.udp.host (named hd) = queue at takes
   generalize waitingOn host (named hd) = left at takes

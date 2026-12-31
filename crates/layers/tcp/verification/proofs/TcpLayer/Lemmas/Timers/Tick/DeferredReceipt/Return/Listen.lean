@@ -157,7 +157,7 @@ section UnifiedBranches
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Helper: `RowMatchesInc` of `listenOf ready rs cm` equals `listenOf rowI rs cm` since
 `Listen` has no four-tuple (so `.ecnState` and `.timersRetransmit` are vacuous). -/
@@ -187,7 +187,7 @@ theorem deferred_return_listen_branch
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
@@ -327,7 +327,7 @@ theorem deferred_return_listen_branch
         timerCloseEntries t .r2ToListen := by
     unfold retAll retEntries timerCloseEntries
     cases fresh <;> simp [List.append_assoc]
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 inc.agreed
       (proj (entries inc.log ++ (Entry.negativeAdvice t ::
         (if fresh then [Entry.report t .excessiveRetransmission] else [])) ++
         timerCloseEntries t .r2ToListen)) := by
@@ -397,13 +397,13 @@ theorem deferred_return_listen_branch
   have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net
     (entries inc.log) (List.Sublist.refl _) (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htr0)
   have hokN := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net hm hst hop hnet rfl hv0 hloc
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net hm hst hop hnet rfl hv0 hloc
   have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop
   have hprotoN : (listenAfter inc).proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]; exact hprojlc
   let endedRecord := TcpLayerTopTimersTickReturnEnded.endIncListen inc t fresh (passiveReturnAbandon row)
-  have hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc]) := by
+  have hre0 : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (pre ++ [inc]) := by
     have h0 := (hR.1 nm hnm).2.2.2.1; rw [hcs] at h0; exact h0
   have hre := TcpLayerTopHandshakeSynRecvEndNextListenSlot.incReopens_end_next inc
     endedRecord (listenAfter inc) pre hre0 (hm.syn_recv_not_resumed hst)
@@ -450,7 +450,7 @@ theorem deferred_return_listen_branch
     have hph0 : phase (listenAfter inc).agreed [] = .start := rfl
     rw [hp0, he0, hph0, hl0] at hq
     cases haw0 : awaitsAt nm (toHostLog l) <;> simp [haw0] at hq
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ ((TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
         (passiveReturnAbandon row)).map (TcpLayerTopTimersTickReads.tickTag p)).map (HostEv.conn nm))
       (csEnd cs nm pre endedRecord [listenAfter inc]) (tcpCookieTags cookieKey) := by
@@ -493,7 +493,7 @@ theorem deferred_return_listen_branch
     (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hop)
     rs cm hnames' (by
       obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hawait')
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net rfl hv0
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net rfl hv0
     (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hloc)
   have hmR : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ retListenEvs at_ row now fresh) nm R
       (listenAfter inc) := rmi_listenOf_ready hready hmRowI

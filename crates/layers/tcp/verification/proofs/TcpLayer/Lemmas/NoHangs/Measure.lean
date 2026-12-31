@@ -423,7 +423,7 @@ variable {mem}
 
 /-- A row the host holds can still do silently at most its share of
 `tcpTicks`: its send buffer holds at most its capacity (`send_ring`). -/
-theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
@@ -439,7 +439,7 @@ theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : memory.Confi
 
 /-- **`nhSilent` is within `tcpTicks`**, on a related state with the arena
 counts and the rows' capacities of `s₁`. -/
-theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s₁ s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (fixed : Fixed mem s₁ s) :

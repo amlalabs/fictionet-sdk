@@ -46,7 +46,7 @@ theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow
 
 /-- An emit of the segment that `prepare` chose at the same time leaves each row, but `sent` writes the row of that segment. -/
 theorem RowsRel.of_emit_sent
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
@@ -74,7 +74,7 @@ theorem RowsRel.of_emit_sent
 
 /-- The rows after an emit of the segment that `prepare` chose at the same time. -/
 theorem RowsRel.of_emit
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
@@ -131,7 +131,7 @@ private theorem RowsRel.of_unsent_marked (laws : TcpStorageLaws mem) {before mar
 
 section refused
 
-variable {config : memory.Config} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+variable {config : TcpHostConfig} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {before prepared after : Tcp M Bf Rn Rw Ow} {events suffix : List (CallsEv Msg)} {history : List LayerEv}
   {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {why : fictionet_interface_datagrams.SendRefusal}

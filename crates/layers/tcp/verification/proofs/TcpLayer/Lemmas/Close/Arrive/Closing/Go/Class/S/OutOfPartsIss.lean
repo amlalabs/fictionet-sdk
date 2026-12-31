@@ -208,7 +208,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -222,7 +222,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -520,10 +520,10 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
     (hsingle : ((burstEs (X).t (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit ++ rr).filter
       Entry.isCongestion).length ≤ 1)
-    (hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit) rr)
-    (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+    (hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
       (entries inc.log) X m (rttOf (runsLaw laws) c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
     (hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf (runsLaw laws) c sg.stamps ack tv) optCong emit rr) NM c'
@@ -624,8 +624,8 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   have hsamp := TcpLayerTopDataGeneralGoRttInputs.open_ts_sample (config := config)
     (key := key) hRows H.slot H.match0 H.env hseg H.rst H.syn H.ackf H.net_eq H.dst H.src H.go
     H.lift H.tsval
-  have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto X :=
-    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net H.env c.now.val bts arv
+  have hrecvx : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto X :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go (config.receive_bytes (slotRecordId at_ c)) key net H.env c.now.val bts arv
       H.recv rfl H.disc H.v2 H.rst H.syn H.ackf (arv.ce && rxInWin c arv.segment)
       (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
       (fun h0 hacc _ => by simp [h0, rxInWin_of_accept hacc])

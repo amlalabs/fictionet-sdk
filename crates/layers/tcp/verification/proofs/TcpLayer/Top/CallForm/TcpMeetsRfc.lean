@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 lesson TCP took for IP): the relation does not read it. -/
 theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hOwed : lawfulOwedN mem)
@@ -728,7 +728,7 @@ device that carries IPv6, and asks more of the storage. Its form is another one;
 one is not proved. -/
 theorem tcp_meets_rfc {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hOwed : lawfulOwedN mem)

@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Close.Pull
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import StorageLaws
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Lemmas.Tier1.HostOpenPassiveNamed
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
@@ -172,18 +173,27 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
     c c_icmp m v6 q total ihl pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
 
 /-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42) and RFC 793 §2.7 ("several pending
-passive OPENs (recorded in TCBs) with the same local socket"):
+passive OPENs (recorded in TCBs) with the same local socket"). A row may have no
+memory for a connection (`Tcp.has_memory`):
+- over lawful storage a row has memory exactly when one of its buffers has an
+  octet or its table of reported runs a place. `Tcp.refit` gives a row the sizes
+  it was asked for (`TcpTop.row_places_fitted`), so the row has memory then
+  unless these three are zero;
 - a passive OPEN (`Tcp.host_open_passive`) on a row in CLOSED that the host
   may reuse (`Tcp.row_reusable`), over lawful storage and a well-formed owed
-  ring, is accepted: it answers a name, with the next generation, whatever
-  the other rows hold, rows that listen on the same port and an overlapping
+  ring, that has memory is accepted: it answers a name, with the next
+  generation, whatever the other rows hold, rows that listen on the same port and an overlapping
   address included (which listener a segment goes to is
   `TcpLayerDispatch.find_for_lowest_listener_rfc`);
 - an active OPEN (`Tcp.host_open_active`), at any device MTU `mtu`, on an
-  existing row refuses with
+  existing row that has memory refuses with
   `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
-  (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
+  (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`;
+- on a row without memory either OPEN refuses with `InsufficientResources`
+  (RFC 9293 §3.10.1: "If there is no room to create a new connection,
+  return "error: insufficient resources""), whatever the state of the row and
+  whatever the other rows hold, and the host stays as it is. -/
 theorem host_open_collision_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -203,6 +213,7 @@ theorem host_open_collision_rfc
       Tcp.row_reusable mem s atIdx = ok true →
       (∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
         s.owed_start.val < places.length ∧ places.length ≤ Usize.max / 2) →
+      Tcp.has_memory mem s atIdx = ok true →
       ∃ g s', Tcp.host_open_passive mem s atIdx port tbound =
           ok (.Named { row := atIdx, generation := g }, s') ∧
         g.val = s.generation.val + 1) ∧
@@ -213,14 +224,35 @@ theorem host_open_collision_rfc
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
           r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
-      (∀ mtu : U32,
+      (Tcp.has_memory mem s atIdx = ok true → ∀ mtu : U32,
         Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
           ok (.Refused .ConnectionAlreadyExists, s)) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
-        TcpProtoSpec.CallError.connectionAlreadyExists)) := by
-  refine ⟨?_, ?_⟩
-  · intro hBuf hRuns hRows hOwed closed reusable ring
-    exact host_open_passive_named mem hBuf hRuns hRows hOwed s atIdx port tbound rowAt hat closed
+        TcpProtoSpec.CallError.connectionAlreadyExists)) ∧
+    (Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst →
+      Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst →
+      Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst →
+      Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+        mem.coreconvertAsMutSelf_OwedSliceOwedInst →
+      ∃ filled places, Tcp.has_memory mem s atIdx = ok filled ∧
+        TcpProtoSpec.HostCalls.MemoryHas mem rowAt.recv_buffer.storage rowAt.send_buffer.storage rowAt.early.rows
+          rowAt.sacked.rows places ∧
+        (filled = true ↔ places.HasMemory)) ∧
+    (Tcp.has_memory mem s atIdx = ok false →
+      Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .InsufficientResources, s) ∧
+      ∀ mtu : U32,
+        Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
+          ok (.Refused .InsufficientResources, s)) := by
+  refine ⟨?_, ?_, fun buf runs rows owed =>
+      have sizes := TcpLayerTopStart.memoryHas_placesOf ⟨buf, runs, rows, owed⟩ rowAt
+      have ⟨filled, told, whether⟩ := TcpEffect.Tcp.has_memory_some hat sizes
+      ⟨filled, _, told, sizes, whether⟩,
+    fun none_ => ⟨(TcpLayerHostOpenPassive.host_open_passive_effect mem s atIdx port tbound _ _).mpr (.unfilled none_),
+      fun mtu => ?_⟩⟩
+  · intro hBuf hRuns hRows hOwed closed reusable ring memory
+    exact host_open_passive_named mem hBuf hRuns hRows hOwed s atIdx port tbound rowAt memory hat closed
       reusable ring
   · intro hrows hex
     have hcc : Tcp.connect_conflicts mem s atIdx ends = ok true := by
@@ -233,18 +265,18 @@ theorem host_open_collision_rfc
         obtain ⟨j, hjc, hjs, r, hr, h1, h2, h3⟩ := hex
         exact ⟨j, Nat.zero_le _, hjc, hjs, r, hr, h1, h2, h3⟩
       rw [hb, hbt]
-    have hconn : ∀ mtu : U32,
+    have hconn : Tcp.has_memory mem s atIdx = ok true → ∀ mtu : U32,
         Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
           ok (.Refused .ConnectionAlreadyExists, s) := by
-      intro mtu
+      intro memory mtu
       simp only [TcpEffect.Tcp.host_open_active_eq]
       rw [hnet, bind_ok]
       simp only
-      rw [hat, bind_ok]
-      simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
+      rw [memory, bind_ok, ite_eq_left rfl]
       rw [show Tcp.ends_in_use mem s atIdx _ = ok true by rw [Tcp.ends_in_use, hcc, bind_ok, ite_eq_left rfl],
         bind_ok]
       simp
     exact ⟨hcc, hconn, rfl⟩
+  · simp only [TcpEffect.Tcp.host_open_active_eq, hnet, none_, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 end TcpLayerTier1

@@ -55,7 +55,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Insert a non-connection event while keeping the existing record reads and handoffs. -/
-theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {pre post : List (HostEv Msg)} {cs' : Nat → List (Inc Msg)} {he : HostEv Msg} {t : Nat}
     (hreads_p : HostReads cfgOf secret tolPpm cfg (pre ++ post) cs' cookies)
@@ -65,8 +65,8 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
     (htime : he.time = some t)
     (hhost_le : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
     (hpost_ge : ∀ b ∈ post, ∀ tb, b.time = some tb → t ≤ tb)
-    (eventOk : EvOk (cfgOf secret).mmsSAtOpen cs' pre he (cfgOf secret).dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩))
+    (eventOk : EvOk (cfgOf secret).host.mmsSAtOpen cs' pre he (cfgOf secret).host.dropListenSynFin
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩))
     (portInUse : ∀ t aw la, he = .refused t aw la .portInUse →
         ∃ nm ∈ HostForm.names pre, ∃ c evs,
           current (cs' nm) (HostForm.subLog nm pre).length = some (c, evs) ∧
@@ -244,7 +244,7 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
       TcpLayerCookieOpens.cookieOpensOk_insert_non_conn hnc closed hho.2⟩
 
 /-- Append a non-connection event that cannot be a port collision refusal. -/
-theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {pre : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {he : HostEv Msg} {t : Nat}
     (reads : HostReads cfgOf secret tolPpm cfg pre cs cookies)
@@ -252,8 +252,8 @@ theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
     (nonConn : ∀ nm x, he ≠ .conn nm x)
     (time : he.time = some t)
     (preTime : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
-    (eventOk : EvOk (cfgOf secret).mmsSAtOpen cs pre he (cfgOf secret).dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩))
+    (eventOk : EvOk (cfgOf secret).host.mmsSAtOpen cs pre he (cfgOf secret).host.dropListenSynFin
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩))
     (noPortInUse : ∀ t aw la, he ≠ .refused t aw la .portInUse) :
     HostReads cfgOf secret tolPpm cfg (pre ++ [he]) cs cookies := by
   have source : HostReads cfgOf secret tolPpm cfg (pre ++ []) cs cookies := by

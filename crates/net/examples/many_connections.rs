@@ -2,10 +2,8 @@
 //! each sends its own name, and the server greets each one. All are on one
 //! network over a loopback device.
 //!
-//! A listener takes one connection at a time, and with no cookie key a
-//! client that connects while it is busy is reset. So a server that expects
-//! several clients at once listens on the port several times, as with
-//! smoltcp.
+//! The backlog of the listener says how many clients can wait until the server
+//! accepts them. One that comes when so many wait is refused.
 //!
 //! ```sh
 //! cargo run -p fictionet-net --example many_connections
@@ -15,8 +13,11 @@ use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_net::{Error, Net, OwnedNet, Secrets, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
 
 const NAMES: [&str; 4] = ["ada", "grace", "alan", "edsger"];
 
@@ -32,35 +33,32 @@ fn main() -> Result<(), Error> {
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
     };
-    // Every listener and every connection takes one TCP socket: here four
-    // listeners, the four connections they take, and four clients.
-    let limits = Limits::new()
-        .tcp_sockets(12)
-        .tcp_receive_bytes(1024)
-        .tcp_send_bytes(1024);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    // The listener takes a TCP socket for each client that can wait, and each
+    // connection takes one: here four, the four it hands over, and four clients.
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(12)
+        .build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let mut listeners = Vec::new();
-    for _ in NAMES {
-        listeners.push(net.listen(7)?);
-    }
+    let mut listener = net.listen(7, NAMES.len(), TCP, TcpOptions::new())?;
     // The clients, each with whether it has sent and whether it was greeted.
     let mut clients = Vec::new();
     for name in NAMES {
-        let stream = net.connect(Endpoint::new(address, 7), LocalPort::Any)?;
+        let stream = net.connect(
+            Endpoint::new(address, 7),
+            LocalPort::Any,
+            TCP,
+            TcpOptions::new(),
+        )?;
         clients.push((name, stream, false, false));
     }
     let mut served = Vec::new();
 
     for ms in 0..1000 {
         net.poll(Instant::from_millis(ms), &mut device);
-        for listener in &mut listeners {
-            if let Some(stream) = net.accept(listener)? {
-                served.push(stream);
-            }
+        while let Some(stream) = net.accept(&mut listener)? {
+            served.push(stream);
         }
         for stream in &served {
             greet(&mut net, stream)?;

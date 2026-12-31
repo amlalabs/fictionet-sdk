@@ -192,7 +192,7 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
       tagged next.entries next.refusal)
-    (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent item))
+    (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent p.udp (PublicUdpHistoryItem.layerEvent item))
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpAt m u' (h ++ items.map PublicUdpHistoryItem.layerEvent)
       (next.next events (publicLayerLog items) next.entries next.refusal) (log ++ publicLayerLog items)

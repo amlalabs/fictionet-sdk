@@ -77,7 +77,7 @@ theorem conn_mem_of_mem_subLog {nm : Nat} {x : Tagged Message}
 
 /-- Under `HostReads` with no cookie tag, no record's own events hold a
 rebuilt entry: the cookie flag of `Inc.Ok` is `false`. -/
-theorem own_rebuilt_false {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem own_rebuilt_false {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs) {nm : Nat} (named : nm ∈ names log)
@@ -95,7 +95,7 @@ theorem own_rebuilt_false {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   | _ => rw [hx] at isRebuilt; cases isRebuilt
 
 /-- Under `HostReads` with no cookie tag, no event of a record is rebuilt. -/
-theorem not_rebuilt_of_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem not_rebuilt_of_reads {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs) {nm : Nat} {x : Tagged Message}

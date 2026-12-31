@@ -49,7 +49,7 @@ theorem TxQueue.removed {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
     (h : TxQueue refM refP c tx g es met pay)
     (out : RemoveOut refM mutM refP mutP tx es met pay before tx' es' met' pay') :
     TxQueue refM refP c tx' (g.eraseIdx before.val) es' met' pay' := {
-  view := out.view, cap := out.size ▸ h.cap,
+  view := out.view
   sends := older_forall₂ (es := es.eraseIdx before.val) SendOf.waiting
     (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.sends _) }
 
@@ -59,7 +59,7 @@ theorem TxQueue.rewaited {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {c : Cfg} {tx tx' : Queue M P} {g : List Udp.Host.Taken} {es es' : List Meta} {met met' : Slice Meta} {pay : Slice U8}
     (h : TxQueue refM refP c tx g es met pay) (v : View refM refP tx' es' met' pay)
     (others : List.Forall₂ (fun m' m => ∃ wait, m' = waitingFor wait m) es' es) : TxQueue refM refP c tx' g es' met' pay := by
-  refine { view := v, cap := h.cap, sends := ?_ }
+  refine { view := v, sends := ?_ }
   have sends := List.forall₂_iff_get.1 h.sends
   have others := List.forall₂_iff_get.1 others
   refine List.forall₂_iff_get.2 ⟨others.1.trans sends.1, fun k inside there => ?_⟩

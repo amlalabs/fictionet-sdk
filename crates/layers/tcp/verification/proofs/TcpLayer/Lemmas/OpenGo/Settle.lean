@@ -71,7 +71,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 
 section Moved
 
-variable {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- Any segment passing `rxVerd ≠ .rejectSendAck` and `rxVerd ≠ .dropMissingTs` has
 `rxVerd = .accept ∨ rxVerd = .outsideWindow`. -/

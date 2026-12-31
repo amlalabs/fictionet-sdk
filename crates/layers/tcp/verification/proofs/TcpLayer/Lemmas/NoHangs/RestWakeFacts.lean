@@ -36,7 +36,7 @@ namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The clock and the wake a rest leaves.** -/
 theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}

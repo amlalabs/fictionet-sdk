@@ -5,11 +5,14 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_tcp_TcpOptions_new
+public import FictionetStack.Groups.sockets_layout_TcpBuffers
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_listener_OpenError
+public import FictionetStack.Groups.sockets_listener_SocketSet_listen
+public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetNet.Groups.error_ListenError
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpListener
-public import FictionetNet.Groups.net_Net_listen_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,7 +69,9 @@ def net.Net.listen
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
   Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
   Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
-  Clause3_PathMtu6) («local» : T4) :
+  Clause3_PathMtu6) («local» : T4) (backlog : Std.Usize)
+  (buffers : fictionet_stack.sockets.layout.TcpBuffers)
+  (options : fictionet_stack.sockets.tcp.TcpOptions) :
   Result ((core.result.Result net.handles.TcpListener error.ListenError) ×
     (net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
@@ -78,10 +83,24 @@ def net.Net.listen
     Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
     Clause3_PathMtu6))
   := do
-  let «to» ← fictionet_stack.sockets.tcp.TcpOptions.new
-  net.Net.listen_with fictionet_stacksocketsTcpMemoryInst
-    fictionet_stacksocketsUdpMemoryInst fictionet_layer_linkmemoryMemoryInst
-    fictionet_layer_ipmemoryMemoryInst coreconvertIntoT4ListenEndpointInst self
-    «local» «to»
+  let le ← coreconvertIntoT4ListenEndpointInst.into «local»
+  let (r, ss) ←
+    fictionet_stack.sockets.listener.SocketSet.listen
+      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+      self.sockets le backlog buffers options
+  match r with
+  | core.result.Result.Ok listening =>
+    ok (core.result.Result.Ok { listening }, { self with sockets := ss })
+  | core.result.Result.Err oe =>
+    match oe with
+    | fictionet_stack.sockets.listener.OpenError.Full =>
+      ok (core.result.Result.Err error.ListenError.Full,
+        { self with sockets := ss })
+    | fictionet_stack.sockets.listener.OpenError.Unaddressable =>
+      ok (core.result.Result.Err error.ListenError.Unaddressable,
+        { self with sockets := ss })
+    | fictionet_stack.sockets.listener.OpenError.InvalidOption =>
+      ok (core.result.Result.Err error.ListenError.InvalidOption,
+        { self with sockets := ss })
 
 end fictionet_net

@@ -17,7 +17,7 @@ variable {p : PublicProfile} {T : PollClock} {told : Prop}
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
     PublicPollAt p (state.withSockets { state.sockets with arrived_changed := mark }) m :=
   at_.of_same_link rfl rfl rfl at_.lower at_.tcp ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
-    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms, at_.udp.queues, at_.udp.order⟩ at_.crossed at_.synced
+    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms, at_.udp.order⟩ at_.crossed at_.synced
 
 /-- A step that ends with the arrival bit changed ran as the same step, told by something else than the marks. -/
 theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}

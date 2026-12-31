@@ -79,7 +79,7 @@ private theorem recordAt_empty_of_nil (cs : Nat → List (Inc Msg)) (P : List (H
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -89,7 +89,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (rx : Rx) (more : RecvMore) (agreed' : Agreed)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -135,7 +135,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
                ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
       agreed := agreed'
       own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig)
     (hs2_o : s2.owed = s.owed) (hs2_os : s2.owed_start = s.owed_start) (hs2_ol : s2.owed_len = s.owed_len)
     (hs2_k : s2.key = s.key) (hs2_t : s2.turn = s.turn) (hs2_rep : s2.reports_owed = s.reports_owed)
     (hs2_adv : s2.advice_owed = s.advice_owed)
@@ -168,7 +168,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.host he]) (h ++ xs) ∧
     ClockInv mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) ∧
     HostQueueInv mem laws s2 (l ++ [.host he]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     (RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [.host he]
@@ -178,7 +178,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let cs0 : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs n else []
-  have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) :=
+  have hreads0 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hreads
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -240,7 +240,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     exact congrArg Lookup.Records.listening (recordAt_listen hreads hrows hslot hlis)
   have hpairOf_eq : pairOf pair' rx = pair' := by
     simp [pairOf, pair', Rx.seg, hrx_arr, hseg_hdr]
-  have hevok0 : EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs0 (toHostLog l) he true := by
+  have hevok0 : EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs0 (toHostLog l) he true := by
     simp only [EvOk, he]
     refine ⟨.listen w, ?_, hholds0, fun l0 _ => ?_⟩
     · rw [hpairOf_eq, hheld0]
@@ -265,7 +265,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       exact hnt (List.mem_flatMap.mpr ⟨nm', hnm', hmem⟩)
     · rw [recordAt_empty_of_nil cs0 _ nm' (by simp [cs0, hnm'])] at hmem; cases hmem
   have hproto_inc' := proto_accept_listen_syn inc pair' agreed' rx more hclean.1
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact hostReads_snoc_listen_syn hreads0 nm row.bound pair' agreed' rx more init inc

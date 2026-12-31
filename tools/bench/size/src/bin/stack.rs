@@ -11,6 +11,8 @@ use core::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets};
 use fictionet_size_bench::host::{Out, exit, stack_of};
@@ -116,13 +118,11 @@ fn ping(to: &mut Cable, id: u8, flags_offset: u16, body: &[u8]) {
     to.send();
 }
 
-const OTHER: Limits = Limits::new()
-    .tcp_sockets(3)
-    .tcp_receive_bytes(2048)
-    .tcp_send_bytes(2048)
-    .udp_sockets(1)
-    .udp_datagrams(2)
-    .udp_queue_bytes(1500)
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(2).bytes(1500);
+const OTHER: Limits<'_> = Limits::new()
+    .tcp(&[(3, TCP)])
+    .udp(&[(1, UDP)])
     .neighbors(8);
 
 /// Both ends, the cable and the time.
@@ -157,7 +157,7 @@ impl<'a> World<'a> {
         };
         let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 2]));
         let mut card = Card { rx: up, tx: down };
-        let mut other = Net::builder(hardware, secrets, OTHER)
+        let mut other = Net::builder_in(hardware, secrets, OTHER)
             .build_in(other, &mut card, Instant::ZERO)
             .expect("the other end");
         let four = Cidr::new(Address::V4([10, 0, 0, 2]), 24).expect("an address");
@@ -188,9 +188,9 @@ impl<'a> World<'a> {
     fn echoes(&mut self, address: Address, lossy: bool) {
         const TOTAL: usize = 20_000;
         (self.up.lossy, self.down.lossy) = (lossy, lossy);
-        let udp = self.other.bind_udp(1000).expect("a UDP socket");
+        let udp = self.other.bind_udp(1000, UDP, UdpOptions::new()).expect("a UDP socket");
         let connect = |net: &mut BorrowedNet<'_>, port| {
-            net.connect(Endpoint::new(address, port), LocalPort::Any)
+            net.connect(Endpoint::new(address, port), LocalPort::Any, TCP, TcpOptions::new())
                 .expect("a TCP socket")
         };
         let stream = connect(&mut self.other, 7);

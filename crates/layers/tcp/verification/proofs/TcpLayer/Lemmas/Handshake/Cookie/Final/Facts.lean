@@ -54,7 +54,7 @@ theorem seated_localPort {network : fictionet_proto_tcp.segment.Network} {sp dp 
      exact listens.symm)
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -125,7 +125,7 @@ theorem seated_wake
 theorem seated_butKarn
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port) :
     RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
       (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) := by
@@ -137,7 +137,7 @@ theorem seated_butKarn
 theorem seated_goReads
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     TcpLayerTopRowReads.SynRecvGoReads (TcpEffect.cookieSynAckSent seatedRow sent eff)
       (seatInc inc p a r rm s sm) :=
   ⟨seated_ka_off_probes run, seated_probe_sync run op.toSeating, seated_synrecv_max run,

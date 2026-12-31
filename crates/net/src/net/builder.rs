@@ -9,7 +9,9 @@ use fictionet_core::{
 };
 use fictionet_layer_ip::{Arenas as IpArenas, Memory as IpMemory};
 use fictionet_layer_link::{Arenas as LinkArenas, Sources};
+use fictionet_stack::sockets::{TcpBuffers, UdpBuffers};
 
+use super::limits::Neighbors;
 use super::{Layout, Limits, Net, Secrets};
 use crate::address::HardwareAddress;
 use crate::error::BuildError;
@@ -25,29 +27,29 @@ use crate::{
 
 /// The network [`Builder::build`] makes. Its tables grow from the heap `G`.
 type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
-    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, OwnedIp<A>>;
+    Net<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, OwnedIp<A>>;
 
-/// A network to make, from [`Net::builder`].
+/// A network to make, from [`Net::builder`] or [`Net::builder_in`].
 ///
-/// Each method is an optional setting. [`build`](Self::build) then makes the
-/// network on memory from an allocator, [`build_in`](Self::build_in) in memory
-/// you declare.
+/// Each method is an optional setting. The first kind of builder makes the network
+/// on memory from an allocator ([`build`](Self::build)), the second in memory you
+/// declare ([`build_in`](Self::build_in)).
 ///
-/// Either needs up to 110,000 bytes of stack in a release build, so call it on a
+/// Either needs up to 140,000 bytes of stack in a release build, so call it on a
 /// thread that has them.
 ///
 /// ```
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+/// use fictionet_net::Net;
 /// use fictionet_net::phy::{Loopback, Medium};
 /// use fictionet_net::time::Instant;
 /// use fictionet_net::address::HardwareAddress;
-/// use fictionet_net::{Limits, Net};
 ///
 /// # fn main() -> Result<(), fictionet_net::Error> {
 /// # let (secrets, cookie_secret) = (secrets()?, [7; 32]);
 /// let mut device = Loopback::new(Medium::Ip);
-/// let limits = Limits::new().tcp_sockets(3).udp_sockets(2);
-/// let net = Net::builder(HardwareAddress::Ip, secrets, limits)
+/// let net = Net::builder(HardwareAddress::Ip, secrets)
+///     .tcp_capacity(3)
 ///     .syn_cookies(cookie_secret)
 ///     .build(&mut device, Instant::ZERO)?;
 /// # Ok(())
@@ -57,33 +59,59 @@ type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
 /// # Type parameters
 ///
 /// You never write them: the methods set them. `ACQUIRE` is set by
-/// [`acquiring`](Self::acquiring), and `A` by [`allocator`](Self::allocator).
+/// [`acquiring`](Self::acquiring). `M` is where the memory comes from: a [`Capacity`]
+/// of an allocator, or [`Limits`].
 #[must_use = "a builder makes nothing until build or build_in"]
 #[derive(Debug)]
-pub struct Builder<const ACQUIRE: bool = false, A = DefaultAllocator> {
+pub struct Builder<const ACQUIRE: bool = false, M = Capacity> {
     hardware: HardwareAddress,
     secrets: Secrets,
-    limits: Limits,
     cookie_key: Option<CookieKey>,
     receive_limit: usize,
+    memory: M,
+}
+
+/// The memory of a network on an allocator: how many sockets it has places for from
+/// the start, and the sizes of the tables that do not grow. The methods of the
+/// [`Builder`] set it.
+#[derive(Clone, Copy, Debug)]
+pub struct Capacity<A = DefaultAllocator> {
+    tcp: usize,
+    udp: usize,
+    resets: usize,
+    neighbors: Neighbors,
+    packet_bytes: usize,
+    icmp_messages: usize,
     allocator: A,
 }
 
-impl Builder {
+impl Capacity {
+    /// Places for no socket yet, on the global allocator.
+    pub(super) const NEW: Self = Self {
+        tcp: 0,
+        udp: 0,
+        resets: Limits::new().resets,
+        neighbors: Limits::new().neighbors,
+        packet_bytes: Limits::new().packet_bytes,
+        icmp_messages: Limits::new().icmp_messages,
+        allocator: DEFAULT_ALLOCATOR,
+    };
+}
+
+impl<M> Builder<false, M> {
     /// A network with the default of every optional setting.
-    pub(super) const fn new(hardware: HardwareAddress, secrets: Secrets, limits: Limits) -> Self {
+    pub(super) const fn new(hardware: HardwareAddress, secrets: Secrets, memory: M) -> Self {
         Self {
             hardware,
             secrets,
-            limits,
             cookie_key: None,
             receive_limit: usize::MAX,
-            allocator: DEFAULT_ALLOCATOR,
+            memory,
         }
     }
 }
 
-impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
+impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
     /// Lets a TCP client wait when no listener is free, instead of refusing
     /// it. By default this is off.
     ///
@@ -99,12 +127,12 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     /// # use fictionet_net::phy::{Loopback, Medium};
     /// # use fictionet_net::time::Instant;
     /// # use fictionet_net::address::HardwareAddress;
-    /// # use fictionet_net::{Limits, Net};
+    /// # use fictionet_net::Net;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut device = Loopback::new(Medium::Ip);
     /// let mut key = [0; 32];
     /// getrandom::fill(&mut key)?;
-    /// let net = Net::builder(HardwareAddress::Ip, secrets()?, Limits::new().tcp_sockets(8))
+    /// let net = Net::builder(HardwareAddress::Ip, secrets()?)
     ///     .syn_cookies(key)
     ///     .build(&mut device, Instant::ZERO)?;
     /// # Ok(())
@@ -139,63 +167,21 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     ///
     /// The network then has the type
     /// [`AcquiringOwnedNet`](crate::AcquiringOwnedNet).
-    pub fn acquiring(self) -> Builder<true, A> {
-        self.with_types()
-    }
-
-    /// Takes the network's memory from an allocator of yours, and gives it back when
-    /// the network is dropped. Without this it is the global allocator.
-    ///
-    /// A clone of `allocator` should be equivalent to it, as that of a reference is:
-    /// a clone of the network goes on with it.
-    ///
-    /// Each block of memory holds a clone of `allocator`. If yours is large or has
-    /// state of its own, pass a reference to it.
-    ///
-    /// ```
-    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-    /// use fictionet_net::{Limits, Net, OwnedNet};
-    /// # use fictionet_net::phy::{Loopback, Medium};
-    /// # use fictionet_net::time::Instant;
-    /// # use fictionet_net::address::HardwareAddress;
-    /// use std::alloc::System;
-    ///
-    /// # fn main() -> Result<(), fictionet_net::Error> {
-    /// # let mut device = Loopback::new(Medium::Ip);
-    /// let net: OwnedNet<System> = Net::builder(HardwareAddress::Ip, secrets()?, Limits::new())
-    ///     .allocator(System)
-    ///     .build(&mut device, Instant::ZERO)?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, A2> {
+    pub fn acquiring(self) -> Builder<true, M> {
         Builder {
             hardware: self.hardware,
             secrets: self.secrets,
-            limits: self.limits,
             cookie_key: self.cookie_key,
             receive_limit: self.receive_limit,
-            allocator,
-        }
-    }
-
-    /// The same settings for a network of another type.
-    fn with_types<const A2: bool>(self) -> Builder<A2, A> {
-        Builder {
-            hardware: self.hardware,
-            secrets: self.secrets,
-            limits: self.limits,
-            cookie_key: self.cookie_key,
-            receive_limit: self.receive_limit,
-            allocator: self.allocator,
+            memory: self.memory,
         }
     }
 
     /// The interface on `device`, and the sockets' secrets.
     fn interface<LM: LinkMemory, IM: IpMemory, D: Device + ?Sized>(
         self,
-        link: LinkArenas<LM>,
-        ip: IpArenas<IM>,
+        packet_bytes: usize,
+        (link, ip): (LinkArenas<LM>, IpArenas<IM>),
         device: &mut D,
         now: Instant,
     ) -> Result<(InterfaceOf<LM, IM>, SetKeys), BuildError> {
@@ -207,7 +193,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
         let config = Config {
             hardware_addr: self.hardware,
             receive_limit: self.receive_limit,
-            packet_bytes: self.limits.packet_bytes,
+            packet_bytes,
             ports: PortSource::new(self.secrets.tcp_ports),
             link_sources: Sources {
                 nd: NdSource::new(self.secrets.neighbor_times),
@@ -222,28 +208,32 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     }
 
     /// The lengths of the arenas; a device the stack refuses is refused first.
-    fn layout<D: Device + ?Sized>(&self, device: &D) -> Result<Layout, BuildError> {
+    fn layout<D: Device + ?Sized>(
+        &self,
+        limits: &Limits<'_>,
+        device: &D,
+    ) -> Result<Layout, BuildError> {
         if let Err(DeviceRefused) = check_device(self.hardware, device) {
             return Err(BuildError::Device);
         }
-        match self.limits.layout() {
+        match limits.layout() {
             Ok(layout) => Ok(layout),
             Err(e) => Err(BuildError::Layout(e)),
         }
     }
 
-    /// The network on `link` and `sockets`.
+    /// The network on `link` and `sockets`, the memory for `limits` with the lengths
+    /// `need`.
     fn on<B: Allocator, G: Heap<B>, D: Device + ?Sized>(
         self,
-        link: LinkArenas<OwnedLink<B>>,
-        ip: IpArenas<OwnedIp<B>>,
-        sockets: SetMemory<OwnedTcp<B>, OwnedUdp<ACQUIRE, B, G>>,
+        (limits, need): (&Limits<'_>, &Layout),
+        (link, ip): (LinkArenas<OwnedLink<B>>, IpArenas<OwnedIp<B>>),
+        sockets: SetMemory<OwnedTcp<B, G>, OwnedUdp<ACQUIRE, B, G>>,
         device: &mut D,
         now: Instant,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
-        let limits = self.limits.config();
-        let (interface, keys) = self.interface(link, ip, device, now)?;
-        match set_of(&limits, sockets, keys) {
+        let (interface, keys) = self.interface(limits.packet_bytes, (link, ip), device, now)?;
+        match set_of(&limits.config(), &need.sockets, sockets, keys) {
             Some(sockets) => Ok(Net {
                 iface: interface,
                 sockets,
@@ -252,10 +242,158 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
         }
     }
 
-    /// Makes the network, with memory for the sockets of its [`Limits`].
+    /// The network for `limits`, with its memory from `heap`, which has `octets` to give, or
+    /// tells at each request whether it has them. What a table takes to grow comes
+    /// from `later`, one heap for TCP and one for UDP.
+    pub(crate) fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
+        self,
+        limits: &Limits<'_>,
+        octets: Option<usize>,
+        heap: &mut H,
+        later: (G, G),
+        device: &mut D,
+        now: Instant,
+    ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
+        let need = self.layout(limits, device)?;
+        let config = limits.config();
+        if let Some(octets) = octets {
+            let needed = borrowed::octets::<B>(&config, &need)?;
+            if octets < needed {
+                return Err(BuildError::TooSmall { needed });
+            }
+        }
+        let Some((below, sockets)) = owned_on(heap, later, &config, &need) else {
+            return Err(BuildError::Allocation);
+        };
+        self.on((limits, &need), below, sockets, device, now)
+    }
+}
+
+impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
+    /// How many TCP sockets there is a place for from the start. The default is 0, and
+    /// more places are made when they are needed.
     ///
-    /// Later it asks the allocator only when [`bind_udp`](Net::bind_udp) opens one
-    /// more UDP socket than there was memory for. A [`poll`](Net::poll) asks for none.
+    /// A place is not a buffer: a call that opens a socket still asks the allocator
+    /// for its buffers, and can answer `Full`. With enough places it asks for nothing
+    /// else.
+    ///
+    /// A listener takes as many places as its backlog, and each connection takes one
+    /// until it has ended, also after [`Net::close`]. That can be four minutes later,
+    /// if your side closed first.
+    pub const fn tcp_capacity(mut self, sockets: usize) -> Self {
+        self.memory.tcp = sockets;
+        self
+    }
+
+    /// How many UDP sockets there is a place for from the start. The default is 0, and
+    /// more places are made when they are needed.
+    ///
+    /// A place is not a queue: [`bind_udp`](Net::bind_udp) still asks the allocator for
+    /// the queues, and can answer `Full`. A closed socket keeps its place until the
+    /// datagrams it still had to send have gone.
+    pub const fn udp_capacity(mut self, sockets: usize) -> Self {
+        self.memory.udp = sockets;
+        self
+    }
+
+    /// How many clients can be refused between two polls, for all TCP sockets
+    /// together. The default is 4, each 96 bytes of memory. It must be at least 1.
+    /// The number does not grow.
+    ///
+    /// A client is refused when it asks for a port that is not open, or for one whose
+    /// listener is busy. Those beyond the limit get no answer and ask again a little
+    /// later. [`Net::abort`] does not count.
+    pub const fn tcp_resets(mut self, count: usize) -> Self {
+        self.memory.resets = count;
+        self
+    }
+
+    /// How many neighbors on the link the network knows at once, `count` of IPv4 and
+    /// `count` of IPv6, together 240 octets of memory for each. The default is the
+    /// larger of 64 and the capacity for sockets. The number does not grow, and the
+    /// least `count` is 3.
+    ///
+    /// [`Limits::neighbors`] tells what happens when the network talks to more.
+    pub const fn neighbors(mut self, count: usize) -> Self {
+        self.memory.neighbors = Neighbors::Set(count);
+        self
+    }
+
+    /// The largest IP packet that the network sends, in bytes, where its device takes as
+    /// much. The default is 1500, and it must be at least 68.
+    ///
+    /// [`Limits::packet_bytes`] tells what memory it takes.
+    pub const fn packet_bytes(mut self, bytes: usize) -> Self {
+        self.memory.packet_bytes = bytes;
+        self
+    }
+
+    /// How many ICMP messages, such as answers to pings, the network keeps until they can
+    /// be sent. The default is 16, and it must be at least 4. The number does not grow.
+    ///
+    /// [`Limits::icmp_messages`] tells what memory they take.
+    pub const fn icmp_messages(mut self, count: usize) -> Self {
+        self.memory.icmp_messages = count;
+        self
+    }
+
+    /// Takes the network's memory from an allocator of yours, and gives it back when
+    /// the network is dropped. Without this it is the global allocator.
+    ///
+    /// A clone of `allocator` should be equivalent to it, as that of a reference is:
+    /// a clone of the network goes on with it.
+    ///
+    /// Each block of memory holds a clone of `allocator`. If yours is large or has
+    /// state of its own, pass a reference to it.
+    ///
+    /// ```
+    /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+    /// use fictionet_net::{Net, OwnedNet};
+    /// # use fictionet_net::phy::{Loopback, Medium};
+    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_net::address::HardwareAddress;
+    /// use std::alloc::System;
+    ///
+    /// # fn main() -> Result<(), fictionet_net::Error> {
+    /// # let mut device = Loopback::new(Medium::Ip);
+    /// let net: OwnedNet<System> = Net::builder(HardwareAddress::Ip, secrets()?)
+    ///     .allocator(System)
+    ///     .build(&mut device, Instant::ZERO)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn allocator<A2: Allocator + Clone>(self, allocator: A2) -> Builder<ACQUIRE, Capacity<A2>> {
+        Builder {
+            hardware: self.hardware,
+            secrets: self.secrets,
+            cookie_key: self.cookie_key,
+            receive_limit: self.receive_limit,
+            memory: Capacity {
+                tcp: self.memory.tcp,
+                udp: self.memory.udp,
+                resets: self.memory.resets,
+                neighbors: self.memory.neighbors,
+                packet_bytes: self.memory.packet_bytes,
+                icmp_messages: self.memory.icmp_messages,
+                allocator,
+            },
+        }
+    }
+
+    /// Makes the network, with places for as many sockets as its capacities say.
+    ///
+    /// Later it asks the allocator only in a call that opens a socket:
+    /// [`listen`](Net::listen), [`accept`](Net::accept), [`connect`](Net::connect)
+    /// and [`bind_udp`](Net::bind_udp). They ask for the buffers of the socket, and
+    /// for more places when all are taken. The buffers of a TCP socket go back once
+    /// its connection is over and you have closed it, those of a UDP socket once you
+    /// have closed it and its last datagrams have gone: in that call, or in a later
+    /// [`poll`](Net::poll). A poll never asks for memory, but it may give some back.
+    ///
+    /// With some allocators, glibc's among them, opening and closing a socket with
+    /// large buffers can take tens of microseconds more, since their memory comes from
+    /// the operating system and goes back to it each time. Smaller buffers or another
+    /// [`allocator`](Self::allocator) avoid that.
     ///
     /// Pass every later [`poll`](Net::poll) the same `device`, or another value that leads to
     /// the same network card. `now` is the present time of the clock you will poll with.
@@ -264,7 +402,11 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     ///
     /// - [`BuildError::Device`]: the hardware address is not one for this device, or
     ///   the device takes less than 68 bytes.
-    /// - [`BuildError::Layout`]: one of the [`Limits`] is too small or too large.
+    /// - [`BuildError::Layout`]: a number is too large, or one of
+    ///   [`tcp_resets`](Self::tcp_resets), [`neighbors`](Self::neighbors),
+    ///   [`packet_bytes`](Self::packet_bytes) and
+    ///   [`icmp_messages`](Self::icmp_messages) is too small. The error in it says which;
+    ///   when both are so, either may come.
     /// - [`BuildError::Allocation`]: there is not enough memory. What the allocator
     ///   had granted has gone back to it.
     /// - [`BuildError::ArenasRefused`]: there are more sockets than a network can
@@ -277,52 +419,69 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, A> {
     where
         A: Allocator + Clone,
     {
-        let mut heap = HeapOf(self.allocator.clone());
-        let later = HeapOf(self.allocator.clone());
-        self.build_on(None, &mut heap, later, device, now)
+        let mut heap = HeapOf(self.memory.allocator.clone());
+        let later = (
+            HeapOf(self.memory.allocator.clone()),
+            HeapOf(self.memory.allocator.clone()),
+        );
+        self.build_from(&mut heap, later, device, now)
     }
 
-    /// The network with its memory from `heap`, which has `octets` to give, or
-    /// tells at each request whether it has them. What a table takes to grow comes
-    /// from `later`.
-    pub(crate) fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
+    /// [`build`](Self::build), with `heap` for the memory of the new network and `later` for what
+    /// its tables of sockets ask for after that.
+    fn build_from<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
         self,
-        octets: Option<usize>,
         heap: &mut H,
-        later: G,
+        later: (G, G),
         device: &mut D,
         now: Instant,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
-        let need = self.layout(device)?;
-        let limits = self.limits.config();
-        if let Some(octets) = octets {
-            let needed = borrowed::octets::<B>(&limits, &need)?;
-            if octets < needed {
-                return Err(BuildError::TooSmall { needed });
-            }
-        }
-        let Some(((link, ip), sockets)) = owned_on(heap, later, &limits, &need) else {
-            return Err(BuildError::Allocation);
+        let tcp = [(self.memory.tcp, TcpBuffers::new())];
+        let udp = [(self.memory.udp, UdpBuffers::new())];
+        let limits = Limits {
+            tcp: &tcp,
+            udp: &udp,
+            resets: self.memory.resets,
+            neighbors: self.memory.neighbors,
+            packet_bytes: self.memory.packet_bytes,
+            icmp_messages: self.memory.icmp_messages,
         };
-        self.on(link, ip, sockets, device, now)
+        self.build_on(&limits, None, heap, later, device, now)
     }
+}
 
+impl<const ACQUIRE: bool> Builder<ACQUIRE, Limits<'_>> {
     /// Makes the network in `memory`, of which it uses
     /// [`Limits::memory_bytes`] octets at most. It allocates nothing.
     ///
+    /// Pass every later [`poll`](Net::poll) the same `device`, or another value that leads to
+    /// the same network card. `now` is the present time of the clock you will poll with.
+    ///
     /// # Errors
     ///
-    /// As [`build`](Self::build), but [`BuildError::TooSmall`] in place of
-    /// [`Allocation`](BuildError::Allocation), and [`BuildError::Layout`] also when no
-    /// memory is as large as the limits need.
+    /// - [`BuildError::Device`]: the hardware address is not one for this device, or
+    ///   the device takes less than 68 bytes.
+    /// - [`BuildError::Layout`]: one of the [`Limits`] is too small or too large, or no
+    ///   memory is as large as they need. The error in it says which; when both are so,
+    ///   either may come.
+    /// - [`BuildError::TooSmall`]: `memory` is too small for them.
+    /// - [`BuildError::ArenasRefused`]: there are more sockets than a network can
+    ///   number.
     pub fn build_in<'a, D: Device + ?Sized>(
         self,
         memory: &'a mut [MaybeUninit<u8>],
         device: &mut D,
         now: Instant,
     ) -> Result<Owned<ACQUIRE, Borrowed<'a>, NoHeap>, BuildError> {
-        let octets = Some(memory.len());
-        self.build_on(octets, &mut Region::new(memory), NoHeap, device, now)
+        let limits = self.memory;
+        self.build_on(
+            &limits,
+            Some(memory.len()),
+            &mut Region::new(memory),
+            (NoHeap, NoHeap),
+            device,
+            now,
+        )
     }
 }
 

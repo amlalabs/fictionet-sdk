@@ -91,7 +91,7 @@ open TcpLayerTopTimersTickReturnReads (csEnd endIncWith hostReads_append_reincar
 /-- The row written by an active hard close is a well-formed closed slot. -/
 theorem active_hard_icmp_slot_inv {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
@@ -131,11 +131,11 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
 keeping its earlier incarnations and any report emitted by the close. -/
 theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timers : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)
@@ -160,13 +160,13 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (lower : tookBelow tcpReading h [.below b] = [.icmp ie])
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ s.clock.val)
-    (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (mtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp s.clock.val ie, .wire (.closed s.clock.val (.hardIcmp false))]))
     (selectedSlot :
       let reported := match row.settings.reports with | .On => true | .Off => false
       let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-      ∀ cs', TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs' (l ++ logs)
+      ∀ cs', TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId slot row)) key cookieKey deviceMtu cs' (l ++ logs)
         s'.clock s'.reports_owed s'.advice_owed slot after) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
@@ -192,7 +192,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   let final := csEnd cs nm init cE []
   obtain ⟨host, _, noWire, noOpen, tagTime, silent, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie false reported
-  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have postReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, host]
     exact finalReads
@@ -364,11 +364,11 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
 /-- An active hard quote writes its native close and reports at the host clock. -/
 theorem active_hard_icmp_native_step {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timers : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)

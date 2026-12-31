@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before begun mid after : 
 /-- **`answered`**, for a poll that sends. -/
 theorem CallRan.answered (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     (room : ¬ (step.noRoom ∨ InsideFull (recordsSeen seen items))) (tcpNow : Nat)
     (stood : Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)

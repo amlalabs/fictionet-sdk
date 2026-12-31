@@ -64,7 +64,7 @@ TIME-WAIT row processes the segment itself (`retained_time_wait_taken`). Each ex
 carries the records step from `cs`. -/
 theorem arrive_phase3_timeWait_live_taken
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -79,14 +79,14 @@ theorem arrive_phase3_timeWait_live_taken
     (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hchal_cs : ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
@@ -109,7 +109,7 @@ theorem arrive_phase3_timeWait_live_taken
 processed by the TIME-WAIT row itself. -/
 theorem arrive_phase3_timeWait_live
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -124,14 +124,14 @@ theorem arrive_phase3_timeWait_live
     (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (challengeRead : ∃ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
       NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
       ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
@@ -145,7 +145,7 @@ theorem arrive_phase3_timeWait_live
 the records step from `cs`. -/
 theorem arrive_phase3_timeWait_live_records
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -160,14 +160,14 @@ theorem arrive_phase3_timeWait_live_records
     (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hchal_cs : ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)

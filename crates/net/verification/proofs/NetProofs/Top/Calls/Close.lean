@@ -1,8 +1,6 @@
 import NetProofs.Acceptance.SocketCalls
-import StackProofs.Effect.SocketSetTcp
-import StackProofs.Effect.TcpStateEq
 
-/-! # `Net::close` is the stack's release or removal of the socket's row -/
+/-! # `Net::close` is the stack's release or removal of the socket -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetAccept
@@ -92,94 +90,29 @@ theorem close_bootstrap {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
 
 /-! ## A listener -/
 
-/-- What the native test for SYN-RECEIVED answers. -/
-private theorem synReceived_eq (state : sockets.tcp.State) :
-    sockets.tcp.State.Insts.CoreCmpPartialEqState.eq state .SynReceived =
-      ok (match state with
-        | .SynReceived => true
-        | _ => false) := by
-  obtain ⟨same, run, means⟩ := StackEffect.tcp_state_eq state .SynReceived
-  rw [run]
-  cases state <;> simp_all
-
-/-- Closing a listener with no row calls nothing. With a row it reads the row's
-status; a row in SYN-RECEIVED is released, any other removed. -/
+/-- Closing a listener runs the stack's `close_listener` on it and nothing else. -/
 theorem close_listener_eq {p : PublicProfile} (n : NetOf p) (listener : fictionet_net.net.handles.TcpListener) :
     fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
-        fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener =
-      (match listener.listening.row with
-      | none => ok (.Ok (), n)
-      | some h => do
-        let status ← sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h
-        match status with
-        | .Err e => ok (gives listener () (.Err e), n)
-        | .Ok read =>
-          let r ← match read.state with
-            | .SynReceived => sockets.SocketSet.release_tcp p.tcp p.udp n.sockets h
-            | _ => sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets h
-          ok (gives listener () r.1, { n with sockets := r.2 })) := by
+        fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener = (do
+      let r ← sockets.listener.SocketSet.close_listener p.tcp p.udp n.sockets listener.listening
+      ok (gives listener () r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.close,
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesPrivateSealed.give_up]
-  cases listener.listening.row with
-  | none => simp
-  | some h =>
-    simp only [StackEffect.socket_set_tcp_eq, Std.bind_ok, Std.bind_assoc]
-    congr 1
-    funext status
-    cases status with
-    | Err e => simp [core.result.Result.Insts.CoreOpsTry.branch, gives,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, fictionet_net.net.error.SocketError.new]
-    | Ok read =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, synReceived_eq]
-      cases read.state <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;>
-      · congr 1
-        funext ⟨a, ss⟩
-        cases a <;> simp [gives, fictionet_net.net.error.SocketError.new]
+  congr 1
+  funext ⟨a, ss⟩
+  cases a <;> simp [gives, fictionet_net.net.error.SocketError.new]
 
-/-- Closing a listener with no row changes nothing and is never refused. -/
-theorem close_listener_none {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
-    {listener : fictionet_net.net.handles.TcpListener} {answer} (row : listener.listening.row = none)
+/-- So it is one public `close_listener`, whose answer the user gets. -/
+theorem close_listener {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {listener : fictionet_net.net.handles.TcpListener}
+    {answer} (minted : ListenerMinted listener.listening)
     (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
       fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener = ok (answer, n')) :
-    answer = .Ok () ∧ Leaves (.nil (stateOf n dev)) (stateOf n' dev) := by
-  rw [close_listener_eq, row] at ran
-  simp only [ok.injEq, Prod.mk.injEq] at ran
-  obtain ⟨rfl, rfl⟩ := ran
-  exact ⟨rfl, rfl⟩
-
-/-- Closing a listener with a row is a public `status`, and then, unless that
-refused the handle, one public call more: `release_tcp` for a row in SYN-RECEIVED,
-`remove_tcp` for any other. The user gets the last answer. -/
-theorem close_listener_some {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
-    {listener : fictionet_net.net.handles.TcpListener} {h : sockets.TcpHandle} {answer}
-    (row : listener.listening.row = some h) (minted : h.tag ≠ 0#u64)
-    (ran : fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
-      fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket n listener = ok (answer, n')) :
-    ∃ status, ∃ read : sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h = ok status, match status with
-      | .Err e => answer = gives listener () (.Err e) ∧
-        Leaves (before := stateOf n dev) (one (.tcpStatus h minted (.Err e) read)) (stateOf n' dev)
-      | .Ok seen => ∃ given next, answer = gives listener () given ∧
-        ((seen.state = sockets.tcp.State.SynReceived ∧ ∃ below, Leaves (before := stateOf n dev)
-            (.cons (.tcpStatus h minted (.Ok seen) read) (one (.releaseTcp h minted given next below)))
-            (stateOf n' dev)) ∨
-          (seen.state ≠ sockets.tcp.State.SynReceived ∧ ∃ below, Leaves (before := stateOf n dev)
-            (.cons (.tcpStatus h minted (.Ok seen) read) (one (.removeTcp h minted given next below)))
-            (stateOf n' dev))) := by
-  rw [close_listener_eq, row] at ran
-  obtain ⟨status, read, ran⟩ := Counted.bind_ok_inv ran
-  refine ⟨status, read, ?_⟩
-  cases status with
-  | Err e =>
-    simp only [ok.injEq, Prod.mk.injEq] at ran
-    obtain ⟨rfl, rfl⟩ := ran
-    exact ⟨rfl, rfl⟩
-  | Ok seen =>
-    obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
-    simp only [ok.injEq, Prod.mk.injEq] at rest
-    obtain ⟨rfl, rfl⟩ := rest
-    refine ⟨r.1, r.2, rfl, ?_⟩
-    split at run
-    · exact .inl ⟨‹_›, run, rfl⟩
-    · exact .inr ⟨‹_›, run, rfl⟩
+    ∃ given next below, answer = gives listener () given ∧
+      Leaves (before := stateOf n dev) (one (.closeListener listener.listening minted given next below)) (stateOf n' dev) := by
+  rw [close_listener_eq] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨r.1, r.2, run, rfl, rfl⟩
 
 end NetCalls

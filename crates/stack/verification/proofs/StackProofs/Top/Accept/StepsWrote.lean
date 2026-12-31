@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Glue.PollNetTraceStepsMade
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPoll
+import StackProofs.Top.Glue.PollNetTraceWriteProducerPosition
 
 /-! # Which step of a call wrote each frame
 

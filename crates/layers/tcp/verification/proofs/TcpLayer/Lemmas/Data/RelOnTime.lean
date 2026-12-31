@@ -61,7 +61,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Antitonicity & entry-time bounds across `RecReads` -/
 
-theorem recoverable_of_ge {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem recoverable_of_ge {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {t₁ t₂ : Nat}
     (hrec : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t₂) (hle : t₁ ≤ t₂) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t₁ := by
@@ -84,7 +84,7 @@ private theorem proj_time_le_of_entries_le {tr : List (Entry Msg)} {t : Nat}
   | _ => simp [Entry.event?] at hev
 
 theorem inc_entries_time_le_of_host_le {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm t : Nat}
     (hreads : HostReads cfgOf secret tolPpm cfg l cs cookies)
     (hhost_le : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -93,7 +93,7 @@ theorem inc_entries_time_le_of_host_le {Secret : Type}
   exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hreads hhost_le hnm
 
 theorem inc_proto_time_le_of_host_le {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm t : Nat}
     (hreads : HostReads cfgOf secret tolPpm cfg l cs cookies)
     (hhost_le : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -106,10 +106,10 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem closed_inc_ended_timed_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hreop_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
       ∀ y m, (inc.start = .reopened ∧
         inc.carried.getLast? = some (.entry (.received y m))) →
@@ -150,16 +150,16 @@ finishes every live record in `l'` (reusing `hrec` on unchanged live records and
 `hmod_live` on modified live records) and drains all owed resets and pending reports
 at time `t`. -/
 theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {t : Nat}
     (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t)
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hclock' : ClockInv mem laws config key cookieKey deviceMtu s' l')
     (hqueue' : HostQueueInv mem laws s' l')
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l')
     (hsub : ∀ e ∈ l, e ∈ l')
     (hle_l : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
@@ -176,8 +176,8 @@ theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws 
       ¬ ActiveRowOwns deviceMtu mem laws s' l' nm inc →
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns deviceMtu mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
-    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
-    (hpath' : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
+    (hicmp' : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
+    (hpath' : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' t := by
   classical
   have hrec_latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
@@ -249,7 +249,7 @@ theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws 
     · exact Or.inr (Or.inl (by omega))
 
 /-- A SEND or RECEIVE, taken or refused by the record, breaks none of the last three rules. -/
-theorem lastRulesOk_snoc_dataUser {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem lastRulesOk_snoc_dataUser {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}
     {l : List (CallsEv Msg)} {nm : Nat} {e : Entry Msg}
     (old : LastRulesOk cfgOf secret tolPpm cfg l cookies settled) (he : IsDataUserEntry e) :
@@ -261,7 +261,7 @@ theorem lastRulesOk_snoc_dataUser {Secret : Type} {cfgOf : Secret → LocalConfi
 /-- A recorded user entry that preserves the selected incarnation's protocol
 history carries the existing recovery obligations across its actual host write. -/
 theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
@@ -271,14 +271,14 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     (hnm0 : nm0 ∈ names (toHostLog l))
     (hcs_nm0 : cs nm0 = init ++ [last])
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hlast_live : ended last.proto = false)
     (hclock' : ClockInv mem laws config key cookieKey deviceMtu s'
       (l ++ [ev]))
     (hqueue' : HostQueueInv mem laws s'
       (l ++ [ev]))
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev]))
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
     (hrows' : RowsInv mem laws config key cookieKey deviceMtu s'
@@ -286,9 +286,9 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
       (l ++ [ev]))
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
-    (rules : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (rules : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
         (tcpCookieTags cookieKey) →
-      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
+      LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
         (tcpCookieTags cookieKey))
     (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -368,7 +368,7 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
 theorem onTime_snoc_dataUser_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
@@ -377,14 +377,14 @@ theorem onTime_snoc_dataUser_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : Tc
     (hnm0 : nm0 ∈ names (toHostLog l))
     (hcs_nm0 : cs nm0 = init ++ [last])
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hlast_live : ended last.proto = false)
     (hclock' : ClockInv mem laws config key cookieKey deviceMtu s'
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
     (hqueue' : HostQueueInv mem laws s'
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
     (hrows' : RowsInv mem laws config key cookieKey deviceMtu s'

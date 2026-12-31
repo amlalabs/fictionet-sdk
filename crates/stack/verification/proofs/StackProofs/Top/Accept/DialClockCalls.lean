@@ -81,10 +81,20 @@ private theorem dial_moved {reads now micros : U64} (reached : PublicReached p b
         row.incarnation.isn_chosen_at.val = numberClock ms micros) := by
   obtain ⟨rel, -, -, dials⟩ := reached.tcp
   obtain ⟨numbered, _, counted⟩ := TcpTop.named_number rel (mem_names_of_conn_mem on.2.choose_spec.1)
-  have numbers := moved.chosen p.storage.tcpLayer p.storage.tcpEntries counted
+  have numbers := moved.chosen p.storage.tcpLayer p.storage.tcpEntries p.storage.tcpMemory counted
   exact DialClock.step (s := (clockedSockets before.sockets now micros).tcp.host)
     (s' := tcpAtMtu after.sockets.tcp.host next.base.mtu) clock dials.marked (moved.name_kept numbered counted)
     (fun _ _ => numbers.new_number) there.tcp.1 (follows.tcpLog ▸ on.append) slot same open_
+
+/-- A call on a listener gives no dial its number, and takes none away. -/
+theorem _root_.StackGlue.Poll.PublicReached.dial_clock_of_listener (reached : PublicReached p before m)
+    (call : PublicCall p before after) (many : call.onListener = true) (on : DialTo m.tcpLog nm pair) {chosen : Option Nat}
+    (clock : DialClock Mem before.sockets.tcp.host nm chosen) : DialClock Mem after.sockets.tcp.host nm chosen := by
+  obtain ⟨rel, -, -, dials⟩ := reached.tcp
+  cases chosen with
+  | some _ => exact clock.stays dials.marked (reached.name_kept call (mem_names_of_conn_mem on.2.choose_spec.1))
+  | none =>
+    exact (call.listener_steps many .any trivial fun _ _ => trivial).1.unnumbered (mtu := m.base.mtu) rel dials.marked on clock
 
 /-- **When a dial has its number.** One that had none has the clock's of this call, if the call is a poll. -/
 theorem _root_.StackGlue.Poll.PublicReached.dial_clock (reached : PublicReached p before m) (due : TcpDueKept before)
@@ -110,7 +120,10 @@ theorem _root_.StackGlue.Poll.PublicReached.dial_clock (reached : PublicReached 
     · exact absurd ⟨active, none_⟩ (due.dials_polled reached there call ((polls_shownBy call).trans polling) slot open_)
     · exact ⟨active, seated, chosen.trans (numberClock_in_call there from_ (upTo.trans early))⟩
   | false =>
-    rcases reached.tcp_moved call polling with moved | ⟨_, ran⟩
+    cases many : call.onListener with
+    | true => exact reached.dial_clock_of_listener call many on clock
+    | false =>
+    rcases reached.tcp_moved call polling many with moved | ⟨_, ran⟩
     · -- No time is after the last one.
       obtain ⟨_, _, moved⟩ := moved 18446744073709551615#u64
       intro row slot same open_

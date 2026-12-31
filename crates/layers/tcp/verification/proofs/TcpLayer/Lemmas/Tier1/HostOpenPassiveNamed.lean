@@ -14,7 +14,7 @@ import TcpLayer.Lemmas.Scoreboard
 /-! # A passive OPEN on a CLOSED reusable row is accepted
 
 Several passive OPENs may listen on one port and address:
-`Tcp.host_open_passive` on a row in CLOSED that the host may reuse answers
+`Tcp.host_open_passive` on a row in CLOSED that has memory and that the host may reuse answers
 a name, whatever the other rows hold. It reads no other row
 (`TcpLayerHostOpenPassive.Opened`); the reset the row still owes, if any,
 goes into the owed ring first, which has room (`row_reusable`). -/
@@ -81,6 +81,7 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (atIdx : Usize) (port : U16)
     (tbound : fictionet_interface_streams.tcp.TcpBound) (c : conn.Conn Bf Rn)
+    (memory : Tcp.has_memory mem s atIdx = ok true)
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows atIdx = ok (some c))
     (closed : c.incarnation.state = .Closed)
     (reusable : Tcp.row_reusable mem s atIdx = ok true)
@@ -117,6 +118,6 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 port b g
   rw [(initialized c1Closed).result] at run
   refine ⟨g, _, (TcpLayerHostOpenPassive.host_open_passive_effect mem s atIdx port tbound _ _).mpr
-    (.opened slot noRefusal reusable flush next slot1 readBound run), by rw [gVal, sameGen]⟩
+    (.opened memory slot noRefusal reusable flush next slot1 readBound run), by rw [gVal, sameGen]⟩
 
 end TcpLayerTier1

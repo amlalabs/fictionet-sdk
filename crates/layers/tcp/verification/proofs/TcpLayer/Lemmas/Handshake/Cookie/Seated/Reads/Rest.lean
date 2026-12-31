@@ -23,7 +23,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -78,7 +78,7 @@ theorem seated_syn_sent
   SeatedFacts.syn_sent (run.seatedFacts) _
 
 /-- `crossing_taken` of the seated row. -/
-theorem seated_crossing_taken
+theorem seated_crossing_taken {config : RowPlaces}
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     CrossingTaken (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
   SeatedFacts.crossing_taken op.shape op.proto
@@ -143,7 +143,7 @@ theorem seated_awaited_open
 theorem seated_awaited_quiet
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    (op : Seating deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     AwaitedQuiet (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
   SeatedFacts.awaited_quiet (run.seatedFacts) op.proto op.synAckEct
 
@@ -155,7 +155,7 @@ theorem seated_syn_unseen
   SeatedFacts.syn_unseen (run.seatedFacts)
 
 /-- `synack_head` of the seated row. -/
-theorem seated_synack_head
+theorem seated_synack_head {config : RowPlaces}
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent eff).state → (TcpEffect.cookieSynAckSent seatedRow sent eff).state ≠ .TimeWait →
       TcpLayerTopRowSynUnacked.SynAckOwedHead (seatInc inc p a r rm s sm) :=
@@ -193,7 +193,7 @@ theorem seated_syn_recv_fresh
 theorem seated_syn_recv_lost
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent)
-    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    (op : Seating deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     SynRecvLost (TcpEffect.cookieSynAckSent seatedRow sent eff) (seatInc inc p a r rm s sm) :=
   SeatedFacts.syn_recv_lost (run.seatedFacts) op.shape op.proto
 

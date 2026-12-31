@@ -180,7 +180,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       tcp := ⟨tcpNext, reached.tcp.2.1, reached.tcp.2.2.1, reached.tcp.2.2.2.of_unblocked reached.tcp.1 told⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
-        ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms, aged.sizes.queues reached.udp.queues,
+        ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms,
           udpNext.ledgerKept.order reached.udp.order⟩
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with

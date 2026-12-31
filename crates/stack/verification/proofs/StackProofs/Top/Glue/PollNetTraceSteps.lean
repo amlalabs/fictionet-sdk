@@ -1,6 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceStepPoll
-import StackProofs.Top.Glue.PollNetTraceStepAccept
+import StackProofs.Top.Glue.PollNetTraceStepListener
 import StackProofs.Top.Glue.PollNetTraceStepPollIngressSingle
 import StackProofs.Top.Glue.PollNetTraceStepPollEgress
 import StackProofs.Top.Glue.PollNetTraceStepPollAt
@@ -71,7 +71,7 @@ import StackProofs.Top.Glue.PollNetTraceStepUdpPeekSlice
 
 /-! # Every public call steps from a reached state to a reached state
 
-One case for each constructor, each with its law from its own file. `public_call_stepsSaw` says of the step that
+One case for each constructor, each with its law from its own file, and one for the calls on a listener. `public_call_stepsSaw` says of the step that
 the native code of the call made it (`Saw`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -80,9 +80,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- Every public call made a step that its native code names. -/
+/-- Every public call but those on a listener, which are made of others, made a step that its native code names. -/
 theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    {model : PublicModel p} (reached : PublicReached p before model) : call.StepsSaw model := by
+    (one : call.onListener = false) {model : PublicModel p} (reached : PublicReached p before model) : call.StepsSaw model := by
   cases call with
   | poll _ _ _ ran => exact PublicCall.poll_steps reached ran
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
@@ -114,10 +114,11 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | hasGroup4 _ _ ran => exact PublicCall.hasGroup4_steps reached ran
   | hasGroup6 _ _ ran => exact PublicCall.hasGroup6_steps reached ran
   | udpMaxSizes _ _ _ _ ran => exact PublicCall.udpMaxSizes_steps reached ran
-  | addTcp _ _ ran => exact PublicCall.addTcp_steps reached ran
+  | addTcp _ _ _ ran => exact PublicCall.addTcp_steps reached ran
   | removeTcp _ _ _ _ ran => exact PublicCall.removeTcp_steps reached ran
   | releaseTcp _ _ _ _ ran => exact PublicCall.releaseTcp_steps reached ran
-  | accept _ _ _ _ _ ran => exact PublicCall.accept_steps reached ran
+  | openListener | accept | closeListener | abortListener | setListenerOptions => cases one
+  | listenerStatus | listenerOptions => exact .quiet rfl reached
   | listen _ _ _ _ _ ran => exact PublicCall.listen_steps reached (StackEffect.tcp_view_listen p.tcp ▸ ran)
   | connect _ _ _ _ _ _ _ ran => exact PublicCall.connect_steps reached (StackEffect.tcp_view_connect p.tcp ▸ ran)
   | setTcpOptions _ _ _ _ _ ran =>
@@ -142,7 +143,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | tcpPeek _ _ _ _ ran => exact PublicCall.tcpPeek_steps reached ran
   | tcpPeekSlice _ _ _ _ _ _ ran =>
     exact PublicCall.tcpPeekSlice_steps reached (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)
-  | addUdp _ _ ran => exact PublicCall.addUdp_stepsSaw reached ran
+  | addUdp _ _ _ ran => exact PublicCall.addUdp_stepsSaw reached ran
   | removeUdp _ _ _ _ ran => exact PublicCall.removeUdp_steps reached ran
   | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_stepsSaw reached (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
@@ -172,6 +173,8 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
 /-- Every public call has a step. -/
 theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model :=
-  (public_call_stepsSaw call reached).steps
+  match on : call.onListener with
+  | false => (public_call_stepsSaw call on reached).steps
+  | true => call.steps_on_listener on reached
 
 end StackGlue.Poll

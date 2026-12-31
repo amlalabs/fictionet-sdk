@@ -16,14 +16,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- A segment on a record goes between the sockets of the record, and keeps the rules of what is sent. -/
 theorem sent_ok_between {cfg : EndpointConfig} {log : List (HostEv Message)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {x : Tagged Message} (entry : .conn nm x ∈ log) {tx : Tx}
     {more : SendMore} (sent : x.ev = .entry (.sent tx more)) :
-    ∃ pair net a before, x.pair = some pair ∧ network pair = some net ∧ SendOk net (cfgOf secret) a before tx ∧
+    ∃ pair net a before, x.pair = some pair ∧ network pair = some net ∧ SendOk net ((cfgOf secret).of nm) a before tx ∧
       tx.seg.header.srcPort = pair.localSocket.port ∧ tx.seg.header.dstPort = pair.remoteSocket.port := by
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp (TcpLayerCookie.mem_subLog_of_conn_mem' entry)
   have record := reads.1 nm (mem_names_of_conn_mem entry)

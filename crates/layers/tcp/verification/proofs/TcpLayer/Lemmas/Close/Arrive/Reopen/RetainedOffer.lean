@@ -29,11 +29,11 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O}
 /-- A listener-only scan that finds no row leaves the host log without a
 matching listener for the same addresses and ports. -/
 theorem firstMatchingListener_none_of_find
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {source destination : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log)
     (netRead : network_of source destination = ok (some net))
     (find : Tcp.find_for_with true mem host net sp dp = ok none) :
@@ -74,13 +74,13 @@ theorem firstMatchingListener_none_of_find
 first matching listener of the host log, or with the row's own offer when the
 log holds no matching listener. -/
 theorem retained_offer_read
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E} {offers : Bool}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {sp dp : U16} {seg : arrive.Seg} {mss : Option U16} {mtu : U32}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_calls_Active
 public import FictionetStack.Groups.sockets_tcp_next_ephemeral
 public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT

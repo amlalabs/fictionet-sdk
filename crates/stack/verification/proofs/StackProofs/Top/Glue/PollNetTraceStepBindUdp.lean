@@ -10,10 +10,12 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindShadow
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindStandingRooms
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
-import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseNative
+import StackProofs.Top.Glue.PollPublicUdpLifecycleNamed
 import StackProofs.Top.Glue.PollNetTraceUdpRooms
 import StackProofs.Top.Glue.PollNetTraceUdpBindOrdinal
 import UdpLayer.Step.BindAt
+import UdpLayer.Top.BindMoves
+import UdpLayer.Top.SizesKept
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open fictionet_interface_datagrams_with_ports (BindOutcome BindRequest)
@@ -34,18 +36,19 @@ external owed report only in the ordinary reading. -/
 private theorem public_bind_shadow_step {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (RowsOf mem))
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    {c : Cfg} {before after : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
+    {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf c facts) {before after : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (body : PublicSourceBody mem c before q ups n tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
-    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
+    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : UdpLayerSim.Unbound mem sock)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
     (ran : Udp.bind_at mem before slot req = ok (answer, after)) :
     ∃ shadow next g,
       next = { publicSourceOrdinaryState refusal after with rows := next.rows } ∧
       SameNonTxRows mem n after.rows next.rows ∧
-      BindStep mem c { publicSourceOrdinaryState refusal before with rows := shadow }
+      BindStep mem facts c { publicSourceOrdinaryState refusal before with rows := shadow }
         { q.udp with sending := [] } ups n g req out
         (some (.Bound answer (boundHandle slot answer))) next := by
   have inside : slot.val < n.val := by
@@ -61,8 +64,8 @@ private theorem public_bind_shadow_step {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨sock', found, agreement⟩ := initialRows.row_some_of_left rows inside read'
   obtain ⟨g, view⟩ := sim.rows
   obtain ⟨answer', next, native⟩ :=
-    bind_at_sim_from_rows mem metaLaw rows sim.config.cfg_ok sim view
-      ⟨sock', found, agreement.port ▸ free⟩ req out
+    bind_at_sim_from_rows mem rules metaLaw rows sim.config.cfg_ok sim view
+      ⟨sock', found, unbound_nonTx agreement free⟩ req out
   have normalized : Udp.bind_at mem (publicSourceOrdinaryState refusal before) slot req =
       ok (answer, publicSourceOrdinaryState refusal after) := by
     cases refusal with
@@ -90,11 +93,11 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
-    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
+    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : UdpLayerSim.Unbound mem sock)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
     (ran : Udp.bind_at mem before slot req = ok (answer, after)) :
-    ∃ reply udp',
-      let event := selectedBindEvent (cfgWithLive c₀ q.live) q.res req reply
+    ∃ place reply udp',
+      let event := bindTold (cfgWithLive c₀ q.live) q.res.udp req place reply
       Udp.Host.ResolutionEvent.step (effectiveConfigFacts facts₀ c₀ q.live) q.res
         (.ordinary event) { q.res with udp := udp' } ∧
       udp'.sending = q.res.udp.sending ∧
@@ -105,52 +108,34 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
         (h ++ (selectedBindItems slot req answer out).map PublicUdpHistoryItem.layerEvent) ∧
       UdpNonTxBody mem (cfgWithLive c₀ q.live) (publicSourceOrdinaryState refusal after) udp'
         (publicUdpPortHistory (h ++ (selectedBindItems slot req answer out).map PublicUdpHistoryItem.layerEvent)) n := by
-  let c := cfgWithLive c₀ q.live
   let currentFacts := effectiveConfigFacts facts₀ c₀ q.live
   have grounds := layerFactsOf_effective facts q.live
-  obtain ⟨shadow, next, g, fields, agreement, step⟩ :=
-    public_bind_shadow_step rows metaLaw st.body read free out ran
-  obtain ⟨reply, host, result, _⟩ := step
-  let selection := ephemeralDrawOf c.ephemeralKey q.res.udp.ephemeralBinds q.res.udp.host.ports (bindOf req)
-  let command : Udp.Host.Event Msg :=
-    .bind (hostAddressesOf c) ephemeralFacts selection (bindOf req) (some c.slotCount)
-  let event : Udp.Host.Ev Msg := .step command (.bind reply)
-  let udp' : Udp.Host.Run :=
-    { q.res.udp with
-      host := host
-      ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.res.udp.ephemeralBinds command (.bind reply) }
-  have factual : event.Factual currentFacts q.res.udp :=
-    ⟨grounds.host_addresses.symm, grounds.ephemeral.symm, by rw [grounds.ephemeral_draw], grounds.max_ports.symm⟩
-  have noEnd : ∀ port, command = .permitBootstrap port →
-      (Udp.Host.Result.bind reply : Udp.Host.Result Msg) = .bootstrap .permitted → False := by
-    intro _ impossible _
-    dsimp only [command] at impossible
-    cases impossible
-  have udpStep : Udp.Host.RunStep q.res.udp event udp' :=
-    Udp.Host.runStep_step_iff.mpr
-      { send_error_room := fun _ impossible => by dsimp only [command] at impossible; cases impossible
-        unreachable := fun _ _ _ impossible => by dsimp only [command] at impossible; cases impossible
-        step := result.step
-        sending := (Udp.Host.sending_after_eq_self noEnd _).symm
-        errors := rfl
-        ephemeral_binds := rfl }
-  have resStep : Udp.Host.ResolutionEvent.step currentFacts q.res (.ordinary event) { q.res with udp := udp' } :=
-    ⟨st.body.agrees, st.body.agrees, factual, udpStep, (Udp.Host.pending_after_eq_self noEnd _).symm⟩
+  obtain ⟨shadow, next, g, fields, agreement, bind⟩ := public_bind_shadow_step rows metaLaw grounds st.body read free out ran
+  obtain ⟨place, reply, bound, resStep, below, above, up, down, sim⟩ := bind.moves grounds st.body.agrees
+  let event := bindTold (cfgWithLive c₀ q.live) q.res.udp req place reply
+  let udp' : Udp.Host.Run := { bound with sending := q.res.udp.sending }
   have runs := Rfc.Runs.snoc st.run
     (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.base (.ordinary event))))
       { q with res := { q.res with udp := udp' } } from ⟨rfl, resStep⟩)
-  refine ⟨reply, udp', resStep, rfl, runs, ?_, ?_⟩
+  refine ⟨place, reply, udp', resStep, rfl, runs, ?_, ?_⟩
   · refine publicUdp_append_base_events (events := [.ordinary event]) (step := selectedBindItems slot req answer out)
-      st.kept ⟨_, runs⟩ rfl ?_ ?_ .nil
-    · change [_] = [udpPullReading.above (ups (publicUdpLayerItems h)) (.call (.inl (.Bind req, out)))]
+      st.kept ⟨_, runs⟩ ?_ ?_ ?_ ?_
+    · rw [List.flatMap_singleton]; exact congrArg (List.map Sum.inl) below
+    · rw [List.flatMap_singleton, show (Udp.Host.ResolutionEvent.ordinary event).above = _ from above]
+      change [_] = [udpPullReading.above (ups (publicUdpLayerItems h)) (.call (.inl (.Bind req, out)))]
       rw [udpPullReading_above_call_inl]; rfl
-    · exact .cons ((udpReading_up_iff (.answer (some (.Bound answer (boundHandle slot answer)), out))
-        (.result (.bind reply))).2 result.answer) .nil
+    · rw [List.flatMap_singleton, List.forall₂_map_right_iff]
+      obtain ⟨_, _, answered, rest, is⟩ := List.forall₂_cons_left_iff.mp up
+      cases rest
+      rw [show (Udp.Host.ResolutionEvent.ordinary event).up = _ from is]
+      exact .cons ((udpReading_up_iff (.answer (_, _)) _).2 answered) .nil
+    · rw [List.flatMap_singleton, show (Udp.Host.ResolutionEvent.ordinary event).down = [] from down]
+      exact .nil
   · rw [publicUdpPortHistory_append_layer, projectUdpHistory_append, ups_append, ← publicUdpPortHistory_eq]
     have shadowRows := publicSourceOrdinaryState_rows refusal after
     have ordinaryRows : SameNonTxRows mem n (publicSourceOrdinaryState refusal after).rows next.rows := by
       rw [shadowRows]; exact agreement
-    refine (UdpNonTxBody.of_sim result.sim).with_state (sending := q.res.udp.sending) rows ordinaryRows.symm ?_
+    refine (UdpNonTxBody.of_sim sim).with_state (sending := q.res.udp.sending) rows ordinaryRows.symm ?_
     rw [fields]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -192,20 +177,22 @@ private theorem bind_at_checks_true {mem : memory.Memory UM U P Rows Addr} (rows
 send queue. The intermediate row uses the original transmit queue and the
 returned receive port and receive queue. -/
 private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
-    (rows : RowsOk (RowsOf mem))
+    (rowStorage : Machines.Storage.RowsLawful (RowsOf mem))
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payloadLaw : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     {c : Cfg} {before after : UdpState} {q : Udp.Host.RunWithResolution} {udp' : Udp.Host.Run}
     {ups ups' : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (body : PublicSourceBody mem c before q ups n tagged entries refusal)
     (table : UdpNonTxBody mem c (publicSourceOrdinaryState refusal after) udp' ups' n)
     (sending : udp'.sending = q.udp.sending)
-    {slot : Usize} {sock : Socket U P} (inside : slot.val < n.val)
+    (octets : udp'.sockets.map (·.octets) = q.udp.sockets.map (·.octets)) {slot : Usize} {sock : Socket U P} (inside : slot.val < n.val)
     (read : (RowsOf mem).row before.rows slot = ok (some sock))
     {req : BindRequest} {port : fictionet_interface_datagrams_with_ports.ReceivePort}
     (ran : Udp.bind_at mem before slot req = ok (.Bound port, after)) :
     PublicSourceBody mem c after { q with udp := udp' } ups' n tagged
       (entries.map (.onRow slot (·.rechecked c.s4 c.s6 c.addrs))) refusal := by
+  have rows := udpRowsOkOfLawful rowStorage
   obtain ⟨es, met, pay, queue⟩ := (body.fifo slot sock inside read).tx
   obtain ⟨_, row, es', met', written, _, _, _, _, _, _, _, _, _, _, _, view', checked⟩ :=
     udp_bind_at_selected_queue_rechecked mem metaLaw rows read queue.view body.config.addresses ran
@@ -251,10 +238,14 @@ private theorem public_bind_source_queue {mem : memory.Memory UM U P Rows Addr}
       · exact .inr ⟨o, o, there, unchanged.trans there, rfl⟩
   have midBody :=
     body.with_nonTx (show UdpNonTxBody mem c (publicSourceOrdinaryState refusal mid) udp' ups' n from midTable)
-      midTx sending error
+      midTx sending octets error
+  have size : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx row.tx := by
+    obtain ⟨_, now, sizes⟩ := (bind_at_sizes metaLaw payloadLaw rowStorage ran).some_ slot sock read
+    cases Library.ok_inj (now.symm.trans written)
+    exact sizes.tx
   have writeback : UdpSendRowWritten mem mid after slot prior row :=
     ⟨⟨rfl, swapped.count.symm, selected, written, fun i apart => (others i apart).symm⟩,
-      rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, size⟩
   rw [body.config.source4, body.config.source6] at checked
   exact midBody.row_rechecked inside writeback queue.view view' checked
 
@@ -270,23 +261,25 @@ private theorem public_bind_occupied {UE : Type}
   obtain ⟨slots, named, readNamed, _, _, namedAt, namedState, _⟩ := table.named_of_lookup minted lookup
   obtain ⟨entries, read, length, count, all⟩ := table.backing
   obtain rfl := Library.ok_inj (readNamed.symm.trans read)
-  refine ⟨frame.count.trans table.rowCount, slots, read, length, count, fun i entry inside present => ?_⟩
-  have before_ := all i entry inside present
-  cases state : entry.state with
-  | Named | Leaving => simpa only [state] using before_
-  | Free =>
-    rw [state] at before_
-    refine ⟨before_.1, fun row found => ?_⟩
-    by_cases chosen : i = slot
-    · subst i
-      have equal := Option.some.inj (namedAt.symm.trans present)
-      rw [equal, state] at namedState
-      cases namedState
-    · exact before_.2 row ((frame.others i chosen).symm.trans found)
+  have other {i : Usize} {entry} (present : slots[i]? = some entry) (unnamed : entry.state ≠ .Named) : i ≠ slot := by
+    rintro rfl
+    exact unnamed (Option.some.inj (namedAt.symm.trans present) ▸ namedState)
+  refine ⟨frame.count.trans table.rowCount, ⟨slots, read, length, count, fun i entry inside present => ?_⟩, table.few,
+    table.leaving, fun found readFound i entry present unnamed row now => ?_⟩
+  · have before_ := all i entry inside present
+    cases state : entry.state with
+    | Named | Leaving => simpa only [state] using before_
+    | Free =>
+      rw [state] at before_
+      exact ⟨before_.1, fun row found => before_.2 row
+        ((frame.others i (other present (by simp [state]))).symm.trans found)⟩
+  · cases Library.ok_inj (read.symm.trans readFound)
+    exact table.unbound slots read i entry present unnamed row ((frame.others i (other present unnamed)).symm.trans now)
 
 private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
-    (rows : RowsOk (RowsOf mem))
+    (rowStorage : Machines.Storage.RowsLawful (RowsOf mem))
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (payloadLaw : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} (facts : LayerFactsOf c₀ facts₀)
     {before after : UdpState} {q : RunWithConfig} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {n : Usize}
@@ -294,24 +287,25 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState mem c₀ facts₀ n before l h q tagged entries refusal)
     {slot : Usize} {sock : Socket U P}
-    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : sock.port = 0#u16)
+    (read : (RowsOf mem).row before.rows slot = ok (some sock)) (free : UdpLayerSim.Unbound mem sock)
     {req : BindRequest} {answer : BindOutcome} (out : Slice U8)
     (ran : Udp.bind_at mem before slot req = ok (answer, after))
     (refused : ∀ why, answer = .Refused why → after.rows = before.rows) :
-    ∃ reply afterModel,
+    ∃ place reply afterModel,
       PublicSourceState mem c₀ facts₀ n after
-        (l ++ [.configured (.pull (.base (.ordinary (selectedBindEvent (cfgWithLive c₀ q.live) q.res req reply))))])
+        (l ++ [.configured (.pull (.base (.ordinary (bindTold (cfgWithLive c₀ q.live) q.res.udp req place reply))))])
         (h ++ (selectedBindItems slot req answer out).map PublicUdpHistoryItem.layerEvent)
         afterModel tagged (bindSourceEntries (cfgWithLive c₀ q.live) slot answer entries) refusal := by
-  obtain ⟨reply, udp', step, sends, runs, kept, table⟩ :=
+  have rows := udpRowsOkOfLawful rowStorage
+  obtain ⟨place, reply, udp', step, sends, runs, kept, table⟩ :=
     public_bind_model_step rows metaLaw facts st read free out ran
   have frame := bind_at_frame rows ran
   have error : after.send_error = before.send_error ∧ after.send_error_at = before.send_error_at := by
     rw [frame.fields]; exact ⟨rfl, rfl⟩
-  refine ⟨reply, { q with res := { q.res with udp := udp' } }, runs, kept,
+  refine ⟨place, reply, { q with res := { q.res with udp := udp' } }, runs, kept,
     ?_,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary step
-      fun _ impossible => by simp [selectedBindEvent] at impossible,
+      (fun _ impossible => by cases reply <;> cases impossible),
     fun empty e he hop failed =>
       have ⟨old, queued, was⟩ : ∃ old ∈ entries, old.wait = .failed hop := by
         cases answer with
@@ -323,11 +317,11 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
       have inside : slot.val < n.val := by
         by_contra past
         exact nomatch Library.ok_inj (read.symm.trans (rows.past _ _ _ st.body.count (Nat.le_of_not_lt past)))
-      exact public_bind_source_queue rows metaLaw st.body table sends inside read ran
+      exact public_bind_source_queue rowStorage metaLaw payloadLaw st.body table sends (octets_of_base (after := { q.res with udp := udp' }) step) inside read ran
     | Refused why =>
       have unchanged := refused why rfl
       exact st.body.with_nonTx table (by rw [unchanged]; exact SameSendQueues.refl rows before.rows)
-        sends error
+        sends (octets_of_base (after := { q.res with udp := udp' }) step) error
   · intro i row written
     by_cases selected : i = slot
     · subst i
@@ -436,8 +430,21 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
     refine stays fun _ _ enters => ?_
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (lookup.symm.trans enters.1))
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans enters.2.1))
-    exact occupied enters.2.2
-  | checked slot row result final lookup read free layer =>
+    exact occupied enters.2.2.port
+  | checked slot row result final lookup read _ layer =>
+    by_cases free : UdpLayerSim.Unbound (udpMemOf p.udp) row
+    swap
+    · have unchanged : final = before.sockets.udp.udp := by
+        cases (bind_at_effect _ _ _ _ _ _).mp layer with
+        | invalid | missing | occupied | inUse => rfl
+        | noPort _ here open_ | drawn _ here open_ | named _ here open_ =>
+          obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans here))
+          exact (free open_).elim
+      subst unchanged
+      refine stays fun _ _ enters => ?_
+      obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (lookup.symm.trans enters.1))
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans enters.2.1))
+      exact free enters.2.2
     let next : p.UdpTable := { before.sockets.udp with udp := final }
     let req : BindRequest := { address := endpoint.address, port := endpoint.port, remote := none }
     let out := Slice.new U8
@@ -446,7 +453,6 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
     have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
     have table := public_bind_occupied reached.udp.carrier.table minted lookup (bind_at_frame rows layer)
     have rooms := public_bind_rooms reached.udp.rooms ran
-    have queues := (udpSockets_bind_steady p.storage.udpLayer ran).sizes.queues reached.udp.queues
     have refused : ∀ why, result = .Refused why → final.rows = before.sockets.udp.udp.rows := by
       intro why eq
       subst result
@@ -460,11 +466,12 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       · exact congrArg (fun table : p.UdpTable => table.udp.rows) stutter
       · exact congrArg (fun table : p.UdpTable => table.udp.rows) drawn
     obtain ⟨q, tagged, st, aligned⟩ := reached.udp.aligned
-    obtain ⟨reply, q', advanced⟩ :=
-      public_bind_source_state rows (Lawful.of_chain p.storage.udpLayer.metas) model.base.udpLayer
+    obtain ⟨place, reply, q', advanced⟩ :=
+      public_bind_source_state p.storage.udpLayer.rows (Lawful.of_chain p.storage.udpLayer.metas)
+        (Lawful.of_chain p.storage.udpLayer.payload) model.base.udpLayer
         st read free out layer refused
     let cfg := cfgWithLive model.base.udpCfg q.live
-    let run := [RetainedUdpEvent.configured (.pull (.base (.ordinary (selectedBindEvent cfg q.res req reply))))]
+    let run := [RetainedUdpEvent.configured (.pull (.base (.ordinary (bindTold cfg q.res.udp req place reply))))]
     let history : PublicSourceHistory := { model.udp with
       ordinary := model.udp.ordinary ++ run
       log := model.udp.log ++ extension
@@ -504,9 +511,9 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       have there := public_bind_valid reached host (history := history)
         (accepted := model.accepted) rfl rfl (.refl _)
         ⟨rows'.carrier table aligned'.source_positions, ⟨q', tagged, advanced, aligned'⟩,
-          ⟨owing, ledger, owed.kept slotReport⟩, rooms, queues, reached.udp.order⟩
+          ⟨owing, ledger, owed.kept slotReport⟩, rooms, reached.udp.order⟩
         (fun ended => ended.quiet quietItems) sizes
-      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
+      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res.udp, place, reply, rfl, rfl⟩, there⟩
     | Bound port =>
       let recheck : PublicSourceEntry → PublicSourceEntry := .onRow slot (·.rechecked cfg.s4 cfg.s6 cfg.addrs)
       let accepted := model.accepted.map (PublicUdpOrdinalEntry.mapSource recheck)
@@ -520,10 +527,10 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
         ⟨logged', q', tagged, advanced⟩
       have there := public_bind_valid reached host (history := history) (accepted := accepted)
         rfl rfl (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot))
-        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms, queues,
+        ⟨rows'.carrier table positions, ⟨q', tagged, advanced, ordinal⟩, ⟨owing, ledger', owed'⟩, rooms,
           UdpLedgerKept.order (.mapSource _ ((KeepsBootstraps.rechecked _ _ _).onRow slot)) reached.udp.order⟩
         (fun terminal => (frame terminal).2.2.2.2.2.1) sizes
-      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res, reply, rfl, rfl⟩, there⟩
+      exact ⟨_, _, .inr ⟨slot, row, _, final, ⟨lookup, read, free⟩, layer, cfg, q.res.udp, place, reply, rfl, rfl⟩, there⟩
 
 /-- A public bind is a copy of the interface's settings to UDP, then a bind on its table. -/
 theorem PublicCall.bindUdp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}

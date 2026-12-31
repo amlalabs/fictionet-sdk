@@ -180,13 +180,13 @@ theorem report_discards_incomplete_tcp_quote
   · unfold icmpQuotedPair
     rw [ite_eq_right (fun h => Nat.not_le_of_lt hshort h.2.1)]
 
-theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usize}
+theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Nat → Usize}
     {key : Std.Array U8 32#usize} (t : Nat) (e : IcmpError Msg)
-    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (before : UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (unmatched : e.protocol = 6 → ∀ pair, icmpQuotedPair e = some pair →
-      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      ∀ cs, HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
         pair ∉ (held cs (toHostLog l)).tcbs) :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+    UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.unmatchedIcmp t e]) (tcpCookieTags cookieKey) := by
   apply unmatchedIcmpOk_append_iff.mpr
   refine ⟨before, ?_⟩

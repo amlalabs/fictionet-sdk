@@ -126,7 +126,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -140,7 +140,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -435,7 +435,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot
     (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 H.recs H.net_eq H.syn
   have hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
@@ -475,12 +475,12 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
       rw [TcpLayerTopDataProcBurst.optCwnd_true]; exact Nat.le_of_eq rfl⟩)
   · -- `ReactionStep`: the cut's record (`same_ack_quiet_cut_step`)
     rw [hr]
-    change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    change ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         TcpLayerTopDataProcBurst.optEntry (none : Option Nat)
           (fun n => Entry.report (X).t (.urgent n)))
       (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' (X).t true)
-    refine TcpLayerTopEceCutReaction.same_ack_quiet_cut_step config.receive_bytes key net
+    refine TcpLayerTopEceCutReaction.same_ack_quiet_cut_step (config.receive_bytes (slotRecordId at_ c)) key net
       htime hun ?_ hru hpc' hcw' hss' (Nat.le_of_eq (congrArg UScalar.val hmss'))
       (fun _ hE => absurd hE (by rw [enters_false H hiu hnf2]; decide)) ?_ ?_ rfl hece hmay hred
     · intro _

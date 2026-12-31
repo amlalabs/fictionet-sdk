@@ -25,6 +25,7 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s next : Tcp M Bf Rn Rw Ow} {nm : TcpName}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-! ## Preserved row endpoints across egress (`SameRowEnds`) -/
 
@@ -605,7 +606,7 @@ theorem SameRowEnds.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
   sameRowEnds_of_rowsRel ((RowsRel.of_pull laws run).mono fun _ _ _ ⟨_, hEq⟩ => by
     subst hEq; exact .of_same)
 
-theorem SameRowEnds.of_settle (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
+private theorem SameRowEnds.of_settle_alone (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     (run : Tcp.settle mem s at_ = ok (did, next)) : SameRowEnds mem nm s next := by
   rw [TcpEffect.Tcp.settle_eq] at run
   obtain ⟨o, _, run⟩ := Library.bind_ok_inv run
@@ -685,6 +686,17 @@ theorem SameRowEnds.of_settle (laws : TcpStorageLaws mem) {at_ : Usize} {did : B
               obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
               exact sameRowEnds_of_write_slot laws slot rfl .of_same
           exact h1.trans (clearTail run)
+
+/-- Other memory in a row leaves its ends. -/
+theorem SameRowEnds.of_refitted {at_ : Usize} (step : Refitted mem at_ s next) : SameRowEnds mem nm s next :=
+  sameRowEnds_of_rowsRel (step.rows.mono fun _ _ _ same => by rcases same with rfl | ⟨-, _, rfl⟩ <;> exact .of_same)
+
+theorem SameRowEnds.of_settle (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : SameRowEnds mem nm s next := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  · exact .refl _
+  · exact .of_settle_alone laws settle
+  · exact (SameRowEnds.of_settle_alone laws settle).trans (.of_refitted step)
 
 theorem SameRowEnds.of_learned {lesson}
     (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, next)) : SameRowEnds mem nm s next := by

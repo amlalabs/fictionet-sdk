@@ -3,7 +3,9 @@ import StackProofs.Acceptance.ProgramCall
 import StackProofs.Effect.AddUdp
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
-import StackProofs.Top.Glue.PollPublicNetAcceptCases
+import StackProofs.Top.Glue.PollReturnsTcpTable
+import StackProofs.Top.Glue.PollReturnsTcpTableListener
+import StackProofs.Top.Glue.PollTcpNoRoom
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
 import StackProofs.Top.Glue.PollPublicUdpBindTable
@@ -35,34 +37,31 @@ private theorem listen_frame {table next : p.TcpTable} {handle : sockets.TcpHand
     TcpSlotFrame p.tcp loan.slot table next := by
   by_cases own : handle = loan.handle
   · subst own; exact (stands.listen_refused ran).2
-  · exact tcpSockets_listen_other p.storage.tcpLayer p.storage.tcpEntries (stands.other own) ran
+  · exact tcpSockets_listen_other p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries (stands.other own) ran
 
-/-- A new socket leaves the row of a room, which is held. -/
-private theorem add_frame {sockets_ next : p.Sockets} {answer}
-    (stands : TcpRoomStands p.tcp p.storage.tcpLayer loan sockets_.tcp)
-    (ran : sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (answer, next))
-    (fresh : ∀ named, answer = .Ok named → named.row ≠ loan.handle.row) :
-    TcpSlotFrame p.tcp loan.slot sockets_.tcp next.tcp := by
-  unfold sockets.SocketSet.add_tcp at ran
-  obtain ⟨⟨_, _⟩, added, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  obtain ⟨_, selected, _⟩ := stands.entry
-  exact (tcpSockets_add_keeps_or_names p.storage.tcpEntries selected.slot_eq added).resolve_right
-    fun ⟨named, is, row, _⟩ => fresh named is row
-
-private theorem listen_fresh_frame {sockets_ next : p.Sockets} {endpoint options answer}
-    (stands : TcpRoomStands p.tcp p.storage.tcpLayer loan sockets_.tcp)
-    (ran : ListenFreshRun p.tcp p.udp sockets_ endpoint options answer next)
-    (fresh : ∀ named next, sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (.Ok named, next) →
-      named.row ≠ loan.handle.row) :
-    TcpSlotFrame p.tcp loan.slot sockets_.tcp next.tcp := by
-  cases ran with
-  | noName => exact .refl _ _
-  | full _ add => exact add_frame stands add nofun
-  | listening _ add set listen =>
-    have frame := (add_frame stands add fun _ is => by cases is; exact fresh _ _ add).trans
-      (tcpSockets_set_options_frame p.storage.tcpLayer p.storage.tcpEntries loan.slot set)
-    exact frame.trans (listen_frame (stands.of_frame frame) listen)
+/-- A step of a call on a listener keeps the room, or its entry has no room after it, nor after any later step. -/
+private theorem listener_step {m : PublicModel p} {ss next : p.Sockets} (minted : loan.handle.tag ≠ 0#u64)
+    (table : TcpTableStands p m ss.tcp) (step : ListenerStep p.tcp p.udp (·.tag ≠ 0#u64) ss next)
+    (was : TcpRoomStands p.tcp p.storage.tcpLayer loan ss.tcp ∨ TcpNoRoom p.tcp (UScalar.cast .Usize loan.handle.row) ss.tcp) :
+    TcpRoomStands p.tcp p.storage.tcpLayer loan next.tcp ∨
+      TcpNoRoom p.tcp (UScalar.cast .Usize loan.handle.row) next.tcp := by
+  have laws := p.storage.tcpLayer
+  have entries := p.storage.tcpEntries
+  have memory := p.storage.tcpMemory
+  have sized := table.numbered.seated.sized
+  rcases was with stands | gone
+  · cases step with
+    | next _ ran => exact .inl (stands.of_frame (tcpSockets_set_next_frame entries loan.slot ran))
+    | add ran =>
+      exact .inl (stands.of_frame (socketSet_add_tcp_frame laws memory entries sized
+        (table.ready.entries.in_use minted stands.found) ran))
+    | setOptions _ ran => exact .inl (stands.of_frame (tcpSockets_set_options_frame laws entries loan.slot ran))
+    | listen _ ran => exact .inl (stands.of_frame (listen_frame stands ran))
+    | release _ ran =>
+      exact (socketSet_release_tcp_keeps_or_ends laws memory entries stands ran).imp stands.of_frame (·.2.2)
+    | remove _ ran =>
+      exact (socketSet_remove_tcp_keeps_or_ends laws memory entries stands ran).imp stands.of_frame (·.2.2)
+  · exact .inr (gone.listener_step entries laws memory sized step)
 
 /-- `sync_sockets` leaves what the room's socket holds. -/
 private theorem sync_sockets_frame (slot : Usize) {s : p.Iface} {set synced : p.Sockets}
@@ -72,21 +71,25 @@ private theorem sync_sockets_frame (slot : Usize) {s : p.Iface} {set synced : p.
   | false => cases Library.ok_inj synced; exact .refl _ _
   | true => exact sync_sockets_slow_frame p.storage.tcpLayer slot synced
 
-/-- A call that gives the socket of the room no new one keeps it or ends it. `fresh`: a new socket is given no row
-that is held. -/
-theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLayer loan before.sockets.tcp)
-    (call : PublicCall p before after) (none_ : ∀ written, shownBy call ≠ .tcpRoom loan.handle (.Ok written))
-    (fresh : ∀ named next, sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok named, next) →
-      named.row ≠ loan.handle.row) :
+/-- A call that gives the socket of the room no new one keeps it or ends it. A new socket is given no row
+in use. -/
+theorem TcpRoomStands.kept_or_over {m : PublicModel p}
+    (stands : TcpRoomStands p.tcp p.storage.tcpLayer loan before.sockets.tcp) (reached : PublicReached p before m)
+    (table : PublicTcpTableKept p before.sockets.tcp) (minted : loan.handle.tag ≠ 0#u64)
+    (call : PublicCall p before after) (none_ : ∀ written, shownBy call ≠ .tcpRoom loan.handle (.Ok written)) :
     TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp ∨ TcpRoomOver p.tcp loan after.sockets.tcp := by
   have laws := p.storage.tcpLayer
   have entries := p.storage.tcpEntries
+  have memory := p.storage.tcpMemory
   have keep {dialed : Bool} (frame : TcpSlotFrame p.tcp loan.slot before.sockets.tcp after.sockets.tcp dialed) :
       TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp ∨ TcpRoomOver p.tcp loan after.sockets.tcp :=
     .inl (stands.of_frame frame)
   have still (same : after.sockets.tcp = before.sockets.tcp) :
       TcpRoomStands p.tcp p.storage.tcpLayer loan after.sockets.tcp ∨ TcpRoomOver p.tcp loan after.sockets.tcp :=
     .inl (same ▸ stands)
+  have listener on := (TcpTableStands.listener ⟨reached.tcpLive, table.toTcpRowsNumbered, table.ready⟩
+    (listener_step minted) (call.listener_steps on (tcpNamedTagged_names entries laws memory) table.tagged fun _ => id).1
+    (.inl stands)).2.imp_right TcpNoRoom.over
   cases call with
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
@@ -99,22 +102,20 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     · exact keep (tell_ip_addrs_frame laws entries loan.slot tells)
   | learnNeighbour4 _ _ _ _ ran =>
     exact keep (socketSet_unblocked_frame laws loan.slot (interface_learn_neighbour4_told ran))
-  | addTcp answer next ran => exact keep (add_frame stands ran fun named is => fresh named next (is ▸ ran))
+  | addTcp _ _ _ ran =>
+    exact keep (socketSet_add_tcp_frame laws memory entries table.seated.sized
+      (table.ready.entries.in_use minted stands.found) ran)
   | removeTcp _ _ _ _ ran =>
-    exact (socketSet_remove_tcp_keeps_or_ends laws entries stands ran).imp stands.of_frame (·.2.2)
+    exact (socketSet_remove_tcp_keeps_or_ends laws memory entries stands ran).imp stands.of_frame (·.2.2.over)
   | releaseTcp _ _ _ _ ran =>
-    exact (socketSet_release_tcp_keeps_or_ends laws entries stands ran).imp stands.of_frame (·.2.2)
-  | accept _ _ _ _ _ ran =>
-    cases accept_run ran with
-    | unarmed _ run | handover _ _ _ _ _ run => exact keep (listen_fresh_frame stands run fresh)
-    | port | hopLimit | stale | pending => exact .inl stands
-    | relisten _ _ _ _ listen | relistenRefused _ _ _ _ listen => exact keep (listen_frame stands listen)
+    exact (socketSet_release_tcp_keeps_or_ends laws memory entries stands ran).imp stands.of_frame (·.2.2.over)
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact listener rfl
   | listen _ _ _ _ _ ran => exact keep (listen_frame stands (StackEffect.tcp_view_listen p.tcp ▸ ran))
   | connect handle _ _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_connect] at ran
     by_cases own : handle = loan.handle
     · subst own; exact still (stands.connect_refused ran).2
-    · exact keep (tcpSockets_connect_other laws entries (stands.other own) ran)
+    · exact keep (tcpSockets_connect_other laws p.storage.tcpMemory entries (stands.other own) ran)
   | setTcpOptions _ _ _ _ _ ran =>
     exact keep (tcpSockets_set_options_frame laws entries loan.slot (StackEffect.tcp_view_set_options p.tcp ▸ ran))
   | closeTcp handle _ _ _ ran =>
@@ -161,7 +162,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
     exact keep (tcpSockets_consume_frame laws entries loan.slot (StackEffect.tcp_view_consume p.tcp ▸ ran))
   | tcpPeekSlice _ _ _ _ _ _ ran =>
     exact keep (tcpSockets_peek_slice_frame entries loan.slot (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
-  | addUdp _ _ ran => exact still (StackEffect.add_udp_tcp ran)
+  | addUdp _ _ _ ran => exact still (StackEffect.add_udp_tcp ran)
   | removeUdp _ _ _ _ ran => exact still (by rw [(socketSet_remove_udp_closes ran).2])
   | bindUdp _ _ _ _ _ ran => exact still (public_bind_tcp ran)
   | permitBootstrap _ _ _ _ ran => exact still (permit_ipv4_bootstrap_tcp ran)

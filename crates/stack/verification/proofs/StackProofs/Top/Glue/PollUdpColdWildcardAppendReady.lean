@@ -24,6 +24,7 @@ structure UdpReadyEnqueueReadback (q q' : RunWithConfig) (packet : Udp.Host.Pend
   sent : q'.res.udp.host.sent = q.res.udp.host.sent
   errors : q'.res.udp.errors = q.res.udp.errors
   ephemeralBinds : q'.res.udp.ephemeralBinds = q.res.udp.ephemeralBinds
+  sockets : q'.res.udp.sockets = q.res.udp.sockets
   sending : q'.res.udp.sending = q.res.udp.sending ++ [packet.taken]
   pending : q'.res.pending = q.res.pending ++ [packet]
 
@@ -32,11 +33,11 @@ theorem UdpReadyEnqueueReadback.eq {q q' : RunWithConfig} {packet : Udp.Host.Pen
     (r : UdpReadyEnqueueReadback q q' packet) :
     q' = { q with res := { udp := { q.res.udp with sending := q.res.udp.sending ++ [packet.taken] },
                            pending := q.res.pending ++ [packet] } } := by
-  obtain ⟨⟨⟨⟨_, _, _, _⟩, _, _, _⟩, _⟩, _⟩ := q
-  obtain ⟨⟨⟨⟨_, _, _, _⟩, _, _, _⟩, _⟩, _⟩ := q'
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := r
-  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9
-  subst h1 h2 h3 h4 h5 h6 h7 h8 h9
+  obtain ⟨⟨⟨⟨_, _, _, _⟩, _, _, _, _⟩, _⟩, _⟩ := q
+  obtain ⟨⟨⟨⟨_, _, _, _⟩, _, _, _, _⟩, _⟩, _⟩ := q'
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := r
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
+  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
   rfl
 
 theorem pendingAtRow_append_one (i slot : Usize) (tagged : List (Usize × Udp.Host.PendingSend))

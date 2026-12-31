@@ -103,11 +103,11 @@ theorem owed_replies_empty_without_ack_or_syn
 /-- The planner and the last incarnation agree that a row whose plan is
 Nothing has no reply left to send. -/
 theorem plan_nothing_no_reply
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i row)
     (active : ActiveAt deviceMtu laws cs l i row inc)
     (nothing : planOf mem row = ok .Nothing) :
     owedReplies inc.agreed inc.proto = [] := by
@@ -123,7 +123,7 @@ theorem plan_nothing_no_reply
     | cons reply rest =>
       have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
       obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
-        net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto events noPeer reply inReplies
+        net (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed inc.proto events noPeer reply inReplies
       exact (matchInc.no_owed_rst reset inReplies).elim
   rcases Classical.em (row.state = .Listen) with listen | notListen
   · rw [(matchInc.listen_sync listen).2.2.1]
@@ -210,11 +210,11 @@ theorem plan_held_no_reply
 /-- A queued FIN with everything before it acknowledged, in a synchronized
 state: the row is not in fast recovery. -/
 theorem queued_fin_alone_not_fast
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc)
     (queued : row.send.fin = conn.Fin.Queued) (noOutstanding : row.send.una = row.send.max)
     (listening : row.state ≠ .Listen) (synSent : row.state ≠ .SynSent) (synReceived : row.state ≠ .SynReceived) :
@@ -262,7 +262,7 @@ theorem queued_fin_alone_not_fast
 /-- Actual row invariants exclude a Nothing plan while a queued FIN waits with
 everything before it acknowledged: the plan sends the FIN or holds it. -/
 theorem plan_nothing_excludes_queued_fin
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
     (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
@@ -327,7 +327,7 @@ theorem plan_nothing_stopped (row : conn.Conn Bf Rn) (four : HasFourTuple row.st
     ((TcpLayerTopTimersWaits.waitsWith_iff value).mpr waits) nothing
 
 theorem plan_nothing_no_buffered
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (invariant : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
@@ -360,7 +360,7 @@ theorem row_matches_planner_writeback
 /-- A selected fallback acknowledgment keeps the slot ready while denial clears
 only a reached persist deadline. No send event is credited here. -/
 theorem slotInv_denied_ack_selected
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
@@ -529,13 +529,13 @@ theorem windowShut_of_fin_held_back {laws : TcpStorageLaws mem} {matched : Prop}
 /-- A held row with a queued FIN, nothing before it and no ECN hold: the peer's
 window takes nothing at SND.UNA. The FIN waits there for the persist timer. -/
 theorem held_fin_queued_ready
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     {clock : U64} {reports advice : Bool}
-    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (held : planOf mem row = ok output.Planned.Held)
     {inc : Inc Msg} (active : ActiveAt deviceMtu laws cs l i row inc)
     (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
@@ -559,7 +559,7 @@ section Clauses
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Clauses 1–4 of `MeetsRfc.progress` -/
 

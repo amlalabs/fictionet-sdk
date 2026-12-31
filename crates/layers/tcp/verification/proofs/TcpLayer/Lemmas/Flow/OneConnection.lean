@@ -71,7 +71,7 @@ theorem conn_row_of_answers {mem : memory.Memory M Bf Rn Rw Ow} {t : Rw}
 /-- The rows of a host meeting `RowsInv` answer `Connection` at one place at
 most, for every segment. -/
 theorem oneConnection_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
@@ -96,7 +96,7 @@ theorem oneConnection_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The rows of a host meeting `TcpTopRel` answer `Connection` at one place
 at most, for every segment. -/
 theorem oneConnection_of_topRel {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :

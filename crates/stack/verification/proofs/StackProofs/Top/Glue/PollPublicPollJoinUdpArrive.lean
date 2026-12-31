@@ -41,7 +41,7 @@ theorem PublicSourceState.arrive_returns {mem : memory.Memory UM U P Rows Addr} 
   obtain ⟨r0, agree0, sim0⟩ := before.toEmptyTxSim rows reads
   obtain ⟨a, next0, native⟩ :=
     arrive_sim mem (UdpLayerRfc.Lawful.of_chain storage.metas) (UdpLayerRfc.Lawful.of_chain storage.payload) rows
-      st.body.config.cfg_ok sim0 now b _ live.settings live.host_addresses live.send_tunnel_ports evidence
+      st.body.config.cfg_ok sim0 now b _ live evidence
   obtain ⟨next, run, _⟩ := arrive_sameNonTx rows agree0 native.arrive
   cases refusal with
   | none => exact ⟨a, next, r0, next0, run, native.arrive, sim0⟩

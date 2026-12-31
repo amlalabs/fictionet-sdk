@@ -21,7 +21,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
   {row armed : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg} {plan : output.Plan} {now : U64}
   {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
@@ -40,7 +40,7 @@ private theorem deferRow_slotWf (step : SlotStep deviceMtu mem laws s s' cs cs' 
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (live : row.state ≠ .Closed)
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) (prepared : now.val ≤ row.now.val)
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) (deferRow armed) inc2) :
-    RowSlotWf deviceMtu laws config (cs' (slotRecordId at_ row)).getLast? (l ++ evs) (slotRecordId at_ row)
+    RowSlotWf deviceMtu laws (config.places (slotRecordId at_ row)) (cs' (slotRecordId at_ row)).getLast? (l ++ evs) (slotRecordId at_ row)
       (deferRow armed) := by
   have wf := rows.slot_wf at_ row step.slot
   have last : (cs' (slotRecordId at_ row)).getLast? = some inc2 := by rw [step.cs'_nm]; simp
@@ -83,7 +83,7 @@ theorem changedRows_deferRow (step : SlotStep deviceMtu mem laws s s' cs cs' l e
   have same := recordId_eq step
   have wf := deferRow_slotWf step rows live arm prepared matched
   rw [← same] at wf matched
-  have clauses : RowClauses laws config key (deferRow armed) :=
+  have clauses : RowClauses laws (config.places (slotRecordId at_ (deferRow armed))) key (deferRow armed) := same ▸
     (rows.rows at_ row step.slot).of_cold
       (deferRow_cold_mask_sound_local (armed_cold arm (rows.cold_mask_sound at_ row step.slot))) (by
         rcases TcpEffect.arm_deferred_first_shape _ _ _ _ arm with rfl | ⟨_, rfl⟩ <;> rfl)

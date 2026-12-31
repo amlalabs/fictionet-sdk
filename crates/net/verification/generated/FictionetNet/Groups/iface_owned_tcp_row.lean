@@ -5,14 +5,11 @@ public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsMutSlice
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsRefSlice
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.assemble_Run_EMPTY
-public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_closed_with_flight
-public import FictionetLayerTcp.Groups.flight_flight_runs_for
-public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetNet.Groups.iface_heap_Heap
-public import FictionetNet.Groups.iface_heap_with
+public import FictionetNet.Groups.iface_owned_tcp_memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,58 +31,24 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.tcp_row
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_tcp.memory.Config) :
+  (places : fictionet_stack.sockets.layout.TcpPlaces) :
   Result ((Option (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block
     Std.U8 A) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
     A))) × H)
   := do
-  let (o, heap1) ←
-    heapHeapInst.places core.clone.CloneU8 heap cfg.receive_bytes 0#u8
+  let (o, heap1) ← iface.owned.tcp_memory heapHeapInst heap places
   match o with
   | none => ok (none, heap1)
-  | some rx =>
-    let (tx, heap2) ←
-      heapHeapInst.places core.clone.CloneU8 heap1 cfg.send_bytes 0#u8
-    let (o1, heap3) ← iface.heap.with heapHeapInst heap2 rx tx
-    match o1 with
-    | none => ok (none, heap3)
-    | some row =>
-      let (early, heap4) ←
-        heapHeapInst.places
-          fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone heap3
-          cfg.early_runs fictionet_layer_tcp.assemble.Run.EMPTY
-      let (o2, heap5) ← iface.heap.with heapHeapInst heap4 row early
-      match o2 with
-      | none => ok (none, heap5)
-      | some row1 =>
-        let (sacked, heap6) ←
-          heapHeapInst.places
-            fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone heap5
-            cfg.runs fictionet_layer_tcp.assemble.Run.EMPTY
-        let (o3, heap7) ← iface.heap.with heapHeapInst heap6 row1 sacked
-        match o3 with
-        | none => ok (none, heap7)
-        | some row2 =>
-          let i ← fictionet_layer_tcp.flight.flight_runs_for cfg.send_bytes
-          let (flights, heap8) ←
-            heapHeapInst.places
-              fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone heap7 i
-              fictionet_layer_tcp.assemble.Run.EMPTY
-          let (o4, heap9) ← iface.heap.with heapHeapInst heap8 row2 flights
-          match o4 with
-          | none => ok (none, heap9)
-          | some p =>
-            let ((((rx1, tx1), early1), sacked1), flights1) := p
-            let c ←
-              fictionet_layer_tcp.conn.Conn.closed_with_flight
-                (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice Std.U8
-                A) (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
-                Std.U8 A)
-                (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
-                fictionet_layer_tcp.assemble.Run A)
-                (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
-                fictionet_layer_tcp.assemble.Run A) rx1 tx1 early1 sacked1
-                flights1
-            ok (some c, heap9)
+  | some memory =>
+    let c ←
+      fictionet_layer_tcp.conn.Conn.closed_with_flight
+        (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice Std.U8 A)
+        (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice Std.U8 A)
+        (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
+        fictionet_layer_tcp.assemble.Run A)
+        (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
+        fictionet_layer_tcp.assemble.Run A) memory.receive memory.send
+        memory.early memory.scoreboard memory.flights
+    ok (some c, heap1)
 
 end fictionet_net

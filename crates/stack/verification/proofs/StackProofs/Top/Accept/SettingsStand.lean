@@ -45,8 +45,8 @@ theorem SettingsStand.start {initial : p.State} (start : PublicNetStart p initia
 theorem SettingsStand.step {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {o : Offsets} {r more : Records} {g told : Program} {step : Step}
     {tcpNow : Nat} (stand : SettingsStand s before g) (reached : PublicReached p before m)
-    (held : SettingsHeld before g) (shown : StepOf call step) (tells : Tells o s r more g told step) :
-    SettingsStand s after (told.after o s step r more tcpNow) :=
+    (held : SettingsHeld before g) (shown : StepOf call step) (tells : TellsOne o s r more g told step) :
+    SettingsStand s after (told.after o s step (r.and more) more tcpNow) :=
   { stand with
     addresses := stand.addresses.step call
     groups := by

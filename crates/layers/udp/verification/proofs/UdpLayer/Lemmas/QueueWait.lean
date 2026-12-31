@@ -30,7 +30,7 @@ theorem rewritten (v : View refM refP q es met pay) {f : Nat → Meta → Meta} 
     (runs : ∀ k m, run (f k m) = run m) (read : refM.as_ref t' = ok met') (length : met'.length = met.length)
     (slots : ∀ k (hk : k < es.length), met'.val[(q.start.val + k) % met.length]? = some (f k es[k])) :
     View refM refP { q with «meta» := t' } (es.mapIdx f) met' pay := {
-  hmeta := read, hpay := v.hpay, entries := length ▸ v.entries, len := by rw [List.length_mapIdx]; exact v.len,
+  hmeta := read, hpay := v.hpay, len := by rw [List.length_mapIdx]; exact v.len,
   room := length ▸ v.room, start := length ▸ v.start,
   slots := fun k hk => by
     rw [length, List.getElem_mapIdx]
@@ -55,7 +55,7 @@ theorem set_wait_view (hM : Lawful refM mutM) (v : View refM refP q es met pay) 
   by_cases here : before.val < es.length
   · obtain ⟨past, slot, hpast, hslot, slotVal, hm⟩ := entry_at refM refP v here
     obtain ⟨back, hmut, keep⟩ := lawful_of hM v.hmeta
-    have slotIn : slot.val < met.length := by rw [slotVal]; exact Nat.mod_lt _ v.entries
+    have slotIn : slot.val < met.length := by rw [slotVal]; exact Nat.mod_lt _ (v.entries (by omega))
     have length : (met.set slot (waitingFor wait es[before.val])).length = met.length := by simp
     refine ⟨_, _, ?_, length, rewritten v (fun k m => by split <;> rfl) (keep _ length) length fun k hk => ?_⟩
     · have inQueue : before < q.len := by scalar_tac
@@ -80,7 +80,7 @@ theorem set_wait_view (hM : Lawful refM mutM) (v : View refM refP q es met pay) 
 /-- `fail_v6`'s loop from the entry with `seen` older ones on: those are
 marked, the older ones as they were. -/
 private theorem fail_v6_loop_spec (hM : Lawful refM mutM) (start len entries : Usize) (hop : U128)
-    (count : es.length = len.val) (room : len.val ≤ entries.val) (at_ : start.val < entries.val)
+    (count : es.length = len.val) (room : len.val ≤ entries.val) (at_ : 0 < entries.val → start.val < entries.val)
     (twice : entries.val + entries.val ≤ Usize.max) :
     ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k → seen.val ≤ len.val →
       refM.as_ref t = ok met → met.length = entries.val →
@@ -102,6 +102,7 @@ private theorem fail_v6_loop_spec (hM : Lawful refM mutM) (start len entries : U
     intro seen t met hk hle read size slots
     have more : seen < len := by scalar_tac
     have here : seen.val < es.length := by omega
+    have at_ := at_ (by omega)
     obtain ⟨past, hpast, pastVal⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
     obtain ⟨slot, hslot, slotVal⟩ := wrap_slot_spec past entries (by omega)
     rw [pastVal, ← size] at slotVal

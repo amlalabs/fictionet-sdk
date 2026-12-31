@@ -31,7 +31,7 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
         flows := flows }))
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) (tcpCount : ss.tcp.count ≠ 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) (tcpCount : ss.tcp.count ≠ 0#usize)
     (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
@@ -51,7 +51,7 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     false hostRx receiver first.sent extra first.dataFrame takeExact fields first.quiet
     (first.readback.now.trans now) (first.readback.changed.trans changed)
     (first.readback.socketConfig.trans (synced.trans first.readback.stackConfig.symm))
-    (by rw [first.readback.udp]; exact udpErr) (by rw [first.readback.udp]; exact udpCount)
+    (by rw [first.readback.udp]; exact udpErr) (by rw [first.readback.udp]; exact noUdp)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans pending) first.readback.room
     rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
     first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu

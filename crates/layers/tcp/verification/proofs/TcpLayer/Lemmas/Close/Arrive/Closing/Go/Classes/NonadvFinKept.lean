@@ -141,7 +141,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The premises of `CloseGoInputs`, the lifted ACK `ack` and the run's TSval `tv` included. -/
 structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (now : U64) (at_ : Usize) (c c2 c' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (rs : ReceiveState)
@@ -150,7 +150,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (ack : U64) (tv : U32) : Prop where
   rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey deviceMtu s cs l
   nb : NotBeforeInv deviceMtu mem laws s cs l
   due : DueInv deviceMtu mem laws s cs l
@@ -181,7 +181,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   syn : arv.segment.header.flags.syn = false
   ackf : arv.segment.header.flags.ack = true
   ingress : Lookup.discardsIngress arv = false
-  act : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+  act : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
     (openRx c c.now.val bts arv .process ceHon q samp)
   go : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -235,7 +235,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The conclusion of `CloseGoInputs` at the witnesses `optRtt`, `optCong`, `emit`, `rr`. -/
 def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
+    (config : RowPlaces) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (at_ : Usize) (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     (net : Network) (bts : Bytes) (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) (ack : U64)
     (tv : U32) (optRtt : Option Nat) (optCong : Option CongestionVars) (emit : Bool)
@@ -374,7 +374,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -388,7 +388,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -410,7 +410,7 @@ theorem ctx_verd (H : CTX) :
     with h0 | h0
   · exact Or.inl h0
   · exact Or.inr ⟨h0, TcpLayerTopDataArriveQuietResidual.outsideWindow_zeroWindow_of_actionOk
-      (config := config) (key := key) H.env c.now.val bts arv false [] none (H.act false [] none) h0
+      (config := config.places (slotRecordId at_ c)) (key := key) H.env c.now.val bts arv false [] none (H.act false [] none) h0
       H.rst H.syn H.ackf⟩
 
 theorem ctx_recv_fin (H : CTX) : c.recv.fin = true := by
@@ -620,7 +620,7 @@ congestion record, no window cut; nothing is newly acknowledged and nothing is r
 state). -/
 theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
@@ -634,7 +634,7 @@ theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
   rw [hr, hx]
-  exact TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
+  exact TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config.places (slotRecordId at_ c))
     (key := key) (net := net) (m := m) H.match0 H.env hft
     (Nat.lt_of_lt_of_le hiu H.env.una_le_max) hseg H.ackf H.go H.lift hnadv
 
@@ -700,7 +700,7 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
 
 /-- `AdvReactionOk` of class E: no congestion record, no window cut. -/
 theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hE.1 (Nat.le_of_eq hE.2.2.2.2)
 
@@ -708,7 +708,7 @@ theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
 
 /-- `AdvReactionOk` of class F: no congestion record, no window cut. -/
 theorem classF_reaction (H : CTX) (hF : ClassF c c2 sg ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hF.1 (Nat.le_of_lt hF.2.2.2.2)
 
@@ -769,7 +769,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 records bundle and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) :
-    ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none none false)
       (lossSuffix c c2 c.now.val (ecnOn c)) := by
@@ -782,7 +782,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
-  change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+  change ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
     (entries inc.log ++ Entry.received X m ::
       TcpLayerTopDataProcBurst.optEntry (none : Option Nat)
         (fun n => Entry.report (X).t (.urgent n)))
@@ -806,13 +806,13 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot
     (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 H.recs H.net_eq H.syn
   have hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
         (sampOf (runsLaw laws) c sg.stamps ack tv) none none []
   intro offer handed
-  refine TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step config.receive_bytes key net
+  refine TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step (config.receive_bytes (slotRecordId at_ c)) key net
     (bufLaw laws) (runsLaw laws) (x := X) (m := m) H.env H.match0 hiu
     (fun hfw2 => by rcases H.st with h0 | h0 | h0 <;> rw [h0] at hfw2 <;> cases hfw2)
     H.go hseg rfl H.ackf H.syn hak ?_ (fun h => hnf (h.symm.trans hf2)) htime (ecnOn c) none

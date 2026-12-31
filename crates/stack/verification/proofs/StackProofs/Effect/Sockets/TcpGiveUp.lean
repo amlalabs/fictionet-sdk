@@ -8,6 +8,7 @@ import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import Library
 import StackProofs.Effect.Sockets.TcpMarkInput
+import StackProofs.Effect.Sockets.TcpSettle
 
 /-! `leave`, `free_if_settled`, `remove` and `release` of `TcpSockets`, and the public `remove_tcp` and
 `release_tcp`, the one place proofs read them. -/
@@ -45,12 +46,12 @@ theorem tcpSockets_leave_iff :
     simp only [lent, uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok, lift, tcpSockets_mark_input_eq]
     cases es[i]? <;> simp only [Std.bind_ok, Option.map_none, Option.map_some, entryLeft]
 
-/-- The reports are taken and the layer's `settle` is asked; the entry is made free where it answers that
+/-- The reports are taken and the row is settled; the entry is made free where it answers that
 the row is over. -/
 theorem tcpSockets_free_if_settled_iff :
     sockets.tcp.TcpSockets.free_if_settled tcp s i = ok b ↔
       ∃ more mid did host, sockets.tcp.TcpSockets.pull_reports tcp s s.now = ok (more, mid) ∧
-        fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst mid.host i = ok (did, host) ∧
+        TcpSettled tcp mid.host i did host ∧
         ((did = false ∧ b = { mid with host }) ∨
           (did = true ∧ ∃ es back,
             tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut mid.entries = ok (es, back) ∧
@@ -61,9 +62,10 @@ theorem tcpSockets_free_if_settled_iff :
   · intro run
     obtain ⟨⟨more, mid⟩, pull, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨did, host⟩, settle, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨did, _⟩, settle, run⟩ := Library.bind_ok_inv run
+    obtain ⟨host, settled, rfl⟩ := tcpSockets_settle_iff.mp settle
     simp only [uncurry_apply_pair] at run
-    refine ⟨more, mid, did, host, pull, settle, ?_⟩
+    refine ⟨more, mid, did, host, pull, settled, ?_⟩
     cases did with
     | false => exact .inl ⟨rfl, (Library.ok_inj run).symm⟩
     | true =>
@@ -72,7 +74,9 @@ theorem tcpSockets_free_if_settled_iff :
       refine .inr ⟨rfl, es, back, lent, ?_⟩
       simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
       cases here : es[i]? <;> (rw [here] at run; exact (Library.ok_inj run).symm)
-  · rintro ⟨more, mid, did, host, pull, settle, ⟨rfl, rfl⟩ | ⟨rfl, es, back, lent, rfl⟩⟩
+  · rintro ⟨more, mid, did, host, pull, settled, ends⟩
+    have settle := tcpSockets_settle_iff.mpr ⟨_, settled, rfl⟩
+    rcases ends with ⟨rfl, rfl⟩ | ⟨rfl, es, back, lent, rfl⟩
     · simp only [pull, settle, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     · simp only [pull, settle, lent, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, core.slice.Slice.get_mut]
       cases es[i]? <;> rfl

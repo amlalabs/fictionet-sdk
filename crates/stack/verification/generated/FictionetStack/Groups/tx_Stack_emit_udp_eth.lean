@@ -8,8 +8,8 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrap_resolved
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
-public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due

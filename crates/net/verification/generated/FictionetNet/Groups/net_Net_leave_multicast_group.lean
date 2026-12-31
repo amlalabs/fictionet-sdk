@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetNet.Groups.error_GroupError
 public import FictionetNet.Groups.iface_InterfaceOf_leave_multicast_group
 public import FictionetNet.Groups.net_Net

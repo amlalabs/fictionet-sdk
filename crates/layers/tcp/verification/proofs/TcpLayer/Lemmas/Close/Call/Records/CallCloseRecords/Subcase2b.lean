@@ -76,7 +76,7 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 theorem call_close_early_subcase2b
@@ -84,7 +84,7 @@ theorem call_close_early_subcase2b
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 X : U64) (t_rows : Rw) (b : Bool)
@@ -108,7 +108,7 @@ theorem call_close_early_subcase2b
     (hfin_none : r.send.fin = conn.Fin.None)
     (hearly : r.state = conn.State.Listen ∨ r.state = conn.State.SynSent)
     (hrep_cl : ¬ (r.state = conn.State.SynSent ∧ 0 < r.send_buffer.len.val))
-    (hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       ((toHostLog l ++ [HostEv.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) }]) ++
         [HostEv.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.wire (.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .userClose)) }])
       (TcpLayerTopRecoverable.csSnoc
@@ -245,7 +245,7 @@ theorem call_close_early_subcase2b
   set es : List (CallsEv Msg) := [.host (.conn nmId x1), .host (.conn nmId x2)]
   have hhost_eq : toHostLog (l ++ es) = toHostLog l ++ [x1, x2].map (HostEv.conn nmId) := by
     rw [toHostLog_append]; rfl
-  have hR2' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR2' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rwa [hhost_eq, show toHostLog l ++ [x1, x2].map (HostEv.conn nmId) =
       (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2] by simp]
@@ -313,7 +313,7 @@ theorem call_close_early_subcase2b
       · exact Or.inr h
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
-  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
+  have hwf_r1 : SlotWf laws (config.places (slotRecordId nm.row r1)) deviceMtu cs' (l ++ es) nm.row r1 := by
     rw [hr1_eq']
     rcases hearly with hst | hst <;> rw [hst]
     · exact hwfI.ended hwfI.recv_ring hwfI.send_ring (hwfI.unconnected_empty.listen hst) hwfI.sack_board
@@ -607,6 +607,8 @@ theorem call_close_early_subcase2b
         exact ⟨hend0, hpack, fun hrec' =>
           closed_inc_ack_of_recoverable hR2' (hreop' n hn) (hls' n hn)
             (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
+    ungiven_places := hrows.ungiven_places.of_slot hslI (.inl hgen1)
+      (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
     unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
       rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
       · rw [hst1] at hf1; cases hf1

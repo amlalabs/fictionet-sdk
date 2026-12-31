@@ -23,22 +23,23 @@ theorem Elsewhere.away {address : addresses.Address} (away : Elsewhere address) 
   | V4 octets => exact fun is => away.2 (congrArg BitVec.toNat (AddressesRoutes.Address.v4.inj is))
   | V6 _ => cases away.1
 
-/-- An OPEN that a step left on TCP's log is a call of the program in it, with the name it was answered with. -/
-private theorem Replay.open_told {told : Program} {more : Records} {step : Step} (before : Replay o s steps g r)
+/-- An OPEN that a step left on TCP's log is a call of the program in it, with the name it was answered with, which is
+that of the log. -/
+theorem Replay.open_told {told : Program} {more : Records} {step : Step} (before : Replay o s steps g r)
     (after : RecordsHold o s (r.and more)) (shown : setsTcpClock step.call = false → CallsOnly more)
-    (tells : Tells o s (r.and more) more g told step) {id t : Nat} {pair opens} {user : TcpProtoSpec.UserCall}
+    (tells : Tells o s r more g told step) {id t : Nat} {pair opens} {user : TcpProtoSpec.UserCall}
     (inside : ⟨pair, opens, .entry (.user t user)⟩ ∈ subLog id (toHostLog (project more.tcpLog)))
     (isOpen : (Ev.entry (.user t user) : Ev fictionet_interface_datagrams.IcmpMessage).isOpen = true) :
-    ∃ c, ∃ data : Slice U8, ∃ nm, .opened c nm ∈ userCalls more.tcpEvents ∧
+    ∃ c, ∃ data : Slice U8, ∃ nm, .opened c nm ∈ userCalls more.tcpEvents ∧ id = tcpNameId nm ∧
       tcpReading.above [] (.call (c, data)) = opens.elim (.call id user.toAsk) (.opens · user.toAsk) := by
   obtain ⟨-, above, up, -⟩ := (OnePair.kept_of_replay before).step after.crossed.tcp
   by_cases sets : setsTcpClock step.call = true
-  · refine absurd (TcpTop.no_open (fun q here => userCalls_ne_nil here (OnePair.quiet_of_sets _ sets tells.1).1) above inside) ?_
+  · refine absurd (TcpTop.no_open (fun q here => userCalls_ne_nil here (OnePair.quiet_of_sets _ sets tells.1.1).1) above inside) ?_
     rw [isOpen]; decide
-  obtain ⟨before, after, c, data, nm, out, crossed, -, opens, reads⟩ := TcpTop.open_crossed
-    (OnePair.calls_octets ⟨0#usize, 0#u64⟩ (shown (Bool.eq_false_of_not_eq_true sets)) (OnePair.Tells.moved tells).answered).1
+  obtain ⟨before, after, c, data, nm, out, crossed, named, opens, reads⟩ := TcpTop.open_crossed
+    (OnePair.calls_octets ⟨0#usize, 0#u64⟩ (shown (Bool.eq_false_of_not_eq_true sets)) (OnePair.TellsSockets.moved tells.1).answered).1
     above up inside isOpen
-  refine ⟨c, data, nm, ?_, reads⟩
+  refine ⟨c, data, nm, ?_, named, reads⟩
   rw [crossed, userCalls_append_of_start (by rintro _ ⟨⟩)]
   obtain ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ := opens <;> exact List.mem_append_right _ (List.mem_cons_self ..)
 
@@ -59,14 +60,15 @@ theorem Replay.undialled (replay : Replay o s steps g r) (each : ∀ step ∈ st
       before.open_told hold shown.calls tells (is ▸ new) (user := user) isOpen
     have asks {c : fictionet_interface_streams.tcp.TcpHostCall} {nm} (opened : .opened c nm ∈ userCalls more.tcpEvents) :
         ∃ row la lp remote port, c = .OpenActive row la lp remote port ∧ Elsewhere remote := by
-      obtain ⟨_, _, _, _, _, _, call, rfl⟩ | ⟨⟨_, _, _, call⟩ | ⟨_, _, _, call⟩, -⟩ := tells.opens opened <;> rw [call] at out
-      · exact ⟨_, _, _, _, _, rfl, out⟩
-      all_goals exact out.elim
+      obtain ⟨_, _, _, _, _, _, call, rfl⟩ | ⟨_, waits, -⟩ := tells.opens opened
+      · exact ⟨_, _, _, _, _, rfl, by rwa [call] at out⟩
+      · generalize step.call = call at waits out
+        cases call <;> first | exact out.elim | exact waits.elim
     refine ⟨fun w is => ?_, fun here b route port remote is active => ?_⟩
-    · obtain ⟨_, _, _, opened, reads⟩ := told_ is rfl
+    · obtain ⟨_, _, _, opened, -, reads⟩ := told_ is rfl
       obtain ⟨_, _, _, _, _, rfl, -⟩ := asks opened
       cases opens <;> cases reads
-    · obtain ⟨_, _, _, opened, reads⟩ := told_ is rfl
+    · obtain ⟨_, _, _, opened, -, reads⟩ := told_ is rfl
       obtain ⟨_, _, _, _, _, rfl, away⟩ := asks opened
       cases active
       cases reads

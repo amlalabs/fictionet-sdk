@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import UdpLayer.Effect.RevokeEnded
 import UdpLayer.Effect.PortShared
 import FictionetStack.Groups.sockets_udp_BootstrapError
+import UdpLayer.Top.RowsAged
 
 /-! # What `SocketSet.permit_ipv4_bootstrap` does
 
@@ -290,7 +291,8 @@ theorem udpRowsRechecked_of_fresh {udp : sockets.UdpMemory UM UE U P Rows Addr}
   have each : ∀ i old, (rowsOf udp).row before i = ok (some old) → ∃ new,
       (rowsOf udp).row after i = ok (some new) ∧ new = { old with bootstrap := new.bootstrap, tx := new.tx } ∧
       (new.bootstrap = if i = slot then .Acquiring else old.bootstrap) ∧
-      ∀ es met pay, UdpTxView (memOf udp) old.tx es met pay →
+      SameSizes (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+        old.tx new.tx ∧ ∀ es met pay, UdpTxView (memOf udp) old.tx es met pay →
         ∃ met', UdpTxView (memOf udp) new.tx (es.map (revokeMeta row.port)) met' pay := by
     intro i old read
     have inside : i.val < n.val := by
@@ -308,6 +310,7 @@ theorem udpRowsRechecked_of_fresh {udp : sockets.UdpMemory UM UE U P Rows Addr}
           (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst (UdpLayerRfc.Lawful.of_chain storage.metas) v row.port
         obtain rfl := Library.ok_inj (call.symm.trans out.call)
         exact ⟨met', out.view⟩
+      have size := (UdpLayerTop.UdpTxAged.revoked call).sizes (.of_chain storage.metas) (.of_chain storage.payload)
       by_cases here : i = slot
       · subst here
         have same_ := Option.some.inj (Library.ok_inj (a.symm.trans rows.read))
@@ -315,9 +318,10 @@ theorem udpRowsRechecked_of_fresh {udp : sockets.UdpMemory UM UE U P Rows Addr}
         · have := congrArg (fun s : Socket U P => { s with bootstrap := .Acquiring }) same_
           exact this.symm.trans (by rw [show q = tx from congrArg Socket.tx same_])
         · have tx_ : q = tx := congrArg Socket.tx same_
-          rw [← tx_]; exact views
-      · exact ⟨_, (rows.other i here).trans a, rfl, by simp [here], views⟩
-  refine ⟨⟨rows.count.trans revoke.count, fun i h => ?_, fun i old read => ?_⟩, fun i old new read now => ?_⟩
+          rw [← tx_]; exact ⟨size, views⟩
+      · exact ⟨_, (rows.other i here).trans a, rfl, by simp [here], size, views⟩
+  refine ⟨⟨rows.count.trans revoke.count, fun i h => ?_, fun i old read => ?_, fun i old new read now => ?_⟩,
+    fun i old new read now => ?_⟩
   · by_cases inside : i.val < n.val
     · cases revoke.revoked i (Nat.zero_le _) inside with
       | empty _ a =>
@@ -325,8 +329,11 @@ theorem udpRowsRechecked_of_fresh {udp : sockets.UdpMemory UM UE U P Rows Addr}
         exact (rows.other i apart).trans a
       | socket b _ _ => cases Library.ok_inj (h.symm.trans b)
     · exact laws.2.2.1 _ _ _ ((rows.count.trans revoke.count).trans count) (Nat.le_of_not_lt inside)
-  · obtain ⟨new, a, b, _, c⟩ := each i old read
+  · obtain ⟨new, a, b, _, _, c⟩ := each i old read
     exact ⟨new, a, b, c⟩
+  · obtain ⟨_, a, _, _, size, _⟩ := each i old read
+    cases Library.ok_inj (a.symm.trans now)
+    exact size
   · obtain ⟨new', a, _, b, _⟩ := each i old read
     obtain rfl := Option.some.inj (Library.ok_inj (a.symm.trans now))
     exact b

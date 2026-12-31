@@ -1,5 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpSettings
+import StackProofs.Top.Glue.PollTcpStateAtRow
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 
 /-! # The pieces of every TCP open return, and `listen` returns -/
@@ -33,7 +34,7 @@ theorem TcpTableLive.abort_before_open (live : TcpTableLive p m one) (at_ : Usiz
     ∃ next, sockets.tcp_calls.TcpSockets.abort_before_open p.tcp one at_ = ok next ∧ TcpTableLive p m next := by
   suffices returns : ∃ next, sockets.tcp_calls.TcpSockets.abort_before_open p.tcp one at_ = ok next by
     obtain ⟨next, run⟩ := returns
-    exact ⟨next, run, live.ran (tcp_abort_before_open_ran p.storage.tcpLayer.rows run)⟩
+    exact ⟨next, run, live.ran (opens := fun _ => False) (tcp_abort_before_open_ran p.storage.tcpLayer.rows run)⟩
   unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
   obtain ⟨answer, host, aborts, _⟩ := live.abort_at at_
   simp only [aborts, Std.bind_ok, uncurry_apply_pair]
@@ -66,7 +67,7 @@ theorem TcpTableLive.open_passive (live : TcpTableLive p m one) (at_ : Usize) (p
   suffices returns : ∃ answer next, sockets.tcp_calls.TcpSockets.open_passive p.tcp one at_ port bound =
       ok (answer, next) by
     obtain ⟨answer, next, run⟩ := returns
-    exact ⟨answer, next, run, live.ran (tcp_open_passive_ran p.storage.tcpLayer.rows trivial run)⟩
+    exact ⟨answer, next, run, live.ran (opens := fun _ => True) (tcp_open_passive_ran p.storage.tcpLayer.rows trivial run)⟩
   unfold sockets.tcp_calls.TcpSockets.open_passive
   obtain ⟨answer, host, ran⟩ := live.host_call one.now (.OpenPassive at_ port bound) nofun nofun
   have after : TcpTableLive p m { one with host } :=
@@ -88,16 +89,6 @@ theorem tcp_row_state_returns (table : p.TcpTable) (at_ : Usize) :
     dsimp only
     unfold tcp_state_of
     cases row.incarnation.state <;> exact ⟨_, rfl⟩
-
-theorem tcp_state_at_returns (table : p.TcpTable) (at_ : Usize) :
-    ∃ state, sockets.tcp.TcpSockets.state_at p.tcp table at_ = ok state := by
-  unfold sockets.tcp.TcpSockets.state_at
-  obtain ⟨state, read⟩ := tcp_row_state_returns table at_
-  simp only [read, Std.bind_ok]
-  unfold sockets.tcp.state_of
-  rcases state with _ | state
-  · exact ⟨_, rfl⟩
-  · cases state <;> exact ⟨_, rfl⟩
 
 theorem TcpTableLive.listen_after_time_wait (live : TcpTableLive p m one) (at_ : Usize) (port : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) :

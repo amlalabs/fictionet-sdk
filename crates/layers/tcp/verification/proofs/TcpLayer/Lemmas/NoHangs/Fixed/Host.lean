@@ -144,15 +144,15 @@ theorem host_open_passive_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
     (h : Tcp.host_open_passive mem s row port bound = ok (x, s')) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ s' := by
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s row port bound x s').mp h with
-  | vacant _ => exact hq
-  | refused _ _ _ => exact hq
-  | busy _ _ _ => exact hq
-  | gone _ _ _ flush _ slot1 =>
+  | unfilled _ => exact hq
+  | refused _ _ _ _ => exact hq
+  | busy _ _ _ _ => exact hq
+  | gone _ _ _ _ flush _ slot1 =>
     exact (flush_row_reset_kept laws flush hq).of_frame (.none laws slot1)
-  | opened _ _ _ flush _ slot1 _ run =>
+  | opened _ _ _ _ flush _ slot1 _ run =>
     exact (flush_row_reset_kept laws flush hq).of_frame
       (.some laws slot1 (TcpRowKept.«fictionet_layer_tcp.user.Conn.open_passive» run))
-  | failed _ _ _ flush _ slot1 _ run _ =>
+  | failed _ _ _ _ flush _ slot1 _ run _ =>
     exact (flush_row_reset_kept laws flush hq).of_frame
       (.some laws slot1 (TcpRowKept.«fictionet_layer_tcp.user.Conn.open_passive» run))
 

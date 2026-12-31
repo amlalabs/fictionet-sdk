@@ -65,9 +65,10 @@ theorem asked_from (s : Settings) {iface last : p.Iface} {sockets final : p.Sock
 /-- **Row 29 for the running stack.** A network the public constructor made, any program trace of
 public calls from it: no call asks for a frame longer than the link carries, at the start's settings. -/
 theorem asked_run {initial : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) {last : p.Iface}
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) {last : p.Iface}
     {final : p.Sockets} (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
-    AskedAlong (startSettings start m tcpPlaces udpPlaces) calls :=
+    AskedAlong (startSettings start m tcpPlaces udpPlaces queues) calls :=
   asked_from _ calls reached (start.tcpTableKept reached) rfl rfl
 
 #print axioms asked_run

@@ -64,7 +64,6 @@ theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now be
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            sizesCopied := by rw [sizes]; exact at_.lower.sizesCopied
            rooms
-           queues := aged.sizes
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩

@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerAcceptance
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {row : conn.Conn Bf Rn} {inc : Inc Msg} {who : TcpName} {now : U64} {answer : TcpHostAnswer}
@@ -62,7 +62,7 @@ theorem close_named_ended (rows : RowsInv mem laws config key cookieKey deviceMt
 
 /-- SEND on a connection. `stands` is what the row's state says (`stands_of_active`). -/
 theorem send_named {count : Usize} {urgent : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l who.row row inc)
@@ -127,7 +127,7 @@ theorem send_named_ended {count : Usize} {urgent : Bool}
 
 /-- A SEND of the application on a connection, with the octets it wrote. -/
 theorem send_in_place {count : Usize} {urgent : Bool} {octets : Slice U8} {read : List U8}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (bounds : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
@@ -151,7 +151,7 @@ theorem send_in_place {count : Usize} {urgent : Bool} {octets : Slice U8} {read 
 
 /-- A record not given up whose last connection ended is held after its end. -/
 theorem held_after_end
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (openFirst : OpenedLog (toHostLog l)) {nm : Nat} (inside : nm ∈ names (toHostLog l))
     (kept : ¬ RecordGivenUp (subLog nm (toHostLog l))) (member : inc ∈ cs nm)

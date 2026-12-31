@@ -53,14 +53,14 @@ namespace TcpLayerTopClosePullStep
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## `TcpTopRel` after `pull_report` hands up a report from slot `i` -/
 
 theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
@@ -89,7 +89,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     ∃ prs prs', pendingReports l = some prs ∧ NoDupSlot prs ∧
       removeReport (tcpNameId rr.name) (tcpReportOf rr.report) prs = some prs' ∧
       TcpTopRel mem laws config key cookieKey deviceMtu post events (h ++ [.up (.record (.Report rr))]) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog events) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog events) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu post cs events ∧
       NotBeforeInv deviceMtu mem laws post cs events ∧ DueInv deviceMtu mem laws post cs events ∧
       TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := now1 } post i { r with reports := rs } := by
@@ -188,7 +188,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       HostQueueInv mem laws s' l' ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧
       NotBeforeInv deviceMtu mem laws s' cs l' ∧ DueInv deviceMtu mem laws s' cs l' by
     obtain ⟨clock, queue, rows, notBefore, due⟩ := assembled
-    have reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l') cs (tcpCookieTags cookieKey) := by rw [hhost]; exact hreads
     exact ⟨{ kept := hk
              clock_inv := clock
@@ -320,7 +320,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
-          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
+          · exact slotWf_now laws (config.places (slotRecordId j r')) (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hhost] at hnm
           apply TcpLayerTopTimersTickLogParts.closedIncOk_append hrecBack
@@ -331,6 +331,8 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
               rmi_reports hen hm hhost⟩
           · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩
+        ungiven_places := hrows.ungiven_places.of_slot (new := { r with reports := rs }) hslI (.inl rfl)
+          (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
         unique_tcb := fun j k r1 r2 hjk hs1 hs2 hf1 hf2 => by
           rcases hslotBack j r1 hs1 with ⟨hji, hr1⟩ | ⟨-, hs10⟩ <;>
           rcases hslotBack k r2 hs2 with ⟨hki, hr2⟩ | ⟨-, hs20⟩
@@ -441,7 +443,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
 
 /-- A pull that hands up a record emits a timed event, even when the log
 also admits untimed local input events. -/
-theorem pull_up_clock (rb : Usize) (key : Std.Array U8 32#usize)
+theorem pull_up_clock (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l es : List (CallsEv Msg)} {h : List LayerEv} {x : Ab} (now : U64)
     (before : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (after : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading

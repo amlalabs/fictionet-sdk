@@ -11,14 +11,14 @@ set_option autoImplicit false
 
 namespace TcpLayerLate
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 theorem CodeRead.of_host (logged : OnlyLogged (toHostLog l)) (opened : OpenedLog (toHostLog l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (named : nm ∈ names (toHostLog l)) :
-    CodeRead (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (subLog nm (toHostLog l)) (cs nm)
+    CodeRead (ownConfig (tcpNamedConfigOf config.receive_bytes deviceMtu) nm) key 0 (subLog nm (toHostLog l)) (cs nm)
       (hostStaleOffer (toHostLog l) cs nm) (hostHandedOff (toHostLog l) cs nm) where
   reads := reads.1 _ named
   stays := TcpLayerReceiveGives.stays_of_logged reads logged _

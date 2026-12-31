@@ -35,7 +35,7 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
   obtain ⟨_, _, made, read, grown, timers, cleared, _, _⟩ :=
     TcpLayerTopAssemblyDischarges.phaseFourTimersPlus.prepare_step now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (prepared.symm.trans read)
-  have after : TcpTopInvPlus mem laws config key cookieKey deviceMtu chosen (project log ++ made) (hBase ++ []) := by
+  have after : TcpTopInvPlus mem laws (config.after log) key cookieKey deviceMtu chosen (project log ++ made) (hBase ++ []) := by
     simpa only [List.append_nil] using grown
   have rows := (RowsKept.refl s).of_prepare (laws := laws) prepared
   have quiet : ∀ asked ∈ tookAbove tcpReading hBase [], asked = .call 0 .abort := by simp [tookAbove]
@@ -43,15 +43,11 @@ theorem TcpRel.prepare_steps (before : TcpRel mem laws config key cookieKey devi
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timers.at)
   refine ⟨made, ?_, ?_, fun e member => ?_, timers.no_deferral⟩
-  · have ready := step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows cleared
-      ((TcpLayerNoHangs.keeps_fixed s).prepare ⟨_, _, base.1⟩ (.refl _) prepared).runs)
+  · have ready := step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows cleared)
     rw [List.map_nil, List.append_nil] at ready
     exact ready
-  · have sameClock : (openResolutionForm config deviceMtu key cookieKey (SettledBefore log)).clock (project log) now =
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project log) now :=
-      (resolution_clock _ now).trans (strict_clock _ now)
-    rw [settle_clock_eq kept.allowed.2, sameClock]
-    exact settle_at_map_base (settled := SettledBefore log) timers.at
+  · rw [settle_clock_host kept.allowed.2]
+    exact settle_at_map_base (config' := config.after log) (settled := SettledBefore log) timers.at
   · exact (settle_own_iff _).mpr ⟨e, rfl, (timers e member).2.1⟩
 
 /-- **A deferral in the log is one that `deferred` made.** `s` prepared `chosen` at `now`, and the

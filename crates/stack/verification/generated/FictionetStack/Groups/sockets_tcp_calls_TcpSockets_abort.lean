@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.stream_Tcp_abort_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

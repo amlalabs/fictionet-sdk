@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.source_ok
 public import FictionetLayerUdp.Groups.fits_family
 public section

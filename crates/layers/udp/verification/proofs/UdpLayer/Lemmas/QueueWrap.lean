@@ -138,8 +138,8 @@ theorem wrap_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     omega
   have within := layout_tail v.layout
   have h0 := v.slots 0 (by simp)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt v.start] at h0
-  obtain ⟨gap, q', met', pay', out⟩ := wrap_runs_raw refM mutM refP mutP hM hP v.hmeta v.hpay v.entries v.room v.start
+  rw [Nat.add_zero, Nat.mod_eq_of_lt (v.first (by simp))] at h0
+  obtain ⟨gap, q', met', pay', out⟩ := wrap_runs_raw refM mutM refP mutP hM hP v.hmeta v.hpay (v.entries (by simp)) v.room (v.first (by simp))
     within v.fitsP v.fitsM h0 unwrapped fun j hj m hm => by
       obtain rfl := Option.some.inj ((v.slots j (by have := v.len; omega)).symm.trans hm)
       exact (inside _ (List.getElem_mem _)).trans within
@@ -157,7 +157,7 @@ theorem wrap_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   refine ⟨gap, q', met', pay', out.call, gapVal, ?_, out.tail,
     fun met₀ read => by rw [Library.ok_inj (read.symm.trans v.hmeta)]; exact out.met_len, out.octets⟩
   exact {
-    hmeta := out.hmeta, hpay := out.hpay, entries := by rw [out.met_len]; exact v.entries,
+    hmeta := out.hmeta, hpay := out.hpay,
     len := by rw [List.length_map, out.len]; exact v.len, room := by rw [out.met_len, out.len]; exact v.room,
     start := by rw [out.met_len, out.start]; exact v.start,
     slots := fun j hj => by
@@ -211,7 +211,7 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   | cons first rest =>
     have held : q.len.val ≠ 0 := by have := v.len; simp at this; omega
     have h0 := v.slots 0 (by simp)
-    rw [Nat.add_zero, Nat.mod_eq_of_lt v.start] at h0
+    rw [Nat.add_zero, Nat.mod_eq_of_lt (v.first (by simp))] at h0
     have wraps : UdpRing.WrapsToStart pay.length q.tail.val len.val first.offset.val true at'.val := by
       rcases placed.placed_after first held h0 with h | h | h | h
       · exact absurd h.empty (by simp)
@@ -242,7 +242,7 @@ theorem ready_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       refine ⟨by have := placed.fits; omega, by have := placed.room; omega, fun h => absurd (count ▸ h) held,
         fun m _ hm => ?_⟩
       have h1 := out.view.slots 0 (by simp)
-      rw [Nat.add_zero, Nat.mod_eq_of_lt out.view.start, hm] at h1
+      rw [Nat.add_zero, Nat.mod_eq_of_lt (out.view.first (by simp)), hm] at h1
       have isFirst : m = moved gap first := by simpa using h1
       have := (inside first List.mem_cons_self).1
       have low := wraps.unwrapped

@@ -19,7 +19,7 @@ local notation "Msg" => fictionet_interface_datagrams.IcmpMessage
 theorem room_no_reason_for_syn {o : Offsets} {s : Settings} {log : List TcpLayerTopJoin.TcpSettleEv} {b : CallsBelow Msg}
     {st : OwedState} (owes : owedState (TcpLayerTopJoin.project log) = some st)
     (room : st.replies.length + st.aborts.length ≤ s.tcp.resets.val)
-    (none_ : ¬ MayOweReset (tcpHost o s) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie)
+    (none_ : ¬ MayOweReset (tcpHost o (s.after log)) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie)
       (TcpLayerTopJoin.project log) b) : ¬ TcpBusy o s log b := by
   rintro ⟨-, may | ⟨_, first, ⟨same, -, sub, -⟩, full⟩⟩
   · exact none_ may
@@ -34,7 +34,7 @@ def listensOnly (nm : Nat) (w : Lookup.Awaits HostForm.Address) : List (CallsEv 
 variable {nm : Nat} {w : Lookup.Awaits HostForm.Address}
 
 /-- Every reading has the one connection, in LISTEN. -/
-theorem listensOnly_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol : Nat}
+theorem listensOnly_reads {Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret} {tol : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tol cfg (toHostLog (listensOnly nm w)) cs cookies) :
     ∃ c, current (cs nm) (subLog nm (toHostLog (listensOnly nm w))).length =
@@ -47,10 +47,10 @@ theorem listensOnly_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   exact ⟨c, by rw [one]; simp [current, carried, own]⟩
 
 /-- A SYN that the listener awaits owes no reset, when the device has room for a segment with data. -/
-theorem listensOnly_owes_none {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol : Nat}
+theorem listensOnly_owes_none {Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret} {tol : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {src dst : HostForm.Address} {seg : SegmentIn}
     (port : w.port = (parseHeader seg.bytes).dstPort) (address : w.address = none ∨ w.address = some dst)
-    (ack : (parseHeader seg.bytes).flags.ack = false) (room : 32 < (cfgOf secret).mmsSAtOpen (addressVersion dst)) :
+    (ack : (parseHeader seg.bytes).flags.ack = false) (room : 32 < (cfgOf secret).host.mmsSAtOpen (addressVersion dst)) :
     ¬ MayOweReset cfgOf secret tol cfg cookies (listensOnly nm w) (.host (.segment src dst seg)) := by
   rintro ⟨cs, reads, why⟩
   obtain ⟨c, now⟩ := listensOnly_reads reads
@@ -87,7 +87,7 @@ theorem listensOnly_owes_none {Secret : Type} {cfgOf : Secret → LocalConfig} {
 theorem leavesSyn_refuted {o : Offsets} {s : Settings} {src dst : HostForm.Address} {seg : SegmentIn}
     (port : w.port = (parseHeader seg.bytes).dstPort) (address : w.address = none ∨ w.address = some dst)
     (ack : (parseHeader seg.bytes).flags.ack = false)
-    (room : 32 < (tcpHost o s s.tcpKey).mmsSAtOpen (addressVersion dst)) :
+    (room : 32 < (tcpHost o s s.tcpKey).host.mmsSAtOpen (addressVersion dst)) :
     ¬ TcpBusy o s ((listensOnly nm w).map .base) (.host (.segment src dst seg)) :=
   room_no_reason_for_syn (st := .empty) rfl (Nat.zero_le _) (listensOnly_owes_none port address ack room)
 

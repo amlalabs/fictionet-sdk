@@ -75,7 +75,7 @@ section other_slots
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- A row observes its own host events and its record name. Host events for
 other slots can move without changing this observation. -/
@@ -157,7 +157,7 @@ theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
 end other_slots
 
 theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
-    {cs : Nat → List (Inc M)} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {cs : Nat → List (Inc M)} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {c : Inc M} (hc : c ∈ cs nm) {t : Nat}
@@ -195,9 +195,9 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
           | zero => exact ⟨a, rfl, h2 rfl⟩
           | succ k' => exact h3 k' rfl
   have hwalkR : ∀ (xs : List (Inc M)) (j : Nat) (x y : Inc M),
-      IncReopens cfgOf secret tolPpm xs → xs[j]? = some x → xs[j + 1]? = some y →
+      IncReopens (ownConfig cfgOf nm) secret tolPpm xs → xs[j]? = some x → xs[j + 1]? = some y →
       y.start = .reopened → ∀ net, network x.pair = some net →
-        ReopenOkUntimed cfgOf secret net tolPpm x.agreed x.proto y.agreed y.proto
+        ReopenOkUntimed (ownConfig cfgOf nm) secret net tolPpm x.agreed x.proto y.agreed y.proto
           (proj (entries (resumedOwn ((xs.drop (j + 2)).map Inc.toConn)))) := by
     intro xs
     induction xs with

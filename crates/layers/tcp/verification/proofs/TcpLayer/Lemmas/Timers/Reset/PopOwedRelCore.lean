@@ -74,7 +74,7 @@ theorem rmi_same_host {Bf Rn : Type}
       obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
       exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }
 
-theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem recoverable_back_of_equiv_own {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev ev' : CallsEv Msg} {t : Nat}
     (hown' : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Own ev')
     (ht : ev.time = some t) (ht' : ev'.time = some t)
@@ -139,11 +139,11 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       rw [hhost_eq] at hnm
       rw [hhost_eq]
       have hmap : ∀ xs : List (Inc Msg),
-          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf (receiveBytes nm) deviceMtu) key 0 tcpEndpointConfig
             ((l ++ [ev]) ++ ext) nm c
             (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
             (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs →
-          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf (receiveBytes nm) deviceMtu) key 0 tcpEndpointConfig
             (l ++ ev' :: ext) nm c
             (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
             (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs := by
@@ -164,7 +164,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       exact hmap _ (hlive nm hnm)
   · have hnd' : NonDecreasing (l ++ ev :: ext) := by simpa [List.append_assoc] using hnd_fin
     refine ⟨nonDecreasing_swap_same_time (ht.trans ht'.symm) hnd', ?_, ?_, ?_⟩
-    · have prefixSafe : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey) := by
+    · have prefixSafe : UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey) := by
         intro i t feedback atEvent protocol pair quote reading reads
         have before := (List.getElem?_eq_some_iff.mp atEvent).1
         have history : (l ++ [ev] ++ ext).take i = l.take i := by
@@ -199,7 +199,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem rowsInv_same_host_same_rows
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
     (hsame : toHostLog (l ++ es) = toHostLog l)
@@ -265,14 +265,14 @@ section StepClock
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## `Tcp.step_clock` preserves `TcpTopRel` -/
 
 theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
@@ -281,7 +281,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (stepped s now).clock = effNow s now ∧
     (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
     TcpTopRel mem laws config key cookieKey deviceMtu (stepped s now) (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) ∧
     NotBeforeInv deviceMtu mem laws (stepped s now) cs (l ++ es) ∧
     DueInv deviceMtu mem laws (stepped s now) cs (l ++ es) ∧
@@ -340,7 +340,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         reports_owed_sound := hq.reports_owed_sound
         advice_owed_sound := hq.advice_owed_sound
         pending_reports_match := ⟨prs, hprs', hprs_rest⟩ }
-    have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.clockTick (clockAt now).val])) cs (tcpCookieTags cookieKey) := by rw [hsame]; exact hR
     have hRows' := rowsInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now })
       rfl hsame
@@ -364,7 +364,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
       rw [hclk_eq]
-      exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
+      exact onTime_of_rel_same_host hci hClk' hQ' hR hRows' hsame
         (Nat.le_of_lt hgtv) (le_refl (clockAt now).val) hKept'.allowed.2.2.2.2.1
     exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.only_logged,
@@ -395,7 +395,7 @@ section Deferred
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem deferRow_cold_mask_sound {Bf Rn : Type} (r : conn.Conn Bf Rn)
     (h : ColdMaskSound r) : ColdMaskSound (deferRow r) := by

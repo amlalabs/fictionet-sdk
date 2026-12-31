@@ -35,9 +35,10 @@ use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
 /// # let (mut net, mut device) = network()?;
 /// use fictionet_net::socket::LocalPort;
 /// # use fictionet_net::time::Instant;
+/// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 ///
-/// let server = net.bind_udp(7000)?;
-/// let client = net.bind_udp(LocalPort::Any)?;
+/// let server = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
+/// let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
 /// net.udp_mut(&client).send_to(b"ping", (ADDRESS, 7000))?;
 /// # net.poll(Instant::ZERO, &mut device);
 /// net.poll(Instant::ZERO, &mut device);
@@ -62,9 +63,10 @@ impl UdpMetadata {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::UdpMetadata;
     /// use fictionet_core::Endpoint;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
     /// // This network has several addresses, and the answer must come from this one.
-    /// let socket = net.bind_udp(7000)?;
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// let to = UdpMetadata::new(Endpoint::new(ADDRESS, 9000), Some(ADDRESS));
     /// net.udp_mut(&socket).send_to(b"hello", to)?;
     /// # Ok(())
@@ -715,7 +717,9 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// # use fictionet_net::time::Instant;
-    /// let socket = net.bind_udp(7000)?;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?;
     /// # for ms in 0..3 {
     /// net.poll(Instant::from_millis(ms), &mut device);
@@ -784,9 +788,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::socket::udp::UdpOptions;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
-    /// let socket = net.bind_udp(7000)?;
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).set_options(UdpOptions::new().hop_limit(Some(1)))?;
     /// # Ok(())
     /// # }
@@ -811,8 +815,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::time::Instant;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
-    /// let socket = net.bind_udp(7000)?;
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9999))?; // a closed port
     /// # for ms in 0..5 {
     /// net.poll(Instant::from_millis(ms), &mut device);
@@ -842,8 +847,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::error::UdpRecvError;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
-    /// let socket = net.bind_udp(7000)?;
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// # let _ = &mut device;
     /// let mut buffer = [0; 1500];
     /// match net.udp_mut(&socket).recv_from(&mut buffer) {
@@ -884,7 +890,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// # use fictionet_net::time::Instant;
-    /// let socket = net.bind_udp(7000)?;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?; // to itself
     /// # net.poll(Instant::ZERO, &mut device);
     /// net.poll(Instant::ZERO, &mut device);
@@ -951,7 +959,9 @@ where
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let socket = net.bind_udp(7000)?;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9000))?;
     /// # let _ = &mut device;
     /// # Ok(())
@@ -989,7 +999,9 @@ where
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let socket = net.bind_udp(7000)?;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to_with(5, (ADDRESS, 9000), |room| {
     ///     room.copy_from_slice(b"hello");
     ///     Some(())
@@ -1030,7 +1042,9 @@ where
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// let socket = net.bind_udp(7000)?;
+    /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    ///
+    /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// let mut udp = net.udp_mut(&socket);
     /// udp.reserve(5, (ADDRESS, 9000))?.copy_from_slice(b"hello");
     /// udp.commit()?;
@@ -1094,22 +1108,22 @@ impl<L: core::fmt::Debug, T> core::fmt::Debug for Listener<L, T> {
 impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>
     Listener<L, T>
 {
-    /// The status of the socket that takes the next client. `None`: all sockets are in use, and
-    /// the listener waits for one.
+    /// The status of a socket that can take a client now or is just taking one, or, when each
+    /// has a client that waits for [`accept`](super::Net::accept), of the one that has waited
+    /// longest. `None`: the listener has no socket, and waits for memory.
     ///
     /// # Errors
     ///
     /// [`InvalidHandle`]: the listener was closed.
     #[inline]
     pub fn status(&self) -> Result<Option<TcpStatus>, InvalidHandle> {
-        match self.handle.listening.row {
-            Some(h) => Ok(Some(self.table.status(h)?)),
-            None => Ok(None),
-        }
+        self.table.listener_status(&self.handle.listening)
     }
 
-    /// Whether the listener can take a client now or is just taking one. `false`: all sockets
-    /// are in use, or a client waits for [`accept`](super::Net::accept).
+    /// Whether the listener can take another client now, or is just taking one.
+    ///
+    /// `false` does not mean closed: as many clients as its backlog wait for
+    /// [`accept`](super::Net::accept), or there is no memory for more.
     ///
     /// # Errors
     ///
@@ -1128,21 +1142,18 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     /// [`InvalidHandle`]: the listener was closed.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, InvalidHandle> {
-        if let Some(h) = self.handle.listening.row {
-            let _ = self.table.options(h)?;
-        }
-        Ok(self.handle.listening.options)
+        self.table.listener_options(&self.handle.listening)
     }
 }
 
 impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpSockets<TM>>>
     Listener<L, TcpCalls<T>>
 {
-    /// Changes the settings of the connections that this listener takes from now on, the one
-    /// it is just taking included.
+    /// Changes the settings of the connections that this listener takes from now on, those
+    /// that wait for [`accept`](super::Net::accept) included.
     ///
-    /// [`TcpOptions::timestamps`] is agreed when a connection is made, so that one keeps what
-    /// it has.
+    /// [`TcpOptions::timestamps`] is agreed when a connection is made, so those keep what they
+    /// have.
     ///
     /// # Errors
     ///
@@ -1152,14 +1163,8 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     /// - [`OptionsError::InvalidOption`]: a hop limit of zero.
     #[inline]
     pub fn set_options(&mut self, options: TcpOptions) -> Result<(), OptionsError> {
-        match self.handle.listening.row {
-            Some(h) => self.table.by_ref().set_options(h, &options)?,
-            None if matches!(options.get_hop_limit(), Some(0)) => {
-                return Err(OptionsError::InvalidOption);
-            }
-            None => {}
-        }
-        self.handle.listening.options = options;
-        Ok(())
+        self.table
+            .by_ref()
+            .set_listener_options(&mut self.handle.listening, &options)
     }
 }

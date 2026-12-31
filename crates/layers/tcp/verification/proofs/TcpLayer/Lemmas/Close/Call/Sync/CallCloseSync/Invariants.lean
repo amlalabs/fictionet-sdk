@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Data.User.Helpers.IdleWaiting
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Close.User.Rfc.EndpointSnocClosedAfterAbort
@@ -213,14 +214,14 @@ section main
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 theorem close_sync_invariants
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 X : U64) (t_rows : Rw) (reports : Bool)
@@ -260,7 +261,7 @@ theorem close_sync_invariants
     (hslotBack : ∀ j r', SlotSome mem ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow) j r' →
       (j = nm.row ∧ r' = r1) ∨ (j ≠ nm.row ∧ SlotSome mem s j r'))
     (hslotI' : SlotSome mem ({ s with clock := now1, rows := t_rows, reports_owed := reports } : Tcp M Bf Rn Rw Ow) nm.row r1)
-    (hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })]))
       (TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close)))
       (tcpCookieTags cookieKey))
@@ -268,7 +269,7 @@ theorem close_sync_invariants
       (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })])
       (slotRecordId nm.row r1) r1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close))))
-    (hwf_r1 : SlotWf laws config deviceMtu
+    (hwf_r1 : SlotWf laws (config.places (slotRecordId nm.row r1)) deviceMtu
       (TcpLayerTopRecoverable.csSnoc cs (slotRecordId nm.row r) pre inc (.entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close)))
       (l ++ [.host (.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) })])
       nm.row r1)
@@ -340,8 +341,9 @@ theorem close_sync_invariants
   have hinc1_mem : inc1 ∈ cs' nmId := by rw [hcs'_nm]; simp
   have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ es)
       nm.row r1 inc1 :=
-    { toRowClauses :=
-          (hrows.rows nm.row r hslI).frame [.coldMask, .coldTx, .coldRx, .state, .sendFin,
+    { toRowClauses := by
+          rw [TcpLayerTopCloseRowEnd.recordId_same (by rw [hr1_eq'] : r1.generation = r.generation)]
+          exact (hrows.rows nm.row r hslI).frame [.coldMask, .coldTx, .coldRx, .state, .sendFin,
               .closeReport, .reset]
               (by row_same <;> rw [hr1_eq'])
               (by

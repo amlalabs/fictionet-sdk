@@ -6,6 +6,7 @@ import TcpLayer.Top.Answers.Open
 The call steps the clock first. No cause reads it, and a refusal changes nothing else. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 open TcpLayerTopInv TcpLayerStepClock
 open fictionet_interface_streams.tcp (TcpBound TcpHostAnswer)
 
@@ -14,7 +15,7 @@ set_option autoImplicit false
 namespace TcpLayerAnswers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {h : List LayerEv}
   {now : U64} {place : Usize} {answer : TcpHostAnswer}
 

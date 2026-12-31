@@ -3,10 +3,10 @@ import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 
-/-! Non-bootstrap `InterfaceOf.poll` slow-sync factorization and `UdpSocketTableInv`
-preservation across every phase of `InterfaceOf.poll`:
+/-! Non-bootstrap `InterfaceOf.poll` slow-sync factorization and `UdpSocketsPollFrame`
+across every phase of `InterfaceOf.poll`:
 1. Proves `egressLoopRun_pollFrame` and `poll_maintenance_now_pollFrame` so
-   `UdpSocketTableInv` holds before Location 2 slow sync as well as after
+   `UdpSocketsPollFrame` holds before Location 2 slow sync as well as after
    `EgressLoopRun` and `finish_egress_poll`.
 2. Factors `pollBeforeEgress` explicitly across BOTH native slow-sync locations:
    Location 1 (pre-ingress generation mismatch) and Location 2 (post-ingress
@@ -121,8 +121,7 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     have h := untilRun_pollFrame udpRows entries turns
     exact h
 
-/-- Every `EgressLoopRun` preserves `UdpSocketsPollFrame` (and therefore
-`UdpSocketTableInv`) unconditionally across all turns, retries, and pulls. -/
+/-- Every `EgressLoopRun` preserves `UdpSocketsPollFrame` unconditionally across all turns, retries, and pulls. -/
 theorem egressLoopRun_pollFrame {isIp udpEmpty : Bool} {now : time.Instant}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

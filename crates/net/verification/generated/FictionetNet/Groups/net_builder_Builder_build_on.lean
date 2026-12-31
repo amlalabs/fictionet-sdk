@@ -30,14 +30,15 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.error_BuildError
-public import FictionetNet.Groups.net_limits_Layout
+public import FictionetNet.Groups.iface_borrowed_octets
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_heap_OnHeap
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
 public import FictionetNet.Groups.iface_owned_owned_on
 public import FictionetNet.Groups.net_Net
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_secrets_Secrets
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_builder_Builder_layout
 public import FictionetNet.Groups.net_builder_Builder_on
@@ -58,23 +59,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::build_on]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<M, ACQUIRE>}::build_on]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.build_on
-  {A : Type _} {D : Type _} {B : Type _} {H : Type _} {G : Type _} {ACQUIRE :
+  {M : Type _} {D : Type _} {B : Type _} {H : Type _} {G : Type _} {ACQUIRE :
   Bool} (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (ifaceheapHeapInst : iface.heap.Heap H B) (ifaceheapHeapInst1 :
-  iface.heap.Heap G B) (self : net.builder.Builder A ACQUIRE)
-  (octets : Option Std.Usize) (heap : H) (later : G) (device : D)
-  (now : fictionet_stack.time.Instant) :
-  Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B)
+  iface.heap.Heap G B) (self : net.builder.Builder M ACQUIRE)
+  (limits : net.limits.Limits) (octets : Option Std.Usize) (heap : H)
+  (later : (G × G)) (device : D) (now : fictionet_stack.time.Instant) :
+  Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B G)
     (iface.owned.OwnedUdp B G ACQUIRE) (fictionet_layer_link.memory.OwnedLink
-    B) (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.block.Block
+    B) (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
     fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8 B)
     (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
-    (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
+    (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run B)) B) (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run B)) B G) (fictionet_block.block.Block
     fictionet_layer_tcp.Owed B) (fictionet_block.table.Table
     fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
     fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)
@@ -97,27 +98,29 @@ def net.builder.Builder.build_on
     × D)
   := do
   let r ←
-    net.builder.Builder.layout fictionet_stackdeviceDeviceInst self device
+    net.builder.Builder.layout fictionet_stackdeviceDeviceInst self limits
+      device
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let limits ← net.limits.Limits.config self.limits
+    let config ← net.limits.Limits.config limits
     match octets with
     | none =>
       let (o, heap1) ←
         iface.owned.owned_on ACQUIRE ifaceheapHeapInst ifaceheapHeapInst1 heap
-          later limits val
+          later config val
       match o with
       | none =>
         ok (core.result.Result.Err error.BuildError.Allocation, heap1, device)
       | some p =>
-        let ((link, ip), sockets) := p
+        let (below, sockets) := p
         let (r1, device1) ←
           net.builder.Builder.on ifaceheapHeapInst1
-            fictionet_stackdeviceDeviceInst self link ip sockets device now
+            fictionet_stackdeviceDeviceInst self (limits, val) below sockets
+            device now
         ok (r1, heap1, device1)
     | some octets1 =>
-      let r1 ← iface.borrowed.octets B limits val
+      let r1 ← iface.borrowed.octets B config val
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -128,29 +131,30 @@ def net.builder.Builder.build_on
         else
           let (o, heap1) ←
             iface.owned.owned_on ACQUIRE ifaceheapHeapInst ifaceheapHeapInst1
-              heap later limits val
+              heap later config val
           match o with
           | none =>
             ok (core.result.Result.Err error.BuildError.Allocation, heap1,
               device)
           | some p =>
-            let ((link, ip), sockets) := p
+            let (below, sockets) := p
             let (r2, device1) ←
               net.builder.Builder.on ifaceheapHeapInst1
-                fictionet_stackdeviceDeviceInst self link ip sockets device now
+                fictionet_stackdeviceDeviceInst self (limits, val) below
+                sockets device now
             ok (r2, heap1, device1)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B G
+            (net.Net (iface.owned.OwnedTcp B G) (iface.owned.OwnedUdp B G
             ACQUIRE) (fictionet_layer_link.memory.OwnedLink B)
-            (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.block.Block
+            (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
             fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block
             Std.U8 B) (fictionet_block.block.Block
-            fictionet_layer_tcp.assemble.Run B) (fictionet_block.block.Block
+            fictionet_layer_tcp.assemble.Run B) (iface.heap.OnHeap
             (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8
             B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run
-            B)) B) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
+            B)) B G) (fictionet_block.block.Block fictionet_layer_tcp.Owed B)
             (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry B)
             (fictionet_block.block.Block fictionet_layer_udp.Meta B)
             (fictionet_block.block.Block Std.U8 B) (iface.heap.OnHeap
@@ -178,14 +182,14 @@ def net.builder.Builder.build_on
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (net.Net (iface.owned.OwnedTcp B) (iface.owned.OwnedUdp B G ACQUIRE)
+        (net.Net (iface.owned.OwnedTcp B G) (iface.owned.OwnedUdp B G ACQUIRE)
         (fictionet_layer_link.memory.OwnedLink B)
-        (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.block.Block
+        (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table
         fictionet_stack.sockets.TcpEntry B) (fictionet_block.block.Block Std.U8
         B) (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run B)
-        (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
+        (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
         (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
-        fictionet_layer_tcp.assemble.Run B)) B) (fictionet_block.block.Block
+        fictionet_layer_tcp.assemble.Run B)) B G) (fictionet_block.block.Block
         fictionet_layer_tcp.Owed B) (fictionet_block.table.Table
         fictionet_stack.sockets.UdpEntry B) (fictionet_block.block.Block
         fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)

@@ -22,7 +22,7 @@ namespace TcpLayerTopRefusals
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
   {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
 
 theorem cleanStarts_of_finishes {log log' : List (CallsEv Msg)} {cs cs' : Nat → List (Inc Msg)}
@@ -60,17 +60,17 @@ private theorem recoverable_after_latest :
 /-- Finished from `t` on by events that send no reported text again and also answer, in time, every segment PAWS
 refused, if those answers are due at `t`. -/
 theorem recoverable_answered (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {sackRuns : Nat → Nat}
-    (skips : HostSackedSkipOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig sackRuns l
+    (skips : HostSackedSkipOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig sackRuns l
       (tcpCookieTags cookieKey))
     (recoverable : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t) :
     ∃ ext, (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).From t ext ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ ext) ∧
-      HostSackedSkipOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig sackRuns (l ++ ext)
+      HostSackedSkipOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig sackRuns (l ++ ext)
         (tcpCookieTags cookieKey) ∧
-      (s.clock.val ≤ t → RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+      (s.clock.val ≤ t → RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
           (tcpCookieTags cookieKey) t →
-        RefusalsAnswered (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ ext)
+        RefusalsAnswered (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ ext)
           (tcpCookieTags cookieKey)) := by
   obtain ⟨cs, reads, rows, -, -⟩ := rel.witness
   have after := recoverable_after_latest recoverable

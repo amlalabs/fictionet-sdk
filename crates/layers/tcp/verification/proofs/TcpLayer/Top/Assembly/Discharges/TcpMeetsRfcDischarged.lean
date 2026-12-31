@@ -134,7 +134,7 @@ section CloseDuePlusWire
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Phase-3 `CloseArrivalInputs` composer over `TcpTopInvPlus` wiring
 `TcpLayerTopCloseArriveDuePlus.{closing_due_arrive_plus, lastAck_due_arrive_plus,
@@ -175,7 +175,7 @@ theorem closeInputs_plus_of_duePlus
         have four : HasFourTuple row.state := by rw [htw]; trivial
         exact ⟨cs, hR, hRowsPlus.1, hNb, hDue, fun _ act =>
           ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2.1,
-            ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
+            ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 (config.receive_bytes _) key⟩⟩
       prepare_owed := hprep
       closing := fun i row hasFin sel hcl => by
         exact closing_due_arrive_plus (v6ev := v6ev) hprep
@@ -213,7 +213,7 @@ section CanonicalTopTheorem
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 4: The host meets its RFC spec -/
 
@@ -277,7 +277,7 @@ theorem tcp_meets_rfc_plus
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize) :
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) :
     MeetsRfc
       (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem)
@@ -316,7 +316,7 @@ theorem tcp_meets_rfc_plus
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
 says**: a RECEIVE on a name the host still holds is not answered with "connection does not exist".
 The relation is the host's invariant with the names it gave (`TcpLayerTopJoin.NamesOk`). -/
-theorem tcp_meets_rfc_strict (laws : TcpStorageLaws mem) (config : memory.Config)
+theorem tcp_meets_rfc_strict (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) {settled : Nat → Nat → Prop} (lasting : TcpProtoSpec.HostCalls.Lasting settled) :
     MeetsRfc (tcpTakes mem) { call := inPlaceCall mem, admits := fun _ => tcpAdmits deviceMtu }
       (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled)

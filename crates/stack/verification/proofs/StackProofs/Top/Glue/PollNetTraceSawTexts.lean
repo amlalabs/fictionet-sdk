@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PublicCallSets
 import StackProofs.Top.Glue.PollEntryAddressedConfig
+import TcpLayer.Top.Calls.ListenersGrown
 
 /-! # What stands of TCP through a call
 
@@ -57,7 +58,6 @@ private theorem PublicCall.host_kept
     (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
       call.SettingOf m next seen) (still : call.setsStack = false) : after.sockets.tcp.host = before.sockets.tcp.host := by
   cases call with
-  | addTcp _ _ ran => exact (add_tcp_keeps_host ran).2
   | takeTcpIcmpError handle _ _ _ ran =>
     rw [StackEffect.tcp_view_take_icmp_error] at ran
     obtain ⟨_, _, again, read⟩ := tcpSockets_take_icmp_error_returns p.storage.tcpEntries before.sockets.tcp handle
@@ -72,7 +72,7 @@ private theorem PublicCall.host_kept
     rcases read.same_or_written with rfl | ⟨_, _, _, written, _⟩
     · rfl
     · exact congrArg (·.host) written.frame
-  | addUdp _ _ ran =>
+  | addUdp _ _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← (Library.ok_pair_inj ran).2]
@@ -117,11 +117,11 @@ private theorem PublicCall.stood (reached : PublicReached p before m)
 
 /-- A call that does not set the stack made its host calls of TCP, or leaves TCP's host. -/
 theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.setsStack = false) :
-    (∃ calls opens, call.TcpCallsOf calls ∧
-      TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp) ∨
+    (∃ calls more larger opens, call.TcpCallsOf calls ∧ StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more ∧
+      TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens larger calls after.sockets.tcp) ∨
       after.sockets.tcp.host = before.sockets.tcp.host := by
   cases saw with
-  | tcp _ calls named _ _ _ _ _ ran => exact .inl ⟨calls, _, named, ran⟩
+  | tcp _ calls named _ _ _ _ _ grown ran => exact .inl ⟨calls, _, _, _, named, grown, ran⟩
   | poll _ polls => cases call <;> first | exact nomatch (show false = true from polls) | exact nomatch (show true = false from still)
   | receiveLimit | taken => cases still
   | nothing _ free => exact .inr (PublicCall.host_kept (m := m) (next := m) (seen := []) (.inl free) still)
@@ -137,11 +137,15 @@ theorem PublicCall.Saw.stood (saw : call.Saw m next seen) (reached : PublicReach
   have silent (same : next.tcpLog = m.tcpLog) : PublicObservation.tcpSteps seen = [] :=
     List.append_right_eq_self.mp (follows.tcpLog.symm.trans same)
   cases saw with
-  | tcp _ calls _ steps _ _ _ _ ran texts =>
+  | tcp _ calls _ steps _ _ _ _ grown ran texts =>
     rw [tcpRanSeen_tcpSteps steps calls]
-    exact ⟨texts, fun plain micros shown numbered =>
-      have after := (ran.1.listeners reached.tcp.1 there.tcp.1).stood plain micros shown ⟨numbered.rows, numbered.sent⟩
-      ⟨after.rows, after.sent⟩⟩
+    refine ⟨texts, fun plain micros shown numbered => ?_⟩
+    obtain ⟨_, -, longer, without⟩ := grown.storage.rows
+    have start := TcpTop.ListenersNumbered.grown (s := tcpAtMtu before.sockets.tcp.host m.base.mtu)
+      ⟨numbered.rows, numbered.sent⟩ p.storage.tcpLayer (TcpTop.rows_counted reached.tcp.1) longer without
+    have after := (ran.1.listeners (reached.grown grown).tcp.1 there.tcp.1).stood plain micros shown
+      (by rw [grown.host]; exact start)
+    exact ⟨after.rows, after.sent⟩
   | poll _ _ _ _ _ kept => exact kept.stood
   | taken _ _ _ gave tells => exact (gave.transports tells.kept.transports).stood
   | receiveLimit => exact .same rfl

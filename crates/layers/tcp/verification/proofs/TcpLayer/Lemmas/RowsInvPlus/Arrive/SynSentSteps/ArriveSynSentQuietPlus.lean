@@ -111,7 +111,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- All three quiet non-processing `SYN-SENT` arms (`.dropSilent`, `.reset`,
 `.replyRst` with room) discharged as `TakenArriveOblPlus`. -/
@@ -240,7 +240,7 @@ theorem arrive_synSent_quiet_taken_plus
     unfold rowPhase at hp
     rw [state] at hp
     simpa only [unsent, ↓reduceIte] using hp
-  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     by_cases sent : row.send.iss.val < row.send.max.val
     · have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
       have wireBound : sg.ack.val < 4294967296 := by have bound := sg.ack.hBounds; simpa using bound
@@ -252,13 +252,13 @@ theorem arrive_synSent_quiet_taken_plus
         simp only [Bool.or_eq_true, decide_eq_true_eq]
         exact Iff.rfl
       have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-      have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) config.receive_bytes key
+      have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) (config.receive_bytes (slotRecordId at_ row)) key
         inc.agreed inc.proto x
       have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
-          synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
+          synSentUnsentEcho (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.proto x :=
         TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsentAt_eq_synSentUnsentEcho (x := x)
           reads rows slot list matched state sent optionsRep.ts segment
-      have cfgCheck : (tcpLocalConfigOf config.receive_bytes deviceMtu key).checkSynSentTsEcho = true := rfl
+      have cfgCheck : (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).checkSynSentTsEcho = true := rfl
       unfold ActionOk
       rw [phase, echoAccepted, cfgCheck, ← echoEq]
       dsimp only [x, Rx.seg, dgArrival]
@@ -345,7 +345,7 @@ theorem arrive_synSent_quiet_taken_plus
             cases nativeCheck
           simp [ActionOk, unsentPhase sent, x, Rx.seg, dgArrival, noRst, ackDisabled, noSyn noRst]
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
       else x.d.rstEcho = none := by
@@ -360,7 +360,7 @@ theorem arrive_synSent_quiet_taken_plus
     intro n same; rw [pairNetwork] at same; cases same; exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found; rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=
@@ -536,7 +536,7 @@ theorem arrive_synSent_quiet_taken_plus
       matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
       matched.no_pending_obl openTcb flightBound matched.path_room
       (by
-        cases net <;> simp only [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+        cases net <;> simp only [Network.version, LocalConfig.pathVersion,
           fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
         · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
             baseRel.clock_inv.device_mtu_range (fun e => nomatch e)

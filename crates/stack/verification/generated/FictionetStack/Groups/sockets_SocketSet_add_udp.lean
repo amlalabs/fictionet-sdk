@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_UdpHandle
+public import FictionetStack.Groups.sockets_layout_UdpBuffers
 public import FictionetStack.Groups.sockets_Full
 public import FictionetStack.Groups.sockets_udp_UdpSockets_add
 public section
@@ -41,14 +42,15 @@ def sockets.SocketSet.add_udp
   (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (buffers : sockets.layout.UdpBuffers) :
   Result ((core.result.Result sockets.UdpHandle sockets.Full) ×
     (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
     Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  let (r, us) ← sockets.udp.UdpSockets.add UdpMemoryInst self.udp
+  let (r, us) ← sockets.udp.UdpSockets.add UdpMemoryInst self.udp buffers
   ok (r, { self with udp := us })
 
 end fictionet_stack

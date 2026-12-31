@@ -13,8 +13,11 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_net::{Error, Net, OwnedNet, Secrets, TcpStream};
+
+const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
 const TOTAL: usize = 64 * 1024;
 
@@ -31,14 +34,19 @@ fn main() -> Result<(), Error> {
         duplicate_address_nonces: [4; 32],
     };
     // Three TCP sockets: the listener, the connection it takes, the client.
-    let limits = Limits::new().tcp_sockets(3);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(3)
+        .build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let mut listener = net.listen(7)?;
-    let client = net.connect(Endpoint::new(address, 7), LocalPort::Any)?;
+    let mut listener = net.listen(7, 1, TCP, TcpOptions::new())?;
+    let client = net.connect(
+        Endpoint::new(address, 7),
+        LocalPort::Any,
+        TCP,
+        TcpOptions::new(),
+    )?;
     let mut server = None;
     let (mut sent, mut echoed) = (0, 0);
 

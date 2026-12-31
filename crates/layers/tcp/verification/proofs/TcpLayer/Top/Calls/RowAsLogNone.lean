@@ -33,7 +33,7 @@ theorem name_without_row (rel : TcpRel mem laws config key cookieKey deviceMtu s
       SettledBefore l (project l).length (tcpNameId nm)) ∧
     ((∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         row.generation = nm.generation → row.incarnation.state = .Closed) → tcpNameId nm ∈ HostForm.names events →
-      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
+      ∀ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig events cs
           (tcpCookieTags cookieKey) → recordAt cs events (tcpNameId nm) = ⟨[], []⟩) := by
   obtain ⟨-, _, base, names, -⟩ := rel
   refine ⟨?_, fun none_ inNames ds reads => ?_⟩

@@ -37,8 +37,8 @@ theorem TcpTableLive.hostRan (live : TcpTableLive p m one) {opens : Usize → Pr
   obtain ⟨_, after⟩ := calls.related rel
   exact ⟨_, _, after⟩
 
-theorem TcpTableLive.ran (live : TcpTableLive p m one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one two) : TcpTableLive p m two :=
+theorem TcpTableLive.ran (live : TcpTableLive p m one) {opens : Usize → Prop}
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens one two) : TcpTableLive p m two :=
   live.hostRan ran.1
 
 /-- The same table, or one that differs beside the host. -/
@@ -56,10 +56,10 @@ private theorem returns_at_own_mtu {TM B G C O α : Type} {run : Tcp TM B G C O 
   exact ⟨answer, next, own⟩
 
 /-- What the layer's theorem gives: an admitted call returns. -/
-private theorem api_returns (live : TcpTableLive p m one) (now : U64) (question : TcpLayerTopJoin.TcpSettleCall)
-    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu).admits
+private theorem api_returns (memoryOf) (live : TcpTableLive p m one) (now : U64) (question : TcpLayerTopJoin.TcpSettleCall)
+    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf m.base.mtu).admits
       (tcpAtMtu one.host m.base.mtu) question) :
-    ∃ r, (TcpLayerTopJoin.tcpHostApiWithSettleOn p.tcp.fictionet_layer_tcpmemoryMemoryInst m.base.mtu).call
+    ∃ r, (TcpLayerTopJoin.tcpHostApiWithSettleOn p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf m.base.mtu).call
       (tcpAtMtu one.host m.base.mtu) now question = ok r := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨_, _, _, ran, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.call now question admitted rel
@@ -68,7 +68,7 @@ private theorem api_returns (live : TcpTableLive p m one) (now : U64) (question 
 private theorem host_of_api {TM B G C O : Type} {mem : memory.Memory TM B G C O} {mtu : U32} {host : Tcp TM B G C O}
     {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall} {octets : Slice U8}
     (written : ∀ nm n u, call ≠ .SendWritten nm n u)
-    (returns : ∃ r, (TcpLayerTopJoin.tcpHostApiWithSettleOn mem mtu).call host now (.inl (call, octets)) = ok r) :
+    (returns : ∃ r, (TcpLayerTopJoin.tcpHostApiWithSettleOn mem (fun _ => none) mtu).call host now (.inl (call, octets)) = ok r) :
     ∃ r, Tcp.host_call mem host now call = ok r := by
   obtain ⟨_, ran⟩ := returns
   dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall] at ran
@@ -89,7 +89,7 @@ theorem TcpTableLive.host_call (live : TcpTableLive p m one) (now : U64)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote) :
     ∃ answer next, Tcp.host_call p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now call = ok (answer, next) := by
   refine returns_at_own_mtu (tcp_host_call_ignores_mtu now call passive) (host_of_api written
-    (api_returns live now (.inl (call, tcpNoOctets)) ?_))
+    (api_returns _ live now (.inl (call, tcpNoOctets)) ?_))
   cases call with
   | OpenActive row here port there remote => exact absurd rfl (passive row here port there remote)
   | _ => trivial
@@ -102,18 +102,32 @@ theorem TcpTableLive.open_active (live : TcpTableLive p m one) (set : one.host.d
       (.OpenActive row here port there remote) = ok (answer, next) := by
   have own : tcpAtMtu one.host m.base.mtu = one.host := by rw [← set]
   obtain ⟨⟨answer, next⟩, ran⟩ := host_of_api (by exact nofun)
-    (api_returns live now (.inl (.OpenActive row here port there remote, tcpNoOctets)) (by
+    (api_returns _ live now (.inl (.OpenActive row here port there remote, tcpNoOctets)) (by
       show TcpProtoSpec.HostCalls.tcpAdmits m.base.mtu (.OpenActive row here port there remote, tcpNoOctets)
       unfold TcpProtoSpec.HostCalls.tcpAdmits
       cases here <;> cases there <;> first | trivial | exact v6 _ rfl))
   rw [own] at ran
   exact ⟨answer, next, ran⟩
 
-/-- A closed row settles, or is refused to. -/
+/-- A row settles, or is refused to. -/
 theorem TcpTableLive.settle (live : TcpTableLive p m one) (at_ : Usize) :
-    ∃ settled next, Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (settled, next) := by
-  refine returns_at_own_mtu (mtu := m.base.mtu) (tcp_settle_ignores_mtu at_) ?_
-  obtain ⟨_, ran⟩ := api_returns live 0#u64 (.inr (.inl at_)) trivial
+    ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next := by
+  obtain ⟨_, memoryOf, _, sized, is⟩ := StackEffect.tcpSettled_iff p.storage.tcpMemory one.host
+  simp only [is]
+  refine returns_at_own_mtu (mtu := m.base.mtu) (tcp_settleWith_ignores_mtu at_ _) ?_
+  obtain ⟨_, ran⟩ := api_returns memoryOf live 0#u64 (.inr (.inl (at_, _))) sized
+  obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
+  exact ⟨_, own⟩
+
+/-- TCP answers whether a row takes memory that has the places it is said to have. -/
+theorem TcpTableLive.refit (live : TcpTableLive p m one) (at_ : Usize) {given : memory.RowMemory p.B p.G}
+    {places : TcpProtoSpec.HostCalls.RowPlaces}
+    (has : TcpProtoSpec.HostCalls.MemoryHas p.tcp.fictionet_layer_tcpmemoryMemoryInst given.receive given.send given.early
+      given.scoreboard places) :
+    ∃ did next, Tcp.refit p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ given = ok (did, next) := by
+  refine returns_at_own_mtu (mtu := m.base.mtu)
+    (tcp_settleWith_ignores_mtu (memoryOf := fun _ => some given) at_ (some places)) ?_
+  obtain ⟨_, ran⟩ := api_returns (fun _ => some given) live 0#u64 (.inr (.inl (at_, some places))) ⟨given, rfl, has⟩
   obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
   exact ⟨_, own⟩
 

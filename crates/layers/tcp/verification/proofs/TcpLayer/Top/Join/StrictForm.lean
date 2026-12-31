@@ -22,7 +22,7 @@ def WithNames (mem : memory.Memory M Bf Rn Rw Ow) (settled : Nat → Nat → Pro
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
   Rel s l h ∧ NamesOk mem settled s l
 
-variable {receiveBytes : Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize}
+variable {receiveBytes : Nat → Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop}
 
 theorem kept_strict {l : List (CallsEv Msg)} {h : List LayerEv}

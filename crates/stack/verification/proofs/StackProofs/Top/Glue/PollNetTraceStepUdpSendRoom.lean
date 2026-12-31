@@ -30,9 +30,9 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
   | invalidHandle | noRow => exact table
   | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
     exact (UdpTableSteady.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
-      kept.rows.aged (by rw [kept.frame]; exact ⟨rfl, rfl⟩)).occupied table rowsLaw
+      kept.rows.aged (by rw [kept.frame])).occupied table rowsLaw
   | room selected _ _ _ _ _ rows entries frame =>
-    exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) rows.count
+    exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
 
 theorem UdpSendRoomCall.report_slot {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -41,9 +41,9 @@ theorem UdpSendRoomCall.report_slot {UM UE U P Rows Addr : Type} {udp : sockets.
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpCallKept before after := by
   cases call with
-  | invalidHandle | noRow => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | room _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | invalidHandle | noRow => exact ⟨rfl, rfl, rfl⟩
+  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl, rfl⟩
+  | room _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl⟩
 
 /-- `udpSendRoom` moves a reached state to a reached state. -/
 theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}

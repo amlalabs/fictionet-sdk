@@ -42,9 +42,9 @@ private theorem nothing_found (stands : StandsWith o s n before m g r) (minted :
   | stale refused =>
     exact ⟨.handle (stands.program.udp_unheld refused), nofun⟩
   | missing selected noRow =>
-    exact (udp_row_there stands.reached stands.holds selected noRow).elim
+    exact (udp_row_there stands.reached selected noRow).elim
   | empty selected read _ none_ =>
-    obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached stands.holds selected
+    obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached selected
     cases Library.ok_inj (at_.rowAt.symm.trans read)
     obtain ⟨⟨_, _, _, view, _⟩, _⟩ := stands.reached.udpQueuesRead _ _ read
     have no : ∀ slot port, g.port handle = some (slot, port) →

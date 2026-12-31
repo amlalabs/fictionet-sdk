@@ -609,7 +609,7 @@ the octets of its SENDs, the octets given to its RECEIVEs, and whether it was
 closed. The premises on the first reading are those of
 `recordAt_every_reading`. -/
 theorem calls_every_reading {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs ds : Nat → List (Inc Message)}
     (left : HostReads cfgOf secret tolPpm cfg L cs cookies) (right : HostReads cfgOf secret tolPpm cfg L ds cookies)

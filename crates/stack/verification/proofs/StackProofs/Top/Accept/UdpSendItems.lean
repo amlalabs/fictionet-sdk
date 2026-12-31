@@ -85,8 +85,9 @@ theorem UdpTableOf.and_send {set : p.Sockets} {more : Records} (table : UdpTable
     exact ⟨rfl, rfl⟩) (by simp [Records.and])
 
 /-- What a SEND tells the program changes no more of the ledger than its placed datagram. -/
-theorem TellsUdp.send_told {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram} {calls : List UdpCall}
-    {said : ProgramCall} (tells : TellsUdp s r addressing clock sends calls g told said) (send : onUdpSend said = true) :
+theorem TellsUdp.send_told {addressing : iface.Addressing} {clock : Nat} {denied : Denied → Prop} {sends : List Datagram}
+    {calls : List UdpCall}
+    {said : ProgramCall} (tells : TellsUdp s r addressing clock denied sends calls g told said) (send : onUdpSend said = true) :
     ∃ draft drafted, told = { g with draft, drafted } := by
   cases said with
   | udpSend _ _ _ answer | udpWritten _ answer | udpRoom _ _ _ answer | udpRoomGivenUp _ answer =>
@@ -102,7 +103,7 @@ theorem TellsUdp.send_told {addressing : iface.Addressing} {clock : Nat} {sends 
 theorem StandsWith.keeps_send (stands : StandsWith o s n before m g r) (saw : call.Saw m next seen)
     (shown : StepOf call step) (send : onUdpSend (shownBy call) = true)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
     (table : UdpTableOf before.sockets g (r.and (recordsSeen seen items)) →
       UdpTableOf after.sockets told (r.and (recordsSeen seen items))) :

@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
 
 /-- Where the entry `i` with the event `x` stands in the protocol log. -/
@@ -68,7 +68,7 @@ theorem unacked_of_entries {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
 theorem late_ack_waits (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l')) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {i : Nat} {x : Rx} (owed : Unacked inc i x)
@@ -95,7 +95,7 @@ theorem late_ack_waits (rel : TcpTopRel mem laws config key cookieKey deviceMtu 
 /-- A connection in TIME-WAIT is before its two MSL at `now` when the timer of its row is after `now`. -/
 theorem time_wait_not_over_of_rows (after : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) {now : Nat}
@@ -119,7 +119,7 @@ theorem time_wait_not_over_of_rows (after : TcpTopRel mem laws config key cookie
 theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l')) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (waits : timeWait inc.agreed inc.proto = true) :
@@ -148,7 +148,7 @@ theorem time_wait_not_over (rel : TcpTopRel mem laws config key cookieKey device
 /-- Of a connection that was not the first to close, and has the peer's FIN, no FIN is acknowledged. -/
 theorem fin_not_acknowledged (after : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (passive : activeClose inc.agreed inc.proto = false)

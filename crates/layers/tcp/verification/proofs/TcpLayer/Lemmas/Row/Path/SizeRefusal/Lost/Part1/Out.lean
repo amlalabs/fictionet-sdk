@@ -27,11 +27,11 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The facts the first part of a lost size refusal gives, from the host `s'`
 read by `cs` against `L` to the host `s1` read by `cs1` against `L ++ es1`. -/
 structure LostPart1Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : Aeneas.Std.U32) (s' s1 : Tcp M Bf Rn Rw Ow) (cs cs1 : Nat → List (Inc Msg)) (L es1 : List (CallsEv Msg))
     (t limit : Nat) (at_ : Usize) (row row1 : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc next : Inc Msg) : Prop where
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (L ++ es1)) cs1 (tcpCookieTags cookieKey)
   rows : RowsInvPlus mem laws config key cookieKey deviceMtu s1 cs1 (L ++ es1)
   notBefore : NotBeforeInv deviceMtu mem laws s1 cs1 (L ++ es1)

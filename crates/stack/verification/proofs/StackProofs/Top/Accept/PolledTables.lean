@@ -3,6 +3,7 @@ import StackProofs.Top.Accept.PolledUdp
 import StackProofs.Top.Accept.QuietRecords
 import StackProofs.Top.Accept.TcpRowWritten
 import StackProofs.Top.Accept.UdpItemsCrossed
+import StackProofs.Top.Accept.UdpTableOfReused
 import StackProofs.Top.Glue.PollTcpRowsRuns
 
 /-! # The two socket tables after a poll
@@ -36,8 +37,8 @@ theorem ProgramOf.tcp_told {o : Offsets} (program : ProgramOf o s before g r) (u
   have aged := tcp_aged call up
   obtain ⟨old, was⟩ := (program.tcps h).mp ((program.tcps_polled aged h).mpr ⟨e, named⟩)
   obtain ⟨es, read, here⟩ := was.2.1
-  obtain ⟨es', read', entries⟩ := reports es read
-  obtain ⟨state, room, now⟩ := entries (UScalar.cast .Usize h.row) old (by rw [handleRow_val]; exact here)
+  obtain ⟨es', read', entries, -⟩ := reports es read
+  obtain ⟨state, room, now, -⟩ := entries (UScalar.cast .Usize h.row) old (by rw [handleRow_val]; exact here)
   obtain rfl := named.2.1.unique ⟨es', read', by rw [handleRow_val] at now; exact now⟩
   obtain rfl : state = .Named := (program.tcp_polled aged named).1
   obtain ⟨_, _, kept⟩ := tcpEntryTold_keeps (UScalar.cast .Usize h.row) events old
@@ -57,8 +58,8 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
       ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun _ log => OverAs .reset log) →
     (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d) →
       ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) ((step.read.getLast?.getD []).drop 40) ∧
-        ∀ nm, g.nm h = some nm → TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp after.sockets.tcp.host nm.row
-          s.tcp.receive_bytes.val) →
+        ∀ nm, g.nm h = some nm → TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst (connectionMemory s r nm)
+          after.sockets.tcp.host nm (connectionMemory s r nm).receive_bytes.val) →
     TcpTableOf codeOffsets s after.sockets g' (r.and (recordsSeen seen items)) := by
   intro g' room leaving reset octets
   have aged := tcp_aged call up
@@ -68,7 +69,6 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
     { tcps := stands.program.tcps_polled aged
       tcpOnce := stands.program.tcpOnce
       unheld := stands.program.unheld
-      tcpPlaces := stands.program.tcpPlaces_polled stands.reached call up
       tcp := fun h e named => ?_
       leaving
       tcpRows := stands.program.tcpRows_polled aged
@@ -79,7 +79,7 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
   · obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told up kept.tcpReports named
     have is := (stands.program.tcp h old was).reported (set' := before.sockets) rfl (PublicObservation.tcps seen)
     exact ⟨is.named, is.nm, is.listens, is.icmp, is.abandoned, is.options, (room h _ named).1,
-      (room h _ named).2⟩
+      (room h _ named).2, is.follows⟩
   · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step (r.and (recordsSeen seen items)) d
     · obtain rfl : .reset = how := Option.some.inj ((ite_eq_left came).symm.trans over)
       exact reset h came nm has
@@ -89,28 +89,25 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
       exact (octets h came).1
     · rw [show g'.shown h = _ from ite_eq_right came]
       exact stands.shown_polled up valid reached read (fun _ => noCall.calls _) h
-  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d
-    · exact .of_whole ((octets h came).2 nm has)
+  · obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told up kept.tcpReports named
+    have ahead := stands.program.ahead h old nm was has
+    by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d
+    · exact (RunAhead.of_whole ahead.named ((octets h came).2 nm has)).after (List.prefix_append _ _)
+        (fun _ _ holds => holds) le_rfl
     · rw [show g'.shown h = _ from ite_eq_right came]
-      obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told up kept.tcpReports named
       obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
       obtain ⟨_, _, marks⟩ := tcpEntryTold_keeps (UScalar.cast .Usize h.row) (PublicObservation.tcps seen) old
-      exact (stands.program.ahead h old nm was has).after (fun _ => moved.run_holds) (List.prefix_append _ _)
+      exact ahead.after (List.prefix_append _ _) (fun _ => moved.run_holds)
         (by simp [marks])
   · rw [show (r.and (recordsSeen seen items)).tcpEvents = r.tcpEvents ++ PublicObservation.tcps seen from rfl,
       noCall.userCalls_append]
     exact stands.program.runs h nm has
 
-/-- A handle that names an entry after a poll named one before it. -/
-theorem udp_before (up : setsTcpClock (shownBy call) = true) {h : sockets.UdpHandle} {e : sockets.UdpEntry}
-    (named : UdpNamed after.sockets h e) : ∃ old, UdpNamed before.sockets h old :=
-  (SameUdpRows.of_aged (udp_aged call up)).named named
-
 /-- A socket without a port took no error in a poll. Its row was idle: nothing waited there, and UDP held no refusal. -/
 theorem StandsWith.udpError_unbound {o : Offsets} (stands : StandsWith o s n before m g r)
-    (up : setsTcpClock (shownBy call) = true) {h : sockets.UdpHandle}
-    {e : sockets.UdpEntry} (named : UdpNamed after.sockets h e) (free : g.port h = none) : g.udpError h = e.error := by
-  obtain ⟨old, was⟩ := udp_before up named
+    {set : p.Sockets} (aged : UdpTableAged p.udp before.sockets.udp set.udp) {h : sockets.UdpHandle}
+    {e : sockets.UdpEntry} (named : UdpNamed set h e) (free : g.port h = none) : g.udpError h = e.error := by
+  obtain ⟨old, was⟩ := (SameUdpRows.of_aged aged).named named
   have socket := stands.program.udp h old was
   have slot := handleRow_val h.row
   have names := stands.names.held h ((stands.program.udps h).mpr ⟨old, was⟩) (UScalar.cast .Usize h.row) slot
@@ -123,7 +120,7 @@ theorem StandsWith.udpError_unbound {o : Offsets} (stands : StandsWith o s n bef
     have port : row.port = 0#u16 := by simpa [free] using congrArg Prod.snd (Library.ok_inj bound)
     exact ⟨port, (stands.idle es read _ old row here readRow port).resolve_left fun left =>
       nomatch socket.named.symm.trans left⟩
-  obtain ⟨_, same⟩ := (udp_aged call up).idle _
+  obtain ⟨_, same⟩ := aged.idle _
     ⟨⟨held, readRow, quiet⟩, fun owed => by rw [stands.unowed] at owed; cases owed⟩
   obtain ⟨_, again, same⟩ := same es read
   obtain rfl := Library.ok_inj (readNew.symm.trans again)
@@ -136,7 +133,7 @@ theorem StandsWith.udpTable_polled {o : Offsets} (stands : StandsWith o s n befo
     UdpTableOf after.sockets
       (g.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
-  have aged := udp_aged call up
+  obtain ⟨mid, aged, reused⟩ := udp_aged call up
   have noCall : NoUdpCall (ordinaryIn items) := by
     rw [read.ordinary_eq]
     exact ⟨fun _ here => kept.noUdpCall _ here trivial, fun _ here => kept.noUdpCall _ here trivial⟩
@@ -144,19 +141,20 @@ theorem StandsWith.udpTable_polled {o : Offsets} (stands : StandsWith o s n befo
   obtain rfl := read.crossed_eq crossing
   generalize ledger : g.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow = g'
   have table : UdpTableOf after.sockets { g with udpError := g'.udpError } r := by
+    refine UdpTableOf.reused (set := { after.sockets with udp := mid }) ?_ reused
     refine stands.program.udpTable.same_rows (.of_aged aged) (.set g _ _ _ _) (fun h e named => ?_)
       stands.program.drafted
     obtain ⟨inUse, options, slot, placed, draft⟩ := stands.program.udp_polled aged named
     refine ⟨inUse, options, ?_, slot, placed, draft⟩
     subst ledger
     cases port : g.port h with
-    | none => simpa [Program.after, port] using stands.udpError_unbound up named port
+    | none => simpa [Program.after, port] using stands.udpError_unbound aged named port
     | some at_ =>
       obtain ⟨at_, _⟩ := at_
-      obtain ⟨old, was⟩ := udp_before up named
+      obtain ⟨old, was⟩ := (SameUdpRows.of_aged aged).named named
       have before_ := stands.program.udp h old was
       obtain ⟨-, ⟨es, was, here⟩, -⟩ := was
-      obtain ⟨-, ⟨es', read', here'⟩, -⟩ := named
+      obtain ⟨es', read', here'⟩ := named.2.1.reused reused inUse
       have place : at_.val = h.row.val := slot _ _ port
       obtain ⟨_, again, entries⟩ := errors es was
       obtain rfl := Library.ok_inj (read'.symm.trans again)

@@ -318,7 +318,7 @@ section SharedHelpers
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
 theorem closeGoStep_of_inputs_live :
@@ -333,7 +333,7 @@ section Phase1Plus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Phase 1 `TcpTopInvPlus` Composition (`SynSentPlusJoin` & `SynRecvDuePlus`) -/
 
@@ -344,7 +344,7 @@ section Phase4Minimal
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Unified `PrepareStepPlus` composer powered by `rowEmitPlusResidual_of_minimal` and
 `timer_row_unsent_plus_of_minimal` (no `timerRowUnsentCond`, no
@@ -371,7 +371,7 @@ section MatchedArriveLeaves
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 3: Matched-Connection Arrival Leaves (`ArriveMatchedLeaves`) -/
 
@@ -380,7 +380,7 @@ leaves remaining after `TcpLayerTopRowsInvPlusArrive` discharges `ProbeDue`, gro
 group decode-error, ignored SYN, closed-port stateless reset, and `LISTEN` non-SYN / RST /
 ACK / full-queue / zero-MSS arrivals unconditionally on `TcpTopInvPlus`. -/
 structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
@@ -718,7 +718,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (hOwed : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) :
@@ -800,7 +800,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
           exact ⟨o, s', es, run, kept, made.at, rest⟩)
       unblocked := fun hRel => p4.unblocked_step hRel
       wake := fun hRel => p4.wake_step hRel
-      progress := p4.progress_step }
+      progress := ⟨_, _, p4.progress_step⟩ }
 
 end MatchedArriveLeaves
 

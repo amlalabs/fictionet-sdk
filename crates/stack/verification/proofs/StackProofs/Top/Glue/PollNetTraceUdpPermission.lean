@@ -20,27 +20,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-/-- The entries are as they were, and so is the length of every row's send queue. -/
-theorem UdpSocketOccupiedTable.rewritten {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {capacity : Usize}
-    (table : UdpSocketOccupiedTable udp us capacity) (facade : us'.entries = us.entries ∧ us'.count = us.count ∧ us'.set = us.set)
-    (count : (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows)
-    (rows : ∀ i new, (udpRowsOf udp).row us'.udp.rows i = ok (some new) →
-      ∃ old, (udpRowsOf udp).row us.udp.rows i = ok (some old) ∧ new.tx.len = old.tx.len) :
-    UdpSocketOccupiedTable udp us' capacity := by
-  obtain ⟨entries, read, length, occupied, all⟩ := table.backing
-  refine ⟨count.trans table.rowCount, entries, by rw [facade.1]; exact read, length, by rw [facade.2.1]; exact occupied,
-    fun i entry inside here => ?_⟩
-  have old := all i entry inside here
-  revert old
-  cases entry.state with
-  | Named => rw [facade.2.2]; exact id
-  | Leaving => exact id
-  | Free =>
-    refine fun ⟨zero, empty⟩ => ⟨zero, fun sock now => ?_⟩
-    obtain ⟨old, was, same_⟩ := rows i sock now
-    rw [same_]; exact empty old was
-
 /-- The model after a call that adds `run` and `items` and rewrites every queued entry by `g`. -/
 abbrev PublicModel.udpRewritten (model : PublicModel p) (run : List RetainedUdpEvent)
     (items : List UdpPullHistoryItem) (g : PublicSourceEntry → PublicSourceEntry) : PublicModel p :=
@@ -120,8 +99,8 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
         fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms,
-        slot.2.2.2.queues reached.udp.queues, (UdpLedgerKept.mapSource _ keepsBoot).order reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2.1))⟩
+        (UdpLedgerKept.mapSource _ keepsBoot).order reached.udp.order⟩ ?_
+      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> try exact .mapSource _ keepsBoot
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
@@ -162,36 +141,15 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
     {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.BootstrapError} {capacity : Usize}
     (call : UdpPermitCall udp before handle answer after) (table : UdpSocketOccupiedTable udp before.udp capacity)
-    (views : ∀ i row, (udpRowsOf udp).row before.udp.udp.rows i = ok (some row) →
-      ∃ es met pay, UdpTxView udp.fictionet_layer_udpmemoryMemoryInst row.tx es met pay)
     (rooms : UdpRoomsMade udp before.udp) :
     UdpSocketOccupiedTable udp after.udp capacity ∧ UdpRoomsMade udp after.udp ∧
       after.udp = { before.udp with udp := after.udp.udp } ∧
       UdpCallKept before.udp after.udp := by
-  have laws := storage.rows
-  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_aged call).steady call.entries
-  have rewritten : ∀ {f}, UdpRowsRechecked udp.fictionet_layer_udpmemoryMemoryInst f before.udp.udp.rows
-        after.udp.udp.rows → after.udp = { before.udp with udp := after.udp.udp } →
-      UdpSocketOccupiedTable udp after.udp capacity := by
-    intro f kept facade
-    refine table.rewritten ⟨by rw [facade], by rw [facade], by rw [facade]⟩ kept.count fun i new now => ?_
-    obtain ⟨o, _, was, _⟩ := laws.1 before.udp.udp.rows i
-    cases o with
-    | none => cases Library.ok_inj ((kept.none_ i was).symm.trans now)
-    | some old =>
-      obtain ⟨new', now', _, viewed⟩ := kept.row i old was
-      obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans now'))
-      obtain ⟨es, met, pay, view⟩ := views i old was
-      obtain ⟨met', view'⟩ := viewed es met pay view
-      exact ⟨old, was, UScalar.eq_of_val_eq (by rw [view'.len, view.len, List.length_map])⟩
+  refine ⟨(udpPermit_aged call).steady.occupied table storage.rows,
+    rooms.steady_same (udpPermit_aged call).steady call.entries, ?_⟩
   cases call with
-  | invalidHandle | refused => exact ⟨table, rooms, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | again _ _ _ rows _ frame =>
-    have facade : after.udp = { before.udp with udp := after.udp.udp } := by rw [frame]
-    exact ⟨rewritten (f := id) (.of_same rows.count rows.rows) facade, rooms, facade, by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
-  | fresh _ _ _ count revoke rows _ frame =>
-    have facade : after.udp = { before.udp with udp := after.udp.udp } := by rw [frame]
-    exact ⟨rewritten (udpRowsRechecked_of_fresh storage count revoke rows).1 facade, rooms, facade, by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+  | invalidHandle | refused => exact ⟨rfl, rfl, rfl, rfl⟩
+  | again _ _ _ _ _ frame | fresh _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- What a permitted call writes beside the UDP rows. -/
 theorem UdpPermitCall.generation {TM UM TE UE B G C O U P Rows Addr : Type}

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.UdpTableReused
 import StackProofs.Top.Glue.LoopQuiet
 import StackProofs.Top.Glue.PollEgressSkipped
 import StackProofs.Top.Glue.PollEntryPrefixPull
@@ -5,13 +6,15 @@ import StackProofs.Top.Glue.PollNetTraceIpBeforeRan
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollUdpRefusalToldPulls
 import StackProofs.Top.Glue.PollUdpRetainedMixedFactor
+import UdpLayer.Top.Returns
 import UdpLayer.Top.Wake
 
 /-! # UDP's wake is past the clock where the egress loop ends
 
 `egress_loop_udp_later`: when no step of the loop answered Full and no refusal waits for its socket, UDP wakes
-after the clock of the stack. So it is where the rounds first had nothing more to send (`QuietRound.udp_later`). The last round asked UDP for a datagram, got none, and saw that UDP wants no poll
-now. Or it did not ask UDP: nothing is queued. A poll that leaves UDP out of its whole loop found nothing queued
+after the clock of the stack, and still does after the sweep of the closed sockets. So it is where the rounds first had
+nothing more to send (`QuietRound.udp_later`). The last round asked UDP for a datagram, got none, and saw that UDP wants
+no poll now. Or it did not ask UDP: nothing is queued. A poll that leaves UDP out of its whole loop found nothing queued
 before it (`poll_before_egress_leaves_udp_out`), and no step of the loop queues a datagram. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -134,20 +137,48 @@ theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows 
           (set := { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } }) rows entries turn)
         exact ⟨after, fun _ => after⟩ } }
 
-/-- **UDP wakes after the clock where the loop ends**, when the device refused nothing and turns inside the
-host are left. -/
+/-- Rows that were reused have nothing to send: they give UDP no reason to be asked at once. -/
+private theorem reused_not_now {us us' : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr} {n n' : Usize}
+    (reused : StackEffect.UdpTableReused p.udp us us') (table : UdpSocketOccupiedTable p.udp us n)
+    (count : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count us'.udp.rows = ok n')
+    (later : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      p.udp.fictionet_layer_udpmemoryMemoryInst us.udp ≠ ok 0#u64) :
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      p.udp.fictionet_layer_udpmemoryMemoryInst us'.udp ≠ ok 0#u64 := fun now_ => by
+  have rows := p.storage.udpLayer.rows
+  obtain ⟨i, next, busy, free⟩ := UdpLayerTop.wake_now _ rows count now_
+  rcases reused.back rows busy.row with ⟨row, was, one⟩ | ⟨-, _, _, bare⟩
+  · cases one with
+    | same => exact later (UdpLayerTop.wake_ready _ rows table.rowCount
+        ⟨(udpRowsOkOfLawful rows).inside table.rowCount was, was, busy.nonempty⟩ free)
+    | settled idle => exact busy.nonempty idle
+    | refit _ _ refit => exact busy.nonempty refit.off.2
+  · exact busy.nonempty (by rw [bare.unbound]; rfl)
+
+/-- **UDP wakes after the clock where the poll ends**, when the device refused nothing and turns inside the host
+are left. -/
 theorem egress_loop_udp_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed : Bool}
     (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out before changed)
     (answered : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed true)
     (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT) (here : PublicLoopState p isIp start)
     (leftOut : udpEmpty = true → ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧
       UdpSocketsPollFrame p.udp us start.sockets.udp)
-    (told : out.sockets.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp out.sockets = ok wake) :
+    {last : p.Sockets} (swept : StackEffect.UdpSwept p.udp out.sockets.udp last.udp)
+    (told : last.udp.udp.send_error = none) {wake : U64} (read : udpLayerWake p.udp last = ok wake) :
     out.ifaceState.stack.last_now.val < wake.val := by
+  have rows := p.storage.udpLayer.rows
+  have reused := swept.reused p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory
   have since := egressLoopRun_pollFrame p.storage.udpLayer.rows p.storage.udpEntries run
   obtain ⟨⟨_, at_, _⟩, _, _, started, _, ended, rfl⟩ := answered.last_round laws rfl left here .nothing fun _ _ => trivial
-  refine ended.udp_later at_.udp.carrier.table at_.clock_early (fun empty => ?_) told read
-  obtain ⟨_, quiet, frame⟩ := leftOut (started empty)
-  exact ⟨_, quiet, frame.trans since⟩
+  have table := at_.udp.carrier.table
+  have early := at_.clock_early
+  obtain ⟨_, before_⟩ := UdpLayerTop.udp_wake_returns rows table.rowCount
+  have later := ended.udp_later table early
+    (fun empty => (leftOut (started empty)).imp fun _ => And.imp_right (·.trans since))
+    (by rw [reused.layer] at told; exact told) before_
+  obtain ⟨_, count, -⟩ := reused.made _ table.rowCount
+  have := UdpLayerTop.wake_far _ rows count read fun zero => reused_not_now reused table count
+    (fun now_ => by cases Library.ok_inj (before_.symm.trans now_); exact absurd later (Nat.not_lt_zero _)) (zero ▸ read)
+  omega
 
 end StackGlue.Poll

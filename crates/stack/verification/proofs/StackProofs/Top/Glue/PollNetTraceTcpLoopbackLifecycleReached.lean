@@ -45,7 +45,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 2#usize false sources ports ipv4Ids id tcpKey serverPort clientPort scratch out := by
   obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation StackEffect.sampleOwned_room StackEffect.sampleIp_room
-    StackEffect.sampleIp_waiting sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions nofun
+    StackEffect.sampleIp_waiting sources ports ipv4Ids id tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions
   obtain ⟨began⟩ := began_two opened
   have tag := tag_of_ne_zero f.tagEq (by decide)
   have mintedServer : f.server.tag ≠ 0#u64 := by rw [f.serverEq]; exact tag
@@ -106,47 +106,6 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     ⟨by rw [show o.server = f.server from rfl, f.serverEq], by rw [show o.client = f.client from rfl, f.clientEq], established⟩,
     rfl, echoOf_facts _ _ _ _ _ _ _ _ _, ⟨ended_, facts, listens⟩, none, (fun _ here => nomatch here), echoed⟩
 
-/-- The rearm as native calls, from the accept that made it: the LISTEN was taken where the entry of the fresh row has
-a connection after it. -/
-private theorem rearm_of_accept {before after : AppVecState .owned .owned BareIpLoopbackState}
-    {server fresh : sockets.TcpHandle} {listener next : sockets.listener.Listening} (port : U16)
-    (endpoint : listener.«local» = ⟨none, port⟩) (options : listener.options = listenerOptions)
-    (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets
-      listener = ok (.Ok (some server), after.sockets, next))
-    (_same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) (row : next.row = some fresh) :
-    (∃ added, sockets.SocketSet.add_tcp Net.tcp Net.udp before.sockets = ok (.Ok fresh, added)) ∧
-      (fresh.tag ≠ 0#u64 → (∃ e, after.sockets.tcp.entries.slice[(UScalar.cast .Usize fresh.row : Usize)]? = some e ∧
-        e.state = .Named ∧ e.opened ≠ none) →
-        Nonempty (Rearm port listenerOptions before.sockets (some fresh) after.sockets)) := by
-  generalize sockets : after.sockets = ss' at accepted ⊢
-  cases accept_run accepted with
-  | handover _ _ _ _ _ run usable =>
-    cases run with
-    | @listening _ _ _ _ _ listened _ add set listen =>
-      obtain rfl := Option.some.inj row
-      obtain rfl := usable.set_on_fresh vecTcpEntriesLawful add set
-      rw [endpoint] at listen
-      rw [options] at set
-      refine ⟨⟨_, add⟩, fun minted ⟨e, here, named, opened⟩ => ?_⟩
-      cases listened with
-      | Ok u => exact ⟨Rearm.fresh (port := port) (options := listenerOptions) minted add set listen⟩
-      | Err _ =>
-        obtain ⟨_, calls, -⟩ := public_tcp_listen_calls (laws := vecTcpStorageLaws) (mtu := 0#u32)
-          (opens := fun _ => True) vecTcpStorageLaws.rows (fun _ _ => trivial) listen
-        obtain ⟨es, _, read, left, -⟩ := public_tcp_listen_err_calls vecTcpEntriesLawful listen calls
-        cases Library.ok_inj left.read
-        have inside := Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp here).1 left.length
-        have was : es[(_ : Usize)]? = some _ := List.getElem?_eq_getElem inside
-        cases Option.some.inj (here.symm.trans (left.entry _ _ was))
-        obtain ⟨state, -, -, still, -⟩ := tcpEntryAfterCalls_keeps _ _ _
-        obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken vecTcpEntriesLawful add
-        obtain ⟨_, again, kept⟩ := tcpOpenedKept_set_options (but := fun _ => False) vecTcpEntriesLawful set es read
-        cases Library.ok_inj (taken.left.symm.trans again)
-        obtain ⟨_, new, -, same⟩ := kept _ _ id was (state.symm.trans named)
-        cases Option.some.inj (taken.now.symm.trans new)
-        exact absurd ((still.trans same).trans tcpEntry_empty_fields.1) opened
-    | noName | full => cases row
-
 theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
@@ -182,14 +141,12 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse h serverNonzero distinct scratch scratchFits out outFits
   obtain ⟨_, again, _, _, _, _, acceptAgain, slot, _, _, freshTag, _⟩ :=
     bare_ip_loopback_three_tcp_rearm_with_continuity h serverNonzero
-  obtain ⟨⟨_, add⟩, rearm⟩ := rearm_of_accept serverPort rfl rfl accept.1 accept.2 rfl
-  obtain ⟨⟨_, addAgain⟩, _⟩ := rearm_of_accept serverPort rfl rfl acceptAgain.1 acceptAgain.2 rfl
-  obtain rfl := core.result.Result.Ok.inj (Library.ok_pair_inj (add.symm.trans addAgain)).1
-  obtain ⟨rearm⟩ := rearm (tag_of_ne_zero freshTag (by decide)) ⟨loopbackRearmedListenerEntry fresh.tag serverPort, by
-    obtain ⟨_, _, -, is⟩ := continuity.entries fresh accept.1 accept.2
-    change after.sockets.tcp.entries.slice.val[(UScalar.cast .Usize fresh.row : Usize).val]? = _
-    rw [slot, U32.cast_Usize_val_eq, is]
-    rfl, rfl, nofun⟩
+  obtain rfl := Option.some.inj (congrArg sockets.listener.Listening.first
+    (Library.ok_triple_inj (accept.1.symm.trans acceptAgain.1)).2.2)
+  obtain ⟨_, _, -, -, _, _, add, setOptions, listen, whole⟩ := continuity.entries fresh accept.1 accept.2
+  have rearm : Rearm serverPort listenerOptions h.established.polled.ss4 (some fresh) after.sockets := by
+    rw [whole]
+    exact .fresh (tag_of_ne_zero freshTag (by decide)) add setOptions listen
   obtain ⟨ended_, facts, still⟩ := released_end
     (spare := some (listening, loopbackRearmedListenerEntry fresh.tag serverPort)) run plan mintedServer mintedClient serverPort
     (some fresh) (by intro row here; cases here; exact continuity.listening_reports_not_pending)

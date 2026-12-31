@@ -45,11 +45,11 @@ structure Joined (q' : Queue M P) (es : List Meta) (pay : Slice U8)
     UdpRing.Packed pay.length ((old ++ [UdpBuild.queueMeta loc rem port at' len entry]).map run)
 
 /-- What a call that may add a datagram leaves: `joined`, or a refusal and the
-queue it was. A queue with nothing waiting refuses only what is longer than it. -/
+queue it was. A queue with memory and nothing waiting refuses only what is longer than it. -/
 structure SendOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (len : Usize) (data : List U8)
     (taken : Bool) (q' : Queue M P) : Prop where
-  refused : taken = false → q' = q ∧ (es ≠ [] ∨ pay.length < len.val)
+  refused : taken = false → q' = q ∧ (es ≠ [] ∨ NoPlaces refM q ∨ pay.length < len.val)
   /-- The places for entries are as many. -/
   places : ∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length
   joined : taken = true → ∃ at' old met' pay', Joined refM refP q' es pay loc rem port entry len data at' old met' pay'
@@ -80,7 +80,7 @@ theorem reserve_joins (hM : Lawful refM mutM) (hP : Lawful refP mutP) {q : Queue
     {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (len : Usize) :
     ∃ place q', Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (place, q') ∧
-      (place = none → q' = q ∧ (es ≠ [] ∨ pay.length < len.val)) ∧
+      (place = none → q' = q ∧ (es ≠ [] ∨ NoPlaces refM q ∨ pay.length < len.val)) ∧
       (∀ met, refM.as_ref q.meta = ok met → ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length) ∧
       ∀ at', place = some at' → ∃ old met' pay', Joined refM refP q' es pay loc rem port entry len
         ((pay.val.drop at'.val).take len.val) at' old met' pay' := by

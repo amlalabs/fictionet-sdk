@@ -1,7 +1,9 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Effect.Sockets.SocketSetKept
+import StackProofs.Top.Glue.PollPublicListenerSteps
 import StackProofs.Top.Glue.PollPublicUdpBindTable
 
 /-! # No call but a poll and a list of addresses moves TCP's clock or takes a mark back
@@ -12,7 +14,7 @@ taken write it (`TcpClock.lean`). Here: every other public call
 gives back a state whose TCP table keeps the one it had (`TableKept`), its clock with it.
 
 The calls that give back the sockets, or the TCP table, are read from `SocketSetKept` and
-`TcpTableKept`. Every other call gives back the interface, the stack, the UDP table or nothing: the
+`TcpTableKept`, and a call on a listener is a run of such calls. Every other call gives back the interface, the stack, the UDP table or nothing: the
 state after holds the TCP table of the state before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -22,9 +24,24 @@ set_option autoImplicit false
 
 namespace StackAcceptJoin
 
+/-- So does each step of a call on a listener. -/
+private theorem listener_kept {p : PublicProfile} {known : sockets.TcpHandle → Prop} {ss after : p.Sockets}
+    (steps : ListenerSteps p.tcp p.udp known ss after) : TableKept p.tcp ss.tcp after.tcp := by
+  induction steps with
+  | refl => exact .refl _
+  | tail _ step kept =>
+    cases step with
+    | next _ ran => rw [set_next_only ran]; exact kept
+    | add ran => exact (add_tcp_leaves kept).of_run ran
+    | setOptions _ ran => exact (set_options_leaves kept).of_run ran
+    | listen _ ran => exact (listen_leaves kept).of_run ran
+    | release _ ran => exact (release_tcp_leaves kept).of_run ran
+    | remove _ ran => exact (remove_tcp_leaves kept).of_run ran
+
 /-- What a public call that does not set TCP's clock keeps of the TCP table. -/
 theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     (other : setsTcpClock (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
+  have listener on := listener_kept (call.listener_steps on .any trivial fun _ _ => trivial).1
   cases call with
   | poll | pollIngressSingle | pollEgress => cases other
   | applyRoutes _ _ waits ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.apply_routes_ran waits ran).2
@@ -37,10 +54,10 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | learnNeighbour4 _ _ _ _ ran =>
     let ⟨_, took, _⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     exact learn_neighbour4_leaves took
-  | addTcp _ _ ran => exact (add_tcp_leaves (.refl _)).of_run ran
+  | addTcp _ _ _ ran => exact (add_tcp_leaves (.refl _)).of_run ran
   | removeTcp _ _ _ _ ran => exact (remove_tcp_leaves (.refl _)).of_run ran
   | releaseTcp _ _ _ _ ran => exact (release_tcp_leaves (.refl _)).of_run ran
-  | accept _ _ _ _ _ ran => exact (accept_leaves (.refl _)).of_run ran
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact listener rfl
   | listen _ _ _ _ _ ran => exact (listen_leaves (.refl _)).of_run (StackEffect.tcp_view_listen p.tcp ▸ ran)
   | connect _ _ _ _ _ _ _ ran => exact (connect_leaves (.refl _)).of_run (StackEffect.tcp_view_connect p.tcp ▸ ran)
   | setTcpOptions _ _ _ _ _ ran =>
@@ -62,7 +79,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | tcpPeekSlice _ _ _ _ _ _ ran =>
     exact (peek_slice_leaves (.refl _)).of_run (StackEffect.tcp_view_peek_slice p.tcp ▸ ran)
   | tcpConsume _ _ _ _ _ ran => exact (consume_leaves (.refl _)).of_run (StackEffect.tcp_view_consume p.tcp ▸ ran)
-  | addUdp _ _ ran => exact (add_udp_leaves (.refl _)).of_run ran
+  | addUdp _ _ _ ran => exact (add_udp_leaves (.refl _)).of_run ran
   | bindUdp _ _ _ _ _ ran => obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; exact .refl _
   | removeUdp _ _ _ _ ran => exact (remove_udp_leaves (.refl _)).of_run ran
   | permitBootstrap _ _ _ _ ran => exact (permit_ipv4_bootstrap_leaves (.refl _)).of_run ran
@@ -70,7 +87,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | pollAt | pollDelay | setRoutes | joinGroup4 | joinGroup6 | leaveGroup4
   | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr | sourceFor | readNow | readAddressing | readIpAddrs | readRoutes | readHardwareAddr
   | readMedium | readReceiveLimit | readReassemblyTimeout | readAnyIp | hasGroup4 | hasGroup6 | udpMaxSizes
-  | tcpStatus | tcpOptions | tcpPeek | closeUdp | setUdpOptions
+  | tcpStatus | tcpOptions | listenerStatus | listenerOptions | tcpPeek | closeUdp | setUdpOptions
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | giveUpUdpRoom | udpRecv | udpRecvSlice | udpStatus
   | udpOptions | udpPeek | udpPeekOptions | udpPeekSlice => exact .refl _
 

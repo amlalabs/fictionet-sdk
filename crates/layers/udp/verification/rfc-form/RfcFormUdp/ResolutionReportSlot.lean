@@ -35,7 +35,9 @@ theorem RunWithResolution.ReportSlotSound.ordinary {Message : Type}
     intro entry member
     obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
     exact sound (same.symm.trans empty) old here
-  | take f request source =>
+  | bound h f d request places p slot =>
+    exact pending ▸ sound ((runStep_bound_iff.mp ordinary).errors.symm.trans empty)
+  | take f request source slot =>
     have same := (runStep_take_iff.mp ordinary).errors
     rw [pending]
     intro entry member

@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 in-range ACK beyond our transmitted FIN supplies the closed-row frame and
 the actual `arrive_row_with` result, after the preceding checks passed. -/
 theorem lastAck_arrive_row_closed
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : RowPlaces)
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize) {micros : Std.U64}
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
@@ -162,7 +162,7 @@ theorem lastAck_arrive_row_closed
 /-- The actual selected-row writer feeds the close history at the row clock. -/
 theorem lastAck_close_take_general
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -173,7 +173,7 @@ theorem lastAck_close_take_general
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -208,7 +208,7 @@ theorem lastAck_close_take_general
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -252,14 +252,14 @@ theorem lastAck_close_take_general
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro _
-  obtain ⟨-, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked laws config
+  obtain ⟨-, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked laws (config.places (slotRecordId i row))
     (hRows.slot_wf i row hact.1) env hla
     (hRows.live_no_reset i row hact.1 (by rw [hla]; exact conn.State.noConfusion))
     (now1 := row.now) (le_refl _) hack hlift hin
     (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked hR hRows hact.1 hla) hfin
   rw [← hclosed] at hclose
   obtain ⟨rows_final, htake, hcount, hrow, hother, -, -⟩ :=
-    take_general_lastAck_closed mem laws config s net bytes sy ce now hdec hseg hign hfind
+    take_general_lastAck_closed mem laws (config.places (slotRecordId i row)) s net bytes sy ce now hdec hseg hign hfind
       hact.1 hla hclk hwake htw harr hclose
   have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases he : s.advice_owed with
@@ -278,7 +278,7 @@ theorem lastAck_close_take_general
 /-- The native general-call output supplies the selected close writeback. -/
 theorem lastAck_close_take_general_from_source
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -289,7 +289,7 @@ theorem lastAck_close_take_general_from_source
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -324,7 +324,7 @@ theorem lastAck_close_take_general_from_source
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -379,7 +379,7 @@ theorem lastAck_close_take_general_from_source
     decoded.fields.source_port decoded.fields.destination_port
   have hreset := hRows.live_no_reset i row hact.1
     (by rw [hla]; exact conn.State.noConfusion)
-  obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws config
+  obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws (config.places (slotRecordId i row))
     row s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
     hrst hchecks hsyn hack_flag hlift hin

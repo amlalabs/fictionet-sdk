@@ -147,7 +147,7 @@ theorem check_sources_each (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSo
   obtain ⟨rows, checks, run⟩ := Library.bind_ok_inv run
   refine ⟨rows, _, (Library.ok_inj run).symm, .of_loop same_ joins (n := n)
     (loop := fun table at_ => Udp.check_sources_loop mem table _ s.source6 s.addresses n at_)
-    (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) _ _ _ _ rfl checks⟩
+    (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) checks⟩
   · rw [Udp.check_sources_loop, ite_eq_right stop]
   · rw [Udp.check_sources_loop, ite_eq_left inside] at run
     obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run

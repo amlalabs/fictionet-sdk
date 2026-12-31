@@ -36,7 +36,7 @@ variable {M Bf Rn Rw Ow : Type}
 `after` the lookup and the tick left: the hook's run and the take of
 `seat_take`. -/
 theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {after start clocked : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)}
     {h : List LayerEv} {startNow clock : U64} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -99,14 +99,14 @@ theorem seat_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
 the network and the device MTU: the row's tick (`listenTick_with`) and the
 seated take (`seat_returns`). -/
 theorem listen_seated_returns {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)

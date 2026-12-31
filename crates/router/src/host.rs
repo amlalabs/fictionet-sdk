@@ -92,7 +92,8 @@ where
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut router = router()?;
-    /// use fictionet_net::{Limits, Net};
+    /// use fictionet_net::Net;
+    /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
     /// # let secrets = fictionet_net::Secrets {
     /// #     tcp_sequence_numbers: [1; 32],
     /// #     tcp_ports: [2; 32],
@@ -102,11 +103,9 @@ where
     /// #     duplicate_address_nonces: [6; 32],
     /// # };
     ///
-    /// let limits = Limits::new().tcp_sockets(4);
-    /// let mut net = Net::builder(HardwareAddress::Ip, secrets, limits)
-    ///     .build(&mut router, Instant::ZERO)?;
+    /// let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut router, Instant::ZERO)?;
     /// router.attach(&mut net)?;
-    /// let mut listener = net.listen(80)?;
+    /// let mut listener = net.listen(80, 16, TcpBuffers::new(), TcpOptions::new())?;
     ///
     /// # for ms in 0..3 {
     /// # let now = Instant::from_millis(ms);

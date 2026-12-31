@@ -104,10 +104,12 @@ theorem sim_remove (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst
   have there : before.val < (g at_.val).length := held.sends.length_eq ▸ here
   obtain ⟨earlier, later, split, left⟩ := perm_flatMap_remove g n.val at_.val _ _ q.sending inside
     (List.getElem_cons_eraseIdx_perm there).symm view.2.2
-  have keeps : SameButSends { sock with tx, waiting } sock := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
-  have sends := sends_write rows view inside read write keeps ⟨_, _, _, held.removed out⟩ left
+  have keeps : SameButSends mem { sock with tx, waiting } sock :=
+    ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, .of_reads v.hmeta v.hpay out.view.hmeta out.view.hpay out.places out.size⟩
+  have sends := sends_write rows view inside read write keeps ⟨_, _, _, held.removed out⟩
+    (fun taken mem_ => (view.1 at_ sock inside read).slot taken (List.mem_of_mem_eraseIdx mem_)) left
   refine ⟨(g at_.val)[before.val], earlier ++ later, held.sends.get here there, ?_,
-    sim_sockets sim (SameSockets.write rows write keeps) sends (sim.waits.write rows read write fewer) errs owed⟩
+    sim_sockets rows sim (SameSockets.write rows write keeps) sends (sim.waits.write rows read write fewer) errs owed⟩
   exact { within := inside, read, rows := (rows.law.write s.rows at_ sock back write _).rows
           here := List.getElem?_eq_getElem there, waits := fun _ w => w.removed v out
           split := ⟨earlier, later, split, rfl⟩, left := sends.congr rfl rfl fun _ => rfl }
@@ -120,7 +122,7 @@ theorem sim_keep (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) 
     {status : List Udp.Host.PendingSend → List Udp.Host.PendingSend} (inside : at_.val < n.val)
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some old))
     (write : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at_ = ok (some old, back))
-    (keeps : SameButSends new old)
+    (keeps : SameButSends mem new old)
     (tx : ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c
       new.tx (g at_.val) es met pay)
     (waiting : new.waiting = old.waiting)
@@ -128,10 +130,10 @@ theorem sim_keep (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) 
     KeptSends mem c s { s with rows := back (some new) } q ups n g at_ old new status := by
   have same_ : (fun i => if i = at_.val then g at_.val else g i) = g := funext fun i => by split <;> simp_all
   have sends := sends_write (left := g at_.val) (sending := q.sending) rows view inside read write keeps tx
-    (same_.symm ▸ view.2.2)
+    (view.1 at_ old inside read).slot (same_.symm ▸ view.2.2)
   rw [same_] at sends
   exact { within := inside, read, rows := (rows.law.write s.rows at_ old back write new).rows, waiting, waits, sends
-          sim := sim_sockets sim (SameSockets.write rows write keeps) sends
+          sim := sim_sockets rows sim (SameSockets.write rows write keeps) sends
             (sim.waits.write rows read write waiting.trans) sim.errs sim.sentBound }
 
 /-- **Checking a socket's sources** (`Socket::check_source`) keeps `Sim`, each
@@ -151,6 +153,6 @@ theorem sim_check_source
     mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock (view.1 at_ sock inside read).tx mem.AddressListInst s.addresses
     sim.config.addresses c.s4 c.s6 rfl rfl
   exact ⟨checked, run, sim_keep rows sim view inside read write
-    ⟨⟨out.port, out.bootstrap, out.address, out.remote⟩, out.rx⟩ out.tx out.waiting fun _ w => w.congr out.waits rfl⟩
+    ⟨⟨out.port, out.bootstrap, out.address, out.remote⟩, out.rx, out.sizes⟩ out.tx out.waiting fun _ w => w.congr out.waits rfl⟩
 
 end UdpLayerSim

@@ -86,7 +86,7 @@ theorem rowMssBudget_le_of_step {B E : Type} {before after : conn.Conn B E}
 variable {mem}
 
 /-- A row the host holds can lose at most `sendMssBudget` of send MSS. -/
-theorem rowMssLeft_le {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem rowMssLeft_le {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {i : Usize}
@@ -109,7 +109,7 @@ theorem rowMssLeft_le {laws : TcpStorageLaws mem} {config : memory.Config}
 
 /-- **`nhSilentMss` is within `tcpTicks`**, on a related state with the arena
 counts and the rows' capacities of `s₁`. -/
-theorem nhSilentMss_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem nhSilentMss_le_ticks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s₁ s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (fixed : Fixed mem s₁ s) :

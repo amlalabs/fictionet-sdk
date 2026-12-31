@@ -72,10 +72,10 @@ theorem activeOpen_of_start {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn
 
 /-- The last log of a row with a four-tuple has protocol events or owns an
 OPEN event. -/
-theorem opened_of_matched {rb : Usize} {key : Std.Array U8 32#usize}
+theorem opened_of_matched {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (reads : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (last : (cs nm).getLast? = some inc)
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state) :
     inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true := by

@@ -39,7 +39,7 @@ theorem held_alike {Message : Type} {a₁ a₂ : Agreed} {front₁ front₂ tail
     exact none_ _ (by omega)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {w : U64} {t : Nat}
 
@@ -47,11 +47,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 log has the echo, and the timeout after it is not over. -/
 theorem put_off_or_held (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) (later : t < w.val)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s own l)
     (notBefore : NotBeforeInv deviceMtu mem laws s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} {inc₀ inc : Inc Msg}
     (active : ActiveRowInc deviceMtu mem laws s own l i row inc₀)

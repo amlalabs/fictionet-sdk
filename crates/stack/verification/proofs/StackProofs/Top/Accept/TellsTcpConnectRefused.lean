@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.TcpRefusedOpen
 /-! # `Tells` for `connect` whose active OPEN the host refused
 
 It says `InvalidState` (`tcp_connect_refused`), and the reason is on record (RFC 9293 3.10.1): every port `connect` could
-open from is in use to that remote, or no name is left, or the resets that leave before its SYN have no place. -/
+open from is in use to that remote, or the socket has no memory, or no name is left, or the resets that leave before its SYN have no place. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -48,7 +48,7 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addr
   have calls_ mtu device := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := mtu) (opens := fun _ => True)
     p.storage.tcpLayer.rows device (fun _ _ => trivial) ran
   obtain ⟨calls, named, -⟩ := calls_ _ rfl
-  refine tellsCall_tcp named @fun _ m g _ _ _ stands _ _ reached _ => ?_
+  refine tellsCall_tcp named @fun _ m g _ _ _ stands _ _ _ reached _ => ?_
   obtain ⟨_, again, made⟩ := calls_ m.base.mtu stands.reached.lower.deviceMtu
   cases Library.ok_inj (named.symm.trans again)
   obtain ⟨_, _, -, -, unopened⟩ := public_tcp_connect_err_calls p.storage.tcpEntries ran named
@@ -62,7 +62,8 @@ theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addr
     (stands.reached.lower.deviceMtu.trans stands.holds.mtu.symm) rel₀ row ⟨rfl, held, seat, rfl, owned, rfl⟩ read opens
     chosen ran
   simp only [drew, decide_eq_true_eq] at cause
-  rcases cause with last | ⟨_, one, used | ⟨port, asked, stuck⟩⟩
+  rcases cause with bare | last | ⟨_, one, used | ⟨port, asked, stuck⟩⟩
+  · exact (stands.has_memory minted row owner made (tcp_connect_bring_none p.storage.tcpEntries ran named) bare).elim
   · exact .names ((stands.counted.used stands.reached stands.records last).and _)
   · exact .ends fun port asked => taken_of_endsInUse rel one (used port asked)
   · exact .resets port asked (noRoomForResets_of_held rel owner one stuck)

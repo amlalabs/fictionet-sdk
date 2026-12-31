@@ -105,8 +105,6 @@ structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : Public
     UdpOrdinaryOwing sockets.udp.udp m.accepted m.udp.refusal owing
   /-- A room `send_room` gave stands on a bound row, to ends that a send may have. -/
   rooms : UdpRoomsMade p.udp sockets.udp
-  /-- The table keeps queue sizes that the configuration asks for, so a row it gets later has them. -/
-  queues : sockets.udp.queue_entries.val ≠ 0 ∧ m.base.udpCfg.cap ≤ sockets.udp.queue_bytes.val
   /-- The datagrams wait in the order they were accepted. -/
   order : InQueueOrder m.accepted
 

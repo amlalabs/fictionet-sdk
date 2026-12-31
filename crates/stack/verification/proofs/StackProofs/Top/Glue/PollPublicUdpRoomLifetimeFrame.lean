@@ -28,15 +28,18 @@ def UdpEntrySteady (before after : sockets.UdpEntry) : Prop :=
   after = before ∨ before.state = .Named ∧ after.state = .Named ∧ after.tag = before.tag ∧
     after.generation = before.generation ∧ after.pending = before.pending
 
-/-- A row whose send queue aged. A bound one keeps its binding. -/
+/-- A row whose send queue aged, on queues of the sizes they had. A bound one keeps its binding. -/
 structure UdpRowSteady (mem : memory.Memory UM U P Rows Addr) (before after : Socket U P) : Prop where
   tx : UdpTxAged mem before.tx after.tx
+  rxSizes : UdpLayerRfc.Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
+    UdpLayerRfc.Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst →
+    UdpQueue.SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst before.rx after.rx
   bound : before.port ≠ 0#u16 → after.port = before.port ∧ after.address = before.address ∧ after.remote = before.remote
 
 structure UdpTableSteady (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
   set : after.set = before.set
   count : after.count = before.count
-  sizes : UdpSizesKept before after
+  leaving : after.leaving = before.leaving
   entries : ∀ old, (entriesOf udp).as_ref before.entries = ok old →
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntrySteady e e'
@@ -44,6 +47,18 @@ structure UdpTableSteady (udp : sockets.UdpMemory UM UE U P Rows Addr) (before a
   some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
     ∃ next, (rowsOf udp).row after.udp.rows i = ok (some next) ∧ UdpRowSteady (memOf udp) row next
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
+  /-- Only a row that a handle names gets a port. -/
+  names : ∀ i row next, (rowsOf udp).row before.udp.rows i = ok (some row) →
+    (rowsOf udp).row after.udp.rows i = ok (some next) → row.port = 0#u16 → next.port ≠ 0#u16 →
+      ∀ entries e, (entriesOf udp).as_ref before.entries = ok entries → entries.val[i.val]? = some e → e.tag ≠ 0#u64
+
+/-- Rows that aged have their ports. -/
+private theorem aged_names {before after : Rows} (aged : UdpRowsAged (memOf udp) before after) {i : Usize}
+    {row next : Socket U P} (was : (rowsOf udp).row before i = ok (some row))
+    (now : (rowsOf udp).row after i = ok (some next)) : next.port = row.port := by
+  obtain ⟨_, again, same⟩ := aged.some_ i row was
+  cases Library.ok_inj (now.symm.trans again)
+  exact same.port
 
 theorem UdpEntryAged.steady {before after : sockets.UdpEntry} (aged : UdpEntryAged before after) :
     UdpEntrySteady before after := by
@@ -53,11 +68,12 @@ theorem UdpEntryAged.steady {before after : sockets.UdpEntry} (aged : UdpEntryAg
 
 theorem UdpTableMoved.steady {before after : UdpSocks} (aged : UdpTableMoved udp before after) :
     UdpTableSteady udp before after := by
-  refine ⟨aged.set, aged.count, aged.sizes, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_⟩
+  refine ⟨aged.set, aged.count, aged.leaving, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_,
+    fun _ _ _ was now free bound => absurd ((aged_names aged.rows was now).trans free) bound⟩
   · obtain ⟨new, readNew, size, each⟩ := aged.entries old read
     exact ⟨new, readNew, size, fun i e h => (each i e h).imp fun _ h => ⟨h.1, h.2.steady⟩⟩
   · obtain ⟨next, read, a⟩ := aged.rows.some_ i row h
-    exact ⟨next, read, a.tx, fun _ => ⟨a.port, a.address, a.remote⟩⟩
+    exact ⟨next, read, a.tx, a.rxSizes, fun _ => ⟨a.port, a.address, a.remote⟩⟩
 
 theorem UdpTableSteady.refl (table : UdpSocks) : UdpTableSteady udp table table := (UdpTableAged.refl table).steady
 
@@ -70,16 +86,16 @@ theorem UdpEntrySteady.trans {a b c : sockets.UdpEntry} (first : UdpEntrySteady 
 
 theorem UdpRowSteady.trans {mem : memory.Memory UM U P Rows Addr} {a b c : Socket U P} (first : UdpRowSteady mem a b)
     (second : UdpRowSteady mem b c) : UdpRowSteady mem a c :=
-  ⟨first.tx.trans second.tx, fun named => by
+  ⟨first.tx.trans second.tx, fun metas payloads => (first.rxSizes metas payloads).trans (second.rxSizes metas payloads), fun named => by
     obtain ⟨port, address, remote⟩ := first.bound named
     obtain ⟨port', address', remote'⟩ := second.bound (by rw [port]; exact named)
     exact ⟨port'.trans port, address'.trans address, remote'.trans remote⟩⟩
 
 theorem UdpTableSteady.trans {a b c : UdpSocks} (first : UdpTableSteady udp a b) (second : UdpTableSteady udp b c) :
     UdpTableSteady udp a c := by
-  refine ⟨second.set.trans first.set, second.count.trans first.count,
-    ⟨second.sizes.1.trans first.sizes.1, second.sizes.2.trans first.sizes.2⟩, fun old read => ?_,
-    second.rowCount.trans first.rowCount, fun i row read => ?_, fun i none_ => second.none_ i (first.none_ i none_)⟩
+  refine ⟨second.set.trans first.set, second.count.trans first.count, second.leaving.trans first.leaving,
+    fun old read => ?_, second.rowCount.trans first.rowCount, fun i row read => ?_,
+    fun i none_ => second.none_ i (first.none_ i none_), fun i row next was now free bound old e read here => ?_⟩
   · obtain ⟨mid, readMid, size, each⟩ := first.entries old read
     obtain ⟨new, readNew, size', each'⟩ := second.entries mid readMid
     refine ⟨new, readNew, size'.trans size, fun i e here => ?_⟩
@@ -89,6 +105,15 @@ theorem UdpTableSteady.trans {a b c : UdpSocks} (first : UdpTableSteady udp a b)
   · obtain ⟨mid, readMid, steady⟩ := first.some_ i row read
     obtain ⟨next, readNext, steady'⟩ := second.some_ i mid readMid
     exact ⟨next, readNext, steady.trans steady'⟩
+  · obtain ⟨mid, readMid, -⟩ := first.some_ i row was
+    by_cases taken : mid.port = 0#u16
+    · obtain ⟨new, readNew, _, each⟩ := first.entries old read
+      obtain ⟨e', here', same⟩ := each _ e here
+      have tag := second.names i mid next readMid now taken bound new e' readNew here'
+      rcases same with rfl | ⟨_, _, same, _⟩
+      · exact tag
+      · exact same ▸ tag
+    · exact first.names i row mid was readMid free taken old e read here
 
 /-- What a handle selects after a steady call. -/
 theorem UdpTableSteady.selects {before after : UdpSocks} (steady : UdpTableSteady udp before after)
@@ -186,23 +211,23 @@ theorem UdpTableSteady.occupied {before after : UdpSocks} (steady : UdpTableStea
     · exact ⟨_, h', rfl⟩
     · exact ⟨e', h', named'.trans named.symm⟩
   have size' : new.val.length = old.val.length := size
-  refine ⟨steady.rowCount.trans table.rowCount, new, readNew, size.trans length, ?_, fun i e' inside here => ?_⟩
+  have states : new.val.map (·.state) = old.val.map (·.state) := by
+    apply List.ext_getElem?
+    intro i
+    rw [List.getElem?_map, List.getElem?_map]
+    cases h : old.val[i]? with
+    | none =>
+      have : new.val[i]? = none := by rw [List.getElem?_eq_none_iff] at h ⊢; omega
+      rw [this]
+    | some e =>
+      obtain ⟨e', h', s⟩ := state i e h
+      rw [h']; exact congrArg some s
+  have counts (test : sockets.Use → Bool) : new.val.countP (test ·.state) = old.val.countP (test ·.state) := by
+    simpa only [List.countP_map, Function.comp_def] using congrArg (List.countP test) states
+  refine ⟨steady.rowCount.trans table.rowCount, ⟨new, readNew, size.trans length, ?_, fun i e' inside here => ?_⟩,
+    table.few, fun _ again => ?_, fun _ again i e' here unnamed next now => ?_⟩
   · rw [steady.count, count]
-    have same_ : new.val.map (·.state) = old.val.map (·.state) := by
-      apply List.ext_getElem?
-      intro i
-      rw [List.getElem?_map, List.getElem?_map]
-      cases h : old.val[i]? with
-      | none =>
-        have : new.val[i]? = none := by rw [List.getElem?_eq_none_iff] at h ⊢; omega
-        rw [this]
-      | some e =>
-        obtain ⟨e', h', s⟩ := state i e h
-        rw [h']; exact congrArg some s
-    have counts : ∀ l : List sockets.UdpEntry, udpOccupiedCount l = (l.map (·.state)).countP
-        fun s => match s with | .Free => false | .Named | .Leaving => true := by
-      intro l; rw [List.countP_map]; rfl
-    rw [counts, counts, same_]
+    exact (counts fun | .Free => false | .Named | .Leaving => true).symm
   · have was : i.val < old.val.length := by
       have : old.val.length = capacity.val := length
       omega
@@ -227,6 +252,23 @@ theorem UdpTableSteady.occupied {before after : UdpSocks} (steady : UdpTableStea
     · rw [named] at fact
       rw [named', generation, tag, steady.set]
       exact fact
+  · cases Library.ok_inj (readNew.symm.trans again)
+    rw [steady.leaving, table.leaving old read]
+    exact (counts fun | .Leaving => true | .Free | .Named => false).symm
+  · cases Library.ok_inj (readNew.symm.trans again)
+    obtain ⟨e, was⟩ : ∃ e, old.val[i.val]? = some e :=
+      ⟨_, List.getElem?_eq_getElem (size' ▸ (List.getElem?_eq_some_iff.mp here).1)⟩
+    obtain ⟨_, now', same⟩ := state _ _ was
+    cases Option.some.inj (here.symm.trans now')
+    obtain ⟨_ | row, _, readRow, -⟩ := rows.1 before.udp.rows i
+    · cases Library.ok_inj ((steady.none_ i readRow).symm.trans now)
+    · by_contra bound
+      have left : e.state ≠ .Named := same ▸ unnamed
+      have fact := facts i e (length ▸ (List.getElem?_eq_some_iff.mp was).1) was
+      refine steady.names i row next readRow now (table.unbound old read i e was left row readRow) bound old e read was ?_
+      cases state : e.state with
+      | Named => exact absurd state left
+      | Leaving | Free => rw [state] at fact; exact fact.1
 
 /-- One entry was written, and no row but its own. -/
 structure UdpSlotWritten (udp : sockets.UdpMemory UM UE U P Rows Addr) (slot : Usize) (entry next : sockets.UdpEntry)
@@ -258,6 +300,7 @@ theorem UdpSlotWritten.ended {slot : Usize} {entry next : sockets.UdpEntry} {bef
 theorem UdpSlotWritten.occupied {slot capacity : Usize} {entry next : sockets.UdpEntry} {before after : UdpSocks}
     (wrote : UdpSlotWritten udp slot entry next before after) (table : UdpSocketOccupiedTable udp before capacity)
     (set : after.set = before.set) (count : after.count = before.count)
+    (leaving : after.leaving = before.leaving)
     (rowCount : (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows)
     (named : entry.state = .Named) (state : next.state = entry.state) (tag : next.tag = entry.tag)
     (generation : next.generation = entry.generation) : UdpSocketOccupiedTable udp after capacity := by
@@ -276,6 +319,7 @@ theorem UdpSlotWritten.occupied {slot capacity : Usize} {entry next : sockets.Ud
       List.countP_pos_iff.2 ⟨entry, List.mem_of_getElem? at_, by simp [udpEntryOccupied, named]⟩
     omega
   refine table.write_slot read at_ (landed := next) ?_ rowCount wrote.rows set ?_ ?_
+    (fun unnamed => absurd (state.trans named) unnamed) ?_
   · rw [readNew]
     congr 1
     apply Slice.ext
@@ -285,6 +329,7 @@ theorem UdpSlotWritten.occupied {slot capacity : Usize} {entry next : sockets.Ud
     rw [count, a, b]
     simp only [↓reduceIte]
     omega
+  · simp [udpEntryLeaving, state, named, leaving]
   · rw [state, named, generation, tag, set]
     exact fact
 
@@ -310,13 +355,14 @@ theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {en
     (wrote : UdpSplitEntryWritten udp before.entries after.entries slot entry next) (same_ : UdpEntrySteady entry next)
     (set : after.set = before.set) (count : after.count = before.count)
     (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
-    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    (leaving : after.leaving = before.leaving := by rfl) :
     UdpTableSteady udp before after := by
   obtain ⟨old, new, read, readNew, at_, isNew⟩ := wrote
-  refine ⟨set, count, sizes, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_⟩
+  refine ⟨set, count, leaving, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_,
+    fun _ _ _ was now free bound => absurd ((aged_names rows was now).trans free) bound⟩
   case refine_2 =>
     obtain ⟨row', h', aged⟩ := rows.some_ i row h
-    exact ⟨row', h', aged.tx, fun _ => ⟨aged.port, aged.address, aged.remote⟩⟩
+    exact ⟨row', h', aged.tx, aged.rxSizes, fun _ => ⟨aged.port, aged.address, aged.remote⟩⟩
   obtain rfl := Library.ok_inj (read.symm.trans read')
   refine ⟨new, readNew, by simp only [Slice.length, isNew, List.length_set], fun i e h => ?_⟩
   by_cases here : slot.val = i
@@ -334,8 +380,8 @@ theorem UdpSplitRowsSame.aged {before after : Rows} (same_ : UdpSplitRowsSame ud
 theorem UdpTableSteady.of_rows {before after : UdpSocks} (set : after.set = before.set)
     (count : after.count = before.count) (entries : after.entries = before.entries)
     (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows)
-    (sizes : UdpSizesKept before after := by exact ⟨rfl, rfl⟩) :
+    (leaving : after.leaving = before.leaving := by rfl) :
     UdpTableSteady udp before after :=
-  (UdpTableMoved.of_rows set count entries rows sizes).steady
+  (UdpTableMoved.of_rows set count entries rows leaving).steady
 
 end StackGlue.Poll

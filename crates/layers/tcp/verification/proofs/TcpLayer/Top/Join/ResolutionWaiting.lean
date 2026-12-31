@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The answer "later" of the layer below takes nothing from above and hands nothing down. -/
@@ -34,14 +34,14 @@ theorem recordDeferred
 /-- Mark the prepared connection and retain its token after deferral. The
 prepare proof supplies the plan facts independently of the history to which
 the caller is adding the waiting event. -/
-theorem timerRowWaiting_plus
+theorem timerRowWaiting_plus {priorConfig : TcpHostConfig}
     {s s' : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)} {prior h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header Rd} {at_ : Usize}
     (token : U128)
-    (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l prior)
+    (before : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s l prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (planReady : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) prior)
+    (planReady : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s' (l ++ es) prior)
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after h) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ marked deferred trace,
@@ -137,14 +137,14 @@ theorem timerRowWaiting_plus
 /-- The active TCP side of the transport pair records a wait on the request
 that its prepare actually returned. The ordinary prepare proof supplies the
 planning invariant without changing the operator's joined history. -/
-theorem tcp_waiting_plus
+theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
     (prepareKeeps : ∀ {s log history} (now : U64),
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log history →
+      TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s log history →
       ∃ out next trace, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
-        TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ trace) history)
+        TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu next (log ++ trace) history)
     {start offered : Tcp M Bf Rn Rw Ow} {beforeHistory history : List LayerEv} {readyLog : List (CallsEv Msg)} {now : U64}
     {header : fictionet_core.layer.Header Rd} (token : U128)
-    (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu start log beforeHistory)
+    (before : ∃ log, TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu start log beforeHistory)
     (prepared : (tcpTakes mem).LayerInst.prepare start now = ok (some header, offered))
     (ready : TcpTopInvPlus mem laws config key cookieKey deviceMtu offered readyLog history) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)

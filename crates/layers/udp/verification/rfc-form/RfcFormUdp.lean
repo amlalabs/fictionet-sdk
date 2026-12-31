@@ -398,6 +398,13 @@ structure RunAtBound (q : Run) (h : List Address) (f : Ephemeral.Facts) (d : Eph
   /-- The socket is bound to it. -/
   sockets : q'.sockets = q.sockets.bind slot p
 
+theorem runStep_bound_iff {q q' : Run} {h : List Address} {f : Ephemeral.Facts} {d : Ephemeral.Draw} {req : BindRequest}
+    {places : Option Nat} {p : ReceivePort} {slot : Nat} :
+    RunStep (Message := Message) q (.bound h f d req places p slot) q' ↔
+      RunAtBound (Message := Message) q h f d req places p slot q' := by
+  simp only [runAtBound_fields]
+  exact Iff.rfl
+
 /-- `RunStep` at `.take f req rep slot`, by name. -/
 @[mk_iff runAtTake_fields]
 structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (slot : Nat) (q' : Run) :
@@ -417,8 +424,8 @@ structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option 
   /-- The sockets stay. -/
   sockets : q'.sockets = q.sockets
 
-theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address} :
-    RunStep (Message := Message) q (.take f req rep) q' ↔ RunAtTake q f req rep q' := by
+theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address}
+    {slot : Nat} : RunStep (Message := Message) q (.take f req rep slot) q' ↔ RunAtTake q f req rep slot q' := by
   simp only [runAtTake_fields]
   exact Iff.rfl
 
@@ -716,7 +723,10 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
           dsimp only
           omega
       | _ => cases hstep
-  | take _ _ _ =>
+  | bound _ _ _ _ _ _ _ =>
+    have h := runStep_bound_iff.1 h
+    rw [h.step.2, h.errors]; exact hle
+  | take _ _ _ _ =>
     have h := runStep_take_iff.1 h
     rw [h.host, h.errors]; exact hle
   | send _ _ _ _ =>
@@ -747,14 +757,15 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
     subst h; exact hle
 
 /-- In this reading, one RFC step on an arrival uses the configuration's
-settings and gives the arrival a result `ArrivalAllowed` allows: the outcome
-is `UdpHostSpec`'s own relation, so what it requires (a delivery, when a
+settings, with the receive buffers the sockets have, and gives the arrival a
+result `ArrivalAllowed` allows: the outcome is `UdpHostSpec`'s own relation, so what it requires (a delivery, when a
 receive port with nothing held takes an acceptable datagram,
 `arrival_delivers`) is required here. -/
 theorem form_step_arrival {Message : Type} {facts : Facts} {q q' : Run}
     {s : ReceiveSettings} {a : Arrival} {r : Result Message}
     (h : (Ev.Factual facts q (.step (.arrival s a) r)) ∧ RunStep q (.step (.arrival s a) r) q') :
-    s = facts.settings ∧ ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
+    s = { facts.settings with receiveBuffer := q.sockets.receiveBuffer } ∧
+      ∃ ar, r = .arrival ar ∧ ArrivalAllowed q.host s a ar := by
   obtain ⟨fact, hr⟩ := h
   have step := (runStep_step_iff.1 hr).step
   refine ⟨fact, ?_⟩
@@ -768,12 +779,12 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
     {req : SendRequest} {rep : Option Address} {o : IpSend}
     (h : Ev.Factual (Message := Message) facts q (.send f req rep o) ∧
       RunStep (Message := Message) q (.send f req rep o) q') :
-    f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ ⟨req, rep, false⟩ ∈ q.sending ∧
+    f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ (∃ slot, ⟨req, rep, slot, false⟩ ∈ q.sending) ∧
       SendAllowed f req (.sent o rep) := by
   obtain ⟨fact, hr⟩ := h
   have hr := runStep_send_iff.1 hr
-  obtain ⟨pre, post, held, -⟩ := hr.held
-  exact ⟨fact, by rw [held]; simp, hr.step.1⟩
+  obtain ⟨pre, slot, post, held, -⟩ := hr.held
+  exact ⟨fact, ⟨slot, by rw [held]; simp⟩, hr.step.1⟩
 
 /-- The empty log is recoverable from time 0 under any coherent configuration:
 UDP starts with nothing queued (`sending = []`, `errors = []`) and sets no
@@ -781,6 +792,6 @@ initial deadlines (`LayerOnTime.OnTimeAt.start`). -/
 theorem form_recoverable_empty {Message : Type} {facts : Facts} (hc : facts.Coherent) :
     (form Message facts).Recoverable [] 0 :=
   Rfc.Recoverable.of_finished (r := form Message facts)
-    ⟨{ host := { ports := [] } }, Rfc.Runs.nil ⟨hc, rfl⟩, rfl, rfl⟩ 0
+    ⟨{ host := { ports := [] }, sockets := facts.sockets }, Rfc.Runs.nil ⟨hc, rfl⟩, rfl, rfl⟩ 0
 
 end Udp.Host

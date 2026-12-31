@@ -36,7 +36,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     (reached : PublicReached p (before.withTcp next) (m.tcpRan steps calls)) (named : call.TcpCallsOf calls)
     (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) before.sockets.tcp calls next)
     (shown : StepOf call step)
-    (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
+    (tells : TellsOne codeOffsets s r
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (toldIs : told = g.ending handle how) (epoch : next.epoch = before.sockets.tcp.epoch)
     {slot : Usize} {es es' : Slice sockets.TcpEntry}
@@ -69,7 +69,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     rintro ⟨question, answer⟩ mem
     have within := (made.1.within _ mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
     obtain ⟨_, rfl | rfl⟩ := ended mem <;> exact ⟨nofun, nofun, within⟩
-  refine stands.keeps_written reached named made stands.reached.tcpLive made onRow shown tells clock rfl
+  refine stands.keeps_written reached named made.grew stands.tableFrom made onRow shown tells clock rfl
     { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
         { stands.program.tcp handle old written.was with
@@ -78,10 +78,10 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => by rw [one]; rfl
       over := fun is has => over (by simpa [Program.ending, put] using is) has
-      shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
+      shown := stands.shown_after reached made.grew rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
         fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, is | is⟩ := ended mem <;> cases is
-      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.reached.tcpLive stands.holds
+      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.tableFrom stands.holds
         made (List.prefix_append _ _) fun _ _ _ _ mem => by obtain ⟨_, is | is⟩ := ended mem <;> cases is
       runs := fun nm has => ?_ }
   · constructor <;> intro k ne <;> simp_all [Program.ending, put]
@@ -101,7 +101,7 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     (opens := fun _ => False) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨-, -, -, epoch, slot, es', who, _, row, entries', length, here, others, one, -⟩ :=
     public_tcp_abort_ok_entries p.storage.tcpEntries ran named entries
   have told_ := tells.1
@@ -127,7 +127,7 @@ theorem keepsProgram_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag 
     (opens := fun _ => False) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨-, epoch, es', entries', length, here, others⟩ :=
     public_tcp_close_entries p.storage.tcpEntries ran row entries
   have told_ := tells.1

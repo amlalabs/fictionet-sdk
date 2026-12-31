@@ -59,9 +59,7 @@ theorem tcp_resolution_unblocked
   have stable : ClearsWaits mem s next [] := .of_stable (.of_unblocked laws (fun _ => rfl) (fun marked row => by
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
     rw [shaped]) run)
-  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips.1,
-    (TcpLayerSackInv.rowRuns_of_places laws
-      (TcpLayerNoHangs.unblocked_kept (scope := .any) laws ⟨_, counted⟩ run).table.runs).trans skips.2⟩
+  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
     (by simpa only [List.append_nil] using named.opened)
@@ -127,16 +125,16 @@ private theorem record_waiting
 /-- Register the actual output that deferred. Only a connection row can
 own a waiter; a reset still records the lower layer's wait receipt. -/
 theorem waiting_v6_extends_resolution_trace
-    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {priorConfig config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}
     (prepareKeeps : ∀ {s log crossed} (now : U64),
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log crossed →
+      TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s log crossed →
       ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
-        TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) crossed)
+        TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu next (log ++ events) crossed)
     {s offered : Tcp M Bf Rn Rw Ow} {prior h : List LayerEv} {log : List (CallsEv Msg)}
     {now : U64} {hd : fictionet_core.layer.Header Rd}
     (token : U128) (nonzero : token ≠ 0#u128)
-    (before : ∃ log, TcpTopInvPlus mem laws config key cookieKey deviceMtu s log prior)
+    (before : ∃ log, TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s log prior)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, offered))
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled offered log h)
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
@@ -153,7 +151,7 @@ theorem waiting_v6_extends_resolution_trace
       OnTime r log (events ++ [.resolution (.waiting token.val record)])
         (r.clock log now) (r.clock log now) := by
   have before_ := related
-  obtain ⟨ready, named, waits, trace, _, accounted, held, lost, _, runs⟩ := related
+  obtain ⟨ready, named, waits, trace, _, accounted, held, lost, _⟩ := related
   obtain ⟨marked, next, waited, deferred, events, kept, atTime, onTime, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared ready
   have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
@@ -166,9 +164,6 @@ theorem waiting_v6_extends_resolution_trace
   have holders : HoldersKept mem offered next :=
     .of_waiting laws (chosen.imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩)
       waited deferred
-  have places : rowRuns mem next.rows = config.rowRuns :=
-    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.deferred_fixed laws
-      ((TcpLayerNoHangs.Fixed.refl offered).kept (.of_waiting laws (.refl _) waited)) deferred).runs).trans runs
   have unwaiting := unwaiting_of_resolutions noResolution
   have recordWait (record : Option Nat)
       (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)))
@@ -184,7 +179,7 @@ theorem waiting_v6_extends_resolution_trace
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
     refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld,
       (lost.append (.of_crossed rfl ready.kept kept.kept (by simp))).append (by simp [LossesDue, LossDue]),
-      (before_.skips_of_silent kept).resolution, places⟩
+      (before_.skips_of_silent kept).resolution⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   have timed (record : Option Nat)

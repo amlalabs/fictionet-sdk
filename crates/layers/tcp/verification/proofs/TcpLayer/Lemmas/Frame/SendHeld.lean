@@ -82,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `RowSlotWfWith` reads the send ring only through its well-formedness and the
 length of its storage. -/
 theorem rowSlotWfWith_of_sendHeld
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
     {m m' : Prop} {r r' : conn.Conn Bf Rn}
     (h : SendHeld (bufLaw laws) r r') (w : RowSlotWfWith laws config m r) (hm : m → m') :
     RowSlotWfWith laws config m' r' := by

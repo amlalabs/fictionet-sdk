@@ -116,7 +116,7 @@ theorem recordsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   recordsInv_of_rows hrec heq.2.2.2.2.2.2.2.2.2.2.2.2.1 heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem rowsInvPlus_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l :=

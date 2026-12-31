@@ -21,7 +21,7 @@ namespace TcpLayerTopTimersTickProbe
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The host with `row` written to the slot `back` came from, its flags raised. -/
 abbrev written (s : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw)
@@ -80,7 +80,7 @@ theorem probe_after_main {s : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h 
     (timed : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
       l es now.val now.val)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu (written s back main) (l ++ es) h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu (written s back main) cs (l ++ es))
     (notBefore : NotBeforeInv deviceMtu mem laws (written s back main) cs (l ++ es))
@@ -101,7 +101,7 @@ theorem probe_after_main {s : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h 
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         l (es ++ probes) now.val now.val ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (es ++ probes))) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (written s back after) cs'
         (l ++ (es ++ probes)) ∧

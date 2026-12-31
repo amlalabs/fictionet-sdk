@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpAddFirst
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleEcho
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleSwept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedComplete
@@ -27,33 +28,29 @@ private theorem no_free_row {ss : AppVecSockets} {server client : LoopbackTcpRow
     (entries : ss.tcp.entries.val = loopbackEntriesList first second (spare.map Prod.snd))
     (firstBusy : first.state ≠ .Free) (secondBusy : second.state ≠ .Free)
     (thirdBusy : ∀ third, spare.map Prod.snd = some third → third.state ≠ .Free) :
-    sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Err (), ss) := by
+    sockets.SocketSet.add_tcp Net.tcp Net.udp ss loopbackTcpBuffers = ok (.Err (), ss) := by
   have count : sockets.tcp.TcpSockets.rows Net.tcp ss.tcp = ok (loopbackEntriesCount (spare.map Prod.snd)) := by
     unfold sockets.tcp.TcpSockets.rows Tcp.memory
     rw [Std.bind_ok]
     change tcpRows.count ss.tcp.host.rows = _
     rw [rows, loopbackTcpRowsOf_count]
     cases spare <;> rfl
-  refine tcp_add_full_table_rejected Net.storage.tcpEntries (es := ss.tcp.entries.slice) rfl count ?_ ?_
-  · intro i inside
-    change ∃ e, ss.tcp.entries.val[i.val]? = some e ∧ _
-    rw [entries]
-    generalize i.val = at_ at inside
-    cases spare with
-    | none =>
-      have : at_ < 2 := inside
-      match at_, this with
-      | 0, _ => exact ⟨_, rfl, firstBusy⟩
-      | 1, _ => exact ⟨_, rfl, secondBusy⟩
-    | some spare =>
-      have : at_ < 3 := inside
-      match at_, this with
-      | 0, _ => exact ⟨_, rfl, firstBusy⟩
-      | 1, _ => exact ⟨_, rfl, secondBusy⟩
-      | 2, _ => exact ⟨_, rfl, thirdBusy _ rfl⟩
-  · intro s back view
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj view)
-    rfl
+  refine StackEffect.add_tcp_full (es := ss.tcp.entries.slice) vecTcpStorageLaws rfl rfl count fun i inside => ?_
+  change ∃ e, ss.tcp.entries.val[i.val]? = some e ∧ _
+  rw [entries]
+  generalize i.val = at_ at inside
+  cases spare with
+  | none =>
+    have : at_ < 2 := inside
+    match at_, this with
+    | 0, _ => exact ⟨_, rfl, firstBusy⟩
+    | 1, _ => exact ⟨_, rfl, secondBusy⟩
+  | some spare =>
+    have : at_ < 3 := inside
+    match at_, this with
+    | 0, _ => exact ⟨_, rfl, firstBusy⟩
+    | 1, _ => exact ⟨_, rfl, secondBusy⟩
+    | 2, _ => exact ⟨_, rfl, thirdBusy _ rfl⟩
 
 variable {ifc : Net.Iface} {ss : AppVecSockets} {packet : Slice U8}
   {sent : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)}

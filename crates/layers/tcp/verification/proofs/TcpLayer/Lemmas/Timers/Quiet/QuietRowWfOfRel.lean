@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 private theorem timeWait_sent_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
@@ -87,7 +87,7 @@ theorem deviceMss_le_of_range (network : fictionet_proto_tcp.segment.Network) {m
   cases network <;> dsimp only <;> split <;> omega
 
 theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

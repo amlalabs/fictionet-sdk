@@ -49,11 +49,11 @@ variable {M Bf Rn Rw Ow : Type}
 record logs, so the witness reads the grown log. -/
 theorem tcpTopRel_snoc_hostRefused_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (now now1 : U64) (q : HostQ)
@@ -88,7 +88,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧
     DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
   intro r t ev
@@ -278,14 +278,14 @@ theorem tcpTopRel_snoc_hostRefused_with
             syn_recv_listen_carried := fun hst hop => by
               simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) := by
     refine hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hnm => by
       rw [hto_eq] at hnm
       exact hnm)
-      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       (fun i row' inc hact => ⟨row', (hact_iff i row' inc).mp hact, rfl, rfl⟩)
       (by rw [hto_eq, List.append_nil]) (fun _ _ _ gone => nomatch gone)
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
@@ -310,6 +310,10 @@ theorem tcpTopRel_snoc_hostRefused_with
       exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclock'_clean hreads'
         (by rw [hto_eq]; exact hrows.reopen_no_syn_data)
         (by rw [hto_eq]; exact hrows.listen_start_clean) hnm hinc hend⟩
+    · refine hrows.ungiven_places.of_slots (fun i row' hs' => ?_) hhost_gen.ge
+      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, -, rfl⟩
+      · exact ⟨row', hs, .inl rfl⟩
+      · exact ⟨row0, hs0, .inl rfl⟩
     · intro i j r1 r2 hne hs1 hs2 hf1 hf2
       rcases hslot_rel i r1 hs1 with h1 | ⟨_, _, hcl, rfl⟩
       · rcases hslot_rel j r2 hs2 with h2 | ⟨_, _, hcl, rfl⟩

@@ -41,6 +41,9 @@ structure UdpRowAged (old new : Socket M P) : Prop where
 structure UdpRowPolled (old new : Socket M P) : Prop extends UdpRowAged mem old new where
   permit : old.bootstrap = .Acquiring → new.bootstrap = .Acquiring
   rx : UdpRxGrown mem old.rx new.rx
+  rxSizes : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
+    Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst →
+    SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst old.rx new.rx
 
 abbrev UdpRowsAged : R → R → Prop := EachRow mem (UdpRowPolled mem)
 
@@ -96,14 +99,15 @@ theorem UdpRxGrown.pushed {sock : Socket M P} {octets options ends port specific
 /-- Only the send queue of the socket changes, if anything does. -/
 theorem UdpRowPolled.of_tx {sock : Socket M P} {tx waiting checked4 checked6} (aged : UdpTxAged mem sock.tx tx) :
     UdpRowPolled mem sock { sock with tx, waiting, checked4, checked6 } :=
-  ⟨⟨rfl, rfl, rfl, aged⟩, id, .refl _⟩
+  ⟨⟨rfl, rfl, rfl, aged⟩, id, .refl _, fun _ _ => .refl _⟩
 
 theorem UdpRowPolled.refl (sock : Socket M P) : UdpRowPolled mem sock sock := .of_tx (.refl _)
 
 theorem UdpRowPolled.trans {a b c : Socket M P} (first : UdpRowPolled mem a b) (second : UdpRowPolled mem b c) :
     UdpRowPolled mem a c :=
   ⟨⟨second.port.trans first.port, second.address.trans first.address, second.remote.trans first.remote,
-    first.tx.trans second.tx⟩, second.permit ∘ first.permit, first.rx.trans second.rx⟩
+    first.tx.trans second.tx⟩, second.permit ∘ first.permit, first.rx.trans second.rx,
+    fun metas payloads => (first.rxSizes metas payloads).trans (second.rxSizes metas payloads)⟩
 
 theorem UdpRowsAged.refl (table : R) : UdpRowsAged mem table table := EachRow.refl .refl table
 
@@ -123,7 +127,7 @@ theorem UdpRowPolled.checked {sock new : Socket M P} {s4 s6 ad}
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock s4 s6 ad = ok new) :
     UdpRowPolled mem sock new := by
   obtain ⟨_, _, _, checks, rfl⟩ := socket_check_source_writes run
-  refine .of_tx (.rewritten (check_sources_rest _ _ _ _ _ checks) fun metas _ _ _ view => ?_)
+  refine .of_tx (.rewritten (check_sources_rest _ _ _ _ _ checks) (fun metas => check_sources_sizes metas _ checks) fun metas _ _ _ view => ?_)
   obtain ⟨_, _, view, size, runs, _⟩ := check_sources_run _ _ _ _ _ metas view checks
   exact ⟨_, _, view, size, runs⟩
 
@@ -131,7 +135,7 @@ theorem UdpRowPolled.checked {sock new : Socket M P} {s4 s6 ad}
 theorem UdpTxAged.revoked {q q' : Queue M P} {port : U16}
     (run : Queue.revoke_unspecified mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q port = ok q') :
-    UdpTxAged mem q q' := .rewritten (revoke_rest _ _ _ _ run) fun metas _ _ _ view => by
+    UdpTxAged mem q q' := .rewritten (revoke_rest _ _ _ _ run) (fun metas => revoke_unspecified_sizes metas _ run) fun metas _ _ _ view => by
   obtain ⟨_, _, out⟩ := revoke_view _ _ _ mem.coreconvertAsMutSelf_PayloadSliceU8Inst metas view port
   obtain rfl := Library.ok_inj (out.call.symm.trans run)
   exact ⟨_, _, out.view, out.room _ view.hmeta, by
@@ -141,7 +145,7 @@ theorem UdpTxAged.revoked {q q' : Queue M P} {port : U16}
 theorem UdpTxAged.marked {q q' : Queue M P} {before : Usize} {wait : WaitV6}
     (run : Queue.set_wait mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q before wait = ok q') :
-    UdpTxAged mem q q' := .rewritten (set_wait_rest _ _ _ _ run) fun metas _ _ _ view => by
+    UdpTxAged mem q q' := .rewritten (set_wait_rest _ _ _ _ run) (fun metas => set_wait_sizes metas _ run) fun metas _ _ _ view => by
   obtain ⟨_, _, ran, size, view⟩ := set_wait_view _ _ _ mem.coreconvertAsMutSelf_PayloadSliceU8Inst metas view before wait
   obtain rfl := Library.ok_inj (ran.symm.trans run)
   exact ⟨_, _, view, size, mapIdx_runs fun _ _ => by split <;> rfl⟩
@@ -150,7 +154,7 @@ theorem UdpTxAged.marked {q q' : Queue M P} {before : Usize} {wait : WaitV6}
 theorem UdpTxAged.failed {q q' : Queue M P} {hop : U128}
     (run : Queue.fail_v6 mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q hop = ok q') :
-    UdpTxAged mem q q' := .rewritten (fail_v6_rest _ _ _ _ run) fun metas _ _ _ view => by
+    UdpTxAged mem q q' := .rewritten (fail_v6_rest _ _ _ _ run) (fun metas => fail_v6_sizes metas _ run) fun metas _ _ _ view => by
   obtain ⟨_, _, ran, size, view⟩ := fail_v6_view _ _ _ mem.coreconvertAsMutSelf_PayloadSliceU8Inst metas view hop
   obtain rfl := Library.ok_inj (ran.symm.trans run)
   exact ⟨_, _, view, size, by rw [List.map_map]; rfl⟩

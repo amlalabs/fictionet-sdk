@@ -34,8 +34,8 @@ theorem PublicPollAt.udpTook (at_ : PublicPollAt p before m) {next : p.UdpTable}
   obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, ⟨_, rfl, silent⟩, _⟩ := took
   exact (at_.udpRan synced (items := []) (fun _ no => nomatch no) done logged
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms) aged.sizes
-    (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
+    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
     (.of_entries entries fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, _, _, shown, h.2, silent⟩
 
 /-- With IP's addresses read again, the interface has ones UDP can have, and the sizes of its MTU. -/

@@ -26,15 +26,15 @@ variable {Message : Type}
 
 /-- A record with no protocol event: `lowersPath` reads the same under any
 two readings. -/
-theorem lowersPath_no_protocol_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} (lcfg : LocalConfig)
+theorem lowersPath_no_protocol_eq {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} (config : HostForm.NamedConfig)
     {cs₁ cs₂ : Nat → List (Inc Message)} {pre : List (HostEv Message)} {nm : Nat}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
-    (reads₁ : RecReads cfgOf secret tolPpm cfg (subLog nm pre) (cs₁ nm) s₁ h₁)
-    (reads₂ : RecReads cfgOf secret tolPpm cfg (subLog nm pre) (cs₂ nm) s₂ h₂)
+    (reads₁ : RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm pre) (cs₁ nm) s₁ h₁)
+    (reads₂ : RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm pre) (cs₂ nm) s₂ h₂)
     (noProtocol : proj (entries ((subLog nm pre).map Tagged.ev)) = [])
     (pair : Lookup.Pair Address) (limit : Nat) :
-    lowersPath lcfg cs₁ pre nm pair limit = lowersPath lcfg cs₂ pre nm pair limit := by
+    lowersPath config cs₁ pre nm pair limit = lowersPath config cs₂ pre nm pair limit := by
   obtain ⟨c, one₁, -, carried₁, own₁⟩ := Uniq.recReads_no_protocol reads₁ noProtocol
   obtain ⟨d, one₂, -, carried₂, own₂⟩ := Uniq.recReads_no_protocol reads₂ noProtocol
   have e₁ : current (cs₁ nm) (subLog nm pre).length = some (c, c.carried ++ c.own) := by
@@ -154,7 +154,7 @@ theorem single_of_open_in_last {Secret : Type} {cfgOf : Secret → LocalConfig} 
 has not ended and either has protocol events or owns an OPEN event (an
 active or passive OPEN whose first segment has not gone), given OPEN calls
 first. -/
-theorem lowersPath_hostReads_eq_any {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem lowersPath_hostReads_eq_any {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs cs' : Nat → List (Inc Message)} {pre : List (HostEv Message)} {nm : Nat}
     (reads : HostReads cfgOf secret tolPpm cfg pre cs cookies)

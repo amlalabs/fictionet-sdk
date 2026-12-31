@@ -20,15 +20,15 @@ def holderRow : fictionet_interface_streams.tcp.TcpHostCall → Option Usize
 /-- A call of the host's API with settlement: an OPEN, a RELEASE or a settlement asks for one of the rows `opens`. -/
 def OpensWithin (opens : Usize → Prop) : TcpSettleCall → Prop
   | .inl (call, _) => ∀ row, holderRow call = some row → opens row
-  | .inr (.inl at_) => opens at_
+  | .inr (.inl (at_, _)) => opens at_
   | .inr (.inr ()) => True
 
 /-- A call with its answer: only an OPEN that was answered with a name, a RELEASE that was taken and
-a settlement change who holds a row, and it is one of the rows `opens`. -/
+a settlement that was done change who holds a row, and it is one of the rows `opens`. -/
 def NumbersWithin (opens : Usize → Prop) : TcpSettleCall → TcpSettleAnswer → Prop
   | .inl (call, _), .inl (.Named _, _) | .inl (call, _), .inl (.Taken, _) =>
     ∀ row, holderRow call = some row → opens row
-  | .inr (.inl at_), _ => opens at_
+  | .inr (.inl (at_, _)), .inr (.inl true) => opens at_
   | _, _ => True
 
 theorem OpensWithin.numbers {opens : Usize → Prop} {question : TcpSettleCall} (within : OpensWithin opens question)

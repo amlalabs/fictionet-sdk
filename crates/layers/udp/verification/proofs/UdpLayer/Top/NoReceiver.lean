@@ -22,7 +22,7 @@ theorem arrive_refuses
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} (cap : Udp.Host.minReceiveBuffer false ≤ c.cap) {s next : Udp X M P R AD} {q : Udp.Host.Run}
+    {c : Cfg} {s next : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (sim : Sim mem c s q ups n) {now : U64} {proto : U8}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (own : dg.specific ≠ .Acquiring)
     (evidence : Udp.Host.udpArrivalEvidence (.Upward (.Transport proto dg)))
@@ -34,7 +34,7 @@ theorem arrive_refuses
     a = .Refused { datagram := dg } := by
   cases UdpEffect.arrive_to_run ran with
   | transport takes =>
-    obtain ⟨_, _, out⟩ := take_sim mem metas payload rows cap sim dg own (evidence own).1 (evidence own).2
+    obtain ⟨_, _, out⟩ := take_sim mem metas payload rows sim dg own (evidence own).1 (evidence own).2
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((UdpEffect.take_of_run takes).symm.trans out.take)
     obtain ⟨r, _, step⟩ := out.run
     obtain ⟨⟨_, here, allowed⟩, -⟩ := step.step

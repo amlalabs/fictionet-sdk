@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.ReadsOptions
-import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.UdpEntryWrittenOf
+import UdpLayer.Top.SocketsRead
 
 /-! # The socket of a UDP handle
 
@@ -9,37 +9,38 @@ A handle that is not refused has one, the program holds it, and it is in the row
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open UdpLayerTop (cfgWithLive slotCount_of_run udp_new_slotCount_eq_count)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
 open StackGlue.Poll
-open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {s : Settings} {handle : sockets.UdpHandle}
 
 /-- `Udp::new` takes only rows that hold a socket, and none is ever emptied. -/
-theorem udp_socket_there (reached : PublicReached p before m) (holds : HoldsSettings s m) {slot : Usize}
+theorem udp_row_found (reached : PublicReached p before m) {slot : Usize} (inside : slot.val < m.udpRows.val) :
+    ∃ row, (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row) := by
+  obtain ⟨_, _, state, _⟩ := reached.udp.aligned
+  exact state.body.sockets.there p.storage.udpLayer.rows (state.body.all ▸ inside)
+
+/-- A handle that is not refused has a socket. -/
+theorem udp_socket_there (reached : PublicReached p before m) {slot : Usize}
     (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot)) :
     ∃ entry row, UdpSocketAt p.udp before.sockets.udp handle slot entry row := by
   obtain ⟨place, entries, entry, read, here, tag⟩ := udp_selected selected
   obtain ⟨_, read', length, -⟩ := reached.udp.carrier.table.backing
   cases Library.ok_inj (read.symm.trans read')
-  obtain ⟨q, _, state, _⟩ := reached.udp.aligned
-  have full : (cfgWithLive m.base.udpCfg q.live).slotCount = m.udpRows.val := by
-    rw [slotCount_of_run state.run, holds.udpPlaces, holds.udpRows]
-  obtain ⟨row, rowAt⟩ := (udp_new_slotCount_eq_count _ _ state.body.count).mp
-    (state.body.slots.trans full) slot (length ▸ (List.getElem?_eq_some_iff.mp here).1)
+  obtain ⟨row, rowAt⟩ := udp_row_found reached
+    (length ▸ show slot.val < entries.length from (List.getElem?_eq_some_iff.mp here).1)
   exact ⟨entry, row, selected, place, ⟨entries, read, here⟩, tag, rowAt⟩
 
 /-- A handle that is not refused has a row. -/
-theorem udp_row_there (reached : PublicReached p before m) (holds : HoldsSettings s m) {slot : Usize}
+theorem udp_row_there (reached : PublicReached p before m) {slot : Usize}
     (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot)) :
     p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.sockets.udp.udp.rows slot ≠ ok none := by
-  obtain ⟨_, _, at_⟩ := udp_socket_there reached holds selected
+  obtain ⟨_, _, at_⟩ := udp_socket_there reached selected
   rw [at_.rowAt]
   exact fun no => nomatch Library.ok_inj no
 

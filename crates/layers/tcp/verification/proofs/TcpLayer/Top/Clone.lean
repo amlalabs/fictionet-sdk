@@ -14,11 +14,10 @@ public section
 
 /-! # `clone` of the TCP layer
 
-A clone of the TCP layer is the layer itself: every connection with its
-buffers, the segments held out of order, those not acknowledged, its timers
-and its congestion control; the resets owed; and the keys. `owned_copies` is
-the theorem on vectors, the memory of `OwnedTcp` in
-`crates/net/src/iface/owned.rs`.
+A clone of the TCP layer is the layer on the clone of its rows, with the same
+resets owed and the same keys. A clone of a row is the row: its buffers, the
+segments held out of order, those not acknowledged, its timers and its
+congestion control.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -70,30 +69,13 @@ theorem conn_copies {B E : Type} {b : core.clone.Clone B} {e : core.clone.Clone 
 
 variable {M Buffer RunRows Rows Owes : Type}
 
-/-- A clone of the TCP layer is the layer, on any memory whose own `Clone`
-copies. -/
-theorem tcp_copies (memory : memory.Memory M Buffer RunRows Rows Owes)
+/-- A clone of the TCP layer is the layer on the clone of its rows. -/
+theorem tcp_clone (memory : memory.Memory M Buffer RunRows Rows Owes)
     {rows : core.clone.Clone Rows} {owed : core.clone.Clone Owes}
-    (hrows : Copies rows) (howed : Copies owed) :
-    Copies (Tcp.Insts.CoreCloneClone memory rows owed) := by
-  intro x
-  have hrows := hrows x.rows
+    (howed : Copies owed) {x : Tcp M Buffer RunRows Rows Owes} {copy : Rows}
+    (hrows : rows.clone x.rows = ok copy) :
+    (Tcp.Insts.CoreCloneClone memory rows owed).clone x = ok { x with rows := copy } := by
   have howed := howed x.owed
   simp [Tcp.Insts.CoreCloneClone.clone, hrows, howed]
-
-/-- The same on vectors: a vector of connections, each with vectors for its
-buffers and runs. -/
-theorem owned_copies
-    (memory : memory.Memory M (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)
-      (alloc.vec.Vec (conn.Conn (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)))
-      (alloc.vec.Vec Owed)) :
-    Copies (Tcp.Insts.CoreCloneClone memory
-      (core.clone.CloneallocvecVec (conn.Conn.Insts.CoreCloneClone
-        (core.clone.CloneallocvecVec core.clone.CloneU8)
-        (core.clone.CloneallocvecVec assemble.Run.Insts.CoreCloneClone)))
-      (core.clone.CloneallocvecVec Owed.Insts.CoreCloneClone)) :=
-  tcp_copies memory
-    (copies_vec (conn_copies (copies_vec fun _ => rfl) (copies_vec run_copies)))
-    (copies_vec owed_copies)
 
 end TcpClone

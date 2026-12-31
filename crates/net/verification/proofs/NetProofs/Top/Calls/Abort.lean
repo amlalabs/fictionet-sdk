@@ -1,6 +1,6 @@
 import NetProofs.Acceptance.SocketCalls
 
-/-! # `Net::abort` is the stack's removal of the socket's row -/
+/-! # `Net::abort` is the stack's removal of the socket -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -21,23 +21,16 @@ theorem abort_stream_eq {p : PublicProfile} (n : NetOf p) (stream : TcpStream) :
   funext ⟨given, _⟩
   cases given <;> simp [gives, fictionet_net.net.error.SocketError.new]
 
-/-- Aborting a listener does the same with its row, if it has one, and else nothing. -/
+/-- Aborting a listener runs the stack's `abort_listener` on it and nothing else. -/
 theorem abort_listener_eq {p : PublicProfile} (n : NetOf p) (listener : TcpListener) :
     fictionet_net.net.Net.abort p.tcp p.udp p.link.mem p.ip.mem
-        fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket n listener =
-      match listener.listening.row with
-      | none => ok (.Ok (), n)
-      | some h => (do
-        let r ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets h
-        ok (gives listener () r.1, { n with sockets := r.2 })) := by
+        fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket n listener = (do
+      let r ← sockets.listener.SocketSet.abort_listener p.tcp p.udp n.sockets listener.listening
+      ok (gives listener () r.1, { n with sockets := r.2 })) := by
   simp only [fictionet_net.net.Net.abort,
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesPrivateReset.reset]
-  cases listener.listening.row with
-  | none => simp
-  | some h =>
-    dsimp only
-    congr 1
-    funext ⟨given, _⟩
-    cases given <;> simp [gives, fictionet_net.net.error.SocketError.new]
+  congr 1
+  funext ⟨given, _⟩
+  cases given <;> simp [gives, fictionet_net.net.error.SocketError.new]
 
 end NetAccept

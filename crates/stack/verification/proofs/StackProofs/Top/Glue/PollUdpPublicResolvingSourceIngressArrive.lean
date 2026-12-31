@@ -1,3 +1,4 @@
+import UdpLayer.Top.Form.Sizes
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressFrame
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressKept
@@ -77,7 +78,7 @@ theorem PublicSourceState.arrive {mem : memory.Memory UM U P Rows Addr} {c₀ : 
   obtain ⟨r0, agree0, sim0⟩ := before.toEmptyTxSim rows reads
   obtain ⟨a', next0, native⟩ :=
     arrive_sim mem (UdpLayerRfc.Lawful.of_chain storage.metas) (UdpLayerRfc.Lawful.of_chain storage.payload) rows
-      body.config.cfg_ok sim0 now b _ live.settings live.host_addresses live.send_tunnel_ports evidence
+      body.config.cfg_ok sim0 now b _ live evidence
   obtain ⟨ev, udp0, result⟩ := native.event
   obtain ⟨next', run', agree', _, sameCfg⟩ := arrive_sameNonTx rows agree0 native.arrive
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (run'.symm.trans (arrive_ordinary refusal run)))
@@ -98,7 +99,7 @@ theorem PublicSourceState.arrive {mem : memory.Memory UM U P Rows Addr} {c₀ : 
   exact ⟨ev, { q with res := { q.res with udp := udp' } }, gain, result.below, result.above, native.not_held,
     native.hands, fate, runs,
     publicUdp_append_arrival st.kept ⟨_, runs⟩ result.below result.above result.up result.down,
-    body.with_nonTx table sameTx rfl error,
+    body.with_nonTx table sameTx rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep result.noDelivery,
     fun empty => st.lookupSound (error.1.symm.trans empty), arrive_checks rxOnly st.checks⟩
 

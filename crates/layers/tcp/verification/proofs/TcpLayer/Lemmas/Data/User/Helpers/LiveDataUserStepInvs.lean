@@ -34,14 +34,14 @@ components (`ClockInv`, `HostQueueInv`, `HostReads`, `RowsInv`, `NotBeforeInv`,
 `DueInv`), and `OnTime`. -/
 theorem live_dataUser_step_invs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
@@ -134,7 +134,7 @@ theorem live_dataUser_step_invs
     (hr_zwp : 0 < row'.send_buffer.len.val → 0 < row.send_buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
     (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val)
+      tcpShiftFor (config.places (slotRecordId nm.row row)).receive_bytes.val)
     (hr_rbuf_cap : ((bufLaw laws).view row'.recv_buffer.storage).length =
       ((bufLaw laws).view row.recv_buffer.storage).length)
     (hr_presync :
@@ -147,14 +147,14 @@ theorem live_dataUser_step_invs
       (row'.state = .SynSent →
         row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
         row'.send.max.val ≤ row'.send.iss.val + 1 ∧
-        row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        row'.agreed.receive_shift.val = tcpShiftFor (config.places (slotRecordId nm.row row)).receive_bytes.val ∧
         row'.early.len = 0#usize))
     (hr_estfin : row'.state = .Established → row'.recv.fin = false)
     (hr_maxbuf : HasFourTuple row'.state →
       row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (cookie := last.own.any Ev.isRebuilt))
@@ -163,7 +163,7 @@ theorem live_dataUser_step_invs
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
-      RowSlotWfWith laws config (row'.generation.val > 0) row')
+      RowSlotWfWith laws (config.places (slotRecordId nm.row row)) (row'.generation.val > 0) row')
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
@@ -181,7 +181,7 @@ theorem live_dataUser_step_invs
     r.Allowed (l ++ [ev]) ∧
     ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
     NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
     DueInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
@@ -208,6 +208,7 @@ theorem live_dataUser_step_invs
     unfold slotRecordId; rw [hgen]
   have hrec_id' : slotRecordId nm.row row' = tcpNameId nm := by
     unfold slotRecordId; rw [hr_gen, hgen]
+  have place := hrec_id'.trans hrec_id.symm
   have hproto_last' : last'.proto = last.proto := by
     show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
     rw [← List.append_assoc, entries_snoc_entry]; exact proj_snoc_dataUser _ he
@@ -216,10 +217,10 @@ theorem live_dataUser_step_invs
     rw [hto_snoc, names_append]
     simp only [hev, names, List.mem_append, List.mem_singleton]
     exact ⟨fun hor => hor.elim id (fun heq => heq ▸ hmatch0.in_names), Or.inl⟩
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hto_snoc]
-    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
       obtain ⟨net, hnet, hsh, _⟩ :=
@@ -570,11 +571,13 @@ theorem live_dataUser_step_invs
       (firsts := hrows.first_values.sends (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil])) (fun _ hnm => (hnames_eq _).mp hnm)
-      ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, hrows.ungiven_places.of_slot hslot (.inl hr_gen)
+        (fun i r0 hs' => (hslot_rel i r0 hs').imp_left (.imp_left .symm)), ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · refine (hrows.rows nm.row row hslot).frame
+      · rw [place]
+        refine (hrows.rows nm.row row hslot).frame
           [.coldMask, .coldTx, .coldRx, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge,
             .recvStorage, .recvLen, .earlyLen] ?_ ?_
         · row_same <;> simp only [hr_state, hr_reset, hr_reports, hr_fin, hr_retrans, hr_next_rtt,
@@ -602,6 +605,7 @@ theorem live_dataUser_step_invs
       · have hgl_at : (cs' (slotRecordId nm.row row')).getLast? = some last' := by
           rw [hrec_id']
           simp [cs', last']
+        rw [← place] at hr_slot_wf'
         exact { hr_slot_wf' with
             listener := fun hst => ⟨(hr_slot_wf'.listener hst).1, last', hgl_at,
               by rw [hrec_id']; exact hr_match', (hr_slot_wf'.listener hst).2⟩

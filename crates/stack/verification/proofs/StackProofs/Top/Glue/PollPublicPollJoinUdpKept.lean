@@ -82,7 +82,8 @@ theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (emitted.symm.trans wrote)
   obtain ⟨q, tagged, state_, aligned⟩ := left.state
   refine ⟨next, log, accepted, _, owing, q, tagged, ⟨⟨ordinary, grew, .none unset⟩, logged, quiet,
-    crosses (l := []) (List.append_nil _) .nil, left.ledger, left.owes, read, left.logged, state_, aligned, kept, noCall⟩,
+    crosses (l := []) (List.append_nil _) .nil, left.ledger, left.owes, read, left.logged, state_, aligned, kept,
+      fun item here => noCall item here _⟩,
     id, rfl, fun acquires => ?_⟩
   obtain ⟨entry, t, there, queued, check, i, holds⟩ := goes acquires
   exact ⟨entry, t, there, queued, check, i, holds.before_prepare p.storage.udpLayer st.body.count run⟩

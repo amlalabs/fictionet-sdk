@@ -154,8 +154,8 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
       before₂
   obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
   obtain ⟨rfl, rfl⟩ := replay_nil before₀
-  obtain rfl := tells₁.2.2 (by rw [callA]; rfl)
-  obtain rfl := tells₂.2.2 (by rw [callB]; rfl)
+  obtain rfl := tells₁.1.2.2 (by rw [callA]; rfl)
+  obtain rfl := tells₂.1.2.2 (by rw [callB]; rfl)
   have nowA : a.now = 0 := by
     have clock := shown₁.clock
     unfold Clocked at clock

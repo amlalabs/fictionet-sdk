@@ -9,6 +9,7 @@ clause instead. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -17,7 +18,7 @@ namespace TcpLayerTopInv
 variable {M Bf Rn Rw Ow : Type}
 
 theorem RowSlotWfWith.frame_flight
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
     {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
     (recv_buffer : row'.recv_buffer = row.recv_buffer)
     (send_buffer : row'.send_buffer = row.send_buffer)

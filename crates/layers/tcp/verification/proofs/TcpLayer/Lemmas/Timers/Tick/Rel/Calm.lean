@@ -75,9 +75,9 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
-theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem hasFourTuple_of_due {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hdue : TickDue row now) :
     HasFourTuple row.state := by
@@ -94,7 +94,7 @@ theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   | _ => trivial
 
 /-- When neither closing timer has expired, a due tick has a finite wake. -/
-theorem finite_wake_before_close {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem finite_wake_before_close {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (due : TickDue row now)
     (noTimeWait : ¬ (row.state = .TimeWait ∧
@@ -113,7 +113,7 @@ theorem finite_wake_before_close {cs : Nat → List (Inc Msg)} {l : List (CallsE
     rw [(slot.time_wait_only inactive).2] at atFar
     cases atFar.2
 
-theorem output_tick_exists
+theorem output_tick_exists {config : RowPlaces}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -128,7 +128,7 @@ theorem output_tick_exists
 /-- The selected row can complete the timer check inside `arrive_row_with`.
 Finite wakes run the exact native tick. A quiet check only advances the
 row clock, including for listeners reached by redispatch. -/
-theorem arrival_row_tick_exists
+theorem arrival_row_tick_exists {config : RowPlaces}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -158,7 +158,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
@@ -205,7 +205,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 /-- An actually due occupied slot has a successful native tick and arrival
 entry: the ticked row is written back and the report and advice flags are
 raised from it. -/
-theorem tick_row_for_take_due_exists
+theorem tick_row_for_take_due_exists {config : RowPlaces}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
     (s : Tcp M Bf Rn Rw Ow) (now : U64)

@@ -41,7 +41,7 @@ theorem fresh_name (reached : PublicReached p state m) (there : PublicReached p 
 theorem dial_was_or_new {items : List UdpItem} {o : Offsets} {s : Settings} {g told : Program} {step : Step}
     (reached : PublicReached p state m) (there : PublicReached p state' next) (follows : m.Follows seen next)
     (records : RecordsOf n m r)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {d : Dial}
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) {d : Dial}
     (dialled : d ∈ told.dials) :
     d ∈ g.dials ∨ (d.got = g.got.length ∧ d.sent = g.sent.length ∧ recordOf r (tcpNameId d.nm) = []) :=
   (tells.dials.2.2.2 d dialled).imp_right fun ⟨got, sent, _, _, opened⟩ =>

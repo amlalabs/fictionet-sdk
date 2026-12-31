@@ -42,11 +42,11 @@ theorem initial_socket_set_tcp_at_mtu
     {key : Std.Array U8 32#usize} {cookie : Option TcpCookieKey}
     {tcpFresh tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpHost : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {id mtu : U32} {caps : sockets.Capacities}
+    {id mtu : U32}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (newTcp : fictionet_layer_tcp.Tcp.new Mem cfg arenas key = ok (some tcpFresh))
     (install : TcpLayerTopStart.InstallsCookieKey Mem tcpFresh tcpHost cookie)
-    (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) caps =
+    (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) =
       ok (.Ok ss))
     (mtuRange : 68 ≤ mtu.val ∧ mtu.val ≤ 65535) :
     ss.tcp.host.device_mtu = 0#u32 ∧

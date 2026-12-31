@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopTimersTickRow
 
 theorem unexpired_at_retransmit {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) {nm : Nat}

@@ -213,20 +213,20 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
 
 /-- The host reads the receive and the same optional urgent report whose
 endpoint evidence justifies the reaction burst. -/
-theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_urgent (rb : Nat → Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
     (hnet : network inc.pair = some net)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf (rb nm) deviceMtu key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (rb nm) deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
@@ -260,7 +260,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       | none => []
       | some n => [.queueReport nm x.t (.urgent n)]
     let es : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm
         (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
@@ -278,7 +278,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm (Or.inl hest)
+  have htr' := go_slice_trace_urgent (rb nm) key net lwB lwE env hm (Or.inl hest)
     (crossingAckCompatible_of_iss_lt env hm (Or.inl hest) hiu) htr hrecv hact hsyn hchallenge hurg_ok hurg_new hnoadv
     hports htime hlocal hret
   have hes : ∀ e ∈ es, TcpLayerTopDataGeneralGoReads.ReactEntry e ∧ e.time = x.t := by
@@ -307,20 +307,20 @@ reaction, the record's last log becoming `procInc inc [.received x m]`.
 `hnet` ties the decision's network to the record's pair, `hfits` and
 `hdispatch` are the take path's demultiplexing of the arrival to this TCB,
 and `htimeH` bounds the host log's times by the arrival's. -/
-theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads (rb : Nat → Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
     (hnet : network inc.pair = some net)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf (rb nm) deviceMtu key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (rb nm) deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg : x.seg.header.flags.urg = false)
     (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
@@ -332,7 +332,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [procEv nm inc.pair x m]))
       (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -368,7 +368,7 @@ variable {M Bf Rn Rw Ow : Type}
 report in both the host log and the endpoint log. This composes the existing
 receive certificate with its text report and host-reading certificates. -/
 theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -376,7 +376,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     -- `GoStep`'s hypotheses this slice reads
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -415,7 +415,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (hports : ∀ q, ConnectionPortsOk
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp)]))
@@ -437,8 +437,8 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
         | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)];
       let inc' := procInc inc (Entry.received x m :: es);
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
-      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
@@ -522,7 +522,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The actual optional urgent report satisfies the host's processed-row
 contract once the ordinary post-row invariant is established. -/
 theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -530,7 +530,7 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     -- `GoStep`'s hypotheses this slice reads
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -569,7 +569,7 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (hports : ∀ q, ConnectionPortsOk
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp)]))
@@ -600,10 +600,10 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
         | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)];
       let inc' := procInc inc (Entry.received x m :: es);
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
-      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x ∧
+      RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
-      (ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      (ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key cookieKey deviceMtu s' cs l
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by

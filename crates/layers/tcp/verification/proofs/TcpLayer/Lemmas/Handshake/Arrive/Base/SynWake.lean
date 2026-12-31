@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- No timer of a row quiet at the call's host-form clock is due at the
 clock `step_clock` lands on. -/
 theorem wake_of_quiet {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

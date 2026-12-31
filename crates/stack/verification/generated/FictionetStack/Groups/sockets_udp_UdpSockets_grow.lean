@@ -36,20 +36,13 @@ def sockets.udp.UdpSockets.grow
     Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
     Clause0_Clause0_Addresses))
   := do
-  let half ← core.num.Usize.MAX / 2#usize
   let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
   let o ← sockets.row_u32 i
-  let b := core.option.Option.is_none o
-  if (b || (self.queue_entries > half)) || (self.queue_bytes > half)
-  then ok (false, self)
-  else
-    let (b1, t, t1) ←
-      UdpMemoryInst.grow self.udp.rows self.entries
-        {
-          sockets := 1#usize,
-          entries := self.queue_entries,
-          payload_bytes := self.queue_bytes
-        }
+  let b := core.option.Option.is_some o
+  if b
+  then
+    let (b1, t, t1) ← UdpMemoryInst.grow self.udp.rows self.entries
     ok (b1, { self with udp := { self.udp with rows := t }, entries := t1 })
+  else ok (false, self)
 
 end fictionet_stack

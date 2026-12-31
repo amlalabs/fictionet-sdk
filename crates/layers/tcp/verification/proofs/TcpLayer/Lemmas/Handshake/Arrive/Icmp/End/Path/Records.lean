@@ -699,7 +699,7 @@ drop below the configured cap (no congestion reduction): the written row is the
 path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
 `arrive_icmp_records`, which sits at its heartbeat limit. -/
 theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -709,7 +709,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
@@ -743,10 +743,10 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu total ihl = ok reduced)
     (noCut : ¬ (min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)))
     (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una))

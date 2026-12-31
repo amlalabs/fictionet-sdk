@@ -240,6 +240,26 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         Ok(())
     }
 
+    /// The row after `h` in the list of its listener ([`Listening`](super::Listening)).
+    pub(super) fn next_of(&self, h: TcpHandle) -> Option<TcpHandle> {
+        match self.row_of(h) {
+            Ok(at) => match self.entries.as_ref().get(at) {
+                Some(e) => e.next,
+                None => None,
+            },
+            Err(_) => None,
+        }
+    }
+
+    /// Puts `next` after `h` in the list of its listener.
+    pub(super) fn set_next(&mut self, h: TcpHandle, next: Option<TcpHandle>) {
+        if let Ok(at) = self.row_of(h)
+            && let Some(e) = self.entries.as_mut().get_mut(at)
+        {
+            e.next = next;
+        }
+    }
+
     /// [`TcpCalls::take_icmp_error`](super::TcpCalls::take_icmp_error).
     pub(super) fn take_icmp_error(
         &mut self,

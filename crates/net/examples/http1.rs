@@ -18,8 +18,9 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
 use fictionet_proto_http1::http1::{self, BodyKind, Field, Known, Version};
 
 type Engine = Http1<Buffer, NoContent, 1024, 64, 1, 8, 6, Known, NoClock>;
@@ -161,12 +162,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(3))
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(3)
         .build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
-    let mut listener = net.listen(80)?;
-    let client = net.connect((address, 80), LocalPort::Any)?;
+    let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
+    let client = net.connect(
+        (address, 80),
+        LocalPort::Any,
+        TcpBuffers::new(),
+        TcpOptions::new(),
+    )?;
     let mut tcp = None;
     let mut http = server(Time(0));
     let mut transport = Transport::builder(SEGMENT).build()?;

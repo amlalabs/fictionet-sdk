@@ -3,8 +3,9 @@
 //! A closed handle is gone:
 //!
 //! ```compile_fail,E0382
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
@@ -18,8 +19,8 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! net.close(s).unwrap();
 //! let _ = net.tcp_mut(&s).send(b"x"); // refused: `s` moved into close
 //! ```
@@ -27,8 +28,9 @@
 //! A listener's port is a number:
 //!
 //! ```compile_fail,E0277
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::socket::LocalPort;
 //! # use fictionet_net::address::HardwareAddress;
@@ -41,8 +43,8 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let _ = net.listen(LocalPort::Any); // refused: a peer has to know the port
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let _ = net.listen(LocalPort::Any, 1, TcpBuffers::new(), TcpOptions::new()); // refused: a peer has to know the port
 //! ```
 //!
 //! A secret left out:
@@ -60,8 +62,9 @@
 //! A listener is not a stream:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
@@ -73,16 +76,17 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let l = net.listen(80).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let l = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let _ = net.tcp_mut(&l).send(b"x"); // refused: a listener is not a stream
 //! ```
 //!
 //! Only a [`BootstrapSocket`] sends from 0.0.0.0:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
@@ -94,16 +98,17 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().udp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let u = net.bind_udp(68).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let u = net.bind_udp(68, UdpBuffers::new(), UdpOptions::new()).unwrap();
 //! let _ = net.send_broadcast(&u, 67, b"x"); // refused: needs a BootstrapSocket
 //! ```
 //!
 //! A view that reads cannot send:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
@@ -117,16 +122,17 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let _ = net.tcp(&s).send(b"x"); // refused: `tcp` reads; `tcp_mut` sends
 //! ```
 //!
 //! Nor change a listener's settings:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
@@ -138,8 +144,8 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let l = net.listen(80).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let l = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let o = net.listener(&l).options().unwrap();
 //! let _ = net.listener(&l).set_options(o); // refused: `listener_mut` changes it
 //! ```
@@ -148,8 +154,9 @@
 //! while a borrow of them lives:
 //!
 //! ```compile_fail,E0502
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
@@ -163,8 +170,8 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets, Limits::new().tcp_sockets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();
 //! net.poll(Instant::ZERO, &mut device); // refused: `data` borrows the network

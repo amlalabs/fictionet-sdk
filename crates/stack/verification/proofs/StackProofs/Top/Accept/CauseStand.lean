@@ -40,12 +40,12 @@ theorem CauseStand.step (stand : CauseStand g r) (stands : StandsWith o s n befo
     (shown : StepOf call now)
     (frames : framesPassed (recordsSeen seen items).linkEvents =
       (now.read.filter (·.length ≤ g.limit.val)).map .came ++ now.wrote.map .went)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told now)
+    (tells : TellsOne o s r (recordsSeen seen items) g told now)
     (program : ProgramOf o s after (told.after o s now (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
     CauseStand (told.after o s now (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) where
-  ledger := stand.ledger.step frames tells (by rw [shown.said]; exact stands.program.accept_known call)
+  ledger := stand.ledger.step frames tells
     (stands.program.names_apart stand.ledger.gone) program.names_apart
   udp := stand.udp.step tells
   sent := stand.sent.of_call stands stand.ledger.answered saw valid reached shown tells

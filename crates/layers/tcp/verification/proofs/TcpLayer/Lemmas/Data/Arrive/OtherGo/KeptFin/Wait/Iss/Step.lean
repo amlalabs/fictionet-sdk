@@ -300,7 +300,7 @@ theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
   -- `AdvReactionOk`: the first congestion record, within the initial window of its SMSS and at one
   -- SMSS after a lost SYN or SYN,ACK (RFC 5681 section 3.1), no `cwndReduced`
   -- (`synRecv_adv_reaction_none`)
-  have hreact0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+  have hreact0 : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
       (entries inc.log) x m (rttOf (runsLaw laws) c sg.stamps ack tv) u (some cv) false (inc.own.any Ev.isRebuilt) := by
     have hrtt := TcpLayerTopDataGeneralGoRttInputs.open_rtt_witness (tv := tv) hmatch0
       hrec.retry env hseg hack hgo hlift
@@ -328,12 +328,12 @@ theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
             (List.mem_filterMap.mpr ⟨.received _, List.mem_singleton_self _, rfl⟩)))
       htv
     have hcap0 : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) :=
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) :=
       TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap hmatch0 hrec.records.2.2.1 hrb.routes_empty hft
         hntw0 hnss (by show (peerSyn inc.proto).isSome = true; rw [env.peer_syn])
         (by rw [hcong0I.mss_eq]; exact (hmatch0.agreed_sync hft hnss).1)
-        config.receive_bytes key net hnet
-    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
+        (config.receive_bytes (slotRecordId at_ c)) key net hnet
+    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none (config.receive_bytes (slotRecordId at_ c))
       key net (m := m) (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (optUrg := u) (cv := cv)
       htr hmatch0 hnest hestA (.of_no_syn hsynx) hrr
       (by show c'.congestion.mss.val ≤ _; rw [htk.congestion, n_mss]; exact hcap0)
@@ -344,16 +344,16 @@ theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
         show c'.congestion.cwnd.val ≤ c'.congestion.mss.val
         rw [htk.congestion, n_mss]; exact le_trans n_cwnd (hlost0I hl))
       (fun r hr => hrtt bts (ce && ecnOn c) [] r hr) honce
-  have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+  have hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
       (entries inc.log) x m (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     rw [hpinC, hpinR, decide_eq_false hnc]; exact hreact0
-  have hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+  have hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) := by
     rw [hpinX]
-    exact TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net
+    exact TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net
       inc.agreed inc.start.isReopened _
   have hurg_ok : ∀ n, u = some n →
       phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧

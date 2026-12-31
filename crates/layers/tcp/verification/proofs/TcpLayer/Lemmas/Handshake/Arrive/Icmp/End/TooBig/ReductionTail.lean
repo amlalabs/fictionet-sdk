@@ -268,7 +268,7 @@ theorem tooBig_pathRowAfterReduction {mem : memory.Memory M Bf Rn Rw Ow}
       neutral
 
 theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (cs : Nat → List (Inc Msg))
@@ -291,7 +291,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
     (clockedRel : TcpTopRel mem laws config key cookieKey deviceMtu
       (TcpLayerStepClock.stepped s now)
       (l ++ [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)]) h)
-    (pathReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (pathReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)]))
       cs (tcpCookieTags cookieKey))
     (pathRows : RowsInv mem laws config key cookieKey deviceMtu (TcpLayerStepClock.stepped s now) cs
@@ -307,7 +307,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
     (net : Network)
     (networkRead : network incPath.pair = some net)
     (eventOk : ∀ entry ∈ incPath.own, entry.Ok net)
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
       tcpEndpointConfig incPath.agreed (entries incPath.log) incPath.start.isReopened
       (hostStaleOffer (toHostLog (l ++ [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) cs (slotRecordId at_ row) incPath)
       (hostHandedOff (toHostLog (l ++ [.clockTick ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)])) cs (slotRecordId at_ row) incPath)
@@ -322,14 +322,14 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
     (explicitTrace :
       mtu ≠ 0#u32 →
       min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen) →
       PathMtuWrite row reduced mtu.val
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed
         (entries incPath.log ++ [.icmp ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (tcpErroredOf e),
           .wire (.pathMtuReduced ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -346,15 +346,15 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
     (legacyTrace :
       (tcpErroredOf e).ipv6 = false → mtu = 0#u32 →
       min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen) →
       ∃ reported : U32,
         icmp.plateau_below (legacyPathMtuInput row qtl qihl) = ok reported ∧
         PathMtuWrite row reduced reported.val 20 (TcpLayerTopRowPath.rowOptions row) ∧
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
           tcpEndpointConfig incPath.agreed
           (entries incPath.log ++ [.icmp ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (tcpErroredOf e),
             .wire (.pathMtuReduced ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -369,10 +369,10 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
               (flooredLimit (reported.val - 20)))])
           incPath.start.isReopened (incPath.own.any Ev.isRebuilt))
     (cut : min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen)) :
     let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
     let pathOffer := hostStaleOffer (toHostLog (l ++ [.clockTick t])) cs (slotRecordId at_ row) incPath
@@ -383,11 +383,11 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
       let next := tooBigIncAfterReductionTail incPath t e (TcpLayerTopRowPathNative.rowIpHeader row) reported current
       let calls := tooBigReductionTailCalls (slotRecordId at_ row) incPath t e (TcpLayerTopRowPathNative.rowIpHeader row) reported current
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ calls))
         (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags cookieKey) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t calls ∧
-      next.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded ∧
+      next.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded ∧
       TcpLayerTopRowPath.RowPathCong deviceMtu row1 next ∧
       (∀ event ∈ next.proto, ∀ time limit,
         (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
@@ -405,7 +405,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let pathOffer := hostStaleOffer (toHostLog (l ++ [.clockTick t])) cs (slotRecordId at_ row) incPath
   let pathHanded := hostHandedOff (toHostLog (l ++ [.clockTick t])) cs (slotRecordId at_ row) incPath
-  let pathCap := TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+  let pathCap := TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
     (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen
   have recorded := List.mem_of_getLast? lastPath
   have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
@@ -449,7 +449,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       (written : PathMtuWrite row reduced reported.val
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
       (establishedRow : established incPath.agreed incPath.proto = true) :
-      ∃ current, CongestionRecordOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+      ∃ current, CongestionRecordOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
         net incPath.agreed
         (entries incPath.log ++ [.icmp t (tcpErroredOf e),
           .wire (.pathMtuReduced t
@@ -467,7 +467,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       matchedPath establishedRow
     have cap := TcpLayerTopRowPathNative.RowPathCong.cap_after_write
       matchedPath pathCong routes hft livePath notSynSent establishedRow
-      config.receive_bytes key net networkRead written t (tcpErroredOf e)
+      (config.receive_bytes (slotRecordId at_ row)) key net networkRead written t (tcpErroredOf e)
     let current : CongestionVars :=
       { previous with
         cwnd := row1.congestion.cwnd.val,
@@ -475,7 +475,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         smss := row1.congestion.mss.val }
     refine ⟨current, ?_, rfl, rfl, rfl⟩
     exact congestion_record_after_path_reduction
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) net incPath.agreed
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) net incPath.agreed
       (entries incPath.log) t
       (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)) (tcpErroredOf e)
       previous current seen
@@ -485,9 +485,9 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       (by simpa only [current, sameMss] using cap)
       (by simpa only [current, oldMss] using mss)
   have incAfterReductionOk (reported : U32)
-      (traced : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+      (traced : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt)) :
-      (incAfterReduction reported).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+      (incAfterReduction reported).Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0
         tcpEndpointConfig pathOffer pathHanded := by
     refine ⟨net, networkRead, ?_, ?_⟩
     · intro entry member
@@ -497,7 +497,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       · exact eventOk entry old
       · trivial
       · trivial
-    · change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    · change EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed (entries (incAfterReduction reported).log)
         incPath.start.isReopened pathOffer pathHanded _
       rw [incAfterReductionEntries]
@@ -508,7 +508,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ reported : U32,
         PathMtuWrite row reduced reported.val
           (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
           tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
           (reductionLog reported) incPath.start.isReopened (incPath.own.any Ev.isRebuilt) := by
@@ -547,7 +547,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       (written : PathMtuWrite row reduced reported.val
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
       (establishedRow : established incPath.agreed incPath.proto = true)
-      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt))
       (pathPending : NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
         (reductionLog reported) incPath.start.isReopened (incPath.own.any Ev.isRebuilt)) :
@@ -555,7 +555,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         current.cwnd = row1.congestion.cwnd.val ∧
         current.ssthresh = row1.congestion.ssthresh.val ∧
         current.smss = row1.congestion.mss.val ∧
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
           tcpEndpointConfig incPath.agreed
           (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
@@ -566,7 +566,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       matchedPath.cong_sync hft establishedRow
     obtain ⟨_, _, _, _, _, _, _, _, _, _, window, _, _⟩ := nativeEffect
     exact ⟨current, cwnd, ssthresh, smss,
-      path_reduction_congestion_trace (tcpLocalConfigOf config.receive_bytes deviceMtu) key net
+      path_reduction_congestion_trace (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net
         0 tcpEndpointConfig incPath.agreed (entries incPath.log)
         incPath.start.isReopened t (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
         (tcpErroredOf e) previous current seen
@@ -575,9 +575,9 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
   have reductionKeepsReopens (reported : U32) (current : Option CongestionVars)
       (init : List (Inc Msg))
       (selected : cs (slotRecordId at_ row) = init ++ [incPath])
-      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt)) :
-      IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+      IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0
         (init ++ [incAfterReductionTail reported current]) := by
     let notice : Entry Msg := .icmp t (tcpErroredOf e)
     let reduction : Entry Msg := .wire (.pathMtuReduced t
@@ -595,7 +595,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         (init.map Inc.toConn) incPath.toConn (.entry notice) linked
     have pairsNoted : PairsLinked (init ++ [noted]) :=
       TcpLayerTopHandshakeHostLog.pairsLinked_snoc_own_extend init incPath (.entry notice) pairs
-    have next : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+    have next : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0
         (init ++ [extendLast noted (.entry reduction)]) := by
       apply TcpLayerTopTimersTickShared.incReopens_extendLast
         (e := reduction)
@@ -611,7 +611,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         have same := Option.some.inj (read.symm.trans networkRead)
         subst nextNet
         rw [pathInc]
-        change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 incPath.agreed
+        change ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 incPath.agreed
           (proj (entries (incAfterReduction reported).log))
         rw [incAfterReductionEntries]
         exact pathTrace.2.2.2.2.1
@@ -646,11 +646,11 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
   have reductionHostReads (reported : U32) (current : Option CongestionVars)
       (init : List (Inc Msg))
       (selected : cs (slotRecordId at_ row) = init ++ [incPath])
-      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+      (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
         tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt))
       (nextOk : (incAfterReductionTail reported current).Ok
-        (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded) :
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded) :
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.clockTick t]) ++ (reductionTailTags reported current).map
           (HostEv.conn (slotRecordId at_ row)))
         (Function.update cs (slotRecordId at_ row)
@@ -691,7 +691,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inr (Or.inl second)
         · exact Or.inr (Or.inr ⟨c, third⟩)
     let readsOf (next : Inc Msg) :=
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.clockTick t]) ++ tags.map
           (HostEv.conn (slotRecordId at_ row)))
         (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags cookieKey)
@@ -863,7 +863,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨reported, written, pathTrace, pathPending⟩ := reducingTrace cut
   obtain ⟨current, nextTrace, nextPending, observed, establishedTail, nativeRecord⟩ :
       ∃ current : Option CongestionVars,
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+        EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
           tcpEndpointConfig incPath.agreed
           (reductionLog reported ++ congestionTail current) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
@@ -895,7 +895,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
         cases impossible
   obtain ⟨init, selected⟩ := List.getLast?_eq_some_iff.mp lastPath
   have nextOk : (incAfterReductionTail reported current).Ok
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded := by
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig pathOffer pathHanded := by
     cases current with
     | none =>
       simpa only [incAfterReductionTail, congestionTail, Option.toList_none,
@@ -908,7 +908,7 @@ theorem tooBig_reduced_record_tail {mem : memory.Memory M Bf Rn Rw Ow}
       · intro nextNet read
         have same := Option.some.inj (read.symm.trans networkRead)
         subst nextNet
-        change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+        change EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0
           tcpEndpointConfig incPath.agreed
           (entries (incAfterReduction reported).log ++ [.congestion t current])
           incPath.start.isReopened pathOffer pathHanded _

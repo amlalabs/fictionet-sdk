@@ -634,12 +634,12 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native transport selection and the history of its active slot. -/
 structure SelectedCloseArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
     (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop where
   target : TargetsRow mem s b i row hasFin
   active : ∃ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
     NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
     ActiveRowInc deviceMtu mem laws s cs l i row inc
@@ -648,7 +648,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem selectedCloseArrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b i row hasFin)
@@ -670,7 +670,7 @@ the destination is unicast, or the arrival is the group discard, with the facts
 `arrive_transport_group` reads. -/
 theorem arrive_close_transport_cases
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {P : Prop}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)
@@ -733,7 +733,7 @@ theorem arrive_close_transport_cases
 /-- A selected close arrival uses the decoded group verdict before touching a row. -/
 theorem arrive_close_transport
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)

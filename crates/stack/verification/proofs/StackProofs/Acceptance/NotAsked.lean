@@ -134,6 +134,95 @@ private abbrev Program.passing (g : Program) := (g.sent, g.draft)
 
 /-! What a call on TCP tells changes nothing of it, and no call changes what was sent. -/
 
+private theorem TellsTcp.passing {call : ProgramCall} (tells : TellsTcp o s r step calls g g' call) (tcp : onTcp call = true) :
+    g'.passing = g.passing := by
+  cases call <;> cases tcp
+  case tcpClose _ a => cases a <;> simp only [TellsTcp] at tells <;> grind [Program.ending]
+  all_goals
+    rename_i a
+    rcases a with a | a <;> try cases a
+    all_goals simp only [TellsTcp] at tells; grind [Program.opened, Program.withoutTcp, Program.ending]
+
+private theorem Fills.passing {listener kept : sockets.listener.Listening} (fills : Fills o s r step calls g listener g' kept) :
+    g'.passing = g.passing := by
+  induction fills with
+  | socket _ _ add options listen _ ih =>
+    exact ih.trans ((TellsTcp.passing listen rfl).trans ((TellsTcp.passing options rfl).trans (TellsTcp.passing add rfl)))
+  | _ => rfl
+
+private theorem GivesUp.passing {gently : Bool} {list : List sockets.TcpHandle} {answer}
+    (gives : GivesUp o s r step gently now calls g list g' answer) : g'.passing = g.passing := by
+  induction gives with
+  | release _ gives _ ih | remove _ gives _ ih => exact ih.trans (TellsTcp.passing gives rfl)
+  | _ => rfl
+
+private theorem PassesOver.passing {at_ : sockets.ListenEndpoint} {list : List sockets.TcpHandle} {ready : Bool}
+    (passes : PassesOver o s r step now at_ calls g list g' ready) : g'.passing = g.passing := by
+  induction passes with
+  | none => rfl
+  | waits _ _ _ ih => exact ih
+  | again _ _ listen _ ih => exact ih.trans (TellsTcp.passing listen rfl)
+
+private theorem SetsAll.passing {asked : sockets.tcp.TcpOptions} {list : List sockets.TcpHandle} {answer}
+    (sets : SetsAll o s r step asked calls g list g' answer) : g'.passing = g.passing := by
+  induction sets with
+  | one sets _ ih => exact ih.trans (TellsTcp.passing sets rfl)
+  | _ => rfl
+
+private theorem Accepts.passing {listener kept : sockets.listener.Listening} {answer}
+    (accepts : Accepts o s r step now calls g g' listener kept answer) : g'.passing = g.passing := by
+  obtain ⟨_, _, _, _, _, _, -, -, passes, told⟩ := accepts
+  rcases answer with (_ | _) | (_ | _)
+  · exact told.2.2.passing.trans passes.passing
+  · obtain ⟨-, -, -, _, -, fills⟩ := told
+    exact fills.passing.trans passes.passing
+  · exact told.2.2.1 ▸ passes.passing
+  · exact told.2.2.2.1 ▸ passes.passing
+
+private theorem OpensListener.passing {at_ : sockets.ListenEndpoint} {backlog : Usize} {buffers : sockets.layout.TcpBuffers}
+    {options : sockets.tcp.TcpOptions} {answer}
+    (opens : OpensListener o s r step calls g g' at_ backlog buffers options answer) : g'.passing = g.passing := by
+  rcases answer with _ | (_ | _ | _)
+  · exact opens.2.2.2.passing
+  all_goals first
+    | exact congrArg Program.passing opens.2.2
+    | obtain ⟨-, -, _, _, _, _, -, fills, -, -, gives⟩ := opens
+      exact gives.passing.trans fills.passing
+
+theorem TellsSockets.sent {more : Records} (tells : TellsSockets o s r more g g' step) : g'.sent = g.sent := by
+  obtain ⟨tcp, udp, own⟩ := tells
+  generalize step.call = call at tcp udp own
+  cases call
+  case listenerOpen => exact (Prod.mk.inj (OpensListener.passing tcp)).1
+  case tcpAccept => exact (Prod.mk.inj (Accepts.passing tcp)).1
+  case listenerClose => exact (Prod.mk.inj (GivesUp.passing tcp)).1
+  case listenerOptions => exact (Prod.mk.inj (SetsAll.passing tcp.1)).1
+  case udpAdd _ a | udpBind _ _ a | udpClose _ a | udpOptions _ _ a | udpSend _ _ _ a | udpRoom _ _ _ a | udpWritten _ a |
+      udpRoomGivenUp _ a | udpShown _ _ a | udpOptionsShown _ a | udpTaken _ _ a | udpError _ a |
+      udpPermission _ _ a =>
+    clear tcp own
+    rcases a with a | a <;> try cases a
+    all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
+  all_goals first
+    | exact congrArg Program.sent (own rfl)
+    | exact (Prod.mk.inj (TellsTcp.passing tcp rfl)).1
+
+theorem TellsOne.sent {more : Records} (tells : TellsOne o s r more g g' step) : g'.sent = g.sent := by
+  cases on : onListener step.call with
+  | false => exact (tells.sockets on).sent
+  | true => rw [tells.2.2 (by rw [on, Bool.or_true])]
+
+/-- A call on a listener changes no datagram that the program placed. -/
+theorem TellsSockets.draft_on_listener {more : Records} (tells : TellsSockets o s r more g g' step)
+    (listener : onListener step.call = true) : g'.draft = g.draft := by
+  have tcp := tells.1
+  generalize step.call = call at tcp listener
+  cases call <;> cases listener
+  case listenerOpen => exact (Prod.mk.inj (OpensListener.passing tcp)).2
+  case tcpAccept => exact (Prod.mk.inj (Accepts.passing tcp)).2
+  case listenerClose => exact (Prod.mk.inj (GivesUp.passing tcp)).2
+  case listenerOptions => exact (Prod.mk.inj (SetsAll.passing tcp.1)).2
+
 end Sent
 
 /-- What Link made went out, and when the device refused nothing Link's record has no frame of its own as refused. -/
@@ -146,7 +235,7 @@ theorem Replay.linkMade {o : Offsets} {s : Settings} {steps : List Step} {g : Pr
     refine ⟨fun frame mem => ?_, fun none_ why dropped mem => ?_⟩
     · have mem : Passed.went frame ∈ framesPassed (r.linkEvents ++ more.linkEvents) := mem
       show frame ∈ (told.sent ++ step.wrote.map (step.now, ·)).map Prod.snd
-      rw [tells.sent, List.map_append]
+      rw [tells.1.sent, List.map_append]
       unfold framesPassed at mem
       rw [List.filterMap_append] at mem
       refine List.mem_append.mpr ((List.mem_append.mp mem).imp (ih.1 frame) fun mem => ?_)

@@ -401,6 +401,11 @@ def pairHost : Tcp Unit (Slice U8) (Slice assemble.Run)
   { testHost with rows := (some closedSliceRow, some listenRow80) }
 
 
+theorem pair_memory : Tcp.has_memory pairMem pairHost 0#usize = ok true := by
+  simp [Tcp.has_memory, pairMem, pairRows, pairHost, closedSliceRow, row, ring.Ring.capacity, assemble.Runs.capacity,
+    asRef, asRefRuns, noRuns]
+
+
 theorem pair_reusable : Tcp.row_reusable pairMem pairHost 0#usize = ok true := by
   have notMax : (0#u64 : U64) ≠ core.num.U64.MAX := fun h => by
     have := congrArg UScalar.val h

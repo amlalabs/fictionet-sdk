@@ -69,7 +69,7 @@ section UnblockedReleaseRefused
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -159,6 +159,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         exact ⟨n, hcnt'.trans hn, hle⟩
       rows := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
+        rw [TcpLayerTopTimersDeferred.walkRow_id]
         exact (hRows.rows i row hs).walkRow _
       reopen_no_syn_data := hRows.reopen_no_syn_data
       listen_start_clean := hRows.listen_start_clean
@@ -189,6 +190,9 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
               matched := ⟨inc, hlast, (TcpLayerTopTimersDeferred.rmi_with (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row o c inc).2 hm, hg⟩ }
       closed_inc_ended := fun nm hnm inc hinc hno =>
         hRows.closed_inc_ended nm hnm inc hinc (fun hown => hno (howns_fwd nm inc hown))
+      ungiven_places := hRows.ungiven_places.of_slots fun i r hs => by
+        obtain ⟨old, held, rfl⟩ := hslot_back i r hs
+        exact ⟨old, held, .inl (TcpLayerTopTimersDeferred.walkRow_generation _ old)⟩
       unique_tcb := fun i j r1 r2 hij hs1 hs2 => by
         obtain ⟨o1, h1, rfl⟩ := hslot_back i r1 hs1
         obtain ⟨o2, h2, rfl⟩ := hslot_back j r2 hs2

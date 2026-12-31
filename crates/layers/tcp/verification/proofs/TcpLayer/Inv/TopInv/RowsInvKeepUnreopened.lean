@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type}
 and each active row either keeps its reopen record or has no TIME-WAIT floor
 before and after. -/
 theorem RowsInv.keep_same_history_unreopened {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (body : RowsBody mem laws config key cookieKey deviceMtu s' cs l)
     (activeBack : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs l i row inc →

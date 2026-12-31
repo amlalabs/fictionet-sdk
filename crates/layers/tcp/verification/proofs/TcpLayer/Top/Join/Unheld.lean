@@ -13,6 +13,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- No row of the host is in the generation of a name that the log settled. -/
 def Unheld (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (log : List TcpSettleEv) : Prop :=
@@ -102,7 +103,7 @@ theorem Unheld.of_call (free : Unheld mem before log) (below : GivenBelow before
 theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before log)
     (below : GivenBelow after (log ++ es))
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
-    {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after))
+    {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after))
     (cleared : ∀ e ∈ es, ∀ place, e.cleared = some place → did = true ∧ place = at_.val) :
     Unheld mem after (log ++ es) := by
   intro i row slot settled
@@ -127,7 +128,7 @@ theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before l
 /-- The clause can fail: a settlement logged for a place whose row keeps its generation breaks it. -/
 theorem Unheld.control {row : conn.Conn Bf Rn} (slot : SlotSome mem before at_ row)
     (named : slotRecordId at_ row ∈ HostForm.names (toHostLog (project log))) :
-    ¬ Unheld mem before (log ++ [.settleClean at_.val]) := fun free => by
+    ¬ Unheld mem before (log ++ [.settleClean at_.val sizes]) := fun free => by
   refine free at_ row slot ⟨log, _, [], rfl, ?_, by rw [project_append]; simp, named⟩
   rw [slotRecordId_row]; rfl
 

@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
@@ -8,8 +9,8 @@ import StackProofs.Top.Glue.PollTcpTableAged
 /-! # What the program knows of its TCP sockets, after a poll
 
 Each of the three polls, and a list of addresses that is taken, leaves the TCP entries aged (`TcpEntryAged`): it writes reports, and makes an entry free that
-its socket left. It keeps the number of TCP's rows (`TcpTablePolled.rows`). So these parts of `ProgramOf` hold after it
-with the ledger as it was: `tcps`, `tcpRows`, `tcpPlaces`, and of a socket (`TcpSocketOf`) `named`, `nm`, `listens` and
+its socket left. So these parts of `ProgramOf` hold after it
+with the ledger as it was: `tcps`, `tcpRows`, and of a socket (`TcpSocketOf`) `named`, `nm`, `listens` and
 `options`. For `over` and `shown` see `PolledRecords`.
 
 For `leaving` see `PolledLeaving`.
@@ -117,16 +118,6 @@ theorem ProgramOf.tcpRows_polled (before : ProgramOf o s state g r)
   rw [aged.generation]
   exact before.tcpRows row e at_
 
-/-- `ProgramOf.tcpPlaces` after a poll. -/
-theorem ProgramOf.tcpPlaces_polled {after : p.State} {m : PublicModel p} (before : ProgramOf o s state g r)
-    (reached : PublicReached p state m) (call : PublicCall p state after) (up : setsTcpClock (shownBy call) = true) :
-    TcpPlaces s after.sockets.tcp := by
-  obtain ⟨⟨n, count, places⟩, ⟨es, read, length⟩, bound⟩ := before.tcpPlaces
-  obtain ⟨_, _, moved⟩ := reached.tcp_polled call up
-  obtain ⟨es', read', same, -⟩ := tcp_aged call up es read
-  exact ⟨⟨n, (moved.rows p.storage.tcpLayer p.storage.tcpEntries).trans count, places⟩,
-    ⟨es', read', same.trans length⟩, bound⟩
-
 /-- Of `ProgramOf.tcp` after a poll: `named`, `nm`, `listens` and `options` of `TcpSocketOf`. -/
 theorem ProgramOf.tcp_polled (before : ProgramOf o s state g r)
     (aged : TcpEntriesRel p.tcp TcpEntryAged state.sockets.tcp set'.tcp) {h : sockets.TcpHandle} {e' : sockets.TcpEntry}
@@ -143,7 +134,6 @@ theorem ProgramOf.tcp_polled (before : ProgramOf o s state g r)
 #print axioms PublicReached.tcp_polled
 #print axioms ProgramOf.tcps_polled
 #print axioms ProgramOf.tcpRows_polled
-#print axioms ProgramOf.tcpPlaces_polled
 #print axioms ProgramOf.tcp_polled
 
 end StackAccept

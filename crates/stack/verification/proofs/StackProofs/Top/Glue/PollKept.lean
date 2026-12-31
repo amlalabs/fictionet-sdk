@@ -46,7 +46,8 @@ structure IntakeKept (p : PublicProfile) (Entered Synced Held : stackOn! p.link 
   textWaits : ∀ {a ss host}, Held a ss →
     fictionet_layer_tcp.Tcp.held_text_waits p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
     Held a { ss with tcp := { ss.tcp with host } }
-  finish : ∀ {a ss after swept}, Held a ss →
+  /-- The end of the poll. UDP's table counts the rows in use then. -/
+  finish : ∀ {a ss after swept n}, Held a ss → UdpSocketOccupiedTable p.udp after.udp n →
     sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after) → Held a after
   /-- The table around TCP may change. -/
   table : ∀ {a ss} {next : p.TcpTable}, Held a ss → next.host = ss.tcp.host → Held a { ss with tcp := next }
@@ -149,7 +150,8 @@ variable {before after : p.State} {timestamp : time.Instant}
 include entered
 
 /-- **`poll_ingress_single`.** -/
-theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
+theorem poll_ingress_single {n : Usize} (table : UdpSocketOccupiedTable p.udp after.sockets.udp n)
+    {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : Held after.ifaceState.stack after.sockets := by
   obtain ⟨_, _, _, _, _, asked, _, advance, routes, entry, _, receive⟩ := ingress_single_run_iff.1 ran
@@ -161,14 +163,15 @@ theorem poll_ingress_single {answer : iface.PollIngressSingleResult}
     | acquiring other boot prepare pull again =>
       exact kept.again.prepare (kept.pull (kept.entry clocked (.acquiring other boot prepare)) pull) again
   have finished {a : stackOn! p.link p.ip} {ss last : p.Sockets} {swept : Bool} (held : Held a ss)
+      (table : UdpSocketOccupiedTable p.udp last.udp n)
       (finish : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss a.last_now = ok (swept, last)) : Held a last := by
     obtain ⟨host, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp finish
     have waited := kept.table (next := { ss.tcp with host, now := a.last_now }) (kept.textWaits held waits) rfl
-    exact kept.finish waited sweep
+    exact kept.finish waited table sweep
   cases receive with
-  | empty _ _ finish => exact kept.mark (finished first finish)
+  | empty _ _ finish => exact kept.mark (finished first table finish)
   | @frame _ _ _ opened delivered closed _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull finish _ =>
-    refine finished (kept.pull (s := { asked.ifaceState with stack := closed }) (kept.synced ?_) pull) finish
+    refine finished (kept.pull (s := { asked.ifaceState with stack := closed }) (kept.synced ?_) pull) table finish
     have into : Held opened asked.sockets := by
       split at enter
       · exact kept.acquiring first enter
@@ -261,18 +264,19 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
     {after : p.Sockets} (held : Held start.ifaceState.stack start.sockets) (here : PublicLoopState p isIp start)
     (kind : isIp = isIpMediumBool medium) (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid before changed)
     (finish : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
-      ok (swept, after)) : Held mid.ifaceState.stack after := by
+      ok (swept, after)) {n : Usize} (table : UdpSocketOccupiedTable p.udp after.udp n) : Held mid.ifaceState.stack after := by
   have ⟨_, answered, _⟩ := egress_loop_answered run
   have held := (answered.keeps (public_poll_step_laws p) here (kept.carries kind) fun _ _ => held).2
   obtain ⟨_, held, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps finish held (kept.reported held)
-  exact kept.finish held sweep
+  exact kept.finish held table sweep
 
 variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg →
     Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
+  {n : Usize} (table : UdpSocketOccupiedTable p.udp after.sockets.udp n)
 
-include entered
+include entered table
 
 /-- **`poll`.** -/
 theorem poll (is : m.base.medium = medium) (reached : PublicReached p before m) {answer : iface.PollResult}
@@ -283,7 +287,7 @@ theorem poll (is : m.base.medium = medium) (reached : PublicReached p before m) 
   have begun := LoopBegun.poll entry
   have ⟨kind, here⟩ := begun.public_ reached
   rw [← same]
-  exact kept.looped (kept.loop_begun entered begun) here (is ▸ kind) loop finish
+  exact kept.looped (kept.loop_begun entered begun) here (is ▸ kind) loop finish table
 
 /-- **`poll_egress`.** -/
 theorem poll_egress (is : m.base.medium = medium) (reached : PublicReached p before m) {answer : iface.PollResult}
@@ -293,7 +297,7 @@ theorem poll_egress (is : m.base.medium = medium) (reached : PublicReached p bef
   have begun := LoopBegun.egress run
   have ⟨kind, here⟩ := begun.public_ reached
   rw [run.final]
-  exact (kept.looped (kept.loop_begun entered begun) here (is ▸ kind) run.loop run.sweep :)
+  exact (kept.looped (kept.loop_begun entered begun) here (is ▸ kind) run.loop run.sweep (run.final ▸ table) :)
 
 #print axioms poll
 #print axioms poll_egress

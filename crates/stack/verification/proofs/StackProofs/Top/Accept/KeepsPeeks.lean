@@ -95,7 +95,7 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
     (runs : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records}, StandsWith codeOffsets s n before m g r →
       ∀ octets, answer = .Ok octets → ∀ e nm, TcpNamed (before.withTcp next).sockets h e → g.nm h = some nm →
         octets.length ≤ e.shown.val ∨
-          TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp next.host nm.row octets.length) :
+          TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst (connectionMemory s r nm) next.host nm octets.length) :
     KeepsProgram codeOffsets s call := by
   intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free free
@@ -137,12 +137,13 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
           simpa [put, short] using now
       · simpa [put, here] using stands.program.shown k
     · have ahead := kept.ahead k e nm' at_ has
-      rw [same] at ahead
+      rw [same, Records.and_nothing] at ahead
+      rw [Records.and_nothing]
       by_cases here : k = h
       · subst here
         by_cases short : octets.length ≤ (g.shown k).length
         · simpa [put, short] using ahead
-        · simpa [put, short] using RunAhead.mk ahead.fresh fun _ => runs stands octets rfl e nm' at_ has
+        · simpa [put, short] using RunAhead.mk ahead.named ahead.fresh fun _ => runs stands octets rfl e nm' at_ has
       · simpa [put, here] using ahead
 
 /-- A read that leaves the first datagram of a UDP socket: the ledger stays, or has more of what was shown of it. -/
@@ -150,8 +151,8 @@ private theorem keeps_udpRead {call : PublicCall p before before} (free : call.l
     {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
     (quiet : ∀ step : Step, step.call = shownBy call → step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧
       (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧ setsTcpClock step.call = false)
-    (tells_ : ∀ {n m g told r addressing clock}, StandsWith o s n before m g r →
-      TellsUdp s r addressing clock [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
+    (tells_ : ∀ {n m g told r addressing clock denied}, StandsWith o s n before m g r →
+      TellsUdp s r addressing clock denied [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
         UdpHeadIs before.sockets.udp h d options ∧ NextDatagram.Of more d.1 options d.2 ∧
           told = { g with next := put g.next h more })
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
@@ -181,7 +182,7 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → ∃ options, UdpHeadIs before.sockets.udp h d options)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
   refine keeps_udpRead free minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is.trans names])
-    (@fun _ _ g _ _ _ _ stands told_ => ?_) quietDevice
+    (@fun _ _ g _ _ _ _ _ stands told_ => ?_) quietDevice
   rw [names] at told_
   cases answer with
   | Err e => exact .inl told_.2.2.1
@@ -195,7 +196,8 @@ private theorem StandsWith.looked_runs {n : Nat} {m : PublicModel p} {g : Progra
     (stands : StandsWith codeOffsets s n before m g r) {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64)
     {first second : Slice U8} (looked : TcpLooked p.tcp before.sockets.tcp h (.octets first second))
     {nm : fictionet_interface_streams.tcp.TcpName} (has : g.nm h = some nm) :
-    TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp before.sockets.tcp.host nm.row first.length := by
+    TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst (connectionMemory s r nm) before.sockets.tcp.host nm
+      first.length := by
   cases looked with
   | octets row named runs =>
     obtain rfl := Option.some.inj (has.symm.trans (recv_name_says stands.program minted row named))
@@ -247,7 +249,7 @@ theorem keepsProgram_udpPeekOptions (handle : sockets.UdpHandle) (minted : handl
     (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer) :
     KeepsProgram o s (PublicCall.udpPeekOptions (p := p) (before := before) handle minted answer ran) := by
   refine keeps_udpRead rfl minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is, shownBy])
-    (@fun _ _ g _ _ _ _ stands told_ => ?_) fun _ shown => ?_
+    (@fun _ _ g _ _ _ _ _ stands told_ => ?_) fun _ shown => ?_
   · cases answer with
     | Err _ => exact .inl told_.2.2.1
     | Ok lent =>

@@ -30,14 +30,15 @@ def FittingSourcesSuit (c : Cfg) (sending : List Udp.Host.Taken) : Prop :=
 /-- What a step that changes no setting tells of its event: a queued send refused for anything but its
 size fits. `Udp::unsendable` checks the size first. -/
 def RetainedUdpEvent.SizeFirst : RetainedUdpEvent → Prop
-  | .refresh _ | .configured (.configure _) | .configured .grow => False
+  | .refresh _ | .configured (.configure _) | .configured .grow
+  | .configured (.refit _ _ _) => False
   | .retainedRefuse fNow req _ _ why => why = .doesNotFit ∨ Udp.Host.SendFits fNow req
   | _ => True
 
 /-- The configured run reads the event alike whatever the send facts are: it neither takes a send nor
 completes one on the retained source, and changes no setting. -/
 def RetainedUdpEvent.Plain : RetainedUdpEvent → Prop
-  | .configured (.pull (.base (.ordinary (.take _ _ _)))) => False
+  | .configured (.pull (.base (.ordinary (.take _ _ _ _)))) => False
   | .configured (.pull _) => True
   | _ => False
 
@@ -249,7 +250,7 @@ theorem RetainedUdpEvent.step_projects {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
   | configured ev =>
     refine ⟨trivial, ?_⟩
     cases ev with
-    | configure _ | grow => exact sizeFirst.elim
+    | configure _ | grow | refit _ _ _ => exact sizeFirst.elim
     | pull ev =>
       cases ev with
       | reportPull _ => obtain rfl : after = before := step; exact ⟨rfl, suits⟩
@@ -275,8 +276,10 @@ theorem RetainedUdpEvent.step_projects {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
             refine kept (fun t inside => ?_) (Udp.Host.runStep_step_iff.1 run).sending
             obtain ⟨t', inside', rfl⟩ := List.mem_map.mp inside
             exact ⟨t', inside', rfl, rfl⟩
-          | take f req rep =>
-            obtain ⟨⟨out, allowed⟩, _, sending, _⟩ := run
+          | bound _ _ _ _ _ _ _ =>
+            exact kept (fun t inside => ⟨t, inside, rfl, rfl⟩) (Udp.Host.runStep_bound_iff.1 run).sending
+          | take f req rep slot =>
+            obtain ⟨⟨out, allowed⟩, _, _, sending, _⟩ := run
             obtain rfl : f = _ := factual
             rw [effectiveConfigFacts_sendFacts before.live (base.resolve_left id)] at allowed
             rw [sending]
@@ -287,7 +290,7 @@ theorem RetainedUdpEvent.step_projects {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
               obtain rfl : rep = some src := reported
               exact sourceSuits_of_sent allowed
           | send _ _ _ _ | failSend _ _ _ _ | failEnded _ _ _ _ =>
-            obtain ⟨⟨front, back, split, left⟩, _⟩ := run
+            obtain ⟨⟨front, _, back, split, left⟩, _⟩ := run
             refine kept (fun t inside => ⟨t, ?_, rfl, rfl⟩) left
             rw [split]
             simp only [List.mem_append, List.mem_cons] at inside ⊢

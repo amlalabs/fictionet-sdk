@@ -113,7 +113,7 @@ private theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β
 after the selected slot closes must be a listener in a different slot. -/
 theorem synSent_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i j : Usize} {old closed listener : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
@@ -183,7 +183,7 @@ theorem synSent_next_listener
 `ends`, `find_for` on `after` still selects `slot`. -/
 theorem find_for_after_same_ends
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
@@ -229,7 +229,7 @@ theorem find_for_after_same_ends
 dispatch either to the CLOSED-port path or to a redispatched listener. -/
 theorem finish_synSent_due_closed_case
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

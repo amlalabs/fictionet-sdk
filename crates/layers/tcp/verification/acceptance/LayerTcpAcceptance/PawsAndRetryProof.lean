@@ -1,5 +1,6 @@
 import LayerTcpAcceptance.PawsFormMeets
 import TcpLayer.Lemmas.PawsEveryReading
+import LayerTcpAcceptance.ReleaseMutants
 
 /-! # PAWS refuses what RFC 7323 says and answers it
 
@@ -19,10 +20,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {c : TcpInit M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
 
-theorem paws_exact_of_given (given : GivesOf mem laws c s l h) (reads : Reads c l cs)
+theorem paws_exact_of_given (given : GivesOf mem laws c s l h) (reads : Reads mem c l cs)
     (named : nm ∈ names (toHostLog (project l))) (member : inc ∈ cs nm) :
     PawsExact inc.agreed (proj (entries inc.log)) := by
-  have reads : HostReads (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) c.key 0
+  have reads : HostReads (tcpNamedConfigOf ((c.host mem).after l).receive_bytes c.deviceMtu.val) c.key 0
       tcpEndpointConfig (toHostLog (project l)) cs (tcpCookieTags c.cookieKey) := by
     rw [tcpCookieTags_eq_map]; exact reads
   intro i x found
@@ -35,10 +36,10 @@ theorem paws_exact_of_given (given : GivesOf mem laws c s l h) (reads : Reads c 
     exact ⟨ts, ⟨seen, used, state, valid, reset, v, value, old⟩, recent⟩
 
 /-- The statement of `PawsAndRetry` for this TCP. -/
-theorem paws_and_retry : PawsAndRetry tcpTakes Tcp.settle := by
+theorem paws_and_retry : PawsAndRetry tcpTakes Tcp.settle Tcp.refit := by
   intro M Bf Rn Rw Ow mem laws counts
   refine ⟨fun c => GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val, gives_starts counts,
-    fun c => ⟨?_, fun s l h given cs reads nm named inc member =>
+    fun memoryOf c => ⟨?_, fun s l h given cs reads nm named inc member =>
       paws_exact_of_given given reads named member⟩⟩
   rw [settlesBy_runs]
   exact tcp_meets_paws_form

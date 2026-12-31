@@ -182,9 +182,9 @@ receive buffer (`net`'s real configuration, `548 ≤ 8192`), an empty receive
 port (`held = []`) may drop (`.lost`) a valid 8193-octet datagram because
 `8192 < 0 + 8193` exceeds the configured receive buffer capacity. -/
 theorem receiveBuffer_pos_oversize_lost :
-    ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 8192 }
+    ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := fun _ => some 8192 }
       (mkV4ZeroCksumArrival 32 9 8193) (.lost exBufPort (mkV4ZeroCksumDelivered 8193)) := by
-  obtain ⟨hctx, hacc⟩ := mkV4ZeroCksum_accept { receiveBuffer := some 8192 } rfl 32 9 8193 (by decide)
+  obtain ⟨hctx, hacc⟩ := mkV4ZeroCksum_accept { receiveBuffer := fun _ => some 8192 } rfl 32 9 8193 (by decide)
   refine ⟨_, hctx, hacc, List.mem_singleton_self _, ⟨rfl, Or.inl rfl, trivial⟩, Or.inr ⟨?_, ?_⟩⟩
   · simp only [minReceiveBuffer, mkV4ZeroCksumDelivered, exBufAddrs]
     decide
@@ -197,7 +197,7 @@ theorem receiveBuffer_pos_oversize_lost :
 rejects `.lost` for a valid 548-octet datagram that fits (`548 ≤ 8192`): it
 MUST be delivered. -/
 theorem receiveBuffer_neg_fits_not_lost :
-    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 8192 }
+    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := fun _ => some 8192 }
         (mkV4ZeroCksumArrival 2 44 548) (.lost exBufPort (mkV4ZeroCksumDelivered 548)) := by
   rintro ⟨ctx, _, _, _, _, hw | he⟩
   · obtain ⟨_, hmem, _⟩ := hw
@@ -211,7 +211,7 @@ theorem receiveBuffer_neg_fits_not_lost :
 100-octet receive buffer below RFC 1122 3.3.2's 548-octet IPv4 minimum does NOT
 permit dropping a mandatory-minimum 500-octet datagram into an empty buffer. -/
 theorem receiveBuffer_neg_below_rfc_min_not_lost :
-    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := some 100 }
+    ¬ ArrivalAllowed { ports := [exBufPort], held := [] } { receiveBuffer := fun _ => some 100 }
         (mkV4ZeroCksumArrival 1 252 500) (.lost exBufPort (mkV4ZeroCksumDelivered 500)) := by
   rintro ⟨ctx, _, _, _, _, hw | he⟩
   · obtain ⟨_, hmem, _⟩ := hw

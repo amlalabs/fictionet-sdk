@@ -176,7 +176,7 @@ Inputs beyond the arm's premises:
 * `hquiet`: the awaited row owes no ECN-Echo and its log has sent no ECT
   (read where a non-ECN-setup SYN,ACK turns ECN off). -/
 theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
@@ -220,7 +220,7 @@ theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
-    ProcRowOk mem laws config key cookieKey deviceMtu
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
       { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair

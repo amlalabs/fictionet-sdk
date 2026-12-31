@@ -49,7 +49,7 @@ variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program
 
 theorem UdpNamesHeld.same (held : UdpNamesHeld before g) (rows : udpNames after = udpNames before)
     (ledger : g.SameUdpNames told) : UdpNamesHeld after told := by
-  obtain ⟨udps, port, bound⟩ := ledger
+  obtain ⟨udps, port, bound, -⟩ := ledger
   constructor
   · rw [rows, udps, port, bound]; exact held.held
   · rw [rows, udps]; exact held.free
@@ -144,14 +144,14 @@ theorem UdpNamesHeld.added (held : UdpNamesHeld before g) {h : sockets.UdpHandle
 
 /-- The text's step of the ledger leaves the names. -/
 theorem UdpNamesHeld.told_after (held : UdpNamesHeld after told) :
-    UdpNamesHeld after (told.after o s one r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
+    UdpNamesHeld after (told.after o s one r' more tcpNow) := { held with }
 
 /-- **After every public call.** -/
 theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
     {call : PublicCall p before after} (held : UdpNamesHeld before g) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (saw : call.Saw m next seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call one)
-    (tells : Tells o s r' (recordsSeen seen items) g told one) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told one) :
     UdpNamesHeld after (told.after o s one r' more tcpNow) := by
   have rows := PublicCall.udp_names reached call
   have said := shown.said
@@ -164,9 +164,9 @@ theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservati
     split at rows <;> first | exact rows | cases renamed
   | true =>
     have udp := tells.2.1
-    rcases renames_cases renamed with ⟨h, is⟩ | ⟨h, at_, is⟩ | ⟨h, is⟩ <;> rw [is] at rows udp said
-    · obtain ⟨-, -, -, free, -, rfl⟩ := udp
-      exact held.added free rows
+    rcases renames_cases renamed with ⟨_, h, is⟩ | ⟨h, at_, is⟩ | ⟨h, is⟩ <;> rw [is] at rows udp said
+    · obtain ⟨-, -, -, free, -, _, -, rfl⟩ := udp
+      exact { held.added free rows with }
     · obtain ⟨-, has, -, port, _, -, calls, nonzero, -, -, rfl⟩ := udp
       obtain ⟨slot, port', row, ⟨_, _, _, table, bound⟩, rows⟩ := rows
       cases call <;> cases said

@@ -1012,6 +1012,8 @@ def NamedConfig.of (config : NamedConfig) (nm : Nat) : LocalConfig :=
 /-- A host whose connections all have the receive buffer that `config` says. -/
 def NamedConfig.all (config : LocalConfig) : NamedConfig := ⟨config, fun _ => ⟨config.rcvBuff, config.rcvShiftWanted⟩⟩
 
+@[simp] theorem NamedConfig.all_of (config : LocalConfig) (nm : Nat) : (NamedConfig.all config).of nm = config := rfl
+
 /-- `cfgOf` as the connection `nm` reads it. -/
 abbrev ownConfig {Secret : Type} (cfgOf : Secret → NamedConfig) (nm : Nat) : Secret → LocalConfig :=
   fun secret => (cfgOf secret).of nm

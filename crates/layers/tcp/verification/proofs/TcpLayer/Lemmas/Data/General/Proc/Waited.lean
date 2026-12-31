@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerTopDataGeneralProcRow
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : RowPlaces} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu s l at_ row inc)

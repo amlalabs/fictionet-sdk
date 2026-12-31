@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Top.SocketsMade
 import UdpLayer.Top.UnboundRowStands
 import UdpLayer.Record.Build.BootstrapMode
 
@@ -21,15 +22,6 @@ set_option linter.unusedSimpArgs false
 namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
-
-/-- A layer `Udp.new` builds has `any_ip` off: it refuses addresses that have
-it on. A later change of the host's addresses may turn it on. -/
-theorem new_any_ip_off
-    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (s₀ : Udp X M P R AD) (hnew : Udp.new mem config host arenas = ok (some s₀)) :
-    Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false = false := by
-  obtain ⟨_, _, _, takes, _⟩ := new_start mem hnew
-  rw [Udp.Host.readOr_ok _ takes.addresses.any_ip, takes.any_ip]
 
 /-- Any layer constructed by `Udp.new mem config host arenas = ok (some s₀)`
 over lawful storage satisfies `CfgOk` and the initial simulation invariant `Sim`
@@ -50,20 +42,15 @@ theorem new_sim
             s6 := host.source6,
             z4 := host.size4_max,
             z6 := host.size6_max,
-            cap := config.payload_bytes.val,
             ephemeralKey := host.ephemeral_key,
-            slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
             addrs := ad,
             boot := b }
     ∃ n, CfgOk c ∧
-      Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n ∧
+      Sim mem c s₀ { host := { ports := [] }, sockets := UdpLayerTop.socketsMade mem arenas.rows } [] n ∧
       UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad := by
   dsimp only
   obtain ⟨b', ad, n, takes, state⟩ := new_start mem hnew
   obtain rfl := Library.ok_inj (hBOOT.symm.trans takes.mode)
-  have hent_pos : 0 < config.entries.val := Nat.pos_of_ne_zero fun h0 =>
-    takes.entries (UScalar.eq_of_val_eq h0)
-  have hmin_cap := takes.payload
   have hs4_ok := takes.source4
   have hs6_ok := takes.source6
   have had := takes.addresses
@@ -86,9 +73,7 @@ theorem new_sim
           s6 := host.source6,
           z4 := host.size4_max,
           z6 := host.size6_max,
-          cap := config.payload_bytes.val,
           ephemeralKey := host.ephemeral_key,
-          slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
           addrs := ad,
           boot := b }
     with hcdef
@@ -105,93 +90,53 @@ theorem new_sim
     · exact h
     · rw [hbgv.1 x hx, Result.ok.injEq] at h; cases h
   have hcfgok : CfgOk c :=
-    { min_receive_buffer := hmin_cap, s4_not_group := hi4ok, s6_not_group := hs6_ok,
+    { s4_not_group := hi4ok, s6_not_group := hs6_ok,
       addrs4 := fun x hx => ⟨hbgv.1 x hx, fun h0 => hv4 h0 x hx⟩,
       addrs6_not_group := hbgv.2 }
   have hrows := state.rows hRows
+  have was := @NewState.row_was (state := state) (takes := takes) (laws := hRows)
+  have off : ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₀.rows i = ok (some sock) →
+      sock.port = 0#u16 ∧ sock.bootstrap = .Off ∧ sock.waiting = 0#usize := fun i sock read => by
+    obtain ⟨_, _, _, _, rfl, _⟩ := was read
+    exact ⟨rfl, rfl, rfl⟩
+  have none_bound : ∀ i sock, ¬ BoundAt mem s₀.rows n i sock := fun i sock at_ => at_.bound (off i sock at_.row).1
   have hfields := state.fields
   clear hnew state
-  generalize s₀.rows = rows' at hrows hfields
+  generalize s₀.rows = rows' at hrows hfields was off none_bound
   subst hfields
-  have hcnt' := hrows.count
-  have hslots' := hrows.slots
-  have hpost := hrows.closed
   refine ⟨n, hcfgok, ?_, had⟩
   -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
-  refine
+  exact
     { config :=
         { source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, addresses := had
           cfg_ok := hcfgok }
       ephemeral := ⟨rfl, rfl⟩
-      count := hcnt'
-      slots := hslots'
-      ports := ?_
+      count := hrows.count
+      sockets :=
+        { socket := fun {i sock} read => by
+            obtain ⟨_, _, inside, given, rfl, reads, fit⟩ := was read
+            exact ⟨_, UdpLayerTop.socketsMade_get takes.count inside given reads.rx_payload, .of_fit reads.cleared fit rfl⟩
+          none := fun {i} read => by
+            refine List.getElem?_eq_none (Nat.le_of_not_lt fun inside => ?_)
+            rw [UdpLayerTop.socketsMade_length takes.count] at inside
+            obtain ⟨old, _, given, _⟩ := takes.queues i inside
+            cases Library.ok_inj (read.symm.trans ((hrows.closed i inside).2 old given)) }
+      ports := fun p => ⟨by simp, fun ⟨i, sock, at_, _⟩ => (none_bound i sock at_).elim⟩
       nodup := List.nodup_nil
-      apart := ?_
+      apart := fun i _ sock _ inside _ read _ bound => (none_bound i sock ⟨inside, read, bound⟩).elim
       heldPorts := fun _ h => by cases h
       errs := rfl
       sentBound := by simp
-      rows := ?_
+      rows := ⟨fun _ => [], fun i sock _ read => by
+          obtain ⟨_, _, _, _, rfl, reads, fit⟩ := was read
+          exact .closed reads ⟨fit.entries_half, fit.entries ▸ fit.entries_half⟩
+            ⟨fit.octets_half, fit.octets ▸ fit.octets_half⟩ rfl, fun _ _ _ => ⟨rfl, rfl⟩, by simp⟩
       far := fun _ _ => rfl
-      boot := { mode := hBOOT, ports := ?_, acquiring := ?_ }
+      boot :=
+        { mode := hBOOT
+          ports := fun p => ⟨by simp, fun ⟨i, sock, at_, _⟩ => (none_bound i sock ⟨at_.lt, at_.row, at_.bound⟩).elim⟩
+          acquiring := fun i sock _ read holds => by rw [(off i sock read).2.1] at holds; cases holds }
       bootstrapMode := rfl
-      waits := ?_ }
-  · intro p
-    simp only [List.not_mem_nil, false_iff, not_exists, not_and]
-    intro i sock ⟨hi, hsi, hp0⟩
-    have ⟨hpN, hpS⟩ := hpost i hi
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
-    have hro := hrowAt.row
-    rcases o with _ | sock0
-    · rw [hpN hro] at hsi; simp at hsi
-    · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
-      rw [← hsi] at hp0; exact absurd rfl hp0
-  · intro i _ si _ hi _ hsi _ hpi
-    have ⟨hpN, hpS⟩ := hpost i hi
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
-    have hro := hrowAt.row
-    rcases o with _ | sock0
-    · rw [hpN hro] at hsi; simp at hsi
-    · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
-      rw [← hsi] at hpi; exact absurd rfl hpi
-  · refine ⟨fun _ => [], fun i sock hi hsi => ?_, fun _ _ _ => ⟨rfl, rfl⟩, by simp⟩
-    have ⟨hpN, hpS⟩ := hpost i hi
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
-    have hro := hrowAt.row
-    rcases o with _ | sock0
-    · rw [hpN hro] at hsi; simp at hsi
-    · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
-      subst hsi
-      obtain ⟨slices, fit⟩ := takes.queues i sock0 hi hro
-      have fresh : UnboundRow mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst config
-          { closed sock0 with waiting := 0#usize, tx := cleared sock0.tx } := ⟨rfl, _, slices, { fit with }⟩
-      exact fresh.row (by omega) le_rfl (fit.rx_entries ▸ fit.rx_meta_half) (fit.rx_bytes ▸ fit.rx_payload_half) rfl
-  · intro p
-    simp only [List.not_mem_nil, false_iff, not_exists, not_and]
-    intro i sock hbat
-    have hi := hbat.lt
-    have hsi := hbat.row
-    have hp0 := hbat.bound
-    have ⟨hpN, hpS⟩ := hpost i hi
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
-    have hro := hrowAt.row
-    rcases o with _ | sock0
-    · rw [hpN hro] at hsi; simp at hsi
-    · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
-      rw [← hsi] at hp0; exact absurd rfl hp0
-  · intro i sock hi hsi hb
-    have ⟨hpN, hpS⟩ := hpost i hi
-    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
-    have hro := hrowAt.row
-    rcases o with _ | sock0
-    · rw [hpN hro] at hsi; simp at hsi
-    · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
-      rw [← hsi] at hb; cases hb
-  · intro _ i sock inside read
-    obtain ⟨empty, reset⟩ := hpost i inside
-    obtain ⟨slot, _, access⟩ := hRows.law.agree arenas.rows i
-    cases slot with
-    | none => cases Library.ok_inj (read.symm.trans (empty access.row))
-    | some old => cases Library.ok_inj (read.symm.trans (reset old access.row)); rfl
+      waits := fun _ i sock _ read => (off i sock read).2.2 }
 
 end UdpLayerSim

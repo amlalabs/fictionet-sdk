@@ -50,8 +50,8 @@ theorem TcpLeftRel.passes {host next : fictionet_layer_tcp.Tcp TM B G C O} {step
   ⟨after, live.2.1.grows live.1.1 after.1 (.plain each),
     live.2.2.1.grows tcp_refuses_alone live.1.1 after.1 (.plain each), dials⟩
 
-private theorem tcp_left_beside :
-    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu)
+private theorem tcp_left_beside {memoryOf} :
+    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu)
       (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
       TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
       (fun host log events => OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events ∧
@@ -70,8 +70,8 @@ private theorem tcp_left_beside :
       fun ⟨left, told⟩ => ⟨List.append_assoc .. ▸ (left.append_log.leave mid.1 controlled busy).append_log,
         told.left_alone tcp_refuses_alone rel.1 (StackAccept.kept_of_offered after.1) b⟩, at_, on⟩⟩
 
-theorem tcp_left_meets_rfc :
-    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu)
+theorem tcp_left_meets_rfc {memoryOf} :
+    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu)
       (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
       TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (TcpLeftRel mem laws config key cookieKey deviceMtu)
       (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) := by

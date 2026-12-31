@@ -35,22 +35,20 @@ theorem readyOctets_same {a₁ a₂ : Agreed} {tr₁ tr₂ : List (Entry Msg)} {
   exact ready_
 
 /-- The refusal a read tells is what a RECEIVE of one octet would be refused with now, in every reading. -/
-theorem SizedRel.refusal_says (given : SizedRel mem laws c s l h) (present : SlotSome mem s who.row row)
-    (owned : TcpEffect.ownsName row who.generation) (held : NameHeld l (tcpNameId who)) (reads : Reads c l ds) :
+theorem GivesOf.refusal_says (given : GivesOf mem laws c s l h) (present : SlotSome mem s who.row row)
+    (owned : TcpEffect.ownsName row who.generation) (held : NameHeld l (tcpNameId who)) (reads : Reads mem c l ds) :
     ∃ last, lastLog (ds (tcpNameId who)) = some last ∧
       match if row.recv_buffer.len > 0#usize then none else readEnd row with
       | none => ∃ n, ReceiveAnswer last.agreed (entries last.log) 1 (.Received n)
           (standsOf (recordAt ds (toHostLog (project l)) (tcpNameId who)))
       | some why => ReceiveAnswer last.agreed (entries last.log) 1 (.Refused why)
           (standsOf (recordAt ds (toHostLog (project l)) (tcpNameId who))) := by
-  obtain ⟨_, _, _, run, -⟩ := (sized_meets laws c).call 0#u64
-    (.inl (.ReceiveRead who 1#usize, Slice.new U8)) trivial given
-  dsimp only [tcpHostApiWithSettleOn] at run
-  obtain ⟨⟨⟨answer, read⟩, _⟩, called, -⟩ := Library.bind_ok_inv run
-  obtain ⟨last, _, isLast, -, spoken⟩ := held_answered given reads rfl called held
+  obtain ⟨⟨answer, read⟩, _, _, called, -⟩ :=
+    given.call 0#u64 (q := (.ReceiveRead who 1#usize, Slice.new U8)) trivial
+  obtain ⟨last, isLast, spoken⟩ := held_answered given reads rfl called held
   change ReceiveAnswer last.agreed (entries last.log) 1 answer _ at spoken
   refine ⟨last, isLast, ?_⟩
-  obtain ⟨⟨⟨-, _, base, -⟩, -⟩, -⟩ := given
+  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨_, -, rows, -⟩ := base.witness
   obtain ⟨refuses, gives⟩ := (receive_answer rows.rows (by rw [stepped_eq]) present (in_place_call called)).2 owned
   unfold TcpEffect.receiveRefusal at refuses gives
@@ -70,15 +68,15 @@ theorem SizedRel.refusal_says (given : SizedRel mem laws c s l h) (present : Slo
 
 /-- The octets the row of a held name has ready are, in every reading, the next ones the peer sent. The room and
 STATUS are apart: only an open row has them. -/
-theorem SizedRel.readable_says (given : SizedRel mem laws c s l h) (present : SlotSome mem s who.row row)
+theorem GivesOf.readable_says (given : GivesOf mem laws c s l h) (present : SlotSome mem s who.row row)
     (owned : TcpEffect.ownsName row who.generation) (held : NameHeld l (tcpNameId who)) :
-    ∃ first second, stream.Tcp.readable mem s who = ok (first, second) ∧ ∀ ds, Reads c l ds →
+    ∃ first second, stream.Tcp.readable mem s who = ok (first, second) ∧ ∀ ds, Reads mem c l ds →
       ∃ last, lastLog (ds (tcpNameId who)) = some last ∧
         ReadyOctets last.agreed (entries last.log) (first.val ++ second.val) := by
-  obtain ⟨i, other, there, is, numbered, -⟩ := row_of_nameHeld given.1.1 held
+  obtain ⟨i, other, there, is, numbered, -⟩ := row_of_nameHeld given.1 held
   obtain rfl : (⟨i, other.generation⟩ : TcpName) = who := tcpNameId_inj is
   obtain rfl := SlotSome.unique there present
-  obtain ⟨⟨⟨-, _, base, -⟩, -⟩, -⟩ := given
+  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have named := mem_names_of_nameGiven held.1
   have ruled := own.1 _ named
@@ -122,10 +120,10 @@ theorem SizedRel.readable_says (given : SizedRel mem laws c s l h) (present : Sl
     exact ⟨d, lastD, readyOctets_same own_ same told (accepted (List.mem_filter.mp (List.mem_of_getLast? lastD)).1 proto)⟩
 
 /-- STATUS and the free room of an open row, in every reading. -/
-theorem SizedRel.open_says (given : SizedRel mem laws c s l h) (present : SlotSome mem s who.row row)
+theorem GivesOf.open_says (given : GivesOf mem laws c s l h) (present : SlotSome mem s who.row row)
     (owned : TcpEffect.ownsName row who.generation) (open_ : row.state ≠ .Closed) :
     ∃ status room back, stream.Tcp.status mem s who = ok (some status) ∧
-      stream.Tcp.send_room mem s who = ok (room, back) ∧ ∀ ds, Reads c l ds →
+      stream.Tcp.send_room mem s who = ok (room, back) ∧ ∀ ds, Reads mem c l ds →
       ∃ last, lastLog (ds (tcpNameId who)) = some last ∧
         StatusSays (sendSize laws row) last.agreed (entries last.log)
           (recordAt ds (toHostLog (project l)) (tcpNameId who)) status ∧
@@ -134,8 +132,8 @@ theorem SizedRel.open_says (given : SizedRel mem laws c s l h) (present : SlotSo
         | some (first, second) => standsOf (recordAt ds (toHostLog (project l)) (tcpNameId who)) ≠ .closed ∧
             0 < first.length ∧
               first.length + second.length + unacked last.agreed (entries last.log) = sendSize laws row := by
-  have empty := given.1.2.listens _ _ present
-  obtain ⟨⟨⟨-, _, base, -⟩, -⟩, -⟩ := given
+  have empty := given.2.listens _ _ present
+  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have is : slotRecordId who.row row = tcpNameId who := by unfold slotRecordId; rw [owned.1]
   have ring := (rows.rows.slot_wf _ _ present).send_ring
@@ -174,21 +172,21 @@ theorem SizedRel.open_says (given : SizedRel mem laws c s l h) (present : SlotSo
     split <;> nofun
 
 /-- The clause of `ReadsOk` on the reads by name. -/
-theorem SizedRel.names (given : SizedRel mem laws c s l h) (who : TcpName) :
+theorem GivesOf.names (given : GivesOf mem laws c s l h) (who : TcpName) :
     ∃ r, (stackFns mem).names s who = ok r ∧
       (¬ NameHeld l (tcpNameId who) → r.Nothing) ∧
-      (NameHeld l (tcpNameId who) → ∀ cs, Reads c l cs → ∃ last buffer,
-        lastLog (cs (tcpNameId who)) = some last ∧ SendBuffer mem c who.row buffer ∧
-        r.Say buffer last.agreed (entries last.log)
+      (NameHeld l (tcpNameId who) → ∀ cs, Reads mem c l cs → ∃ last,
+        lastLog (cs (tcpNameId who)) = some last ∧
+        r.Say (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log)
           (recordAt cs (toHostLog (project l)) (tcpNameId who))) := by
-  have rel := given.1.1
+  have rel := given.1
   by_cases held : NameHeld l (tcpNameId who)
   swap
   · have there {row : conn.Conn Bf Rn} := slotSome_of_read (i := who.row) (row := row) laws (counted_of_rel rel)
     obtain ⟨_, rows⟩ := given.rows
     obtain ⟨r, run, nothing⟩ := names_nothing (who := who) laws
       (fun row read => (rows.slot_wf _ _ (there read)).recv_ring) fun row read owned =>
-        closed_of_not_held given.1 (there read) owned.2 (by
+        closed_of_not_held given (there read) owned.2 (by
           unfold slotRecordId
           rw [owned.1]
           exact held)
@@ -199,7 +197,7 @@ theorem SizedRel.names (given : SizedRel mem laws c s l h) (who : TcpName) :
   have read := present.choose_spec.2.2
   obtain ⟨first, second, readable, octets⟩ := given.readable_says (who := ⟨i, row.generation⟩) present owned held
   have refusal := (read_refusal_eq (who := ⟨i, row.generation⟩) read).trans (congrArg ok (ite_eq_left owned))
-  have buffer := given.sendBuffer present
+  rw [show sendOctets mem c l (tcpNameId ⟨i, row.generation⟩) = _ from given.send_octets present]
   by_cases closed : row.state = .Closed
   · obtain ⟨back, room⟩ := room_none (s := s) (who := ⟨i, row.generation⟩) laws fun other there live => by
       obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans read))
@@ -218,7 +216,7 @@ theorem SizedRel.names (given : SizedRel mem laws c s l h) (who : TcpName) :
         numbered orphaned named held.2.1
       rw [recordAt_same_reading base.toRel own rows.rows reads.tags named]
       exact stands_of_ended own rows.rows named isEnd over
-    exact ⟨last', _, isLast', buffer, stands, ready_, told, .inl stands⟩
+    exact ⟨last', isLast', stands, ready_, told, .inl stands⟩
   · obtain ⟨status, room, back, isStatus, isRoom, spoken⟩ :=
       given.open_says (who := ⟨i, row.generation⟩) present owned closed
     refine ⟨_, names_of isStatus readable refusal isRoom, fun no => (no held).elim, fun _ ds reads => ?_⟩
@@ -227,7 +225,7 @@ theorem SizedRel.names (given : SizedRel mem laws c s l h) (who : TcpName) :
     obtain ⟨last'', isLast'', statusSays, roomSays⟩ := spoken ds reads
     obtain rfl := Option.some.inj (isLast'.symm.trans isLast)
     obtain rfl := Option.some.inj (isLast''.symm.trans isLast')
-    refine ⟨last'', _, isLast'', buffer, statusSays, ready_, told, ?_⟩
+    refine ⟨last'', isLast'', statusSays, ready_, told, ?_⟩
     cases room with
     | none => exact .inr roomSays
     | some runs => exact roomSays

@@ -130,7 +130,7 @@ theorem queueAnswers {l : List (CallsEv Message)} {owed : OwedState}
       exact (ih before).step run
 
 /-- A queued reply goes back to the ports the segment it answers came from. -/
-theorem reply_ports {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem reply_ports {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {l : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {owed : OwedState}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)

@@ -18,7 +18,7 @@ namespace TcpLayerTopTimersTickRelOut
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem slotInv_bumped {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {cs : Nat → List (Inc Msg)}
@@ -26,7 +26,7 @@ theorem slotInv_bumped {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row) :
-    SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_
+    SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_
       { row with now := if now > row.now then now else row.now } := by
   have before : row.now.val ≤ now.val := clock ▸ rel.clock_inv.row_now_le at_ row slot
   refine slotInv_now_bump

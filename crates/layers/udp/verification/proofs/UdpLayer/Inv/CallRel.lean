@@ -4,7 +4,7 @@ import UdpLayer.Inv.SocketWaits
 import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Top.PendingAtRow
 import UdpLayer.Lemmas.Sim.Prepare
-import RfcFormUdp.ResolutionReading
+import UdpLayer.Inv.Ledger
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerSim
 open Machines Machines.Calls
@@ -20,7 +20,7 @@ structure CallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize) (s : Udp X M P 
     (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
     (q : Udp.Host.Run) : Prop where
   /-- The RFC run reaches `q`. -/
-  run : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+  run : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
     (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q
   /-- The log is allowed and given. -/
   kept : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h
@@ -36,14 +36,13 @@ theorem CallRel.clear_report {c facts n s l h q}
 
 open Udp.Host in
 /-- The UDP call relation tracks the native socket of each RFC send,
-including the resolution each queued datagram waits for. -/
-structure ResolutionCallRel (c : Cfg) (facts : Facts) (n : Usize) (s : Udp X M P R AD)
+including the resolution each queued datagram waits for. The log and the
+history are those the ledger holds. -/
+structure ResolutionCallRel (c : Cfg) {facts : Facts} (ledger : Ledger facts) (n : Usize) (s : Udp X M P R AD)
     (l : List (ResolutionEvent Msg))
     (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
     (q : RunWithResolution) (tagged : List (Usize × PendingSend)) : Prop where
-  run : Rfc.Runs (fun state : RunWithResolution =>
-    facts.Coherent ∧ state = { udp := { host := { ports := [] } } }) (ResolutionEvent.step facts) l q
-  kept : Kept (formWithResolution Msg facts) udpResolutionReading l h
+  held : ledger.Holds l h q
   sim : Sim mem c s q.udp (ups h) n
   agrees : q.agrees
   queueMap : tagged.map Prod.snd = q.pending
@@ -63,23 +62,27 @@ abbrev StableCallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize)
     (s : Udp X M P R AD) (l : List (Udp.Host.ResolutionEvent Msg))
     (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
     (q : Udp.Host.RunWithResolution) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop :=
-  ResolutionCallRel mem c facts n s l h q tagged ∧ q.ReportSlotSound
+  ResolutionCallRel mem c (.new facts) n s l h q tagged ∧ q.ReportSlotSound
+
+variable {mem} in
+/-- From the start of the host the log is kept. -/
+theorem ResolutionCallRel.kept {c n s l h q tagged} {facts : Udp.Host.Facts}
+    (related : ResolutionCallRel mem c (.new facts) n s l h q tagged) :
+    Kept (Udp.Host.formWithResolution Msg facts) Udp.Host.udpResolutionReading l h := related.held.2
 
 open Udp.Host in
 variable {mem} in
 /-- The relation, from a per-row reading of the sends that names the tagged ones. -/
-theorem ResolutionCallRel.of_sends {c facts n s l h q tagged} {g : Nat → List Taken}
+theorem ResolutionCallRel.of_sends {c n s l h q tagged} {facts : Facts} {ledger : Ledger facts} {g : Nat → List Taken}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (run : Rfc.Runs (fun state : RunWithResolution =>
-      facts.Coherent ∧ state = { udp := { host := { ports := [] } } }) (ResolutionEvent.step facts) l q)
-    (kept : Kept (formWithResolution Msg facts) udpResolutionReading l h) (sim : Sim mem c s q.udp (ups h) n)
+    (held : ledger.Holds l h q) (sim : Sim mem c s q.udp (ups h) n)
     (agrees : q.agrees) (queueMap : tagged.map Prod.snd = q.pending) (sends : RowsWithSends mem c s q.udp (ups h) n g)
     (canonical : ∀ i : Usize, i.val < n.val → g i.val = (pendingAtRow i tagged).map PendingSend.taken)
     (within : ∀ entry ∈ tagged, entry.1.val < n.val)
     (waits : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       SocketWaits mem sock.tx (pendingAtRow i tagged)) :
-    ResolutionCallRel mem c facts n s l h q tagged :=
-  { run, kept, sim, agrees, queueMap, waits
+    ResolutionCallRel mem c ledger n s l h q tagged :=
+  { held, sim, agrees, queueMap, waits
     fifo := fun i sock inside read => canonical i inside ▸ sends.1 i sock inside read
     tagPresent := fun entry member => by
       have inside := within entry member
@@ -95,8 +98,8 @@ theorem ResolutionCallRel.of_sends {c facts n s l h q tagged} {g : Nat → List 
 open Udp.Host in
 variable {mem} in
 /-- What each datagram waits for, after a step that rewrote socket `at_` alone. -/
-theorem ResolutionCallRel.waits_at {c facts n s l h q tagged tagged'} {table : R} {at_ : Usize} {old new : Socket M P}
-    {packets : List PendingSend} (related : ResolutionCallRel mem c facts n s l h q tagged) (within : at_.val < n.val)
+theorem ResolutionCallRel.waits_at {c n s l h q tagged tagged'} {facts : Facts} {ledger : Ledger facts} {table : R} {at_ : Usize} {old new : Socket M P}
+    {packets : List PendingSend} (related : ResolutionCallRel mem c ledger n s l h q tagged) (within : at_.val < n.val)
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some old))
     (after : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row table j =
       if j = at_ then ok (some new) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j)
@@ -117,21 +120,18 @@ theorem ResolutionCallRel.waits_at {c facts n s l h q tagged tagged'} {table : R
 open Udp.Host in
 theorem ResolutionCallRel.initial {c n s} {facts : Facts} (coherent : facts.Coherent)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (sim : Sim mem c s { host := { ports := [] } } [] n) :
-    ResolutionCallRel mem c facts n s [] [] { udp := { host := { ports := [] } } } [] := by
+    (sim : Sim mem c s { host := { ports := [] }, sockets := facts.sockets } [] n) :
+    ResolutionCallRel mem c (.new facts) n s [] [] { udp := { host := { ports := [] }, sockets := facts.sockets } } [] := by
   have start : Rfc.Runs (fun state : RunWithResolution =>
-      facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-      (ResolutionEvent.step (Message := Msg) facts) [] { udp := { host := { ports := [] } } } :=
+      facts.Coherent ∧ state = { udp := { host := { ports := [] }, sockets := facts.sockets } })
+      (ResolutionEvent.step (Message := Msg) facts) [] { udp := { host := { ports := [] }, sockets := facts.sockets } } :=
     .nil ⟨coherent, rfl⟩
   obtain ⟨g, sends⟩ := sim.rows
   have allEmpty (i : Usize) (inside : i.val < n.val) : g i.val = [] :=
     List.flatMap_eq_nil_iff.mp (List.perm_nil.mp sends.2.2) i.val (List.mem_range.mpr inside)
-  refine .of_sends rows start ⟨⟨_, start⟩, rfl, rfl, .nil, .nil⟩ sim rfl rfl sends allEmpty (by simp)
+  refine .of_sends rows ⟨start, ⟨_, start⟩, rfl, rfl, .nil, .nil⟩ sim rfl rfl sends allEmpty (by simp)
     fun i sock inside read => ?_
-  obtain ⟨entries, met, pay, tx⟩ := (sends.1 i sock inside read).tx
-  rw [allEmpty i inside] at tx
-  obtain rfl := List.forall₂_nil_right_iff.1 tx.sends
-  exact ⟨[], met, pay, tx.view, .nil⟩
+  exact .none_ (allEmpty i inside ▸ (sends.1 i sock inside read).tx)
 
 open Udp.Host in
 private def sendsAtIndex (tagged : List (Usize × PendingSend)) (i : Nat) :=
@@ -176,8 +176,8 @@ private theorem sendsAtIndex_perm (n : Nat) (tagged : List (Usize × PendingSend
 /-- The native simulation can select its per-row send lists from the
 tagged RFC trace. A native pop can use this witness to select the same
 request even when other rows carry equivalent queue entries. -/
-theorem ResolutionCallRel.row_witness {c facts n s l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged) :
+theorem ResolutionCallRel.row_witness {c n s l h q tagged} {facts : Udp.Host.Facts} {ledger : Ledger facts}
+    (related : ResolutionCallRel mem c ledger n s l h q tagged) :
     ∃ g : Nat → List Udp.Host.Taken,
       (∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken) ∧
       RowsWithSends mem c s q.udp (ups h) n g := by
@@ -219,8 +219,8 @@ theorem sim_sending_perm {c : Cfg} {s : Udp X M P R AD}
 #print axioms CallRel.clear_report
 /-- When no datagram's lookup has failed, no packet is waiting to report a
 failure. -/
-theorem ResolutionCallRel.no_debt {c facts n s l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+theorem ResolutionCallRel.no_debt {c n s l h q tagged} {facts : Udp.Host.Facts} {ledger : Ledger facts}
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (clean : ∀ i sock packets, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) → SocketWaits mem sock.tx packets →
       ∀ packet ∈ packets, packet.resolution.isFailed = false) :

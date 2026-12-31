@@ -123,16 +123,16 @@ theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceiveP
     hSend.destination, hSend.dst_port, hSend.data, hSend.no_options,
     hSend.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
 
-/-- A queued send stands for the same request under other size limits and another number of rows. -/
+/-- A queued send stands for the same request under other size limits. -/
 theorem RetainedSendOf.with_sizes {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
-    {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend} {z4 z6 : Usize} {slots : Nat}
+    {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend} {z4 z6 : Usize}
     (h : RetainedSendOf c ports boots pay m ps) :
-    RetainedSendOf { c with z4 := z4, z6 := z6, slotCount := slots } ports boots pay m ps := by
+    RetainedSendOf { c with z4 := z4, z6 := z6 } ports boots pay m ps := by
   obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
   obtain ⟨fAcc, out, hw, hAl, hWire⟩ := h.accepted.accepted
-  have hAcc' : RetainedAcceptedEntry { c with z4 := z4, z6 := z6, slotCount := slots } ports boots m ps :=
+  have hAcc' : RetainedAcceptedEntry { c with z4 := z4, z6 := z6 } ports boots m ps :=
     ⟨h.accepted.reported,
-     ⟨fAcc, out, hw, hAl, hWire.trans (sameWireSendFacts_of_sendFactsOf c { c with z4 := z4, z6 := z6, slotCount := slots }
+     ⟨fAcc, out, hw, hAl, hWire.trans (sameWireSendFacts_of_sendFactsOf c { c with z4 := z4, z6 := z6 }
        ports boots ports boots ps.request)⟩,
      by
        rcases h.accepted.origin with hB | ⟨o0, sc0, hTag, hNz, hGrp, hNE⟩

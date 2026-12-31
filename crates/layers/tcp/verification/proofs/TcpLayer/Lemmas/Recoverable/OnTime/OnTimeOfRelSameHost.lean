@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Recoverable.ClosedAck
+import RfcFormTcpCalls.Sizes
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
@@ -53,7 +55,7 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 variable {settled : Nat → Nat → Prop}
 
 /-- Monotonicity of `Recoverable` in the lower time bound: `t₁ ≤ t₂ → Recoverable l t₂ → Recoverable l t₁`. -/
-theorem recoverable_mono_le {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem recoverable_mono_le {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {t₁ t₂ : Nat} {cookies : Option Cookie.Tag} (hle : t₁ ≤ t₂)
     (hrec : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t₂) :
@@ -66,10 +68,10 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Extract `AckDeadlinesOkCalls`, closed `FinishedAckOkCalls`, and live `needsAck` deadlines
 directly from `TcpTopRel` + `Recoverable l t` via `RfcFormTcpUniq`! -/
 theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (ht : s.clock.val ≤ t)
     (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t) :
@@ -100,88 +102,69 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
       hact.2.2.1 hact.2.2.2.not_ended
       (hRows.all_syns_ws _ hact.2.2.2.in_names inc (List.mem_of_getLast? hact.2.2.1))
 
-/-- The host log and its reading stay and the last three rules are kept (`pathOk`): the step is on time. -/
-theorem onTime_of_rel_same_host_path {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+/-- The host log and its reading stay, the connections of the log keep their memory, and the last three rules are kept
+(`pathOk`): what could be finished before the step can be finished after it. -/
+theorem recoverable_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config config' : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
+    (hClk' : ClockInv mem laws config' key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config' key cookieKey deviceMtu s' cs (l ++ es))
     (hsame_host : toHostLog (l ++ es) = toHostLog l)
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config'.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
         (tcpCookieTags cookieKey) →
-      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
-        (tcpCookieTags cookieKey)) :
-    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
+      LastRulesOk (tcpNamedConfigOf config'.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+        (tcpCookieTags cookieKey))
+    (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu) := by exact .refl) :
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t →
+      (tcpHostForm config'.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es) t := by
   intro hrec
-  obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
-  have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=
+  have times : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=
     fun e he ta hta => Nat.le_trans (hClk.host_time_le e he ta hta) ht
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) := by rwa [hsame_host]
-  have hack_all : ∀ nm ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs nm,
-      AckDeadlinesOkCalls (l ++ es) nm c.agreed c.proto := by
-    intro nm hnm c hc
-    rw [hsame_host] at hnm
-    exact ackDeadlinesOkCalls_append_right (hack_l nm hnm c hc)
-  have hfin_closed : ∀ nm ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs nm,
-      ¬ ActiveRowOwns deviceMtu mem laws s' (l ++ es) nm c →
-      FinishedAckOkCalls (l ++ es) nm c.agreed c.proto := by
-    intro nm hnm c hc hna'
-    have hend_c : ended c.proto = true := (hRows'.closed_inc_ended nm hnm c hc hna').1
-    have hna : ¬ ActiveRowOwns deviceMtu mem laws s l nm c := by
-      rintro ⟨_, _, _, _, _, hm⟩
-      rw [hm.not_ended] at hend_c; cases hend_c
-    rw [hsame_host] at hnm
-    exact finishedAckOkCalls_append_right (hfin_l nm hnm c hc hna)
-  have hno_missed : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs (l ++ es) i row inc →
-      ∀ idx r, inc.proto[idx]? = some (.received r) →
-        needsAck inc.agreed (inc.proto.take idx) r = true →
-        (∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
-          (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow (l ++ es) (slotRecordId i row) r) ∧
-          acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
-        t < r.t + ackDelayMs ∨ AckDeferredBelow (l ++ es) (slotRecordId i row) r := by
-    intro i row inc hact idx r hi hna
-    have hnm_l : slotRecordId i row ∈ names (toHostLog l) := by
-      rw [← hsame_host]; exact hact.2.2.2.in_names
-    have h0 := Uniq.unacked_needsAck_deadline_of_recoverable hR ht_h hrec hnm_l
-      (hRows.reopen_no_syn_data _ hnm_l) (hRows.listen_start_clean _ hnm_l)
-      hact.2.2.1 hact.2.2.2.not_ended
-      (hRows.all_syns_ws _ hnm_l inc (List.mem_of_getLast? hact.2.2.1))
-      idx r hi hna
-    rcases h0 with ⟨k, tx, hik, hk, htime, hacks⟩ | hlt | hdb
-    · exact Or.inl ⟨k, tx, hik, hk, htime.imp id ackDeferredBelow_append_right, hacks⟩
-    · exact Or.inr (Or.inl hlt)
-    · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
-    (pathOk (lastRulesOk_of_recoverable hrec))
+  have acks {nm} (named : nm ∈ names (toHostLog (l ++ es))) {c} (member : c ∈ cs nm) :
+      AckDeadlinesOkCalls l nm c.agreed c.proto :=
+    Uniq.ackDeadlinesOkCalls_of_recoverable hR times hrec (hsame_host ▸ named) (hRows'.reopen_no_syn_data nm named)
+      (hRows'.listen_start_clean nm named) member (hRows'.all_syns_ws nm named c member)
+  refine recoverable_of_rel_at hClk' hQ' (hsame_host.symm ▸ sizes.reads hR) hRows' ht'
+    (fun nm named c member => ackDeadlinesOkCalls_append_right (acks named member))
+    (fun nm named c member unowned => finishedAckOkCalls_append_right (closed_ack_of_recoverable hR
+      (hRows'.reopen_no_syn_data nm named) (hRows'.listen_start_clean nm named) (hRows'.all_syns_ws nm named c member)
+      times hrec (hsame_host ▸ named) member (hRows'.closed_inc_ended nm named c member unowned).1).2)
+    (fun i row inc active idx r found needs => ?_) icmp (pathOk (lastRulesOk_of_recoverable hrec))
+  have named := active.2.2.2.in_names
+  rcases Uniq.unacked_needsAck_deadline_of_recoverable hR times hrec (hsame_host ▸ named)
+      (hRows'.reopen_no_syn_data _ named) (hRows'.listen_start_clean _ named) active.2.2.1 active.2.2.2.not_ended
+      (hRows'.all_syns_ws _ named inc (List.mem_of_getLast? active.2.2.1)) idx r found needs with
+    ⟨k, tx, later, sent, timed, acked⟩ | early | deferred
+  · exact .inl ⟨k, tx, later, sent, timed.imp id ackDeferredBelow_append_right, acked⟩
+  · exact .inr (.inl early)
+  · exact .inr (.inr (ackDeferredBelow_append_right deferred))
 
 /-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
 (covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `localSetting`,
 `upperRefusal`, `flushAbort`, and a `hostRefused` of any call but RECEIVE). -/
 theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (hsame_host : toHostLog (l ++ es) = toHostLog l)
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
     (quiet : ∀ x ∈ es, x.callQuiet = true := by call_quiet)
     (sized : ∀ x ∈ es, x.sizeQuiet = true := by size_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t :=
-  onTime_of_rel_same_host_path hClk hClk' hQ' hR hRows hRows' hsame_host ht ht' icmp
+  recoverable_of_rel_same_host hClk hClk' hQ' hR hRows' hsame_host ht ht' icmp
     fun old => lastRulesOk_append old sized quiet
 
 #print axioms onTime_of_rel_same_host

@@ -37,7 +37,7 @@ theorem withEntry_proto (last : Inc Msg) {e : Entry Msg} (he : IsDataUserEntry e
   rw [← List.append_assoc, entries_snoc_entry]
   exact proj_snoc_none _ e (isDataUserEntry_event?_none he)
 
-theorem closedIncOk_snoc_dataUser {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem closedIncOk_snoc_dataUser {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l l' : List (CallsEv Msg)} {nm : Nat} {last : Inc Msg} {e : Entry Msg}
     (he : IsDataUserEntry e) (ok : ClosedIncOk config key cookieKey deviceMtu l nm last)
     (timed : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'

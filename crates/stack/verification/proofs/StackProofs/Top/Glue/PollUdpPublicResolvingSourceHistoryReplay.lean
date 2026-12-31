@@ -95,7 +95,7 @@ theorem publicUdpPortHistory_eq (history : List PublicUdpHistoryItem) :
           | unit q _ | request q => cases q
           | call q => rcases q with _ | ⟨⟩ <;> rfl
           | refusal _ => rfl
-        | lost t => rcases t with _ | (_ | (_ | _ | _)) | _ <;> rfl
+        | lost t => rcases t with _ | (_ | (⟨⟨⟩⟩ | _)) | _ <;> rfl
         | _ => rfl
       rw [show e :: rest = [e] ++ rest from rfl, ups_append, List.map_append, projectUdpHistory_append,
         projectUdpHistory_append, ups_append, ups_append, first, ih]
@@ -160,7 +160,7 @@ private theorem ups_layer (h : List UdpPullHistoryItem) :
     rw [show e :: rest = [e] ++ rest from rfl, List.map_append, ups_append, ups_append, List.map_append, ih]
     exact congrArg (· ++ _) first
 
-theorem publicUdpReading_up_layer {h : List UdpPullHistoryItem} {made : List (Sum (Udp.Host.Up Msg) Bool)} :
+theorem publicUdpReading_up_layer {h : List UdpPullHistoryItem} {made : List (Sum (Udp.Host.Up Msg) UdpSaid)} :
     List.Forall₂ publicUdpReading.up (ups (h.map PublicUdpHistoryItem.layerEvent)) made ↔
       List.Forall₂ udpPullReading.up (ups h) made := by
   rw [ups_layer, List.forall₂_map_left_iff]

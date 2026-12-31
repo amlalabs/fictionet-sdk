@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.PolledTcp
-import StackProofs.Top.Glue.PollTcpHostRanShut
+import StackProofs.Top.Glue.PollTcpGrewRan
+import StackProofs.Top.Glue.PollTcpListenerGrew
 import StackProofs.Top.Glue.PollTcpMoved
 
 /-! # Every public call keeps the names of TCP's log
@@ -29,10 +30,10 @@ theorem TcpTablePolled.name_kept {table : p.TcpTable} {set : p.Sockets} {reads :
   have frame : TcpRowsFrame p.tcp (Machines.callTime reads) fun now : p.TcpTable => (∃ n, (Rows).count now.host.rows = ok n) ∧
       TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host now.host nm :=
     { phase := fun held _ _ ⟨counted, kept⟩ => ⟨held.count ▸ counted, kept.trans (.of_holders held.holders)⟩
-      settled := fun ⟨_, settle, _⟩ ⟨counted, kept⟩ =>
+      settled := fun ⟨_, ⟨_, _, _, _, settle⟩, _⟩ ⟨counted, kept⟩ =>
         ⟨(TcpTop.settle_others p.storage.tcpLayer settle).count ▸ counted,
           kept.trans (.of_settle p.storage.tcpLayer numbered counted settle)⟩ }
-  exact (frame.polled p.storage.tcpLayer p.storage.tcpEntries moved ⟨counted, .refl _⟩).2
+  exact (frame.polled p.storage.tcpLayer p.storage.tcpEntries p.storage.tcpMemory moved ⟨counted, .refl _⟩).2
 
 theorem PublicReached.name_kept (reached : PublicReached p before m) (call : PublicCall p before after)
     (named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) :
@@ -43,9 +44,12 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
     obtain ⟨_, _, moved⟩ := reached.tcp_polled call (by cases call <;> first | rfl | cases polling)
     exact moved.name_kept numbered counted
   | false =>
-    rcases reached.tcp_moved call polling with polled | ⟨_, ran⟩
-    · obtain ⟨_, _, moved⟩ := polled 0#u64
-      exact moved.name_kept numbered counted
-    · exact ran.nameKept reached.tcp.1 named
+    cases many : call.onListener with
+    | true => exact (call.listener_steps many .any trivial fun _ _ => trivial).1.nameKept reached.tcp.1 named
+    | false =>
+      rcases reached.tcp_moved call polling many with polled | ⟨_, ran⟩
+      · obtain ⟨_, _, moved⟩ := polled 0#u64
+        exact moved.name_kept numbered counted
+      · exact ran.nameKept reached.tcp.1 named
 
 end StackGlue.Poll

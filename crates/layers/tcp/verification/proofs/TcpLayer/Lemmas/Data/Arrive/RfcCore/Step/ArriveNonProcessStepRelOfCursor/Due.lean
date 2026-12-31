@@ -34,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `DueInv` after a segment that the row does not take: it changes the row's clock, its flags and its persist timer,
 and SND.NXT only for a SYN that is asked for again. -/
 theorem arrive_nonProcess_step_due
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {nx : U64} {mode : conn.Ecn}

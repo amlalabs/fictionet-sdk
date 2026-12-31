@@ -133,7 +133,7 @@ theorem opening_hard_icmp_call_frame
 
 /-- A selected hard ICMP response accounts for precisely one actual input. -/
 theorem opening_hard_icmp_kept
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl}
     (kept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
@@ -167,10 +167,10 @@ theorem opening_hard_icmp_kept
     rw [List.flatMap_append, downs_append, down]
     exact forall₂_append kept.down List.Forall₂.nil
 
-theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem closed_record_of_post_icmp_readback {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
     (old : TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey deviceMtu l nm inc)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog (l ++ es))) (member : inc ∈ cs nm)
     (clean : Uniq.AllReopenClean (cs nm)) (listen : Uniq.AllListenStartClean (cs nm))
     (consistent : Uniq.SynsWsConsistent inc.proto)
@@ -187,7 +187,7 @@ theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.
 /-- The restored native listener keeps the slot facts of a passive opening. -/
 theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row : conn.Conn B E} {d : Inc Msg}
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
@@ -328,7 +328,7 @@ theorem passive_hard_icmp_call_frame
       · rfl
 
 theorem passive_hard_icmp_kept
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl}
     (kept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
@@ -749,7 +749,7 @@ theorem passive_hard_icmp_pending_reports {B E : Type} {l : List (CallsEv Msg)}
 /-- The blocked listener writeback closes a drained row without dropping its reports. -/
 theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)

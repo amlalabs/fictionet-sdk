@@ -22,7 +22,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {deviceMtu : Aeneas.Std.U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- With nothing in flight the scoreboard is empty. -/
 private theorem board_empty {row : conn.Conn Bf Rn} (board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)

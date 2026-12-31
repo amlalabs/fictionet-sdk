@@ -30,8 +30,6 @@ structure sockets.tcp.TcpSockets (TM : Type _) (Clause0_Entries : Type _)
     Clause0_Clause0_Rows Clause0_Clause0_Owed
   entries : Clause0_Entries
   count : Std.Usize
-  receive_bytes : Std.Usize
-  send_bytes : Std.Usize
   now : Std.U64
   due_at : Std.U64
   input : Bool

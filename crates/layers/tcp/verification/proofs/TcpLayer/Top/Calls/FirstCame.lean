@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 private theorem peerSyn_none {p : List Event} (noSyn : ∀ r, .received r ∈ p → r.seg.isSyn = false) : peerSyn p = none :=
@@ -48,8 +48,8 @@ theorem first_ran (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log c
     (noSyn : ∀ x ∈ (subLog nm log).take n, ∀ r m, x.ev = .entry (.received r m) → r.seg.isSyn = false) :
     ∃ c net q, (cs nm)[0]? = some c ∧ c.carried = [] ∧ network c.pair = some net ∧
       TagOk c.pair x ∧ c.proto = protoOf ((subLog nm log).take n) ++ .received r :: q ∧
-      (∀ pe ∈ withPrefix (protoOf ((subLog nm log).take n)), EventOk net (cfgOf secret) c.agreed pe) ∧
-      RecvOk net (cfgOf secret) c.agreed (protoOf ((subLog nm log).take n)) r ∧
+      (∀ pe ∈ withPrefix (protoOf ((subLog nm log).take n)), EventOk net ((cfgOf secret).of nm) c.agreed pe) ∧
+      RecvOk net ((cfgOf secret).of nm) c.agreed (protoOf ((subLog nm log).take n)) r ∧
       ∀ r', .received r' ∈ protoOf ((subLog nm log).take n) → r'.seg.isSyn = false := by
   have record := reads.1 nm (mem_names_of_conn_mem (mem_subLog opened))
   obtain ⟨c, first, carried, inside, _, whole⟩ := first_received reads openFirst clean opened place came noSyn
@@ -104,8 +104,8 @@ theorem first_came (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log 
     (sent : y.ev = .entry (.sent tx more)) (syn : tx.seg.header.flags.syn = true) :
     ∃ c net q, (cs nm)[0]? = some c ∧ c.carried = [] ∧ network c.pair = some net ∧
       TagOk c.pair x ∧ c.proto = protoOf ((subLog nm log).take n) ++ .received r :: q ∧
-      (∀ pe ∈ withPrefix (protoOf ((subLog nm log).take n)), EventOk net (cfgOf secret) c.agreed pe) ∧
-      RecvOk net (cfgOf secret) c.agreed (protoOf ((subLog nm log).take n)) r ∧
+      (∀ pe ∈ withPrefix (protoOf ((subLog nm log).take n)), EventOk net ((cfgOf secret).of nm) c.agreed pe) ∧
+      RecvOk net ((cfgOf secret).of nm) c.agreed (protoOf ((subLog nm log).take n)) r ∧
       phase c.agreed (protoOf ((subLog nm log).take n)) = .synSent ∧
       (sndState c.agreed (protoOf ((subLog nm log).take n))).iss = some tx.seg.header.seq := by
   obtain ⟨c, net, q, first, carried, over, tag, proto, events, recv, none_⟩ :=

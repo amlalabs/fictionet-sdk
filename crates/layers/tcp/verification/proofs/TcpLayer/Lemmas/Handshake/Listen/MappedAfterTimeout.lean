@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 after timeout) drops a lone SYN from a mapped peer: the run at the device MTU,
 the relation after the drop event, and its records. -/
 theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)}
     {h : List LayerEv} {index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -72,7 +72,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
@@ -223,7 +223,7 @@ theorem listener_mapped_run_of_lookup {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The listener selected after a timeout drops a lone SYN from a mapped peer. -/
 theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)}
     {h : List LayerEv} {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -254,7 +254,7 @@ theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
@@ -276,7 +276,7 @@ theorem listener_mapped_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A listener selected directly on `host` (without a prior timeout) drops a
 lone SYN from a mapped peer: core version taking the unpacked `SegmentIn`. -/
 theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -313,7 +313,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net row decoded)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu host l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws host cs l)
@@ -560,7 +560,7 @@ theorem listener_mapped_run_direct_core {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A listener selected directly on `host` (without a prior timeout) drops a
 lone SYN from a mapped peer, unpacking `arrive_transport_setup`. -/
 theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -587,7 +587,7 @@ theorem listener_mapped_run_direct {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net row decoded)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu host l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws host cs l)

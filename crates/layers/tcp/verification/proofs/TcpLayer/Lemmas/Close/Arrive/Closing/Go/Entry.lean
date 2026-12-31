@@ -155,7 +155,7 @@ section Entry
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -169,7 +169,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -271,7 +271,7 @@ values (`AdvShape`'s cut case; CUBIC: `adv_cubic_reaction_ok_frame`). The facts 
 ACK reads are `adv_base_any`'s. -/
 theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -296,7 +296,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv)) m
       (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := by
   have hft : HasFourTuple c.state := by
@@ -339,7 +339,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         hadv tail hent.1 (branch.imp (fun ⟨_, _, h⟩ => by rw [h]) id) xfin.1
     rw [exitCong_of (hex rfl)]
     exact TcpLayerTopDataGeneralGoAdvCongCc.adv_reaction_ok_fast
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) net hmatch0 hft hnss hntw hestL hf hnew
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net hmatch0 hft hnss hntw hestL hf hnew
       (hcap optUrg) hss0.2.1 hss0.2.2.1 env.una_le_max (by have := env.flight_le; omega) hunaq
       hadv hack_le f3 f7 (fun _ => f6) (fun hp => absurd hp (by omega)) hrtt honce
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
@@ -373,7 +373,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         · exact Or.inl ⟨h0, fun _ => hcw⟩
         · exact Or.inr (Or.inl ⟨congrArg UScalar.val h0, hcw⟩)
       exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) net hmatch0 hft hestL hf hnew hcub hshape
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net hmatch0 hft hestL hf hnew hcub hshape
         (hcap optUrg) hss0.2.1 hss0.2.2.1 env.una_le_max hspan
         ⟨hrtt, TcpLayerTopDataGeneralGoReactInputs.record_repair_open hmatch0 hft hestL hntw hcub
           hshape hss0.2.1 hss0.2.2.1 env.una_le_max hspan, honce⟩
@@ -418,7 +418,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         · rw [halg] at h0; cases h0
       rw [xcong]
       exact TcpLayerTopDataGeneralGoAdvCong.adv_reaction_ok_open
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) net hmatch0 hft hestL hf hnew hcub hopen.toShape
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net hmatch0 hft hestL hf hnew hcub hopen.toShape
         (hcap optUrg) hss0.2.1 hss0.2.2.1 env.una_le_max hspan
         ⟨hrtt, TcpLayerTopDataGeneralGoReactInputs.record_repair_open hmatch0 hft hestL hntw hcub
           hopen.toShape hss0.2.1 hss0.2.2.1 env.una_le_max hspan, honce⟩
@@ -477,7 +477,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
 theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf (runsLaw laws) c sg.stamps ack tv) none (exitCong c2) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
@@ -648,7 +648,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (arv := arv) (m := m) (sg := sg) H.rel H.reads hRows H.slot
     (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 H.recs H.net_eq H.syn
   have hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)

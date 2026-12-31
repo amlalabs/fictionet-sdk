@@ -28,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `ArriveOblPlus` from the seated step's `SeatOut`. -/
 theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after start : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow clock : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}

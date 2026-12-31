@@ -9,7 +9,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue_push_parts
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.checksummed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

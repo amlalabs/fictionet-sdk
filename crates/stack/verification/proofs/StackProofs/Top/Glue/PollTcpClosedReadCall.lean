@@ -44,7 +44,7 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
       sockets.tcp_data.TcpSockets.recv_slice tcp table handle out = ok (.Ok count, after, written) ∧
       TcpOnlyRows tcp slot table after (back (some (closedRead row row.now buffer cold mask))) ∧
       count.val = min out.length row.recv_buffer.len.val ∧ RingWf (bufLaw laws) buffer ∧
-      buffer.len.val = row.recv_buffer.len.val - count.val ∧
+      buffer.len.val = row.recv_buffer.len.val - count.val ∧ buffer.storage = row.recv_buffer.storage ∧
       written.val = (ringBytes (bufLaw laws) row.recv_buffer).take count.val ++ out.val.drop count.val := by
   obtain ⟨count, buffer, cold, mask, written, run, rest⟩ :=
     tcp_read_recv_at_closed (bufLaw laws) table.now place at_.owned closed wf unread room
@@ -60,8 +60,8 @@ theorem tcpSockets_recv_slice_closed (laws : TcpStorageLaws tcp.fictionet_layer_
   obtain ⟨mid, moved, _, taken⟩ := StackEffect.TcpReadIntoRun.given_returns entries run
   refine ⟨_, StackEffect.tcpSockets_read_into_effect.mpr taken, ?_, rest⟩
   have frame := moved.frame
-  cases row.owes <;> exact ⟨rfl, ⟨mid, moved, rfl⟩, congrArg (·.set) frame, congrArg (·.count) frame,
-    congrArg (·.now) frame⟩
+  cases row.owes <;> exact ⟨rfl, ⟨mid, moved, rfl⟩, congrArg (·.set) frame,
+    congrArg (·.count) frame, congrArg (·.now) frame⟩
 
 theorem tcpSockets_recv_slice_finished {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G} (out : Slice U8) (at_ : TcpLiveAt tcp table handle slot entry row)

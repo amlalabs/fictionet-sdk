@@ -1,7 +1,8 @@
 import LayerTcpAcceptance.SettledGone
 import TcpLayer.Lemmas.Handshake.Icmp.NoMatch
+import TcpLayer.Top.Calls.Settle
 
-/-! # When `Tcp::settle` answers `true` -/
+/-! # When a settlement answers `true` -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -12,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerAcceptance
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
 private theorem slotSome_of_rel {hBase : List LayerEv} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
@@ -76,7 +77,7 @@ theorem resetStuck_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config k
 /-- In every reading of the log, a connection of the place is open exactly when its row is not CLOSED. -/
 theorem placeOpen_iff {hBase : List LayerEv} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {place : Nat} :
     PlaceOpen cs l place ↔ ∃ i row, SlotSome mem s i row ∧ i.val = place ∧ row.state ≠ .Closed := by
   obtain ⟨own, ownReads, rows, -, -⟩ := rel.witness
@@ -118,7 +119,7 @@ private theorem not_unsettled_iff {hBase : List LayerEv} (rel : TcpTopRel mem la
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (taken : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) :
     PlaceOver mem s at_ ↔ ¬ Unsettled cs true ring.val.length l at_.val := by
   have slot := slotSome_of_rel rel read
@@ -145,29 +146,28 @@ private theorem not_unsettled_iff {hBase : List LayerEv} (rel : TcpTopRel mem la
     · exact .inl owes
     · exact .inr ⟨ring, taken, not_le.mp fun full => settled (.reset ((resetStuck_iff rel read).mpr ⟨owes, full⟩))⟩
 
-/-- What `Tcp::settle` answers in a state of the release theorem's relation, under every reading of
-its log: `true` exactly when no `Unsettled` cause holds, and `false` changes nothing. -/
-theorem settle_answers_of_rel {config : TcpHostConfig}
-    (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
-    {at_ : Usize} {did : Bool} (run : Tcp.settle mem s at_ = ok (did, s')) :
+/-- `memory::lengths_fit` refuses exactly the buffers that `BuffersFit` calls too long. -/
+theorem lengthsFit_iff {sizes : Option RowPlaces} : LengthsFit sizes ↔ BuffersFit sizes := by
+  cases sizes with
+  | none => rfl
+  | some sizes => exact lengthsFit_some
+
+/-- What a settlement answers in a state of the release theorem's relation, under every reading of
+its log: `true` exactly when no `Unsettled` cause holds and the buffers are not too long, and `false` changes nothing. -/
+theorem settle_answers_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize} {did : Bool}
+    {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces} (sized : SettleSized mem memoryOf sizes)
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) :
     (did = false → s' = s) ∧
       ∀ row ring, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok row →
         mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        ∀ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (project l)) cs (tcpCookieTags cookieKey) →
-          (did = true ↔ ¬ Unsettled cs row.isSome ring.val.length l at_.val) := by
-  have answer := settle_rows laws (counted_of_rel rel) run
-  have over : did = true ↔ PlaceOver mem s at_ := by
-    rcases answer with ⟨rfl, -, no⟩ | ⟨rfl, -, yes⟩
-    · exact ⟨nofun, fun yes => (no yes).elim⟩
-    · exact ⟨fun _ => yes, fun _ => rfl⟩
-  refine ⟨fun no => ?_, fun row ring read taken cs reads => over.trans ?_⟩
-  · rcases answer with ⟨-, same, -⟩ | ⟨yes, -⟩
-    · exact same
-    · rw [no] at yes; cases yes
-  · obtain ⟨-, _, base, -⟩ := rel
-    cases row with
-    | none => exact ⟨fun ⟨_, found, _⟩ => (by cases Library.ok_inj (read.symm.trans found)), fun settled => (settled (.noRow rfl)).elim⟩
-    | some row => exact not_unsettled_iff base.toRel read taken reads
+          (did = true ↔ ¬ Unsettled cs row.isSome ring.val.length l at_.val ∧ BuffersFit sizes) := by
+  obtain ⟨answer, same⟩ := settle_answer rel sized run
+  refine ⟨same, fun row ring read taken cs reads => answer.trans (and_congr ?_ lengthsFit_iff)⟩
+  obtain ⟨-, _, base, -⟩ := rel
+  cases row with
+  | none => exact ⟨fun ⟨_, found, _⟩ => (by cases Library.ok_inj (read.symm.trans found)), fun settled => (settled (.noRow rfl)).elim⟩
+  | some row => exact not_unsettled_iff base.toRel read taken reads
 
 end TcpLayerAcceptance

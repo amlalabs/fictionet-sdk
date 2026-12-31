@@ -27,16 +27,8 @@ theorem new_all_rows (laws : TcpLayerTopInv.TcpStorageLaws mem) {config : memory
   have rows : host.rows = table := by
     subst eq
     rw [TcpLayerTopStart.installs_eq installed rfl rfl]
-  obtain ⟨_, checked, fits⟩ := buffers_fit_answers laws config counted
-  obtain ⟨_, checked', fits'⟩ := buffers_fit_answers laws { config with connections := n } counted
-  cases Library.ok_inj (checked.symm.trans run.buffers)
-  -- What a row must hold does not depend on how many connections are asked for.
-  obtain ⟨pop, all⟩ := fits.mp rfl
-  obtain rfl := fits'.mpr ⟨pop, fun m counted i below row read =>
-    let fit := all m counted i below row read
-    ⟨fit.receive, fit.send, fit.early, fit.sacked⟩⟩
   exact ⟨n, by rw [rows]; exact after, (TcpEffect.Tcp.new_some _ _ _ _ _).mpr
-    { run with rows_enough := ⟨n, counted, le_refl n⟩, buffers := checked' }⟩
+    { run with rows_enough := ⟨n, counted, le_refl n⟩ }⟩
 
 #print axioms new_all_rows
 

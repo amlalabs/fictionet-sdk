@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
 import StackProofs.Top.Glue.PollPublicTcpApplicationOps
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 
 /-! # Wrong socket calls do not meet the statement
@@ -53,8 +54,10 @@ private def plain : sockets.tcp.TcpOptions :=
   { timeout := none, keep_alive := none, ack_delay := none, nagle_enabled := true, hop_limit := none, tos := 0#u8
     congestion_control := .Reno, timestamps := true }
 
-/-- A listener that waits for a free row. -/
-private def waiter : TcpListener := { listening := { row := none, «local» := ⟨none, 80#u16⟩, options := plain } }
+/-- A listener that waits for memory for its one client. -/
+private def waiter : TcpListener :=
+  { listening := { first := none, last := none, held := 0#usize, backlog := 1#usize, «local» := ⟨none, 80#u16⟩
+                   buffers := loopbackTcpBuffers, options := plain } }
 
 /-- Of any table there is a handle that names no socket. -/
 private theorem some_stray (table : Lo.TcpTable) : ∃ stray : TcpStream, stray.h.tag ≠ 0#u64 ∧
@@ -82,7 +85,7 @@ private theorem some_net : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) 
       ports := ⟨zeros⟩, ipv4Ids := ⟨zeros⟩, device := ⟨[], none⟩, now := ⟨0#i64⟩, fresh
       receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
       cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
-      udp, udpEntries := _, caps := _, ifaceNew := make
+      udp, udpEntries := _, ifaceNew := make
       limited := interface_set_receive_limit _ _
       tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }
   obtain ⟨stray, minted, unknown⟩ := some_stray ss.tcp

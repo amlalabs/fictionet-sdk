@@ -139,7 +139,7 @@ theorem of_no_names {cs' : Nat → List (Inc Message)} (runs : TimerRunsWhileKep
 end TimerRunsWhileKept
 
 /-- The reading by which a log is allowed reads on past events that tell the host nothing and keep no segment. -/
-theorem allowedReading_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem allowedReading_append {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     (before : ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies ∧ TimerRunsWhileKept cs l)
     (hostless : toHostLog d = [])

@@ -48,7 +48,7 @@ namespace TcpLayerTopRowsInvPlusArrive
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `arrive_transport_closed_with` on the general path at the device MTU, from a host `s0`
 whose rows read as the clocked host's: the take there and the relation. -/
@@ -96,7 +96,7 @@ theorem arrive_transport_closed_general {s s0 : Tcp M Bf Rn Rw Ow} {l : List (Ca
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes deviceMtu)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
 
@@ -203,7 +203,7 @@ theorem arrive_transport_closed_general {s s0 : Tcp M Bf Rn Rw Ow} {l : List (Ca
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
     simp [HostForm.Arriving.pair, arr, hseg_hdr]
   have hno_match : ∀ cs0,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs0 l →
       arr.pair ∉ (held cs0 (toHostLog l)).tcbs ∧
       ∀ w ∈ (held cs0 (toHostLog l)).listening, ¬ w.takes arr.pair := by
@@ -383,7 +383,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes deviceMtu)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -447,7 +447,7 @@ theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes deviceMtu)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     ArriveOblOver mem config key cookieKey deviceMtu

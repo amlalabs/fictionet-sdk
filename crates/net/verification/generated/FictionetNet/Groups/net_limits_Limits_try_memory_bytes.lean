@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.region_Borrowed
 public import FictionetStack.Groups.sockets_layout_LayoutError
-public import FictionetNet.Groups.net_limits_Layout
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.iface_borrowed_octets
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_limits_Limits_layout
 public section
@@ -24,7 +24,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::try_memory_bytes]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits<'a>}::try_memory_bytes]:
     Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.try_memory_bytes

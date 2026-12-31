@@ -405,10 +405,10 @@ theorem last_of_matched {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {rb : Usize} {key : Std.Array U8 32#usize}
+    {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
     (cs nm).getLast? = some inc := by
   have hlinked := (reads.1 nm hm.in_names).2.1

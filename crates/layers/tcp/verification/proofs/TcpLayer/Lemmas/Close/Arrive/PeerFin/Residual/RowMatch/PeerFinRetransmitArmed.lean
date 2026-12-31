@@ -86,7 +86,7 @@ section Infrastructure
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The retransmission timer of the processed open-data row with data outstanding**
 (`unacked_retransmit_armed`, RFC 6298 section 5.1: while data is outstanding the timer runs),

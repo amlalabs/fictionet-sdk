@@ -117,7 +117,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem finish_tw_stay
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -127,7 +127,7 @@ theorem finish_tw_stay
     {i : Usize} {row c' : conn.Conn Bf Rn} {rows_final : Rw}
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState} {now1 : U64}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -156,7 +156,7 @@ theorem finish_tw_stay
     (hxt : x.t = now1.val) (hxb : x.bytes = tcpOcts bytes.val) (hxarr : x.arrival = dgArrival dg net segSpec)
     (hnsyn : x.seg.isSyn = false ∨ x.d.action ≠ .process)
     (hact_stay : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process)
-    (hrecv_ok : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hrecv_ok : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key)
       inc.agreed inc.proto x)
     (offerDropped : isTwSynDrop inc.agreed inc.proto x = true →
       x.d.timestampOffer =
@@ -164,10 +164,10 @@ theorem finish_tw_stay
           (tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened))
     (offerOwn : isTwSynDrop inc.agreed inc.proto x = false →
       x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
-    (challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+    (challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x)
     (hag_ok : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hq : x.d.queued = rs.queued) (hdone : rs.finDone = true)
     (hstay : TwStayRel deviceMtu row c' now1 inc x)
     (marker : c'.incarnation.wait_v6 = row.incarnation.wait_v6)
@@ -232,7 +232,7 @@ theorem finish_tw_stay
     if k = (entries inc.log).length then [some x.d.timestampOffer]
     else hostStaleOffer (toHostLog l) cs nmId inc k
   have arrivalOfferAt : arrivalOffer (entries inc.log).length = [some x.d.timestampOffer] := ite_eq_left rfl
-  have het₀ : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
+  have het₀ : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened arrivalOffer
       (hostHandedOff (toHostLog l) cs nmId inc) (inc.own.any Ev.isRebuilt) :=
     het_inc.congr_staleOffer (fun k y more got _ => by
@@ -252,7 +252,7 @@ theorem finish_tw_stay
     · rw [ite_eq_right dropped]
       exact offerOwn (Bool.eq_false_iff.mpr dropped)
   obtain ⟨het', hno'⟩ := endpoint_snoc_tw_stay
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key net' 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened x m het₀ hrmi.no_pending_obl
     hports htr_le hrmi.not_ended hrmi.not_awaiting_rst hrmi.not_pending_abort htw_proto hph_sync
     (by show (sndState inc.agreed inc.proto).iss.isSome = true; rw [hsnd_iss]; rfl) huna_nxt_p htw_lt hnsyn hact_stay
@@ -266,7 +266,7 @@ theorem finish_tw_stay
     have closed := ended_pre_of_linked none pre inc hlink inc' member
     rw [hend'_f] at closed
     cases closed
-  have hbefore : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig arrivalOffer
+  have hbefore : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key 0 tcpEndpointConfig arrivalOffer
       (hostHandedOff (toHostLog l) cs nmId inc) := by
     refine ⟨net', hnet_pair, ?_, by
       rw [hinc'_ent]
@@ -301,13 +301,13 @@ theorem finish_tw_stay
     hnsyn.imp (fun h0 => by unfold Segment.isInitialSyn; unfold Segment.isSyn at h0; simp [h0]) id
   have hiss_eq : (sndState inc.agreed inc'.proto).iss = (sndState inc.agreed inc.proto).iss := by
     rw [hinc'_proto]; exact (sndState_snoc_tw (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i).1
-  have hre' : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc']) :=
+  have hre' : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key 0 (pre ++ [inc']) :=
     incReopens_extendLast_nonToListen hR hrmi.in_names hcs_eq hhost_le rfl
       (fun r m0 he => by
         obtain ⟨rfl, rfl⟩ := Entry.received.inj (Ev.entry.inj he)
         rcases hact_stay with ha | ha | ha <;> rw [ha] <;> decide)
       (fun _ h0 => by cases h0) hiss_eq hbefore
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) := by
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) := by
     rw [hhost_eq]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hrmi.in_names hcs_eq hrmi.not_ended
       (by rw [hph_sync]; decide) hhost_le
@@ -340,7 +340,7 @@ theorem finish_tw_stay
     exact hji (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj heq))
   have hlast_c' : (cs' (slotRecordId i c')).getLast? = some inc' := by rw [hid_c', hcs'_nm]; simp
   have hps_some : (peerSyn inc.proto).isSome = true := by
-    have hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 inc.agreed inc.proto :=
+    have hvu0 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key net' 0 inc.agreed inc.proto :=
       het_inc.2.2.2.2.1
     have h := receiveState_isSome_iff_peerSyn_of_valid hvu0.2.2.2.2.2.2.2.2.2.2
     rw [hrs] at h; exact h.symm
@@ -362,7 +362,7 @@ theorem finish_tw_stay
       (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot h4t) hstay hopen hno'
       (by rw [hid_c']; exact hnm_in') hsettled hen0
       (by rw [hhost_eq]; exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open _ _ _ rfl)
-  have hslotWf' : SlotWf laws config deviceMtu cs' l' i c' :=
+  have hslotWf' : SlotWf laws (config.places (slotRecordId i c')) deviceMtu cs' l' i c' :=
     slotWf_tw_stay hRows hact htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hstay hlast_c' hrmi'
   have hact_new : ActiveRowInc deviceMtu mem laws s' cs' l' i c' inc' :=
     ⟨hslot_i', (by rw [hstay.state]; intro h0; cases h0), hlast_c', hrmi'⟩
@@ -457,10 +457,10 @@ theorem finish_tw_stay
         have hnr := hRows.live_no_reset j row hslot (by rw [htw]; intro h0; cases h0)
         rw [hnr] at hre0; cases hre0
       · exact ⟨j, r, ends0, seqNo, tos, hop, tp, tv, te, hslot_other_fwd j r hji hsl0, hid0, hre0, hm0⟩
-    · intro j r' ends0 seqNo tos hop tp tv te hsl' hre'
+    · intro j r' ends0 seqNo tos hop tp tv te hsl' pending
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-      · rw [hstay.reset] at hre'; cases hre'
-      · exact hab2 j r' ends0 seqNo tos hop tp tv te hsl0 hre'
+      · rw [hstay.reset] at pending; cases pending
+      · exact hab2 j r' ends0 seqNo tos hop tp tv te hsl0 pending
     · rintro ⟨j, r', hsl', hst', hdef'⟩
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
       · exact hQ.deferred_rows_sync ⟨j, row, hslot, (by rw [htw]; intro h0; cases h0), by rwa [← hstay.cold_def_eq]⟩
@@ -541,8 +541,9 @@ theorem finish_tw_stay
       clk_le := hclk_le
       reports_owed := fun owed => owed }
   have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' l' i c' inc' :=
-    { toRowClauses :=
-        (hRows.rows i row hslot).frame [.coldMask, .coldTx, .coldRx, .reset, .recvFin,
+    { toRowClauses := by
+        rw [hid_c']
+        exact (hRows.rows i row hslot).frame [.coldMask, .coldTx, .coldRx, .reset, .recvFin,
             .recvNext, .recvEdge, .recvLen, .earlyLen, .offerTimestamps]
             (by
               row_same <;> first
@@ -706,14 +707,14 @@ theorem finish_tw_stay
         · rcases hstay.ack_eq_or_owed with hak_eq | ⟨_, hao, how⟩
           · exact Or.inr (Or.inr ⟨by rw [hak_eq]; exact ht_ne, by rw [hak_eq]; exact ht_lt⟩)
           · exact Or.inl ⟨hao, how⟩
-  have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
+  have hIcmp' : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro ev member time err
     simp only [es, List.mem_singleton] at member
     subst ev
     intro impossible
     cases impossible
-  have hThrottle' : HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
+  have hThrottle' : HostChallengeThrottleOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
   have quietEs : ∀ x ∈ es, x.sizeQuiet = true := by
     intro ev member
@@ -725,7 +726,7 @@ theorem finish_tw_stay
     simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
     subst member
     rfl
-  have hPath' : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
+  have hPath' : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
     lastRulesOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs callEs
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
@@ -846,7 +847,7 @@ theorem finish_tw_stay
             (by rw [hxt, hnow0]) hw0' (by rw [hch0']; exact hc0 rb k) hwin hcnt
             (fun hav => hans hav rb k)
         refine ⟨?_, fun rb k => (hwrite rb k).2⟩
-        have hw1 := (hwrite config.receive_bytes key).1
+        have hw1 := (hwrite (config.receive_bytes (slotRecordId i row)) key).1
         rw [hnow0] at hw1
         rw [hstay.now]
         exact hw1

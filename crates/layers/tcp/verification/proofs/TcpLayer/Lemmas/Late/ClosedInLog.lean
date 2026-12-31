@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace TcpLayerLate
 
-theorem closed_of_windowWaits {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem closed_of_windowWaits {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log) {inc : Inc Msg}
     (member : inc ∈ cs nm) (waits : windowWaits inc.agreed (entries inc.log) = true) :

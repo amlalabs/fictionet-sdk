@@ -147,7 +147,7 @@ RFC 5961 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, 
 `PeerFinGoPlusStep` (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
 theorem peerFin_arrival_quiet_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -310,7 +310,7 @@ theorem peerFin_arrival_quiet_plus
     · exact hc
     · exact absurd hc Bool.false_ne_true
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec0.records.2.1 h4t0
+    (config.receive_bytes (slotRecordId i row0)) key hrec0.records.2.1 h4t0
   have htick : TcpLayerTopDataGeneralRowWith.rowTick
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -368,7 +368,7 @@ theorem peerFin_arrival_quiet_plus
     rw [hrow, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hnow0_far : row0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le i row0 hslot1b) rel1b.clock_inv.clock_lt_far
-  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
+  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with (config.receive_bytes (slotRecordId i row0)) key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr rfl hrecv hdisc hce' hrun hnow0_far
   have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L now1 := by
@@ -418,7 +418,7 @@ theorem peerFin_arrival_quiet_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf i row0 hslot1b
@@ -481,12 +481,12 @@ theorem peerFin_arrival_quiet_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t0 hnow0_far
-          config.receive_bytes key rfl]
+          (config.receive_bytes (slotRecordId i row0)) key rfl]
         exact hp)
       (fun ht => (hthrottle ht).2.2)
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn row0 = true := by
@@ -673,7 +673,7 @@ theorem peerFin_arrival_quiet_plus
 (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
 theorem peerFin_arrival_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

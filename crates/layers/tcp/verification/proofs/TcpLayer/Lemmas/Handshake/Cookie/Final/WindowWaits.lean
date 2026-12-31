@@ -19,14 +19,14 @@ set_option autoImplicit false
 namespace TcpLayerCookieFinal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s0 s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {at_ : Usize}
   {row accepted seatedRow c' : conn.Conn Bf Rn} {eff free sent : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16}
   {peerIsn : U32} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
   {es : List (Entry Msg)}
 
-theorem openInc_nothing_asked (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag
+theorem openInc_nothing_asked {config : RowPlaces} (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag
       localMss p a r rm s sm y) (react : ∀ e ∈ es, ReactEntry e) :
     written (entries (openInc inc p a r rm s sm y ym es).log) = 0 ∧
       (entries (openInc inc p a r rm s sm y ym es).log).any Entry.closeCall = false := by
@@ -53,14 +53,14 @@ theorem openInc_nothing_asked (op : Opening deviceMtu laws config key l nm row i
 theorem seated_window_waits
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port) {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool} {reply : arrive.Reply}
     (arrived : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' (openInc inc p a r rm s sm y ym es))
+    (hok : ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at_ c' (openInc inc p a r rm s sm y ym es))
     (opened : c'.state = .Established)
     (wake : PersistWake c'.now c') (react : ∀ e ∈ es, ReactEntry e) (dated : ∀ e ∈ es, e.time = y.t) :
     WindowWaits c' (openInc inc p a r rm s sm y ym es).agreed (entries (openInc inc p a r rm s sm y ym es).log) := by

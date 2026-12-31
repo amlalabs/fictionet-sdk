@@ -73,7 +73,7 @@ theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
     (bare_ip_loopback_picks_own ready.one ready.head _)
     (bare_ip_loopback_reaches_own ready.one ready.head (by rw [ip.config]; rfl)) (loopback_send_fits sizes (by decide)))
   exact ⟨_, { iface := { core := next }, sockets := { told with udp := u } }, ⟨[], none⟩, start,
-    .cons (.addUdp (.Ok a) s₁ (by exact pair.first)) <| .cons (.addUdp (.Ok b) s₂ (by exact pair.second)) <|
+    .cons (.addUdp sampleUdpBuffers (.Ok a) s₁ (by exact pair.first)) <| .cons (.addUdp sampleUdpBuffers (.Ok b) s₂ (by exact pair.second)) <|
     .cons (.bindUdp a mintedA ⟨none, 1#u16⟩ (.Ok ()) _ (by exact publicA)) <|
     .cons (.bindUdp b mintedB ⟨none, 2#u16⟩ (.Ok ()) _ (by exact publicB)) <|
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by

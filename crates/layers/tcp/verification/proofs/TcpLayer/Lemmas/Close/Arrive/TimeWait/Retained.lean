@@ -54,11 +54,11 @@ row as its wake check left it, any other segment takes the ordinary TIME-WAIT
 receive. -/
 theorem retained_time_wait_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
@@ -72,7 +72,7 @@ theorem retained_time_wait_taken
     (hchal : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (hopen : ∀ (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
@@ -295,7 +295,7 @@ theorem retained_time_wait_taken
       exact offerRead
     obtain ⟨limit, interval, priorCount⟩ := hchal
     have history : row2.incarnation.challenge = row.incarnation.challenge := hst02.pres.challenge
-    have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+    have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) tcpEndpointConfig
         inc.agreed (entries inc.log) x := by
       apply TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok (c := row2)
       · exact hxt.trans (congrArg UScalar.val hst02.pres.now).symm
@@ -311,8 +311,8 @@ theorem retained_time_wait_taken
           exact hrmi.invalid_ack_sync h4t rb k
         have heq := TcpLayerTopInv.invalidAckWithinPace_eq_paced hsync2
           (by rw [hst02.pres.state]; trivial) (by rw [hst02.pres.now]; exact hnow1_lt_far)
-          config.receive_bytes key (hxt.trans (congrArg UScalar.val hst02.pres.now).symm)
-        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+          (config.receive_bytes (slotRecordId i row)) key (hxt.trans (congrArg UScalar.val hst02.pres.now).symm)
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed
           inc.proto x.t = true
         rw [← heq]; exact hpaced
       · exact hostThrottle
@@ -370,7 +370,7 @@ theorem retained_time_wait_taken
       cases same
     have prior := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid valid nonempty
     have hag_ok : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed := by
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed := by
       apply TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ notProcess noCross
       exact prior
     have hq : x.d.queued = receive.queued :=

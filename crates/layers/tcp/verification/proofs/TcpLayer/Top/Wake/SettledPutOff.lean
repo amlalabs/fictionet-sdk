@@ -64,17 +64,17 @@ theorem SettledUpTo.idle (held : SettledUpTo mem now at_ places passed s)
   · exact settled_of_closed inv'.toRel slot below closed
 
 /-- What `prepare` chose: an owed reset, or a segment of a connection. -/
-private inductive Chose (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
+private inductive Chose (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (now : U64)
     (hd : fictionet_core.layer.Header Rd) (chosen : Tcp M Bf Rn Rw Ow) : Prop
   | reset (selected : chosen.prepared = .Reset)
-  | row {i row l h} (rel : TcpTopRel mem laws config key cookieKey deviceMtu chosen l h)
+  | row {config i row l h} (rel : TcpTopRel mem laws config key cookieKey deviceMtu chosen l h)
       (chose : ChosenRow mem chosen i hd row) (run : LastRun mem chosen row) (time : effNow chosen now = chosen.clock)
       (quiet : Unmarked row → chosen.clock.val < row.incarnation.timers.retransmit.val)
 
 private theorem TcpRel.chose (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (offered : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen)) :
-    Chose mem laws config key cookieKey deviceMtu now hd chosen := by
+    Chose mem laws key cookieKey deviceMtu now hd chosen := by
   obtain ⟨_, _, inv, _⟩ := rel
   obtain ⟨_, _, _, again, after⟩ := tcp_prepare_keeps now inv
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (again.symm.trans offered)

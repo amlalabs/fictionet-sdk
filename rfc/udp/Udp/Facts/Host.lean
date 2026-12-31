@@ -20,7 +20,7 @@ theorem arrival_outcome {st : State} {s : ReceiveSettings} {a : Arrival}
     (hp : ∃ p ∈ st.ports, p.Receives d) :
     (∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options) ∨
       (∃ p, r = .lost p d ∧ p ∈ st.ports ∧ p.Receives d ∧
-        (st.Waiting p ∨ s.ExceedsBuffer a d)) := by
+        (st.Waiting p ∨ s.ExceedsBuffer p a d)) := by
   obtain ⟨ctx', hc', hr⟩ := hr
   rw [hc] at hc'
   cases hc'
@@ -50,12 +50,12 @@ theorem arrival_delivers {st : State} {s : ReceiveSettings} {a : Arrival}
     {r : ArrivalResult} {ctx : RecvCtx} {d : Delivered} (hr : ArrivalAllowed st s a r)
     (hc : a.ctx s = some ctx) (ha : AcceptAllowed ctx a.bytes d)
     (hp : ∃ p ∈ st.ports, p.Receives d) (hw : ∀ q ∈ st.ports, q.Receives d → ¬ st.Waiting q)
-    (hfit : ¬ s.ExceedsBuffer a d := by simp [ReceiveSettings.ExceedsBuffer]) :
+    (hfit : ∀ q ∈ st.ports, q.Receives d → ¬ s.ExceedsBuffer q a d := by simp [ReceiveSettings.ExceedsBuffer]) :
     ∃ p o t, r = .deliver p d o t ∧ p ∈ st.ports ∧ p.Receives d ∧ o = a.options := by
   rcases arrival_outcome hr hc ha hp with h | ⟨p, _, hm, hrc, hwait | hex⟩
   · exact h
   · exact absurd hwait (hw p hm hrc)
-  · exact absurd hex hfit
+  · exact absurd hex (hfit p hm hrc)
 
 /-- A receive operation on a port that holds a datagram returns one held for
 that port: no other outcome is allowed. -/
@@ -504,7 +504,7 @@ theorem delivered_after_bind {start c c' : State} {pre mid : List (Event Message
     (run : Run start (pre ++ (.bind h f d0 req, .bind (.bound p)) :: mid) c)
     (open_ : KeepsOpen p mid) (arrive : Step c (.arrival s a : Event Message) (.arrival r) c')
     (keepUp : ∀ q ∈ c.ports, q.Receives d → ¬ c.Waiting q)
-    (hfit : ¬ s.ExceedsBuffer a d)
+    (hfit : ∀ q ∈ c.ports, q.Receives d → ¬ s.ExceedsBuffer q a d)
     (hc : a.ctx s = some ctx) (acc : AcceptAllowed ctx a.bytes d) (recv : p.Receives d) :
     ∃ q o t, r = .deliver q d o t ∧ q.Receives d ∧ o = a.options := by
   obtain ⟨b, _, hrest⟩ := Run.append_inv (xs := pre) run

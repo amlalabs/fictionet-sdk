@@ -2,14 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_SocketSet_impl_tcp
-public import FictionetStack.Groups.sockets_SocketSet_release_tcp
-public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_tcp_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_listener_SocketSet_close_listener
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_TcpListener
@@ -56,37 +51,9 @@ def net.handles.TcpListener.Insts.Fictionet_netNetHandlesPrivateSealed.give_up
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  match self.listening.row with
-  | none => ok (core.result.Result.Ok (), set)
-  | some h1 =>
-    let ts ←
-      fictionet_stack.sockets.SocketSet.impl.tcp
-        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-        set
-    let r ←
-      fictionet_stack.sockets.tcp.TcpSockets.status
-        fictionet_stacksocketsTcpMemoryInst ts h1
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let b ←
-        fictionet_stack.sockets.tcp.State.Insts.CoreCmpPartialEqState.eq
-          val.state fictionet_stack.sockets.tcp.State.SynReceived
-      if b
-      then
-        fictionet_stack.sockets.SocketSet.release_tcp
-          fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst set h1
-      else
-        fictionet_stack.sockets.SocketSet.remove_tcp
-          fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst set h1
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame fictionet_stack.sockets.InvalidHandle)
-          residual
-      ok (r1, set)
+  fictionet_stack.sockets.listener.SocketSet.close_listener
+    fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst set
+    self.listening
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Sealed for fictionet_net::net::handles::TcpListener}]
     Source: 'crates/net/src/net/handles.rs' -/

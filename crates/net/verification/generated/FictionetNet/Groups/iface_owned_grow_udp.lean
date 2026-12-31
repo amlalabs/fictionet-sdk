@@ -6,7 +6,7 @@ public import FictionetBlock.Groups.table_Table
 public import FictionetBlock.Groups.table_Table_push
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.memory_QueueSizes_NONE
 public import FictionetStack.Groups.sockets_UdpEntry_EMPTY
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.iface_heap_Heap
@@ -37,8 +37,7 @@ def iface.owned.grow_udp
   (rows : iface.heap.OnHeap (fictionet_layer_udp.Socket
   (fictionet_block.block.Block fictionet_layer_udp.Meta A)
   (fictionet_block.block.Block Std.U8 A)) A G)
-  (entries : fictionet_block.table.Table fictionet_stack.sockets.UdpEntry A)
-  (cfg : fictionet_layer_udp.memory.Config) :
+  (entries : fictionet_block.table.Table fictionet_stack.sockets.UdpEntry A) :
   Result (Bool × (iface.heap.OnHeap (fictionet_layer_udp.Socket
     (fictionet_block.block.Block fictionet_layer_udp.Meta A)
     (fictionet_block.block.Block Std.U8 A)) A G) ×
@@ -50,7 +49,9 @@ def iface.owned.grow_udp
     let (b1, heap1, entries1) ← iface.heap.more heapHeapInst heap entries
     if b1
     then
-      let (o, heap2) ← iface.owned.udp_row heapHeapInst heap1 cfg
+      let (o, heap2) ←
+        iface.owned.udp_row heapHeapInst heap1
+          fictionet_layer_udp.memory.QueueSizes.NONE
       match o with
       | none => ok (false, { table, heap := heap2 }, entries1)
       | some row =>

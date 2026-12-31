@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLearnsTooBig
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLearnsTooBig_learned
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

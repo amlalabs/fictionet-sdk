@@ -14,6 +14,7 @@ use fictionet_core::Endpoint;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::time::Instant as Moment;
 use fictionet_net::{Error, OwnedNet, TcpListener, TcpStream};
 
@@ -22,7 +23,7 @@ use crate::monitor::Violation;
 use crate::run::parse_report;
 use crate::scenarios::SUBJECT_MAC;
 use crate::suite::{Cell, Options, Pairing};
-use crate::udp_close::{Port, network};
+use crate::udp_close::{Port, TCP, network};
 use crate::vm::Vm;
 
 const DATA: &[u8] = b"unread";
@@ -91,7 +92,7 @@ struct Ours {
 impl Ours {
     fn new(case: &Case) -> Result<Self, Error> {
         let (mut net, port, now_ms) = network(GUEST_MAC, IpAddr::from(GUEST_V4))?;
-        let listener = net.listen(case.port)?;
+        let listener = net.listen(case.port, 1, TCP, TcpOptions::new())?;
         Ok(Self {
             net,
             port,
@@ -197,7 +198,7 @@ fn run(case: &Case, subject: &mut dyn Subject) -> Result<String, String> {
     let mut script = || -> Result<(), Error> {
         let (mut net, mut port, mut now_ms) = network(SUBJECT_MAC, IpAddr::from(SENDER))?;
         let to = Endpoint::from((IpAddr::from(GUEST_V4), case.port));
-        let mut stream = Some(net.connect(to, LocalPort::Any)?);
+        let mut stream = Some(net.connect(to, LocalPort::Any, TCP, TcpOptions::new())?);
         for ms in 0..READ_MS + 200 {
             net.poll(Moment::from_millis(now_ms), &mut port);
             now_ms += 1;

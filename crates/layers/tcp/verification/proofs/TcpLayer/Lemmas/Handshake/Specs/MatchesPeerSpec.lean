@@ -477,7 +477,7 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Reusable no-op `CallsEv` steppers (`unmatchedPath`, `unmatchedIcmp`, `hostRefused`, `localSetting`) -/
 
-theorem nonDecreasing_snoc_ev {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem nonDecreasing_snoc_ev {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
     (hnd : NonDecreasing l) (ht : ev.time = some t)
     (hle : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :
@@ -488,10 +488,10 @@ theorem nonDecreasing_snoc_ev {receiveBytes : Usize} {key : Std.Array U8 32#usiz
   rw [List.mem_singleton] at hb; subst hb
   rw [ht] at htb; cases htb
   exact Nat.le_trans
-    (latest_ge_of_mem (cfgOf := tcpLocalConfigOf receiveBytes deviceMtu) (secret := key)
+    (latest_ge_of_mem (cfgOf := tcpNamedConfigOf receiveBytes deviceMtu) (secret := key)
       (tolPpm := 0) (cfg := tcpEndpointConfig) ha hta) hle
 
-theorem latest_append_snoc {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_append_snoc {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) := by
   induction l with
@@ -548,12 +548,12 @@ theorem incLive_mono {M : Type} {P Q : Inc M → Prop} (himp : ∀ c, P c → Q 
 
 /-- Check unmatched ICMP events in a prefix and in its appended suffix. -/
 theorem unmatchedIcmpOk_append_iff {pre post : List (CallsEv Msg)}
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ↔
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig pre (tcpCookieTags cookieKey) ∧
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} :
+    UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ↔
+      UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig pre (tcpCookieTags cookieKey) ∧
       ∀ i t e, post[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
         ∀ pair, icmpQuotedPair e = some pair →
-          ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+          ∀ cs, HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (pre ++ post.take i)) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog (pre ++ post.take i))).tcbs := by
   constructor
@@ -589,12 +589,12 @@ theorem unmatchedIcmpOk_append_iff {pre post : List (CallsEv Msg)}
 /-- Inserting a call event that contributes no host event preserves the
 quoted-pair checks for older and later ICMP events. -/
 theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} (ev : CallsEv Msg)
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} (ev : CallsEv Msg)
     (empty : toHostLog [ev] = []) :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+    UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
         ((pre ++ [ev]) ++ post) (tcpCookieTags cookieKey) ↔
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ∧
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ [ev]) (tcpCookieTags cookieKey) := by
+      UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ∧
+      UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (pre ++ [ev]) (tcpCookieTags cookieKey) := by
   have same (i : Nat) :
       toHostLog ((pre ++ [ev]) ++ post.take i) = toHostLog (pre ++ post.take i) := by
     simp only [toHostLog_append, empty, List.append_nil]

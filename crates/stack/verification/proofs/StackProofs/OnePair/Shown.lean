@@ -28,13 +28,13 @@ theorem OnRecord.shown_log {e : Side} {ran : Ran shows (callsOf run e)} {host : 
     (has : host.Has run.length c) (turn : run[i]? = some (e, step)) (shown : step.call = .tcpShown h most (.Ok octets))
     (holds : host.Holds c h i) (some_ : octets ≠ []) :
     ∃ (alt : Nat → List (Entry fictionet_interface_datagrams.IcmpMessage)) (new : List (Entry fictionet_interface_datagrams.IcmpMessage))
-      (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed),
-      alt 0 = [] ∧ (∀ j < i, alt j <+: alt (j + 1)) ∧ EndOk net (tcpHost o host.settings host.settings.tcpKey) a (alt i ++ new) ∧
+      (net : TcpProtoSpec.Network) (cfg : TcpProtoSpec.LocalConfig) (a : TcpProtoSpec.Agreed),
+      alt 0 = [] ∧ (∀ j < i, alt j <+: alt (j + 1)) ∧ EndOk net cfg a (alt i ++ new) ∧
         Unbegun new ∧ (∀ j ≤ i, gists (alt j) = gists (host.log c j)) ∧
           receivedStream (alt i ++ new) = receivedStream (host.log c i) ++ tcpOcts octets := by
   obtain ⟨more, told, now, tells, callsOnly, -⟩ := on.next i step turn
   have within : i < run.length := (List.getElem?_eq_some_iff.mp turn).1
-  have told := tells.1
+  have told := tells.1.1
   rw [shown] at told callsOnly
   obtain ⟨none_, -, nm, named, -, gives, -⟩ := told
   obtain rfl : nm = c.nm := Option.some.inj (named.symm.trans holds.1)
@@ -65,7 +65,7 @@ theorem OnRecord.shown_log {e : Side} {ran : Ran shows (callsOf run e)} {host : 
   have opens := on.opens (tcpNameId c.nm)
   have there := has.1
   rw [← whole] at all opens there
-  obtain ⟨alt, new, net, a, start, grows, ends, quiet, same, received⟩ := TcpTop.octets_shown all there has.2 opens (holds_iff.mp holds).2 reads
+  obtain ⟨alt, new, net, a, start, grows, ends, quiet, same, received⟩ := TcpTop.octets_shown (sackRuns := host.settings.tcp.runs) all there has.2 opens (holds_iff.mp holds).2 reads
     answered (nothing_below before after crossed) above up
     (opens_none fun x here => .inr (by rw [calls] at here; exact ⟨_, _, List.mem_singleton.mp here⟩))
     (taken ▸ fun none_ => some_ (List.map_eq_nil_iff.mp none_))
@@ -73,7 +73,7 @@ theorem OnRecord.shown_log {e : Side} {ran : Ran shows (callsOf run e)} {host : 
     obtain ⟨more, grown⟩ := on.tcp_begins le (upTo.trans (Nat.le_of_lt within))
     rw [Host.events, Host.events, ← grown, TcpProtoSpec.HostCalls.Uniq.subLog_append, List.length_append]
     exact Nat.le_add_right _ _
-  exact ⟨fun j => alt (host.events c j), new, net, a, (congrArg alt (on.events_start c)).trans start,
+  exact ⟨fun j => alt (host.events c j), new, net, _, a, (congrArg alt (on.events_start c)).trans start,
     fun j less => grows (events (Nat.le_succ j) less), ends, quiet, fun j le => same _ (events le (Nat.le_refl i)), taken ▸ received⟩
 
 section
@@ -92,7 +92,7 @@ theorem reads_of_shown (turn : run[i]? = some (e, step)) (shown : step.call = .t
     · subst none_
       rw [show tcpOcts [] = [] from rfl, List.append_nil]
       exact streams_of_joined on has joined within e
-    · obtain ⟨alt, new, _, _, start, grows, ends, quiet, same, received⟩ := (on e).shown_log (has e) turn shown holds none_
+    · obtain ⟨alt, new, _, _, _, start, grows, ends, quiet, same, received⟩ := (on e).shown_log (has e) turn shown holds none_
       choose net _ rules using fun e => TcpTop.end_of_log (on e).reads (has e).1 (List.mem_of_getElem? (has e).2)
       rw [← received]
       exact received_next (fun d => (on d).log_start (has d)) (fun d j less => Host.log_mono _ ((on d).tcp_grows (less.trans_le within)))

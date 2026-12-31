@@ -32,7 +32,7 @@ namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **A due host whose clock is behind its wake moves the clock to `now`.** -/
 theorem due_prepare_clock {now : U64} {s s₁ : Tcp M Bf Rn Rw Ow} {w : U64}

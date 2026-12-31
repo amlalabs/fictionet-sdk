@@ -48,7 +48,7 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
     | Nothing =>
       obtain ⟨_, rfl⟩ := shape
       refine ⟨[(.inr (.inr ()), .inr (.inr .Nothing))], ?_,
-        .call (question := .inr (.inr ())) (answer := .inr (.inr .Nothing)) trivial trivial ?_ (.nil _),
+        .call (memoryOf := fun _ => none) (question := .inr (.inr ())) (answer := .inr (.inr .Nothing)) trivial trivial ?_ (.nil _),
         ignores.keeps pull⟩
       · unfold tcpPullCalls
         simp only [pull, none_, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -71,7 +71,7 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
     obtain ⟨calls, named, ran, kept⟩ := ih
     rw [left] at ran kept
     refine ⟨(.inr (.inr ()), .inr (.inr pulled)) :: calls, ?_,
-      .call (question := .inr (.inr ())) (answer := .inr (.inr pulled)) trivial trivial ?_ ran,
+      .call (memoryOf := fun _ => none) (question := .inr (.inr ())) (answer := .inr (.inr pulled)) trivial trivial ?_ ran,
       kept.trans (ignores.keeps pull)⟩
     · unfold tcpPullCalls
       simp only [pull, one, Std.bind_ok, ↓reduceIte, named]
@@ -117,7 +117,7 @@ theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
     let e' := tcpEntryAfterCalls slot entry calls
     e'.state = entry.state ∧ e'.tag = entry.tag ∧ e'.generation = entry.generation ∧ e'.opened = entry.opened ∧
       e'.listen = entry.listen ∧ e'.settings = entry.settings ∧ e'.room = entry.room ∧ e'.room_epoch = entry.room_epoch ∧
-      e'.shown = entry.shown := by
+      e'.shown = entry.shown ∧ e'.next = entry.next := by
   obtain ⟨_, _, is⟩ := tcpEntryTold_keeps slot (tcpHostEvents calls) entry
   simp only [tcpEntryAfterCalls, is, and_self]
 

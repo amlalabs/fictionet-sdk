@@ -75,14 +75,14 @@ theorem open_passive_same (laws : TcpStorageLaws mem) {port : U16} {bound : fict
     unfold TcpEffect.openPassiveRefusal at none_
     split at none_ <;> first | assumption | cases none_
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem before at_ port bound answer after).mp run with
-  | vacant | refused | busy => exact .of_rows (fun _ _ => .inr (.inl rfl)) rfl
-  | @gone row _ _ _ slot none_ _ flush _ select =>
+  | unfilled | refused | busy => exact .of_rows (fun _ _ => .inr (.inl rfl)) rfl
+  | @gone row _ _ _ _ slot none_ _ flush _ select =>
     exact open_same laws slot (closed none_) (resetsTaken_of_flush laws flush).1 select (last := row) rfl
       fun _ none_ => by cases none_
-  | opened slot none_ _ flush _ select _ ran =>
+  | opened _ slot none_ _ flush _ select _ ran =>
     exact open_same laws slot (closed none_) (resetsTaken_of_flush laws flush).1 select rfl
       fun _ _ => .inr (listening_state ran)
-  | failed slot none_ _ flush _ select _ ran =>
+  | failed _ slot none_ _ flush _ select _ ran =>
     refine open_same laws slot (closed none_) (resetsTaken_of_flush laws flush).1 select rfl fun _ same => .inl ?_
     cases same
     exact (TcpEffect.open_passive_waiter ran).1 _ rfl
@@ -128,14 +128,16 @@ theorem open_active_rows (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
   cases network with
   | none => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
   | some network =>
-    obtain ⟨o, slot, run⟩ := Library.bind_ok_inv run
-    cases o with
-    | none => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
-    | some old =>
+    obtain ⟨filled, memory, run⟩ := Library.bind_ok_inv run
+    cases filled with
+    | false => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
+    | true =>
       obtain ⟨used, _, run⟩ := Library.bind_ok_inv run
       cases used with
       | true => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
       | false =>
+      obtain ⟨_, slot, run⟩ := Library.bind_ok_inv run
+      obtain ⟨old, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory slot
       by_cases closed : old.incarnation.state = .Closed
       · simp only [closed, TcpEffect.openActiveRefusal, bind_ok, uncurry_apply_pair] at run
         repeat' (first

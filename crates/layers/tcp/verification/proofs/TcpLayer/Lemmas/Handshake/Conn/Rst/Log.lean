@@ -72,11 +72,11 @@ namespace TcpLayerTopHandshakeConnRstLog
 
 /-- The ports every event of a connection log names, and the arrival's. -/
 private theorem ports_of_log {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) (hnm : nm ∈ names L) (hinc : inc ∈ cs nm)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log)
+    (htr : EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg inc.agreed (entries inc.log)
       inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     {x : Rx}
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
@@ -136,7 +136,7 @@ theorem lastRxTsVals_snoc_received (p : List Event) (x : Rx) :
 (either form of `RstFormOk x.seg`) that answers it, on the last log `inc` of record `nm`: the host's reading,
 the extended log's correctness, and no pending endpoint obligation. -/
 theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
@@ -161,20 +161,20 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
         2147483648)
     (hpath : ∀ e ∈ inc.proto, ∀ t0 n,
       (e = .pathMtuReduced t0 n ∨ e = .pathMtuConfirmed t0 n) → fixedHeaderLen + 12 ≤ n)
-    (hpl0 : fixedHeaderLen + 12 ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit)
-    (hcap : (cfgOf secret).maxSndWndCap = none)
+    (hpl0 : fixedHeaderLen + 12 ≤ (((cfgOf secret).of nm).pathVersion net.version).initialPathLimit)
+    (hcap : ((cfgOf secret).of nm).maxSndWndCap = none)
     -- The arrival:
-    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
+    (hchallenge : ChallengeArrivalOk ((cfgOf secret).of nm) cfg inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net ((cfgOf secret).of nm) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
     (htsStart : phase inc.agreed inc.proto = .start → x.seg.isInitialSyn = true →
       x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
-      tsval = (cfgOf secret).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
+      tsval = ((cfgOf secret).of nm).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
         (tsval = 0 ∧ tsOkNow inc.agreed inc.proto = false))
     (htsClock : stamp.isSome = true → tsval ≠ 0 →
-      TsClockOk (cfgOf secret).clock tolPpm (bytesSent inc.proto) mslMs)
+      TsClockOk ((cfgOf secret).of nm).clock tolPpm (bytesSent inc.proto) mslMs)
     (hnc : crossingSynAck inc.proto x = false)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
@@ -200,7 +200,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
-    inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
+    inc2.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
@@ -209,7 +209,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
   obtain ⟨net0, hnet0, hown0, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
   rw [hnet] at hnet0; obtain rfl := Option.some.inj hnet0
-  have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto := htr0.2.2.2.2.1
+  have hvalid0 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm inc.agreed inc.proto := htr0.2.2.2.2.1
   have hht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t := htime
   -- Times.
   have htime_tr : ∀ y ∈ entries inc.log, y.time ≤ x.t := by
@@ -223,7 +223,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     unfold ConnectionPortsOk; dsimp only
     intro a ha b hb; rw [hports_all a ha, hports_all b hb]
   -- The arrival: protocol log.
-  have hv1 : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (inc.proto ++ [.received x]) :=
+  have hv1 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm inc.agreed (inc.proto ++ [.received x]) :=
     TcpLayerTopDataArriveRfcCore.validTraceUntimed_snoc_nonProcess_open hvalid0 hend hnar hnpa
       (fun h0 => by rw [hnla] at h0; cases h0) hntw hports' hcap
       (fun l0 hl0 => htime_proto l0 (List.mem_of_getLast? hl0)) hne hnc hrecv
@@ -243,14 +243,14 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
       pe = (x.seg.header.dstPort, x.seg.header.srcPort) := by
     intro pe hpe; rw [hports_all pe hpe, hfits.1, hfits.2.1]
   have hpl : rstLen stamp (tsval := tsval) ≤
-      pathLimit ((cfgOf secret).pathVersion net.version) (inc.proto ++ [.received x]) :=
+      pathLimit (((cfgOf secret).of nm).pathVersion net.version) (inc.proto ++ [.received x]) :=
     Nat.le_trans (rstLen_le stamp (tsval := tsval)) (pathLimit_ge_of _ _ _ hpl0 (fun e he t0 n hn => by
       rcases List.mem_append.mp he with he | he
       · exact hpath e he t0 n hn
       · simp only [List.mem_singleton] at he; subst he; rcases hn with h0 | h0 <;> cases h0))
-  have hv2 : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed
+  have hv2 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm inc.agreed
       ((inc.proto ++ [.received x]) ++ [.sent tx]) :=
-    TcpLayerTopHandshakeSynRecvRstRfc.validTraceUntimed_snoc_rstTxWithTimestamp cfgOf secret net tolPpm
+    TcpLayerTopHandshakeSynRecvRstRfc.validTraceUntimed_snoc_rstTxWithTimestamp (ownConfig cfgOf nm) secret net tolPpm
       inc.agreed (inc.proto ++ [.received x]) x.seg t stamp hold (owedReplies inc.agreed inc.proto) []
       hv1
       (fun ev hev => by
@@ -287,7 +287,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     · subst hnet; rfl
     · subst hnet; rfl
   have hmore_net : more.localAddress = net.localAddress := by rw [hmore_loc, ← hfits.2.2]; exact hloc_net
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
+  have htr1 : EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened
       (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess
@@ -318,10 +318,10 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hR1ok, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hLRok, -⟩ := id htr1
   have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_rstTx
-    (reopened := inc.start.isReopened) net (cfgOf secret) cfg inc.agreed
+    (reopened := inc.start.isReopened) net ((cfgOf secret).of nm) cfg inc.agreed
     (entries inc.log ++ [.received x m]) x.seg t stamp hold more (tsval := tsval) hR1ok hLRok hmore_net
     hipf hlocAddr
-  have hok1 : inc1.Ok cfgOf secret tolPpm cfg
+  have hok1 : inc1.Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact_flag htr1⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
@@ -333,7 +333,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   have contextual := TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale
     (x := x) (m := m) hR hnm hcs complete (by simp [isTwSynDrop, hntw]) hok1
   have htr1Context :
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
+      EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg inc.agreed
         (entries inc.log ++ [.received x m]) inc.start.isReopened
         (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1)
         (inc.own.any Ev.isRebuilt) := by
@@ -341,12 +341,12 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     change network inc.pair = some network' at found
     rw [hnet] at found
     obtain rfl := Option.some.inj found
-    change EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc1.log)
+    change EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg inc.agreed (entries inc1.log)
       inc.start.isReopened (hostStaleOffer (L ++ [ev1]) cs1 nm inc1)
       (hostHandedOff (L ++ [ev1]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace
     rw [hent1] at trace
     exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry inc.own _)
-  have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf
+  have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent (ownConfig cfgOf nm)
     secret net tolPpm cfg inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened tx more
     htr1Context (by exact_flag hnp1)
     (fun y hy => by
@@ -373,7 +373,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
       have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
       simp [tx, Segment.isInitialSyn, noSyn] at initial)
   -- The extended logs are correct for their pair.
-  have hok2 : inc2.Ok cfgOf secret tolPpm cfg
+  have hok2 : inc2.Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent2, hent1]; exact_flag hstep2.1⟩
     simp only [inc2, inc1, extendLast, List.mem_append, List.mem_singleton] at he0
@@ -382,7 +382,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     · trivial
     · trivial
   -- The host's reading, one event at a time.
-  have hre1 : IncReopens cfgOf secret tolPpm (init ++ [inc1]) :=
+  have hre1 : IncReopens (ownConfig cfgOf nm) secret tolPpm (init ++ [inc1]) :=
     TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR hnm hcs
       (e := .entry (.received x m)) (t := t)
       hht (by simp [Ev.time, Entry.time, hxt])
@@ -485,7 +485,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   have sameIss : (sndState inc2.agreed inc2.proto).iss = (sndState inc1.agreed inc1.proto).iss := by
     change (sndState inc.agreed inc2.proto).iss = (sndState inc.agreed inc1.proto).iss
     rw [hproto2, hproto1, TcpLayerTopHandshakeSynRecvRstRfc.sndState_snoc_rstTx (tsval := tsval)]
-  have hre2 : IncReopens cfgOf secret tolPpm (init ++ [inc2]) :=
+  have hre2 : IncReopens (ownConfig cfgOf nm) secret tolPpm (init ++ [inc2]) :=
     TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR1 hnm1 hcs1
       (e := .entry (.sent tx more)) (t := t) hht1 rfl
       (fun _ _ impossible => nomatch impossible)
@@ -517,7 +517,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   · rw [hent2, hent1]; exact hstep2.2
 
 theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
@@ -541,18 +541,18 @@ theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
         2147483648)
     (hpath : ∀ e ∈ inc.proto, ∀ t0 n,
       (e = .pathMtuReduced t0 n ∨ e = .pathMtuConfirmed t0 n) → fixedHeaderLen + 12 ≤ n)
-    (hpl0 : fixedHeaderLen + 12 ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit)
-    (hcap : (cfgOf secret).maxSndWndCap = none)
+    (hpl0 : fixedHeaderLen + 12 ≤ (((cfgOf secret).of nm).pathVersion net.version).initialPathLimit)
+    (hcap : ((cfgOf secret).of nm).maxSndWndCap = none)
     -- The arrival:
-    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
+    (hchallenge : ChallengeArrivalOk ((cfgOf secret).of nm) cfg inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net ((cfgOf secret).of nm) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
-      tsval = (cfgOf secret).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
+      tsval = ((cfgOf secret).of nm).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
         (tsval = 0 ∧ tsOkNow inc.agreed inc.proto = false))
     (htsClock : stamp.isSome = true → tsval ≠ 0 →
-      TsClockOk (cfgOf secret).clock tolPpm (bytesSent inc.proto) mslMs)
+      TsClockOk ((cfgOf secret).of nm).clock tolPpm (bytesSent inc.proto) mslMs)
     (hnc : crossingSynAck inc.proto x = false)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
@@ -578,7 +578,7 @@ theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
-    inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
+    inc2.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
@@ -590,7 +590,7 @@ theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
 that answers it, on the last log `inc` of record `nm`: the host's reading,
 the extended log's correctness, and no pending endpoint obligation. -/
 theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
@@ -615,11 +615,11 @@ theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
         2147483648)
     (hpath : ∀ e ∈ inc.proto, ∀ t0 n,
       (e = .pathMtuReduced t0 n ∨ e = .pathMtuConfirmed t0 n) → fixedHeaderLen + 12 ≤ n)
-    (hpl0 : fixedHeaderLen + 12 ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit)
-    (hcap : (cfgOf secret).maxSndWndCap = none)
+    (hpl0 : fixedHeaderLen + 12 ≤ (((cfgOf secret).of nm).pathVersion net.version).initialPathLimit)
+    (hcap : ((cfgOf secret).of nm).maxSndWndCap = none)
     -- The arrival:
-    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
+    (hchallenge : ChallengeArrivalOk ((cfgOf secret).of nm) cfg inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net ((cfgOf secret).of nm) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
@@ -648,7 +648,7 @@ theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
-    inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
+    inc2.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
@@ -658,7 +658,7 @@ theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (fun h => by rw [hack] at h; cases h)
     (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hfits hretRoute hdispatch hhold hmore_loc hipf complete
 theorem connRst_hostReads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
@@ -682,11 +682,11 @@ theorem connRst_hostReads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : T
         2147483648)
     (hpath : ∀ e ∈ inc.proto, ∀ t0 n,
       (e = .pathMtuReduced t0 n ∨ e = .pathMtuConfirmed t0 n) → fixedHeaderLen + 12 ≤ n)
-    (hpl0 : fixedHeaderLen + 12 ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit)
-    (hcap : (cfgOf secret).maxSndWndCap = none)
+    (hpl0 : fixedHeaderLen + 12 ≤ (((cfgOf secret).of nm).pathVersion net.version).initialPathLimit)
+    (hcap : ((cfgOf secret).of nm).maxSndWndCap = none)
     -- The arrival:
-    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
-    (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
+    (hchallenge : ChallengeArrivalOk ((cfgOf secret).of nm) cfg inc.agreed (entries inc.log) x)
+    (hrecv : RecvOk net ((cfgOf secret).of nm) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
@@ -715,7 +715,7 @@ theorem connRst_hostReads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : T
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
-    inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
+    inc2.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by

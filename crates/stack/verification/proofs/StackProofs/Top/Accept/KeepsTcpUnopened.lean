@@ -24,7 +24,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es)
     (left : TcpTableAfter p.tcp set.tcp es calls set'.tcp es')
     (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False) set.tcp.host set'.tcp.host)
-    (places : TcpPlaces s set'.tcp) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (unset : ∀ c ∈ calls, ∀ n setting data, c.1 ≠ .inl (.Set n setting, data))
     (over : ∀ {how} k nm, g.over k = some how → g.nm k = some nm →
       ConnectionNow o s r' nm fun _ log => OverAs how log)
@@ -41,7 +41,6 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
         ⟨fun ⟨e, was⟩ => ⟨_, named.2 ⟨e, was, rfl⟩⟩, fun ⟨_, now⟩ => (named.1 now).imp fun _ => And.left⟩
       tcpOnce := table.tcpOnce
       unheld := table.unheld
-      tcpPlaces := places
       tcp := fun k _ now => by
         obtain ⟨e, was, rfl⟩ := named.1 now
         exact (table.tcp k e was).reported left.epoch (tcpHostEvents calls)
@@ -57,7 +56,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
       shown
       ahead := fun k _ nm now has => by
         obtain ⟨e, was, rfl⟩ := named.1 now
-        rw [(keeps _ _).2.2.2.2.2.2.2.2]
+        rw [(keeps _ _).2.2.2.2.2.2.2.2.1]
         exact ahead k e nm was has
       runs := fun k nm has => by
         rw [events, userCalls_append_tcpHostEvents]
@@ -71,7 +70,7 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
     (reached : PublicReached p after (m.tcpRan steps calls)) (has : call.TcpCallsOf calls)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
     (shown : StepOf call step)
-    (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
+    (tells : TellsOne codeOffsets s r
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (toldIs : told = g) (udp : after.sockets.udp = before.sockets.udp)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
@@ -85,21 +84,18 @@ theorem StandsWith.keeps_unopened {before after : p.State} {call : PublicCall p 
   have quiet : ∀ c ∈ calls, NumbersWithin (fun _ => False) c.1 c.2 := fun c mem =>
     let ⟨_, unopened⟩ := unopened c mem
     unopened.numbers
-  have places := stands.program.tcpPlaces
-  obtain ⟨-, ⟨_, again, length⟩, -⟩ := id places
-  cases Library.ok_inj (read.symm.trans again)
   have unread : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∉ calls := fun _ _ _ _ mem => by
     obtain ⟨_, unopened⟩ := unopened _ mem
     cases unopened with
     | refused opening => cases opening
   exact stands.keeps_tcp has shown tells clock udp ran.2.2 (.refl _) (stands.program.tcpTable.reported read left
-    (stands.reached.tcpLive.heldBut_of ran quiet) (places.ran ran ⟨es', left.read, left.length.trans length⟩) rfl
+    (stands.reached.tcpLive.heldBut_of ran quiet) rfl
     (fun c mem => let ⟨_, unopened⟩ := unopened c mem; unopened.not_set)
-    (fun _ _ over has => stands.over_after reached ran rfl rfl over has)
-    (fun k => stands.shown_after reached ran rfl rfl (k := k) (taken := [])
+    (fun _ _ over has => stands.over_after reached ran.grew rfl rfl over has)
+    (fun k => stands.shown_after reached ran.grew rfl rfl (k := k) (taken := [])
       (fun _ _ c mem => (quiet c mem).mono fun _ => False.elim)
       fun _ _ => gave_nothing fun _ _ _ _ mem => (unread _ _ _ _ mem).elim)
-    fun k e nm named has => (stands.program.ahead k e nm named has).ran stands.reached.tcpLive stands.holds ran
+    fun k e nm named has => (stands.program.ahead k e nm named has).ran stands.tableFrom stands.holds ran
       (List.prefix_append _ _) fun _ _ _ _ mem => (unread _ _ _ _ mem).elim)
 
 #print axioms TcpTableOf.reported

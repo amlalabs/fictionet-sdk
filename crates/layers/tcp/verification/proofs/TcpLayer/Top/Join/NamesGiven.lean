@@ -174,6 +174,26 @@ theorem asked_of_nameGiven (given : NameGiven es nm) : ∃ a ∈ es.flatMap Call
     | _ => cases opened
   | _ => cases opened
 
+/-- A connection is given up by a call of the program, unless it ended for want of resources. -/
+theorem asked_of_givenUp (gone : RecordGivenUp (subLog nm (toHostLog es)))
+    (unreclaimed : ∀ x t, .conn nm x ∈ toHostLog es → x.ev ≠ .entry (.reclaimed t)) :
+    ∃ a, a ∈ es.flatMap CallsEv.above := by
+  obtain ⟨before, ⟨pair, opens, ev⟩, after, split, ⟨y, rfl, discards⟩, -⟩ := gone
+  have member : (⟨pair, opens, .entry y⟩ : Tagged Message) ∈ subLog nm (toHostLog es) := by simp [split]
+  obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
+  suffices some_ : ∃ a, a ∈ CallsEv.above e from some_.imp fun _ asks => List.mem_flatMap.mpr ⟨e, inside, asks⟩
+  cases y with
+  | reclaimed t => exact (unreclaimed _ t (Uniq.mem_subLog member) rfl).elim
+  | user t c =>
+    have here := Uniq.mem_subLog at_
+    cases e with
+    | host e =>
+      obtain rfl := List.mem_singleton.mp here
+      cases opens <;> exact ⟨_, .head _⟩
+    | abortOwe | release => exact ⟨_, .head _⟩
+    | _ => simp [toHostLog] at here
+  | _ => cases discards
+
 /-- A RELEASE the program makes and that is not refused is on the record. -/
 theorem released_of_above (asked : Above.call nm .release ∈ es.flatMap CallsEv.above)
     (taken : ∀ n why, Up.user n (.refused why) ∉ es.flatMap CallsEv.up) :

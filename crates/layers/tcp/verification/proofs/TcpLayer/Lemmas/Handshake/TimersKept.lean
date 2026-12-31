@@ -36,7 +36,7 @@ private theorem retryRuns_noProc (none_ : TcpLayerTopHandshakeSynSentAgreedBase.
 
 /-- The record an arrival reaches goes on. Once a SYN of the peer is taken its agreed values stay, and before that no
 timer reads them. -/
-theorem TimerRunsWhileKept.of_arrival {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem TimerRunsWhileKept.of_arrival {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} (kept : TimerRunsWhileKept cs l)
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) (named : nm ∈ names (toHostLog l))
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {more : List (Ev Msg)} (before : cs nm = init ++ [inc])

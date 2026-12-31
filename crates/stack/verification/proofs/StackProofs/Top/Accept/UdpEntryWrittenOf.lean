@@ -59,7 +59,7 @@ theorem sameUdpRows_of_written {slot : Usize} {entry entry' : sockets.UdpEntry}
     (tag : entry'.tag = entry.tag)
     (generation : entry'.generation = entry.generation)
     (queues : UdpQueuesGrown set set') : SameUdpRows set set' := by
-  refine ⟨fun row e at_ => ?_, fun row e at_ => ?_, queues⟩ <;> by_cases place : slot.val = row.val
+  refine ⟨fun row e at_ => ?_, fun row e at_ => ?_, fun _ _ _ _ slot row _ => queues slot row⟩ <;> by_cases place : slot.val = row.val
   · cases (udpEntryAt_written place written).mp at_
     exact .inl ⟨entry, udpEntryAt_was place written, tag, generation⟩
   · exact .inl ⟨e, (udpEntryAt_other place written).mp at_, rfl, rfl⟩

@@ -23,7 +23,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 
 theorem interface_polled (reached : PublicReached p before m) (held : SettingsHeld before g)
     (up : setsTcpClock (shownBy call) = true) (shown : StepOf call step)
-    (tells : Tells o s (r.and more) more g told step) (clock : TcpClock g step tcpNow) :
+    (tells : TellsOne o s r more g told step) (clock : TcpClock g step tcpNow) :
     let g' := told.after o s step (r.and more) more tcpNow
     g'.limit = after.ifaceState.stack.link.receive_limit ∧
       g'.anyIp = after.ifaceState.stack.ip.host.config.any_ip ∧

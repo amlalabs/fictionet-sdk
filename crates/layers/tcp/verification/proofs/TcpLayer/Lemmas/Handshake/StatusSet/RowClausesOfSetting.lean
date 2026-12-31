@@ -11,6 +11,7 @@ given the new row's cold mask and `TsOffsetSync`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopHandshakeRowSpecs
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -19,7 +20,7 @@ namespace TcpLayerTopHandshakeStatusSet
 variable {M Bf Rn Rw Ow : Type}
 
 theorem _root_.TcpLayerTopInv.RowClauses.of_setting {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {row row' : conn.Conn Bf Rn} (h : RowClauses laws config key row)
     (pres : SettingPreserves { row with now := row'.now } row')
     (r2 : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)

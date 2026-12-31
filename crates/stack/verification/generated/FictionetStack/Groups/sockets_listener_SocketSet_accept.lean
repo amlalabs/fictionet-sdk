@@ -3,17 +3,13 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
-public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_listener_Listening
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_layout_TcpBuffers
 public import FictionetStack.Groups.sockets_listener_AcceptError
-public import FictionetStack.Groups.sockets_listener_listen_refusal
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_syn_acknowledged
-public import FictionetStack.Groups.sockets_listener_SocketSet_listen_fresh
-public import FictionetStack.Groups.sockets_listener_SocketSet_nothing_to_hand_over
+public import FictionetStack.Groups.sockets_listener_SocketSet_fill_loop
+public import FictionetStack.Groups.sockets_listener_SocketSet_unlink
+public import FictionetStack.Groups.sockets_listener_SocketSet_made_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,281 +53,30 @@ def sockets.listener.SocketSet.accept
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses) ×
     sockets.listener.Listening)
   := do
-  if listener.local.port = 0#u16
-  then
-    ok (core.result.Result.Err sockets.listener.AcceptError.Unaddressable,
-      self, listener)
-  else
-    let (o, b) ←
-      match listener.options.hop_limit with
-      | none => ok (none, false)
-      | some i =>
+  let (r, self1) ←
+    sockets.listener.SocketSet.made TcpMemoryInst UdpMemoryInst self listener
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (self2, listener1, made) ←
+      match val with
+      | none => ok (self1, listener, none)
+      | some p =>
         do
-        let b1 ← match i with
-                   | 0#uscalar => ok true
-                   | _ => ok false
-        ok (listener.options.hop_limit, b1)
-    if b
-    then
-      ok (core.result.Result.Err sockets.listener.AcceptError.InvalidOption,
-        self,
-        { listener with options := { listener.options with hop_limit := o } })
-    else
-      match listener.row with
-      | none =>
-        let (o1, self1) ←
-          sockets.listener.SocketSet.listen_fresh TcpMemoryInst UdpMemoryInst
-            self listener.local { listener.options with hop_limit := o }
-        ok (core.result.Result.Ok none, self1,
-          {
-            listener
-              with
-              row := o1, options := { listener.options with hop_limit := o }
-          })
-      | some h =>
-        let r ← sockets.tcp.TcpSockets.status TcpMemoryInst self.tcp h
-        match r with
-        | core.result.Result.Ok status =>
-          match status.state with
-          | sockets.tcp.State.Closed =>
-            let b1 ←
-              sockets.listener.SocketSet.nothing_to_hand_over TcpMemoryInst
-                UdpMemoryInst self h
-            if b1
-            then
-              let (r1, ts) ←
-                sockets.tcp_calls.TcpSockets.listen TcpMemoryInst self.tcp h
-                  listener.local
-              match r1 with
-              | core.result.Result.Ok _ =>
-                ok (core.result.Result.Ok none, { self with tcp := ts },
-                  {
-                    listener
-                      with
-                      options := { listener.options with hop_limit := o }
-                  })
-              | core.result.Result.Err e =>
-                let ae ← sockets.listener.listen_refusal e
-                ok (core.result.Result.Err ae, { self with tcp := ts },
-                  {
-                    listener
-                      with
-                      options := { listener.options with hop_limit := o }
-                  })
-            else
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.Listen =>
-            ok (core.result.Result.Ok none, self,
-              {
-                listener
-                  with
-                  options := { listener.options with hop_limit := o }
-              })
-          | sockets.tcp.State.SynSent =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.SynReceived =>
-            ok (core.result.Result.Ok none, self,
-              {
-                listener
-                  with
-                  options := { listener.options with hop_limit := o }
-              })
-          | sockets.tcp.State.Established =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.FinWait1 =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.FinWait2 =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.CloseWait =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.Closing =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.LastAck =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-          | sockets.tcp.State.TimeWait =>
-            let b1 ←
-              sockets.tcp.TcpSockets.syn_acknowledged TcpMemoryInst self.tcp h
-            if b1
-            then
-              let (o1, self1) ←
-                sockets.listener.SocketSet.listen_fresh TcpMemoryInst
-                  UdpMemoryInst self listener.local
-                  { listener.options with hop_limit := o }
-              ok (core.result.Result.Ok listener.row, self1,
-                {
-                  listener
-                    with
-                    row := o1,
-                    options := { listener.options with hop_limit := o }
-                })
-            else
-              ok (core.result.Result.Ok none, self,
-                {
-                  listener
-                    with
-                    options := { listener.options with hop_limit := o }
-                })
-        | core.result.Result.Err _ =>
-          ok (core.result.Result.Err
-            sockets.listener.AcceptError.InvalidHandle, self,
-            { listener with options := { listener.options with hop_limit := o }
-            })
+        let (before, h) := p
+        let (self3, listener2) ←
+          sockets.listener.SocketSet.unlink TcpMemoryInst UdpMemoryInst self1
+            listener before h
+        ok (self3, listener2, some h)
+    let (self3, listener2) ←
+      sockets.listener.SocketSet.fill TcpMemoryInst UdpMemoryInst self2
+        listener1
+    ok (core.result.Result.Ok made, self3, listener2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Option sockets.TcpHandle) (core.convert.FromSame
+        sockets.listener.AcceptError) residual
+    ok (r1, self1, listener)
 
 end fictionet_stack

@@ -26,8 +26,8 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
@@ -129,11 +129,12 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
     rw [continuity.native.udp]
     change p4.polled.ss4.udp.udp.send_error = _
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  have udpCount : before.udp.count = 0#usize := by
-    change after.sockets.udp.count = _
+  have noUdp : NoUdpSocket before.udp := by
+    change NoUdpSocket after.sockets.udp
     rw [continuity.native.udp]
-    change p4.polled.ss4.udp.count = _
-    rw [p4.polled.udp, p3.ss3UdpCount]
+    change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   have timerFar : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
     rw [seq.FAR_val]
@@ -155,7 +156,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
   have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
     { before with tcp := bothSet } fixture.client server client (some listening) clientPort serverPort
     p2.cliNext64 p2.synAckTx.srvNext64 firstFields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed
-    synced udpError udpCount (continuity.native.tcpPending.trans p4.polled.tcpPending)
+    synced udpError noUdp (continuity.native.tcpPending.trans p4.polled.tcpPending)
     (continuity.native.tcpRoomGiven.trans p4.polled.tcpRoomGiven) rfl clientLookup
     (by change after.sockets.tcp.host.owed_len = _
         rw [continuity.native.hostOwedLen, reachedHost]; exact p4.hostOwedLen)
@@ -186,8 +187,8 @@ theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧

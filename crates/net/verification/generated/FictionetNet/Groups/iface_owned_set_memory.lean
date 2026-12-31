@@ -51,15 +51,15 @@ namespace fictionet_net
 def iface.owned.set_memory
   {A : Type _} {H : Type _} {G : Type _} (ACQUIRE : Bool) (heapHeapInst :
   iface.heap.Heap H A) (heapHeapInst1 : iface.heap.Heap G A) (heap : H)
-  (later : G) (cfg : fictionet_stack.sockets.layout.SocketConfig)
+  (later : (G × G)) (cfg : fictionet_stack.sockets.layout.SocketConfig)
   (need : fictionet_stack.sockets.layout.SocketLayout) :
-  Result ((Option (iface.build.SetMemory (iface.owned.OwnedTcp A)
-    (iface.owned.OwnedUdp A G ACQUIRE) (fictionet_block.block.Block
+  Result ((Option (iface.build.SetMemory (iface.owned.OwnedTcp A G)
+    (iface.owned.OwnedUdp A G ACQUIRE) (fictionet_block.table.Table
     fictionet_stack.sockets.TcpEntry A) (fictionet_block.block.Block Std.U8 A)
     (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
-    (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
+    (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run A)) A) (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run A)) A G) (fictionet_block.block.Block
     fictionet_layer_tcp.Owed A) (fictionet_block.table.Table
     fictionet_stack.sockets.UdpEntry A) (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
@@ -68,27 +68,28 @@ def iface.owned.set_memory
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)))) × H)
   := do
-  let (o, heap1) ← iface.owned.tcp_rows heapHeapInst heap cfg.tcp
+  let b ← heapHeapInst1.LATER
+  let (o, heap1) ← iface.owned.tcp_rows heapHeapInst heap need.tcp cfg.tcp b
   match o with
   | none => ok (none, heap1)
   | some tcp_rows =>
     let (tcp_owed, heap2) ←
       heapHeapInst.places fictionet_layer_tcp.Owed.Insts.CoreCloneClone heap1
-        cfg.tcp.resets fictionet_layer_tcp.NO_RESET
+        cfg.resets fictionet_layer_tcp.NO_RESET
     let (o1, heap3) ← iface.heap.with heapHeapInst heap2 tcp_rows tcp_owed
     match o1 with
     | none => ok (none, heap3)
     | some tcp =>
       let (tcp_entries, heap4) ←
         heapHeapInst.places
-          fictionet_stack.sockets.TcpEntry.Insts.CoreCloneClone heap3
-          need.tcp_entries fictionet_stack.sockets.TcpEntry.EMPTY
+          fictionet_stack.sockets.TcpEntry.Insts.CoreCloneClone heap3 
+          need.tcp fictionet_stack.sockets.TcpEntry.EMPTY
       let (o2, heap5) ← iface.heap.with heapHeapInst heap4 tcp tcp_entries
       match o2 with
       | none => ok (none, heap5)
       | some tcp1 =>
         let (udp_rows, heap6) ←
-          iface.owned.udp_rows heapHeapInst heap5 cfg.udp
+          iface.owned.udp_rows heapHeapInst heap5 need.udp cfg.udp b
         let (o3, heap7) ← iface.heap.with heapHeapInst heap6 tcp1 udp_rows
         match o3 with
         | none => ok (none, heap7)
@@ -96,7 +97,7 @@ def iface.owned.set_memory
           let (udp_entries, heap8) ←
             heapHeapInst.places
               fictionet_stack.sockets.UdpEntry.Insts.CoreCloneClone heap7
-              need.udp_entries fictionet_stack.sockets.UdpEntry.EMPTY
+              need.udp fictionet_stack.sockets.UdpEntry.EMPTY
           let (o4, heap9) ←
             iface.heap.with heapHeapInst heap8 both udp_entries
           match o4 with
@@ -107,19 +108,26 @@ def iface.owned.set_memory
               p
             let t ←
               fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
+                tcp_rows1
+            let (t1, t2) := later
+            let t3 ←
+              fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
+                tcp_entries1
+            let t4 ←
+              fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
                 udp_rows1
-            let t1 ←
+            let t5 ←
               fictionet_block.table.Table.Insts.CoreConvertFromBlock.from
                 udp_entries1
             ok (some
               {
-                tcp_rows := tcp_rows1,
+                tcp_rows := { table := t, heap := t1 },
                 tcp_owed := tcp_owed1,
-                tcp_entries := tcp_entries1,
-                udp_rows := { table := t, heap := later },
+                tcp_entries := t3,
+                udp_rows := { table := t4, heap := t2 },
                 udp_addresses :=
                   fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
-                udp_entries := t1
+                udp_entries := t5
               }, heap9)
 
 end fictionet_net

@@ -50,33 +50,34 @@ def neverWakes : ProgramCall → ProgramCall
 /-- A new network on bare IP, over the peer that says nothing, and a socket for it. -/
 theorem add_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ∃ (initial added : (PeerNet bareIp silent).State) (_ : PublicNetStart _ initial) (h : sockets.TcpHandle)
-      (_ : h.tag ≠ 0#u64) (add : PublicCall _ initial added), shownBy add = .tcpAdd (.Ok h) := by
+      (_ : h.tag ≠ 0#u64) (add : PublicCall _ initial added), shownBy add = .tcpAdd loopbackTcpBuffers (.Ok h) := by
   obtain ⟨i, ss, old, run, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨_, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer bareIp silent) idle false old.linkSources old.ports old.ipv4Ids
     old.now rfl
   obtain ⟨added, add⟩ := run.adds
   exact ⟨_, _, onNet old idle none made, run.server, run.mintedServer,
-    .addTcp (p := PeerNet bareIp silent) (.Ok run.server) added add, rfl⟩
+    .addTcp (p := PeerNet bareIp silent) _ (.Ok run.server) added add, rfl⟩
 
 /-- What two calls of a new network show, on a stack that answers as `say` makes it. -/
 theorem two_calls {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying say)) {p : PublicProfile} {a b c : p.State}
     (start : PublicNetStart p a) (one : PublicCall p a b) (two : PublicCall p b c) :
     ∃ (o : Offsets) (s : Settings) (x y : Step) (r₁ more₁ more₂ : Records) (told₁ told₂ : Program) (n₁ n₂ : Nat),
+      MadeAsAsked o start s ∧
       x.call = say (shownBy one) ∧ y.call = say (shownBy two) ∧
-      CallShows o s { limit := s.receiveLimit, now := s.started } {} more₁ x n₁ ∧
-      Tells o s (Records.and {} more₁) more₁ { limit := s.receiveLimit, now := s.started } told₁ x ∧
-      CallShows o s (told₁.after o s x r₁ more₁ n₁) (Records.and {} more₁) more₂ y n₂ ∧
-      Tells o s ((Records.and {} more₁).and more₂) more₂ (told₁.after o s x r₁ more₁ n₁) told₂ y := by
+      CallShows o s { limit := s.receiveLimit, now := s.started } told₁ {} more₁ x n₁ ∧
+      Tells o s {} more₁ { limit := s.receiveLimit, now := s.started } told₁ x ∧
+      CallShows o s (told₁.after o s x r₁ more₁ n₁) told₂ (Records.and {} more₁) more₂ y n₂ ∧
+      Tells o s (Records.and {} more₁) more₂ (told₁.after o s x r₁ more₁ n₁) told₂ y := by
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, _, all, _, _, replay⟩ := meets p start (.cons one (.cons two (.nil _)))
+  obtain ⟨s, steps, made, all, _, _, replay⟩ := meets p start (.cons one (.cons two (.nil _)))
   obtain ⟨_, _, rfl, ⟨x, isX, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨y, isY, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   obtain ⟨_, _, _, _, _, before, _, _, _, shown₂, tells₂, _⟩ := Replay.last (steps := [_]) replay
   obtain ⟨_, _, _, _, _, first, rfl, rfl, _, shown₁, tells₁, _⟩ := Replay.last (steps := []) before
   obtain ⟨rfl, rfl⟩ := replay_nil first
-  exact ⟨o, s, _, _, _, _, _, _, _, _, _, congrArg say isX.said, congrArg say isY.said, shown₁, tells₁, shown₂, tells₂⟩
+  exact ⟨o, s, _, _, _, _, _, _, _, _, _, made, congrArg say isX.said, congrArg say isY.said, shown₁, tells₁, shown₂, tells₂⟩
 
 theorem hidesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying hidesGroups) := by
@@ -84,10 +85,10 @@ theorem hidesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨_, _, start, _⟩ := add_run sources ports ipv4Ids
   obtain ⟨_, _, ran⟩ := public_net_calls_return start (.nil _) (.joinGroup4 3758162177#u32) trivial
   obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.joinGroup4 _ _ _ ran) (.nil _)) (.hasGroup4 3758162177#u32) trivial
-  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start (.joinGroup4 _ _ _ ran) (.hasGroup4 _ _ ran')
   have joins : x.call = .group (.join4 3758162177#u32) true := callX
-  obtain rfl := tells.2.2 (by rw [joins]; rfl)
+  obtain rfl := tells.1.2.2 (by rw [joins]; rfl)
   have reads : false = true ↔ _ := shown.reads _ callY
   refine absurd (reads.mpr ?_) (by decide)
   show _ ∈ groupsAfter _ x.call
@@ -100,7 +101,7 @@ theorem hidesAddresses_refuted (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨_, _, start, _⟩ := add_run sources ports ipv4Ids
   obtain ⟨_, _, _, ran⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   obtain ⟨_, ran'⟩ := public_net_calls_return start (.cons (.setIpAddrs _ _ _ _ ran) (.nil _)) .readIpAddrs trivial
-  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
+  obtain ⟨_, _, x, _, _, _, _, _, _, _, _, _, callX, callY, _, _, shown, _⟩ :=
     two_calls meets start (.setIpAddrs _ _ _ _ ran) (.readIpAddrs _ ran')
   have sets : x.call = .addresses hereCidrs.val true := callX
   have reads : [] = _ := shown.reads _ callY
@@ -110,11 +111,11 @@ theorem hidesAddresses_refuted (sources : fictionet_layer_link.Sources) (ports :
 
 /-- What the program knows of the socket it added. -/
 theorem added_knows {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step} {h : sockets.TcpHandle}
-    (tells : Tells o s r more g told step) (call : step.call = .tcpAdd (.Ok h)) :
+    {buffers : sockets.layout.TcpBuffers} (tells : Tells o s r more g told step) (call : step.call = .tcpAdd buffers (.Ok h)) :
     h ∈ told.tcps ∧ told.nm h = none ∧ told.options h = newTcpOptions := by
-  have tcp := tells.1
+  have tcp := tells.1.1
   rw [call] at tcp
-  obtain ⟨_, _, _, _, rfl⟩ := tcp
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := tcp
   exact ⟨List.mem_cons_self .., by simp [Program.withoutTcp, put], by simp [Program.withoutTcp, put]⟩
 
 theorem alwaysListens_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
@@ -122,7 +123,7 @@ theorem alwaysListens_refuted (sources : fictionet_layer_link.Sources) (ports : 
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports ipv4Ids
   obtain ⟨answer, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.tcpStatus h minted) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start add (.tcpStatus h minted answer ran)
   rw [is] at callX
   obtain ⟨has, none_, _⟩ := added_knows tells callX
@@ -131,6 +132,7 @@ theorem alwaysListens_refuted (sources : fictionet_layer_link.Sources) (ports : 
   | Ok status =>
     obtain ⟨_, truth⟩ := shown.reads (.tcpStatus h (.Ok { status with state := .Listen, is_listening := true })) callY
     have state := truth.state
+    unfold TcpStateNow at state
     rw [show (Program.after _ _ _ _ _ _ _).nm h = none from none_] at state
     cases state
 
@@ -139,7 +141,7 @@ theorem forgetsNagle_refuted (sources : fictionet_layer_link.Sources) (ports : e
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports ipv4Ids
   obtain ⟨answer, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.tcpOptions h minted) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, shown, _⟩ :=
     two_calls meets start add (.tcpOptions h minted answer ran)
   rw [is] at callX
   obtain ⟨has, _, options⟩ := added_knows tells callX

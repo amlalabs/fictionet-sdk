@@ -20,7 +20,7 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-private theorem emptied_plain {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+theorem emptied_plain {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row emptied : conn.Conn B E} (run : conn.Conn.reset_closed_in_place bR bM eR eM row = ok emptied) :
     PlainRow emptied := by
@@ -37,7 +37,7 @@ theorem PutOffOnly.start (laws : TcpStorageLaws mem) {config : memory.Config} {a
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {new s : Tcp M Bf Rn Rw Ow}
     (made : Tcp.new mem config arenas key = ok (some new)) (installed : InstallsCookieKey mem new s cookieKey) {t : Nat}
     {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t Q s := by
-  obtain ⟨-, -, ⟨count, counted, -⟩, -, -, _, emptied, rfl⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨⟨count, counted, -⟩, -, -, _, emptied, rfl⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   obtain ⟨counts, rows⟩ := reset_rows_spec laws.rows counted emptied
   rw [installs_eq installed rfl rfl]
   refine .none_ ⟨count, counts⟩ ⟨fun i row read => ?_, fun _ ⟨_, lt, _⟩ => absurd lt (Nat.not_lt_zero _)⟩ rfl

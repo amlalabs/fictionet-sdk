@@ -1,11 +1,15 @@
 //! UDP: sockets, IPv4 bootstrap, and their calls, each the Rust API's
 //! call of the same name.
 
-use crate::args::{Buffer, Put, put_optional, slice, value};
+use fictionet_net::socket::udp::{UdpBuffers as RustBuffers, UdpOptions as RustOptions};
+
+use crate::args::{Buffer, Put, optional, put_optional, slice, value};
 use crate::error::Code;
 use crate::network::Network;
 use crate::state::{Net, Out, State, UdpSlot, enter, run};
-use crate::types::{BootstrapSocket, Endpoint, Handle, UdpError, UdpSocket, UdpStatus};
+use crate::types::{
+    BootstrapSocket, Endpoint, Handle, UdpBuffers, UdpError, UdpOptions, UdpSocket, UdpStatus,
+};
 
 /// Takes the socket out of the record `h` names and gives it to `change`,
 /// which gives what the record holds next: the record's new handle, under
@@ -46,6 +50,9 @@ fn close(net: &mut dyn Network, slot: UdpSlot) -> Result<UdpSlot, (UdpSlot, Code
 /// Binds a UDP socket to `*local` (no address: every address) and writes
 /// it in `*socket`. lwIP's `udp_new` and `udp_bind`.
 ///
+/// It has queues of the sizes `*buffers` and the settings `*options` (null:
+/// the defaults).
+///
 /// # Safety
 ///
 /// Each pointer is null or valid for its type; `net` is what `fnet_new`
@@ -54,17 +61,28 @@ fn close(net: &mut dyn Network, slot: UdpSlot) -> Result<UdpSlot, (UdpSlot, Code
 pub unsafe extern "C" fn fnet_bind_udp(
     net: *mut Net,
     local: *const Endpoint,
+    buffers: *const UdpBuffers,
+    options: *const UdpOptions,
     socket: *mut UdpSocket,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (local, out) = unsafe { (value(local), Put::new(socket)) };
+    let (local, buffers, options, out) = unsafe {
+        (
+            value(local),
+            optional(buffers),
+            optional(options),
+            Put::new(socket),
+        )
+    };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
         let (local, out) = (local?.local()?, out?);
+        let buffers = buffers.map_or_else(RustBuffers::new, |b| b.rust());
+        let options = options.map_or_else(|| Ok(RustOptions::new()), |o| o.rust())?;
         let at = s.free_udp()?;
-        let u = s.net.bind_udp(local)?;
+        let u = s.net.bind_udp(local, buffers, options)?;
         out.put(s.fill_udp(at, UdpSlot::Socket(u)));
         Ok(())
     })

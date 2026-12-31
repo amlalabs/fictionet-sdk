@@ -39,7 +39,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The host half of a seated window probe.** See the module comment. -/
 theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {now : U64} {b : Bl} {tag : Cookie.Tag}
@@ -48,7 +48,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {a : Agreed} {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
@@ -69,7 +69,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
+    (valid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 a
       [.received r, .sent sx, .received y])
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr row.bound = some address →
       net.localAddress = address)
@@ -107,7 +107,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     let evs := openEvs nm p r rm sx sm y ym
     let cs' := seatedLogs cs (toHostLog l) nm (init ++ [TcpLayerCookieProbe.probeOf inc p a r rm sx sm y ym])
     Kept R tcpReading (l ++ evs) (h ++ [.below b]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ evs)) cs'
       (tcpCookieTags cookieKey) ∧
     R.At t evs ∧
     (RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ evs) → OnTime R l evs t t) := by
@@ -131,8 +131,8 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨oldNet, -, -, checked⟩ := reads.incOk inc hmem
   rw [notReopened] at checked
   -- the record's log with the rebuilt pair and the probe meets the endpoint rules
-  have opened3 := TcpLayerCookieTrace.probe_open_trace (tcpLocalConfigOf config.receive_bytes deviceMtu)
-    key (tcpLocalConfigOf config.receive_bytes deviceMtu) key oldNet net inc.agreed a tcpEndpointConfig
+  have opened3 := TcpLayerCookieTrace.probe_open_trace (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu)
+    key (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key oldNet net inc.agreed a tcpEndpointConfig
     row.bound (entries inc.log) tag peerMss localMss r rm sx sm y ym checked hclean.2.2.1 awaiting before
     (TcpLayerCookieHost.validNil_of_valid valid) rfl localBound confirms synSeg synAckSeg synAt synAckAt
     valid synTaken answered synPassive synFresh synRoute ackRoute synAddr synAckAddr ackAddr ttl
@@ -149,8 +149,8 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       · cases h0
       · obtain ⟨rfl, rfl⟩ := Entry.received.inj h0; rw [answered]; nofun
   have incOk : ∀ offer handed, (TcpLayerCookieShape.openInc inc p a r rm sx sm y ym []).Ok
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig offer handed :=
-    fun _ _ => TcpLayerCookieHost.openInc_ok_of_trace (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig offer handed :=
+    fun _ _ => TcpLayerCookieHost.openInc_ok_of_trace (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       tcpEndpointConfig (reads.incOk inc hmem) hstart hclean.2.1 pairNet opened3 notDropped
       (fun h0 => by rw [List.append_nil]; exact h0) (fun e he => by cases he)
   -- the probe is not processed: the opened log has not ended

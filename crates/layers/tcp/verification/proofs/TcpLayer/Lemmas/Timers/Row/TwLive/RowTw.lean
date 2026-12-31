@@ -54,7 +54,7 @@ theorem RowTw.probe_of_early {B E : Type}
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `RowTw` of every row of a host with the invariants, at a clock `eff` at or past
 its own, when a deferral is at `eff`. -/

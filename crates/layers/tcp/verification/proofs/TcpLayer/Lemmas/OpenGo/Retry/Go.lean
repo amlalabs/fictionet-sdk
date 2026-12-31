@@ -43,7 +43,7 @@ namespace TcpLayerTopOpenGoRetry
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The arrival and its reaction entries are not segments of ours. -/
 theorem burst_unsent {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
@@ -91,7 +91,7 @@ theorem open_go_retry {net : TcpProtoSpec.Network}
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l
@@ -100,7 +100,7 @@ theorem open_go_retry {net : TcpProtoSpec.Network}
     RowRetry (runsLaw laws) c (init ++ [inc]) → RowRetry (runsLaw laws) c' (init ++ [inc']) := by
   intro retry
   have old := retry.last four
-  have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
+  have gv := TcpLayerTopOpenGoTail.goVerdict_of (config.receive_bytes (slotRecordId at_ c)) key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
   have tail := TcpLayerTopOpenGoRowRecords.tail_out hRows hslot four hm hrec henv hack hrun hseg
     hflags hverd hact hbytes

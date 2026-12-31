@@ -116,6 +116,20 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn finish_egress_poll(&mut self) -> bool {
+        let changed = self.finish_tcp_poll();
+        if self.udp.leaving > 0 {
+            self.udp.sweep_leaving();
+        }
+        changed
+    }
+
+    /// The end of a poll, but for UDP's sockets that are leaving.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn finish_tcp_poll(&mut self) -> bool {
         let mut changed = self.arrived_changed;
         self.arrived_changed = false;
         if self.tcp.touched {

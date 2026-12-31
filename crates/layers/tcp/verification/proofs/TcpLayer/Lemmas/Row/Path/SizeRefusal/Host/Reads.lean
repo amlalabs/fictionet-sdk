@@ -218,7 +218,7 @@ its record are no user call and change no protocol state, so the record holds
 what it held before them (`stateOf`) in every phase, including the first SYN
 of an active OPEN (`Phase.start`). -/
 theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {init : List (Inc Msg)} {c : Inc Msg} (selected : cs nm = init ++ [c])
@@ -227,9 +227,9 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (notEnded : ended (proj (entries c.log)) = false)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (nextOk : (extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)).Ok
-      cfgOf secret tolPpm cfg
+      (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
-    (reopens : IncReopens cfgOf secret tolPpm
+    (reopens : IncReopens (ownConfig cfgOf nm) secret tolPpm
       (init ++ [extendOwn c ((sizeReductionHostTags c.pair t limit current).map Tagged.ev)])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ (sizeReductionHostTags c.pair t limit current).map (HostEv.conn nm))

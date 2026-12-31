@@ -48,7 +48,7 @@ namespace TcpLayerTopClosePullStep
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # Phase 3 (close): the steps of `Tcp.pull_report` in the relation
 
@@ -93,7 +93,7 @@ theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 theorem neutral_clockTick (t : Nat) : Neutral (CallsEv.clockTick (Message := Msg) t) :=
   ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
-theorem kept_clockTick (rb : Usize) (key : Std.Array U8 32#usize)
+theorem kept_clockTick (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
     (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :
@@ -129,7 +129,7 @@ theorem rmi_reports {Bf Rn : Type}
       exact h.settings_sync
     window_probe_sync := h.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl) }
 
-theorem slotWf_reports {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
+theorem slotWf_reports {config : RowPlaces} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {rs : conn.Reports} (hen : ({ r with reports := rs } : conn.Conn Bf Rn).settings.reports = r.settings.reports)
     (h : SlotWf laws config deviceMtu cs l i r) (hl : toHostLog l' = toHostLog l) :
     SlotWf laws config deviceMtu cs l' i { r with reports := rs } := by
@@ -149,7 +149,7 @@ theorem slotWf_reports {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
 
 /-! ## `Kept` across `pullReport` -/
 
-theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
+theorem kept_pullReport (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
     {prs prs' : List (Nat × Report)}
     (hprs : pendingReports l = some prs)
@@ -368,7 +368,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 theorem neutral_upperRefusal (t : Nat) : Neutral (.upperRefusal t) :=
   ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
-theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
+theorem kept_upperRefusal (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
     (why : Ur) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :

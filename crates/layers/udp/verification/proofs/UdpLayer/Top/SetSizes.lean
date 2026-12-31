@@ -30,7 +30,6 @@ structure UdpSized (s : Udp X M P R AD) (size4 size6 : Usize) (s' : Udp X M P R 
   deferredAt : s'.deferred_at = s.deferred_at
   bootstrap : s'.bootstrap = s.bootstrap
   tooBig : s'.too_big = s.too_big
-  config : s'.config = s.config
 
 /-- `set_sizes` returns, with the sizes given and nothing else changed. The only proof that opens it. -/
 theorem udp_set_sizes (mem : memory.Memory X M P R AD) (s : Udp X M P R AD) (size4 size6 : Usize) :

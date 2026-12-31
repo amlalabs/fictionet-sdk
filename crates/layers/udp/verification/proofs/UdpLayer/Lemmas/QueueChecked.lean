@@ -87,17 +87,25 @@ theorem check_sources_rest {q q' : Queue M P} {s4 : U32} {s6 : U128} {ad : AD}
   iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
 
+/-- Every run of `check_sources` leaves each place of the queue as it was, but for the source check of what is in it. -/
+theorem check_sources_places (hM : Lawful refM mutM) {q q' : Queue M P} {met : Slice Meta} (read : refM.as_ref q.meta = ok met)
+    {s4 : U32} {s6 : U128} {ad : AD} (run : Queue.check_sources refM mutM refP mutP inst q s4 s6 ad = ok q') :
+    ∃ met', refM.as_ref q'.meta = ok met' ∧ met'.length = met.length ∧
+      ∀ (i : Nat) m, met.val[i]? = some m → ∃ m', met'.val[i]? = some m' ∧ OnlyCheck m m' := by
+  unfold Queue.check_sources at run
+  simp only [read, Std.bind_ok] at run
+  obtain ⟨_, loop, run⟩ := Library.bind_ok_inv run
+  obtain rfl := Library.ok_inj run
+  exact check_sources_loop_run refM mutM inst hM _ _ _ _ rfl read loop
+
 /-- Every run of `check_sources` leaves each datagram in its place, with at most its source check changed. -/
 theorem check_sources_run (hM : Lawful refM mutM) {q q' : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) {s4 : U32} {s6 : U128} {ad : AD}
     (run : Queue.check_sources refM mutM refP mutP inst q s4 s6 ad = ok q') :
     ∃ es' met', View refM refP q' es' met' pay ∧ met'.length = met.length ∧ es'.map UdpQueue.run = es.map UdpQueue.run ∧
       ∀ (k : Nat) m, es[k]? = some m → ∃ m', es'[k]? = some m' ∧ OnlyCheck m m' := by
-  unfold Queue.check_sources at run
-  simp only [v.hmeta, Std.bind_ok] at run
-  obtain ⟨t', loop, run⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj run
-  obtain ⟨met', read, length, each⟩ := check_sources_loop_run refM mutM inst hM _ _ _ _ rfl v.hmeta loop
+  obtain ⟨met', read, length, each⟩ := check_sources_places refM mutM refP mutP inst hM v.hmeta run
+  rw [check_sources_rest refM mutM refP mutP inst run]
   have found (k : Nat) (m : Meta) : ∃ m', OnlyCheck m m' ∧
       (es[k]? = some m → met'.val[(q.start.val + k) % met.length]? = some m') := by
     by_cases here : es[k]? = some m

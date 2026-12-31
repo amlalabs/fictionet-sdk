@@ -108,7 +108,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
     (pending : ss.tcp.pending = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) :
     Nonempty (LoopbackTcpFirstClosePoll ifc ss handle server client extra) := by
   let closed := loopbackClientCloseSockets ss server client extra entry
   let queued := loopbackClientCloseRow client
@@ -172,9 +172,9 @@ theorem bare_ip_loopback_tcp_client_close_poll
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have room : beforeFinish.tcp.room_given = false := noRoom
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked closed 0#u64) stackQuiet reports udpErr udpCount
-  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr udpCount
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked closed 0#u64) stackQuiet reports udpErr noUdp
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr noUdp
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf client.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoing queued sequence acknowledgment) [] [])
   obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
@@ -230,12 +230,12 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     (pending : last.socketsAfter.tcp.pending = false)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : last.socketsAfter.config_gen = ifc.stack.config_gen)
-    (udpErr : last.socketsAfter.udp.udp.send_error = none) (udpCount : last.socketsAfter.udp.count = 0#usize) :
+    (udpErr : last.socketsAfter.udp.udp.send_error = none) (noUdp : NoUdpSocket last.socketsAfter.udp) :
     Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
   bare_ip_loopback_tcp_client_close_poll last.socketsAfter last.quiet last.rows last.readback.room handle entry entryAt
     lookup established owned noFin noReports ready clock fine tcpNow (Or.inl turn) owed deferred reports retrans
         timeWait
-    idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
+    idleTimer rto serverWake serverQuiet spareQuiet pending now unchanged synced udpErr noUdp
 
 #print axioms bare_ip_loopback_tcp_client_close_poll
 #print axioms bare_ip_loopback_tcp_first_close_poll_operative

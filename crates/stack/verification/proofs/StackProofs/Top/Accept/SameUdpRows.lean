@@ -51,21 +51,24 @@ theorem UdpQueuesGrown.of_row {set set' : p.Sockets} {slot : Usize} {row next : 
     exact ⟨_, wrote, rx ▸ .refl _⟩
   · exact ⟨was, (other at_ is).trans here, .refl _⟩
 
-/-- Every UDP row of the first set has its tag and generation in the second, and its receive queue only grew. A row that
-the second has more is free, and was never given out. -/
+/-- Every UDP row of the first set has its tag and generation in the second, and the receive queue of a socket only
+grew. A row that the second has more is free, and was never given out. -/
 structure SameUdpRows (set set' : p.Sockets) : Prop where
   back : ∀ row e', UdpEntryAt set' row e' →
     (∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.generation = e.generation) ∨
       e' = sockets.UdpEntry.EMPTY ∧ ∀ e, ¬ UdpEntryAt set row e
   forth : ∀ row e, UdpEntryAt set row e →
     ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.generation = e.generation
-  queues : UdpQueuesGrown set set'
+  queues : ∀ at_ e, UdpEntryAt set at_ e → e.state = .Named → ∀ (slot : Usize) row, slot.val = at_.val →
+    (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
+      ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
+        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx
 
 theorem SameUdpRows.of_entries {set set' : p.Sockets} (entries : set'.udp.entries = set.udp.entries)
     (queues : UdpQueuesGrown set set') : SameUdpRows set set' where
   back _ e at_ := .inl ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
   forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
-  queues := queues
+  queues _ _ _ _ slot row _ := queues slot row
 
 /-- A handle that names an entry in the second set named one in the first. -/
 theorem SameUdpRows.named {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
@@ -112,16 +115,17 @@ theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d :
   · exact (UdpLayerTop.optionsHeld_same sameHead).symm
 
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
+    {e : sockets.UdpEntry} (named : UdpNamed set h e) (state : e.state = .Named)
     {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs set.udp h d options) :
     UdpHeadIs set'.udp h d options := by
-  obtain ⟨_, _, _, _, _, _, _, found, -⟩ := id head
-  obtain ⟨place, es, e, read, here, tag⟩ := udp_selected found.rowOf
-  obtain ⟨e', ⟨es', read', here'⟩, same, -⟩ := rows.forth h.row e ⟨es, read, by rw [← place]; exact here⟩
-  exact head.grown ⟨es', e', read', here', same.trans tag⟩ fun slot row _ => rows.queues slot row
+  obtain ⟨-, at_, tag⟩ := named
+  obtain ⟨e', ⟨es', read', here'⟩, same, -⟩ := rows.forth h.row e at_
+  exact head.grown ⟨es', e', read', here', same.trans tag⟩ (rows.queues h.row e at_ state)
 
 theorem UdpShownIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
-    {shown : NextDatagram} (is : UdpShownIs set.udp h shown) : UdpShownIs set'.udp h shown :=
-  is.imp fun _ => .imp fun _ => .imp_left (·.same_rows rows)
+    {e : sockets.UdpEntry} (named : UdpNamed set h e) (state : e.state = .Named) {shown : NextDatagram}
+    (is : UdpShownIs set.udp h shown) : UdpShownIs set'.udp h shown :=
+  is.imp fun _ => .imp fun _ => .imp_left (·.same_rows rows named state)
 
 /-- A minted handle whose queue has a first datagram is held. -/
 theorem ProgramOf.udp_head_held {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}

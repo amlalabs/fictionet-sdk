@@ -126,17 +126,17 @@ theorem last_protoRel {Secret : Type} {cfgOf : Secret → LocalConfig} {secret :
 
 /-- `lowersPath` reads the same under two readings of the record, when the
 first reading's current log has protocol events and has not ended. -/
-theorem lowersPath_reading_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} (lcfg : LocalConfig)
+theorem lowersPath_reading_eq {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} (config : HostForm.NamedConfig)
     {cs₁ cs₂ : Nat → List (Inc Message)} {pre : List (HostEv Message)} {nm : Nat}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
-    (reads₁ : RecReads cfgOf secret tolPpm cfg (subLog nm pre) (cs₁ nm) s₁ h₁)
-    (reads₂ : RecReads cfgOf secret tolPpm cfg (subLog nm pre) (cs₂ nm) s₂ h₂)
+    (reads₁ : RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm pre) (cs₁ nm) s₁ h₁)
+    (reads₂ : RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm pre) (cs₂ nm) s₂ h₂)
     (clean : Uniq.AllReopenClean (cs₁ nm)) (listenClean : Uniq.AllListenStartClean (cs₁ nm))
     {c₁ : Inc Message} (last : (cs₁ nm).getLast? = some c₁)
     (live : ended c₁.proto = false) (busy : c₁.proto ≠ [])
     (pair : Lookup.Pair Address) (limit : Nat) :
-    lowersPath lcfg cs₁ pre nm pair limit = lowersPath lcfg cs₂ pre nm pair limit := by
+    lowersPath config cs₁ pre nm pair limit = lowersPath config cs₂ pre nm pair limit := by
   obtain ⟨c₂, last₂, rel⟩ := last_protoRel reads₁ reads₂ clean listenClean last live busy
   have e₁ : current (cs₁ nm) (subLog nm pre).length = some (c₁, c₁.carried ++ c₁.own) := by
     rw [length_eq_own_sum reads₁]; exact current_total _ last
@@ -152,7 +152,7 @@ theorem lowersPath_reading_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {
 /-- The same for two readings of the whole host log: every reading `cs'`
 agrees with a reading `cs` whose record `nm` has clean reopens and LISTEN
 starts and whose current log has protocol events and has not ended. -/
-theorem lowersPath_hostReads_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem lowersPath_hostReads_eq {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs cs' : Nat → List (Inc Message)} {pre : List (HostEv Message)} {nm : Nat}
     (reads : HostReads cfgOf secret tolPpm cfg pre cs cookies)

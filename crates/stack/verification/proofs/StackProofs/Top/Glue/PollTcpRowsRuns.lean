@@ -14,16 +14,16 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {table : p.TcpTable} {set : p.Sockets} {reads : U64}
-  {config : fictionet_layer_tcp.memory.Config} {i : Usize} {k : Nat}
+  {places : TcpProtoSpec.HostCalls.RowPlaces} {nm : fictionet_interface_streams.tcp.TcpName} {k : Nat}
 
 theorem TcpTablePolled.run_holds (moved : TcpTablePolled p.tcp p.udp reads table set)
-    (fits : k ≤ config.receive_bytes.val)
-    (holds : RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config table.host i k) :
-    RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config set.tcp.host i k :=
+    (fits : k ≤ places.receive_bytes.val)
+    (holds : RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst places table.host nm k) :
+    RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst places set.tcp.host nm k :=
   have frame : TcpRowsFrame p.tcp (Machines.callTime reads) fun now : p.TcpTable =>
-      RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config now.host i k :=
-    ⟨fun kept _ _ holds => holds.of_runs kept, fun ⟨_, settle, _⟩ holds => holds.settle p.storage.tcpLayer fits settle⟩
-  frame.polled p.storage.tcpLayer p.storage.tcpEntries moved holds
+      RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst places now.host nm k :=
+    ⟨fun kept _ _ holds => holds.of_runs kept, fun ⟨_, ⟨_, _, _, _, settle⟩, _⟩ holds => holds.settle p.storage.tcpLayer fits settle⟩
+  frame.polled p.storage.tcpLayer p.storage.tcpEntries p.storage.tcpMemory moved holds
 
 #print axioms TcpTablePolled.run_holds
 

@@ -5,13 +5,13 @@ import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.StandsWith
 import StackProofs.Top.Accept.TcpReadable
 import StackProofs.Top.Glue.PollTcpOpenAborts
-import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollTcpTableRanOpen
 import TcpLayer.Top.Calls.LeftRow
 
 /-! # No call leaves a connection that is still a dial after it
 
-A call that ends the connection of a dial takes the dial from the ledger, but for a `connect`, `listen` or `accept` that
-is refused (`Tells.left_by_refused`). That one lets the connection go only from TIME-WAIT, which a connection reaches
+A call that ends the connection of a dial takes the dial from the ledger, but for a `connect` or `listen` that
+is refused (`TellsOne.left_by_refused`). That one lets the connection go only from TIME-WAIT, which a connection reaches
 after the user's CLOSE, or from LISTEN, where no active OPEN is (`StandsWith.refused_left`). So `DialsNotLeft` is kept
 (`StandsWith.not_left_step`). -/
 
@@ -42,17 +42,14 @@ private theorem StandsWith.refused_left (stands : StandsWith o s n before m g r)
     row.incarnation.state = .TimeWait ∨ row.incarnation.state = .Listen := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel) read
-  have listens {handle : sockets.TcpHandle} {at_ e last}
-      (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err e, last))
-      (made : tcpListenCalls p.tcp before.sockets.tcp handle at_ = ok calls) : row.incarnation.state = .TimeWait :=
-    let ⟨_, _, _, _, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran made
-    (aborts_of_left unopened taken leaves).time_wait rel ⟨rfl, row, seat, named, owned, rfl⟩
   cases call with
   | listen _ _ _ answer _ ran =>
     rw [StackEffect.tcp_view_listen] at ran
     cases answer with
     | Ok _ => exact refused.elim
-    | Err _ => exact .inl (listens ran made)
+    | Err _ =>
+      obtain ⟨_, _, _, _, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran made
+      exact .inl ((aborts_of_left unopened taken leaves).time_wait rel ⟨rfl, row, seat, named, owned, rfl⟩)
   | connect _ _ _ _ answer _ _ ran =>
     rw [StackEffect.tcp_view_connect] at ran
     cases answer with
@@ -60,30 +57,19 @@ private theorem StandsWith.refused_left (stands : StandsWith o s n before m g r)
     | Err _ =>
       obtain ⟨_, _, _, _, unopened⟩ := public_tcp_connect_err_calls p.storage.tcpEntries ran made
       exact (aborts_of_left unopened taken leaves).state read
-  | accept listener minted _ _ _ ran =>
-    have none_ (quiet : tcpAcceptCalls p.tcp p.udp before.sockets listener = ok []) : False := by
-      cases Library.ok_inj (quiet.symm.trans made)
-      cases taken
-    cases accept_run ran with
-    | port zero => exact (none_ (accept_unusable_no_call (named := minted) (.inl zero) ran)).elim
-    | hopLimit _ zero => exact (none_ (accept_unusable_no_call (named := minted) (.inr zero) ran)).elim
-    | stale row status => exact (none_ (accept_unknown_no_call (named := minted) row status ran)).elim
-    | relistenRefused row status closed nothing listen _ usable =>
-      exact .inl (listens listen ((tcpAcceptCalls_relisten row status closed nothing usable).symm.trans made))
-    | _ => exact refused.elim
   | _ => exact refused.elim
 
 /-- **Every call keeps it.** -/
 theorem StandsWith.not_left_step {seen : List (PublicObservation p)} {step : Step} {items : List UdpItem}
     (stands : StandsWith o s n before m g r) (saw : call.Saw m next seen) (follows : m.Follows seen next)
     (reached : PublicReached p after next) (records : RecordsOf n next (r.and (recordsSeen seen items)))
-    (shown : StepOf call step) (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (shown : StepOf call step) (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (tcpNow : Nat) :
     DialsNotLeft (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro d (dialled : d ∈ told.dials) x member left
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have rel' := tcpRel_of_reached reached records (stands.holds.follows follows reached)
+  have rel' := tcpRel_of_reached reached records (stands.holds.follows follows)
   obtain ⟨t, user, is, leaves⟩ := rel'.asked_of_userLeft (Uniq.mem_subLog member) left
   rw [recordOf_and] at member
   rcases List.mem_append.mp member with old | added

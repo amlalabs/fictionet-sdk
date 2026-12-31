@@ -99,14 +99,14 @@ reports off (RFC 1122 §4.2.3.9, SHLD-20). -/
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row : conn.Conn Bf Rn) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 ch : Bool) (se : Option fictionet_interface_datagrams.IcmpMessage)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -238,7 +238,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     · have h7 := hrm.settings_sync.2.2.2.2.2.2.1
       rw [hoff] at h7; exact h7
     · rw [quiet] at hsoft; cases hsoft
-  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row')) deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t ie]) := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, ⟨_, oldPmtu⟩, _⟩ := htrace
@@ -260,9 +260,9 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
         msg v6 reading (fun mtu hm => hmtu ⟨mtu, hm⟩) hv6_eq hkind_eq hcode_eq
         (by intro i ti err; cases i <;> simp) (by intro ti limit; simp)
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_quiet
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row')) deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t ie htrace hrm.no_pending_obl hent_le hquiet pmtu
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row')) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     rw [List.mem_append, List.mem_singleton] at hz
@@ -272,7 +272,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
   have hpair_eq : endsToPair row.ends = inc.pair := hrm.pair_eq hft
   have hrec_tcb : recordAt cs (toHostLog l) nm = ⟨[inc.pair], []⟩ := by
     rw [← hpair_eq]; exact recordAt_tcb hreads hrows hslot hft
-  have hev1 : EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.conn nm x1) := by
+  have hev1 : EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.conn nm x1) := by
     refine ⟨inc.pair, hproto6, by rw [← hpair_eq]; exact hqpair, ?_, fun _ hq => Option.some.inj hq.symm⟩
     unfold Holds; rw [hrec_tcb]
   have htot : (subLog nm (toHostLog l)).length = totalOwn (init ++ [inc]) := by
@@ -304,7 +304,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
       simp [entries, x1, lastCall]
     simp [hp1, hl1, ha1]
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact TcpLayerTopHandshakeArriveIcmp.hostReads_snoc_icmp hreads hrm.in_names hcs_nm

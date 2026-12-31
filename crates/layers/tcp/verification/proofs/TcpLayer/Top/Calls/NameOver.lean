@@ -23,10 +23,12 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {nm : TcpName}
+  {sizes : Option RowPlaces}
 
 /-- Each row that has the name is CLOSED, or its FIN is queued or sent. -/
 def NameShut (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
@@ -52,7 +54,7 @@ theorem NameShut.log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
 /-- A connection that ended, or that its user ended, in a reading of the log: no row holds its name with an open
 send side. -/
 theorem NameShut.of_reading (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (over : ended (proj (entries log)) = true ∨ userEndedLog log = true) : NameShut mem s nm := fun row slot same => by
@@ -74,7 +76,7 @@ theorem NameShut.of_reading (rel : TcpRel mem laws config key cookieKey deviceMt
 
 /-- A connection that ended, in a reading of the log: each row that has its name is CLOSED. -/
 theorem NameClosed.of_reading (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (over : ended (proj (entries log)) = true) : NameClosed mem s nm := fun _ slot same => by
@@ -175,7 +177,7 @@ theorem NameKept.of_call (below : nm.generation.val ≤ before.generation.val) {
 
 theorem NameKept.of_settle (laws : TcpStorageLaws mem) (numbered : nm.generation ≠ 0#u64) {at_ : Usize}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
-    {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after)) : NameKept mem before after nm := by
+    {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) : NameKept mem before after nm := by
   rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
   · exact .refl _
   intro row slot same
@@ -198,14 +200,14 @@ theorem named_number (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
 theorem NameKept.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu before l h)
     (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
     {now : U64} {q : TcpSettleCall} {a : TcpSettleAnswer} {mtu : U32}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (a, after)) : NameKept mem before after nm := by
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now q = ok (a, after)) : NameKept mem before after nm := by
   obtain ⟨numbered, below, counted⟩ := named_number rel named
   match q with
   | .inl q =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact .of_call below (callRows_in_place laws counted made)
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact .of_settle laws numbered counted made

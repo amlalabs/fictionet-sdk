@@ -30,13 +30,13 @@ def onSyn (reply : Nat → List (Slice U8)) (frame : List U8) : List (Slice U8) 
 /-- The calls up to the poll that read the answer are said as they are. -/
 structure Plain (say : ProgramCall → ProgramCall) : Prop where
   addresses : ∀ asked, say (.addresses asked true) = .addresses asked true
-  add : ∀ answer, say (.tcpAdd answer) = .tcpAdd answer
+  add : ∀ buffers answer, say (.tcpAdd buffers answer) = .tcpAdd buffers answer
   connect : ∀ h remote from_, say (.tcpConnect h remote from_ (.Ok ())) = .tcpConnect h remote from_ (.Ok ())
   poll : ∀ t answer, say (.poll t answer) = .poll t answer
 
 theorem Plain.obliges {say : ProgramCall → ProgramCall} (plain : Plain say) : Obliges (replying say) where
   addresses is := by simp only [replying]; rw [is]; exact plain.addresses _
-  add is := by simp only [replying]; rw [is]; exact plain.add _
+  add is := by simp only [replying]; rw [is]; exact plain.add _ _
   connect is := by simp only [replying]; rw [is]; exact plain.connect _ _ _
   still _ still_ := ⟨still_.1, by show List.map _ _ = []; rw [still_.2]; rfl⟩
 
@@ -163,7 +163,7 @@ theorem Read.reset {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g : Pro
 theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (replying tookEverything)) := by
   intro meets
-  have plain : Plain tookEverything := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
+  have plain : Plain tookEverything := ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withReset (fun _ => by simp [withReset])
     (fun _ f inside => by rw [List.mem_singleton.mp inside]; exact fromPeer_away ..) sources ports ipv4Ids
   obtain ⟨sent, next, ran⟩ := public_net_calls_return start calls (.tcpSendSlice h minted hello) trivial
@@ -179,7 +179,7 @@ theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : e
     (congrArg (tookEverything ∘ obliging) isA.said).trans (by
       show tookEverything (.tcpSend h hello.val sent) = _
       simp only [tookEverything, hello_fits, ↓reduceDIte])
-  have tcp := tells.1
+  have tcp := tells.1.1
   simp only [replying] at tcp
   rw [call] at tcp
   have none_ := tcp.1
@@ -217,7 +217,7 @@ def dropsData : ProgramCall → ProgramCall
 theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (replying dropsData)) := by
   intro meets
-  have plain : Plain dropsData := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
+  have plain : Plain dropsData := ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData])
     (fun _ f inside => by rcases List.mem_pair.mp inside with rfl | rfl <;> exact fromPeer_away ..) sources ports ipv4Ids
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start calls (.tcpRecvSlice h minted hello) trivial
@@ -231,7 +231,7 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k⟩ := reads made early before
   have call : dropsData (obliging a.call) = .tcpTaken h hello.length (.Err .WouldBlock) :=
     congrArg (dropsData ∘ obliging) isA.said
-  have tcp := tells.1
+  have tcp := tells.1.1
   simp only [replying] at tcp
   rw [call] at tcp
   obtain ⟨_, _, why⟩ := tcp

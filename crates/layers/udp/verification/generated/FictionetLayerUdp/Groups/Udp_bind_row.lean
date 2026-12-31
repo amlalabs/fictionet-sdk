@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetLayerUdp.Groups.Socket_bind
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

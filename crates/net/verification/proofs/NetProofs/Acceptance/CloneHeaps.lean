@@ -22,6 +22,8 @@ def global : fictionet_net.iface.heap.Heap Unit Unit where
   give_back := fun g _ => ok g
 
 theorem global_grows : Grows global where
+  later := ⟨true, rfl⟩
+  nothing _ _ _ _ _ _ := ⟨_, rfl⟩
   places _ _ g n value := ⟨_, g, rfl, by rintro _ ⟨⟩; exact same_val value n⟩
   grow g _ _ := ⟨true, g, _, rfl, rfl, fun _ => le_rfl, nofun⟩
   give_back g _ := ⟨g, rfl⟩
@@ -45,9 +47,13 @@ def anew : core.clone.Clone (Nat × Nat) := { clone := fun g => ok (g.1, 0) }
 
 /-- Two such heaps with as many requests left answer alike, whatever they counted. -/
 theorem counted_alike : AnswerAlike counted (fun g g' => g.1 = g'.1) where
-  places {_ _ g g'} := by
-    rcases g with ⟨_ | _, _⟩ <;> rcases g' with ⟨_, _⟩ <;> rintro _ _ _ _ ⟨⟩ run <;> cases Library.ok_inj run <;>
-      exact ⟨_, rfl, rfl⟩
+  places {_ _ g g' _ n _ _} is run := by
+    by_cases none_ : n = 0#usize
+    · cases Library.ok_inj ((congrArg ok (ite_eq_left none_)).symm.trans run)
+      exact ⟨g', congrArg ok (ite_eq_left none_), is⟩
+    have run := (congrArg ok (ite_eq_right none_)).symm.trans run
+    rcases g with ⟨_ | _, _⟩ <;> rcases g' with ⟨_, _⟩ <;> cases is <;> cases Library.ok_inj run <;>
+      exact ⟨_, congrArg ok (ite_eq_right none_), rfl⟩
   grow {_ g g'} := by
     rcases g with ⟨_ | _, _⟩ <;> rcases g' with ⟨_, _⟩ <;> rintro _ _ _ _ _ ⟨⟩ run <;> cases Library.ok_inj run <;>
       exact ⟨_, rfl, rfl⟩

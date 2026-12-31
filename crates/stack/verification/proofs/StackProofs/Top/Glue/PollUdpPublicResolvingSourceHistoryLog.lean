@@ -45,7 +45,7 @@ def PublicUdpSend.request (s : PublicUdpSend) : Udp.Host.SendRequest where
 
 /-- The packet an ordinary send stands for. -/
 def PublicUdpSend.packet (s : PublicUdpSend) : Udp.Host.PendingSend :=
-  ⟨s.request, some (toAddress s.source), .ready, false⟩
+  ⟨s.request, some (toAddress s.source), s.slot.val, .ready, false⟩
 
 /-- What native code did with a datagram from a named source. -/
 inductive ExplicitUdpEvent where

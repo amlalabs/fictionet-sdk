@@ -19,7 +19,7 @@ def Dials {Message : Type} (pair : Lookup.Pair Address) (x : Tagged Message) : P
   ∃ ends t b route, x = ⟨ends, some (.active pair.localSocket.port pair.remoteSocket),
     .entry (.user t (.openActive (some pair.localSocket.address) b route))⟩
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
   {pair : Lookup.Pair Address} {x y : Tagged Message}
 

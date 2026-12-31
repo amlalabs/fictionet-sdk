@@ -33,14 +33,10 @@ open UdpLayerSim
 
 /-- The facts `facts` of the layer, read through its configuration `c`. -/
 structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
-  /-- The receive buffer is the configured capacity. -/
-  settings : facts.settings = { receiveBuffer := some c.cap }
-  /-- So is the send buffer. -/
-  send_buffer : facts.sendBuffer = some c.cap
+  /-- No setting of its own: the buffers are the sockets'. -/
+  settings : facts.settings = {}
   /-- No IP options on a send. -/
   max_send_options : facts.maxSendOptions = some 0
-  /-- As many ports as rows. -/
-  max_ports : facts.maxPorts = some c.slotCount
   /-- The host's addresses are the configuration's. -/
   host_addresses : facts.hostAddresses = hostAddressesOf c
   /-- No zero-checksum tunnel port. -/

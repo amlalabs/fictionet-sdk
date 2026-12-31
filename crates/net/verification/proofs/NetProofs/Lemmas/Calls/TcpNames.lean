@@ -21,7 +21,7 @@ structure TcpNames {p : PublicProfile} (table : p.TcpTable) (h : sockets.TcpHand
     entries[UScalar.cast .Usize h.row]? = some e ∧ e.state = .Named
 
 /-- The entry a handle names has the handle's tag. -/
-private theorem TcpNames.entry {p : PublicProfile} {table : p.TcpTable} {h : sockets.TcpHandle}
+theorem TcpNames.entry {p : PublicProfile} {table : p.TcpTable} {h : sockets.TcpHandle}
     (names : TcpNames table h) : ∃ entries e,
       p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref table.entries = ok entries ∧
       entries[UScalar.cast .Usize h.row]? = some e ∧ e.state = .Named ∧ e.tag = h.tag := by
@@ -32,7 +32,7 @@ private theorem TcpNames.entry {p : PublicProfile} {table : p.TcpTable} {h : soc
   exact ⟨entries, e, read, here, state, same⟩
 
 /-- An entry in use under the handle's tag is one the handle names. -/
-private theorem TcpNames.of_entry {p : PublicProfile} {table : p.TcpTable} {h : sockets.TcpHandle} {entries e}
+theorem TcpNames.of_entry {p : PublicProfile} {table : p.TcpTable} {h : sockets.TcpHandle} {entries e}
     (tag : h.tag ≠ 0#u64)
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref table.entries = ok entries)
     (here : entries[UScalar.cast .Usize h.row]? = some e) (state : e.state = .Named) (same : e.tag = h.tag) :
@@ -54,30 +54,30 @@ theorem TcpNames.kept {p : PublicProfile} {before after : p.TcpTable} {h : socke
   obtain ⟨tags, named⟩ := each _ _ _ here now
   exact .of_entry names.tag finalRead now (by_contra fun other => named other state) (tags.trans same)
 
-/-- The call took the row of `h`: it was free, and `h` names it now. No handle that named a row
-named this one, and each names its own still. -/
+/-- A handle that names a row does not have the row of a new socket. -/
+theorem TcpNames.apart {p : PublicProfile} {table : p.TcpTable} {h other : sockets.TcpHandle} (names : TcpNames table other)
+    (open_ : TcpRowOpen p.tcp table h) : h.row ≠ other.row := fun same => by
+  obtain ⟨_, _, read, here, state, -⟩ := names.entry
+  exact nomatch state.symm.trans (open_.free read (same ▸ here))
+
+/-- The call took the row of `h`: it was free, or the table had no such row (`TcpRowOpen`), and `h` names it now. No
+handle that named a row named this one, and each names its own still. -/
 structure TcpOpened {p : PublicProfile} (before after : p.TcpTable) (h : sockets.TcpHandle) : Prop where
-  free : ∃ entries e, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries = ok entries ∧
-    entries[UScalar.cast .Usize h.row]? = some e ∧ e.state = .Free
+  free : TcpRowOpen p.tcp before h
   names : TcpNames after h
   others : ∀ other, TcpNames before other → h.row ≠ other.row ∧ TcpNames after other
 
-/-- A row taken and then changed only by calls that keep the tags is opened. -/
-theorem TcpOpened.of_taken {p : PublicProfile} {before taken after : p.TcpTable} {h : sockets.TcpHandle}
-    {entries final old generation} (row : TcpRowTaken p.tcp before taken h entries final old generation)
-    (kept : TcpTagsKept p.tcp taken after) : TcpOpened before after h where
-  free := ⟨entries, old, row.read, row.was, row.free⟩
-  names := (TcpNames.of_entry row.tag row.left row.now rfl rfl).kept kept
-  others other names := by
-    obtain ⟨_, e, read, here, state, same⟩ := names.entry
-    cases Library.ok_inj (row.read.symm.trans read)
-    have apart : (UScalar.cast .Usize other.row : Usize) ≠ UScalar.cast .Usize h.row := by
-      intro eq
-      rw [eq, row.was] at here
-      cases here
-      rw [row.free] at state
-      cases state
-    exact ⟨fun eq => apart (by rw [eq]),
-      (TcpNames.of_entry names.tag row.left ((row.others _ apart).trans here) state same).kept kept⟩
+/-- A row that `add_tcp` gave, changed then only by calls that keep the tags, is opened. -/
+theorem TcpOpened.of_added {p : PublicProfile} {ss next : p.Sockets} {after : p.TcpTable} {h : sockets.TcpHandle} {buffers}
+    (sized : TcpTableSized p.tcp ss.tcp) (add : sockets.SocketSet.add_tcp p.tcp p.udp ss buffers = ok (.Ok h, next))
+    (kept : TcpTagsKept p.tcp next.tcp after) : TcpOpened ss.tcp after h := by
+  have free := add_tcp_free p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries sized add
+  refine ⟨free, ?_, fun other names => ⟨names.apart free, ?_⟩⟩
+  · obtain ⟨tag, _, _, read, here⟩ := add_tcp_named p.storage.tcpEntries add
+    exact (TcpNames.of_entry tag read here rfl rfl).kept kept
+  · obtain ⟨_, _, read, here, state, same⟩ := names.entry
+    obtain ⟨_, left, there⟩ :=
+      add_tcp_keeps_used p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries sized (by rw [state]; nofun) add read here
+    exact (TcpNames.of_entry names.tag left there state same).kept kept
 
 end NetCalls

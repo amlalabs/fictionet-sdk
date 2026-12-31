@@ -21,11 +21,11 @@ theorem tcpFreeUnnamed_of_new
     (rows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {id : U32} {config : fictionet_layer_tcp.memory.Config} {arenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {fresh host : fictionet_layer_tcp.Tcp TM B G C O}
-    {entries : TE} {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {entries : TE} {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (start : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst config arenas key = ok (some fresh))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst fresh host cookieKey)
-    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
+    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) = ok (.Ok ss)) :
     TcpFreeUnnamed tcp ss.tcp := by
   intro _ _ i row _ slot
   rw [(socket_set_new_fields new).tcpHostEq] at slot
@@ -36,11 +36,11 @@ theorem tcpListens_of_new
     (rows : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {id : U32} {config : fictionet_layer_tcp.memory.Config} {arenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {fresh host : fictionet_layer_tcp.Tcp TM B G C O}
-    {entries : TE} {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {entries : TE} {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (start : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst config arenas key = ok (some fresh))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst fresh host cookieKey)
-    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
+    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) = ok (.Ok ss)) :
     TcpLayerTopJoin.ListensEmpty tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host := by
   rw [(socket_set_new_fields new).tcpHostEq]
   exact TcpLayerTopJoin.fresh_rows_listen rows start installed
@@ -49,11 +49,11 @@ theorem tcpListens_of_new
 theorem tcpNamedNumbered_of_new (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {id : U32} {host : fictionet_layer_tcp.Tcp TM B G C O} {entries : TE}
-    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
+    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) = ok (.Ok ss)) :
     TcpNamedNumbered tcp ss.tcp := by
-  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp new
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

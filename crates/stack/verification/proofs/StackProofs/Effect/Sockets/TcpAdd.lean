@@ -1,92 +1,137 @@
-import FictionetStack.Groups.sockets_Full
-import FictionetStack.Groups.sockets_SocketSet_add_tcp
-import FictionetStack.Groups.sockets_TcpHandle
-import FictionetStack.Groups.sockets_tcp_TcpSockets_add_loop
-import FictionetStack.Groups.sockets_TcpEntry_EMPTY
-import CoreProofs.Lemmas.Loop.Admissible
+import FictionetStack.Groups.sockets_tcp_TcpSockets_add
 import Library
+import TcpLayer.Top.Calls.MemoryMut
 
-/-! # The entries `add_tcp` writes, whatever it answers
+/-! # `TcpSockets.add`, the one place proofs read it
 
-`StackProofs.Effect.AddTcp` says which row a new handle names. An `add_tcp` that answers `Full` can have
-written an entry too: a free one past the last row a handle can name. -/
+`add` looks for a row that a new socket can have, and names it. Where a row takes its memory at an open, any free row will
+do: the table grows by one when it has none, and the row gets memory of the size asked for. -/
 
-open Aeneas Aeneas.Std Result
-open fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
 namespace StackEffect
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+local notation "Table" => sockets.tcp.TcpSockets TM TE B G C O
+local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- The entries `add` writes on its walk: an entry given back as it was, or a free one that takes a
-name. -/
-inductive NamesGiven (tcp : sockets.TcpMemory TM TE B G C O) : TE → TE → Prop
-  | over (t : TE) : NamesGiven tcp t t
-  | passed {t last : TE} {es back} {i : Usize}
-      (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut t = ok (es, back))
-      (rest : NamesGiven tcp (back (es.set_opt i es[i]?)) last) : NamesGiven tcp t last
-  | named {t last : TE} {es back} {i : Usize} {old new : sockets.TcpEntry}
-      (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut t = ok (es, back))
-      (here : es[i]? = some old) (free : old.state = .Free) (names : new.state = .Named)
-      (unopened : new.opened = none)
-      (rest : NamesGiven tcp (back (es.set_opt i (some new))) last) : NamesGiven tcp t last
+/-- The row at `at_` was given memory with `places`: the row `add` goes on with, if any, and the host after it. -/
+inductive TcpRowFitted (tcp : sockets.TcpMemory TM TE B G C O) (host : fictionet_layer_tcp.Tcp TM B G C O) (at_ : Usize)
+    (places : sockets.layout.TcpPlaces) : Option Usize → fictionet_layer_tcp.Tcp TM B G C O → Prop
+  /-- The storage refused the memory. -/
+  | refused {rows} (memory : tcp.row_memory host.rows places = ok (none, rows)) :
+      TcpRowFitted tcp host at_ places none { host with rows }
+  /-- It came, and TCP took it or not. -/
+  | fits {new rows did next} (memory : tcp.row_memory host.rows places = ok (some new, rows))
+      (refit : fictionet_layer_tcp.Tcp.refit tcp.fictionet_layer_tcpmemoryMemoryInst { host with rows } at_ new =
+        ok (did, next)) : TcpRowFitted tcp host at_ places (if did then some at_ else none) next
 
-private theorem add_loop_names {set : U32} {rows : Usize} : ∀ (t : TE) (count i : Usize) res,
-    sockets.tcp.TcpSockets.add_loop tcp t count set rows i = ok res → NamesGiven tcp t res.2.1 := by
-  apply sockets.tcp.TcpSockets.add_loop.fixpoint_induct tcp set rows
-    (motive := fun loop => ∀ t count i res, loop t count i = ok res → NamesGiven tcp t res.2.1)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih t count i res run
-    dsimp only at run
-    split at run
-    · obtain ⟨⟨es, back⟩, lent, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
-      cases here : es[i]? with
-      | none =>
-        rw [here] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        exact .passed (i := i) lent (by rw [here]; exact ih _ _ _ _ run)
-      | some e =>
-        rw [here] at run
-        have passed {next : Usize} (run : loop (back (es.set_opt i (some e))) count next = ok res) :
-            NamesGiven tcp t res.2.1 := .passed (i := i) lent (by rw [here]; exact ih _ _ _ _ run)
-        cases state : e.state with
-        | Named | Leaving =>
-          simp only [state, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          exact passed run
-        | Free =>
-          simp only [state, Std.bind_ok, ↓reduceIte] at run
-          split at run
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨row, _, run⟩ := Library.bind_ok_inv run
-            cases row with
-            | none =>
-              obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-              exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (ih _ _ _ _ run)
-            | some _ =>
-              cases Library.ok_inj run; exact .named lent here state rfl (by rw [sockets.TcpEntry.EMPTY]) (.over _)
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            exact passed run
-    · cases Library.ok_inj run; exact .over _
+/-- Only the row that got the memory is gone on with. -/
+theorem TcpRowFitted.row {host next : fictionet_layer_tcp.Tcp TM B G C O} {at_ row : Usize} {places found}
+    (fitted : TcpRowFitted tcp host at_ places found next) (is : found = some row) : at_ = row := by
+  cases fitted with
+  | refused => cases is
+  | fits => split at is <;> cases is; rfl
 
-/-- `add_tcp` writes entries and the count of the TCP table, and nothing else. -/
-theorem socketSet_add_tcp_names {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {answer : core.result.Result sockets.TcpHandle sockets.Full}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, after)) :
-    ∃ entries count, after = { ss with tcp := { ss.tcp with entries, count } } ∧
-      NamesGiven tcp ss.tcp.entries entries := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run
-  obtain ⟨⟨_, _⟩, add, run⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  obtain ⟨_, _, add⟩ := Library.bind_ok_inv add
-  obtain ⟨⟨_, _, _⟩, loop, add⟩ := Library.bind_ok_inv add
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj add
-  exact ⟨_, _, rfl, add_loop_names _ _ _ _ loop⟩
+/-- `add` finds the row for a new socket, or makes one, in the table `larger`; the last table is the one after that row
+got its memory, before it has a name. -/
+inductive TcpRowFound (tcp : sockets.TcpMemory TM TE B G C O) (before : Table)
+    (buffers : sockets.layout.TcpBuffers) : (larger : Table) → Option Usize → Table → Prop
+  /-- Rows keep the memory they came with. -/
+  | kept {found} (keeps : tcp.AT_OPEN = ok false)
+      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨buffers.receive_bytes, buffers.send_bytes⟩ =
+        ok found) : TcpRowFound tcp before buffers before found before
+  /-- A row was free. -/
+  | free {rows at_ places found host} (gives : tcp.AT_OPEN = ok true)
+      (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
+      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok (some at_))
+      (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (fitted : TcpRowFitted tcp before.host at_ places found host) : TcpRowFound tcp before buffers before found { before with host }
+  /-- None was, and the table did not grow. -/
+  | full {rows after} (gives : tcp.AT_OPEN = ok true)
+      (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
+      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok none)
+      (grew : sockets.tcp.TcpSockets.grow tcp before = ok (false, after)) : TcpRowFound tcp before buffers after none after
+  /-- None was, and the table has one more. -/
+  | made {rows larger places found host} (gives : tcp.AT_OPEN = ok true)
+      (counted : sockets.tcp.TcpSockets.rows tcp before = ok rows)
+      (looked : sockets.tcp.TcpSockets.free_row tcp before ⟨0#usize, 0#usize⟩ = ok none)
+      (grew : sockets.tcp.TcpSockets.grow tcp before = ok (true, larger))
+      (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (fitted : TcpRowFitted tcp larger.host rows places found host) : TcpRowFound tcp before buffers larger found { larger with host }
+
+private theorem fitted_ran {table : Table} {at_ : Usize} {places : sockets.layout.TcpPlaces} {found} {after : Table}
+    (ran : (do
+      let (t, back) ← fictionet_layer_tcp.Tcp.memory_mut Mem table.host
+      let (memory, t1) ← tcp.row_memory t places
+      match memory with
+      | none => ok (none, { table with host := back t1 })
+      | some memory => do
+        let (did, next) ← fictionet_layer_tcp.Tcp.refit Mem (back t1) at_ memory
+        if did then ok (some at_, { table with host := next }) else ok (none, { table with host := next })) =
+          ok (found, after)) :
+    ∃ host, TcpRowFitted tcp table.host at_ places found host ∧ after = { table with host } := by
+  simp only [TcpTop.memory_mut_eq, Std.bind_ok, uncurry_apply_pair] at ran
+  obtain ⟨⟨memory, rows⟩, asked, ran⟩ := Library.bind_ok_inv ran
+  cases memory with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨_, .refused asked, rfl⟩
+  | some new =>
+    obtain ⟨⟨did, next⟩, refit, ran⟩ := Library.bind_ok_inv ran
+    refine ⟨next, ?_⟩
+    cases did <;> obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran <;> exact ⟨.fits asked refit, rfl⟩
+
+private theorem fitted_row_ran {before after : Table} {buffers found} (gives : tcp.AT_OPEN = ok true)
+    (ran : sockets.tcp.TcpSockets.fitted_row tcp before buffers = ok (found, after)) :
+    ∃ larger, TcpRowFound tcp before buffers larger found after := by
+  unfold sockets.tcp.TcpSockets.fitted_row at ran
+  obtain ⟨rows, counted, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨free, looked, ran⟩ := Library.bind_ok_inv ran
+  cases free with
+  | none =>
+    obtain ⟨⟨more, larger⟩, grew, ran⟩ := Library.bind_ok_inv ran
+    cases more with
+    | false =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+      exact ⟨_, .full gives counted looked grew⟩
+    | true =>
+      obtain ⟨places, asked, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨host, fitted, rfl⟩ := fitted_ran ran
+      exact ⟨_, .made gives counted looked grew asked fitted⟩
+  | some at_ =>
+    obtain ⟨places, asked, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨host, fitted, rfl⟩ := fitted_ran ran
+    exact ⟨_, .free gives counted looked asked fitted⟩
+
+/-- What `add` did: it names the row it found, and without one it refuses. -/
+theorem tcpSockets_add_ran {before after : Table} {buffers answer}
+    (ran : sockets.tcp.TcpSockets.add tcp before buffers = ok (answer, after)) :
+    ∃ larger found mid, TcpRowFound tcp before buffers larger found mid ∧ match found with
+      | none => answer = .Err () ∧ after = mid
+      | some at_ => sockets.tcp.TcpSockets.name tcp mid at_ = ok (answer, after) := by
+  unfold sockets.tcp.TcpSockets.add at ran
+  obtain ⟨atOpen, whether, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨mid, found⟩, looked, ran⟩ := Library.bind_ok_inv ran
+  have ⟨larger, looked⟩ : ∃ larger, TcpRowFound tcp before buffers larger found mid := by
+    cases atOpen with
+    | false =>
+      obtain ⟨_, sizes, looked⟩ := Library.bind_ok_inv looked
+      cases Library.ok_inj sizes
+      obtain ⟨_, looked, is⟩ := Library.bind_ok_inv looked
+      cases Library.ok_inj is
+      exact ⟨_, .kept whether looked⟩
+    | true =>
+      obtain ⟨⟨_, _⟩, fitted, is⟩ := Library.bind_ok_inv looked
+      cases Library.ok_inj is
+      exact fitted_row_ran whether fitted
+  refine ⟨larger, found, mid, looked, ?_⟩
+  cases found with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨rfl, rfl⟩
+  | some _ => exact ran
 
 end StackEffect

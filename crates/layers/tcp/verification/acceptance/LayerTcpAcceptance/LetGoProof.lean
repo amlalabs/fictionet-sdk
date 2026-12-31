@@ -1,6 +1,7 @@
 import LayerTcpAcceptance.LetGo
 import LayerTcpAcceptance.SettleFormMeets
 import TcpLayer.Top.Calls.LetGo
+import LayerTcpAcceptance.ReleaseMutants
 
 /-! # TCP sends what the layer below put off when that layer lets go: `LetGo` holds -/
 
@@ -19,11 +20,11 @@ theorem let_go_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (run : (tcpTakes mem).LayerInst.unblocked s = ok free) :
     let form := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
     (∀ w, (tcpTakes mem).LayerInst.wake free = ok w → w.val ≤ form.latest l ∨
-      ∀ cs, Reads c l cs → ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
+      ∀ cs, Reads mem c l cs → ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
         NoneLate i.agreed (proj (entries i.log)) w.val) ∧
     ∀ now s' es, (tcpTakes mem).LayerInst.prepare free now = ok (none, s') →
       TcpRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val s' (l ++ es) h →
-      ∀ cs, Reads c (l ++ es) cs → ∀ nm ∈ names (toHostLog (project (l ++ es))), ∀ i ∈ cs nm,
+      ∀ cs, Reads mem c (l ++ es) cs → ∀ nm ∈ names (toHostLog (project (l ++ es))), ∀ i ∈ cs nm,
         NoneLate i.agreed (proj (entries i.log)) (form.clock l now) := by
   constructor
   · intro w wakes
@@ -36,10 +37,10 @@ theorem let_go_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       i x owed
 
 /-- `LetGo` holds of TCP as it runs. -/
-theorem tcp_let_go : LetGo tcpTakes Tcp.settle := by
+theorem tcp_let_go : LetGo tcpTakes Tcp.settle Tcp.refit := by
   intro M Bf Rn Rw Ow mem laws counts
   refine ⟨fun c => GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val, gives_starts counts,
-    fun c => ⟨?_, fun s l h given free run => ?_⟩⟩
+    fun memoryOf c => ⟨?_, fun s l h given free run => ?_⟩⟩
   · rw [settlesBy_runs]
     exact tcp_meets_settle_form
   · obtain ⟨wakes, sends⟩ := let_go_of_rel c given.1 run

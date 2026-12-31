@@ -26,10 +26,10 @@ theorem tellsUdp_close_refused {m : PublicModel p} (reached : PublicReached p be
     (program : ProgramOf o s before g r) {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64)
     {e : sockets.InvalidHandle} {next : p.UdpTable}
     (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (.Err e, next))
-    (r' : Records) (addressing : iface.Addressing) {clock : Nat} :
-    TellsUdp s r' addressing clock [] [] g g (.udpClose handle (.Err e)) := by
+    (r' : Records) (addressing : iface.Addressing) {clock : Nat} {denied : Denied → Prop} :
+    TellsUdp s r' addressing clock denied [] [] g g (.udpClose handle (.Err e)) := by
   obtain ⟨-, refused, -⟩ :=
-    udpSockets_close_outcome p.storage.udpLayer.rows p.storage.udpEntries reached.udp.carrier.table minted ran
+    udpSockets_close_outcome p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory reached.udp.carrier.table minted ran
   exact ⟨rfl, rfl, fun held => program.udp_not_refused held refused, rfl⟩
 
 #print axioms tellsUdp_close_refused

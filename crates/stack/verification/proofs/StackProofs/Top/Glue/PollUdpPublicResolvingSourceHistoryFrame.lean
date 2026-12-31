@@ -1,5 +1,6 @@
 import UdpLayer.Top.NextLeft
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+import UdpLayer.Top.SocketsKept
 
 /-! # Frame for a native step that writes one UDP row
 
@@ -31,12 +32,14 @@ structure UdpSendRowWritten (mem : memory.Memory UM U P Rows Addr) (before after
   remote : row'.remote = row.remote
   bootstrap : row'.bootstrap = row.bootstrap
   rx : row'.rx = row.rx
+  size : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx row'.tx
 
 /-- Only the send queue changed, and how many of its datagrams wait for the layer below. -/
 theorem UdpSendRowWritten.of_tx {mem : memory.Memory UM U P Rows Addr} {before after : UdpState} {slot : Usize}
     {row : Socket U P} {tx : Queue U P} {waiting : Usize}
-    (one : OneRow mem before after slot row { row with tx, waiting }) :
-    UdpSendRowWritten mem before after slot row { row with tx, waiting } := ⟨one, rfl, rfl, rfl, rfl, rfl⟩
+    (one : OneRow mem before after slot row { row with tx, waiting })
+    (size : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx) :
+    UdpSendRowWritten mem before after slot row { row with tx, waiting } := ⟨one, rfl, rfl, rfl, rfl, rfl, size⟩
 
 /-- What is queued on row `slot` after the step, and nothing else. -/
 structure PublicSourceRowStep (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s : UdpState)
@@ -56,6 +59,7 @@ structure PublicSourceRunStep (q q' : Udp.Host.RunWithResolution) (slot : Usize)
   host : q'.udp.host = q.udp.host
   errors : q'.udp.errors = q.udp.errors
   binds : q'.udp.ephemeralBinds = q.udp.ephemeralBinds
+  sockets : q'.udp.sockets = q.udp.sockets
   agrees : q'.agrees
   queueMap : tagged'.map Prod.snd = q'.pending
   other : ∀ i, i ≠ slot → pendingAtRow i tagged' = pendingAtRow i tagged
@@ -64,7 +68,7 @@ structure PublicSourceRunStep (q q' : Udp.Host.RunWithResolution) (slot : Usize)
 theorem PublicSourceRunStep.refl {q : Udp.Host.RunWithResolution} {tagged : List (Usize × Udp.Host.PendingSend)}
     (agrees : q.agrees) (queueMap : tagged.map Prod.snd = q.pending) (slot : Usize) :
     PublicSourceRunStep q q slot tagged tagged :=
-  ⟨rfl, rfl, rfl, agrees, queueMap, fun _ _ => rfl, fun _ h => .inl h⟩
+  ⟨rfl, rfl, rfl, rfl, agrees, queueMap, fun _ _ => rfl, fun _ h => .inl h⟩
 
 theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {s s' : UdpState} {q q' : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
@@ -117,10 +121,10 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
       bootstrapMode := by rw [w.fields]; exact b.bootstrapMode
       ephemeral := by rw [w.fields, runs.binds]; exact b.ephemeral
       count := hCount'
-      slots := (udpSlotCount_replace (uRowsPf mem) b.count hCount' fun i _ => by
-        rw [hRows]; split
-        · rename_i h; subst h; exact ⟨fun _ => ⟨row, w.read⟩, fun _ => ⟨_, rfl⟩⟩
-        · exact Iff.rfl).trans b.slots
+      sockets := by
+        rw [runs.sockets]
+        exact b.sockets.written w.read hRows { rx := w.rx ▸ .refl _, tx := w.size } w.port w.address w.remote
+      all := by rw [runs.sockets]; exact b.all
       ports := fun p => ?_
       nodup := by rw [runs.host]; exact b.nodup
       apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => ?_
@@ -172,7 +176,7 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
         by rw [runs.host]; exact RxQueue.socket prior.rx w.rx w.port w.address w.remote,
         by rw [runs.host]; exact step.queue⟩
     · obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi old
-      refine ⟨handle, by rw [runs.host]; exact rx, es, met, pay, tx.view, tx.cap, fun e he hSlot => ?_, ?_,
+      refine ⟨handle, by rw [runs.host]; exact rx, es, met, pay, tx.view, fun e he hSlot => ?_, ?_,
         by rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j]; exact tx.plain, tx.packed⟩
       · exact tx.tracked e ((step.others e (hSlot ▸ h)).mp he) hSlot
       · rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j, runs.host, runs.other i h]; exact tx.ordinary

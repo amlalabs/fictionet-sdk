@@ -86,7 +86,7 @@ theorem RowsHeld.owns_fwd (H : RowsHeld mem laws s rows₁) {l : List (CallsEv M
   exact ⟨i, _, hs1, hcl, hid, hm1⟩
 
 /-- `RowsInv`, `NotBeforeInv` and `DueInv` at the same witness after a write in a send room. -/
-theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem witness_of_rowsHeld {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (H : RowsHeld mem laws s rows₁)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -114,6 +114,9 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           exact w1
         closed_inc_ended := fun nm hnm inc hinc hna =>
           hrows.closed_inc_ended nm hnm inc hinc (fun h => hna (H.owns_fwd h))
+        ungiven_places := hrows.ungiven_places.of_slots fun i r₁ hs => by
+          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
+          exact ⟨r, hs0, .inl rfl⟩
         unique_tcb := fun i j r1 r2 hne hs1 hs2 => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs1
           obtain ⟨r', hs0', t', rfl, -, -⟩ := H.slot_back hs2
@@ -168,11 +171,11 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
 
 /-- `TcpTopRel` after a write in a send room, with `RowsInv`, `NotBeforeInv` and
 `DueInv` at the witness `cs`. -/
-theorem tcpTopRel_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem tcpTopRel_of_rowsHeld {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (H : RowsHeld mem laws s rows₁)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows₁ } l h ∧

@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.UdpTableReused
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 import StackProofs.Top.Glue.PollUdpRefusalTold
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
@@ -53,19 +55,24 @@ theorem StandaloneEgressEntry.told {cfg final : ifaceOn! lm im}
   | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
   | acquiring _ _ _ _ _ pull prepare => exact prepare_bootstrap_told prepare (pull_phase_told pull)
 
+variable (layer : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+  (entriesLaw : Machines.Storage.SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+    udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (memory : StackEffect.StorageSliceVec.UdpMemoryLaws udp)
+include layer entriesLaw memory
+
 theorem poll_told
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, prepared, loop, sweep, _⟩ :=
     (public_poll_run_iff driver tcp udp before after timestamp answer).mp run
-  rw [udpEndEgress_same sweep]
+  rw [((udpEndEgress_swept sweep).reused layer entriesLaw memory).layer]
   exact egress_loop_told loop (poll_before_egress_told prepared)
 
 theorem poll_egress_told
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : after.sockets.udp.udp.send_error = none := by
   obtain ⟨_, _, _, _, _, _, _, _, _, calls⟩ := (standalone_egress_run_iff driver tcp udp).mp run
-  rw [udpEndEgress_same calls.sweep]
+  rw [((udpEndEgress_swept calls.sweep).reused layer entriesLaw memory).layer]
   exact egress_loop_told calls.loop calls.entered.told
 
 theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
@@ -75,7 +82,7 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
   cases calls.receive with
   | empty _ _ finish _ =>
     have entered := calls.entry
-    rw [udpFinishPoll_same finish]
+    rw [((udpFinishPoll_swept finish).reused layer entriesLaw memory).layer]
     change ready.sockets.udp.udp.send_error = none
     generalize ready.ifaceState = s at entered
     generalize ready.sockets = ss at entered ⊢
@@ -83,7 +90,7 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
     | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
     | acquiring _ _ _ pull again => exact prepare_bootstrap_told again (pull_phase_told pull)
   | frame _ _ _ _ _ _ pull finish _ =>
-    rw [udpFinishPoll_same finish]
+    rw [((udpFinishPoll_swept finish).reused layer entriesLaw memory).layer]
     exact pull_phase_told pull
 
 #print axioms poll_told

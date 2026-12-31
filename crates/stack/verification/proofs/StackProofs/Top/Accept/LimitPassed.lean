@@ -25,7 +25,7 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
   intro clock later
   obtain ⟨cs, c, log, named, reads, now, -, over⟩ := over
   obtain ⟨last, rfl⟩ := TcpTop.last_now reads named now
-  have reads := tcpHost_code s ▸ reads
+  have reads := tcpHost_code s _ ▸ reads
   have answers := TcpTop.AnswersHeard.of_unheard unheard
   obtain ⟨before, x, after, t, split, is, opens, y, there, e, read, starts, late⟩ :=
     TcpTop.timed_out reads named answers ((answers.shaped reads named).finless unheard)

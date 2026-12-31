@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,8 +31,7 @@ def sockets.tcp.TcpSockets.new
   Clause0_Clause0_Rows Clause0_Clause0_Owed) (set : Std.U32)
   (host : fictionet_layer_tcp.Tcp TM Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (entries : Clause0_Entries) (receive_bytes : Std.Usize)
-  (send_bytes : Std.Usize) :
+  (entries : Clause0_Entries) :
   Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   := do
@@ -42,8 +41,6 @@ def sockets.tcp.TcpSockets.new
       host,
       entries,
       count := 0#usize,
-      receive_bytes,
-      send_bytes,
       now := 0#u64,
       due_at := core.num.U64.MAX,
       input := false,

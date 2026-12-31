@@ -14,10 +14,10 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
-theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n at_ : Usize}
+theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n at_ : Usize}
     {s next : Udp X M P R AD} {l h q tagged} {udp : Run} {taken : Taken} {place : Nat} {old new : Socket M P}
     {g : Nat → List Taken}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map PendingSend.taken)
     (consumed : ConsumedSend mem c s next q.udp udp (ups h) n g taken at_ place old new)
@@ -31,11 +31,8 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n at_ : Usize
         { udp := { udp with sending := (tagged'.map Prod.snd).map PendingSend.taken }
           pending := tagged'.map Prod.snd }
       ∀ l' h', (∀ i, handlePort (ups h') i = handlePort (ups h) i) →
-        Rfc.Runs (fun state : RunWithResolution =>
-          facts.Coherent ∧ state = { udp := { host := { ports := [] } } })
-          (ResolutionEvent.step facts) l' after →
-        Kept (formWithResolution Msg facts) udpResolutionReading l' h' →
-        ResolutionCallRel mem c facts n next l' h' after tagged' := by
+        ledger.Holds l' h' after →
+        ResolutionCallRel mem c ledger n next l' h' after tagged' := by
   have here := consumed.here
   rw [canonical at_, List.getElem?_map, Option.map_eq_some_iff] at here
   obtain ⟨packet, here, rfl⟩ := here
@@ -43,7 +40,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n at_ : Usize
   have pending : q.pending = earlier.map Prod.snd ++ packet :: later.map Prod.snd := by
     rw [← related.queueMap, List.map_append, List.map_cons]
   refine ⟨earlier, packet, later, here, pending, rfl, ?_⟩
-  intro tagged' after l' h' up run kept
+  intro tagged' after l' h' up held
   have permutation : udp.sending.Perm after.udp.sending := by
     obtain ⟨pre, post, whole, left⟩ := consumed.split
     rw [left]
@@ -52,7 +49,7 @@ theorem ResolutionCallRel.consumed_send {c : Cfg} {facts : Facts} {n at_ : Usize
     refine List.perm_middle.trans (.of_eq ?_)
     simp only [after, tagged', List.map_append]
   have queues := pendingAtRow_erased (i := at_) (earlier := earlier) (later := later) packet
-  refine .of_sends rows run kept (sim_ups (sim_sending_perm sim permutation) up) rfl rfl
+  refine .of_sends rows held (sim_ups (sim_sending_perm sim permutation) up) rfl rfl
     ((RowsWithSends.sending_perm consumed.left permutation).congr rfl rfl up) (fun j _ => ?_) (fun entry member => ?_)
     (related.waits_at consumed.within consumed.read consumed.rows queues (consumed.waits _))
   · rw [queues, canonical, canonical]

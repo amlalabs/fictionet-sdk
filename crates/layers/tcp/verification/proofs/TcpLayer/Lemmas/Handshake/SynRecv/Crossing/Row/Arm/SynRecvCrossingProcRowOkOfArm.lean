@@ -172,7 +172,7 @@ with the "may mark" test proved (`ecnMayMark_snoc_crossing`) and the awaited-row
 reads taken from `RowReads.awaited_fresh` and `RowReads.awaited_quiet` of the
 row against its last log. -/
 theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
@@ -215,7 +215,7 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
         rs.queued) = true)
     (hpass : passiveOpen inc.proto = false)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
-    ProcRowOk mem laws config key cookieKey deviceMtu
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
       { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair

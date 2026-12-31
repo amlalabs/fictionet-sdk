@@ -89,7 +89,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The awaited sent dispatch over the carried relation** (see the module comment). -/
 theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -99,7 +99,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -259,7 +259,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
           { row with now := eff } inc.proto sg x hxseg cross (by omega)
           env.send_max_lim (by omega) peer own
       exact ⟨hawaited, irs, covering⟩
-    rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
+    rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived (config.receive_bytes (slotRecordId at_ row)) key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
         mark general
@@ -270,7 +270,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
           (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
           (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-          (rb := config.receive_bytes) (key := key) (net := netSwap (netOf net))
+          (rb := config.receive_bytes (slotRecordId at_ row)) (key := key) (net := netSwap (netOf net))
           (c := { row with now := eff }) (c1 := c1)
           (a := inc.agreed) (p := inc.proto) (rs := rs) (t := eff.val)
           (bts := segIn.bytes) (arv := (arrOf srcA dstA segIn seg).arrival)
@@ -292,11 +292,11 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         hopen hce' general crossing final
         ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
           ((hRowsPlus.reads hslot hgl).challenge_sync hft).2
-            config.receive_bytes key⟩).toQuietArrive
+            (config.receive_bytes (slotRecordId at_ row)) key⟩).toQuietArrive
 
 /-- **Route 15** (`synRecv_sent_crossing_carried`): the awaited sent row, no timer due. -/
 theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}

@@ -58,7 +58,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.bind_items
   obtain ⟨_, _, _, _, _, again, settings, step, rfl⟩ := udpBind_made rfl saw
   obtain rfl := here.unique again
   rw [PublicObservation.udps_append] at read
-  rcases step with ⟨-, rfl, none_⟩ | ⟨slot, row, outcome, final, enters, run, _, _, _, -, rfl⟩
+  rcases step with ⟨-, rfl, none_⟩ | ⟨slot, row, outcome, final, enters, run, _, _, _, _, -, rfl⟩
   · exact .inl ⟨read.unique (settings.2.2.2.2.2.2.items.append .nil), none_⟩
   · exact .inr ⟨slot, row, outcome, final, enters, run,
       read.unique (settings.2.2.2.2.2.2.items.append (.of_ran _ _))⟩
@@ -72,7 +72,10 @@ theorem udpBind_calls {ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tc
         { address := at_.address, port := at_.port, remote := none } = ok (.Bound port, next)) ∧
       udpCalls (ordinaryIn items) = [.bound ⟨at_.address, at_.port, none⟩ port slot] := by
   obtain ⟨iface, copied, table, here, bind, -, passed⟩ := saw.bind_items read
-  obtain ⟨slot, row, port, enters, there, free, bound⟩ := (udpSockets_checked_bind_of_run bind).bound_at
+  obtain ⟨slot, row, port, enters, there, -, bound⟩ := (udpSockets_checked_bind_of_run bind).bound_at
+  have free : UdpLayerSim.Unbound (udpMemOf p.udp) row := by
+    cases (UdpLayerSim.bind_at_effect _ _ _ _ _ _).mp bound with
+    | named _ read free | drawn _ read free => exact Option.some.inj (Library.ok_inj (read.symm.trans there)) ▸ free
   obtain ⟨_, _, entries, _⟩ := p.storage.udpEntries copied.entries
   obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of entries enters
   refine ⟨iface, copied, here, slot, row, port, ⟨enters, there, free⟩, selected.row, ⟨_, bound⟩, ?_⟩

@@ -126,7 +126,7 @@ theorem receive_takes_unread (rel : TcpRel mem laws config key cookieKey deviceM
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans is))
     exact (rows.rows.slot_wf nm.row row slot).recv_ring
   obtain ⟨x, s', es, ran, after, -⟩ :=
-    (tcp_meets_open_resolution_with_settle (laws := laws)).call now (.inl (.ReceiveRead nm count, data)) trivial before
+    (tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none) (laws := laws)).call now (.inl (.ReceiveRead nm count, data)) trivial before
   obtain ⟨⟨⟨answer, out⟩, s₁⟩, call, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   have host := TcpLayerAnswers.in_place_call call

@@ -187,7 +187,7 @@ namespace TcpLayerTopRowsInvPlusArriveOpenData
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Unified open-data arrival step carrying `RecordsStep` across all three classifier outcomes
 (`reset`, `nonProc`, and `ackStage/.Go`), for both `hasFin = false` and `hasFin = true`,
@@ -202,7 +202,7 @@ theorem openData_classified_step_records
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {sy : Syns}
     {at_ : Usize} {row0 final : conn.Conn Bf Rn} {hasFin : Bool}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -263,7 +263,7 @@ theorem openData_classified_step_records
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec0 : LiveRecords deviceMtu (runsLaw laws) row0 inc := (hRec.records at_ row0 hslot).live hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec0.records.2.1 h4t0
+    (config.receive_bytes (slotRecordId at_ row0)) key hrec0.records.2.1 h4t0
   have hst6 := open_data_state6 (st := row0.state) hopen
   have hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row0 inc.agreed inc.proto :=
     hmatch.crossing_offers h4t0
@@ -349,7 +349,7 @@ theorem openData_classified_step_records
     rw [hclk_s]; exact (TcpLayerStepClock.max_callTime_self _).symm
   have hrow0_far : row0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (hrel.clock_inv.row_now_le at_ row0 hslot) hrel.clock_inv.clock_lt_far
-  have outcome := classify_general_plus config.receive_bytes key (netSwap (TcpSegmentRfc.netOf net))
+  have outcome := classify_general_plus (config.receive_bytes (slotRecordId at_ row0)) key (netSwap (TcpSegmentRfc.netOf net))
     (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val) arv hsr
     (congrArg UScalar.val hnow_row).symm hrecv hdisc hrun hrow0_far
   cases outcome with
@@ -388,7 +388,7 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow_row] at hchallenge
@@ -422,12 +422,12 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act false rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t0 hrow0_far
-          config.receive_bytes key rfl]
+          (config.receive_bytes (slotRecordId at_ row0)) key rfl]
         exact hp)
       (fun ht => (hthrottle ht).2)
     rw [hnow_row] at hchallenge

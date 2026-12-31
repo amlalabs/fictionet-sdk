@@ -11,6 +11,7 @@ import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollKept
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNetTraceSteps
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
@@ -164,7 +165,7 @@ theorem lookups_over_intake (p : PublicProfile) :
   acquiring over ran := (set_acquiring4_keeps_lookups ran).trans over
   frame over ran := (deliver_frame_keeps_config_gen _ ran).2.trans over
   textWaits over _ := over
-  finish over _ := over
+  finish over _ _ := over
   table over _ := over
   mark := id
 
@@ -178,6 +179,7 @@ theorem lookups_over_entered (over : before.ifaceState.stack.lookups = .Last) {t
 theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} (call : PublicCall p before after)
     (reached : PublicReached p before m) (over : before.ifaceState.stack.lookups = .Last) :
     after.ifaceState.stack.lookups = .Last := by
+  obtain ⟨_, _, -, there⟩ := public_call_steps call reached
   cases sets : call.setsStack with
   | false => rw [PublicCall.leaves_stack sets]; exact over
   | true =>
@@ -193,7 +195,8 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
   case pollEgress ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff ..).mp ran
     rw [run.final]; exact run.loop.lookups_over
-  case pollIngressSingle ran => exact (lookups_over_intake p).poll_ingress_single (lookups_over_entered over) ran
+  case pollIngressSingle ran =>
+    exact (lookups_over_intake p).poll_ingress_single (lookups_over_entered over) there.udp.carrier.table ran
   case setIpAddrs ran =>
     obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
     have taken : given.stack.lookups = .Last := by

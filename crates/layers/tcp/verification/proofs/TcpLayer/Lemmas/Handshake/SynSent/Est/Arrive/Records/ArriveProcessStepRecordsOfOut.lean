@@ -279,11 +279,11 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
 records: its obligation. -/
 theorem arriveObl_of_records_at
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs →
       TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
@@ -305,7 +305,7 @@ variable {M Bf Rn Rw Ow : Type}
 `SynSentFactsAt` with the row records for `R`. -/
 theorem synSentFactsAt_of_ok
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey deviceMtu)) :
+    {config : TcpHostConfig} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey deviceMtu)) :
     SynSentFactsAt mem laws config key cookieKey deviceMtu
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) r inc) :=
   fun {_} {_} {_} {_} {at_} {row} {_} {inc} rel reads rows recs slot st sn list matched =>

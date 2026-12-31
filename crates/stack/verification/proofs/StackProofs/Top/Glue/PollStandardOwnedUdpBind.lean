@@ -63,11 +63,20 @@ private theorem row_mut (s : OwnedUdp) (n : Usize) (row : Row)
     rfl
   exact thenOk get rfl
 
+private theorem unbound {row : Row} (free : row.port = 0#u16) (metas : row.rx.meta.slice.length = 2) :
+    UdpLayerSim.Unbound mem row := by
+  have reads : metaRead.as_ref row.rx.meta = ok row.rx.meta.slice := rfl
+  have bytes : payloadRead.as_ref row.rx.payload = ok row.rx.payload.slice := rfl
+  have places : Slice.len row.rx.meta.slice = 2#usize := UScalar.eq_of_val_eq metas
+  simp only [UdpLayerSim.Unbound, Socket.unbound, free, ↓reduceIte, UdpLayerSim.sizes_of_reads reads bytes, places,
+    fictionet_layer_udp.memory.QueueSizes.none, Std.bind_ok]
+  rfl
+
 private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
     (row : Row) (port : U16)
     (rowOf : sockets.udp.UdpSockets.row_of udpMemory s h = ok (.Ok n))
     (read : s.udp.rows.slice.val[n.val]? = some row)
-    (free : row.port = 0#u16) (empty : row.tx.len = 0#usize)
+    (free : UdpLayerSim.Unbound mem row) (empty : row.tx.len = 0#usize)
     (source4 : s.udp.source4 = 0#u32) (source6 : s.udp.source6 = 0#u128)
     (nonzero : port ≠ 0#u16)
     (apart : Udp.port_overlaps mem s.udp ⟨none, port, none⟩ = ok false) :
@@ -76,7 +85,7 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
   have fixed : Udp.bind_at mem s.udp n ⟨none, port, none⟩ =
       ok (.Bound ⟨none, port, none⟩, (setRow s n (boundRow row port)).udp) := by
     have available := owned_udp_read_row s n row read
-    have notBound : (row.port != 0#u16) = false := by simp [free]
+    have notBound : Socket.unbound metaRead metaWrite payloadRead payloadWrite row = ok true := free
     simp only [Udp.bind_at, Udp.bind_invalid, Std.bind_ok, available, notBound, Bool.false_eq_true,
       ↓reduceIte, nonzero, apart]
     unfold Udp.bind_row
@@ -88,7 +97,7 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
       exact (show Unsourced (boundRow row port) from ⟨rfl, rfl, rfl, empty⟩).check_source (mem := mem)
         (vecUdpLayerRfcLawfulMeta .Off) s.udp.addresses
     exact thenOk checked rfl
-  exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) rowOf (owned_udp_read_row s n row read) free fixed
+  exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) rowOf (owned_udp_read_row s n row read) free.port fixed
 
 /-- Use the public UDP mutable view to bind an owned socket to a wildcard
 local address and an explicit port, writing the returned view back. -/
@@ -158,6 +167,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
         s₃.udp.udp = { s₂.udp.udp with rows := s₃.udp.udp.rows } := by
   obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, rxIsTx, none_, quiet⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
+  have unbound := unbound free (rxIsTx ▸ metaSize)
   let first := setRow s₂.udp 0#usize (boundRow row portA)
   let second := setRow first 1#usize (boundRow row portB)
   let s₃ : AppVecSockets := { s₂ with udp := first }
@@ -181,12 +191,12 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     simpa only [boundRow, differentPorts, and_false, decide_false] using
       owned_udp_two_rows_wildcard_overlap first (boundRow row portA) row portB firstValues free (.inl ⟨rfl, rfl⟩)
   exact ⟨s₃, s₄, boundRow row portA, boundRow row portB,
-    bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzeroA apartA),
-    bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzeroB apartB),
+    bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA unbound tx src4₂ src6₂ nonzeroA apartA),
+    bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB unbound tx src4₂ src6₂ nonzeroB apartB),
     secondValues, rfl, rfl, differentPorts, rx, rx, tx, tx, rfl, rfl,
     txStart, txTail, metaSize, payloadSize, rfl, lookupA, rfl,
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
-      pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
+      pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade, pair.idle.udpLeaving⟩,
     pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,
       rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩, rfl, none_,
     row, initial₂, free, firstValues, lookupA, lookupB',

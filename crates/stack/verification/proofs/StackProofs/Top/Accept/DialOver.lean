@@ -46,6 +46,6 @@ theorem StandsWith.closed_by_timeout (stands : StandsWith codeOffsets s n state 
     {x : Tagged fictionet_interface_datagrams.IcmpMessage} (there : x ∈ recordOf r (tcpNameId d.nm)) {t : Nat}
     {cause : CloseCause} (is : x.ev = .entry (.wire (.closed t cause))) : cause = .timeout := by
   obtain ⟨_, _, _, named, reads, -⟩ := stands.dial_now dialled
-  exact TcpTop.closed_by_timeout (tcpHost_code s ▸ reads) named (stands.notLeft d dialled) unheard there is
+  exact TcpTop.closed_by_timeout (tcpHost_code s _ ▸ reads) named (stands.notLeft d dialled) unheard there is
 
 end StackAccept

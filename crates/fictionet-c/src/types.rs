@@ -74,23 +74,37 @@ pub struct Config {
     pub has_cookie_key: u8,
 }
 
-/// `fnet_limits_t`: how many sockets a network has memory for when it is
-/// made, and their buffers.
+/// `fnet_tcp_buffers_t`: the sizes of a TCP socket's buffers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Limits {
-    /// TCP rows: listeners and connections share them.
+pub struct TcpBuffers {
+    /// Octets received that wait to be read.
+    pub receive_bytes: usize,
+    /// Octets that wait to be sent or acknowledged.
+    pub send_bytes: usize,
+}
+
+/// `fnet_udp_buffers_t`: the sizes of each of a UDP socket's two queues.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UdpBuffers {
+    /// Datagrams it holds.
+    pub datagrams: usize,
+    /// Octets it holds.
+    pub bytes: usize,
+}
+
+/// `fnet_capacity_t`: how many sockets a network of `fnet_create` has places
+/// for from the start, and the sizes of the tables that do not grow.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Capacity {
+    /// Places for TCP sockets.
     pub tcp_sockets: usize,
-    /// Octets of each TCP receive buffer.
-    pub tcp_receive_bytes: usize,
-    /// Octets of each TCP send buffer.
-    pub tcp_send_bytes: usize,
-    /// UDP rows.
+    /// Places for UDP sockets.
     pub udp_sockets: usize,
-    /// Datagrams each UDP queue holds.
-    pub udp_datagrams: usize,
-    /// Octets each UDP queue holds.
-    pub udp_queue_bytes: usize,
+    /// Clients that can be refused between two polls, 0 for the default.
+    pub tcp_resets: usize,
     /// Neighbors of each family the network knows at once, 0 for the
     /// default.
     pub neighbors: usize,
@@ -99,6 +113,64 @@ pub struct Limits {
     /// ICMP messages the network keeps until they can be sent, 0 for the
     /// default.
     pub icmp_messages: usize,
+}
+
+/// `fnet_tcp_group_t`: `count` TCP sockets of one size.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TcpGroup {
+    /// How many.
+    pub count: usize,
+    /// The buffers of each.
+    pub buffers: TcpBuffers,
+}
+
+/// `fnet_udp_group_t`: `count` UDP sockets of one size.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UdpGroup {
+    /// How many.
+    pub count: usize,
+    /// The queues of each.
+    pub buffers: UdpBuffers,
+}
+
+/// `fnet_limits_t`: how many sockets of each size a network of `fnet_new`
+/// has.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The groups of TCP sockets.
+    pub tcp: *const TcpGroup,
+    /// How many groups there are.
+    pub tcp_len: usize,
+    /// The groups of UDP sockets.
+    pub udp: *const UdpGroup,
+    /// How many groups there are.
+    pub udp_len: usize,
+    /// As [`Capacity::tcp_resets`].
+    pub tcp_resets: usize,
+    /// As [`Capacity::neighbors`].
+    pub neighbors: usize,
+    /// As [`Capacity::packet_bytes`].
+    pub packet_bytes: usize,
+    /// As [`Capacity::icmp_messages`].
+    pub icmp_messages: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            tcp: core::ptr::null(),
+            tcp_len: 0,
+            udp: core::ptr::null(),
+            udp_len: 0,
+            tcp_resets: 0,
+            neighbors: 0,
+            packet_bytes: 0,
+            icmp_messages: 0,
+        }
+    }
 }
 
 /// The receive callback: the oldest received frame and its length, or
@@ -209,6 +281,25 @@ pub struct TcpOptions {
     pub congestion: u8,
     /// 1: TCP timestamps (RFC 7323) from the next SYN.
     pub timestamps: u8,
+}
+
+/// `fnet_udp_options_t.df_mode`: routers may not cut a datagram, and the
+/// network learns the size that fits.
+pub const DF_WANT: u8 = 0;
+/// `fnet_udp_options_t.df_mode`: routers may cut a datagram.
+pub const DF_DONT: u8 = 1;
+/// `fnet_udp_options_t.df_mode`: routers may never cut a datagram, and one
+/// that is too long is refused.
+pub const DF_DO: u8 = 2;
+
+/// `fnet_udp_options_t`: a UDP socket's settings. All zero is the defaults.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UdpOptions {
+    /// The hop limit; 0 for the interface's.
+    pub hop_limit: u8,
+    /// [`DF_WANT`], [`DF_DONT`] or [`DF_DO`].
+    pub df_mode: u8,
 }
 
 /// `fnet_udp_status_t`: a UDP socket as its user reads it, a copy.

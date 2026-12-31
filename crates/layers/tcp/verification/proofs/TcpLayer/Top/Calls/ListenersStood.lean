@@ -16,6 +16,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {start s s' : Tcp M Bf Rn Rw Ow}
   {l₀ l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
@@ -89,7 +90,7 @@ end Keeps
 /-- Every call keeps `ListenersStand`. -/
 theorem listeners_stand_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop}
     (tcp : ∀ {s l h}, Rel s l h → TcpRel mem laws config key cookieKey deviceMtu s l h) :
-    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (tcpForm config key cookieKey deviceMtu)
+    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem memoryOf deviceMtu) (tcpForm config key cookieKey deviceMtu)
       tcpReadingWithSettle Rel (ListenersStand mem config key cookieKey deviceMtu start l₀) where
   grows _ _ rel deaf quiet stand := stand.grows (tcp rel) deaf quiet
   arrive es xs rel stand run quiet none_ next := by

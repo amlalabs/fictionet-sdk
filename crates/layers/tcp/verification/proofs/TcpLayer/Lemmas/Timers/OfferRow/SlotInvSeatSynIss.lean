@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `seat_syn_iss` + `now := eff` keeps `SlotInv`, given what it keeps of the row and its slot (`clauses`, `slot`). -/
 theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start eff micros : U64}
@@ -211,11 +211,11 @@ of `owed_conn_replies` (ruling O).
 `active_open_syn_due` needs no premise: the retransmit timer that
 stays armed over the flight discharges it. -/
 theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (four : HasFourTuple row.state)
     (unaLtMax : row.send.una.val < row.send.max.val)
@@ -248,7 +248,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       ourFinSeq inc.proto = none)
     (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
-    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i
       { row with
         owes := false,
         incarnation.timers := { row.timers with
@@ -317,7 +317,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
           | cons reply rest =>
             have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
             obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
-              net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto events noPeer reply inReplies
+              net (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed inc.proto events noPeer reply inReplies
             exact live.2.2.no_owed_rst reset inReplies
         · -- The denied SYN,ACK with no ACK owed: the row holds the retry (`SynAckHeld`).
           right

@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm k : Nat} {c : Inc Message}
 
 /-- The connection sent a segment, and no reset, or it processed one. -/

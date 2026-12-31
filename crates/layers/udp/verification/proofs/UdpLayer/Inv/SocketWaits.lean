@@ -29,6 +29,13 @@ def SocketWaits (tx : Queue M P) (packets : List PendingSend) : Prop :=
 
 variable {mem}
 
+/-- A queue with no send waits for nothing. -/
+theorem SocketWaits.none_ {c : Cfg} {tx : Queue M P} (empty : ∃ es met pay, TxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst c tx [] es met pay) : SocketWaits mem tx [] := by
+  obtain ⟨_, met, pay, view, sends⟩ := empty
+  cases sends
+  exact ⟨[], met, pay, view, .nil⟩
+
 /-- The match, on the entries a view of the queue names. -/
 theorem SocketWaits.entries {tx : Queue M P} {packets : List PendingSend} (h : SocketWaits mem tx packets)
     {es : List Meta} {met : Slice Meta} {pay : Slice U8}

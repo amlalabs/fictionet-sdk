@@ -19,11 +19,6 @@ abbrev udpMemOf {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P 
 abbrev udpRowsOf {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr) :=
   udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- Number of `Use.Named` entries in a list of UDP entries. -/
-def udpNamedCount : List sockets.UdpEntry → Nat
-  | [] => 0
-  | e :: rest => (match e.state with | .Named => 1 | _ => 0) + udpNamedCount rest
-
 /-- Low 32 bits of `sockets.tag_of set gen` recover `gen` exactly. -/
 theorem tag_of_mod_u32 (set gen : U32) {tag : U64}
     (h : sockets.tag_of set gen = ok tag) :
@@ -67,6 +62,12 @@ theorem tag_of_inj {set g₁ g₂ : U32} {t₁ t₂ : U64}
   apply UScalar.eq_of_val_eq
   rw [← tag_of_mod_u32 set g₁ h₁, ← tag_of_mod_u32 set g₂ h₂, heq]
 
+theorem tag_of_exists (set gen : U32) : ∃ t, sockets.tag_of set gen = ok t := by
+  unfold sockets.tag_of; simp only [lift, Std.bind_ok]
+  obtain ⟨sh, hsh, _⟩ := Library.ok_of_spec
+    (U64.ShiftLeft_IScalar_spec (UScalar.cast .U64 set) 32#i32 (by scalar_tac) (by scalar_tac))
+  rw [hsh, Std.bind_ok]; exact ⟨_, rfl⟩
+
 /-- Any nonzero generation yields a nonzero handle tag. -/
 theorem tag_of_ne_zero {set gen : U32} {tag : U64}
     (h : sockets.tag_of set gen = ok tag) (hgen : gen ≠ 0#u32) :
@@ -77,26 +78,5 @@ theorem tag_of_ne_zero {set gen : U32} {tag : U64}
   have hm := tag_of_mod_u32 set gen h
   rw [hz] at hm
   simpa using hm.symm
-
-variable {UM UE U P Rows Addr : Type}
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- Structural invariant of the public `UdpSockets` handle table:
-row/entry length agreement, no `Use.Leaving` entries, valid nonzero tags on
-named entries, zero tags and empty TX queues on free entries, and exact count
-of named entries. -/
-structure UdpSocketTableInv (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (us : UdpSocks) : Prop where
-  count : ∃ n, (udpRowsOf udp).count us.udp.rows = ok n ∧
-    ∃ es, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es ∧
-      es.length = n.val ∧
-      us.count.val = udpNamedCount es.val ∧
-      ∀ (i : Usize) (e : sockets.UdpEntry), i.val < n.val → es[i]? = some e →
-        e.state ≠ sockets.Use.Leaving ∧
-        (e.state = sockets.Use.Named →
-          e.generation ≠ 0#u32 ∧ sockets.tag_of us.set e.generation = ok e.tag ∧ e.tag ≠ 0#u64) ∧
-        (e.state = sockets.Use.Free →
-          e.tag = 0#u64 ∧
-          ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize)
 
 end StackGlue.Poll

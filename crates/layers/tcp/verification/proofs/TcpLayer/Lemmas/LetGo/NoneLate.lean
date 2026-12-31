@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerLetGo
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' free : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- What `nm`'s open connections owe an ACK for, in the reading `cs` of `l`, came less than 500 ms
@@ -30,10 +30,10 @@ def NoneLateIn (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg)) (now : Nat
 /-- A connection that owes an ACK in some reading is the connection of a row in the invariant's reading
 `own`, and owes that ACK there. -/
 theorem row_owes {own cs : Nat → List (Inc Msg)}
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {i : Nat} {x : Rx} (owed : Unacked inc i x) :
@@ -71,7 +71,7 @@ theorem row_owes {own cs : Nat → List (Inc Msg)}
 /-- With nothing put off, the wake is 0 or comes before any owed ACK is 500 ms late. -/
 theorem wakes_in_time (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (nothing : s.deferred_mask = 0#u8) {w : U64} (run : (tcpTakes mem).LayerInst.wake s = ok w) :
-    w = 0#u64 ∨ ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    w = 0#u64 ∨ ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey) → NoneLateIn l cs w.val := by
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := rel.witness
   refine or_iff_not_imp_left.mpr fun later cs reads nm named inc member live i x owed => ?_
@@ -83,7 +83,7 @@ theorem prepare_leaves_none_late (rel : TcpTopRel mem laws config key cookieKey 
     (nothing : s.deferred_mask = 0#u8) {now : U64}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) {h' : List LayerEv}
     (after : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') (cs : Nat → List (Inc Msg))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey)) :
     NoneLateIn (l ++ es) cs (max s.clock.val (callTime now)) := by
   obtain ⟨own, reads₀, rows, -, due⟩ := after.witness

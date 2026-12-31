@@ -53,7 +53,7 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
     obtain ⟨_, place⟩ := List.mem_iff_getElem?.mp member
     have none_ : (recordOf r (tcpNameId d.nm)).countP (fun x => TcpTop.Heard x.ev) = 0 := by omega
     exact absurd acked (Bool.eq_false_iff.mp (TcpTop.window_of_unheard (TcpTop.proto_unheard
-      (tcpHost_code s ▸ reads) named (by simpa [recordOf] using List.countP_eq_zero.mp none_) place)).2.2.1)
+      (tcpHost_code s _ ▸ reads) named (by simpa [recordOf] using List.countP_eq_zero.mp none_) place)).2.2.1)
   have young := Bool.eq_false_iff.mpr acked
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   obtain ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now

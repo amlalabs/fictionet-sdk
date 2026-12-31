@@ -127,9 +127,9 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
       change p1.ss1.tcp.host.reports_owed = false
       rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
       exact opened.hostReportsOwed)
-    p3.ss3UdpSendErr p3.ss3UdpCount
+    p3.ss3UdpSendErr p3.ss3NoUdp
   have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 { receivedSockets with udp_quiet := true } p3.quiet3
-    noReports p3.ss3UdpSendErr p3.ss3UdpCount
+    noReports p3.ss3UdpSendErr p3.ss3NoUdp
   let pulledSockets : AppVecSockets := { receivedSockets with udp_quiet := true }
   let waitingSweep : AppVecSockets :=
     { pulledSockets with tcp := { pulledSockets.tcp with now := 0#u64, input := false, touched := true } }
@@ -139,7 +139,8 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
       arrived_changed := false }
   have swept : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem waitingSweep =
       ok (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported), finalSockets) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := waitingSweep) p3.ss3NoUdp.leaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     have touched : waitingSweep.tcp.touched = true := rfl
     have noRoom : waitingSweep.tcp.room_given = false := p3.ss3TcpRoomGiven
     have noPending : waitingSweep.tcp.pending = false := p3.ss3TcpPending

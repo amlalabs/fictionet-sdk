@@ -6,10 +6,9 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
-public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_once
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,8 +44,8 @@ def sockets.upper.SocketSet.report_failed_v6_loop
     (Option fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array
     Std.U8 32#usize) × Std.U64 × Std.U64 ×
     (fictionet_layer_udp.BootstrapMode UM) × (Option
-    fictionet_interface_datagrams.TooBig) × fictionet_layer_udp.memory.Config
-    × Clause1_Entries × Std.Usize × Std.Usize × Std.Usize × Bool)
+    fictionet_interface_datagrams.TooBig) × Clause1_Entries × Std.Usize ×
+    Std.Usize × Bool)
   := do
   let b1 := core.option.Option.is_some us.udp.send_error
   if b1
@@ -58,8 +57,7 @@ def sockets.upper.SocketSet.report_failed_v6_loop
       us.udp.source6, us.udp.addresses, us.udp.size4_max, us.udp.size6_max,
       us.udp.send_error, us.udp.send_error_at, us.udp.ephemeral_key,
       us.udp.ephemeral_binds, us.udp.deferred_at, us.udp.bootstrap,
-      us.udp.too_big, us.udp.config, us.entries, us.count, us.queue_entries,
-      us.queue_bytes, b)
+      us.udp.too_big, us.entries, us.count, us.leaving, b)
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::upper::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::report_failed_v6]:
@@ -91,8 +89,8 @@ def sockets.upper.SocketSet.report_failed_v6
   let u ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp.udp now hop
-  let (i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, c, t3, i10,
-    i11, i12, b) ←
+  let (i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10,
+    i11, b) ←
     sockets.upper.SocketSet.report_failed_v6_loop UdpMemoryInst
       { self.udp with udp := u } self.arrived_changed now
   ok
@@ -119,13 +117,11 @@ def sockets.upper.SocketSet.report_failed_v6
                 ephemeral_binds := i8,
                 deferred_at := i9,
                 bootstrap := bm,
-                too_big := o1,
-                config := c
+                too_big := o1
               },
             entries := t3,
             count := i10,
-            queue_entries := i11,
-            queue_bytes := i12
+            leaving := i11
           },
         arrived_changed := b
     }

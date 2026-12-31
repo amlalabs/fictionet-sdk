@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 
 /-- An answered connection whose text waits may send, and no rule of its own holds it. -/
 private theorem may_go {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
     {nm : Nat} (named : nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} (member : c ∈ cs nm) (live : ended c.proto = false)
@@ -54,7 +54,7 @@ private theorem may_go {cs : Nat → List (Inc fictionet_interface_datagrams.Icm
 /-- **What an answered dial was given** on its log is what the program gave. -/
 private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
     (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}
@@ -72,7 +72,7 @@ that the connection received. -/
 private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
     (outside : Outside s r d) (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
     (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     {c : Inc fictionet_interface_datagrams.IcmpMessage} {log : List (Ev fictionet_interface_datagrams.IcmpMessage)}

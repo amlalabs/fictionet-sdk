@@ -70,7 +70,7 @@ theorem asked_of_active (active : activeOpen log = true) : (entries log).any act
 theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) ds (tcpCookieTags cookieKey))
     (now : current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log)) :
     ended (proj (entries log)) = false ∧ StateIs row.incarnation.state c.agreed log := by
@@ -106,7 +106,7 @@ theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu 
     (empty : ListensEmpty mem s)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation) (open_ : row.incarnation.state ≠ .Closed)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) ds (tcpCookieTags cookieKey))
     (now : current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log)) :
     ∃ may, stream.Tcp.row_may_send mem s nm.row = ok may ∧
@@ -149,7 +149,7 @@ theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation)
     (may : stream.Tcp.row_may_send mem s nm.row = ok true)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) ds (tcpCookieTags cookieKey))
     (now : current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log)) :
     ∃ can, stream.Tcp.row_can_send mem s nm.row = ok can ∧

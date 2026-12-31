@@ -26,7 +26,7 @@ theorem reuse_of_freed {ss : AppVecSockets} {old client : sockets.TcpHandle} {en
     {clean clientRow : LoopbackTcpRow} {spare : Option (LoopbackTcpRow × sockets.TcpEntry)} (data out : Slice U8)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf clean clientRow (spare.map Prod.fst))
     (entries : ss.tcp.entries.val = loopbackEntriesList (freed entry) clientEntry (spare.map Prod.snd))
-    (closed : clean.incarnation.state = .Closed) (unread : clean.recv_buffer.len = 0#usize)
+    (room : LoopbackRoom clean) (closed : clean.incarnation.state = .Closed) (unread : clean.recv_buffer.len = 0#usize)
     (unsent : clean.send_buffer.len = 0#usize) (slot : old.row = 0#u32) (mintedOld : old.tag ≠ 0#u64)
     (given : sockets.tag_of ss.tcp.set entry.generation = ok old.tag) (fits : entry.generation < core.num.U32.MAX)
     (count : ss.tcp.count.val < Usize.max) (mintedClient : client.tag ≠ 0#u64) (clientSlot : client.row = 1#u32)
@@ -38,35 +38,28 @@ theorem reuse_of_freed {ss : AppVecSockets} {old client : sockets.TcpHandle} {en
   have rowCount : tcpRows.count ss.tcp.host.rows = ok (loopbackEntriesCount (spare.map Prod.snd)) := by
     rw [rows, loopbackTcpRowsOf_count]
     cases spare <;> rfl
-  have some_ : 0#usize < loopbackEntriesCount (spare.map Prod.snd) := by
-    cases spare
-    · show 0#usize < 2#usize; decide
-    · show 0#usize < 3#usize; decide
-  have small : ∀ n, sockets.tcp.TcpSockets.rows Net.tcp ss.tcp = ok n → n.val ≤ U32.max := by
-    intro n counted
-    unfold sockets.tcp.TcpSockets.rows Tcp.memory at counted
-    rw [Std.bind_ok] at counted
-    rw [← Library.ok_inj (rowCount.symm.trans counted)]
-    cases spare
-    · change (2#usize : Usize).val ≤ U32.max; scalar_tac
-    · change (3#usize : Usize).val ≤ U32.max; scalar_tac
+  have counted : sockets.tcp.TcpSockets.rows Net.tcp ss.tcp = ok (loopbackEntriesCount (spare.map Prod.snd)) := by
+    unfold sockets.tcp.TcpSockets.rows Tcp.memory
+    rw [Std.bind_ok]
+    exact rowCount
   have free : ss.tcp.entries.val[0]? = some (freed entry) := by rw [entries]; exact list_first _ _ _
   have zero : old.row.val = 0 := by rw [slot]; rfl
   obtain ⟨handle, reused, add, newZero, _, clientAt, spareAt⟩ :=
     add_tcp_reuses_free_slot0 ss (freed entry) clientEntry (spare.map Prod.snd) rowCount entries rfl fits count
-  obtain ⟨host, now, nowAt, unopened⟩ := added_unopened rowCount some_ free rfl fits add
+      (by rw [rows]; exact loopbackTcpRowsOf_row0 _ _ _) room
+  have newCast : UScalar.cast .Usize handle.row = 0#usize :=
+    UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq, newZero]; rfl)
+  obtain ⟨host, now, nowAt, unopened⟩ := added_unopened counted newCast add
   have sameSlot : handle.row = old.row := newZero.trans slot.symm
-  have genKept : ∀ e, ss.tcp.entries.slice[UScalar.cast .Usize old.row]? = some e → e.generation = entry.generation := by
-    intro e found
-    rw [show UScalar.cast .Usize old.row = 0#usize from
-      UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq, slot]; rfl)] at found
-    obtain rfl := Option.some.inj ((show _ = _ from free).symm.trans found)
-    rfl
-  obtain ⟨_, _, names, stale, _⟩ :=
-    socketSet_add_tcp_same_slot_reuse_fresh Net.storage.tcpEntries (ss := ss) rfl small given genKept add sameSlot
-  have live : sockets.tcp.TcpSockets.row_of Net.tcp reused.tcp handle = ok (.Ok 0#usize) := by
-    rw [names, show UScalar.cast .Usize handle.row = 0#usize from
-      UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq, newZero]; rfl)]
+  obtain ⟨is, _, _, before, _, taken⟩ := StackEffect.add_tcp_took vecTcpStorageLaws Net.storage.tcpEntries rfl counted add
+  cases Library.ok_inj ((show _ = ok ss.tcp.entries.slice from rfl).symm.trans taken.read)
+  have was : freed entry = before := by
+    have was := taken.was
+    rw [newCast] at was
+    exact Option.some.inj ((show _ = _ from free).symm.trans was)
+  subst was
+  obtain ⟨-, live, stale, -⟩ := taken.fresh (by rw [is]; exact given) sameSlot
+  rw [newCast] at live
   have rowAt : tcpRows.row reused.tcp.host.rows 0#usize = ok (some clean) := by
     rw [host, rows]; exact loopbackTcpRowsOf_row0 _ _ _
   obtain ⟨empty, status, facts⟩ := status_of_unopened live rowAt nowAt unopened closed unread unsent
@@ -75,11 +68,11 @@ theorem reuse_of_freed {ss : AppVecSockets} {old client : sockets.TcpHandle} {en
     (row_of_at_entry (UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq, clientSlot]; rfl)) clientAt clientTag)
     (by rw [host, rows]; exact loopbackTcpRowsOf_row1 _ _ _) clientAt
     (by simp only [waits, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]) clientSends
-  have minted := (socketSet_add_tcp_ok_spec Net.storage.tcpEntries rfl small add).2.2.2.2.2.2.1
+  have minted := (StackEffect.add_tcp_named Net.storage.tcpEntries add).1
   let r : Reuse old client data out ss := {
     mintedClient, handle, minted, reused, empty, peer, add, status
     stale := refused_of_names mintedOld stale data out, clientStatus := peerStatus }
-  have again := r.rowAgain (before := freed entry) small (by rw [zero]; exact free) given mintedOld.symm sameSlot
+  have again := r.rowAgain (before := freed entry) counted (by rw [zero]; exact free) given mintedOld.symm sameSlot
   refine ⟨r, ⟨again.row, again.tag, again.generation, facts, waits_⟩, fun handle isHandle => ?_⟩
   obtain ⟨slot, row, isSpare, listening, sends⟩ := listens handle isHandle
   have entryAt := spareAt _ (by rw [isSpare]; rfl)
@@ -104,9 +97,9 @@ theorem closed_read_runs : ClosedReadRuns := by
     octets := start.holds.octets }
   have some_ : hello.val ≠ [] := fun none_ => absurd (congrArg List.length none_) (by change ¬ (6 = 0); decide)
   obtain ⟨closed, statusClosed, closedState, closedRecv, closedQueue⟩ := at_.status
-  obtain ⟨count, shown, buffer, cold, mask, filled, drained, read, counted, bytes, left, wrote, kept⟩ := at_.read some_ room
+  obtain ⟨count, shown, buffer, cold, mask, filled, drained, read, counted, bytes, stored, left, wrote, kept⟩ := at_.read some_ room
   obtain ⟨empty, statusEmpty, emptyState, emptyRecv, emptyQueue⟩ := left.status
-  obtain ⟨clean, released, release, cleanClosed, unread, unsent, host, entries, set_, count_⟩ :=
+  obtain ⟨clean, released, release, cleanClosed, unread, unsent, cleanRoom, host, entries, set_, count_⟩ :=
     ClosedRowAt.release (ss := { ss with tcp := drained }) (second := start.clientEntry)
       (third := spare.map Prod.snd) left (kept.now.trans table.tableNow)
       (wrote.trans (by rw [table.entries]; cases spare <;> rfl)) start.serverReports start.serverReset
@@ -120,8 +113,9 @@ theorem closed_read_runs : ClosedReadRuns := by
       have := Library.usize_saturating_sub_val ss.tcp.count 1#usize
       omega
     scalar_tac
-  obtain ⟨reuse, facts, still⟩ := reuse_of_freed (client := client) hello out (by rw [host]) entries cleanClosed unread
-    unsent table.serverSlot table.serverMinted
+  obtain ⟨reuse, facts, still⟩ := reuse_of_freed (client := client) hello out (by rw [host]) entries
+    (cleanRoom ⟨(congrArg (·.val.length) stored).trans start.recvCapacity,
+      start.serverSends⟩) cleanClosed unread unsent table.serverSlot table.serverMinted
     (by rw [set_]; exact (congrArg (sockets.tag_of · _) kept.set).trans table.serverMint) table.serverGeneration few
     table.clientMinted table.clientSlot table.clientTag.symm start.clientWaits start.clientRing port listener listens
   let r : ClosedRead server client out ss := {

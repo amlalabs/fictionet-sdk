@@ -345,7 +345,7 @@ The ICMP handler's report update leaves the listener settings and slot facts
 used here intact. -/
 theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {l l' : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {l l' : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn B E} {inc : Inc Msg} {last : Option (Inc Msg)}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (hrow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)

@@ -32,13 +32,13 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_reset_step_on_time
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs2 : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     {x : Rx} {m : RecvMore} {rep : Report} {t : Nat}
     (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -51,7 +51,7 @@ theorem arrive_reset_step_on_time
     (hinc2_agreed : inc2.agreed = inc.agreed)
     (hproto2 : inc2.proto = inc.proto ++ [.received x])
     (hinc_mem : inc ∈ cs (slotRecordId at_ row))
-    (hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩),
         .queueReport (slotRecordId at_ row) t rep])) cs2 (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config key cookieKey deviceMtu s'
@@ -74,7 +74,7 @@ theorem arrive_reset_step_on_time
         (l ++ [.host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩),
           .queueReport (slotRecordId at_ row) t rep]) i r0 inc0 →
       i ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc0)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩),
         .queueReport (slotRecordId at_ row) t rep]) (tcpCookieTags cookieKey)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)

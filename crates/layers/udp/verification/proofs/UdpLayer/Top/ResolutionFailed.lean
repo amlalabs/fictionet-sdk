@@ -16,16 +16,16 @@ namespace UdpLayerTop
 /-- The notice itself marks every datagram that waits for the lookup. The native
 scan runs after this step and may move one debt into the report slot. -/
 theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ marked after tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
         Udp.queue_failed_v6 mem marked ∧
-      ResolutionCallRel mem c facts n marked (l ++ [.notice (.failed token.val)])
+      ResolutionCallRel mem c ledger n marked (l ++ [.notice (.failed token.val)])
         (h ++ [.failed token.val]) after tagged' := by
   let mark (packet : PendingSend) :=
     { packet with resolution := packet.resolution.recordFailure token.val }
@@ -35,13 +35,12 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
   have step := ResolutionStep.failed q.pending token.val
   have committed : ResolutionEvent.step (Message := Msg) facts q (.notice (.failed token.val)) after :=
     ⟨related.agrees, step.keeps_taken.trans related.agrees, rfl, step⟩
-  have log := Rfc.Runs.snoc related.run committed
   have sameUp : ups (h ++ [.failed token.val]) = ups h := by
     rw [ups_append]
     exact List.append_nil _
   have queues (i : Usize) := pendingAtRow_map i mark tagged
   refine ⟨{ s with rows := marked }, after, tagged.map fun entry => (entry.1, mark entry.2), run,
-    .of_sends rows log (extend_kept related.kept (xs := [.failed token.val]) ⟨after, log⟩ rfl rfl .nil .nil)
+    .of_sends rows (ledger.extend [.failed token.val] related.held (runs_one committed) rfl rfl .nil .nil)
       (by rw [sameUp]; exact sim) committed.2.1 ?_ (by rw [sameUp]; exact sends)
       (fun i _ => ?_) (fun entry member => ?_) fun i new inside read => ?_⟩
   · simp only [after, List.map_map, Function.comp_def, recordResolutionFailure, ← related.queueMap, mark]
@@ -57,15 +56,15 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
 lost it, when the report slot is free. Afterwards a free slot means no failure
 is left to report. -/
 theorem ResolutionCallRel.refill {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :
     ∃ next es after tagged',
       Udp.queue_failed_v6 mem s = ok next ∧
-      ResolutionCallRel mem c facts n next (l ++ es) h after tagged' ∧
+      ResolutionCallRel mem c ledger n next (l ++ es) h after tagged' ∧
       (es = [] ∨ es = [.refill]) ∧
       (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by
   obtain ⟨g, canonical, view⟩ := related.row_witness
@@ -92,25 +91,24 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
       simpa only [after, List.map_append] using
         QueueResolutionError.queue q.udp packet (earlier.map Prod.snd) (later.map Prod.snd) token debt
           (by rw [related.sim.errs, free]) sends
-    have trace := Rfc.Runs.snoc related.run step
-    have kept := extend_kept related.kept (es := [.refill]) (xs := []) ⟨after, trace⟩ rfl rfl .nil .nil
-    rw [List.append_nil] at kept
-    exact ⟨next, [.refill], after, earlier ++ later, run, finish _ h (fun _ => rfl) trace kept, .inr rfl,
+    have held := ledger.extend [] related.held (runs_one step) rfl rfl .nil .nil
+    rw [List.append_nil] at held
+    exact ⟨next, [.refill], after, earlier ++ later, run, finish _ h (fun _ => rfl) held, .inr rfl,
       fun free => by rw [owed] at free; cases free⟩
 
 /-- Apply the failure callback, taking a report debt only when the
 existing send-result slot is free. -/
 theorem ResolutionCallRel.failed {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ next after tagged' es,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
-      ResolutionCallRel mem c facts n next
+      ResolutionCallRel mem c ledger n next
         (l ++ ResolutionEvent.notice (.failed token.val) :: es) (h ++ [.failed token.val]) after tagged' ∧
       (es = [] ∨ es = [.refill]) ∧
       (next.send_error = none → ∀ packet ∈ after.pending, packet.resolution.isFailed = false) := by

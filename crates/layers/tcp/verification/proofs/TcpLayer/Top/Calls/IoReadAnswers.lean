@@ -147,8 +147,8 @@ theorem read_refusal_answers (rel : TcpRel mem laws config key cookieKey deviceM
       Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle (l ++ steps)
         (h ++ [.above (.call (.inl (.ReceiveRead nm 1#usize, data))),
                .up (.answer (.inl (.Refused e, out)))]) := by
-  obtain ⟨x, s', es, ran, after, -⟩ := (tcp_meets_open_resolution_with_settle (laws := laws)).call 0#u64
-    (.inl (.ReceiveRead nm 1#usize, Slice.from [] (by simp))) trivial rel
+  obtain ⟨x, s', es, ran, after, -⟩ := (tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)
+    (laws := laws)).call 0#u64 (.inl (.ReceiveRead nm 1#usize, Slice.from [] (by simp))) trivial rel
   obtain ⟨⟨⟨answer, out⟩, s₁⟩, call, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   suffices answer = .Refused e by subst this; exact ⟨es, _, out, after.1⟩
@@ -202,7 +202,7 @@ private theorem listen_refusal_allowed {log : List (CallsEv Msg)} {before : List
     .inr (.inr (.inr ⟨_, [], _, rfl⟩))
   let last' : Inc Msg := { last with own := last.own ++
     [.entry (.refused (form.clock log 0#u64) (.receive []) .insufficientResources)] }
-  have goesOn : last'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have goesOn : last'.Ok (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog log) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog log) cs (tcpNameId nm) last) := by
     obtain ⟨net, known, shape, -⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 last (by rw [split]; simp)
@@ -251,7 +251,7 @@ theorem listen_refusal_answers (rel : TcpRel mem laws config key cookieKey devic
   have before := rel
   obtain ⟨kept, _, base⟩ := before
   have opened := open_resolution_kept base
-  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips, -⟩ := base
+  obtain ⟨invariant, names, waits, trace, -, -, -, -, skips⟩ := base
   obtain ⟨_, -, rows, -⟩ := invariant.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   refine ⟨no_runs rel read owned ((rows.rows.pre_sync_clean nm.row row slot).2.1 at_).2.2.1, ?_⟩

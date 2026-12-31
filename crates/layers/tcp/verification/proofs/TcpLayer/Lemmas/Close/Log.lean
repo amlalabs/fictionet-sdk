@@ -87,7 +87,7 @@ section times
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (rb : Usize) (key : Std.Array U8 32#usize)
+variable (rb : Nat → Usize) (key : Std.Array U8 32#usize)
 
 theorem form_time (x : CallsEv Msg) : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).time x = x.time := rfl
 
@@ -192,11 +192,11 @@ section form
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (rb : Usize) (key : Std.Array U8 32#usize)
+variable (rb : Nat → Usize) (key : Std.Array U8 32#usize)
 
 private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (he : Neutral e) :
-    UnmatchedIcmpOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e] ++ m) (tcpCookieTags cookieKey) ↔
-    UnmatchedIcmpOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ m) (tcpCookieTags cookieKey) := by
+    UnmatchedIcmpOk (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e] ++ m) (tcpCookieTags cookieKey) ↔
+    UnmatchedIcmpOk (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ m) (tcpCookieTags cookieKey) := by
   have inserted := TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_insert_empty_host
     (pre := l) (post := m) (receiveBytes := rb) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) e he.1
   refine ⟨fun h => (inserted.mp h).1, fun h => inserted.mpr ⟨h, ?_⟩⟩
@@ -211,7 +211,7 @@ when the last three rules do. -/
 theorem allowed_neutral_of_last {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed l)
-    (last : LastRulesOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e])
+    (last : LastRulesOk (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e])
       (tcpCookieTags cookieKey)) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) := by
   obtain ⟨h1, h2, h3, h4, hi, ht⟩ := h
@@ -343,7 +343,7 @@ section kept
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (rb : Usize) (key : Std.Array U8 32#usize)
+variable (rb : Nat → Usize) (key : Std.Array U8 32#usize)
 
 theorem forall₂_append {α β : Type} {R : α → β → Prop} :
     ∀ {a₁ : List α} {b₁ : List β} {a₂ : List α} {b₂ : List β},

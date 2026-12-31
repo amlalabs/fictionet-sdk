@@ -169,7 +169,7 @@ receive tail keeps the send side (`TcpLayerTopHandshakeSynRecvGoFields.synRecv_g
 comment). -/
 theorem synRecv_go_ack_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -309,7 +309,7 @@ segment (RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE), as the row does
 `hshift` is the send shift the log has settled. -/
 theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -396,7 +396,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
 segment and offers the first edge from SEG.ACK (`TcpLayerEdge.edge_sync_ack`). -/
 theorem synRecv_go_edge_sync {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

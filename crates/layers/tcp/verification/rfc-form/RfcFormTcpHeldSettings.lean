@@ -326,7 +326,7 @@ theorem read_settings {Message : Type} (defaults : Settings) (l : List (Ev Messa
 /-- What a record that holds a TCB or awaits a connection has set is the same
 in every reading: the settings its events ask for. -/
 theorem settingsNow_of_held {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L)

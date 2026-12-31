@@ -64,7 +64,7 @@ namespace TcpLayerTopRowsInvPlusArriveListenTick
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, carried.** -/
 theorem listen_tick_plus
@@ -85,7 +85,7 @@ theorem listen_tick_plus
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hs0_clk_eq : s0.clock = eff)
     (sameLen : after.owed_len = s.owed_len)
@@ -107,7 +107,7 @@ theorem listen_tick_plus
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun next log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu next log crossings ∧
         ∃ suffix csCut, log = l ++ events ++ suffix ∧
-          HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+          HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (l ++ events)) csCut (tcpCookieTags cookieKey) ∧
           (recordAt csCut (toHostLog (l ++ events)) (slotRecordId slot current)).tcbs = [] ∧
           (∀ nm, TcpLayerTopJoin.ReturnedToListen nm events →

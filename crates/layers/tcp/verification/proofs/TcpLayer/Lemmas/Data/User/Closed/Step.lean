@@ -69,13 +69,13 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem closed_dataUser_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hclock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
@@ -114,7 +114,7 @@ theorem closed_dataUser_step
         (row.recv.next.val +
           (((bufLaw laws).view buffer.storage).length - buffer.len.val))))
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (cookie := last.own.any Ev.isRebuilt))
@@ -130,7 +130,7 @@ theorem closed_dataUser_step
     r.Allowed (l ++ [ev]) ∧
     ClockInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
     NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
     DueInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
@@ -170,10 +170,10 @@ theorem closed_dataUser_step
     obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (h1.symm.trans h2))
     exact live closed
   have lastOk := hrows.closed_inc_ended _ named last (by rw [hcs_nm]; simp) notOwned
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hto_snoc]
-    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
       obtain ⟨net, hnet, hsh, _⟩ :=
@@ -311,7 +311,7 @@ theorem closed_dataUser_step
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
   have hall : ∀ i r0, SlotSome mem s' i r0 →
-      SlotInv laws config key cookieKey deviceMtu cs' (l ++ [ev]) s'.clock s'.reports_owed
+      SlotInv laws (config.places (slotRecordId i r0)) key cookieKey deviceMtu cs' (l ++ [ev]) s'.clock s'.reports_owed
         s'.advice_owed i r0 := by
     intro i r0 hs'
     rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
@@ -472,7 +472,8 @@ theorem closed_dataUser_step
         (by rw [hproto_last', List.append_nil]))
       (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, fun i r0 hs' => (hall i r0 hs').toRowClauses, hreop_clean', hlisten_clean', ?_,
-        fun i r0 hs' => (hall i r0 hs').slot_wf, ?_, ?_, ?_⟩
+        fun i r0 hs' => (hall i r0 hs').slot_wf, ?_, hrows.ungiven_places.of_slot hslot (.inl hr_gen)
+          (fun i r0 hs' => (hslot_rel i r0 hs').imp_left (.imp_left .symm)), ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro nm' hnm' inc hinc hcr
       have hnm_l := (hnames_eq nm').mp hnm'

@@ -18,7 +18,7 @@ structure PublicTransportsKept (before after : p.Sockets) (m : PublicModel p) (s
     (told : Prop) : Prop where
   noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
   noSend : (PublicObservation.udps seen).sends = []
-  noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item
+  noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent p.udp item
   heard : SocketsMarked before ∨ ¬ PublicUnheard seen → told
   tcpReports : TcpReportsKept before.tcp after.tcp (PublicObservation.tcps seen)
   udpErrors : ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed ∧

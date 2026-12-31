@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetStack.Groups.sockets_layout_TcpBuffers
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_owned_fill_tcp_rows_loop
 public section
@@ -28,12 +28,14 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.tcp_rows
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_tcp.memory.Config) :
+  (count : Std.Usize)
+  (groups : Slice (Std.Usize × fictionet_stack.sockets.layout.TcpBuffers))
+  (bare : Bool) :
   Result ((Option (fictionet_block.block.Block (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
     fictionet_layer_tcp.assemble.Run A)) A)) × H)
   := do
-  let (rows, heap1) ← heapHeapInst.room heap cfg.connections
-  iface.owned.fill_tcp_rows heapHeapInst heap1 rows cfg
+  let (rows, heap1) ← heapHeapInst.room heap count
+  iface.owned.fill_tcp_rows heapHeapInst heap1 rows groups bare
 
 end fictionet_net

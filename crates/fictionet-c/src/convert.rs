@@ -2,18 +2,20 @@
 
 use fictionet_core::{Address, Cidr as RustCidr, Endpoint as RustEndpoint};
 use fictionet_net::socket::tcp::{
-    Algorithm, IcmpMessage, State, TcpOptions as RustTcpOptions, TcpStatus as RustTcpStatus,
+    Algorithm, IcmpMessage, State, TcpBuffers as RustTcpBuffers, TcpOptions as RustTcpOptions,
+    TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::{
-    SendRefusal, UdpError as RustUdpError, UdpStatus as RustUdpStatus,
+    DfMode, SendRefusal, UdpBuffers as RustUdpBuffers, UdpError as RustUdpError,
+    UdpOptions as RustUdpOptions, UdpStatus as RustUdpStatus,
 };
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
 use fictionet_net::time::Duration;
 
 use crate::error::Code;
 use crate::types::{
-    Cidr, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, TcpOptions, TcpStatus, UdpError,
-    UdpStatus,
+    Cidr, DF_DO, DF_DONT, DF_WANT, Endpoint, FAMILY_IPV4, FAMILY_IPV6, FAMILY_NONE, Ip, TcpBuffers,
+    TcpOptions, TcpStatus, UdpBuffers, UdpError, UdpOptions, UdpStatus,
 };
 
 /// `FNET_UDP_ERROR_NONE`: no news.
@@ -143,6 +145,44 @@ fn micros(d: Option<Duration>) -> i64 {
     }
 }
 
+/// `hops`, none for zero.
+const fn hop_limit(hops: u8) -> Option<u8> {
+    if hops == 0 { None } else { Some(hops) }
+}
+
+impl TcpBuffers {
+    /// The sizes in Rust's terms.
+    pub(crate) const fn rust(&self) -> RustTcpBuffers {
+        RustTcpBuffers::new()
+            .receive_bytes(self.receive_bytes)
+            .send_bytes(self.send_bytes)
+    }
+}
+
+impl UdpBuffers {
+    /// The sizes in Rust's terms.
+    pub(crate) const fn rust(&self) -> RustUdpBuffers {
+        RustUdpBuffers::new()
+            .datagrams(self.datagrams)
+            .bytes(self.bytes)
+    }
+}
+
+impl UdpOptions {
+    /// The settings, checked.
+    pub(crate) const fn rust(self) -> Result<RustUdpOptions, Code> {
+        let df_mode = match self.df_mode {
+            DF_WANT => DfMode::Want,
+            DF_DONT => DfMode::Dont,
+            DF_DO => DfMode::Do,
+            _ => return Err(Code::Argument),
+        };
+        Ok(RustUdpOptions::new()
+            .hop_limit(hop_limit(self.hop_limit))
+            .df_mode(df_mode))
+    }
+}
+
 impl TcpOptions {
     /// The settings, checked.
     pub(crate) const fn rust(&self) -> Result<RustTcpOptions, Code> {
@@ -151,17 +191,12 @@ impl TcpOptions {
             CUBIC => Algorithm::Cubic,
             _ => return Err(Code::Argument),
         };
-        let hop_limit = if self.hop_limit == 0 {
-            None
-        } else {
-            Some(self.hop_limit)
-        };
         Ok(RustTcpOptions::new()
             .timeout(duration(self.timeout_us))
             .keep_alive(duration(self.keep_alive_us))
             .ack_delay(duration(self.ack_delay_us))
             .nagle(self.nagle != 0)
-            .hop_limit(hop_limit)
+            .hop_limit(hop_limit(self.hop_limit))
             .tos(self.tos)
             .congestion_control(congestion_control)
             .timestamps(self.timestamps != 0))

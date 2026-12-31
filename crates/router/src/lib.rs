@@ -147,9 +147,10 @@
 //! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::address::{HardwareAddress, IpProtocol};
-//! use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
+//! use fictionet_net::{Net, OwnedNet, Route, Secrets};
 //! use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Slot};
 //! use std::error::Error;
 //!
@@ -174,11 +175,12 @@
 //!     let mut office = computer([10, 0, 1, 9], [10, 0, 1, 1])?;
 //!     let mut guest = computer([10, 0, 2, 9], [10, 0, 2, 1])?;
 //!
-//!     let mut listener = office.listen(80)?;
+//!     let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+//!     let mut listener = office.listen(80, 16, buffers, options)?;
 //!     let server = Address::V4([10, 0, 1, 9]);
-//!     let web = guest.connect((server, 80), LocalPort::Any)?;
+//!     let web = guest.connect((server, 80), LocalPort::Any, buffers, options)?;
 //!     guest.tcp_mut(&web).send(b"hello")?;
-//!     let _ssh = guest.connect((server, 22), LocalPort::Any)?;
+//!     let _ssh = guest.connect((server, 22), LocalPort::Any, buffers, options)?;
 //!
 //!     let mut stream = None;
 //!     for ms in 0..100 {
@@ -225,8 +227,7 @@
 //!         neighbor_times: random()?,
 //!         duplicate_address_nonces: random()?,
 //!     };
-//!     let limits = Limits::new().tcp_sockets(4);
-//!     let mut net = Net::builder(HardwareAddress::Ip, secrets, limits)
+//!     let mut net = Net::builder(HardwareAddress::Ip, secrets)
 //!         .build(&mut Cable::new(), Instant::ZERO)?;
 //!     net.set_ip_addrs(&[Cidr::new(Address::V4(address), 24)?])?;
 //!     net.set_routes(&[Route::new_ipv4_gateway(router.into())])?;

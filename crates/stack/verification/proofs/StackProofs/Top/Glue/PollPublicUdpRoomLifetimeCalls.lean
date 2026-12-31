@@ -10,13 +10,12 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
 import FictionetStack.Groups.sockets_udp_BootstrapError
 import FictionetStack.Groups.sockets_SocketSet_end_ipv4_bootstrap
 import FictionetStack.Groups.sockets_udp_BindError
-import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
 import FictionetStack.Groups.sockets_UdpHandle
 import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import FictionetStack.Groups.iface_PollIngressSingleResult
 import FictionetStack.Groups.sockets_SocketSet_add_udp
-import FictionetStack.Groups.sockets_udp_UdpSockets_add_from_loop
+import FictionetStack.Groups.sockets_udp_UdpSockets_add
 import FictionetStack.Groups.sockets_SocketSet_remove_udp
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 import FictionetStack.Groups.iface_InterfaceOf_poll
@@ -54,8 +53,8 @@ inductive NativeUdpRoomTableCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (answer, after))
   | close (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
       (ran : sockets.udp_calls.UdpSockets.close udp before handle = ok (answer, after))
-  | add (answer : core.result.Result sockets.UdpHandle sockets.Full)
-      (ran : sockets.udp.UdpSockets.add udp before = ok (answer, after))
+  | add (buffers : sockets.layout.UdpBuffers) (answer : core.result.Result sockets.UdpHandle sockets.Full)
+      (ran : sockets.udp.UdpSockets.add udp before buffers = ok (answer, after))
   | setOptions (handle : sockets.UdpHandle) (options : sockets.udp.UdpOptions)
       (answer : core.result.Result Unit sockets.udp.UdpOptionsError)
       (ran : sockets.udp_calls.UdpSockets.set_options udp before handle options = ok (answer, after))
@@ -100,7 +99,7 @@ def NativeUdpRoomTableCall.handle {udp : sockets.UdpMemory UM UE U P Rows Addr} 
     NativeUdpRoomTableCall (lm := lm) (im := im) udp before after → Option sockets.UdpHandle
   | .sendSlice handle _ _ _ _ | .bind handle _ _ _ | .close handle _ _ | .setOptions handle _ _ _
   | .takeIcmpError handle _ _ | .recv handle _ _ | .recvSlice handle _ _ _ _ => some handle
-  | .add _ _ => none
+  | .add .. => none
 
 /-- The call adds a socket, whatever it answers. -/
 def NativeUdpRoomTableCall.Adds {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} :
@@ -188,9 +187,10 @@ theorem udpRoomCall_of_remove {before after : State} {handle : sockets.UdpHandle
   exact ⟨closed, rfl⟩
 
 /-- The public `SocketSet.add_udp` is `add`, with its answer. -/
-theorem udpRoomCall_of_add {before after : State} {answer : core.result.Result sockets.UdpHandle sockets.Full}
-    (ran : sockets.SocketSet.add_udp tcp udp before.sockets = ok (answer, after.sockets)) :
-    sockets.udp.UdpSockets.add udp before.sockets.udp = ok (answer, after.sockets.udp) ∧
+theorem udpRoomCall_of_add {before after : State} {buffers : sockets.layout.UdpBuffers}
+    {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (ran : sockets.SocketSet.add_udp tcp udp before.sockets buffers = ok (answer, after.sockets)) :
+    sockets.udp.UdpSockets.add udp before.sockets.udp buffers = ok (answer, after.sockets.udp) ∧
       after.sockets = { before.sockets with udp := after.sockets.udp } := by
   unfold sockets.SocketSet.add_udp at ran
   obtain ⟨⟨answer', table⟩, added, ran⟩ := Library.bind_ok_inv ran

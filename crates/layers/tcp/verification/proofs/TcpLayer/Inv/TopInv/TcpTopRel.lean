@@ -171,7 +171,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
@@ -185,7 +185,7 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   owed_len_le     : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
   owed_start_lt   : s.owed_start.val < ((owedLaw laws).view s.owed).length
   turn_bound      : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
-                      0 < n.val → s.turn.val < n.val
+                      s.turn = 0#usize ∨ s.turn.val < n.val
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
@@ -273,7 +273,7 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
       ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row)
 
 /-- A row was put off no later than the host's clock. -/
-theorem HostQueueInv.put_off_le {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem HostQueueInv.put_off_le {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     (queue : HostQueueInv mem laws s l) (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
     (slot : SlotSome mem s i row) (live : row.state ≠ .Closed)
@@ -397,7 +397,7 @@ abbrev ConnectedRowWf (deviceMtu : Aeneas.Std.U32)
 /-- The connected-row facts of slot `i`. -/
 theorem RowsInv.connected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
@@ -538,14 +538,14 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
 
 /-- The 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
   kept       : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h
   clock_inv  : ClockInv mem laws config key cookieKey deviceMtu s l
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
     NotBeforeInv deviceMtu mem laws s cs l ∧
     DueInv deviceMtu mem laws s cs l
@@ -554,7 +554,7 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
     Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
   TcpTopInv mem laws config key cookieKey deviceMtu
@@ -564,7 +564,7 @@ abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)
 /-- An ESTABLISHED slot cannot have a sent FIN. -/
 theorem RowsInv.est_fin_unsent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (i : Usize) (row : conn.Conn Bf Rn)
     (slot : SlotSome mem s i row) (established : row.state = .Established)
@@ -613,7 +613,7 @@ theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
 
 /-- Extract `hlost` directly from `RowsInv` for any present slot `i`. -/
 theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
@@ -628,7 +628,7 @@ theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Replacing `s.too_big` leaves `ClockInv` unchanged. -/
 theorem ClockInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (h : ClockInv mem laws config key cookieKey deviceMtu s l)
     (tb : Option fictionet_interface_datagrams.TooBig) :
@@ -644,7 +644,7 @@ theorem HostQueueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Replacing `s.too_big` leaves `RowsBody` unchanged. -/
 theorem RowsBody.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
     RowsBody mem laws config key cookieKey deviceMtu { s with too_big := tb } cs l := by
@@ -652,7 +652,7 @@ theorem RowsBody.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Replacing `s.too_big` leaves `RowsInv` unchanged. -/
 theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
     RowsInv mem laws config key cookieKey deviceMtu { s with too_big := tb } cs l :=
@@ -685,7 +685,7 @@ theorem DueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Replacing `s.too_big` leaves `TcpTopRel` unchanged. -/
 theorem TcpTopInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     (tb : Option fictionet_interface_datagrams.TooBig) :

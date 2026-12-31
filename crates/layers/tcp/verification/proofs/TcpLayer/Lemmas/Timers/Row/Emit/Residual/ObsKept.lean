@@ -264,7 +264,7 @@ variable {M Bf Rn Rw Ow : Type}
 `emitCallsEvs ... emitAuxNil` and `[.entry (.sent tx more)]`. -/
 theorem emit_obs_kept_all
    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {planSeq : U64} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)

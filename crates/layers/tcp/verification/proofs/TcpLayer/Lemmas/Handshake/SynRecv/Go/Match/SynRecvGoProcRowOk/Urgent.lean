@@ -46,7 +46,7 @@ stage gives RCV.UP and the urgent signal: `note_urgent` reads the same sequence 
 pointer and URG bit on both segments. -/
 theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -218,7 +218,7 @@ signal against the log after the arrival; the reaction entries leave the
 delivered stream and the urgent offset (`receive_obs_cwnd`). `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_urgent_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -358,7 +358,7 @@ and clears the urgent flag exactly when the lifted SEG.ACK reaches it
 (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_urgent {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -467,7 +467,7 @@ ACK stage's (`synRecv_go_ack_urgent`), the receive tail keeping the send-side
 cold fields, with or without <FIN> (`open_tail_frame`, `tailKeep_of_tailFrame`). -/
 theorem synRecv_go_cold_urgent {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -550,7 +550,7 @@ theorem synRecv_go_urgent_sync
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
@@ -671,7 +671,7 @@ text (SEG.ACK <= the text start: only our SYN): the ACK stage drops nothing
 (`synRecv_go_ack_send`) and the receive tail keeps the send side. -/
 theorem synRecv_go_send_len {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetNet.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetNet.Groups.address_EthernetAddress
 public import FictionetNet.Groups.iface_InterfaceOf_learn_neighbor

@@ -465,7 +465,7 @@ theorem write_ts_facts {B E : Type}
         exact ⟨⟨p.1, htv_ok, rfl⟩, rfl⟩
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
@@ -574,7 +574,7 @@ theorem tsOn_of_ctx
 theorem tsVals_of_ctx
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ q ∈ (emitTx s' row inc hd out' seg).seg.tsValues,
-      (q.1 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (rowNet row.ends.network)
+      (q.1 = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue (rowNet row.ends.network)
             (emitTx s' row inc hd out' seg).seg.header.srcPort
             (emitTx s' row inc hd out' seg).seg.header.dstPort
             (emitTx s' row inc hd out' seg).t ∨
@@ -591,7 +591,7 @@ theorem tsVals_of_ctx
             q.2 ∈ lastRxTsVals inc.proto) := by
   intro q hq
   change q ∈ seg.tsValues at hq
-  show (q.1 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (rowNet row.ends.network)
+  show (q.1 = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue (rowNet row.ends.network)
       seg.header.srcPort seg.header.dstPort s'.clock.val ∨ _) ∧ (seg.header.flags.ack = true → _)
   obtain ⟨⟨tv, htv, hq1⟩, hq2⟩ := (CtxTs.wire_ts C).2 q hq
   refine ⟨Or.inl ?_, fun ha => Or.inl ?_⟩

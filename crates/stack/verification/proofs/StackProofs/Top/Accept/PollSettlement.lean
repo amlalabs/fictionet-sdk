@@ -103,7 +103,7 @@ private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : t
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
   obtain ⟨⟨_, at_, synced, _⟩, -⟩ := loop.keeps laws here .nothing fun _ _ => trivial
-  have same := (end_egress_poll_keeps (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ => trivial) sweep trivial).2.2
+  have same := (end_egress_poll_keeps p.storage.tcpMemory (I := fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial) sweep trivial).2.2
   rcases egress_loop_tcp_ends laws loop here covers (same.symm.trans time) with
     rests | ⟨_, _, ⟨_, full, there, _⟩, waits, timers⟩
   · exact .inl fun _ read => swept_tcp_wakes_later at_ synced rests sweep read

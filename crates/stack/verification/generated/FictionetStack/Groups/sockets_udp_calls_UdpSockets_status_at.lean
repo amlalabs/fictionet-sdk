@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Queue_octets_loop
+public import FictionetLayerUdp.Groups.memory_QueueSizes
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
@@ -56,6 +57,20 @@ def sockets.udp_calls.UdpSockets.status_at
         recv_queue := 0#usize
       }
   | some s =>
+    let rx ←
+      fictionet_layer_udp.Queue.sizes
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+        s.rx
+    let tx ←
+      fictionet_layer_udp.Queue.sizes
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+        s.tx
     let i ←
       fictionet_layer_udp.Queue.octets
         UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -74,12 +89,12 @@ def sockets.udp_calls.UdpSockets.status_at
       {
         endpoint := { address := s.address, port := s.port },
         is_open := (s.port != 0#u16),
-        can_send := (s.tx.len < self.queue_entries),
+        can_send := (s.tx.len < tx.entries),
         can_recv := (s.rx.len > 0#usize),
-        packet_recv_capacity := self.queue_entries,
-        packet_send_capacity := self.queue_entries,
-        payload_recv_capacity := self.queue_bytes,
-        payload_send_capacity := self.queue_bytes,
+        packet_recv_capacity := rx.entries,
+        packet_send_capacity := tx.entries,
+        payload_recv_capacity := rx.payload_bytes,
+        payload_send_capacity := tx.payload_bytes,
         send_queue := i,
         recv_queue := i1
       }

@@ -34,7 +34,7 @@ def TakenOver (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey 
     (log : List (HostEv Msg)) (nm at_ : Nat) (syn : Rx) (pair : Lookup.Pair Address) (last : UInt32) : Prop :=
   ∃ past cs prior c, ∃ over : HostHandoffAtOffset past cs nm prior c, past <+: log ∧ over.index + 1 = at_ ∧ over.syn = syn ∧
     (∃ who, over.previousName = tcpNameId who) ∧ over.previous.pair = pair ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig past cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig past cs (tcpCookieTags cookieKey) ∧
     (∀ nm ∈ names past, Uniq.AllReopenClean (cs nm) ∧ Uniq.AllListenStartClean (cs nm)) ∧
     last = (sndState over.previous.agreed (proj (entries over.previousLog))).nxt - 1
 
@@ -45,11 +45,21 @@ def SynNumbered (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKe
   clockNumber key pair time = some seq ∨ ∃ last chosen, TakenOver config key cookieKey deviceMtu log nm at_ syn pair last ∧
     clockNumber key pair time = some chosen ∧ lt32 last chosen = false ∧ seq = last + 2
 
-theorem SynNumbered.grows {log more : List (HostEv Msg)} {nm at_ : Nat} {syn : Rx} {pair : Lookup.Pair Address} {time : Nat} {seq : UInt32}
-    (numbered : SynNumbered config key cookieKey deviceMtu log nm at_ syn pair time seq) (grown : log <+: more) :
-    SynNumbered config key cookieKey deviceMtu more nm at_ syn pair time seq :=
-  numbered.imp_right fun ⟨last, chosen, ⟨past, cs, prior, c, over, begins, rest⟩, number⟩ =>
-    ⟨last, chosen, ⟨past, cs, prior, c, over, begins.trans grown, rest⟩, number⟩
+/-- Connections that keep their buffers keep them for a shorter log. -/
+theorem sizes_of_prefix {a b : Std.Array U8 32#usize → NamedConfig} {past log : List (HostEv Msg)} (sizes : SameFor (names log) a b)
+    (begins : past <+: log) : SameFor (names past) a b :=
+  sizes.mono fun _ named => by obtain ⟨_, rfl⟩ := begins; rw [Uniq.names_append]; exact List.mem_append_left _ named
+
+/-- The log goes on, and its connections keep their buffers. -/
+theorem SynNumbered.grows {config' : TcpHostConfig} {log more : List (HostEv Msg)} {nm at_ : Nat} {syn : Rx}
+    {pair : Lookup.Pair Address} {time : Nat} {seq : UInt32}
+    (numbered : SynNumbered config key cookieKey deviceMtu log nm at_ syn pair time seq)
+    (sizes : SameFor (names log) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu)) (grown : log <+: more) :
+    SynNumbered config' key cookieKey deviceMtu more nm at_ syn pair time seq :=
+  numbered.imp_right fun ⟨last, chosen, ⟨past, cs, prior, c, over, begins, at_, is, who, ends, reads, rest⟩, number⟩ =>
+    ⟨last, chosen, ⟨past, cs, prior, c, over, begins.trans grown, at_, is, who, ends,
+      (sizes_of_prefix sizes begins).reads reads, rest⟩, number⟩
 
 /-- The log of a hand-over's SYN is the one that the record is in there, and that SYN is its first. -/
 private theorem of_receipt {log : List (HostEv Msg)} {nm prior : Nat} (member : prior ∈ incPriorLens (cs nm) inc)
@@ -85,7 +95,7 @@ private theorem clockNumber_of_isn {ends : conn.Ends} {time : U64} {chosen : U32
 
 /-- **The number of a row that took its SYN in this call.** That is the last SYN on record, `x`. -/
 theorem numbered_of_took {micros now : U64} (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (took : TcpEffect.TookSyn key micros now row)
     (none_ : ourSyns inc.proto = [])
     (four : HasFourTuple row.state) {before after : List (HostEv Msg)} {x : Tagged Msg} {syn : Rx}

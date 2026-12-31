@@ -37,7 +37,7 @@ private theorem PathsWait.intake (p : PublicProfile) : WaitsIntake p (PathsMayWa
   pull waits run := fun t past => (lt_or_ge t.val _).elim (SegmentsPutOff.pulled (waits t past) run)
     fun now_ => (SegmentsPutOff.pull (waits t past) run).weaker fun _ _ _ => .intro now_
   textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
-  finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
+  finish waits _ run := fun t past => SegmentsPutOff.finish (waits t past) run
 
 /-- What each call of a poll that sends does to them. -/
 theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (PathsWait p) where

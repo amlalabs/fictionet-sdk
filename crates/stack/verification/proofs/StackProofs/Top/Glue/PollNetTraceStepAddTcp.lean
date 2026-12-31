@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNetTraceSaw
-import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -7,32 +6,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `add_tcp` writes the set's own entries and leaves the TCP layer alone. -/
-theorem add_tcp_keeps_host {p : PublicProfile} {sockets_ next : p.Sockets}
-    {answer : core.result.Result sockets.TcpHandle sockets.Full}
-    (ran : sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (answer, next)) :
-    next = { sockets_ with tcp := next.tcp } ∧ next.tcp.host = sockets_.tcp.host := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at ran
-  obtain ⟨⟨_, _⟩, added, ran⟩ := Library.bind_ok_inv ran
-  simp only [Std.uncurry_apply_pair] at ran
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  obtain ⟨_, _, added⟩ := Library.bind_ok_inv added
-  obtain ⟨⟨_, _, _⟩, _, added⟩ := Library.bind_ok_inv added
-  simp only [Std.uncurry_apply_pair] at added
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj added
-  exact ⟨rfl, rfl⟩
-
 /-- `addTcp` moves a reached state to a reached state. -/
 theorem PublicCall.addTcp_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
-      (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
-    (PublicCall.addTcp (p := p) (before := before) answer next ran : PublicCall p before
+    {buffers : sockets.layout.TcpBuffers} {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
+      (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
+    (PublicCall.addTcp (p := p) (before := before) buffers answer next ran : PublicCall p before
     (before.withSockets next)).StepsSaw model := by
-  obtain ⟨same, host⟩ := add_tcp_keeps_host ran
-  refine .quiet rfl ?_
-  rw [show before.withSockets next = before.withTcp next.tcp from congrArg before.withSockets same]
-  exact reached.tcpFacade host
+  obtain ⟨_, _, _, calls, grown, named, -, -, done⟩ := public_tcp_add_calls (laws := p.storage.tcpLayer)
+    (mtu := model.base.mtu) p.storage.tcpMemory p.storage.tcpEntries ran
+  have named' : (PublicCall.addTcp (p := p) (before := before) buffers answer next ran).TcpCallsOf calls := named
+  have alone := tcp_add_only ran
+  generalize next.tcp = table at alone done
+  subst alone
+  exact .tcpRanOn (iface := before.ifaceState) (next := table) reached.lower rfl reached named' grown done
 
 #print axioms PublicCall.addTcp_steps
 

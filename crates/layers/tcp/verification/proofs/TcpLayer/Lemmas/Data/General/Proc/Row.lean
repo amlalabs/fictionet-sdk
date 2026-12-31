@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg)
     : Prop extends RowClauses laws config key row' where
@@ -156,7 +156,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The record of a row past SYN-SENT has PAWS on. -/
 theorem ProcRowOk.paws {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (ok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
     (tuple : HasFourTuple row'.state) (sent : row'.state ≠ .SynSent) : inc'.agreed.pawsEnabled = true :=

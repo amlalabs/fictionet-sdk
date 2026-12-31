@@ -67,7 +67,7 @@ private def parts (answer : Option Usize) (s : Tcp M Bf Rn Rw Ow) :=
   (answer, s.rows, s.owed, s.owed_start, s.owed_len, s.owed_behind, s.key, s.cookies,
     s.cookie_sent_at, s.cookie_ack_mtu, s.generation, s.turn, s.prepared, s.built, s.reports_owed,
     s.advice_owed, s.too_big, s.device_mtu, s.micros, s.deferred_mask, s.deferred_at,
-    s.text_untimed, s.clock, s.flows, s.sizes)
+    s.text_untimed, s.clock, s.flows)
 
 private theorem loop_run : ∀ (s : Tcp M Bf Rn Rw Ow) r, Tcp.next_owed_loop mem s = ok r →
     ∃ answer s', r = parts answer s' ∧ NextOwedRun mem s answer s' := by

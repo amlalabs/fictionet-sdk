@@ -17,7 +17,7 @@ fits every call as well. `PublicCall.Saw call start next seen` is the stricter r
 names what the native code of the call did.
 
 STATED SO FAR: the calls whose native code calls no layer and takes no device (`layerFree`): the reads,
-the peeks, the two wake reads, `addTcp`, `setRoutes`, `setUdpOptions` and the three
+the peeks, the two wake reads, `setRoutes`, `setUdpOptions` and the three
 `take…` calls. They saw nothing, and the model stays. Most of them call no function of a layer at
 all. The others read a layer through a function that returns no state (`tcpStatus`,
 `tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekOptions`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
@@ -36,9 +36,9 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 with after the calls, since no fact of the TCP layer names the step of a host call from the run. Of the
 entries among them, the OPEN of each name answered, and each CLOSE, RELEASE, ABORT and new R2, are tied to
 the calls (`onRecord`). They are on the clock of the TCP table (`timed`). Text that waited through them counts its wait
-as before (`texts`). The table went through the run of these calls (`ran`).
+as before (`texts`). The table may have grown first (`grown`), and went through the run of these calls (`ran`).
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
-`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
+`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `addTcp`, `tcpSendWritten`.
 
 THE CALLS ON THE UDP TABLE (`udp`): the call added to the model the record `PublicCall.UdpCallsOf`
 names (PollNetTraceUdpCalls.lean), read off the native reads of the call and one for the call and the
@@ -65,8 +65,8 @@ handed up for it (`TcpReportsKept`, `UdpErrorsKept`), and text that waited throu
 "later" ends Link's record (`LinkRestsOnRecord`). Which events they are is NOT FIXED here: `Valid` and
 `PublicReached`, which stand beside `Saw` everywhere it is used, say what they fit.
 
-Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
-PollNetTraceSteps.lean). -/
+Every public call but those on a listener has a case, and its native code made such a step (`public_call_stepsSaw`,
+PollNetTraceSteps.lean). A call on a listener is made of calls that have one (`PublicCall.listener_steps`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -82,8 +82,8 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .sourceFor .. | .readNow .. | .readAddressing ..
   | .readIpAddrs .. | .readRoutes .. | .readHardwareAddr .. | .readMedium .. | .readReceiveLimit ..
   | .readReassemblyTimeout .. | .readAnyIp .. | .hasGroup4 .. | .hasGroup6 .. | .udpMaxSizes ..
-  | .addTcp .. | .takeTcpIcmpError .. | .takeAbandoned ..
-  | .tcpStatus .. | .tcpOptions .. | .tcpPeek .. | .tcpPeekSlice ..
+  | .takeTcpIcmpError .. | .takeAbandoned ..
+  | .listenerStatus .. | .listenerOptions .. | .tcpStatus .. | .tcpOptions .. | .tcpPeek .. | .tcpPeekSlice ..
   | .setUdpOptions .. | .takeUdpError ..
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekOptions .. | .udpPeekSlice .. => true
   | _ => false
@@ -123,8 +123,9 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
       (model : PublicModel p) (onRecord : CallsOnRecord model.tcpLog calls steps)
       (timed : Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps))
+      {larger : p.TcpTable} {more : Bool} (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
       {opens : Usize → Prop}
-      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls after.sockets.tcp)
+      (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens larger calls after.sockets.tcp)
       (texts : PublicTextStood model before.sockets.tcp.host after.sockets.tcp.host steps) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, its answer tells of what the transports heard, and TCP's events are on
@@ -178,19 +179,19 @@ theorem PublicCall.StepsSaw.receiveLimit {limit : Usize} {next : p.Iface}
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).StepsSaw model :=
   ⟨model, [], .receiveLimit limit next ran model, .quiet _ rfl rfl, reached⟩
 
-/-- A call on the TCP table whose host calls are the ones its code made. -/
-theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
+/-- A call on the TCP table whose host calls are the ones its code made, after the table grew. -/
+theorem PublicCall.StepsSaw.tcpRanOn {larger next : p.TcpTable} {more : Bool} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
-    (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls
-      next)
+    (named : call.TcpCallsOf calls) (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens larger calls next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  let ⟨steps, quiet, onRecord, timed, texts, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet model onRecord timed ran texts, valid, after⟩
+  let ⟨steps, quiet, onRecord, timed, texts, valid, after⟩ :=
+    tcpRanOn_made (onDevice := call.DeviceCalls) (onIp := call.IpSteps) lower device reached grown ran.1 ran.2.1 ip
+  ⟨_, _, .tcp call calls named steps quiet model onRecord timed grown ran texts, valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
@@ -201,7 +202,7 @@ theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p befo
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  .tcpRanOn (next := next) (iface := before.ifaceState) (call := call) reached.lower device reached named ran ip
+  .tcpRanOn (next := next) (iface := before.ifaceState) (call := call) reached.lower device reached named (.same p.storage.tcpLayer.rows _) ran ip
 
 /-- A bind, or a datagram that was queued. -/
 theorem PublicCall.StepsSaw.made {next : PublicModel p} {seen : List (PublicObservation p)}

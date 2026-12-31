@@ -169,14 +169,14 @@ the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
 theorem synSent_crossing_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {a' : Agreed}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -190,7 +190,7 @@ theorem synSent_crossing_step_rel
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     -- Named: the record's reads after the event, with the new `Agreed`.
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [procEv (slotRecordId at_ row) inc.pair x m]))
       (Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m])) (tcpCookieTags cookieKey))
     -- Host-state update on `s'` (`take_general_synSent_crossing`):
@@ -220,7 +220,7 @@ theorem synSent_crossing_step_rel
     (hrep_row : row'.reports = row.reports)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     -- Named: every per-slot clause for the row after the arrival.
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)

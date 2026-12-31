@@ -87,7 +87,7 @@ open TcpLayerArrive (ok_inj bind_ok_inv)
 section NonProcAndRstRecords
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! # Matched `SYN-RECEIVED` Transport Arrival Over `TcpTopInvPlus`
 

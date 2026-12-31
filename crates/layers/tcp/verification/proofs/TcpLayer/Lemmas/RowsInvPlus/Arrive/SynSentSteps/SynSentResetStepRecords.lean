@@ -108,7 +108,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `SYN-SENT` `dropSilent` arrival upgraded with `RecordsStep`, on a sent row or on an
 unsent active-OPEN row (`openTcb`). -/
@@ -118,7 +118,7 @@ theorem synSent_drop_step_records
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -139,7 +139,7 @@ theorem synSent_drop_step_records
     (hactok : ∀ net, network inc.pair = some net →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      else ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
@@ -149,7 +149,7 @@ theorem synSent_drop_step_records
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
@@ -266,7 +266,7 @@ theorem synSent_drop_step_records
   have hntw : timeWait inc.agreed inc.proto = false := by rw [hss_sync.1, hst]
   have hnla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     rw [hss_sync.2.2.1, hst]; simp
-  have hrecv_net : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have hrecv_net : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x :=
     TcpLayerTopHandshakeSynSentRecv.recvOk_preSync_np net _ inc.agreed inc.proto x
       hps hne (hrec net hnet) hecho hts hverd hinv hqd hrtt (hactok net hnet) hce hiw
   have hvalid' := TcpLayerTopDataArriveRfcCore.validTraceUntimed_snoc_nonProcess_open
@@ -280,7 +280,7 @@ theorem synSent_drop_step_records
     htr0 hmatch0.no_pending_obl hmatch0.not_ended hntw hchallenge htime_tr hvalid'
     hloc_net hretRoute hmatch0.no_abort_call hne
     (fun _ _ hr => by rw [hdrop] at hr; cases hr) hflt
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc'.toConn.log = _ from hent']; exact_flag htr'⟩
     simp only [inc', List.mem_append, List.mem_singleton] at he0
@@ -288,10 +288,10 @@ theorem synSent_drop_step_records
     · exact hown_ok e0 he0
     · trivial
   obtain ⟨hnres, hnreop⟩ := start_not_reopened_not_resumed_of_synSent hR hst hcs_nm hmatch0
-  have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc']) :=
+  have hreop' : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [inc']) :=
     TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc' init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm
@@ -413,7 +413,7 @@ theorem synSent_reset_step_records
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -436,7 +436,7 @@ theorem synSent_reset_step_records
     (hactok : ∀ net, network inc.pair = some net →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      else ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
@@ -446,7 +446,7 @@ theorem synSent_reset_step_records
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
@@ -581,7 +581,7 @@ theorem synSent_reset_step_records
   have hntw : timeWait inc.agreed inc.proto = false := by rw [hss_sync.1, hst]
   have hnla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     rw [hss_sync.2.2.1, hst]; simp
-  have hrecv_net : RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have hrecv_net : RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x :=
     TcpLayerTopHandshakeSynSentRecv.recvOk_preSync_np net _ inc.agreed inc.proto x
       hps hne (hrec net hnet) hecho hts hverd hinv hqd hrtt (hactok net hnet) hce hiw
   have hvalid' := TcpLayerTopDataArriveRfcCore.validTraceUntimed_snoc_nonProcess_open
@@ -594,7 +594,7 @@ theorem synSent_reset_step_records
   have htr1 := TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open
     htr0 hmatch0.no_pending_obl hmatch0.not_ended hntw hchallenge hph htime_tr0 hvalid'
     hloc_net hretRoute hmatch0.no_abort_call hne hflt
-  have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc1_ok : inc1.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = _ from hent1]; exact_flag htr1⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
@@ -602,12 +602,12 @@ theorem synSent_reset_step_records
     · exact hown_ok e0 he0
     · trivial
   obtain ⟨hnres, hnreop⟩ := start_not_reopened_not_resumed_of_synSent hR hst hcs_nm hmatch0
-  have hreop1 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc1]) :=
+  have hreop1 : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [inc1]) :=
     TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc1 init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
   have contextual1 := TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm
     hRows.handOffs_complete (by simp [isTwSynDrop, hntw]) hinc1_ok
-  have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 (tcpCookieTags cookieKey) :=
     TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm
       hmatch0.not_ended hph
@@ -627,7 +627,7 @@ theorem synSent_reset_step_records
   rw [hent1] at trace1
   have hrep_ph : Report.aborted = resetReport inc.agreed inc.proto := by
     rw [resetReport, phase_synSent_of_row hmatch0 hst hsent, hntw]; rfl
-  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
@@ -686,7 +686,7 @@ theorem synSent_reset_step_records
         rw [hlen]; exact TcpProtoSpec.inResponse_next _ _
       exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst,
         by rw [List.take_left]; exact hntw⟩
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc2.toConn.log = _ from hent2]; exact_flag htr2⟩
@@ -697,7 +697,7 @@ theorem synSent_reset_step_records
     · trivial
   have hcs2_fun : (fun n => if n = nm then init ++ [inc2] else cs1 n) = cs2 := by
     funext n; by_cases hn : n = nm <;> simp [cs2, cs1, hn]
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev1, ev2])) cs2 (tcpCookieTags cookieKey) := by
     have hlog_eq : toHostLog (l ++ [ev1, ev2]) =
         (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) ++

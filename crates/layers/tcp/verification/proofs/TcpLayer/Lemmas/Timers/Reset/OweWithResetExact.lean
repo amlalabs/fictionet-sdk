@@ -97,7 +97,7 @@ theorem nonDecreasing_append_singleton {l : List (CallsEv Msg)} {ev : CallsEv Ms
 variable {M Bf Rn Rw Ow : Type}
 
 theorem calls_time_le_clock {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l) :
     ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ s.clock.val := by
@@ -106,14 +106,14 @@ theorem calls_time_le_clock {mem : memory.Memory M Bf Rn Rw Ow}
   exact latest_ge_of_mem (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) he hta
 
 theorem effNow_eq_clock {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} (now : U64)
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l) :
     (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
   rw [effNow_val, hClk.clock_eq]
   rfl
 
-theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_append_same_host_silent {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
@@ -169,7 +169,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop} {l₁ l�
   | nil => exact h2
   | cons hr _ ih => exact List.Forall₂.cons hr ih
 
-theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_append_down_unit {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8} {d : Down}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
@@ -225,7 +225,7 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
     rw [hdown, List.append_nil]
     exact forall2_append hKept.down (List.Forall₂.cons hrd List.Forall₂.nil)
 
-theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_append_down_unsent {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {f : Nr} {d : Down}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
@@ -238,11 +238,11 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
     (hnd : NonDecreasing (l ++ [ev]))
-    (timers : ∃ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+    (timers : ∃ cs, HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧ TimerRunsWhileKept cs (l ++ [ev]))
-    (sized : ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (sized : ∀ cs, HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
-      sizeRefusalOk (tcpLocalConfigOf receiveBytes deviceMtu key) cs (toHostLog l) ev) :
+      sizeRefusalOk (tcpNamedConfigOf receiveBytes deviceMtu key) cs (toHostLog l) ev) :
     Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.down (.request rq), .unsent f]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -288,7 +288,7 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     rw [hdown, List.append_nil]
     exact forall2_append hKept.down (List.Forall₂.cons hrd List.Forall₂.nil)
 
-theorem recoverable_back_of_own {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem recoverable_back_of_own {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
     (hown : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Own ev)
     (hev_t : ev.time = some t)
@@ -331,7 +331,7 @@ section Deferred
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## `Layer.deferred` on `Prepared.Reset` and `Prepared.Row` -/
 
@@ -432,7 +432,7 @@ section OfferReset
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## `Tcp.offer_reset` flushing a closed row's `Reset.Owed` into `self.owed` -/
 
@@ -598,7 +598,7 @@ section EmitUnsentReset
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## `Layer.emit` and `Layer.unsent` on `Prepared.Reset` -/
 

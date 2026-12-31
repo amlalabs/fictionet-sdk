@@ -138,6 +138,7 @@ pub struct Bench<'a, 'b> {
     case: String,
     unit: Option<(&'static str, u64)>,
     steady_state: bool,
+    gives_back: bool,
 }
 
 /// The calls a steady-state check makes after the first, uncounted, call.
@@ -152,6 +153,7 @@ impl<'a, 'b> Bench<'a, 'b> {
             case: String::new(),
             unit: None,
             steady_state: false,
+            gives_back: false,
         }
     }
 
@@ -190,13 +192,24 @@ impl<'a, 'b> Bench<'a, 'b> {
         self
     }
 
+    /// The operation allocates, and frees as much: after its first call, a call
+    /// leaves no more memory in use than before it. [`Bench::run`] checks that
+    /// as it checks [`Bench::steady_state`]. divan's table has the blocks that a
+    /// call takes and gives back.
+    #[must_use]
+    pub const fn gives_back(mut self) -> Self {
+        self.gives_back = true;
+        self
+    }
+
     /// Times `call` and counts its instructions. Gives the number of times
     /// `call` ran, for checks on the state it changed.
     ///
     /// # Panics
     ///
     /// If the benchmark is [steady state](Bench::steady_state) and a call
-    /// after the first allocates.
+    /// after the first allocates, or if it [gives back](Bench::gives_back) what
+    /// it takes and the calls after the first do not.
     pub fn run<O, F: FnMut() -> O>(self, mut call: F) -> u64 {
         let mut calls = 0u64;
         if self.steady_state {
@@ -208,6 +221,22 @@ impl<'a, 'b> Bench<'a, 'b> {
             });
             calls += 1 + STEADY_STATE_CALLS;
             self.check_steady_state::<F>(allocated);
+        }
+        if self.gives_back {
+            black_box(call());
+            let (allocated, freed) = allocations::and_freed_during(|| {
+                for _ in 0..STEADY_STATE_CALLS {
+                    black_box(call());
+                }
+            });
+            calls += 1 + STEADY_STATE_CALLS;
+            assert_eq!(
+                allocated,
+                freed,
+                "{} {}: octets allocated and freed in {STEADY_STATE_CALLS} calls",
+                benchmark_name::<F>(),
+                self.case,
+            );
         }
         let mut counted = |n: u64| {
             for _ in 0..n {
@@ -393,7 +422,7 @@ pub fn allocated_bytes() -> u64 {
 }
 
 mod allocations {
-    use tikv_jemalloc_ctl::thread::allocatedp;
+    use tikv_jemalloc_ctl::thread::{allocatedp, deallocatedp};
 
     /// The octets this thread has allocated so far.
     pub fn allocated() -> u64 {
@@ -409,6 +438,14 @@ mod allocations {
         let before = read(counter);
         run();
         read(counter) - before
+    }
+
+    /// The octets this thread allocates and frees while `run` runs.
+    pub fn and_freed_during(run: impl FnOnce()) -> (u64, u64) {
+        let counter = deallocatedp::read().expect("jemalloc counts each thread's octets");
+        let before = read(counter);
+        let allocated = during(run);
+        (allocated, read(counter) - before)
     }
 
     #[allow(

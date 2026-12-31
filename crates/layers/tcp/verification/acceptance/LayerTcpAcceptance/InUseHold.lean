@@ -63,7 +63,7 @@ private theorem in_use_false_rows (rel : TcpRel mem laws config key cookieKey de
 /-- What every reading of the log says of a name the application holds, whose row is CLOSED. -/
 private theorem held_says (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (held : NameHeld l (slotRecordId i row)) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (closed : row.incarnation.state = .Closed) :
@@ -77,7 +77,7 @@ private theorem held_says (rel : TcpRel mem laws config key cookieKey deviceMtu 
 /-- What `Tcp::in_use` says, in every reading of the log. -/
 theorem in_use_says (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (free : Unheld mem s l)
     {said : Bool} (run : stream.Tcp.in_use mem s = ok said) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) : InUseOk cs l said := by
   obtain ⟨-, _, base, named, -⟩ := id rel
   have owes := owes_nothing_iff (l := l) base.toRel
@@ -124,5 +124,12 @@ theorem in_use_says (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
         exact noneHeld ⟨_, last, held, isLast, fun answer => left (says_.mp answer)⟩
       · obtain ⟨-, len, fin, ended⟩ := row_of_given_up rel slot numbered owned gone
         exact ⟨len, fin, .inl ended⟩
+
+/-- The clause of `ReadsOk` on `in_use`. -/
+theorem GivesOf.inUse {c : TcpInit M Bf Rn Rw Ow} (given : GivesOf mem laws c s l h) :
+    ∃ said, stream.Tcp.in_use mem s = ok said ∧ ∀ cs, Reads mem c l cs → InUseOk cs l said := by
+  obtain ⟨count, counted⟩ := counted_of_rel given.1
+  obtain ⟨said, run⟩ := TcpEffect.Tcp.in_use_answers mem laws.rows counted
+  exact ⟨said, run, fun _ reads => in_use_says given.1 given.2.unheld run reads.tags⟩
 
 end TcpLayerAcceptance

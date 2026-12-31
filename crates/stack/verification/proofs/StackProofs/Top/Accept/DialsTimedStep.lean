@@ -25,7 +25,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 
 theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (timed : DialsTimed g r)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     (notLeft : DialsNotLeft told (r.and (recordsSeen seen items))) (tcpNow : Nat) :
     DialsTimed (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by

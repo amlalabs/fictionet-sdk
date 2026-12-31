@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePermissionEnd
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
+import UdpLayer.Top.SocketsKept
 
 /-! # An answer about a permission on the history
 
@@ -128,8 +129,11 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
     bootstrapMode := by rw [frame]; exact b.bootstrapMode
     ephemeral := by rw [frame]; exact b.ephemeral
     count := kept.count.trans b.count
-    slots := (udpSlotCount_replace (uRowsPm mem) b.count (kept.count.trans b.count) fun i _ =>
-      ⟨fun ⟨_, now⟩ => let ⟨old, was, _⟩ := back now; ⟨old, was⟩, fun ⟨_, was⟩ => let ⟨new, now, _⟩ := fwd was; ⟨new, now⟩⟩).trans b.slots
+    all := b.all
+    sockets := b.sockets.back (fun now => by
+      obtain ⟨old, was, same_, _⟩ := back now
+      exact ⟨old, was, { rx := by rw [same_]; exact .refl _, tx := kept.size _ _ _ was now }, by rw [same_],
+        portOf same_⟩) none_
     ports := fun p => by
       rw [b.ports p]
       constructor
@@ -177,7 +181,7 @@ theorem PublicSourceBody.permission {mem : memory.Memory UM U P Rows Addr} (laws
       obtain ⟨met', view⟩ := views es met pay tx.view
       refine ⟨by rw [ports, handle, portOf same_]; rw [same_],
         RxQueue.socket rx (by rw [same_]) (by rw [same_]) (by rw [same_]) (by rw [same_]),
-        es.map f, met', pay, view, tx.cap, fun e here at_ => ?_, ?_, ?_,
+        es.map f, met', pay, view, fun e here at_ => ?_, ?_, ?_,
         by rw [List.map_map, show run ∘ f = run from funext rewrite_.run]; exact tx.packed⟩
       · obtain ⟨e, old_, rfl⟩ := List.mem_map.mp here
         obtain ⟨m, get, entry⟩ := tx.tracked e old_ ((slotOf e).symm.trans at_)
@@ -267,7 +271,7 @@ theorem PublicSourceState.permission {mem : memory.Memory UM U P Rows Addr} (sto
   have step : Udp.Host.RunStep (Message := Msg) q.res.udp (.step e r) udp' :=
     Udp.Host.runStep_step_iff.mpr ⟨(fun _ no => by
         change Udp.Host.Event.permitBootstrap p = _ at no; cases no), (fun _ _ _ no => by
-        change Udp.Host.Event.permitBootstrap p = _ at no; cases no), hosts, sending, rfl, rfl⟩
+        change Udp.Host.Event.permitBootstrap p = _ at no; cases no), nofun, hosts, sending, rfl, rfl, rfl⟩
   have resStep : Udp.Host.ResolutionEvent.step (effectiveConfigFacts facts₀ c₀ q.live) q.res
       (.ordinary (.step e r)) { q.res with udp := udp' } :=
     ⟨body.agrees, body.agrees, trivial, step, pending⟩

@@ -48,7 +48,7 @@ rows'; the log grows by the rebuilt <SYN> `r`, the rebuilt <SYN,ACK> `sx`, the
 <ACK> `y` and its reaction events `rest` of record `nm`. -/
 theorem seated_hostQueueInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn}
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}

@@ -18,7 +18,7 @@ namespace StackAccept
 def DialsDated (g : Program) : Prop := ∀ d ∈ g.dials, d.now ≤ g.now
 
 theorem DialsDated.after {o : Offsets} {s : Settings} {g told : Program} {r more : Records} {step : Step} (dated : DialsDated g)
-    (tells : Tells o s r more g told step) (later : g.now ≤ step.now) : ∀ d ∈ told.dials, d.now ≤ step.now :=
+    (tells : TellsOne o s r more g told step) (later : g.now ≤ step.now) : ∀ d ∈ told.dials, d.now ≤ step.now :=
   fun d dialled => (tells.dials.2.2.2 d dialled).elim (fun old => (dated d old).trans later) (·.2.2.1.le)
 
 def DialsTimed (g : Program) (r : Records) : Prop :=

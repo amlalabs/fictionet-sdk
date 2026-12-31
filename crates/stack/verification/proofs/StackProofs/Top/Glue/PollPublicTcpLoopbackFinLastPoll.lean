@@ -41,7 +41,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     (spareQuiet : ∀ row, extra = some row →
       row.reports.pending = false ∧ 0#u64 < row.incarnation.timers.wake ∧ row.owes = false)
     (pending : fourth.socketsAfter.tcp.pending = false)
-    (udpErr : fourth.socketsAfter.udp.udp.send_error = none) (udpCount : fourth.socketsAfter.udp.count = 0#usize)
+    (udpErr : fourth.socketsAfter.udp.udp.send_error = none) (noUdp : NoUdpSocket fourth.socketsAfter.udp)
     (receive : let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) extra
         reports_owed := true
@@ -54,7 +54,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
         ok (.SocketStateChanged, { fourth.ifcAfter with local_turns := 0#u8 }, ⟨[], none⟩,
           loopbackLastAckPolledSockets fourth.socketsAfter closed receiver extra flows) := by
   have pull := (bare_ip_loopback_tcp_last_ack_pull fourth closed flows entry entryAt fourth.hostClock
-    report clientReports (fun row found => (spareQuiet row found).1) udpErr udpCount receive).2.1
+    report clientReports (fun row found => (spareQuiet row found).1) udpErr noUdp receive).2.1
   let client := loopbackPureAckSentRow receiver
   let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
     rows := loopbackTcpRowsOf closed client extra, reports_owed := true, flows }
@@ -81,7 +81,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     fourth.hostTurn fourth.prepared quietServer quietSpare quietClient
   let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
     now := 0#u64, input := false, touched := true } }
-  have finish := finish_egress_poll_no_pending beforeFinish rfl fourth.room pending
+  have finish := finish_egress_poll_no_pending beforeFinish rfl fourth.room pending noUdp.leaving
   have quiet := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled _ _ fourth.quiet rfl rfl rfl prepare finish
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem fourth.ifcAfter
       (tableClocked fourth.socketsAfter 0#u64) =
@@ -91,7 +91,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked fourth.socketsAfter 0#u64) fourth.udpQuiet
     have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter (tableClocked fourth.socketsAfter 0#u64) fourth.quiet
-      fourth.reports udpErr udpCount
+      fourth.reports udpErr noUdp
     rwa [hEq] at h
   exact bare_ip_loopback_poll_synced fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter _
     ⟨[fourth.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ fourth.socketsAfter _ received pulled _

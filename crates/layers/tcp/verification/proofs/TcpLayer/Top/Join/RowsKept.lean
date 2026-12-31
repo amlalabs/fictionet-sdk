@@ -352,10 +352,13 @@ structure RowsKeptBut (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize)
     (before after : Tcp M Bf Rn Rw Ow) : Prop where
   back : ∀ i row, i ≠ at_ → SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧ SameHolder old row
   forth : ∀ i old, i ≠ at_ → SlotSome mem before i old → ∃ row, SlotSome mem after i row ∧ SameHolder old row
+  /-- The table has as many places as before. -/
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows
 
 theorem RowsKept.but {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) (at_ : Usize) :
     RowsKeptBut mem at_ before after :=
-  ⟨fun i row _ => kept.back i row, fun i row _ => kept.forth i row⟩
+  ⟨fun i row _ => kept.back i row, fun i row _ => kept.forth i row, kept.count⟩
 
 theorem RowsKeptBut.trans {at_ : Usize} {a b c : Tcp M Bf Rn Rw Ow} (first : RowsKeptBut mem at_ a b)
     (second : RowsKeptBut mem at_ b c) : RowsKeptBut mem at_ a c where
@@ -367,6 +370,7 @@ theorem RowsKeptBut.trans {at_ : Usize} {a b c : Tcp M Bf Rn Rw Ow} (first : Row
     obtain ⟨mid, midSlot, early⟩ := first.forth i old other slot
     obtain ⟨row, newSlot, late⟩ := second.forth i mid other midSlot
     exact ⟨row, newSlot, early.trans late⟩
+  count := second.count.trans first.count
 
 /-- `row_mut`'s write-back of any row where it read one. -/
 theorem RowsKeptBut.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
@@ -376,7 +380,8 @@ theorem RowsKeptBut.of_write (laws : TcpStorageLaws mem) {before after : Tcp M B
     (written : after.rows = back (some row)) : RowsKeptBut mem at_ before after := by
   obtain ⟨others, _⟩ := slot_write laws select written
   exact ⟨fun i found other slot => ⟨found, (others i found other).mp slot, .refl found⟩,
-    fun i found other slot => ⟨found, (others i found other).mpr slot, .refl found⟩⟩
+    fun i found other slot => ⟨found, (others i found other).mpr slot, .refl found⟩,
+    written ▸ (laws.rows.2.1 _ _ _ _ select row).1⟩
 
 section chain
 

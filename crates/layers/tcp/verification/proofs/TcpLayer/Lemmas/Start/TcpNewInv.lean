@@ -71,20 +71,19 @@ theorem tcp_new_inv_keyed_with_planning_flight
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key cookieKey deviceMtu
         { s₀ with cookies := tcpCodecs cookieKey, device_mtu := deviceMtu } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
       s₀.cookieSentAt = none ∧ s₀.device_mtu = 0#u32 ∧
       (∀ i row, SlotSome mem s₀ i row →
-        InitialRowFacts ⟨hBuf, hRuns, hRows, hOwed⟩ config row) := by
+        InitialRowFacts ⟨hBuf, hRuns, hRows, hOwed⟩
+          ((tcpHostConfig mem config arenas.rows).places (slotRecordId i row)) row) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
-  let lwE := runsLaw laws
+  let host := tcpHostConfig mem config arenas.rows
   let lwO := owedLaw laws
-  obtain ⟨receive_le, send_le, ⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, owedRoom, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
+  obtain ⟨⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, owedRoom, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
     (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
-  obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, -, hneed_owed⟩ := layout_spec (TcpEffect.layout_eq config)
-  have hcnt_gev : (TcpEffect.layoutOf config).rows.val ≤ cnt.val := hcnt_ge
   obtain rfl : lwO.view arenas.owed = os := by
     rw [lwO.as_ref] at hos; exact ok_inj hos
   have howed_pos : 0 < (lwO.view arenas.owed).length := by
@@ -95,22 +94,21 @@ theorem tcp_new_inv_keyed_with_planning_flight
     have : (Slice.len (lwO.view arenas.owed)).val ≤ TcpEffect.maxHalf.val := owedLe
     rwa [Slice.len_val, max_half_spec TcpEffect.max_half_eq] at this
   have howed_room : config.resets.val ≤ (lwO.view arenas.owed).length := by
-    have : (TcpEffect.layoutOf config).owed.val ≤ (Slice.len (lwO.view arenas.owed)).val := owedRoom
-    rwa [hneed_owed, Slice.len_val] at this
-  have hfit_all := buffers_fit_spec lwB lwE hcnt hbfit
+    rw [← Slice.len_val]
+    exact owedRoom
+  have hfit_all := buffers_fit_spec lwB hcnt hbfit
   obtain ⟨hcnt', hreset_all⟩ := reset_rows_spec hRows hcnt hreset
   -- Extract per-row facts for every present slot of `s₀`.
   have hrow_facts : ∀ i row' (t : Tcp M Bf Rn Rw Ow),
-      SlotSome mem t i row' → t.rows = rows' → InitialRowFacts laws config row' := by
+      SlotSome mem t i row' → t.rows = rows' → InitialRowFacts laws (host.places (slotRecordId i row')) row' := by
     intro i row' t ⟨n, hn, hi_lt, hrow'⟩ ht
     rw [ht, hcnt'] at hn; obtain rfl := ok_inj hn
     rw [ht] at hrow'
     obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
-    obtain ⟨receive, send, early, sacked⟩ := hfit_all i hi_lt row0 hrow0
-    refine initialRowFacts_of_reset laws (TcpEffect.layout_eq config)
-      ⟨receive, ?_, send, ?_, early, sacked, congrArg tcpShiftFor receive⟩ hres
-    · rw [receive, hneed_rx]; exact TcpEffect.maxHalf_val ▸ receive_le
-    · rw [send, hneed_tx]; exact TcpEffect.maxHalf_val ▸ send_le
+    obtain ⟨receive, send⟩ := hfit_all i hi_lt row0 hrow0
+    change InitialRowFacts laws (rowPlaces mem arenas.rows (nameRow (slotRecordId i row'))) row'
+    rw [TcpLayerTopJoin.slotRecordId_row, rowPlaces_of_read laws hrow0]
+    exact initialRowFacts_of_reset laws receive send hres
   refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf, rfl, rfl, rfl,
     fun i row slot => hrow_facts i row _ slot rfl⟩
   refine
@@ -128,7 +126,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         case owed_room => exact howed_room
         case owed_len_le => dsimp only [ClockFld.holds]; simp
         case owed_start_lt => dsimp only [ClockFld.holds]; simpa using howed_pos
-        case turn_bound => exact fun n _ hpos => by simpa using hpos
+        case turn_bound => exact fun _ _ => .inl rfl
         case deferred_clock => exact fun hne => absurd rfl hne
         case row_now_le => exact fun i row hslot => by rw [(hrow_facts i row _ hslot rfl).now]
         case row_ecn_hold_clock =>
@@ -191,7 +189,10 @@ theorem tcp_new_inv_keyed_with_planning_flight
         fun _ _ _ _ hi => by simp [toHostLog] at hi⟩⟩
   · -- RowsInv
     refine
-      { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
+      { count_ok := ⟨cnt, hcnt', hcnt_ge, fun i past g => by
+          change rowPlaces mem arenas.rows (nameRow _) = _
+          rw [TcpLayerTopJoin.tcpNameId_row]
+          exact rowPlaces_of_none (hRows.2.2.1 arenas.rows cnt i hcnt past)⟩
         names_given := fun _ hm => by simp [toHostLog, names] at hm
         gen_given := fun gave => (gave rfl).elim
         rows := fun i row hslot => (hrow_facts i row _ hslot rfl).rowClauses
@@ -223,6 +224,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
           · intro hlis; rw [facts.state] at hlis; cases hlis
           · intro hft; rw [facts.state] at hft; exact False.elim hft
         closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm
+        ungiven_places := fun i row _ g _ =>
+          congrArg (rowPlaces mem arenas.rows) ((TcpLayerTopJoin.tcpNameId_row _).trans (TcpLayerTopJoin.slotRecordId_row i row).symm)
         unique_tcb := fun _ _ r1 _ _ hs1 _ hft1 => by
           have hst := (hrow_facts _ r1 _ hs1 rfl).state
           rw [hst] at hft1; exact False.elim hft1
@@ -292,7 +295,7 @@ theorem tcp_new_inv_with_planning_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   obtain ⟨host, flight, noCodec, -, zeroMtu, -⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start none 0#u32 (Or.inl rfl)
@@ -317,7 +320,7 @@ theorem tcp_new_inv_with_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] ∧
       RowsFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   obtain ⟨host, flight⟩ :=
     tcp_new_inv_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
@@ -343,7 +346,7 @@ theorem tcp_new_inv
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] := by
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] := by
   obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
   exact host
 

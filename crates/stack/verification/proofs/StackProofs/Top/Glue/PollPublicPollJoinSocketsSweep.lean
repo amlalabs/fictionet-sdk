@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollReportMarks
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.EndEgressPoll
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpSwept
 import StackProofs.Top.Glue.PollPublicPollJoinReportsTcp
 import StackProofs.Top.Glue.PollPublicPollJoinArrivalMark
 
@@ -103,11 +103,13 @@ theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   have sweep {mid : p.State} (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp mid.sockets = ok (swept, next))
       (clocked : mid.sockets.tcp.now = mid.ifaceState.stack.last_now) :
       PublicSyncedStep p (fun m last => PublicBookStill m last ∧ last.linkLog = m.linkLog) mid (mid.withSockets next)
-        (swept = true) := fun m at_ synced => by
-    obtain ⟨frame, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
-    rw [frame]
-    rw [clocked] at ran
-    exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
+        (swept = true) :=
+    .then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1)
+      fun m at_ synced => by
+        obtain ⟨frame, _, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
+        rw [frame]
+        rw [clocked] at ran
+        exact (at_.tcpRan (next := next.tcp) synced ran quiet told reports).arrivalMark false
   obtain ⟨mid, (⟨_, tell⟩ | ⟨_, rfl⟩), run⟩ := StackEffect.socketSet_end_egress_poll_iff.mp run
   · refine PublicSyncedStep.then (fun a b => ⟨a.1.trans b.1, b.2.trans a.2⟩) (public_tcp_reports_ran tell)
       (sweep (mid := before.withSockets mid) run ?_)
@@ -121,8 +123,9 @@ theorem public_clocked_sweep_ran {before : p.State} {swept : Bool} {next : p.Soc
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp { before.sockets with
       tcp := { before.sockets.tcp with now := before.ifaceState.stack.last_now } } = ok (swept, next)) :
     PublicSyncedStep p PublicBookStill before (before.withSockets next) (swept = true) := by
-  intro m at_ synced
-  obtain ⟨frame, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
+  refine .then .trans (fun m at_ synced => (public_udp_swept (finish_egress_poll_ran 0#u32 run).2.1 m at_ synced).weaken
+    (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩) fun m at_ synced => ?_
+  obtain ⟨frame, _, _, ran, quiet, told, reports⟩ := finish_egress_poll_ran m.base.mtu run
   rw [frame]
   exact ((at_.tcpRan (next := next.tcp) synced ran quiet told reports).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩).arrivalMark false
@@ -133,10 +136,12 @@ theorem public_swept_reached {p : PublicProfile} {before : p.State} {swept : Boo
     {m : PublicModel p} (at_ : PublicPollAt p before m) (synced : PublicSynced p before m) :
     ∃ last : PublicModel p, last.base = m.base ∧ PublicPollAt p (before.withSockets next) last ∧
       PublicSynced p (before.withSockets next) last := by
-  obtain ⟨frame, _, ran, -⟩ := finish_egress_poll_ran m.base.mtu run
-  obtain ⟨last, base, there, mtu⟩ := at_.tcpRanReached (next := next.tcp) synced ran
+  obtain ⟨frame, left, _, ran, -⟩ := finish_egress_poll_ran m.base.mtu run
+  obtain ⟨mid, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ := public_udp_swept left m at_ synced
+  rw [← follows.base] at ran
+  obtain ⟨last, base, there, mtu⟩ := there.tcpRanReached (next := next.tcp) synced ran
   rw [frame]
-  exact ⟨last, base, PublicPollAt.arrivalMark there false, mtu⟩
+  exact ⟨last, base.trans follows.base, PublicPollAt.arrivalMark there false, mtu⟩
 
 #print axioms public_sweep_law
 #print axioms public_clocked_sweep_ran

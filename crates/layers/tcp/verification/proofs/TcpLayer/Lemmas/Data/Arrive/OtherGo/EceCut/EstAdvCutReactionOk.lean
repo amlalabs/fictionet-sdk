@@ -113,7 +113,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # The ESTABLISHED advancing ACK with an ECN-Echo cut (`TcpLayerTopDataArriveOtherGoEceCut`)
 
@@ -142,7 +142,7 @@ record lowers or keeps cwnd and ssthresh** (either controller): `CongestionStepO
 an ACK of new data outside a loss episode bounds cwnd from above only (`adv_cubic_record`), and a
 record no larger than the row's adds no growth to a congestion-avoidance or repair budget
 (`adv_record_ca_cubic`, `record_repair_cubic`). The ACK is no repair (no loss episode). -/
-theorem adv_cut_reaction_ok_core
+theorem adv_cut_reaction_ok_core {config : RowPlaces}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -339,7 +339,7 @@ theorem adv_cut_reaction_ok_any
     {sack_len : U8} {ack : U64} {tv : U32} {ceHon : Bool} {q : List UInt32}
     (optUrg : Option Nat)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -368,7 +368,7 @@ theorem adv_cut_reaction_ok_any
     (hcut : eceCut c sg)
     (hlast : lastAck inc.agreed (inc.proto ++ [.received
       (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))]) = false) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf (runsLaw laws) c sg.stamps ack tv))
       m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
@@ -384,7 +384,7 @@ theorem adv_cut_reaction_ok_any
     hiu hlift hadv htv
   obtain ⟨cmss, css, ccw, cround, -, -⟩ :=
     est_adv_cut_congestion env hgo hlift hadv hnf hno_ent hcut
-  have initial := adv_cut_reaction_ok_core (config := config) (key := key) (net := net) (m := m)
+  have initial := adv_cut_reaction_ok_core (config := config.places (slotRecordId at_ c)) (key := key) (net := net) (m := m)
     (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (optUrg := optUrg) hmatch0 env hft hiu hestL hnf
     (by rw [htailCong]; exact cmss) (by rw [htailCong]; exact css) (by rw [htailCong]; exact ccw)
     (by rw [htailCong]; exact cround) hnew (hcap optUrg) hrtt honce
@@ -444,7 +444,7 @@ theorem est_adv_cut_reaction_ok
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -479,7 +479,7 @@ theorem est_adv_cut_reaction_ok
     (hno_ent : ¬ advEntered c c2 ack)
     (hcut : eceCut c sg) :
     ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
         m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
@@ -508,7 +508,7 @@ theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv 
     {rs : ReceiveState} {sg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    (_reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (_reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (_last : cs (slotRecordId at_ c) = init ++ [inc])
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)

@@ -27,7 +27,7 @@ theorem RowsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64} (held : Row
 
 /-- After `prepare` chose a segment, putting it off keeps the wait marker too. -/
 theorem RowsRel.of_prepared_deferred
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_e7db5decdd5b5ae8
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_report
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

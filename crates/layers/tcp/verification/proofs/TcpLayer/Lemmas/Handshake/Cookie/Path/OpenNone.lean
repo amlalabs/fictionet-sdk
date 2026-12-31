@@ -75,7 +75,7 @@ decoded SACK blocks and CE bit `arrive_open_with` reads; it answers no
 reply and leaves the row ESTABLISHED, with nothing to send that waits. -/
 theorem seated_open
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)

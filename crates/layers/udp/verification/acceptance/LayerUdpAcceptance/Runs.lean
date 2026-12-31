@@ -74,7 +74,7 @@ theorem ev_side_nonempty {M : Type} (e : Udp.Host.Ev M) :
   cases e with
   | step ev r =>
     cases ev <;> simp [Udp.Host.Ev.below, Udp.Host.Ev.above, Udp.Host.Ev.up, Udp.Host.Ev.down]
-  | take _ _ _ => simp [Udp.Host.Ev.above]
+  | bound | take => simp [Udp.Host.Ev.above]
   | send _ _ _ _ => simp [Udp.Host.Ev.down]
   | failSend _ _ _ _ => simp [Udp.Host.Ev.up]
   | failEnded _ _ _ _ => simp [Udp.Host.Ev.up]

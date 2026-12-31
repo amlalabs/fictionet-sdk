@@ -46,7 +46,7 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 /-- **The advancing half of the FIN-WAIT-1 kept-join arm of `other_go`** (`KeptJoinFw1QuietSlice`
@@ -141,7 +141,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf cookieKey deviceMtu
     have h0 := hss.2.2.1
     rcases hst_or with e | e <;> rw [e] at h0 <;> exact h0
   have hpins := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val))
-  have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+  have hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
       (entries inc.log) x m (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     by_cases hent : advEntered c c2 ack
@@ -165,7 +165,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf cookieKey deviceMtu
     exact TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any u hrel hR hRows hslot
       hcs_nm hmatch0 hrec env hnow hseg hsyn hack hnet hdst hsrc hrr hgo htk.congestion
       htk.send hiu hlift hadv htv hf hent hcut
-  have hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+  have hstep : ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) :=

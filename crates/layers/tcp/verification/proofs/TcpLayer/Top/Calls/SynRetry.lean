@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 private theorem synExpiryOfReading {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog (project l))) (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (young : (sndState inc.agreed inc.proto).synAcked = false)
@@ -79,7 +79,7 @@ theorem syn_retry_before_wake (rel : TcpRel mem laws config key cookieKey device
     (run : (tcpTakes mem).LayerInst.wake s = ok w)
     (time : (tcpForm config key cookieKey deviceMtu).latest l ≤ t) (beforeWake : t < w.val)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))

@@ -481,7 +481,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
   due_after_rows clock (fun _ _ => logSubset _) before active fun i row here =>
     (slot i row here).elim (fun ⟨_, changed⟩ => changed.pending_reset_tracked) (before.pending_reset_tracked i row)
 
-theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem notBefore_after {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
@@ -497,7 +497,7 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
     · exact Or.inl ⟨_, C⟩
     · exact Or.inr same
 
-theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem due_after {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)

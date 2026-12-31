@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_SocketSet_impl_tcp
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_TcpListener

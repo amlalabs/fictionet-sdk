@@ -1,5 +1,7 @@
 import TcpLayer.Top.Join.NamesSettle
+import TcpLayer.Top.Join.PlacesAfter
 import TcpLayer.Top.Join.ResolutionActiveFailure
+import RfcFormTcpCalls.Sizes
 import RfcFormTcpReading
 import RfcFormTcpSettle.Form
 
@@ -23,16 +25,16 @@ namespace TcpLayerTopJoin
   induction l with
   | nil => rfl
   | cons _ _ ih => rw [List.map_cons, project_cons, ih]; rfl
-theorem project_settleNoop (slot : Nat) : project [.settleNoop slot] = [] := rfl
-theorem project_settleClean (slot : Nat) : project [.settleClean slot] = [] := rfl
-theorem project_settleFlush (slot t nm : Nat) :
-    project [.settleFlush slot t nm] = [.flushAbort t nm] := rfl
+theorem project_settleNoop (slot : Nat) (sizes : Option RowPlaces) : project [.settleNoop slot sizes] = [] := rfl
+theorem project_settleClean (slot : Nat) (sizes : Option RowPlaces) : project [.settleClean slot sizes] = [] := rfl
+theorem project_settleFlush (slot t nm : Nat) (sizes : Option RowPlaces) :
+    project [.settleFlush slot t nm sizes] = [.flushAbort t nm] := rfl
 
 /-- Latest timed base event in an extended settle log. -/
 def settleLatest : List TcpSettleEv → Nat
   | [] => 0
   | .base e :: rest => max ((CallsEv.time e).getD 0) (settleLatest rest)
-  | .settleNoop _ :: rest | .settleClean _ :: rest | .settleFlush _ _ _ :: rest
+  | .settleNoop .. :: rest | .settleClean .. :: rest | .settleFlush .. :: rest
   | .pullReport _ :: rest =>
       settleLatest rest
 
@@ -44,7 +46,7 @@ noncomputable def openResolutionFormWithSettle
     (config : TcpHostConfig) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :
     Rfc TcpSettleEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down :=
-  formWithSettle fun settled => openResolutionForm config deviceMtu key cookieKey settled
+  formWithSettle fun l => openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)
 
 def liftTold : Told Ab HostA Nr → Told Ab TcpSettleAnswer Nr
   | .record r => .record r | .answer a => .answer (.inl a) | .never f => .never f
@@ -75,7 +77,7 @@ theorem openResolutionFormWithSettle_latest (l : List TcpSettleEv) :
     | base e₀ =>
       rw [Rfc.latest, ih]
       rfl
-    | settleNoop _ | settleClean _ | settleFlush _ _ _ | pullReport _ =>
+    | settleNoop | settleClean | settleFlush | pullReport =>
       rw [Rfc.latest, ih]
       change max 0 (settleLatest rest) = settleLatest rest
       exact Nat.zero_max _
@@ -93,9 +95,9 @@ theorem settleFlushTimeOkFrom_append (seen : Nat) (l₁ l₂ : List TcpSettleEv)
       have hEq : max (settleLatest tail) (max ((CallsEv.time e₀).getD 0) seen) =
           max (max ((CallsEv.time e₀).getD 0) (settleLatest tail)) seen := by omega
       rw [hEq]
-    | settleNoop _ | settleClean _ | pullReport _ =>
+    | settleNoop | settleClean | pullReport =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest]
-    | settleFlush _ _ _ =>
+    | settleFlush =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest, and_assoc]
 
 theorem settleFlushTimeOk_append_iff (l₁ l₂ : List TcpSettleEv) :
@@ -112,16 +114,16 @@ theorem settleFlushTimeOk_append_map_base (l : List TcpSettleEv) (es : List (Cal
   rw [settleFlushTimeOk_append_iff]
   exact ⟨fun h => h.1, fun h => ⟨h, settleFlushTimeOkFrom_map_base _ es⟩⟩
 
-theorem settleFlushTimeOk_append_settleNoop (l : List TcpSettleEv) (slot : Nat) :
-    SettleFlushTimeOk (l ++ [.settleNoop slot]) ↔ SettleFlushTimeOk l := by
+theorem settleFlushTimeOk_append_settleNoop (l : List TcpSettleEv) (slot : Nat) (sizes : Option RowPlaces) :
+    SettleFlushTimeOk (l ++ [.settleNoop slot sizes]) ↔ SettleFlushTimeOk l := by
   rw [settleFlushTimeOk_append_iff]; simp [SettleFlushTimeOkFrom]
 
-theorem settleFlushTimeOk_append_settleClean (l : List TcpSettleEv) (slot : Nat) :
-    SettleFlushTimeOk (l ++ [.settleClean slot]) ↔ SettleFlushTimeOk l := by
+theorem settleFlushTimeOk_append_settleClean (l : List TcpSettleEv) (slot : Nat) (sizes : Option RowPlaces) :
+    SettleFlushTimeOk (l ++ [.settleClean slot sizes]) ↔ SettleFlushTimeOk l := by
   rw [settleFlushTimeOk_append_iff]; simp [SettleFlushTimeOkFrom]
 
-theorem settleFlushTimeOk_append_settleFlush (l : List TcpSettleEv) (slot t nm : Nat) :
-    SettleFlushTimeOk (l ++ [.settleFlush slot t nm]) ↔
+theorem settleFlushTimeOk_append_settleFlush (l : List TcpSettleEv) (slot t nm : Nat) (sizes : Option RowPlaces) :
+    SettleFlushTimeOk (l ++ [.settleFlush slot t nm sizes]) ↔
       SettleFlushTimeOk l ∧ t ≤ settleLatest l := by
   rw [settleFlushTimeOk_append_iff]; simp [SettleFlushTimeOkFrom]
 
@@ -139,9 +141,9 @@ private theorem baseLatest_eq_settleLatest_max (settled : Nat → Nat → Prop) 
       change max (max ((CallsEv.time e₀).getD 0)
         ((openResolutionForm config deviceMtu key cookieKey settled).latest (project tail))) seen = _
       omega
-    | settleNoop _ | settleClean _ | pullReport _ =>
+    | settleNoop | settleClean | pullReport =>
       simpa [project_cons, TcpSettleEv.toBase, settleLatest] using ih seen hok
-    | settleFlush _ t _ =>
+    | settleFlush _ t _ _ =>
       obtain ⟨hle, hrest⟩ := hok
       have hih := ih seen hrest
       simp only [project_cons, TcpSettleEv.toBase, List.singleton_append, Rfc.latest, settleLatest]
@@ -151,45 +153,45 @@ private theorem baseLatest_eq_settleLatest_max (settled : Nat → Nat → Prop) 
 
 theorem settle_latest_eq {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).latest l =
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).latest (project l) := by
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).latest (project l) := by
   rw [openResolutionFormWithSettle_latest]
-  simpa using (baseLatest_eq_settleLatest_max (config := config) (deviceMtu := deviceMtu)
+  simpa using (baseLatest_eq_settleLatest_max (config := config.after l) (deviceMtu := deviceMtu)
     (key := key) (cookieKey := cookieKey) (SettledBefore l) 0 l hok).symm
 
 theorem settle_clock_eq {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) (now : U64) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).clock l now =
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).clock (project l) now := by
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).clock (project l) now := by
   rw [Rfc.clock, Rfc.clock, settle_latest_eq hok]
 
-/-- The clock of the open form does not read which names are settled. -/
-theorem open_clock_settled (settled' : Nat → Nat → Prop) {settled : Nat → Nat → Prop}
-    (l : List (CallsEv Msg)) (now : U64) :
-    (openResolutionForm config deviceMtu key cookieKey settled).clock l now =
-      (openResolutionForm config deviceMtu key cookieKey settled').clock l now :=
-  ((resolution_clock l now).trans (strict_clock l now)).trans
-    ((resolution_clock l now).trans (strict_clock l now)).symm
+/-- The clock with settlements is the clock of the host's own form on the base log. -/
+theorem settle_clock_host {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) (now : U64) :
+    (openResolutionFormWithSettle config deviceMtu key cookieKey).clock l now =
+      (tcpHostForm (config.after l).receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project l) now :=
+  (settle_clock_eq hok now).trans ((resolution_clock _ _).trans (strict_clock _ _))
 
-theorem settle_at_map_base {settled : Nat → Nat → Prop} {t : Nat} {es : List (CallsEv Msg)}
-    (hat : (openResolutionForm config deviceMtu key cookieKey settled).At t es) :
+theorem settle_at_map_base {config' : TcpHostConfig} {settled : Nat → Nat → Prop} {t : Nat}
+    {es : List (CallsEv Msg)} (hat : (openResolutionForm config' deviceMtu key cookieKey settled).At t es) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).At t (es.map TcpSettleEv.base) := by
   intro _ hmem t' ht'; obtain ⟨e₀, he₀, rfl⟩ := List.mem_map.mp hmem; exact hat e₀ he₀ t' ht'
 
-theorem settle_at_settleNoop (t slot : Nat) :
-    (openResolutionFormWithSettle config deviceMtu key cookieKey).At t [.settleNoop slot] :=
-  fun _ h _ ht => by obtain rfl := List.mem_singleton.mp h; cases ht
+/-- The place a settlement of the log was asked for with the size that came with the call, and its answer. -/
+def settlement : TcpSettleEv → Option ((Nat × Option RowPlaces) × Bool)
+  | .settleNoop slot sizes => some ((slot, sizes), false)
+  | .settleClean slot sizes | .settleFlush slot _ _ sizes => some ((slot, sizes), true)
+  | _ => none
 
-theorem settle_at_settleClean (t slot : Nat) :
-    (openResolutionFormWithSettle config deviceMtu key cookieKey).At t [.settleClean slot] :=
-  fun _ h _ ht => by obtain rfl := List.mem_singleton.mp h; cases ht
-
-theorem settle_at_settleFlush (t slot t₀ nm : Nat) :
-    (openResolutionFormWithSettle config deviceMtu key cookieKey).At t [.settleFlush slot t₀ nm] :=
-  fun _ h _ ht => by obtain rfl := List.mem_singleton.mp h; cases ht
+/-- A settlement takes no time. -/
+theorem settle_at {t : Nat} {e : TcpSettleEv} {x} (settles : settlement e = some x) :
+    (openResolutionFormWithSettle config deviceMtu key cookieKey).At t [e] :=
+  fun e' member _ timed => by
+    obtain rfl : e' = e := List.mem_singleton.mp member
+    cases e' <;> first | (cases settles; done) | exact nomatch timed
 
 theorem settle_own_iff (e : TcpSettleEv) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Own e ↔
       ∃ e₀, e = .base e₀ ∧ (openResolutionForm config deviceMtu key cookieKey).Own e₀ := by
   cases e <;> simp [Rfc.Own, openResolutionFormWithSettle, formWithSettle]
+  exact Iff.rfl
 
 theorem settle_from_map_base (t : Nat) (ext : List (CallsEv Msg)) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).From t (ext.map TcpSettleEv.base) ↔
@@ -199,20 +201,20 @@ theorem settle_from_map_base (t : Nat) (ext : List (CallsEv Msg)) :
 
 theorem settle_due_iff (l : List TcpSettleEv) (t : Nat) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Due l t ↔
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Due (project l) t := Iff.rfl
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).Due (project l) t := Iff.rfl
 
 theorem settle_controlOnly_iff (l : List TcpSettleEv) (b : CallsBelow Msg) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).controlOnly l b ↔
-      (openResolutionForm config deviceMtu key cookieKey).controlOnly (project l) b := Iff.rfl
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).controlOnly (project l) b := Iff.rfl
 
 theorem settle_allowed_iff (l : List TcpSettleEv) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Allowed l ↔
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Allowed (project l) ∧
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).Allowed (project l) ∧
       SettleFlushTimeOk l := Iff.rfl
 
 theorem settle_finished_iff (l : List TcpSettleEv) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Finished l ↔
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Finished (project l) ∧
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).Finished (project l) ∧
       SettleFlushTimeOk l := Iff.rfl
 
 private theorem refused_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat → Prop}
@@ -268,34 +270,6 @@ theorem settledBefore_of_clear {l : List TcpSettleEv} {e : TcpSettleEv} {at_ : U
   · exact settledBefore_append _ i nm old
   · exact ⟨l, e, [], rfl, by rw [cleared, row], early, named⟩
 
-private theorem allowed_settled_append {l : List TcpSettleEv} {l₀ : List (CallsEv Msg)}
-    (m : List TcpSettleEv)
-    (allowed : (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Allowed l₀) :
-    (openResolutionForm config deviceMtu key cookieKey (SettledBefore (l ++ m))).Allowed l₀ := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, trace⟩ := allowed
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono (settledBefore_append m) h8, h9⟩, trace⟩
-
-private theorem finished_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat → Prop}
-    (more : ∀ i nm, s₁ i nm → s₂ i nm)
-    (finished : (openResolutionForm config deviceMtu key cookieKey s₁).Finished l) :
-    (openResolutionForm config deviceMtu key cookieKey s₂).Finished l := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩, trace⟩ := finished
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, h7, refused_mono more h8, h9⟩, trace⟩
-
-/-- What can be finished stays so when more names are settled. -/
-theorem recoverable_mono {l : List (CallsEv Msg)} {s₁ s₂ : Nat → Nat → Prop} {t : Nat}
-    (more : ∀ i nm, s₁ i nm → s₂ i nm)
-    (recoverable : (openResolutionForm config deviceMtu key cookieKey s₁).Recoverable l t) :
-    (openResolutionForm config deviceMtu key cookieKey s₂).Recoverable l t := by
-  obtain ⟨ext, own, later, finished⟩ := recoverable
-  exact ⟨ext, own, later, finished_mono more finished⟩
-
-/-- What is finished with no name settled is finished with any settled. -/
-theorem finished_of_base {l : List (CallsEv Msg)} {settled : Nat → Nat → Prop}
-    (finished : (openResolutionForm config deviceMtu key cookieKey).Finished l) :
-    (openResolutionForm config deviceMtu key cookieKey settled).Finished l :=
-  finished_mono (fun _ _ => False.elim) finished
-
 theorem own_list_eq_map_base {ext : List TcpSettleEv}
     (hown : ∀ e ∈ ext, (openResolutionFormWithSettle config deviceMtu key cookieKey).Own e) :
     ∃ ext₀ : List (CallsEv Msg), ext = ext₀.map TcpSettleEv.base ∧
@@ -311,7 +285,7 @@ theorem own_list_eq_map_base {ext : List TcpSettleEv}
 /-- A log with settled rows can be finished as its base log can, with the names it settled. -/
 theorem settle_recoverable_iff {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) (t : Nat) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).Recoverable l t ↔
-      (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Recoverable (project l) t := by
+      (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).Recoverable (project l) t := by
   constructor
   · rintro ⟨ext, hown, hfrom, hfin⟩
     obtain ⟨ext₀, rfl, hown₀⟩ := own_list_eq_map_base hown
@@ -319,7 +293,7 @@ theorem settle_recoverable_iff {l : List TcpSettleEv} (hok : SettleFlushTimeOk l
     have base := hfin.1
     rw [project_append, project_map_base] at base
     dsimp only at base
-    rwa [settledBefore_append_base] at base
+    rwa [settledBefore_append_base, after_append_base] at base
   · rintro ⟨ext₀, hown₀, hfrom₀, hfin₀⟩
     refine ⟨ext₀.map TcpSettleEv.base, ?_, (settle_from_map_base t ext₀).mpr hfrom₀, ?_,
       (settleFlushTimeOk_append_map_base l ext₀).mpr hok⟩
@@ -327,42 +301,24 @@ theorem settle_recoverable_iff {l : List TcpSettleEv} (hok : SettleFlushTimeOk l
       exact (settle_own_iff (.base e₀)).mpr ⟨e₀, rfl, hown₀ e₀ he₀⟩
     · rw [project_append, project_map_base]
       dsimp only
-      rwa [settledBefore_append_base]
+      rwa [settledBefore_append_base, after_append_base]
 
 theorem settle_onTime_of_base {l : List TcpSettleEv} {es : List (CallsEv Msg)} {t t' : Nat}
     (hok : SettleFlushTimeOk l)
-    (hon : OnTime (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) (project l) es t t') :
+    (hon : OnTime (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)) (project l) es t t') :
     OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l
       (es.map TcpSettleEv.base) t t' := fun hrec => by
   rw [settle_recoverable_iff ((settleFlushTimeOk_append_map_base l es).mpr hok),
-    project_append, project_map_base, settledBefore_append_base]
+    project_append, project_map_base, settledBefore_append_base, after_append_base]
   exact hon ((settle_recoverable_iff hok t').mp hrec)
 
-theorem settle_onTime_settleNoop {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) (slot t : Nat) :
-    OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l [.settleNoop slot] t t :=
-  fun hrec => by
-    rw [settle_recoverable_iff ((settleFlushTimeOk_append_settleNoop l slot).mpr hok),
-      project_append, project_settleNoop, List.append_nil]
-    exact recoverable_mono (settledBefore_append _) ((settle_recoverable_iff hok t).mp hrec)
-
-theorem settle_onTime_settleClean {l : List TcpSettleEv} (hok : SettleFlushTimeOk l) (slot t : Nat) :
-    OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l [.settleClean slot] t t :=
-  fun hrec => by
-    rw [settle_recoverable_iff ((settleFlushTimeOk_append_settleClean l slot).mpr hok),
-      project_append, project_settleClean, List.append_nil]
-    exact recoverable_mono (settledBefore_append _) ((settle_recoverable_iff hok t).mp hrec)
-
-theorem settle_onTime_settleFlush {l : List TcpSettleEv} (hok : SettleFlushTimeOk l)
-    {slot t₀ nm t t' : Nat}
-    (hle : t₀ ≤ (openResolutionFormWithSettle config deviceMtu key cookieKey).latest l)
-    (hon : OnTime (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) (project l)
-      [.flushAbort t₀ nm] t t') :
-    OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l
-      [.settleFlush slot t₀ nm] t t' := fun hrec => by
-  rw [openResolutionFormWithSettle_latest] at hle
-  rw [settle_recoverable_iff ((settleFlushTimeOk_append_settleFlush l slot t₀ nm).mpr ⟨hok, hle⟩),
-    project_append, project_settleFlush]
-  exact recoverable_mono (settledBefore_append _) (hon ((settle_recoverable_iff hok t').mp hrec))
+/-- A settlement is on time when the calls before it can still be finished with the names and the memory after it. -/
+theorem settle_onTime_of {l es : List TcpSettleEv} (hok : SettleFlushTimeOk l) (hok' : SettleFlushTimeOk (l ++ es)) {t : Nat}
+    (hon : (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)).Recoverable (project l) t →
+      (openResolutionForm (config.after (l ++ es)) deviceMtu key cookieKey (SettledBefore (l ++ es))).Recoverable
+        (project (l ++ es)) t) :
+    OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l es t t := fun hrec =>
+  (settle_recoverable_iff hok' t).mpr (hon ((settle_recoverable_iff hok t).mp hrec))
 
 theorem settle_asks_base {settled : Nat → Nat → Prop} {q : Rd} {e : CallsEv Msg}
     (h : Asks (openResolutionForm config deviceMtu key cookieKey settled) tcpReading q e) :
@@ -491,9 +447,9 @@ theorem kept_append_base
     {h : List LayerEvSettle} {hBase xs : List LayerEv}
     (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey)
       tcpReadingWithSettle l h)
-    (baseBefore : Kept (openResolutionForm config deviceMtu key cookieKey (SettledBefore l))
+    (baseBefore : Kept (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l))
       tcpReading (project l) hBase)
-    (baseAfter : Kept (openResolutionForm config deviceMtu key cookieKey (SettledBefore l))
+    (baseAfter : Kept (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l))
       tcpReading (project l ++ es) (hBase ++ xs)) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
       (l ++ es.map TcpSettleEv.base) (h ++ xs.map liftEv) := by
@@ -501,7 +457,7 @@ theorem kept_append_base
   refine ⟨⟨by
     rw [project_append, project_map_base]
     dsimp only
-    rw [settledBefore_append_base]
+    rw [settledBefore_append_base, after_append_base]
     exact baseAfter.allowed,
     (settleFlushTimeOk_append_map_base l es).mpr before.allowed.2⟩, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, before.below, tookBelow_append, List.nil_append,
@@ -522,65 +478,25 @@ theorem kept_append_base
   · rw [downs_append, downs_liftEv_eq, Rfc.madeDown, List.flatMap_append, List.flatMap_map]
     exact forall₂_append before.down hD
 
-private theorem kept_append_settle_ev {l : List TcpSettleEv} {h : List LayerEvSettle}
-    (slot : Usize) (did : Bool) (ev : TcpSettleEv)
-    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey)
-      tcpReadingWithSettle l h)
-    (hAllow : (openResolutionFormWithSettle config deviceMtu key cookieKey).Allowed (l ++ [ev]))
-    (hBelow : (openResolutionFormWithSettle config deviceMtu key cookieKey).below ev = [])
-    (hAbove : (openResolutionFormWithSettle config deviceMtu key cookieKey).above ev = [.settle slot.val])
-    (hUp : (openResolutionFormWithSettle config deviceMtu key cookieKey).up ev = [.settled did])
-    (hDown : (openResolutionFormWithSettle config deviceMtu key cookieKey).down ev = []) :
+theorem kept_append_settle {l : List TcpSettleEv} {h : List LayerEvSettle} {slot : Usize} {sizes : Option RowPlaces}
+    {did : Bool} {e : TcpSettleEv} (settles : settlement e = some ((slot.val, sizes), did))
+    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle l h)
+    (allowed : (openResolutionFormWithSettle config deviceMtu key cookieKey).Allowed (l ++ [e])) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
-      (l ++ [ev]) (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl did)))]) :=
-  ⟨hAllow,
-   by simp [before.below, tookBelow_append, tookBelow, hBelow],
-   by simp [before.above, tookAbove_append, tookAbove, hAbove, tcpReadingWithSettle],
-   by rw [ups_append, Rfc.madeUp, List.flatMap_append, List.flatMap_singleton, hUp]
-      exact forall₂_append before.up (List.Forall₂.cons rfl List.Forall₂.nil),
-   by rw [downs_append, Rfc.madeDown, List.flatMap_append, List.flatMap_singleton, hDown]
-      change List.Forall₂ tcpReadingWithSettle.down (downs h ++ []) (_ ++ [])
-      rw [List.append_nil, List.append_nil]
-      exact before.down⟩
-
-theorem kept_append_settle_noop {l : List TcpSettleEv} {h : List LayerEvSettle} (slot : Usize)
-    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey)
-      tcpReadingWithSettle l h) :
-    Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
-      (l ++ [.settleNoop slot.val])
-      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl false)))]) :=
-  kept_append_settle_ev slot false (.settleNoop slot.val) before
-    ⟨by
-      rw [project_append, project_settleNoop, List.append_nil]
-      exact allowed_settled_append _ before.allowed.1,
-     (settleFlushTimeOk_append_settleNoop l slot.val).mpr before.allowed.2⟩ rfl rfl rfl rfl
-
-theorem kept_append_settle_clean {l : List TcpSettleEv} {h : List LayerEvSettle} (slot : Usize)
-    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey)
-      tcpReadingWithSettle l h) :
-    Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
-      (l ++ [.settleClean slot.val])
-      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl true)))]) :=
-  kept_append_settle_ev slot true (.settleClean slot.val) before
-    ⟨by
-      rw [project_append, project_settleClean, List.append_nil]
-      exact allowed_settled_append _ before.allowed.1,
-     (settleFlushTimeOk_append_settleClean l slot.val).mpr before.allowed.2⟩ rfl rfl rfl rfl
-
-theorem kept_append_settle_flush {l : List TcpSettleEv} {h : List LayerEvSettle}
-    (slot : Usize) (t nm : Nat)
-    (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey)
-      tcpReadingWithSettle l h)
-    (allowedAfter : (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)).Allowed
-      (project l ++ [.flushAbort t nm]))
-    (tLe : t ≤ (openResolutionFormWithSettle config deviceMtu key cookieKey).latest l) :
-    Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
-      (l ++ [.settleFlush slot.val t nm])
-      (h ++ [.above (.call (.inr (.inl slot))), .up (.answer (.inr (.inl true)))]) :=
-  kept_append_settle_ev slot true (.settleFlush slot.val t nm) before
-    ⟨by rw [project_append, project_settleFlush]; exact allowed_settled_append _ allowedAfter,
-     (settleFlushTimeOk_append_settleFlush l slot.val t nm).mpr
-       ⟨before.allowed.2, by rwa [← openResolutionFormWithSettle_latest]⟩⟩ rfl rfl rfl rfl
+      (l ++ [e]) (h ++ [.above (.call (.inr (.inl (slot, sizes)))), .up (.answer (.inr (.inl did)))]) := by
+  have crossed : let r := openResolutionFormWithSettle config deviceMtu key cookieKey
+      r.below e = [] ∧ r.above e = [.settle slot.val sizes] ∧ r.up e = [.settled did] ∧ r.down e = [] := by
+    cases e <;> cases settles <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨below, above, up, down⟩ := crossed
+  exact ⟨allowed,
+    by simp [before.below, tookBelow_append, tookBelow, below],
+    by simp [before.above, tookAbove_append, tookAbove, above, tcpReadingWithSettle],
+    by rw [ups_append, Rfc.madeUp, List.flatMap_append, List.flatMap_singleton, up]
+       exact forall₂_append before.up (List.Forall₂.cons rfl List.Forall₂.nil),
+    by rw [downs_append, Rfc.madeDown, List.flatMap_append, List.flatMap_singleton, down]
+       change List.Forall₂ tcpReadingWithSettle.down (downs h ++ []) (_ ++ [])
+       rw [List.append_nil, List.append_nil]
+       exact before.down⟩
 
 /-- Preserve the ordinary pull events and record which call asked for them. -/
 def addressedReportEvents (report : layer.Pulled Ab) (events : List (CallsEv Msg)) :
@@ -602,24 +518,31 @@ theorem settledBefore_append_report (l : List TcpSettleEv) (report : layer.Pulle
     · rfl
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp later; rfl
 
+theorem after_append_report (config : TcpHostConfig) (l : List TcpSettleEv) (report : layer.Pulled Ab)
+    (events : List (CallsEv Msg)) : config.after (l ++ addressedReportEvents report events) = config.after l :=
+  after_append_quiet config fun e member slot => by
+    rcases List.mem_cons.mp member with rfl | later
+    · rfl
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp later; rfl
+
 theorem settleFlushTimeOk_addressedReportEvents {l : List TcpSettleEv}
     (hok : SettleFlushTimeOk l) (report : layer.Pulled Ab) (events : List (CallsEv Msg)) :
     SettleFlushTimeOk (l ++ addressedReportEvents report events) :=
   (settleFlushTimeOk_append_iff l _).mpr ⟨hok, settleFlushTimeOkFrom_map_base _ events⟩
 
-theorem settle_at_report {settled : Nat → Nat → Prop} {t : Nat} {es : List (CallsEv Msg)} (report : layer.Pulled Ab)
-    (hat : (openResolutionForm config deviceMtu key cookieKey settled).At t es) :
+theorem settle_at_report {config' : TcpHostConfig} {settled : Nat → Nat → Prop} {t : Nat} {es : List (CallsEv Msg)}
+    (report : layer.Pulled Ab) (hat : (openResolutionForm config' deviceMtu key cookieKey settled).At t es) :
     (openResolutionFormWithSettle config deviceMtu key cookieKey).At t (addressedReportEvents report es) :=
   fun _ there _ time => (List.mem_cons.mp there).elim (fun is => by cases is; cases time)
     fun later => settle_at_map_base hat _ later _ time
 
 theorem settle_onTime_report {l : List TcpSettleEv} {es : List (CallsEv Msg)} {t t' : Nat} (hok : SettleFlushTimeOk l)
     (report : layer.Pulled Ab)
-    (hon : OnTime (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) (project l) es t t') :
+    (hon : OnTime (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)) (project l) es t t') :
     OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) l (addressedReportEvents report es) t t' :=
   fun recover => by
     rw [settle_recoverable_iff (settleFlushTimeOk_addressedReportEvents hok report es), project_append,
-      project_addressedReportEvents, settledBefore_append_report]
+      project_addressedReportEvents, settledBefore_append_report, after_append_report]
     exact hon ((settle_recoverable_iff hok _).mp recover)
 
 /-- The report's existing RFC events read back as the response to the addressed
@@ -629,8 +552,8 @@ theorem kept_append_addressed_pull
     {l : List TcpSettleEv} {events : List (CallsEv Msg)}
     {h : List LayerEvSettle} {base : List LayerEv} {report : layer.Pulled Ab}
     (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle l h)
-    (baseBefore : Kept (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) tcpReading (project l) base)
-    (baseAfter : Kept (openResolutionForm config deviceMtu key cookieKey (SettledBefore l)) tcpReading
+    (baseBefore : Kept (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)) tcpReading (project l) base)
+    (baseAfter : Kept (openResolutionForm (config.after l) deviceMtu key cookieKey (SettledBefore l)) tcpReading
       (project l ++ events) (base ++ pulled report)) :
     Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle
       (l ++ addressedReportEvents report events)
@@ -646,8 +569,8 @@ theorem kept_append_addressed_pull
   have noDown : r.madeDown (events.map TcpSettleEv.base) = [] := by
     cases report <;> exact List.forall₂_nil_left_iff.mp down
   refine ⟨⟨by
-      rw [project_append, project_addressedReportEvents]
-      exact allowed_settled_append _ baseAfter.allowed,
+      simpa only [project_append, project_addressedReportEvents, settledBefore_append_report, after_append_report]
+        using baseAfter.allowed,
     settleFlushTimeOk_addressedReportEvents before.allowed.2 _ _⟩, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, before.below, tookBelow_append]
     change _ ++ ([] ++ (events.map TcpSettleEv.base).flatMap r.below) = _

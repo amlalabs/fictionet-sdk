@@ -327,7 +327,7 @@ variable {M Bf Rn Rw Ow : Type}
 pre-ACK closing states either the buffer is empty or a FIN already ends it. -/
 theorem prepared_new_text_has_syn_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig}

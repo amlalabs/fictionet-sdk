@@ -19,6 +19,7 @@ use fictionet_engine_dns::{
 };
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::Scratch;
@@ -73,12 +74,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
     };
-    let limits = fictionet_net::Limits::new().udp_sockets(2);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .udp_capacity(2)
+        .build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
-    let listening = net.bind_udp(53)?;
+    let listening = net.bind_udp(53, UdpBuffers::new(), UdpOptions::new())?;
     let mut server = server()?;
 
     let limits = Limits {
@@ -124,7 +125,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut query = [0; 512];
     let len = query_wire(id, &question, opt, &mut Scratch::new(), &mut query)
         .ok_or("query not written")?;
-    let asking = net.bind_udp(local)?;
+    let asking = net.bind_udp(local, UdpBuffers::new(), UdpOptions::new())?;
     net.udp_mut(&asking).send_to(&query[..len], remote)?;
     net.poll(Instant::ZERO, &mut device);
     net.poll(Instant::ZERO, &mut device);

@@ -72,7 +72,7 @@ structure TimerInputs (row : conn.Conn B E) : Prop where
 
 /-- `slot_wf` gives them. -/
 theorem TimerInputs.of_slot {deviceMtu : Aeneas.Std.U32} {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {s : Tcp M B E Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn B E}

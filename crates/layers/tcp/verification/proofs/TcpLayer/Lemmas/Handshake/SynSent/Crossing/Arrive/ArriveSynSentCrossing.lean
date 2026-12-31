@@ -87,7 +87,7 @@ SYN,ACK, and the record's log takes the processed arrival, read from then on
 under the `Agreed` the SYN fixes. `rowOk` names the row clauses of the new row. -/
 theorem arrive_synSent_crossing
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -343,7 +343,7 @@ theorem arrive_synSent_crossing
   let a' : Agreed := crossingAgreed decoded.options.mss net'.version after
   have specSyn : spec.isSyn = true := specSynOn
   rw [stampsEq] at tsParts
-  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
+  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a' :=
     crossing_agreedOk net'.version _ after (TcpLayerUser.connSynTimestampOffer row)
       decoded.options.mss decoded.options.window_scale decoded.options.timestamps noProc rfl specSyn
@@ -362,7 +362,7 @@ theorem arrive_synSent_crossing
       (fun ho t ht => by
         rw [stampsAfter]
         exact ((tsParts.2 (by exact heardOffer.trans ho)).2 t.value t.echo (by rw [ht]; rfl)).1)
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       a' (entries inc.log) x := by
     simp [ChallengeArrivalOk, x, crossingRx]
   have admitted : (discardsSyn x.arrival || (x.seg.header.flags.syn && net'.localGroup)) = false := by
@@ -370,7 +370,7 @@ theorem arrive_synSent_crossing
     have unicastSyn : (x.seg.header.flags.syn && net'.localGroup) = false := localAdmitted
     rw [kept, unicastSyn]
     rfl
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) a' inc.proto x :=
+  have receive : RecvOk net' (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) a' inc.proto x :=
     TcpLayerTopHandshakeSynSentCrossingRecv.recvOk_crossingSyn net' _ a' inc.proto x noProc noPeer
       ((TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' inc.agreed noProc).trans phaseEq)
       rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOff received admitted

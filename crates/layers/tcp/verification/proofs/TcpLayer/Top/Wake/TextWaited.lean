@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Late.SeenBefore
 import TcpLayer.Lemmas.Late.WaitedBefore
 import TcpLayer.Lemmas.Late.Window.Open
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
+import TcpLayer.Top.Join.PlacesAfter
 import TcpLayer.Top.Join.RowsKept
 import TcpLayer.Top.Wake.TextSince
 
@@ -30,7 +31,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The connection `nm` is open after the log `l ++ es`, and its text waited after `l` and after every entry since. -/
 def WaitedOn (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l es : List TcpSettleEv) (nm : Nat) : Prop :=
-  ∃ cs : Nat → List (Inc Msg), HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  ∃ cs : Nat → List (Inc Msg), HostReads (tcpNamedConfigOf (config.after (l ++ es)).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project (l ++ es))) cs (tcpCookieTags cookieKey) ∧
     nm ∈ names (toHostLog (project (l ++ es))) ∧
     ∃ (c : Inc Msg) (before after : List (Ev Msg)),
@@ -45,13 +46,13 @@ def WaitedOn (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey :
 is still the one of its record. -/
 theorem WaitedOn.of_seen (rel₀ : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') {cs cs₀ : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after (l ++ es)).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project (l ++ es))) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog (project (l ++ es)))) {c c₀ : Inc Msg} {log log₀ : List (Ev Msg)}
     (now_ : current (cs nm) (subLog nm (toHostLog (project (l ++ es)))).length = some (c, log))
     (live : ended (proj (entries log)) = false) {option : List Nat → Nat} (first : ∀ v vs, option (v :: vs) = v)
     (took : TookScale option c.agreed (proj (entries log)))
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs₀ (tcpCookieTags cookieKey))
     (named₀ : nm ∈ names (toHostLog (project l)))
     (then_ : current (cs₀ nm) (subLog nm (toHostLog (project l))).length = some (c₀, log₀)) {k : Nat}
@@ -61,6 +62,8 @@ theorem WaitedOn.of_seen (rel₀ : TcpRel mem laws config key cookieKey deviceMt
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨own₀, ownReads₀, rows₀, -⟩ := inv₀.witness
   obtain ⟨own, ownReads, rows, -⟩ := inv.witness
+  replace reads₀ := (sameFor_after config l es deviceMtu).reads reads₀
+  replace ownReads₀ := (sameFor_after config l es deviceMtu).reads ownReads₀
   obtain ⟨member, rfl⟩ := open_now reads named now_
   obtain ⟨member₀, rfl⟩ := open_now reads₀ named₀ then_
   have waits := stood.2 k le_rfl stood.1
@@ -119,13 +122,14 @@ theorem WaitedOn.split {e₁ e₂ : List TcpSettleEv} (waited : WaitedOn config 
   rw [project_append] at reads named
   obtain ⟨own, reads₀, rows, -⟩ := inv.witness
   obtain ⟨own', reads', rows', -⟩ := inv'.witness
-  obtain ⟨c₀, start₀, named₀, began₀, now₀, live₀, took₀, stood₀⟩ := TcpLayerLate.waited_before inv.toRel reads₀
+  obtain ⟨c₀, start₀, named₀, began₀, now₀, live₀, took₀, stood₀⟩ := TcpLayerLate.waited_before
+    (sameFor_after config (l ++ e₁) e₂ deviceMtu) inv.toRel reads₀
     rows.rows inv'.toRel reads' rows'.rows reads named member live stood.now.1.1 first took mid_ inside began stood₁
   exact ⟨own, reads₀, named₀, c₀, start₀, c₀.log, began₀, now₀, live₀, ⟨option, first, took₀⟩, stood₀⟩
 
 /-- A connection that rests before an open window has nothing in flight in its row, and text there rests. -/
 private theorem row_rests {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (notBefore : NotBeforeInv deviceMtu mem laws s own l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} (active : ActiveRowInc deviceMtu mem laws s own l i row inc)
@@ -170,7 +174,7 @@ theorem WaitedOn.before (waited : WaitedOn config key cookieKey deviceMtu l es n
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := inv.witness
   obtain ⟨own', reads', rows', -, -⟩ := inv'.witness
   obtain ⟨_, _, inc₀, active, called₀, four, rested⟩ :=
-    TcpLayerLate.row_before reads₀ rows.rows inv'.toRel reads' rows'.rows reads named member live stood.now.1.1 first took
+    TcpLayerLate.row_before (sameFor_after config l es deviceMtu) reads₀ rows.rows inv'.toRel reads' rows'.rows reads named member live stood.now.1.1 first took
       before_ ⟨⟨waited.1.1, waited.1.2.1⟩, waited.2.2⟩
   obtain rfl := TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff (called₀.trans called.symm)
   obtain rfl := SlotSome.unique slot active.1

@@ -1,3 +1,4 @@
+import RfcFormTcpRowPlaces
 import LayerTcpAcceptance.NamedReadings
 import TcpLayer.Lemmas.Close.Call.Lists
 import TcpLayer.Lemmas.RowAsLog.UserCalls
@@ -16,12 +17,12 @@ set_option autoImplicit false
 namespace TcpLayerRowAsLog
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
   {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 theorem no_abort_told
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (openFirst : OpenedLog (toHostLog l)) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     {x : Tagged Msg} (inside : x ∈ subLog (slotRecordId i row) (toHostLog l)) {t : Nat} :

@@ -172,13 +172,13 @@ def bootstrapOf : fictionet_interface_datagrams_with_ports.BootstrapOutcome → 
   | .Ended => .ended
 
 /-- A send the layer took (`o`, from `rep`) stands for `rfc/udp`'s `u`, its
-request `req` taken. -/
+request `req` taken into the queue of `slot`. -/
 @[mk_iff sentUp_fields]
 structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
     (rep : Option fictionet_core.addresses.Address) (u : Udp.Host.Up Msg)
-    (req : Udp.Host.SendRequest) : Prop where
+    (req : Udp.Host.SendRequest) (slot : Nat) : Prop where
   /-- `rfc/udp` takes the request. -/
-  taken : u = .taken req (rep.map toAddress)
+  taken : u = .taken req (rep.map toAddress) slot
   /-- The destination. -/
   destination : toAddress o.destination = req.destination
   /-- The type of service. -/
@@ -190,9 +190,10 @@ structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
 
 /-- An answer to a call stands for this result of `rfc/udp`. -/
 def answerUp : An → Udp.Host.Up Msg → Prop
-  | (some (.Bound o _), _), u => u = .result (.bind (outcomeOf o))
+  | (some (.Bound (.Bound p) (some h)), _), u => u = .bound (portOfRec p) h.val
+  | (some (.Bound (.Refused r) _), _), u => u = .result (.bind (outcomeOf (.Refused r)))
   | (some (.Closed _), _), u => u = .result .closed
-  | (some (.Sent (.Sent o rep)), _), u => ∃ req, SentUp o rep u req
+  | (some (.Sent (.Sent o rep)), _), u => ∃ req slot, SentUp o rep u req slot
   | (some (.Sent (.Refused r)), _), u => u = .result (.send (.refused (udpSendRefusalOf r)))
   | (some (.Reply r), _), u => u = .result (.reply (replyOf r))
   | (some (.Received _ none), _), u => u = .result (.received none)
@@ -201,16 +202,12 @@ def answerUp : An → Udp.Host.Up Msg → Prop
   | (some (.Bootstrap _ o), _), u => u = .result (.bootstrap (bootstrapOf o))
   | _, _ => False
 
-/-- Valid configuration of the UDP layer: each receive queue holds at least
-the RFC minimum receive buffer size (`Udp.Host.minReceiveBuffer false`,
-RFC 1122 3.3.2 / RFC 8200 5), and any configured interface address is not a
+/-- Valid configuration of the UDP layer: any configured interface address is not a
 group address (RFC 1122 3.2.1.3), nor any of the host's other addresses,
 and the host lists no other IPv4 address while the interface has none. The
 addresses may carry `any_ip` or not: `Udp::new` refuses it, and a later
 change of the host's addresses may bring it. -/
 structure CfgOk (c : Cfg) : Prop where
-  /-- Each receive queue holds at least the RFC minimum receive buffer size. -/
-  min_receive_buffer : Udp.Host.minReceiveBuffer false ≤ c.cap
   /-- A configured IPv4 interface address is not a group address. -/
   s4_not_group : c.s4 ≠ 0#u32 → group4 c.s4 = ok false
   /-- A configured IPv6 interface address is not a group address. -/
@@ -380,15 +377,12 @@ structure DatagramAt (m : Meta) (sp : Option fictionet_core.addresses.Address) (
   options_le : k.val ≤ m.len.val
 
 /-- A socket's receive queue `s.rx` reads as the entries `es`, `met`, `pay`
-and stands for its part of the datagrams `kept` that `rfc/udp` holds: at
-least `c.cap` octets; each entry a datagram; none when unbound; oldest
+and stands for its part of the datagrams `kept` that `rfc/udp` holds: each entry a datagram; none when unbound; oldest
 first, the datagrams of `kept` for its port. -/
-structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : List Meta) (met : Slice Meta)
+structure RxQueue (kept : List Udp.Host.Held) (s : Socket M P) (es : List Meta) (met : Slice Meta)
     (pay : Slice U8) : Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
   view : View refM refP s.rx es met pay
-  /-- It holds at least `c.cap` octets. -/
-  cap : c.cap ≤ pay.length
   /-- Each entry is a datagram whose IP options fit in it. -/
   datagrams : ∀ m ∈ es, ∃ sp ch k, DatagramAt m sp ch k
   /-- An unbound socket holds no datagram. -/
@@ -397,45 +391,65 @@ structure RxQueue (c : Cfg) (kept : List Udp.Host.Held) (s : Socket M P) (es : L
   held : s.port ≠ 0#u16 →
     kept.filter (fun h => decide (h.port = portOfSock s)) = es.map (heldOfEntry s pay.val)
 
-/-- A send queue `tx` reads as the entries `es`, `met`, `pay`, holds at least
-`c.cap` octets, and stands for the sends `g`,
-one entry each. -/
+/-- A send queue `tx` reads as the entries `es`, `met`, `pay`, and stands for the sends `g`, one entry each. -/
 structure TxQueue (c : Cfg) (tx : Queue M P) (g : List Udp.Host.Taken)
     (es : List Meta) (met : Slice Meta) (pay : Slice U8) : Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
   view : View refM refP tx es met pay
-  /-- It holds at least `c.cap` octets. -/
-  cap : c.cap ≤ pay.length
   /-- Each entry stands for one send of `g`. -/
   sends : List.Forall₂ (SendOf c pay.val) es g
 
 variable {refM} {refP} in
 /-- `RxQueue` reads only the socket's receive queue, port, address and remote. -/
-theorem RxQueue.socket {c : Cfg} {kept : List Udp.Host.Held} {s s' : Socket M P}
-    (h : ∃ es met pay, RxQueue refM refP c kept s es met pay) (e1 : s'.rx = s.rx)
+theorem RxQueue.socket {kept : List Udp.Host.Held} {s s' : Socket M P}
+    (h : ∃ es met pay, RxQueue refM refP kept s es met pay) (e1 : s'.rx = s.rx)
     (e2 : s'.port = s.port) (e3 : s'.address = s.address) (e4 : s'.remote = s.remote) :
-    ∃ es met pay, RxQueue refM refP c kept s' es met pay := by
+    ∃ es met pay, RxQueue refM refP kept s' es met pay := by
   obtain ⟨es, met, pay, h⟩ := h
   have hp : portOfSock s' = portOfSock s := by simp [portOfSock, e2, e3, e4]
   have he : heldOfEntry s' pay.val = heldOfEntry s pay.val := by
     funext m; simp [heldOfEntry, hp, e2]
   exact ⟨es, met, pay,
-    { view := by rw [e1]; exact h.view, cap := h.cap, datagrams := h.datagrams,
+    { view := by rw [e1]; exact h.view, datagrams := h.datagrams,
       unbound := fun e => h.unbound (by rw [← e2]; exact e),
       held := fun e => by rw [hp, he]; exact h.held (by rw [← e2]; exact e) }⟩
 
 /-- One socket stands for its part of the reading's state: its handle names
 its receive port (none when unbound); its receive queue holds, oldest first,
-the datagrams `rfc/udp` holds for that port (none when unbound), in at least
-`c.cap` octets; its send queue holds the sends `g`, one entry each, in at
-least `c.cap` octets. -/
+the datagrams `rfc/udp` holds for that port (none when unbound); its send
+queue holds the sends `g`, one entry each, all of this place. -/
 structure Row
     (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
     (i : Usize) (s : Socket M P) (g : List Udp.Host.Taken) :
     Prop where
   handle : handlePort ups i = if s.port = 0#u16 then nullPort else portOfSock s
-  rx : ∃ es met pay, RxQueue refM refP c q.host.held s es met pay
+  rx : ∃ es met pay, RxQueue refM refP q.host.held s es met pay
   tx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay
+  slot : ∀ taken ∈ g, taken.slot = i.val
+
+/-- `queue` has `octets` octets, and places exactly when it has octets. -/
+def HasOctets (queue : Queue M P) (octets : Nat) : Prop :=
+  ∃ places list, refM.as_ref queue.meta = ok places ∧ refP.as_ref queue.payload = ok list ∧
+    list.length = octets ∧ (places.length = 0 ↔ octets = 0)
+
+/-- The socket `s` is the one `rfc/udp` calls `memory`: the size of its two queues, which is none or the least a
+receive buffer may have, and the port it is bound to, for which it has memory. -/
+structure SocketIs (s : Socket M P) (memory : Udp.Host.SocketMemory) : Prop where
+  rx : HasOctets refM refP s.rx memory.octets
+  tx : HasOctets refM refP s.tx memory.octets
+  port : memory.port = if s.port = 0#u16 then none else some (portOfSock s)
+  least : Udp.Host.HoldsLeast memory.octets
+  bound : s.port ≠ 0#u16 → memory.octets ≠ 0
+
+/-- The rows `t` hold a socket for each entry of `list`, at its place and `Is` of the two, and no others. -/
+structure RowsAre {α : Type} (Is : Socket M P → α → Prop) (t : R) (list : List α) : Prop where
+  socket : ∀ {i : Usize} {s}, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
+    ∃ entry, list[i.val]? = some entry ∧ Is s entry
+  none : ∀ {i : Usize}, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok none → list[i.val]? = none
+
+/-- The rows `t` hold the sockets of `rfc/udp`, each at its place, and no others. -/
+abbrev SocketsAre (t : R) (sockets : Udp.Host.Sockets) : Prop :=
+  RowsAre mem (SocketIs mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst) t sockets
 
 /-- Place `i` of the rows `t`, one of the first `n`, holds the bound socket `s'`. -/
 structure BoundAt (t : R) (n : Usize) (i : Usize) (s' : Socket M P) : Prop where
@@ -672,7 +686,7 @@ sizes; each bound socket is one receive port, no two overlapping, and no
 other receive port exists; every held datagram is for a receive port; the
 pending IP SEND error (if any) matches `q.errors` and is bounded by
 `q.host.sent`; the ephemeral-port key and counter match `q.ephemeralBinds`;
-the populated socket slot count matches `c.slotCount`; each row stands for
+the rows hold the sockets of `q.sockets` (`SocketsAre`); each row stands for
 its part (`Row`), the sends of all rows together being the sends taken; a
 handle past the rows, or of a place with no row, names none; with nothing
 deferred no datagram waits (`NoneWaits`); the memory's
@@ -684,7 +698,7 @@ structure Sim
   config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
-  slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
+  sockets : SocketsAre mem s.rows q.sockets
   ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
   nodup : q.host.ports.Nodup
   apart : ∀ i j si sj, i.val < n.val → j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →

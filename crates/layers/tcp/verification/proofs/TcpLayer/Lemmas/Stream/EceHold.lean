@@ -290,7 +290,7 @@ section Emit
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
   {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {built : output.Built} {len : Usize}
   {tx : Tx} {end1 : U64}
@@ -312,11 +312,11 @@ theorem emit_new_count
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto tx) :
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto tx) :
     newOctets inc.agreed inc.proto tx.seg =
       built.plan.seq.val + built.plan.text.val - max row.send.max.val built.plan.seq.val := by
   have four : HasFourTuple row.state := ready.live
@@ -408,11 +408,11 @@ theorem emit_eceTim_new
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto tx) :
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto tx) :
     let tr := entries inc.log
     ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →

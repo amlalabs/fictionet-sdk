@@ -119,8 +119,9 @@ theorem refusedRight_along {s : Settings} {before after : p.State} (calls : Publ
 /-- **Row 47 for the running stack.** A network the public constructor made, and any trace of public
 calls from it: `noTimeout` and `noStation` at every call. -/
 theorem refused_run {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) (calls : PublicTrace p initial final) :
-    RefusedRightAlong (startSettings start m tcpPlaces udpPlaces) calls :=
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) (calls : PublicTrace p initial final) :
+    RefusedRightAlong (startSettings start m tcpPlaces udpPlaces queues) calls :=
   refusedRight_along calls reached rfl
 
 #print axioms refused_run

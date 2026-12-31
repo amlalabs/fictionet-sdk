@@ -43,7 +43,7 @@ def RowReads (row : conn.Conn Bf Rn) :=
 /-- The frame of `RowClauses` for a step that changes the cold mask: a row that
 keeps the rest of what the clauses read keeps them, given its `ColdMaskSound`. -/
 theorem _root_.TcpLayerTopInv.RowClauses.of_cold {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {row row' : conn.Conn Bf Rn} (h : RowClauses laws config key row)
     (cold : ColdMaskSound row') (e : RowWarm row' = RowWarm row) :
     RowClauses laws config key row' := by
@@ -74,7 +74,7 @@ theorem _root_.TcpLayerTopInv.RowClauses.of_cold {mem : memory.Memory M Bf Rn Rw
 
 /-- The frame of `RowClauses`: a row that keeps what the clauses read keeps them. -/
 theorem _root_.TcpLayerTopInv.RowClauses.of_reads {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {row row' : conn.Conn Bf Rn} (h : RowClauses laws config key row)
     (e : RowReads row' = RowReads row) : RowClauses laws config key row' := by
   simp only [RowReads, Prod.mk.injEq] at e

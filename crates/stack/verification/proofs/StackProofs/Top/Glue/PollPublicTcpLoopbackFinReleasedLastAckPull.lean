@@ -34,11 +34,13 @@ structure LoopbackReleasedLastAckPull
   noOwes : closed.owes = false
   wake : 0#u64 < closed.incarnation.timers.wake
   generation : closed.generation = server.generation
+  recvCapacity : closed.recv_buffer.storage.val.length = 8192
+  sendCapacity : closed.send_buffer.storage.val.length = 8192
   report : LoopbackSoleNormalReport closed
   clientQuiet : (loopbackPureAckSentRow receiver).reports.pending = false ∧
     0#u64 < (loopbackPureAckSentRow receiver).incarnation.timers.wake
   udpErr : fourth.socketsAfter.udp.udp.send_error = none
-  udpCount : fourth.socketsAfter.udp.count = 0#usize
+  noUdp : NoUdpSocket fourth.socketsAfter.udp
   sequenceWire : seq.wire server.incarnation.recv.next = ok fourth.sequence
   sequenceLift : seq.lift_seq server.incarnation.recv.next fourth.sequence = ok server.incarnation.recv.next
   acknowledgmentLift : seq.lift_seq server.incarnation.send.una fourth.acknowledgment =
@@ -161,9 +163,9 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
     exact Nat.lt_min.mpr ⟨by omega, far⟩
   have udpEq := fourth.udp.trans (third.udp.trans (released.release.udp.trans (two.second.udp.trans two.first.udp)))
   have udpErr := (congrArg (fun u => u.udp.send_error) udpEq).trans echo.finalUdpErr
-  have udpCount := (congrArg (fun u => u.count) udpEq).trans echo.finalUdpCount
+  have noUdp := (congrArg NoUdpSocket udpEq).mpr echo.finalNoUdp
   have pulled := bare_ip_loopback_tcp_last_ack_pull fourth closed flows (loopbackServerLeavingEntry released.entry)
-    entryAt fourth.hostClock report clientReports spareReports udpErr udpCount native
+    entryAt fourth.hostClock report clientReports spareReports udpErr noUdp native
   have reset := frame.reset.trans last.reset
   have noOwes : closed.owes = false := by rw [frame.owes, last.reset]; rfl
   have wake : 0#u64 < closed.incarnation.timers.wake := by
@@ -171,10 +173,17 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
     change 0 < seq.FAR.val
     rw [seq.FAR_val]
     decide
+  have sentRecv : third.sent.recv_buffer = echo.serverAcked.recv_buffer := by
+    rw [sentRead.row]; exact two.received.recvRing.trans rfl
+  have sentSend : third.sent.send_buffer = echo.serverAcked.send_buffer := by
+    rw [sentRead.row]; exact two.received.sendRing.trans rfl
   exact ⟨{
-    closed, flows, state := closedState, finalFin := fin, reset, noOwes, wake
+    closed, flows, state := closedState
+    recvCapacity := by rw [frame.recvRing, sentRecv, echo.serverRecvBuffer]; exact original.recvBufCap
+    sendCapacity := by rw [frame.sendCapacity, sentSend, echo.serverReadback.sendCapacity]; exact original.sendCapacity
+    finalFin := fin, reset, noOwes, wake
     generation := frame.generation, report, clientQuiet := ⟨clientReports, clientWake⟩
-    udpErr, udpCount, sequenceWire := sequence, sequenceLift := seqLift, acknowledgmentLift := ackLift
+    udpErr, noUdp, sequenceWire := sequence, sequenceLift := seqLift, acknowledgmentLift := ackLift
     receive := native, pull := pulled.2.1 }⟩
 
 #print axioms LoopbackReleasedFirstAck.takeLastAckAndPull

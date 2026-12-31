@@ -59,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Read back the selected listener's accepted records from a decoded datagram. -/
 theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address}
@@ -84,7 +84,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    (pre : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧

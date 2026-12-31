@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch. -/
 def TimeWaitTaken (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -86,7 +86,7 @@ def TimeWaitTaken (mem : memory.Memory M Bf Rn Rw Ow)
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
 theorem TimeWaitTaken.toArriveObl {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key cookieKey deviceMtu s l h now b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
@@ -97,7 +97,7 @@ theorem TimeWaitTaken.toArriveObl {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch and the
 records step from the witness `cs` it was proved at. -/
 def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -108,7 +108,7 @@ def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopJoin.RetiresWaits mem s final es
 
 theorem TimeWaitTakenRecords.toTaken {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
     TimeWaitTaken mem laws config key cookieKey deviceMtu s l h now b := by
@@ -117,7 +117,7 @@ theorem TimeWaitTakenRecords.toTaken {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem TimeWaitTakenRecords.toArriveOblRecords
     {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
@@ -553,10 +553,10 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
 `le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true`. -/
 theorem timeWait_send_facts
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
@@ -686,10 +686,10 @@ theorem timeWait_send_facts
 timestamp used to classify a fresh SYN. -/
 theorem time_wait_freshness_history
     {M B R O S : Type} {mem : memory.Memory M B R O S} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M B R O S} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn B R} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws host cs l i row inc) (timeWait : row.state = .TimeWait) :
     TcpProtoSpec.timeWait inc.agreed inc.proto = true ∧
     peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) ∧
@@ -730,10 +730,10 @@ theorem time_wait_freshness_history
 
 theorem timeWait_send_clean
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)

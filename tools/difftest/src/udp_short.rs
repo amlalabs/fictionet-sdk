@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::Error;
 use fictionet_net::error::UdpRecvError;
+use fictionet_net::socket::udp::UdpOptions;
 use fictionet_net::time::Instant as Moment;
 
 use crate::dst::frames::{self, Checksum, Ip4};
@@ -21,7 +22,7 @@ use crate::monitor::Violation;
 use crate::run::parse_report;
 use crate::scenarios::SUBJECT_MAC;
 use crate::suite::{Cell, Options, Pairing};
-use crate::udp_close::network;
+use crate::udp_close::{UDP, network};
 use crate::vm::Vm;
 
 /// The octets the first read has room for.
@@ -61,7 +62,7 @@ fn datagrams(from: IpAddr, to: IpAddr, port: u16) -> [Vec<u8>; 2] {
 fn ours(from: IpAddr, to: IpAddr, port: u16) -> Result<Reads, String> {
     let run = || -> Result<Reads, Error> {
         let (mut net, mut wire, now_ms) = network(GUEST_MAC, to)?;
-        let socket = net.bind_udp(port)?;
+        let socket = net.bind_udp(port, UDP, UdpOptions::new())?;
         wire.rx.extend(datagrams(from, to, port));
         net.poll(Moment::from_millis(now_ms), &mut wire);
         let mut udp = net.udp_mut(&socket);

@@ -62,7 +62,7 @@ section Pull
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem pull_keeps_close_report_none (row : conn.Conn Bf Rn) (remaining : conn.Reports)
     (before : row.reports.close = .None) {report : Report}

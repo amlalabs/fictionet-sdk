@@ -9,8 +9,7 @@ import StackProofs.Top.Accept.UdpSendQueued
 `tellsCall_send` is what the four calls share: one that queued no datagram showed nothing, and one that did put the
 datagram on record and nothing else. With it `TellsCall` is proved for `send_slice`, `send_room`, `send_written`
 and `give_up_room`, whatever they answer. That the host's own addresses are of the kinds an interface takes
-(`AddressesHeld`) and that the send queues have the places asked for (`SizesHeld`) are what stands at every state of a
-run. -/
+(`AddressesHeld`) is what stands at every state of a run. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
@@ -28,13 +27,16 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
     (same : after.ifaceState = before.ifaceState) (sends : PublicUdpSend → Prop)
     (named : ∀ {m next : PublicModel p} {seen : List (PublicObservation p)}, call.UdpMadeOf m next seen →
       ∃ sent, sends sent ∧ UdpSendMade m sent next seen)
-    (refused : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records}, StandsWith o s n before m g r →
+    (refused : ∀ {denied : Denied → Prop} {n : Nat} {m : PublicModel p} {g : Program} {r : Records},
+      StandsWith o s n before m g r →
       call.UdpCallsOf m (.ran [] []) →
-      ∃ told, TellsUdp s r before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val [] [] g told (shownBy call) ∧
+      ∃ told, TellsUdp s r before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val denied [] [] g told
+        (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call))
-    (queued : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records} {sent : PublicUdpSend},
+    (queued : ∀ {denied : Denied → Prop} {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records} {sent : PublicUdpSend},
       StandsWith o s n before m g r → sends sent → r'.ipLog = m.ipLog →
-      ∃ told, TellsUdp s r' before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val [datagramOf sent] [] g told (shownBy call) ∧
+      ∃ told, TellsUdp s r' before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val denied
+        [datagramOf sent] [] g told (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw _ _ shown read
   have addressing : step.addressing = before.ifaceState.cx.addressing :=
@@ -43,7 +45,8 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
     rw [shown.clock_after, same]
     exact StackAcceptJoin.last_now_eq_msOf stands.reached.lower.maxTime stands.reached.lower.timeRead
   obtain ⟨noTcp, told, udp, placed⟩ : PublicObservation.tcps seen = [] ∧
-      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val (acceptedIn items)
+      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val
+        step.denied (acceptedIn items)
         (udpCalls (ordinaryIn items)) g told (shownBy call) ∧ DraftAsPlaced after.sockets told (shownBy call) := by
     rcases saw.send_seen send with ⟨rfl, none_⟩ | made
     · obtain rfl := no_items read rfl
@@ -107,7 +110,7 @@ private theorem draft_of_reserved (stands : StandsWith o s n before m g r) (mint
 
 /-! ## The three calls -/
 
-theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) (sizes : SizesHeld s before)
+theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
     (ran : sockets.calls.UdpCallsMutAUdpSockets.send_slice p.udp p.link.mem p.ip.mem before.sockets.udp before.ifaceState handle data to_ =
@@ -132,7 +135,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) 
         cases Library.ok_inj (input.source.symm.trans (udpSendEnds_taken found))
         exact ⟨_, ⟨rfl, rfl, _, rfl, queuedAs_of_ends stands addresses minted log selected rows.read found goes rfl⟩, trivial⟩
   | Err why =>
-    refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ g _} stands _ => ?_)
+    refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ _ g _} stands _ => ?_)
       fun _ none_ => none_.elim
     refine ⟨{ g with draft := put g.draft handle none }, ⟨rfl, rfl, .inr rfl, ?_⟩, draft_gone fun e named => ?_⟩
     · cases done with
@@ -140,7 +143,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) 
       | refused selected now =>
         exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected now
       | full selected read found _ push =>
-        exact full_of_place stands sizes minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1
+        exact full_of_place stands minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1
           (UdpLayerTop.push_none push) _ _
     · cases done with
       | invalidHandle refused => exact (not_named_of_refused refused named).elim
@@ -149,7 +152,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) 
           selected.row entries).mp named.2.1
         rfl
 
-theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (sizes : SizesHeld s before)
+theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx)
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ : sockets.udp.UdpTo)
     (answer : core.result.Result (Slice U8) sockets.udp.UdpSendError)
     (back : core.result.Result (Slice U8) sockets.udp.UdpSendError → p.UdpTable) (written : Slice U8)
@@ -159,11 +162,11 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
     TellsCall o s
       (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length) := by
   rw [StackEffect.udp_view_send_room] at ran
-  refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ g _} stands _ => ?_)
+  refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ _ g _} stands _ => ?_)
     fun _ none_ => none_.elim
   have done := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
   rw [show udpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at done
-  change ∃ told, TellsUdp s _ _ _ [] [] g told (.udpRoom handle len to_ (octetsLent (loanReturned answer written))) ∧
+  change ∃ told, TellsUdp s _ _ _ _ [] [] g told (.udpRoom handle len to_ (octetsLent (loanReturned answer written))) ∧
     DraftAsPlaced (before.withUdp (back (loanReturned answer written))).sockets told
       (.udpRoom handle len to_ (octetsLent (loanReturned answer written)))
   generalize back (loanReturned answer written) = now at done ⊢
@@ -171,7 +174,7 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
   | invalidHandle refused =>
     exact ⟨_, ⟨rfl, rfl, .inr rfl, .handle (unknown_of_refused stands refused)⟩,
       draft_gone fun e named => (not_named_of_refused refused named).elim⟩
-  | noRow selected missing => exact (udp_row_there stands.reached stands.holds selected.selected missing).elim
+  | noRow selected missing => exact (udp_row_there stands.reached selected.selected missing).elim
   | ends selected read refused kept =>
     exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected
       (.ends read refused)⟩, draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
@@ -179,7 +182,7 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
     exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected
       (.source read found refused)⟩, draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
   | full selected read found none_ kept =>
-    exact ⟨g, ⟨rfl, rfl, .inl rfl, full_of_place stands sizes minted selected read
+    exact ⟨g, ⟨rfl, rfl, .inl rfl, full_of_place stands minted selected read
       (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _ _⟩,
       draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
   | room selected found _ _ shown_ _ rows =>
@@ -226,7 +229,7 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
     refine ⟨_, ⟨rfl, rfl, rfl, ?_⟩, trivial⟩
     cases done with
     | invalidHandle refused => exact .handle (unknown_of_refused stands refused)
-    | noRow selected _ missing => exact (udp_row_there stands.reached stands.holds selected.selected missing).elim
+    | noRow selected _ missing => exact (udp_row_there stands.reached selected.selected missing).elim
     | noRoom selected none_ =>
       have placed := (stands.program.udp handle _ (udpNamed_of_selected minted selected)).placed
       exact .none_ (.inl (Option.not_isSome_iff_eq_none.mp fun some_ => placed.mp some_ none_))

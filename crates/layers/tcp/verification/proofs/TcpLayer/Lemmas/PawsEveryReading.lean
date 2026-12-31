@@ -18,14 +18,14 @@ namespace TcpLayerTopInv
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- RFC 7323 Section 5.3 R1, on every reading `cs` of the log: an arrival whose TSval is older than a
 TS.Recent recorded in the last 24 days is refused and not processed. -/
 theorem TcpTopInv.old_tsval_refused (rel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     {i : Nat} {x : Rx} (arrives : inc.proto[i]? = some (.received x)) {c : TsConn} {v : UInt32}
@@ -43,7 +43,7 @@ theorem TcpTopInv.old_tsval_refused (rel : TcpTopInv mem laws config key cookieK
 /-- RFC 7323 Section 5.5, on every reading `cs` of the log: PAWS refuses only an arrival whose TSval is
 older than TS.Recent, on a connection idle for at most 24 days. -/
 theorem refused_old_tsval {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     {i : Nat} {x : Rx} (arrives : inc.proto[i]? = some (.received x))

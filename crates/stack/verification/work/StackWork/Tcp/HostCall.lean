@@ -50,7 +50,8 @@ theorem tcp_host_call_work
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey}
+    {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
@@ -107,7 +108,8 @@ theorem tcp_host_call_send_work
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey}
+    {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (k : Usize) (urgent : Bool)

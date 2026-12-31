@@ -37,7 +37,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
         timeout := put g.timeout handle
           (if ∃ nm, g.nm handle = some nm ∧ Over o s r' nm then g.timeout handle else asked.timeout) }
       (.tcpOptions handle asked (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨es, _, read, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨_, _, _, _, hHop, slot, es', new, hRow, _, _, hAck, hTs, hNag, hHL, hTos, hAlg, hTo, hKa,
     _, _, hCalls⟩ :=
     public_tcp_set_options_ok_entries p.storage.tcpEntries ran named read

@@ -58,7 +58,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The octets given to SEND and not acknowledged are those the row has queued, before and after our FIN. -/
 theorem queued_of_active
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (four : HasFourTuple row.state) :
@@ -103,7 +103,7 @@ theorem queued_of_active
 
 /-- In the reading of the host's invariant. -/
 theorem row_says_own (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) :
@@ -126,10 +126,10 @@ theorem row_says_own (related : TcpTopInvPlus mem laws config key cookieKey devi
 
 /-- A row that is not CLOSED says what the last log of its name says, in every reading. -/
 theorem row_says (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (present : SlotSome mem s i row) (open_ : row.state ≠ .Closed) :
     ∃ last, lastLog (ds (slotRecordId i row)) = some last ∧
@@ -144,10 +144,10 @@ theorem row_says (related : TcpTopInvPlus mem laws config key cookieKey deviceMt
 
 /-- A CLOSED row whose name the application holds has the octets ready unread, in every reading. -/
 theorem closed_row_says (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (present : SlotSome mem s i row) (closed : row.state = .Closed) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (named : slotRecordId i row ∈ names (toHostLog l))

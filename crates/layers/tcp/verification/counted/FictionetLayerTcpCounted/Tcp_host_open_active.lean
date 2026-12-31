@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.Tcp_host_open_active
 import all FictionetLayerTcp.Groups.Tcp_host_open_active
 public import FictionetLayerTcpCounted.Tcp_ends_in_use
 public import FictionetLayerTcpCounted.Tcp_flush_resets_first_loop
+public import FictionetLayerTcpCounted.Tcp_has_memory
 public import FictionetLayerTcpCounted.Tcp_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_row_reusable
 public import FictionetLayerTcpCounted.conn_MSS_V6
@@ -43,15 +44,9 @@ def Tcp.host_open_active
     _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
       fictionet_interface_streams.tcp.TcpError.InvalidRemote, self)
   | some network =>
-    let o1 ←
-      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        self.rows row)
-    let b := core.option.Option.is_none o1
+    let b ← Tcp.has_memory memoryMemoryInst self row
     if b
     then
-      _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
-    else
       let b1 ←
         Tcp.ends_in_use memoryMemoryInst self row
           { network, local_port, remote_port }
@@ -61,6 +56,9 @@ def Tcp.host_open_active
           fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists,
           self)
       else
+        let o1 ←
+          _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            self.rows row)
         match o1 with
         | none =>
           let b2 ← Tcp.row_reusable memoryMemoryInst self row
@@ -238,6 +236,9 @@ def Tcp.host_open_active
               let te ← tcp_error_of e
               _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                 self)
+    else
+      _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+        fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
 
 theorem Tcp.host_open_active.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -249,6 +250,7 @@ theorem Tcp.host_open_active.up
   (p1 : (fictionet_core.addresses.Address × Std.U16)) (mtu : Std.U32)  :
     Up (fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) := by
   have := @fictionet_layer_tcp.Counted.network_of.up
+  have := @fictionet_layer_tcp.Counted.Tcp.has_memory.up
   have := @fictionet_layer_tcp.Counted.Tcp.ends_in_use.up
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.up
   have := @fictionet_layer_tcp.Counted.conn.device_mss.up
@@ -270,6 +272,7 @@ theorem Tcp.host_open_active.down
   (p1 : (fictionet_core.addresses.Address × Std.U16)) (mtu : Std.U32)  :
     Down (fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) := by
   have := @fictionet_layer_tcp.Counted.network_of.down
+  have := @fictionet_layer_tcp.Counted.Tcp.has_memory.down
   have := @fictionet_layer_tcp.Counted.Tcp.ends_in_use.down
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.down
   have := @fictionet_layer_tcp.Counted.conn.device_mss.down

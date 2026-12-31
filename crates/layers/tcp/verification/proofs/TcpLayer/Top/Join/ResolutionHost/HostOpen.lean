@@ -123,20 +123,20 @@ theorem callRows_host_open_passive_with_markers (laws : TcpStorageLaws mem) {s s
     (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) :
     CallRows mem s s' call x ∧ CallWaitersKept mem s s' := by
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound x s').mp run with
-  | vacant | refused | busy =>
+  | unfilled | refused | busy =>
     exact ⟨.of_rowsKept (.refl s) (fun _ _ named => by cases named) (fun _ _ taken => by cases taken), .of_rows rfl⟩
-  | gone _ _ _ flush _ slot =>
+  | gone _ _ _ _ flush _ slot =>
     obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush
     exact ⟨.of_rowsKept (kept.trans (.of_vacant laws slot rfl))
       (fun _ _ named => by cases named) (fun _ _ taken => by cases taken),
       .after_stable stable gen (.of_rows (laws.rows.2.2.2 _ _ _ slot))⟩
-  | opened _ _ _ flush next slot _ opened =>
+  | opened _ _ _ _ flush next slot _ opened =>
     obtain ⟨kept, gen, count, stable⟩ := flush_row_reset_frame laws flush
     have holder := (TcpEffect.open_passive_waiter opened).2 rfl
     exact ⟨.of_open laws ⟨kept, gen, count⟩ next slot rfl holder
       (TcpEffect.open_passive_listening opened).1 (TcpEffect.open_passive_listening opened).2 rfl counted,
       CallWaitersKept.of_open laws stable gen next slot rfl holder⟩
-  | failed _ _ _ flush _ slot _ failed _ =>
+  | failed _ _ _ _ flush _ slot _ failed _ =>
     obtain ⟨kept, gen, _, stable⟩ := flush_row_reset_frame laws flush
     have same := (TcpEffect.open_passive_waiter failed).1 _ rfl
     exact ⟨.of_rowsKept (kept.trans (.of_write laws slot rfl (.of_waiter (TcpEffect.Keeps.of_eq same))))

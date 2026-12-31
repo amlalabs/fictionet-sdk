@@ -55,7 +55,7 @@ namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- Whether the SACK entry's loss reaction records the window reduction (`cwndReduced`, RFC 3168
 section 6.1.2): on a `handle_ece` cut, or when the ACK check leaves the entry's marker with ECN on

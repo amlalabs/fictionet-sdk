@@ -17,6 +17,7 @@ import UdpLayer.Top.New
 import TcpLayer.Top.Calls.InUse
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
+import StackProofs.Lemmas.VecMemoryMatches
 import StackProofs.Top.Glue.PollRowsReadInjectiveVec
 import UdpLayer.Top.NewOnClosed
 
@@ -106,13 +107,8 @@ private theorem tcp_arenas_fit (row : Row)
   have octets : buffer.slice.length = 8192 := by
     unfold buffer
     rw [vecOf_length, List.length_replicate]
-  have places : runs.slice.length = 8 := by
-    unfold runs
-    rw [vecOf_length, List.length_replicate]
   refine
-    { receive_bytes := half
-      send_bytes := half
-      places := fun n counted => ?_
+    { places := fun n counted => ?_
       owed := fun places read => ?_
       populated := fun n counted i inside => ?_
       rows := fun n counted i inside present found => ?_ }
@@ -137,24 +133,13 @@ private theorem tcp_arenas_fit (row : Row)
       omega)
     obtain rfl := Option.some.inj (Library.ok_inj ((row_at_zero row).symm.trans found))
     refine
-      { receive := fun b read => ?_, send := fun b read => ?_
-        early := fun r read => ?_, sacked := fun r read => ?_ }
+      { receive := fun b read => ?_, send := fun b read => ?_ }
     · rw [on.receive] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
-      rw [octets]
-      rfl
+      exact octets ▸ half
     · rw [on.send] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
-      rw [octets]
-      rfl
-    · rw [on.early] at read
-      obtain rfl : runs.slice = r := Library.ok_inj read
-      rw [places]
-      exact le_rfl
-    · rw [on.sacked] at read
-      obtain rfl : runs.slice = r := Library.ok_inj read
-      rw [places]
-      exact le_rfl
+      exact octets ▸ half
 
 /-- A table that counts one row is that row. -/
 private theorem one_row_of_count {rows : alloc.vec.Vec Row} (counted : tcpRows.count rows = ok 1#usize) :
@@ -168,11 +153,12 @@ private theorem one_row_of_count {rows : alloc.vec.Vec Row} (counted : tcpRows.c
   obtain ⟨slice⟩ := rows
   exact congrArg alloc.vec.Vec.mk (Slice.ext _ _ (single.trans (Slice.from_val _ _).symm))
 
-/-- The unused TCP allocation contains one reset row and has no queued work. -/
+/-- The unused TCP allocation contains one reset row, with a send buffer, and has no queued work. -/
 structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
   row : ∃ next : Row, tcp.rows = oneRow next ∧ next.incarnation.state = .Closed ∧
     next.owes = false ∧ next.incarnation.timers.wake = seq.FAR ∧ next.reset = .None ∧
     tcpRows.row tcp.rows 0#usize = ok (some next)
+  sends : ∀ i row, tcpRows.row tcp.rows i = ok (some row) → row.send_buffer.storage.val.length = 8192
   count : tcpRows.count tcp.rows = ok 1#usize
   owed : tcp.owed_len = 0#usize
   deferred : tcp.deferred_mask = 0#u8
@@ -217,9 +203,15 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   have count : tcpRows.count tcp.rows = ok 1#usize := new.count.trans (row_count_one row)
   obtain ⟨next, same⟩ := one_row_of_count count
   have present : tcpRows.row tcp.rows 0#usize = ok (some next) := same ▸ row_at_zero next
-  obtain ⟨closed, noOwed, far, noReset⟩ := new.rows 0#usize next present
+  obtain ⟨_, -, cleared⟩ := new.rows 0#usize next present
+  have sends : ∀ i has, tcpRows.row tcp.rows i = ok (some has) → has.send_buffer.storage.val.length = 8192 := by
+    intro i has read
+    obtain ⟨was, given, same⟩ := new.rows i has read
+    obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? (Library.ok_inj ((vec_row _ i).symm.trans given)))
+    rw [same.send, on.send]
+    exact (vecOf_length _ _).trans List.length_replicate
   exact ⟨row, tcp, made, count,
-    ⟨⟨next, same, closed, noOwed, far, noReset, present⟩, count, new.owed_len, new.deferred_mask,
+    ⟨⟨next, same, cleared.state, cleared.owes, cleared.wake, cleared.reset, present⟩, sends, count, new.owed_len, new.deferred_mask,
       new.prepared, new.text_untimed⟩, new.reports_owed⟩
 
 end Tcp
@@ -242,7 +234,7 @@ private def emptyUdpRow : UdpRow :=
     checked4 := .Unchecked, checked6 := .Unchecked, remote := none,
     bootstrap := .Off, rx := queue, tx := queue }
 
-private def udpCfg : memory.Config := ⟨2#usize, 2#usize, 1452#usize⟩
+private def udpCfg : memory.Config := { sockets := 2#usize }
 private def udpHost (key : Array U8 32#usize) : memory.HostConfig :=
   { memory.HostConfig.ZERO with ephemeral_key := key }
 private abbrev emptyAddresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
@@ -273,8 +265,8 @@ private theorem owned_udp_constructor (key : Array U8 32#usize) :
       ⟨queue.meta.slice, queue.payload.slice, queue.meta.slice, queue.payload.slice⟩ := by
     refine ⟨rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> omega
   have run := UdpLayerTop.udp_new_unaddressed (mem := udpMem) rfl (vecUdpStorageLaws .Off).rows (vecRows_injective _) rfl udpCfg key
-    (by decide) (by decide) (show 2 * 2 * 2 < Usize.max by scalar_tac) (show 2 * 2 * 1452 < Usize.max by scalar_tac) udp_count
-    fun i inside => ⟨queue.meta, queue.meta, queue.payload, queue.payload, _, udp_row i inside, fits⟩
+    udp_count fun i inside => ⟨queue.meta, queue.meta, queue.payload, queue.payload, _, _, _, .inr ⟨by decide, le_rfl⟩,
+      udp_row i inside, fits⟩
   exact ⟨_, run, udp_count, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Udp
@@ -284,9 +276,6 @@ private def tcpEntries : alloc.vec.Vec sockets.TcpEntry :=
 
 private def udpEntries : alloc.vec.Vec sockets.UdpEntry :=
   vecOf [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] (by scalar_tac)
-
-private def socketCapacities : sockets.Capacities :=
-  ⟨8192#usize, 8192#usize, 2#usize, 1452#usize⟩
 
 private theorem entries_update {α : Type} (s : Slice α) (i : Usize) (entry : α)
     (within : i.val < s.length) (same : s.val.set i.val entry = s.val) :
@@ -381,41 +370,37 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
     (tcpCount : tcpRows.count tcp.rows = ok 1#usize) (udpCount : udpRows.count udp.rows = ok 2#usize)
     (tcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp = ok false)
     (udpFree : fictionet_layer_udp.Udp.in_use udpMem udp = ok false)
-    (told : ∃ buffers queues, fictionet_layer_tcp.Tcp.buffer_sizes vecTcpMemory tcp = ok buffers ∧
-      fictionet_layer_udp.Udp.impl.config udpMem udp = ok queues ∧
-      socketCapacities =
-        { tcp_receive := buffers.receive_bytes, tcp_send := buffers.send_bytes,
-          udp_entries := queues.entries, udp_payload := queues.payload_bytes }) :
+    (sends : ∀ i row, tcpRows.row tcp.rows i = ok (some row) → row.send_buffer.storage.val.length = 8192)
+    (places : ∀ row ∈ udp.rows.slice.val, row.rx.meta.slice.val.length = 2) :
     ∃ ss : AppVecSockets,
       sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-        id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
+        id (tcp, tcpEntries) (udp, udpEntries) = ok (.Ok ss) ∧
       ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧
       sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 1#usize ∧
       sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
       ss.udp.set = id ∧
       ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] ∧
       ss.udp.udp = udp ∧
-      ss.tcp.host = tcp ∧ ss.config_gen = 0#u64 ∧ ss.tcp.pending = false ∧ ss.tcp.room_given = false := by
+      ss.tcp.host = tcp ∧ ss.config_gen = 0#u64 ∧ ss.tcp.pending = false ∧ ss.tcp.room_given = false ∧
+      ss.udp.leaving = 0#usize := by
   let t : OwnedTcpSockets := {
     set := id, host := tcp, entries := tcpEntries, count := 0#usize,
-    receive_bytes := socketCapacities.tcp_receive, send_bytes := socketCapacities.tcp_send,
     now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
     reported := false, pending := false, epoch := 0#u64, room_given := false }
   let u : OwnedUdpSockets := {
-    set := id, udp, entries := udpEntries, count := 0#usize,
-    queue_entries := socketCapacities.udp_entries, queue_bytes := socketCapacities.udp_payload }
+    set := id, udp, entries := udpEntries, count := 0#usize, leaving := 0#usize }
   let ss : AppVecSockets := {
     tcp := t, udp := u, config_gen := 0#u64, arrived_changed := false, udp_quiet := false }
-  have tcpNew : sockets.tcp.TcpSockets.new vecTcpSocketsMemory id tcp tcpEntries
-      socketCapacities.tcp_receive socketCapacities.tcp_send = ok t := rfl
-  have udpNew : sockets.udp.UdpSockets.new (vecUdpSocketsMemory .Off) id udp udpEntries
-      socketCapacities.udp_entries socketCapacities.udp_payload = ok u := rfl
+  have tcpNew : sockets.tcp.TcpSockets.new vecTcpSocketsMemory id tcp tcpEntries = ok t := rfl
+  have udpNew : sockets.udp.UdpSockets.new (vecUdpSocketsMemory .Off) id udp udpEntries = ok u := rfl
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
-  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, tcpNew, udpNew,
     owned_tcp_match t rfl tcpRowsCall, owned_udp_match u rfl udpRowsCall, tcpRowsCall, small_row_u32 1#usize (Or.inl rfl),
-    udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree, told, rfl⟩
+    udpRowsCall, small_row_u32 2#usize (Or.inr rfl), tcpFree, udpFree,
+    SameVec.tcp_memory_matches fun i row read => (sends i row read).symm ▸ by decide,
+    SameVec.udp_memory_matches fun row member => (places row member).symm ▸ by decide, rfl⟩
 
 /-- A fresh owned socket set has no deferred sends, pending UDP send error, or
 configuration generation installed by a poll. -/
@@ -427,6 +412,8 @@ structure OwnedSocketIdle (ss : AppVecSockets) : Prop where
   generation : ss.config_gen = 0#u64
   tcpIdle : OwnedTcpIdle ss.tcp.host
   tcpFacade : ss.tcp.pending = false ∧ ss.tcp.room_given = false
+  udpLeaving : ss.udp.leaving = 0#usize
+
 /-- Construction of the owned socket set from the standard TCP and UDP
 allocations, including the TCP device MTU and the initial row counts. -/
 def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
@@ -438,7 +425,7 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
     fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp mtu = ok sized ∧
     fictionet_layer_udp.Udp.new udpMem udpCfg (udpHost udpKey) udpArenas = ok (some udp) ∧
     sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (sized, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
+      id (sized, tcpEntries) (udp, udpEntries) = ok (.Ok ss) ∧
     ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧
     sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 1#usize ∧
     sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
@@ -457,20 +444,21 @@ theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Arr
   have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp mtu =
       ok sized := rfl
   obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp,
-    nativeTcp, generation, pending, room⟩ :=
+    nativeTcp, generation, pending, room, leaving⟩ :=
     owned_socket_new id sized udp tcpCount udpCount
       ((TcpLayerTopStart.set_device_mtu_in_use vecTcpMemory tcp mtu).trans
         (TcpLayerTopStart.tcp_new_not_in_use vecTcpMemory vecTcpStorageLaws.rows makeTcp))
       (UdpLayerTop.udp_new_not_in_use (vecUdpMemory .Off) (vecUdpStorageLaws .Off).rows makeUdp)
-      ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes tcp mtu).trans (TcpTop.new_buffer_sizes makeTcp),
-        UdpLayerSim.udp_new_tells_config makeUdp, rfl⟩
+      tcpIdle.sends (nativeRows ▸ fun row (member : row ∈ [emptyUdpRow, emptyUdpRow]) => by
+        obtain rfl : row = emptyUdpRow := by simpa using member
+        rfl)
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
     nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6,
     ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpIdle.deferred),
       nativeTcp ▸ (show sized.reports_owed = false from tcpReports),
       nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation,
-      nativeTcp ▸ (show OwnedTcpIdle sized from { tcpIdle with }), ⟨pending, room⟩⟩⟩
+      nativeTcp ▸ (show OwnedTcpIdle sized from { tcpIdle with }), ⟨pending, room⟩, leaving⟩⟩
 
 /-- The cookie-free standard owned builder passes the fresh transports directly
 to the socket-set constructor. TCP and UDP have their original unsynced state. -/
@@ -481,7 +469,7 @@ def StandardOwnedSocketStartBeforeSync (id : U32) (tcpKey udpKey : Array U8 32#u
       ok (some tcp) ∧
     fictionet_layer_udp.Udp.new udpMem udpCfg (udpHost udpKey) udpArenas = ok (some udp) ∧
     sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
+      id (tcp, tcpEntries) (udp, udpEntries) = ok (.Ok ss) ∧
     ss.tcp.host = tcp ∧ ss.udp.udp = udp ∧ tcp.device_mtu = 0#u32 ∧
     udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 ∧ udp.addresses = emptyAddresses ∧
     ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧ OwnedSocketIdle ss

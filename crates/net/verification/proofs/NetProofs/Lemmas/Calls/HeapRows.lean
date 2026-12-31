@@ -1,14 +1,17 @@
+import NetProofs.Acceptance.NewMemory
 import NetProofs.Lemmas.Calls.HeapCalls
+import StackProofs.Lemmas.SliceWalk
 
-/-! # A table filled with rows
+/-! # A table filled with the rows of each group
 
-`tcp_rows` and `udp_rows` are the same steps on rows of two types: ask for a
-table with `n` places, and make rows until it is full or one is refused. -/
+`tcp_rows` and `udp_rows` are the same steps on rows of two types: ask for a table with a place for each socket, and make
+the rows of one group after the other, until one is refused. `rows_give` is the law of both. -/
 
 open Aeneas Aeneas.Std Result
 open NetAccept SameVec
+open SliceWalk (at_end at_next)
 open fictionet_block.room (Room)
-open fictionet_block.block (Filling Block)
+open fictionet_block.block (Filling)
 
 set_option autoImplicit false
 
@@ -16,129 +19,183 @@ namespace NetCalls
 
 universe u
 
-variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event} {T : Type}
+variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log : H → List Event} {start h : H}
+  {B T : Type} {n : Usize} {good : B → T → Prop} {each : B → ℕ∞} {asked : B} {done : List B} {room : Room T A}
 
-/-- A table with `n` places, `k` of them written with `row`. -/
-private abbrev filled (row : T) (k n : Usize) : Room T A := ⟨same row k, n⟩
+/-! ## What a table of rows owns -/
 
-private theorem len_filled (row : T) (k n : Usize) : Filling.len (filled (A := A) row k n) = ok k :=
-  congrArg ok (same_len row k)
+/-- What `rows` in a block of `n` places own. -/
+private def Rows (rows : List T) (n : Usize) (all : Multiset (Type × Usize)) : Prop :=
+  ∃ each, List.Forall₂ Owns rows each ∧ (T, n) ::ₘ each.sum = all
 
-/-- What `k` such rows in a block of `n` places own. -/
-private def Rows (row : T) (k n : Usize) (all : Multiset (Type × Usize)) : Prop :=
-  ∃ each : List (Multiset (Type × Usize)), each.length = k.val ∧ (∀ a ∈ each, Owns row a) ∧ (T, n) ::ₘ each.sum = all
+private theorem Rows.in_room {a : Multiset (Type × Usize)} : Rows room.written.val room.size a → Owns room a := by
+  rintro ⟨_, own, rfl⟩
+  obtain ⟨len, own⟩ := List.forall₂_iff_zip.mp own
+  exact .room len.symm fun _ => own
 
-private theorem Rows.zip {row : T} {k : Usize} {each : List (Multiset (Type × Usize))} (own : ∀ a ∈ each, Owns row a) :
-    ∀ one ∈ (same row k).val.zip each, Owns one.1 one.2 := by
-  rintro ⟨r, a⟩ is
-  obtain ⟨r_in, a_in⟩ := List.of_mem_zip is
-  obtain ⟨-, rfl⟩ : _ ∧ r = row := by simpa [same] using r_in
-  exact own a a_in
-
-private theorem Rows.room {row : T} {k n : Usize} {a : Multiset (Type × Usize)} :
-    Rows row k n a → Owns (filled row k n : Room T A) a := by
-  rintro ⟨_, len, own, rfl⟩
-  exact .room (by simp [len, same]) (zip own)
-
-private theorem Rows.table {row : T} {n : Usize} {a : Multiset (Type × Usize)} : Rows row n n a → Owns (same row n) a := by
-  rintro ⟨_, len, own, rfl⟩
-  have owns := Owns.table (table := same row n) (by simp [len, same]) (zip own)
-  rwa [show alloc.vec.Vec.len (same row n) = n from same_len row n] at owns
+private theorem Rows.in_table {table : alloc.vec.Vec T} {a : Multiset (Type × Usize)} : Rows table.val table.len a → Owns table a := by
+  rintro ⟨_, own, rfl⟩
+  obtain ⟨len, own⟩ := List.forall₂_iff_zip.mp own
+  exact .table len.symm fun _ => own
 
 /-- One more row brings what it owns. -/
-private theorem Rows.push {row : T} {k k' n : Usize} (one : k'.val = k.val + 1) {a b : Multiset (Type × Usize)} :
-    Rows row k n a → Owns row b → Rows row k' n (a + b) := by
-  rintro ⟨each, len, own, rfl⟩ more
-  exact ⟨b :: each, by simp [len, one], by simpa using ⟨more, own⟩, by simp [← Multiset.singleton_add]; ac_rfl⟩
+private theorem Rows.push {rows : List T} {row : T} {a b : Multiset (Type × Usize)} :
+    Rows rows n a → Owns row b → Rows (rows ++ [row]) n (a + b) := by
+  rintro ⟨each, own, rfl⟩ more
+  exact ⟨each ++ [b], List.rel_append own (.cons more .nil), by simp [Multiset.cons_add]⟩
 
-/-- It is full when `k` is `n`, and is given back otherwise. -/
-private theorem full_filled (row : T) (k n : Usize) : Filling.full (filled (A := A) row k n) =
-    ok (if k = n then .Ok (same row k) else .Err (filled row k n)) := by
-  unfold Filling.full
-  refine thenOk (len_filled row k n) (thenOk (a := n) rfl ?_)
-  split
-  next is => exact thenOk (a := same row k) (ite_eq_left ((same_len row k).trans is)) rfl
-  next => rfl
+/-! ## Rows for the sockets, one after the other -/
 
-/-- One more row, while there is a place. -/
-private theorem push_filled {row : T} {k n : Usize} (more : k.val < n.val) :
-    ∃ k' : Usize, k'.val = k.val + 1 ∧ (filled row k n : Room T A).push row = ok (.Ok (), filled row k' n) := by
-  obtain ⟨k', -, one⟩ := Library.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-  obtain ⟨pushed, run, vals⟩ := Library.ok_of_spec (alloc.vec.Vec.push_spec (same row k) row (by simp [same]; scalar_tac))
-  obtain rfl : pushed = same row k' := alloc.vec.Vec.ext _ _ (by rw [vals]; simp [same, one, List.replicate_succ'])
-  refine ⟨k', one, ?_⟩
-  unfold Room.push
-  exact (ite_eq_left (by simpa [same] using more)).trans (thenOk run rfl)
+/-- The octets of a table of `n` places, and of a row for each of `asked`. -/
+noncomputable def rowsCost (T A : Type) (n : Usize) (each : B → ℕ∞) (asked : List B) : ℕ∞ :=
+  costOf T A n + (asked.map each).sum
 
-/-- The steps of `fill` and of its loop, which fill a table of `n` places with rows that `make` makes. -/
-structure Fills (heap : fictionet_net.iface.heap.Heap H A) (make : H → Result (Option T × H)) (n : Usize)
-    (loop : H → Filling T A → Result (H × Filling T A))
-    (fill : H → Option (Filling T A) → Result (Option (Block T A) × H)) : Prop where
-  done : ∀ {h rows}, Filling.len rows = ok n → loop h rows = ok (h, rows)
-  stop : ∀ {h rows k h'}, Filling.len rows = ok k → k < n → make h = ok (none, h') → loop h rows = ok (h', rows)
-  more : ∀ {h rows k row h' rows'}, Filling.len rows = ok k → k < n → make h = ok (some row, h') →
-    Filling.push rows row = ok (.Ok (), rows') → loop h rows = loop h' rows'
-  refused : ∀ {h}, fill h none = ok (none, h)
-  full : ∀ {h rows h' rows' table}, loop h rows = ok (h', rows') → Filling.full rows' = ok (.Ok table) →
-    fill h (some rows) = ok (some table, h')
-  short : ∀ {h rows h' rows' last}, loop h rows = ok (h', rows') → Filling.full rows' = ok (.Err rows') →
-    heap.give_back h' rows' = ok last → fill h (some rows) = ok (none, last)
+/-- `room` has `n` places and a good row for each of `done`, and every block since `start`. -/
+private structure Filled (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) (start : H) (n : Usize)
+    (good : B → T → Prop) (each : B → ℕ∞) (done : List B) (h : H) (room : Room T A) : Prop where
+  size : room.size = n
+  rows : List.Forall₂ good done room.written.val
+  held : Holding heap log start h (rowsCost T A n each done) room (Rows room.written.val n)
 
-variable {make : H → Result (Option T × H)} {n : Usize} {loop : H → Filling T A → Result (H × Filling T A)}
-  {fill : H → Option (Filling T A) → Result (Option (Block T A) × H)} {row : T} {each : ℕ∞}
+/-- `room` has a row for the first of `all`, and that for the next was refused. -/
+private def Stuck (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event) (start : H) (n : Usize)
+    (good : B → T → Prop) (each : B → ℕ∞) (all : List B) (h : H) (room : Room T A) : Prop :=
+  ∃ done asked, done ++ [asked] <+: all ∧ ∃ mid, Filled heap log start n good each done mid room ∧
+    GaveUp heap log mid h (each asked)
 
-/-- The octets of a table of `k` rows in `n` places. -/
-noncomputable def rowsCost (T A : Type) (n k : Usize) (each : ℕ∞) : ℕ∞ := costOf T A n + k.val • each
+private theorem Filled.push {h' : H} {row : T} (filled : Filled heap log start n good each done h room) (is : good asked row)
+    (held : Holding heap log h h' (each asked) row (Owns row)) (place : done.length < n.val) :
+    ∃ room', Filling.push room row = ok (.Ok (), room') ∧ Filled heap log start n good each (done ++ [asked]) h' room' := by
+  obtain ⟨rfl, rows, all⟩ := filled
+  have some_ := rows.length_eq
+  obtain ⟨written, run, value⟩ := Library.ok_of_spec (alloc.vec.Vec.push_spec room.written row (by scalar_tac))
+  have pushed : room.push row = ok (.Ok (), { room with written }) := by
+    unfold Room.push
+    exact (ite_eq_left (by scalar_tac)).trans (thenOk run rfl)
+  refine ⟨{ room with written }, thenOk pushed rfl, rfl, ?_, ?_⟩
+  · exact value ▸ List.rel_append rows (.cons is .nil)
+  · have cost : rowsCost T A room.size each (done ++ [asked]) = rowsCost T A room.size each done + each asked := by
+      simp [rowsCost, add_assoc]
+    rw [cost]
+    exact all.both held (fun some_ one => value ▸ some_.push one) Rows.in_room
 
-private theorem rowsCost.push {k k' n : Usize} {each : ℕ∞} (one : k'.val = k.val + 1) :
-    rowsCost T A n k each + each = rowsCost T A n k' each := by
-  rw [rowsCost, rowsCost, one, succ_nsmul, add_assoc]
-
-/-- The loop fills the table, or stops at a row that was refused, short of full. -/
-private theorem loop_fills (fills : Fills heap make n loop fill) (makes : ∀ h, Gives heap log h each (make h) (· = row)) {start : H}
-    (left : Nat) : ∀ (k : Usize) (h : H), k.val + left = n.val → 
-      Holding heap log start h (rowsCost T A n k each) (filled row k n : Room T A) (Rows row k n) →
-      ∃ h' k', loop h (filled row k n) = ok (h', filled row k' n) ∧
-        (k' = n ∧ Holding heap log start h' (rowsCost T A n n each) (filled row k' n : Room T A) (Rows row k' n) ∨
-          k' ≠ n ∧ ∃ mid spent,
-            Holding heap log start mid spent (filled row k' n : Room T A) (Rows row k' n) ∧ GaveUp heap log mid h' each ∧
-              spent + each ≤ rowsCost T A n n each) := by
-  induction left with
+/-- The rows of one group: `count` more, unless one is refused. -/
+private theorem push_rows {make : H → Result (Option T × H)} (makes : ∀ h, Gives heap log h (each asked) (make h) (good asked))
+    {loop : H → Filling T A → Usize → Result (Bool × H × Filling T A)}
+    (turn : ∀ h rows left, loop h rows left =
+      if left > 0#usize then do
+        let (row, h) ← make h
+        match row with
+        | none => ok (false, h, rows)
+        | some row => do
+          let (_, rows) ← Filling.push rows row
+          let left ← left - 1#usize
+          loop h rows left
+      else ok (true, h, rows)) {count : Nat} : ∀ {left : Usize} {done h room}, left.val = count → done.length + count ≤ n.val →
+      Filled heap log start n good each done h room → ∃ enough h' room', loop h room left = ok (enough, h', room') ∧
+        if enough then Filled heap log start n good each (done ++ List.replicate count asked) h' room'
+        else Stuck heap log start n good each (done ++ List.replicate count asked) h' room' := by
+  induction count with
   | zero =>
-    intro k h full held
-    obtain rfl : k = n := UScalar.eq_of_val_eq full
-    exact ⟨h, k, fills.done (len_filled row k k), .inl ⟨rfl, held⟩⟩
-  | succ left ih =>
-    intro k h some_left held
-    have less : k < n := by scalar_tac
-    rcases makes h with ⟨made, h', ran, is, own⟩ | ⟨h', ran, gaveUp⟩
-    · rw [is] at ran own
-      obtain ⟨k', one, pushed⟩ := push_filled (A := A) (row := row) less
-      obtain ⟨last, count, looped, ends⟩ := ih k' h' (by omega) (rowsCost.push one ▸ held.both own (.push one) Rows.room)
-      exact ⟨last, count, (fills.more (len_filled row k n) less ran (thenOk pushed rfl)).trans looped, ends⟩
-    · exact ⟨h', k, fills.stop (len_filled row k n) less ran, .inr ⟨by rintro rfl; omega, h, _, held, gaveUp, by
-        rw [rowsCost, add_assoc, ← succ_nsmul]
-        exact add_le_add_right (nsmul_le_nsmul_left zero_le (by scalar_tac)) _⟩⟩
+    intro left done h room none_ _ filled
+    exact ⟨true, h, room, (turn ..).trans (ite_eq_right (by scalar_tac)), by simpa using filled⟩
+  | succ count ih =>
+    intro left done h room some_ places filled
+    rw [turn, ite_eq_left (by scalar_tac)]
+    rcases makes h with ⟨row, h', ran, is, held⟩ | ⟨h', ran, gaveUp⟩ <;> rw [ran, bind_ok]
+    · obtain ⟨room', pushed, filled⟩ := filled.push is held (by omega)
+      obtain ⟨next, step, stepIs, -⟩ := Library.ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize) (by scalar_tac))
+      obtain ⟨enough, last, all, run, ends⟩ := ih (left := next) (by scalar_tac) (by simp; omega) filled
+      rw [List.append_assoc, List.singleton_append, ← List.replicate_succ] at ends
+      exact ⟨enough, last, all, thenOk pushed (thenOk step run), ends⟩
+    · exact ⟨false, h', room, rfl, done, asked, by simp [List.replicate_succ], h, filled, gaveUp⟩
 
-/-- **A table of `n` rows**, each on blocks of its own, for `each` octets. -/
-theorem rows_give (keeps : Keeps heap log) (fills : Fills heap make n loop fill)
-    (makes : ∀ h, Gives heap log h each (make h) (· = row)) (start : H) :
-    Gives heap log start (rowsCost T A n n each) (do let (rows, h) ← heap.room start n; fill h rows) (· = same row n) := by
-  rcases keeps.room (T := T) start n with ⟨h, ran, did⟩ | ⟨h, ran, did⟩
+/-- `all`: the rows as a table when there is one in each place, or else they go back. -/
+private theorem all_answers (room : Room T A) : fictionet_net.iface.owned.all heap h room =
+    if room.written.len = room.size then ok (some room.written, h)
+    else (do let h ← heap.give_back h room; ok (none, h)) := by
+  have full : Filling.full room = ok (if room.written.len = room.size then .Ok room.written else .Err room) := by
+    unfold Filling.full
+    refine thenOk (a := room.written.len) rfl (thenOk (a := room.size) rfl ?_)
+    split
+    exacts [thenOk (a := room.written) (ite_eq_left ‹_›) rfl, rfl]
+  unfold fictionet_net.iface.owned.all
+  by_cases whole : room.written.len = room.size <;> simp only [whole, ↓reduceIte] at full ⊢ <;> rw [full, bind_ok]
+
+variable {P : Type} {places : B → Result P} {placed : B → P} {make : P → H → Result (Option T × H)}
+  {push : P → H → Filling T A → Usize → Result (Bool × H × Filling T A)} {groups : Slice (Usize × B)}
+  {loop : H → Filling T A → Usize → Result (H × Filling T A)}
+  {fill : H → Option (Filling T A) → Result (Option (alloc.vec.Vec T) × H)}
+
+/-- **A table with a good row for each socket of the groups**, `each` with blocks of its own: `places` chooses their sizes,
+`push` makes the rows of one group, `loop` those of all, and `fill` a table of them. -/
+theorem rows_give (keeps : Keeps heap log) (chosen : ∀ asked, places asked = ok (placed asked))
+    (makes : ∀ asked h, Gives heap log h (each asked) (make (placed asked) h) (good asked))
+    (pushTurn : ∀ places h rows left, push places h rows left =
+      if left > 0#usize then do
+        let (row, h) ← make places h
+        match row with
+        | none => ok (false, h, rows)
+        | some row => do
+          let (_, rows) ← Filling.push rows row
+          let left ← left - 1#usize
+          push places h rows left
+      else ok (true, h, rows))
+    (turn : ∀ h rows i, loop h rows i =
+      if i < Slice.len groups then do
+        let group ← Slice.index_usize groups i
+        let places ← places group.2
+        let (enough, h, rows) ← push places h rows group.1
+        if enough then do
+          let next ← i + 1#usize
+          loop h rows next
+        else ok (h, rows)
+      else ok (h, rows))
+    (refused : ∀ h, fill h none = ok (none, h)) (filled : ∀ h rows, fill h (some rows) = do
+      let (h, rows) ← loop h rows 0#usize
+      fictionet_net.iface.owned.all heap h rows) (count : n.val = (eachOf groups).length) (start : H) :
+    Gives heap log start (rowsCost T A n each (eachOf groups)) (do
+      let (rows, h) ← heap.room start n
+      fill h rows) fun table => List.Forall₂ good (eachOf groups) table.val := by
+  have looped {left : List (Usize × B)} : ∀ {done h room} {i : Usize}, groups.val.drop i.val = left →
+      done ++ left.flatMap (fun group => List.replicate group.1.val group.2) = eachOf groups →
+      Filled heap log start n good each done h room → ∃ h' room', loop h room i = ok (h', room') ∧
+        (Filled heap log start n good each (eachOf groups) h' room' ∨ Stuck heap log start n good each (eachOf groups) h' room') := by
+    induction left with
+    | nil =>
+      intro done h room i left all filled
+      rw [List.flatMap_nil, List.append_nil] at all
+      exact ⟨h, room, (turn ..).trans (ite_eq_right (at_end left)), .inl (all ▸ filled)⟩
+    | cons group rest ih =>
+      intro done h room i left all filled
+      obtain ⟨more, read, next, step, left⟩ := at_next left
+      rw [List.flatMap_cons, ← List.append_assoc] at all
+      have within := congrArg List.length all
+      obtain ⟨enough, h', room', pushed, ends⟩ := push_rows (makes group.2) (pushTurn _) (left := group.1) rfl
+        (by simp at within; omega) filled
+      rw [turn, ite_eq_left more, read, bind_ok, chosen, bind_ok, pushed, bind_ok]
+      cases enough with
+      | true =>
+        obtain ⟨last, room', run, ends⟩ := ih left all ends
+        exact ⟨last, room', thenOk step run, ends⟩
+      | false =>
+        obtain ⟨done, asked, before, stuck⟩ := ends
+        exact ⟨h', room', rfl, .inr ⟨done, asked, before.trans (all ▸ List.prefix_append _ _), stuck⟩⟩
+  rcases keeps.room (T := T) start n with ⟨h, ran, did⟩ | ⟨h, ran, did⟩ <;> rw [ran, bind_ok]
   swap
-  · refine .inr ⟨h, thenOk ran fills.refused, .one did (Short.mono (room_cost ran) ?_)⟩
-    exact le_self_add
-  have none_yet : (⟨alloc.vec.Vec.new T, n⟩ : Room T A) = filled row 0#usize n :=
-    congrArg (Room.mk · n) (alloc.vec.Vec.ext _ _ (by simp [same]))
-  rw [none_yet] at ran
-  obtain ⟨h', k, looped, ends⟩ := loop_fills fills makes n.val 0#usize h (by simp) 
-    (.one did (by simpa [rowsCost] using room_cost ran) ⟨[], by simp⟩ Rows.room)
-  have full := full_filled (A := A) row k n
-  rcases ends with ⟨rfl, held⟩ | ⟨short, mid, _, held, gaveUp, part⟩
-  · rw [ite_eq_left rfl] at full
-    exact .done (thenOk ran (fills.full looped full)) rfl (held.as Rows.table)
-  · rw [ite_eq_right short] at full
+  · exact .inr ⟨h, refused h, .one did ((room_cost ran).mono le_self_add)⟩
+  obtain ⟨h', room, run, ends⟩ := looped (done := []) (i := 0#usize) rfl rfl
+    ⟨rfl, .nil, .one did (by simpa [rowsCost] using room_cost ran) ⟨[], .nil, rfl⟩ (Rows.in_room (room := ⟨.new T, n⟩))⟩
+  have answer := (filled h _).trans (thenOk run (all_answers room))
+  rcases ends with ⟨rfl, rows, held⟩ | ⟨done, asked, ⟨rest, all⟩, mid, ⟨rfl, rows, held⟩, gaveUp⟩
+  · have full : room.written.len = room.size := by have := rows.length_eq; scalar_tac
+    exact .done (answer.trans (ite_eq_left full)) rows (held.as (full ▸ Rows.in_table))
+  · have short : room.written.len ≠ room.size := by
+      have := rows.length_eq
+      have := congrArg List.length all
+      simp at this
+      scalar_tac
     obtain ⟨last, back, gone, few⟩ := held.given_back keeps gaveUp
-    exact .inr ⟨last, thenOk ran (fills.short looped full back), gone, few.mono part⟩
+    exact .inr ⟨last, answer.trans ((ite_eq_right short).trans (thenOk back rfl)), gone, few.mono (by simp [rowsCost, ← all, ← add_assoc])⟩
 
 end NetCalls

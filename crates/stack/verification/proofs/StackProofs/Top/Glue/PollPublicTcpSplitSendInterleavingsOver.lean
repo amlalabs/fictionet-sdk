@@ -23,11 +23,21 @@ local notation "EntriesRef" => tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
 local notation "EntriesMut" => tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
+variable (tcp) in
+/-- The entry at `slot` has no room. -/
+def TcpNoRoom (slot : Usize) (table : TcpSocks) : Prop :=
+  ∃ entries entry, (EntriesRef).as_ref table.entries = ok entries ∧ entries[slot]? = some entry ∧ entry.room = 0#usize
+
+theorem TcpNoRoom.kept {slot : Usize} {before after : TcpSocks} (gone : TcpNoRoom tcp slot before)
+    (kept : TcpEntryRoomKept tcp slot before after) : TcpNoRoom tcp slot after :=
+  have ⟨entries, entry, read, at_, no⟩ := gone
+  have ⟨entries', entry', read', at', room, _⟩ := kept entries entry read at_
+  ⟨entries', entry', read', at', room.trans no⟩
+
 /-- An entry with no room on the handle's row, whatever tag it has now. -/
-theorem TcpRoomOver.of_entry {loan : TcpRoomLoan} {table : TcpSocks} {entries : Slice sockets.TcpEntry}
-    {entry : sockets.TcpEntry} (read : (EntriesRef).as_ref table.entries = ok entries)
-    (at_ : entries[(UScalar.cast .Usize loan.handle.row : Usize)]? = some entry) (none : entry.room = 0#usize) :
-    TcpRoomOver tcp loan table := by
+theorem TcpNoRoom.over {loan : TcpRoomLoan} {table : TcpSocks}
+    (gone : TcpNoRoom tcp (UScalar.cast .Usize loan.handle.row) table) : TcpRoomOver tcp loan table := by
+  obtain ⟨entries, entry, read, at_, none⟩ := gone
   by_cases tag : entry.tag = loan.handle.tag
   · exact .noRoom (slot := UScalar.cast .Usize loan.handle.row) (entry := entry)
       ⟨tcpSockets_row_of_ok_iff.mpr ⟨entries, entry, read, rfl, at_, tag⟩, u32_cast_usize_val _,

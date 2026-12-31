@@ -122,7 +122,7 @@ theorem ended_of_closed {l : List (TcpProtoSpec.Ev Message)} {t : Nat} {cause : 
 
 end Log
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- Keep-alives are off on a record from the first that it heard. -/

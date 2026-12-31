@@ -49,9 +49,10 @@ structure Program.SameSockets (g g' : Program) : Prop where
   abandoned : g'.abandoned = g.abandoned
   udpError : g'.udpError = g.udpError
   permitted : g'.permitted = g.permitted
+  follows : g'.follows = g.follows
 
 theorem Program.SameSockets.refl (g : Program) : Program.SameSockets g g :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Program.SameSockets.trans {a b c : Program} (first : Program.SameSockets a b)
     (then_ : Program.SameSockets b c) : Program.SameSockets a c where
@@ -76,6 +77,7 @@ theorem Program.SameSockets.trans {a b c : Program} (first : Program.SameSockets
   abandoned := then_.abandoned.trans first.abandoned
   udpError := then_.udpError.trans first.udpError
   permitted := then_.permitted.trans first.permitted
+  follows := then_.follows.trans first.follows
 
 /-- The step is no poll. -/
 def Step.noPoll (step : Step) : Prop :=
@@ -115,9 +117,21 @@ structure Program.SameTcp (g g' : Program) : Prop where
   over : g'.over = g.over
   icmp : g'.icmp = g.icmp
   abandoned : g'.abandoned = g.abandoned
+  follows : g'.follows = g.follows
 
 theorem Program.SameTcp.refl (g : Program) : Program.SameTcp g g :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- A call that took no frame from the device brought no connection its reset or its first octets. -/
+theorem no_reset_unread {s : Settings} {g : Program} {step : Step} {r : Records} (read : step.read = []) (d : Dial) :
+    ¬ ResetCame s g step r d := by
+  rintro ⟨-, -, -, _, _, _, _, _, -, came, -⟩
+  rw [read] at came
+  cases came
+
+theorem no_octets_unread {s : Settings} {g : Program} {step : Step} {r : Records} (read : step.read = []) (d : Dial) :
+    ¬ OctetsCame s g step r d :=
+  fun ⟨_, took, _⟩ => took read
 
 /-- `Program.after` writes TCP's reports into what the program knows of its TCP sockets and nothing else, for a call
 that takes no frame from the device and is not one of the three polls that move packets. -/
@@ -125,23 +139,16 @@ theorem Program.after_tcp (o : Offsets) (s : Settings) (g : Program) (step : Ste
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = []) :
     Program.SameTcp (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
-  have noReset : ∀ d, ¬ ResetCame s g step r d := by
-    rintro d ⟨-, -, -, _, _, _, _, _, -, came, -⟩
-    rw [read] at came
-    cases came
-  have noOctets : ∀ d, ¬ OctetsCame s g step r d := by
-    rintro d ⟨_, some, _⟩
-    exact some read
   refine { Program.SameTcp.refl (g.reported more.tcpEvents) with
     room := ?_, shown := ?_, leaving := ?_, over := ?_ }
   · simp only [Program.after]
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    exact ite_eq_right fun ⟨d, _, _, came⟩ => noOctets d came
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => no_octets_unread read d came
   · simp only [Program.after]
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    exact ite_eq_right fun ⟨d, _, _, came⟩ => noReset d came
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => no_reset_unread read d came
 
 /-- The same of all sockets, where UDP handed up no error. -/
 theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
@@ -234,7 +241,7 @@ theorem Program.SameTcp.then {a b c : Program} (first : Program.SameTcp a b) (th
   ⟨then_.tcps.trans first.tcps, then_.nm.trans first.nm, then_.listens.trans first.listens,
     then_.room.trans first.room, then_.shown.trans first.shown, then_.options.trans first.options,
     then_.leaving.trans first.leaving, then_.tcpRows.trans first.tcpRows, then_.over.trans first.over,
-    then_.icmp.trans first.icmp, then_.abandoned.trans first.abandoned⟩
+    then_.icmp.trans first.icmp, then_.abandoned.trans first.abandoned, then_.follows.trans first.follows⟩
 
 variable {p : PublicProfile}
 
@@ -276,11 +283,6 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     exact exists_congr fun _ => by simp only [TcpNamed, TcpEntryAt, entries.tcp]
   tcpOnce := by rw [same.tcps]; exact before.tcpOnce
   unheld := by rw [same.tcps, same.nm]; exact before.unheld
-  tcpPlaces := by
-    obtain ⟨⟨n, rows, count⟩, table, small⟩ := before.tcpPlaces
-    rw [StackEffect.tcpSockets_rows_eq] at rows
-    exact ⟨⟨n, (StackEffect.tcpSockets_rows_eq ..).trans (entries.rows.count.trans rows), count⟩,
-      by rw [entries.tcp]; exact table, small⟩
   tcp := by
     intro h e named
     have old := before.tcp h e (by simpa only [TcpNamed, TcpEntryAt, entries.tcp] using named)
@@ -290,6 +292,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
         listens := by rw [same.listens]; exact old.listens
         icmp := by rw [same.icmp]; exact old.icmp
         abandoned := by rw [same.abandoned]; exact old.abandoned
+        follows := by rw [same.follows]; exact old.follows
         options := by rw [same.options]; exact old.options
         room := by rw [same.room, entries.epoch]; exact old.room
         dated := fun some_ => (old.dated some_).trans_eq (congrArg (·.val) entries.epoch.symm) }
@@ -334,7 +337,12 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
   unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
   vacant := by rw [same.udps]; exact before.vacant
-  next := by rw [same.next, same.udps]; exact fun h is => (before.next h is).imp_right (·.same_rows entries.udpRows)
+  next := by
+    rw [same.next, same.udps]
+    intro h is
+    obtain ⟨held, shown⟩ := before.next h is
+    obtain ⟨e, named⟩ := (before.udps h).mp held
+    exact ⟨held, shown.same_rows entries.udpRows named (before.udp h e named).named⟩
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit
   anyIp := anyIp

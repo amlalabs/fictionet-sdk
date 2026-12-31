@@ -137,7 +137,7 @@ inductive UdpStatusObserved (table : UdpSocks) (handle : sockets.UdpHandle) :
           packet_recv_capacity := 0#usize, packet_send_capacity := 0#usize
           payload_recv_capacity := 0#usize, payload_send_capacity := 0#usize
           send_queue := 0#usize, recv_queue := 0#usize })
-  /-- `sendQueue` and `recvQueue` count the stored octets of every queued entry. A
+  /-- The capacities are the lengths of the row's own queues. `sendQueue` and `recvQueue` count the stored octets of every queued entry. A
   received entry's IP options are counted, though `peek` does not give them. -/
   | socket (slot : Usize) (entry : sockets.UdpEntry) (row : Socket U P) (held sent : List Meta)
       (heldMetas sentMetas : Slice Meta) (heldOctets sentOctets : Slice U8) (sendQueue recvQueue : Usize)
@@ -150,9 +150,9 @@ inductive UdpStatusObserved (table : UdpSocks) (handle : sockets.UdpHandle) :
       (sendCount : sendQueue.val = (sent.map (·.len.val)).sum) :
       UdpStatusObserved table handle (.Ok
         { endpoint := ⟨row.address, row.port⟩, is_open := row.port != 0#u16
-          can_send := row.tx.len < table.queue_entries, can_recv := row.rx.len > 0#usize
-          packet_recv_capacity := table.queue_entries, packet_send_capacity := table.queue_entries
-          payload_recv_capacity := table.queue_bytes, payload_send_capacity := table.queue_bytes
+          can_send := row.tx.len < Slice.len sentMetas, can_recv := row.rx.len > 0#usize
+          packet_recv_capacity := Slice.len heldMetas, packet_send_capacity := Slice.len sentMetas
+          payload_recv_capacity := Slice.len heldOctets, payload_send_capacity := Slice.len sentOctets
           send_queue := sendQueue, recv_queue := recvQueue })
 
 end

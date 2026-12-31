@@ -9,6 +9,7 @@ A row in LISTEN and a row that just accepted a SYN hold no text and no FIN, so n
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 
 set_option autoImplicit false
 
@@ -16,7 +17,7 @@ namespace TcpLayerListenMtu
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
-theorem listener_still {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+theorem listener_still {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {cs l} {at_ : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s at_ row)
     (listens : row.state = .Listen) :

@@ -55,9 +55,10 @@ theorem LoopbackReleasedFirstAck.finishClose
     fourth.room serverTagLive fixture.serverSlot fixture.generationFits oldTag
     fixture.plan.clientNamed fixture.clientSlot fixture.plan.clientTag fixture.plan.spareLive
     fourth.hostClock fourth.owed fourth.deferred fourth.prepared fourth.now fourth.changed fourth.config
-    last.report last.state last.reset last.wake last.noOwes last.clientQuiet
+    last.report last.state last.reset
+    ⟨last.recvCapacity, last.sendCapacity⟩ last.wake last.noOwes last.clientQuiet
     (fun row equal => ⟨spareReports row equal, echo.spareQuiet row equal⟩)
-    last.udpErr last.udpCount last.receive
+    last.udpErr last.noUdp last.receive
 
 #print axioms LoopbackReleasedFirstAck.finishClose
 

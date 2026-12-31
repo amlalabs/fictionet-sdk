@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.Sizes
 import TcpLayer.Effect.Output.TickSynReceived
 import TcpLayer.Effect.RowKept.Kept
 import TcpLayer.Inv.TopInv.ActiveOfOpen
@@ -27,7 +28,7 @@ namespace TcpTop
 def TakenSyn {Message : Type} (rx : Rx) (x : Tagged Message) : Prop :=
   (∃ more, x.ev = .entry (.received rx more)) ∧ rx.seg.isInitialSyn = true ∧ rx.d.action = .process
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)} {h h' : List LayerEv} {i : Usize} {old row : conn.Conn Bf Rn}
   {inc : Inc Msg} {now : U64}
@@ -96,11 +97,13 @@ private theorem record_append (nm : Nat) :
 
 section Call
 
-variable (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+variable {config₀ : TcpHostConfig} (rel : TcpTopInvPlus mem laws config₀ key cookieKey deviceMtu s l h)
   (rel' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h')
   (prior : SlotSome mem s i old) (slot : SlotSome mem s' i row) (same : row.generation = old.generation)
   (named : slotRecordId i row ∈ names (toHostLog l))
-include rel rel' prior slot same named
+  (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config₀.receive_bytes deviceMtu)
+    (tcpNamedConfigOf config.receive_bytes deviceMtu))
+include rel rel' prior slot same named sizes
 
 /-- **A listener's connection that stays half open** takes no SYN in the call. -/
 theorem untaken_while_open (state₀ : old.incarnation.state = .SynReceived) (state : row.incarnation.state = .SynReceived)
@@ -120,8 +123,8 @@ theorem untaken_while_open (state₀ : old.incarnation.state = .SynReceived) (st
   have iss := congrArg (·.2.1) number
   have two := CodeRead.of_host rel'.only_logged rel'.opened reads rows.1 named'
   rw [record_append] at two
-  have ack := no_syn_while_open (.of_host rel.only_logged rel.opened reads₀ rows₀.1 named) two times quiet single (here ▸ active₀.2.2.1)
-    active₀.2.2.2.not_ended (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ (active₀.2.2.2.phase_eq.trans (by
+  have ack := no_syn_while_open (sizes.own named ▸ CodeRead.of_host rel.only_logged rel.opened reads₀ rows₀.1 named) two times
+    quiet single (here ▸ active₀.2.2.1) active₀.2.2.2.not_ended (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ (active₀.2.2.2.phase_eq.trans (by
       unfold rowPhase; rw [show old.state = _ from state₀]))) active.2.2.1
     (begun_of_match active.2.2.2 active.2.1) (fun none_ => ?_) rx (mem_rxs inside is) process
   · simp [Segment.isInitialSyn, ack] at syn
@@ -147,7 +150,7 @@ theorem untaken_while_open (state₀ : old.incarnation.state = .SynReceived) (st
 
 /-- **A listener's connection that took its SYN in this call**: its record has the SYN there. -/
 theorem taken_in_call (plain : cookieKey = none) (was : TcpEffect.MayListen now old)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) i row inc)
@@ -182,8 +185,9 @@ theorem taken_in_call (plain : cookieKey = none) (was : TcpEffect.MayListen now 
   refine ⟨none_, rx, found, ?_⟩
   by_contra new
   rw [record_append] at two
-  obtain ⟨c₀, last₀, live₀, known₀, ⟨rest, whole⟩, put⟩ := open_before (.of_host rel.only_logged rel.opened reads₀ rows₀.1 named) two
-    active.2.2.1 active.2.2.2.not_ended own (List.mem_singleton_self _) is fun late =>
+  obtain ⟨c₀, last₀, live₀, known₀, ⟨rest, whole⟩, put⟩ := open_before
+    (sizes.own named ▸ CodeRead.of_host rel.only_logged rel.opened reads₀ rows₀.1 named) two active.2.2.1
+    active.2.2.2.not_ended own (List.mem_singleton_self _) is fun late =>
       new (let ⟨x, inside, same⟩ := List.mem_map.mp late; ⟨x, inside, ⟨more, same⟩, initial, is.2⟩)
   -- The row was its row.
   obtain ⟨j, row₀, slot₀, open₀, id₀, matched₀⟩ : ActiveRowOwns deviceMtu mem laws s l (slotRecordId i row) c₀ := by

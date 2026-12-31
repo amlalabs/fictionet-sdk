@@ -377,7 +377,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
   -- one SMSS after a lost SYN or SYN,ACK (RFC 5681 section 3.1), no `cwndReduced`
   -- (`synRecv_adv_reaction_none`)
   have hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
         m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
     intro q optUrg
@@ -423,12 +423,12 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
             (List.mem_filterMap.mpr ⟨.received _, List.mem_singleton_self _, rfl⟩)))
       htv
     have hcap0 : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) :=
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) :=
       TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap hmatch0 hrec.records.2.2.1 hrb.routes_empty hft
         hntw hnss (by show (peerSyn inc.proto).isSome = true; rw [env.peer_syn])
         (by rw [hcong0.mss_eq]; exact (hmatch0.agreed_sync hft hnss).1)
-        config.receive_bytes key net hnet
-    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
+        (config.receive_bytes (slotRecordId at_ c)) key net hnet
+    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none (config.receive_bytes (slotRecordId at_ c))
       key net (m := m) (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (optUrg := optUrg) (cv := cv)
       htr hmatch0 hnest (hafter q).2 (.of_no_syn hsynx) hrr
       (by show c'.congestion.mss.val ≤ _; rw [tailCong, n_mss]; exact hcap0)
@@ -445,7 +445,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
     hce0 hceB0 hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack (hfin.untaken) hk hrfin
     geom (fun _ => het0.2.2.2.2.1) hverd hgo hrun0 hlift hadv htv hs_le hc_le
     (some cv) false [] hreact (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
-    (fun _ _ => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net
+    (fun _ _ => TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net
       inc.agreed inc.start.isReopened _)
     (fun q optUrg huna' _ hrto => by
       have heq : burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (some cv) false ++ [] =

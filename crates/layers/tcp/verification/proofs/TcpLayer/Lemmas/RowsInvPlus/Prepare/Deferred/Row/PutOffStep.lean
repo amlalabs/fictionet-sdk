@@ -21,7 +21,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow} {l steps : List (CallsEv Msg)} {h : List LayerEv}
   {cs cs' : Nat → List (Inc Msg)} {at_ : Usize} {row armed : conn.Conn Bf Rn} {pre : List (Inc Msg)}
   {inc inc' : Inc Msg} {es : List (Entry Msg)} {now : U64}
@@ -73,7 +73,7 @@ theorem step (put : RowPutOff mem s s' at_ row armed now) (slot : SlotSome mem s
 /-- What waits behind the closed window still has its times. -/
 theorem windowWaits (put : RowPutOff mem s s' at_ row armed now)
     (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s at_ row) (prepared : (effNow s now).val ≤ row.now.val)

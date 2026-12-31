@@ -44,14 +44,14 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The carried relation from the plain one and the row records of its
 witness. -/
 theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (records : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l → RecordsInv deviceMtu laws s cs) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
@@ -80,7 +80,7 @@ end
 names its record, and the empty log names nothing. No OPEN numbered a row yet. -/
 theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs [])
-    (settled : ∀ i row, SlotSome mem s i row → TcpLayerTopStart.InitialRowFacts laws config row) :
+    (settled : ∀ i row, SlotSome mem s i row → TcpLayerTopStart.InitialRowFacts laws (config.places (slotRecordId i row)) row) :
     RecordsInv deviceMtu laws s cs := by
   intro i row slot
   refine ⟨?_, .of_unnumbered (settled i row slot).unnumbered (settled i row slot).empty⟩
@@ -106,7 +106,7 @@ theorem tcp_new_inv_plus
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] :=
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key none 0#u32 s₀ [] [] :=
   TcpTopInvPlus.ofRel
     (TcpLayerTopStart.tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start)
     (fun _ _ rows => recordsInv_of_empty rows
@@ -118,9 +118,9 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
     (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)

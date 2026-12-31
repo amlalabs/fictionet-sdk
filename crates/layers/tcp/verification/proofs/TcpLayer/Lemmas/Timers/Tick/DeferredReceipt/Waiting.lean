@@ -80,7 +80,7 @@ namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- Named field equalities between `row1`, `row`, `rowI`, and `marked` in `deferred_backoff_branch`. -/
 structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)

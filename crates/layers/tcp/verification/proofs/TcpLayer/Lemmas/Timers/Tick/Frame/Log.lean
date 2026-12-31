@@ -92,7 +92,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 theorem slotRecordId_eq_iff {i j : Usize} {r r' : conn.Conn Bf Rn}
     (h : slotRecordId i r = slotRecordId j r') : i = j := by
@@ -102,13 +102,13 @@ theorem slotRecordId_eq_iff {i j : Usize} {r r' : conn.Conn Bf Rn}
   exact this.1
 
 /-- How the call-layer suffix is read by the native layer trace. -/
-structure SlotLogObservation (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+structure SlotLogObservation (rb : Nat → Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (l es : List (CallsEv Msg)) (h : List LayerEv) : Prop where
   kept : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es) →
     Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h
   noIcmp : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback
 
-theorem SlotLogObservation.silent {rb : Usize} {key : Std.Array U8 32#usize}
+theorem SlotLogObservation.silent {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv}
     (before : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (silent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = []) :
@@ -150,13 +150,13 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
             (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
     (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
     {cs : Nat → List (Inc Msg)} {recordsFit : (Nat → List (Inc Msg)) → Prop}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hdue : DueInv deviceMtu mem laws s cs l)
-    (hnew : SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
+    (hnew : SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∃ cs' inc',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∃ init inc, cs (slotRecordId at_ row) = init ++ [inc] ∧
@@ -172,7 +172,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (TcpProtoSpec.crossingSyns inc'.proto = false →
           ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
             s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-        SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
         (row'.state = .Closed →
           (ended inc'.proto = true →
             (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
@@ -196,7 +196,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧
@@ -241,10 +241,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     intro j r hj _ heq
     exact hj (slotRecordId_eq_iff heq)
   have hall : ∀ j r, SlotSome mem s' j r →
-      SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
+      SlotInv laws (config.places (slotRecordId j r)) key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨hj, hs0⟩
-    · exact hnw
+    · rw [hid]; exact hnw
     · have hne := hother_slot j r hj hs0
       exact slotInv_append_other hhost hxopen hne (hcs_ne _ hne)
         (slotInv_of_invs hci hq hRows hnb hdue hs0) hup.clock hro hao
@@ -427,11 +427,11 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         · exact hlsc) hn hc hend
   have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ es)
       at_ row' inc' := {
-    toRowClauses := hnw.toRowClauses
+    toRowClauses := hid ▸ hnw.toRowClauses
     reopen_no_syn_data := hnsd
     listen_start_clean := hlsc
     all_syns_ws := hasw
-    slot_wf := hnw.slot_wf
+    slot_wf := by simpa only [hid] using hnw.slot_wf
     closed_inc_ended := by
       rw [hid]
       intro notOwned

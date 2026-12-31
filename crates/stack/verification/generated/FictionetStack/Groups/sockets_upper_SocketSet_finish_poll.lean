@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Tcp_held_text_waits_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

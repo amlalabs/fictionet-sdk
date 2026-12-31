@@ -57,6 +57,13 @@ impl<S: Slot> Record<S> {
     };
 }
 
+/// How many TCP records a network of `sockets` TCP sockets has: two for each,
+/// as a listener that waits for a free socket still holds its record. `None`
+/// when they do not fit a `usize`.
+pub const fn tcp_records(sockets: usize) -> Option<usize> {
+    sockets.checked_mul(2)
+}
+
 /// A table of records.
 pub enum Records<S: 'static> {
     /// On the caller's memory.

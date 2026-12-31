@@ -57,7 +57,7 @@ theorem receivable_head (stands : StandsWith o s n before m g r) (minted : handl
   · exact (none_ _ takes).elim
   · exact no.elim
   · obtain rfl := UdpRecvTaken.unique taken takes
-    have holds := stands.holds.follows valid.follows there
+    have holds := stands.holds.follows valid.follows
     have kept := crossed_udp there (stands.records.step valid (.of_ran _ _)) holds.udpFacts holds.udpStart
     rw [show ordinaryIn (r.and _).udpLog = ordinaryIn r.udpLog ++ ordinaryIn _ from List.filterMap_append] at kept
     obtain ⟨src, port, dst, data⟩ := UdpLayerTop.receive_tells record.tells
@@ -72,7 +72,7 @@ theorem udp_head_bound (stands : StandsWith o s n before m g r) (names : UdpName
     (minted : handle.tag ≠ 0#u64)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) :
     ∃ port, g.port handle = some (slot, port) := by
-  obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached stands.holds head.rowOf
+  obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached head.rowOf
   cases Library.ok_inj (at_.rowAt.symm.trans head.read)
   obtain ⟨_, _, state, _⟩ := stands.reached.udp.aligned
   obtain ⟨-, _, _, _, ring⟩ := state.body.port_queues.socket slot row

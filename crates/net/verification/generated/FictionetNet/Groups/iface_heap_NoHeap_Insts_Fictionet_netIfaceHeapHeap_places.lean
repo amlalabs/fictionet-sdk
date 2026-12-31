@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
-public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_heap_NoHeap
-public import FictionetNet.Groups.iface_heap_NoHeap_Insts_Fictionet_netIfaceHeapHeap_give_back
-public import FictionetNet.Groups.iface_heap_NoHeap_Insts_Fictionet_netIfaceHeapHeap_grow
-public import FictionetNet.Groups.iface_heap_NoHeap_Insts_Fictionet_netIfaceHeapHeap_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,21 +29,5 @@ def iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.places
   Result ((Option (fictionet_block.block.Block T A)) × iface.heap.NoHeap)
   := do
   ok (none, self)
-
-/-- Trait implementation: [fictionet_net::iface::heap::{impl fictionet_net::iface::heap::Heap<A> for fictionet_net::iface::heap::NoHeap}]
-    Source: 'crates/net/src/iface/heap.rs' -/
-@[expose, reducible]
-def iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap (A : Type _) :
-  iface.heap.Heap iface.heap.NoHeap A := {
-  places := fun {T : Type} (corecloneCloneInst : core.clone.Clone T) =>
-    iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.places A
-    corecloneCloneInst
-  room := fun {T : Type} =>
-    iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.room A T
-  grow := fun {T : Type} =>
-    iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.grow
-  give_back := fun {T : Type} =>
-    iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap.give_back A
-}
 
 end fictionet_net

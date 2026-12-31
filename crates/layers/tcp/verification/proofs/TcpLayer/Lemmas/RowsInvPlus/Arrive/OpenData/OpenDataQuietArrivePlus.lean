@@ -190,7 +190,7 @@ namespace TcpLayerTopRowsInvPlusArriveOpenData
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Carried quiet open-data arrival (`ArriveOblPlus`):**
 handles BOTH `hasFin = false` and `hasFin = true`, BOTH `ce = false` and `ce = true`,
@@ -278,7 +278,7 @@ theorem openData_quiet_arrive_plus
       baseClock
     have rel1 : TcpTopRel mem laws config key cookieKey deviceMtu s1 L h := by
       rw [hs1_eq]; simpa only [L, L0, List.append_nil, baseClock'] using relC0
-    have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog L) cs (tcpCookieTags cookieKey) := by
       simpa only [L, L0, baseClock'] using hRC0
     have hRows1 : RowsInv mem laws config key cookieKey deviceMtu s1 cs L := by

@@ -89,7 +89,7 @@ variable {M Bf Rn Rw Ow : Type}
 non-`<RST>` arrival for that row satisfies `controlOnly` via `earliestRtoPosition`. -/
 theorem synSent_unsent_deferred_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -108,7 +108,7 @@ theorem synSent_unsent_deferred_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -175,7 +175,7 @@ theorem synSent_unsent_deferred_controlOnly
 satisfies `controlOnly` via `synSentSynNeedsReset`. -/
 theorem synSent_unsent_zeroMss_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -199,7 +199,7 @@ theorem synSent_unsent_zeroMss_controlOnly
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -309,12 +309,12 @@ theorem synSent_unsent_zeroMss_controlOnly
 without requiring `row.owes = true`, using `DueInv.active_open_syn_due` with `una = max`. -/
 theorem slotInv_seat_syn_iss_unsent_synSent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start chosenAt : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i row)
     (hState : row.state = .SynSent)
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
@@ -338,7 +338,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false →
       FreshIssSelected key seated ∧ chosenAt.val / 1000 ≤ clk.val) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i seated := by
+    TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i seated := by
   have four : HasFourTuple row.state := by rw [hState]; trivial
   have hOrState : row.state = .SynSent ∨ row.state = .SynReceived := Or.inl hState
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hOrState
@@ -539,7 +539,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
 unsent `SYN-SENT` row `row` on `base` at `nativeClock` for a bare `<SYN>` arrival. -/
 structure SeatedUnsentBase
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (base baseSeated : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row rowSeat : conn.Conn Bf Rn)

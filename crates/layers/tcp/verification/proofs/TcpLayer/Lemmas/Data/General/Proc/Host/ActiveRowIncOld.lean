@@ -108,7 +108,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
 theorem activeRowInc_old
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}

@@ -32,7 +32,7 @@ set_option autoImplicit false
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! # A quiet ACK on FIN-WAIT-1 whose text reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet`)
 

@@ -52,7 +52,7 @@ issued its ISS: SND.UNA is the ISS there (`RowsInv.syn_una_iss_sync`), so the
 SYN the ACK covers was sent. -/
 theorem iss_issued_of_synReceived_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat} {ack : U64}
@@ -70,7 +70,7 @@ theorem iss_issued_of_synReceived_ack
 a row out of SYN-RECEIVED holds no inherited floor (`RowsInv.reopen_saved_sync`). -/
 theorem handoffIssued_of_state
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

@@ -7,8 +7,9 @@ use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Device;
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{Limits, Net, Secrets};
+use fictionet_net::{Net, Secrets};
 use fictionet_router::{LinkSecrets, Port, Router, Slot};
 
 const WAN: usize = 1;
@@ -34,10 +35,11 @@ pub fn server<D: Device>(
         .routes([(WAN, Route::new_ipv4_gateway(provider))])
         .build()?;
 
-    let limits = Limits::new().tcp_sockets(4);
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut router, now)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(4)
+        .build(&mut router, now)?;
     router.attach(&mut net)?;
-    let mut listener = net.listen(80)?;
+    let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
 
     loop {
         router.poll(now);

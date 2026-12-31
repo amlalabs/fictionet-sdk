@@ -5,7 +5,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpSetting
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_tcp_Algorithm
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_is_cubic
 public import FictionetStack.Groups.sockets_tcp_same_algorithm
 public import FictionetStack.Groups.sockets_tcp_same_hop_limit

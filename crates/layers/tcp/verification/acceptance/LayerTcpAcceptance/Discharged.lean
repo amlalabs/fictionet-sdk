@@ -123,16 +123,18 @@ theorem one_add : (0#usize : Usize) + 1#usize = ok 1#usize := by
 theorem borrowRow_fits :
     memory.row_fits borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
       borrowMem.coreconvertAsMutSelf_BufferSliceU8Inst borrowMem.coreconvertAsRefSelf_RunsSliceRunInst
-      borrowMem.coreconvertAsMutSelf_RunsSliceRunInst borrowRow
-      (TcpEffect.layoutOf borrowConfig) = ok true := by
+      borrowMem.coreconvertAsMutSelf_RunsSliceRunInst borrowRow = ok true := by
+  have small : (4096#usize : Usize) ≤ TcpEffect.maxHalf := by
+    change 4096 ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]; scalar_tac
   have view : borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref buffer4096 = ok buffer4096 := rfl
   have cap : ∀ r : ring.Ring (Slice U8), r.storage = buffer4096 →
       ring.Ring.capacity borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
         borrowMem.coreconvertAsMutSelf_BufferSliceU8Inst r = ok 4096#usize := by
     intro r hr
     rw [TcpEffect.capacity_eq (s := buffer4096) (by rw [hr]; exact view), buffer4096_len]
-  exact (TcpEffect.row_fits_effect _ _ _ _ _ _ _).mpr
-    (.read (cap _ rfl) (cap _ rfl) noRuns_capacity noRuns_capacity (by decide))
+  exact (TcpEffect.row_fits_effect _ _ _ _ _ _).mpr
+    (.read (cap _ rfl) (cap _ rfl) (iff_of_true rfl ⟨small, small⟩))
 
 theorem borrowRow_resets :
     ∃ cleared, conn.Conn.reset_closed_in_place borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -190,8 +192,7 @@ theorem borrow_starts :
   have fits : memory.buffers_fit borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
       borrowMem.coreconvertAsMutSelf_BufferSliceU8Inst borrowMem.coreconvertAsRefSelf_RunsSliceRunInst
       borrowMem.coreconvertAsMutSelf_RunsSliceRunInst
-      borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst borrowArenas.rows
-      (TcpEffect.layoutOf borrowConfig) = ok true := by
+      borrowMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst borrowArenas.rows = ok true := by
     refine TcpEffect.buffers_fit_effect.mpr (.checked (count_read := count) (scan := .none (all := ?_)))
     intro i _ below
     have atZero : i = 0#usize := UScalar.eq_of_val_eq (by
@@ -217,9 +218,7 @@ theorem borrow_starts :
       (fold := .step (below := by decide) (st := .present (read := rowMut) (reset := reset))
         (inc := one_add) (rest := .done (past := by decide))))
   exact ⟨_, (TcpEffect.Tcp.new_some _ _ _ _ _).mpr
-    { receive_le := small _ (by decide)
-      send_le := small _ (by decide)
-      rows_enough := ⟨1#usize, count, by decide⟩
+    { rows_enough := ⟨1#usize, count, by decide⟩
       owed_enough := ⟨owed4, rfl, by rw [owedLen]; decide, by rw [owedLen]; decide,
         by rw [owedLen]; exact small _ (by decide)⟩
       buffers := fits
@@ -262,8 +261,7 @@ theorem top_new :
   have fits : memory.buffers_fit topMem.coreconvertAsRefSelf_BufferSliceU8Inst
       topMem.coreconvertAsMutSelf_BufferSliceU8Inst topMem.coreconvertAsRefSelf_RunsSliceRunInst
       topMem.coreconvertAsMutSelf_RunsSliceRunInst
-      topMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst topArenas.rows
-      (TcpEffect.layoutOf topConfig) = ok true :=
+      topMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst topArenas.rows = ok true :=
     TcpEffect.buffers_fit_effect.mpr (.checked (count_read := rfl)
       (scan := .none (all := fun i _ below => absurd below (by
         have : (0#usize : Usize).val = 0 := rfl
@@ -274,9 +272,7 @@ theorem top_new :
       topMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst topArenas.rows = ok () :=
     TcpEffect.reset_rows_effect.mpr (.reset (count_read := rfl) (fold := .done (past := by decide)))
   exact (TcpEffect.Tcp.new_some _ _ _ _ _).mpr
-    { receive_le := small _ (by decide)
-      send_le := small _ (by decide)
-      rows_enough := ⟨0#usize, rfl, by decide⟩
+    { rows_enough := ⟨0#usize, rfl, by decide⟩
       owed_enough := ⟨sl1 owedRst, rfl, by rw [owedLen]; decide, by rw [owedLen]; decide,
         by rw [owedLen]; exact small _ (by decide)⟩
       buffers := fits

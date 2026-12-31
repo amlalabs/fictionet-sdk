@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.NotAsked
 import StackProofs.Acceptance.OneAddress
 import StackProofs.Top.Accept.TellsNames
 
@@ -23,7 +24,7 @@ theorem Replay.datagrams_elsewhere (replay : Replay o s steps g r) (each : ∀ s
   | @next steps g r _ step more told _ _ _ tells _ ih =>
     obtain ⟨sent, placed⟩ := ih fun step inside => each step (List.mem_append_left _ inside)
     have out := (each step (List.mem_append_right _ (.head _))).1
-    have udp := tells.2.1
+    have udp := tells.1.2.1
     refine ⟨fun d inside => ?_, fun h data to_ some_ => ?_⟩
     · rw [acceptedIn, show (r.and more).udpLog = r.udpLog ++ more.udpLog from rfl, List.filterMap_append] at inside
       refine (List.mem_append.mp inside).elim (sent d) fun new => ?_
@@ -47,6 +48,8 @@ theorem Replay.datagrams_elsewhere (replay : Replay o s steps g r) (each : ∀ s
         obtain ⟨-, -, -, -, rfl⟩ := udp
         simp only [put, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at some_
         exact some_.2 ▸ out
-      · exact placed _ _ _ (tells.draft_was some_ fun len to_ octets is => room ⟨len, to_, octets, is⟩).1
+      cases listener : onListener step.call with
+      | true => exact placed _ _ _ ((tells.1.draft_on_listener listener ▸ some_ : g.draft h = _))
+      | false => exact placed _ _ _ ((tells.1.one listener).draft_was some_ fun len to_ octets is => room ⟨len, to_, octets, is⟩).1
 
 end StackAccept

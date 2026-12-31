@@ -5,6 +5,7 @@ import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.ResetsFirst
+import TcpLayer.Top.Calls.RowMemory
 
 /-! # Row-agreement replay for TCP clock, named-row lookup, and OPEN host calls
 
@@ -56,6 +57,10 @@ private theorem tcp_row_reusable_rows {host : Host} {other : C} {at_ : Usize}
   unfold Tcp.row_reusable
   dsimp only
   rw [← same.row at_]
+
+private theorem tcp_has_memory_rows {host : Host} {other : C} {at_ : Usize} (same : RowsAgree rowOps host.rows other) :
+    Tcp.has_memory tcpMem { host with rows := other } at_ = Tcp.has_memory tcpMem host at_ :=
+  TcpTop.has_memory_of_row (same.row at_).symm
 
 private theorem tcp_connect_conflicts_loop_rows
     {left right : C} {skip count : Usize} {ends : conn.Ends}
@@ -265,28 +270,28 @@ theorem tcp_host_open_passive_rows (law : RowsLawful rowOps)
   dsimp only at run ⊢
   obtain ⟨bv, hbv, run⟩ := Library.bind_ok_inv run
   rw [hbv, Std.bind_ok]
-  obtain ⟨o, hrow, run⟩ := Library.bind_ok_inv run
-  have hrow' : (rowOps).row other row = ok o := (same.row row).symm.trans hrow
-  rw [hrow', Std.bind_ok]
-  by_cases hnone : core.option.Option.is_none o = true
-  · rw [ite_eq_left hnone] at run ⊢
+  obtain ⟨memory, asked, run⟩ := Library.bind_ok_inv run
+  rw [tcp_has_memory_rows same, asked, Std.bind_ok]
+  cases memory with
+  | false =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨other, rfl, same, rfl⟩
-  · rw [ite_eq_right hnone] at run ⊢
-    cases o with
+  | true =>
+    simp only [↓reduceIte] at run ⊢
+    obtain ⟨o, hrow, run⟩ := Library.bind_ok_inv run
+    obtain ⟨c, rfl⟩ := TcpTop.row_of_has_memory asked hrow
+    rw [← same.row row, hrow, Std.bind_ok]
+    dsimp only at run ⊢
+    obtain ⟨o1, href, run⟩ := Library.bind_ok_inv run
+    rw [href, Std.bind_ok]
+    cases o1 with
     | none => exact tcp_host_open_passive_body_rows law same run
-    | some c =>
+    | some e =>
       dsimp only at run ⊢
-      obtain ⟨o1, href, run⟩ := Library.bind_ok_inv run
-      rw [href, Std.bind_ok]
-      cases o1 with
-      | none => exact tcp_host_open_passive_body_rows law same run
-      | some e =>
-        dsimp only at run ⊢
-        obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
-        rw [hte, Std.bind_ok]
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨other, rfl, same, rfl⟩
+      obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
+      rw [hte, Std.bind_ok]
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨other, rfl, same, rfl⟩
 
 private theorem tcp_reset_first_rows {left right : C} {i at_ : Usize} {ends : conn.Ends}
     (same : RowsAgree rowOps left right) :
@@ -341,18 +346,22 @@ theorem tcp_host_open_active_rows (law : RowsLawful rowOps)
   | none => exact still run
   | some net =>
     dsimp only at run ⊢
-    obtain ⟨o1, hrow, run⟩ := Library.bind_ok_inv run
-    rw [← same.row row, hrow, Std.bind_ok]
-    cases o1 with
-    | none => exact still run
-    | some c =>
-      simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte] at run ⊢
+    obtain ⟨memory, asked, run⟩ := Library.bind_ok_inv run
+    rw [tcp_has_memory_rows same, asked, Std.bind_ok]
+    cases memory with
+    | false => exact still run
+    | true =>
+      simp only [↓reduceIte] at run ⊢
       obtain ⟨used, hused, run⟩ := Library.bind_ok_inv run
       rw [tcp_ends_in_use_rows same hused, Std.bind_ok]
       cases used with
       | true => exact still run
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
+        obtain ⟨o1, hrow, run⟩ := Library.bind_ok_inv run
+        obtain ⟨c, rfl⟩ := TcpTop.row_of_has_memory asked hrow
+        rw [← same.row row, hrow, Std.bind_ok]
+        dsimp only at run ⊢
         obtain ⟨⟨s, listens⟩, hst, run⟩ := Library.bind_ok_inv run
         rw [hst, Std.bind_ok]
         simp only [Std.uncurry_apply_pair] at run ⊢

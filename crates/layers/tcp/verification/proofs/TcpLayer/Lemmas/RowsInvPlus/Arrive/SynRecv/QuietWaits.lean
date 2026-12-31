@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- A single-row write keeps the wait when it leaves the connection live. -/
@@ -49,7 +49,7 @@ theorem waitedRow_marker {old row : conn.Conn Bf Rn}
 
 /-- A taken segment and the selected row's wait ending, over the same event list. -/
 def TakenQuietWaits (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   ∃ final events, Tcp.arrive_ready mem s now b = ok (.Done, final) ∧
@@ -58,7 +58,7 @@ def TakenQuietWaits (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     ClearsWaits mem s final events
 
 abbrev QuietArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
   ArriveOblOver mem config key cookieKey deviceMtu
     (fun final log crossings => TcpTopInvPlus mem laws config key cookieKey deviceMtu final log crossings ∧

@@ -37,7 +37,7 @@ set_option autoImplicit false
 namespace TcpProtoSpec.HostCalls.DeferredCeilingWitness
 
 variable {Message Secret : Type} {Bl Ab Rq Ur Rd Rf Q A N : Type}
-  (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig)
+  (cfgOf : Secret → NamedConfig) (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig)
   (cookies : Option Cookie.Tag)
   (rd : Reading (CallsBelow Message) HostForm.Up HostForm.Above HostForm.Down
     (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))

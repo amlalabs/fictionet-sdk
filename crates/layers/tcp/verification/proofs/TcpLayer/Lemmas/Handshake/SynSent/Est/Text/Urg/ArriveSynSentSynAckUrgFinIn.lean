@@ -56,7 +56,7 @@ the urgent report. `facts`, `react`, `synw` and `procRow` are the named
 inputs. -/
 theorem arrive_synSent_synAck_urgFinIn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -413,11 +413,11 @@ theorem arrive_synSent_synAck_urgFinIn
   have offset : TcpLayerUser.connSynTimestampOffer c = true → c.send_cold.ts_offset.val =
       tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 :=
     fun ho => offset0 (Or.inr ⟨state, ho⟩)
-  have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) a' inc.proto x :=
-    synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
+  have rttm : RttmOk net' (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) a' inc.proto x :=
+    synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) (config.receive_bytes (slotRecordId at_ row))
       key net' rfl htv offset nativeAt.symm rfl specAckOn
       specRstOff (fun hon => htsOk.trans hon) hadv htsHead htsv
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) a' inc.proto x :=
+  have receive : RecvOk net' (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) a' inc.proto x :=
     recvOk_synAck_rttm net' _ a' inc.proto x noProc
       (by rw [← TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' noProc]
           exact phaseEq)
@@ -430,7 +430,7 @@ theorem arrive_synSent_synAck_urgFinIn
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
-  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
+  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a' :=
     TcpLayerTopHandshakeSynSentEstBurst.synAck_agreedOk net'.version _ c decoded.options.mss
       decoded.options.window_scale row.agreed.receive_shift sg noProc rfl specSynOn oursNe
@@ -444,7 +444,7 @@ theorem arrive_synSent_synAck_urgFinIn
   have hacks : acksNew a' inc.proto x = true :=
     TcpLayerTopHandshakeSynSentEstBurst.synAck_acksNew inc.agreed a' noProc rfl specAckOn hiss'
       hnxt' hak
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       a' (entries inc.log) x := by
     simp [ChallengeArrivalOk, x, withSample, crossingRx]
   have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ x.t := by
@@ -460,19 +460,19 @@ theorem arrive_synSent_synAck_urgFinIn
     incMember ⟨ports.1, ports.2.1⟩
   have hloc : m.localAddress = net'.localAddress :=
     ports.2.2.trans (localAddress_of_network pairNetwork)
-  have hcap : ∀ cap, (tcpLocalConfigOf config.receive_bytes deviceMtu key).maxSndWndCap = some cap →
+  have hcap : ∀ cap, (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).maxSndWndCap = some cap →
       (sndState a' (inc.proto ++ [.received x])).maxWnd ≤ cap :=
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
   -- The reactions.
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
   let cg := congOf after
   obtain ⟨htr', -⟩ :=
-    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes deviceMtu) key a' _ rfl fx.bytes_zero)
-      (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
+    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key a' _ rfl fx.bytes_zero)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
       inc.start.isReopened traceOld matched.no_pending_obl noPeer
-  have validNew : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 a'
+  have validNew : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net' 0 a'
       (inc.proto ++ [.received x]) :=
-    TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx (tcpLocalConfigOf config.receive_bytes deviceMtu)
+    TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu)
       key net' 0 a' inc.proto x htr'.2.2.2.2.1
       (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj entryTimes) matched.not_ended
       matched.not_awaiting_rst
@@ -570,8 +570,8 @@ theorem arrive_synSent_synAck_urgFinIn
   have urgFacts := synAckUrg_trace (a' := a') (x := x) noProcE phaseA hrs specUrgOn
   rw [hurgx] at urgFacts
   -- The log after the arrival.
-  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes deviceMtu) key a' _ rfl fx.bytes_zero)
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
+  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key a' _ rfl fx.bytes_zero)
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg urg traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call hnoLoss entryTimes rfl rfl rfl challenge hloc rfl hports hcap agreedOk receive
@@ -623,7 +623,7 @@ theorem arrive_synSent_synAck_urgFinIn
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   have traceAll : ∀ n, network inc.pair = some n →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key n 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key n 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
         (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) :=

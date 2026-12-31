@@ -24,7 +24,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {cs after : Nat → List (Inc Msg)} {l lf : List (CallsEv Msg)}
 
 private theorem changedTiming_closed_slot
-    {config : memory.Config} {key : Array U8 32#usize} {inc : Inc Msg}
+    {config : RowPlaces} {key : Array U8 32#usize} {inc : Inc Msg}
     (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed) :
     ChangedNotBefore deviceMtu mem laws final after lf donor closed inc ∧
@@ -85,7 +85,7 @@ theorem AcceptedHandoff.timing_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : NotBeforeInv deviceMtu mem laws host cs l) (due : DueInv deviceMtu mem laws host cs l)
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : RowPlaces} {key : Array U8 32#usize}
     (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     {events : List (CallsEv Msg)} {close receive report : Tagged Msg}

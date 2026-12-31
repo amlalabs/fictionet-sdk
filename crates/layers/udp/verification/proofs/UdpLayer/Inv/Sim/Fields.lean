@@ -21,10 +21,10 @@ namespace UdpLayerSim
 
 /-- What `Sim` reads beside the layer's record: the reading's state (`ports`,
 `held`, `sent`, `hostBootstrap` of its host; `sending`; `errors`;
-`ephemeralBinds`), the receive port each handle names (`handles`), and the
+`ephemeralBinds`; `sockets`), the receive port each handle names (`handles`), and the
 row count (`count`). -/
 inductive Obs where
-  | ports | held | sent | hostBootstrap | sending | errors | ephemeralBinds | handles | count
+  | ports | held | sent | hostBootstrap | sending | errors | ephemeralBinds | sockets | handles | count
   deriving DecidableEq
 
 /-- The reading's state `q'`, answers `ups'` and count `n'` keep part `o` of
@@ -38,12 +38,13 @@ def Obs.Same (q : Udp.Host.Run) (ups : List Up') (n : Usize)
   | .sending => q'.sending = q.sending
   | .errors => q'.errors = q.errors
   | .ephemeralBinds => q'.ephemeralBinds = q.ephemeralBinds
+  | .sockets => q'.sockets = q.sockets
   | .handles => ∀ hd, handlePort ups' hd = handlePort ups hd
   | .count => n' = n
 
 /-- The fields of `Sim`. -/
 inductive Fld where
-  | config | ephemeral | count | slots | ports | nodup | apart | heldPorts | errs | sentBound
+  | config | ephemeral | count | sockets | ports | nodup | apart | heldPorts | errs | sentBound
   | rows | far | boot | bootstrapMode | waits
   deriving DecidableEq
 
@@ -51,7 +52,7 @@ inductive Fld where
 def Fld.reads : Fld → List Part
   | .config => [.source4, .source6, .size4Max, .size6Max, .addresses]
   | .ephemeral => [.ephemeralKey, .ephemeralBinds]
-  | .count | .slots | .ports | .apart | .rows | .boot => [.rows]
+  | .count | .sockets | .ports | .apart | .rows | .boot => [.rows]
   | .nodup | .heldPorts | .sentBound | .far => []
   | .errs => [.sendError]
   | .bootstrapMode => [.bootstrap]
@@ -59,7 +60,8 @@ def Fld.reads : Fld → List Part
 
 /-- The parts beside the record field `f` reads. -/
 def Fld.obs : Fld → List Obs
-  | .config | .slots | .bootstrapMode => []
+  | .config | .bootstrapMode => []
+  | .sockets => [.sockets]
   | .ephemeral => [.ephemeralBinds]
   | .count | .apart | .waits => [.count]
   | .ports => [.ports, .count]
@@ -80,7 +82,7 @@ def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
   | .config => SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   | .ephemeral => s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   | .count => mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
-  | .slots => Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
+  | .sockets => SocketsAre mem s.rows q.sockets
   | .ports => ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
   | .nodup => q.host.ports.Nodup
   | .apart => ∀ i j si sj, i.val < n.val → j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →
@@ -104,7 +106,7 @@ theorem Sim.field (h : Sim mem c s q ups n) : ∀ f : Fld, f.holds mem c s q ups
   | .config => h.config
   | .ephemeral => h.ephemeral
   | .count => h.count
-  | .slots => h.slots
+  | .sockets => h.sockets
   | .ports => h.ports
   | .nodup => h.nodup
   | .apart => h.apart
@@ -121,7 +123,7 @@ theorem Sim.ofFields (h : ∀ f : Fld, f.holds mem c s q ups n) : Sim mem c s q 
   config := h .config
   ephemeral := h .ephemeral
   count := h .count
-  slots := h .slots
+  sockets := h .sockets
   ports := h .ports
   nodup := h .nodup
   apart := h .apart

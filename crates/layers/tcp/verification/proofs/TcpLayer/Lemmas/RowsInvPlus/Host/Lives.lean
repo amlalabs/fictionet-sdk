@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusHost
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : RowPlaces} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
   {reports advice : Bool}
 

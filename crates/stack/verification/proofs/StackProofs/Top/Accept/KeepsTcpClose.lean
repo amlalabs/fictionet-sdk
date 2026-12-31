@@ -44,16 +44,16 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
     have within := (made.1.within c mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
     obtain ⟨_, _, _, -, rfl⟩ := sets c mem
     exact ⟨fun _ _ _ is => by cases is; rfl, nofun, within⟩
-  refine stands.keeps_written reached (by exact named) made stands.reached.tcpLive made onRow shown tells clock rfl
+  refine stands.keeps_written reached (by exact named) made.grew stands.tableFrom made onRow shown tells clock rfl
     { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, (stands.program.tcp handle old written.was).with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => reportsOn_nil fun _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
-      over := stands.over_after reached made rfl rfl
-      shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
+      over := stands.over_after reached made.grew rfl rfl
+      shown := stands.shown_after reached made.grew rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
         fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
-      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.reached.tcpLive stands.holds
+      ahead := fun nm has => (stands.program.ahead handle old nm written.was has).ran stands.tableFrom stands.holds
         made (List.prefix_append _ _) fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       runs := fun nm has => by simpa [put] using runs nm has }
   constructor <;> intro k ne <;> simp_all [put]
@@ -71,11 +71,11 @@ private theorem quiet_abort_pulls {who : TcpName} {answer : TcpHostAnswer}
   · obtain ⟨_, rfl⟩ := pulled c pull; trivial
 
 /-- The calls of `remove`. -/
-private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Usize} {settled : Bool}
+private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Usize} {sizes} {settled : Bool}
     {pulls : List (TcpSettleCall × TcpSettleAnswer)}
     (pulled : ∀ c ∈ pulls, ∃ report, c = (.inr (.inr ()), .inr (.inr report))) :
     ∀ c ∈ (.inl (.Abort who, tcpNoOctets), .inl (answer, [])) ::
-      (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]), OnRow slot c := by
+      (pulls ++ [(.inr (.inl (slot, sizes)), .inr (.inl settled))]), OnRow slot c := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | mem
   · exact ⟨nofun, nofun, OpensWithin.numbers (by exact nofun) _⟩
@@ -83,16 +83,16 @@ private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Us
   · obtain ⟨_, rfl⟩ := pulled c pull
     exact ⟨nofun, nofun, trivial⟩
   · cases List.mem_singleton.mp last
-    exact ⟨nofun, nofun, rfl⟩
+    exact ⟨nofun, nofun, OpensWithin.numbers (by exact rfl) _⟩
 
 /-- A settlement that let nothing go, after calls that opened and released nothing: the socket had a connection, and each
 row has the generation it had. -/
 private theorem StandsWith.left_by_settlement {o : Offsets} {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
-    (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64) {slot : Usize} {atOpen : Bool}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {opens : Usize → Prop}
     {next : p.TcpTable} {pre : List (TcpSettleCall × TcpSettleAnswer)}
     (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp
-      (pre ++ [(.inr (.inl slot), .inr (.inl false))]) next)
+      (pre ++ [(.inr (.inl (slot, StackEffect.settleSizes atOpen)), .inr (.inl false))]) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) :
     g.nm handle ≠ none ∧ ∀ i row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst next.host i row →
       ∃ old, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host i old ∧
@@ -111,7 +111,7 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
     (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls)) (named : call.TcpCallsOf calls)
     (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next.tcp)
     (onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c) (shown : StepOf call step)
-    (tells : Tells codeOffsets s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
+    (tells : TellsOne codeOffsets s r
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : next.udp = before.sockets.udp)
     (written : TcpRowWritten before.sockets next handle calls old new) (freed : new.tag = 0#u64)
@@ -126,7 +126,7 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
   subst toldIs
   have unnamed : (g.withoutTcp handle).nm handle = none := by simp [Program.withoutTcp, put]
-  refine stands.keeps_written reached (by exact named) made stands.reached.tcpLive made onRow shown tells clock udp
+  refine stands.keeps_written reached (by exact named) made.grew stands.tableFrom made onRow shown tells clock udp
     { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl (stands.program.tcpOnce.filter _)
     { kept := fun held => by simp [Program.withoutTcp] at held
       gone := fun _ => ⟨freed, unnamed, fun leaves => ?_⟩
@@ -151,11 +151,11 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
       (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows p.storage.tcpMemory ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
-  obtain ⟨same_, -, -, epoch, slot, es', number, _, pulls, settled, row, shape, -, pulled, entries', length, here,
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
+  obtain ⟨same_, -, -, epoch, slot, es', number, _, pulls, sizes, settled, row, shape, -, pulled, entries', length, here,
     others⟩ := public_tcp_remove_ok_entries p.storage.tcpEntries ran named entries
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries minted row entries entries' length others epoch
   obtain ⟨new, now, freed, -, -, generation, state⟩ := here old was
@@ -177,10 +177,10 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
       (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-    p.storage.tcpLayer.rows ran
+    p.storage.tcpLayer.rows p.storage.tcpMemory ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨same_, -, -, epoch, slot, es', row, entries', length, here, others, ways⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named entries
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries minted row entries entries' length others epoch
@@ -190,7 +190,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
   refine keeps_withoutTcp stands reached (by exact named) made ?_ shown tells clock (congrArg (·.udp) same_)
     (written new now generation) freed (fun left => ?_) told_.2.1
   · rw [← tcp_row_of_slot row]
-    rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, _, before_, rfl, -, pulled, -⟩ <;> intro c mem
+    rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, _, _, before_, rfl, -, pulled, -⟩ <;> intro c mem
     · cases List.mem_singleton.mp mem
       have has := Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)
       refine ⟨nofun, nofun, fun _ is => ?_⟩
@@ -202,7 +202,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
         · cases List.mem_singleton.mp early
           exact ⟨nofun, nofun, trivial⟩
       · exact remove_onRow pulled c late
-  · rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, settled, before_, shape, -, pulled, free⟩
+  · rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, sizes, settled, before_, shape, -, pulled, free⟩
     · obtain ⟨_, _, rel⟩ := stands.reached.tcpLive
       have has := Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)
       exact ⟨fun unopened => (nomatch has.symm.trans unopened),

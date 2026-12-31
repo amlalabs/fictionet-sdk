@@ -5,10 +5,11 @@ use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
 use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
-use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Config, Udp};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, QueueSizes, Udp};
 
 use super::{
-    Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32, tag_of,
+    Full, InvalidHandle, ListenEndpoint, UdpBuffers, UdpEntry, UdpHandle, UdpMemory, Use,
+    queue_sizes, row_u32, tag_of,
 };
 
 /// The addresses of a datagram: its remote end and, when given, the local
@@ -232,6 +233,13 @@ const fn error_of(why: SendRefusal) -> UdpError {
     }
 }
 
+/// Whether a socket's queues of the size `a` take fewer octets than those of the
+/// size `b`, or as many for fewer datagrams.
+const fn smaller(a: &QueueSizes, b: &QueueSizes) -> bool {
+    (a.payload_bytes < b.payload_bytes)
+        | ((a.payload_bytes == b.payload_bytes) & (a.entries < b.entries))
+}
+
 /// The UDP table.
 pub struct UdpSockets<UM: UdpMemory> {
     /// The set's identity, in every handle it gives.
@@ -241,8 +249,8 @@ pub struct UdpSockets<UM: UdpMemory> {
     pub(crate) entries: UM::Entries,
     /// Rows in use: a handle names them, or they are leaving.
     pub(crate) count: usize,
-    pub(crate) queue_entries: usize,
-    pub(crate) queue_bytes: usize,
+    /// Rows that are leaving.
+    pub(crate) leaving: usize,
 }
 
 impl<UM: UdpMemory> Clone for UdpSockets<UM>
@@ -256,27 +264,19 @@ where
             udp: self.udp.clone(),
             entries: self.entries.clone(),
             count: self.count,
-            queue_entries: self.queue_entries,
-            queue_bytes: self.queue_bytes,
+            leaving: self.leaving,
         }
     }
 }
 
 impl<UM: UdpMemory> UdpSockets<UM> {
-    pub(crate) const fn new(
-        set: u32,
-        udp: Udp<UM>,
-        entries: UM::Entries,
-        queue_entries: usize,
-        queue_bytes: usize,
-    ) -> Self {
+    pub(crate) const fn new(set: u32, udp: Udp<UM>, entries: UM::Entries) -> Self {
         Self {
             set,
             udp,
             entries,
             count: 0,
-            queue_entries,
-            queue_bytes,
+            leaving: 0,
         }
     }
 
@@ -300,58 +300,123 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         true
     }
 
-    /// Names a free row, or a new one when none is free and there is memory for it.
-    pub(crate) fn add(&mut self) -> Result<UdpHandle, Full> {
+    /// Whether each row has queues, or none has where a row takes them at the
+    /// open.
+    pub(crate) fn memory_matches(&self) -> bool {
         let rows = self.rows();
-        let free = self.add_from(0);
-        if free.is_ok() || !self.grow() {
-            return free;
-        }
-        self.add_from(rows)
-    }
-
-    /// Names the first free row at `at` or after it. A leaving row whose last
-    /// datagram went since is freed here, so that no poll looks for one.
-    fn add_from(&mut self, mut at: usize) -> Result<UdpHandle, Full> {
-        let set = self.set;
-        let rows = self.rows();
+        let mut at = 0;
         while at < rows {
-            self.free_if_settled(at);
-            if let Some(e) = self.entries.as_mut().get_mut(at) {
-                let state = e.state;
-                if matches!(state, Use::Free) && (e.generation < u32::MAX) {
-                    let generation = e.generation + 1;
-                    *e = UdpEntry::EMPTY;
-                    let tag = tag_of(set, generation);
-                    e.generation = generation;
-                    e.tag = tag;
-                    e.state = Use::Named;
-                    self.count += 1;
-                    if let Some(row) = row_u32(at) {
-                        return Ok(UdpHandle { tag, row });
-                    }
-                }
+            let Some(sizes) = self.udp.queue_sizes(at) else {
+                return false;
+            };
+            if sizes.none() != UM::AT_OPEN {
+                return false;
             }
             at += 1;
         }
-        Err(Full)
+        true
     }
 
-    /// Makes one more row, free; `false` when there is no memory for it, when a
-    /// handle could not name it, or when its queues would be longer than any queue
-    /// [`Udp::new`] takes. The other rows stay as they are.
-    fn grow(&mut self) -> bool {
-        let half = usize::MAX / 2;
-        if row_u32(self.rows()).is_none() | (self.queue_entries > half) | (self.queue_bytes > half)
-        {
-            return false;
+    /// Names a free row with queues for `buffers`: some it takes now, or, when
+    /// rows keep what they have, those of the free row with the fewest octets, and
+    /// then the fewest datagrams, that has enough. There is none for queues of a
+    /// size no socket can have ([`QueueSizes::fit`]).
+    pub(crate) fn add(&mut self, buffers: &UdpBuffers) -> Result<UdpHandle, Full> {
+        let sizes = queue_sizes(buffers);
+        if !sizes.fit() {
+            return Err(Full);
         }
-        let one = Config {
-            sockets: 1,
-            entries: self.queue_entries,
-            payload_bytes: self.queue_bytes,
+        // A change of the host's addresses drops datagrams between polls.
+        if self.leaving > 0 {
+            self.sweep_leaving();
+        }
+        let found = if UM::AT_OPEN {
+            self.fitted_row(&sizes)
+        } else {
+            self.free_row(&sizes)
         };
-        UM::grow(&mut self.udp.rows, &mut self.entries, &one)
+        match found {
+            Some(at) => self.name(at),
+            None => Err(Full),
+        }
+    }
+
+    /// A free row, or a new one when none is free, on queues of the size `sizes`
+    /// that it has just taken; `None` when they are refused.
+    fn fitted_row(&mut self, sizes: &QueueSizes) -> Option<usize> {
+        let rows = self.rows();
+        let at = match self.free_row(&QueueSizes::NONE) {
+            Some(at) => at,
+            None if self.grow() => rows,
+            None => return None,
+        };
+        if let Some(memory) = UM::row_memory(&mut self.udp.rows, sizes)
+            && self.udp.refit(at, memory)
+        {
+            Some(at)
+        } else {
+            None
+        }
+    }
+
+    /// Makes one more row, free and with no memory; `false` when there is no
+    /// room for it or when a handle could not name it. The other rows stay as
+    /// they are.
+    fn grow(&mut self) -> bool {
+        row_u32(self.rows()).is_some() && UM::grow(&mut self.udp.rows, &mut self.entries)
+    }
+
+    /// Of the free rows with queues of at least the size `least`, the one with
+    /// the fewest octets, then the fewest datagrams, and of several the first.
+    fn free_row(&self, least: &QueueSizes) -> Option<usize> {
+        let rows = self.rows();
+        let (mut found, mut fewest) = (
+            None,
+            QueueSizes {
+                entries: usize::MAX,
+                payload_bytes: usize::MAX,
+            },
+        );
+        let mut at = 0;
+        while (at < rows) && smaller(least, &fewest) {
+            if self.free(at)
+                && let Some(held) = self.udp.queue_sizes(at)
+                && (held.payload_bytes >= least.payload_bytes)
+                && (held.entries >= least.entries)
+                && smaller(&held, &fewest)
+            {
+                (found, fewest) = (Some(at), held);
+            }
+            at += 1;
+        }
+        found
+    }
+
+    /// Whether entry `at` can name a socket.
+    fn free(&self, at: usize) -> bool {
+        match self.entries.as_ref().get(at) {
+            Some(e) => {
+                let state = e.state;
+                matches!(state, Use::Free) && (e.generation < u32::MAX)
+            }
+            None => false,
+        }
+    }
+
+    /// Names the free row at `at`.
+    fn name(&mut self, at: usize) -> Result<UdpHandle, Full> {
+        let set = self.set;
+        let (Some(e), Some(row)) = (self.entries.as_mut().get_mut(at), row_u32(at)) else {
+            return Err(Full);
+        };
+        let generation = e.generation + 1;
+        *e = UdpEntry::EMPTY;
+        let tag = tag_of(set, generation);
+        e.generation = generation;
+        e.tag = tag;
+        e.state = Use::Named;
+        self.count += 1;
+        Ok(UdpHandle { tag, row })
     }
 
     /// The row `h` names, when it names a live socket of this set.
@@ -394,12 +459,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             e.tag = 0;
             e.error = None;
             e.pending = Pending::NONE;
+            self.leaving += 1;
         }
         self.free_if_settled(at);
     }
 
     /// Whether entry `at` is leaving.
-    fn leaving(&self, at: usize) -> bool {
+    fn is_leaving(&self, at: usize) -> bool {
         match self.entries.as_ref().get(at) {
             Some(e) => {
                 let state = e.state;
@@ -409,19 +475,38 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
+    /// At the end of a poll and before an open: frees the closed sockets whose
+    /// last datagram has gone.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn sweep_leaving(&mut self) {
+        let rows = self.rows();
+        let mut at = 0;
+        while at < rows {
+            self.free_if_settled(at);
+            at += 1;
+        }
+    }
+
     /// Frees the leaving entry at `at` when its row has no datagram queued
-    /// to send.
+    /// to send. The row has then given its queues back, when rows take them at
+    /// the open.
     fn free_if_settled(&mut self, at: usize) {
-        if !self.leaving(at) || (self.tx_len(at) > 0) {
+        if !self.is_leaving(at) || (self.tx_len(at) > 0) {
             return;
         }
-        if let Some(row) = self.udp.rows.row_mut(at) {
+        if UM::AT_OPEN
+            && let Some(none) = UM::row_memory(&mut self.udp.rows, &QueueSizes::NONE)
+        {
+            self.udp.refit(at, none);
+        } else if let Some(row) = self.udp.rows.row_mut(at) {
             row.waiting = 0;
         }
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Free;
         }
         self.count = self.count.saturating_sub(1);
+        self.leaving = self.leaving.saturating_sub(1);
     }
 
     /// An error for row `at`, the socket's last, kept when a handle names the row: no

@@ -491,7 +491,7 @@ length, the congestion variables and the SACK scoreboard, from the ACK stage
 (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec`)
 and the receive tail (`TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`). -/
 theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -516,8 +516,8 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
     RingWf (bufLaw laws) c'.send_buffer ∧
-    ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
-    config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+    ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c)).send_bytes.val ∧
+    ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val ∧
     c'.ack_delay_ms.val ≤ 200 ∧
     c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
     c'.send.una.val ≤ c'.send.next.val ∧
@@ -610,7 +610,7 @@ most 14), keeps it, or shrinks it by the octets the ACK covers (RFC 9293
 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT, the send
 window should be updated"). -/
 theorem close_go_window {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -680,10 +680,10 @@ theorem close_go_window {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `snd_shift_now` on a CLOSING or LAST-ACK row: the log is synchronized, so
 it has our SYN and the peer's. -/
 theorem close_shift {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
@@ -696,7 +696,7 @@ theorem close_shift {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hm.phase_eq]; rcases hst with h | h | h <;> simp only [rowPhase, h]
   obtain ⟨net0, -, -, het0⟩ :=
     (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? hlast)
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   exact TcpLayerTopSndShift.snd_shift_now hR hlast hm hft hnss
     (TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hm.not_ended hph)
@@ -710,11 +710,11 @@ the log's earliest outstanding octet is SND.UNA (`snd_sync`, SND.MAX past ISS by
 `iss_lt_max_of_slot`, the flight below 2^32). The `hold` premise of
 `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed`. -/
 theorem close_go_old_rto {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])

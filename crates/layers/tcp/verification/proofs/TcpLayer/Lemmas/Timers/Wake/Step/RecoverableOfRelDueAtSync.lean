@@ -826,7 +826,7 @@ theorem earliest_deferred_spec
 
 /-- A host whose actual wake is FAR has no deferred row. -/
 theorem wake_far_no_deferred
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (queue : HostQueueInv mem laws s l)
     (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
@@ -881,11 +881,11 @@ variable {M Bf Rn Rw Ow : Type}
 either is already deferred at `s.clock` (giving `AckDeferredBelow`) or is quiet for ACKs
 with `t ≤ timers.ack`. -/
 theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
     (ht : s.clock.val ≤ t)

@@ -11,6 +11,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 
 set_option autoImplicit false
 
@@ -19,7 +20,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- TCP's `pull` never answers `Taken`. -/

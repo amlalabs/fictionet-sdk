@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem tcpTopRel_clock_step_core_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hs : List LayerEv)
     (htb : tookBelow tcpReading h hs = [])
@@ -64,7 +64,7 @@ theorem tcpTopRel_clock_step_core_with
     (hup : ups hs = []) (hdown : downs hs = [])
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -73,7 +73,7 @@ theorem tcpTopRel_clock_step_core_with
     TcpTopRel mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu sClk cs (l ++ [.clockTick t]) ∧
     NotBeforeInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) ∧
@@ -112,7 +112,7 @@ theorem tcpTopRel_clock_step_core_with
     unfold owedState at host ⊢; rw [owedFrom_append, host]; rfl
   have hprs' : pendingReports (l ++ [.clockTick t]) = some prs := by
     unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.clockTick t]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hkept.allowed.2.2.2.2.1
     intro e he time message
@@ -243,7 +243,7 @@ theorem tcpTopRel_clock_step_core_with
       (fun _ h => List.mem_append_left _ h) hDue
       (fun i row inc hact => Or.inr ((hact_iff _ _ _).mp hact))
       (fun i row hs => Or.inr ((hslot_iff i row).mp hs))
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) := by
     rw [hto]
     exact hR
@@ -253,11 +253,11 @@ theorem tcpTopRel_clock_step_core_with
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
     exact hte.symm
-  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
+  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
 theorem tcpTopRel_clock_step_core
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hs : List LayerEv)
     (htb : tookBelow tcpReading h hs = [])

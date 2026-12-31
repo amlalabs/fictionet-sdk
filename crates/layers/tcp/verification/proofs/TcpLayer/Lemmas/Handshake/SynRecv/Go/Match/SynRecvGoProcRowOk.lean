@@ -60,7 +60,7 @@ old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {net : Network}
     {nm : Nat} {l r : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
@@ -445,7 +445,7 @@ configuration, the buffer sizes), SND.UNA = ISS + 1 after the ACK, no FIN sent
 (`hfin0`), the timer and clock rows (`TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses`,
 given as `t_*`) and the row's match (`hrm`). -/
 theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm' : Nat} {l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm' : Nat} {l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -581,7 +581,7 @@ old row's `DueInv.owed_conn_replies` (`old_owed`) carries over. The old row `c`
 the host clock `clk`, at most the new one. -/
 theorem synRecv_go_procRowOk
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {net : Network}
     {l rest : List (CallsEv Msg)}
     {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}

@@ -64,7 +64,7 @@ private theorem tcp_told {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     PublicSyncedStep p PublicBookStill before
       (before.withTcp { before.sockets.tcp with due_at := 0#u64, input := true, touched := true, host }) := by
   intro m at_ synced
-  obtain ⟨_, ran, after, stood, listeners⟩ := (tcp_since_meets_rfc
+  obtain ⟨_, ran, after, stood, listeners⟩ := (tcp_since_meets_rfc (memoryOf := fun _ => none)
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
     (deviceMtu := m.base.mtu)).unblocked ⟨at_.tcpLive synced, .refl, .refl (at_.tcpLive synced).1.1⟩
   obtain rfl := Library.ok_inj (run.symm.trans ran)
@@ -87,8 +87,8 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
     (synced.withUdp (next := { before.sockets.udp with udp := layer }) (by rw [fields])) (items := [])
     (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms) aged.sizes
-    (fun marks => marks.elim id fun ⟨_, no⟩ => (List.not_mem_nil no).elim)
+    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 
 theorem public_lookups_law (p : PublicProfile) : PublicLookupsLaw p := by

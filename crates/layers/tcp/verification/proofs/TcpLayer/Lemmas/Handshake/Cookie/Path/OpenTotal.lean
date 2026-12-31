@@ -39,7 +39,7 @@ namespace TcpLayerCookieSeatedAck
 bounds. The in-range advancing ACK runs on the row that completed the SYN. -/
 theorem arrive_open_with_syn_received_total_with {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {matched : Prop}
+    {config : RowPlaces} {matched : Prop}
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (state : c.incarnation.state = .SynReceived)

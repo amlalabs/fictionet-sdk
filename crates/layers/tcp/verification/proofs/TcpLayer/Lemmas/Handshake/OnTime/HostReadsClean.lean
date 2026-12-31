@@ -30,7 +30,7 @@ namespace TcpLayerTopHandshakeOnTime
 /-! ## Cleaning a `HostReads` witness outside `names log` -/
 
 theorem hostReads_clean {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies) :
     HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) cookies := by

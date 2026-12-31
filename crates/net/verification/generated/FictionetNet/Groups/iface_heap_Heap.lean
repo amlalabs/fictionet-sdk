@@ -25,6 +25,7 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/heap.rs'
     Visibility: public -/
 structure iface.heap.Heap (Self : Type _) (A : Type _) where
+  LATER : Result Bool
   places : forall {T : Type} (corecloneCloneInst : core.clone.Clone T), Self
     → Std.Usize → T → Result ((Option (fictionet_block.block.Block T A))
     × Self)

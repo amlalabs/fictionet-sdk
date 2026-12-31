@@ -8,8 +8,9 @@
 use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::socket::LocalPort;
+use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet::net::time::Instant;
-use fictionet::net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
+use fictionet::net::{Error, Net, OwnedNet, Secrets, TcpStream};
 use fictionet::{Address, Cidr, Endpoint};
 
 /// Polls `net` for 100 ms from `start`, and gives what `reader` then reads.
@@ -38,15 +39,20 @@ fn main() -> Result<(), Error> {
         duplicate_address_nonces: [4; 32],
     };
     let mut wire = Loopback::new(Medium::Ip);
-    let limits = Limits::new().tcp_sockets(3);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut wire, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets)
+        .tcp_capacity(3)
+        .build(&mut wire, Instant::ZERO)?;
     let host = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(host, 24)?])?;
 
     // A server asks its client a question.
-    let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(host, 80), LocalPort::Any)?;
+    let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
+    let client = net.connect(
+        Endpoint::new(host, 80),
+        LocalPort::Any,
+        TcpBuffers::new(),
+        TcpOptions::new(),
+    )?;
     run(&mut net, &mut wire, 0, &client)?;
     let server = net.accept(&mut listener)?.expect("the client connected");
     net.tcp_mut(&server).send(b"Red or blue?")?;

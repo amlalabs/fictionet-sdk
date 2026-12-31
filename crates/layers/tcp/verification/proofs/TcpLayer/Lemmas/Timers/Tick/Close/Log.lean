@@ -271,16 +271,16 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Timing for the exact call events of a closing row, using its selected histories and frame. -/
 theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {E : List (Entry Msg)} {cause : CloseCause}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
     (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (hact0 : ActiveRowInc deviceMtu mem laws s cs l nmRow r inc)

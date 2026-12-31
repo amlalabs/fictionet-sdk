@@ -136,7 +136,7 @@ private theorem matched_conn_ends_eq {B E : Type} {r1 r2 : conn.Conn B E}
 `find_for` on `after` still selects `slot`. -/
 theorem find_for_after_same_ends
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
@@ -262,7 +262,7 @@ log grows by the tick's own events `es` at `now`, `TcpTopRel` holds of the
 host after the tick, and the tick is on time (`OnTime`), which `TickRowOut`
 does not say. -/
 def TickTimed (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧

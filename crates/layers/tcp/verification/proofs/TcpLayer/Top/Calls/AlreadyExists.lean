@@ -76,7 +76,7 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
     (run : Tcp.host_call mem s now (.OpenActive place la lp ra rp) =
       ok (.Refused .ConnectionAlreadyExists, s'))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after log).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project log)) cs (tcpCookieTags cookieKey)) :
     ExistsAlready mem s (project log) cs place
       ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩ := by

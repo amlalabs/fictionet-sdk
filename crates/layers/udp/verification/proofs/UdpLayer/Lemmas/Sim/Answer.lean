@@ -6,7 +6,7 @@ The result shapes the step lemmas share: `Returns`, what a translated
 function returns and what that is in `rfc/udp`'s terms; `HostAnswer`, a call
 answered as one host step (bind, close, the bootstrap calls, receive, the
 queries): the host's step, the answer standing for its result, and `Sim`
-after it; `SendStep`, the event a send call is. -/
+after it; `CallStep`, the event a call is. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -39,11 +39,11 @@ structure HostAnswer (c : Cfg) (host : Udp.Host.State) (e : Udp.Host.Event Msg)
   /-- `Sim` after the call, its answer handed up. -/
   sim : Sim mem c s' q' (ups ++ [.answer a]) n
 
-/-- The event `ev` a send call `req` answered with `x` is, from run `q` to
-`q'`: a factual `rfc/udp` event and its run step, nothing from below, the send
+/-- The event `ev` that the call `call`, answered with `x`, is, from run `q` to
+`q'`: a factual `rfc/udp` event and its run step, nothing from below, the call
 taken from above, the answer handed up, nothing down, and `Sim` after it. -/
-structure SendStep (facts : Udp.Host.Facts) (q : Udp.Host.Run)
-    (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
+structure CallStep (facts : Udp.Host.Facts) (q : Udp.Host.Run)
+    (call : Udp.Host.Call)
     (x : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize Msg)) (out : Slice U8)
     (c : Cfg) (s' : Udp X M P R AD) (ups : List Up') (n : Usize) (ev : Udp.Host.Ev Msg)
     (q' : Udp.Host.Run) : Prop where
@@ -53,8 +53,8 @@ structure SendStep (facts : Udp.Host.Facts) (q : Udp.Host.Run)
   step : Udp.Host.RunStep (Message := Msg) q ev q'
   /-- The event takes nothing from below. -/
   below : ev.below = []
-  /-- The event takes the send from above. -/
-  above : ev.above = [.send (sendOf req)]
+  /-- The event takes the call from above. -/
+  above : ev.above = [call]
   /-- The answer is the event's up. -/
   up : List.Forall₂ answerUp [(x, out)] ev.up
   /-- The event gives nothing down. -/

@@ -15,23 +15,23 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
-theorem ResolutionCallRel.prepare {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.prepare {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (now : U64) :
     ∃ header next, PrepareOut mem s now c q.udp (ups h) n header next ∧
-      ResolutionCallRel mem c facts n next l h q tagged := by
+      ResolutionCallRel mem c ledger n next l h q tagged := by
   obtain ⟨header, next, prepared⟩ := prepare_sim mem metaLaw payload rows related.sim now
   obtain ⟨mid, retried, is⟩ := prepared.kept
   exact ⟨header, next, prepared, related.rewaits rows (by rw [is]; exact retried.rewaits rows) prepared.sim⟩
 
 /-- A resolved request is linked to the packet the prepared socket sends next.
 In particular, a wait on an IPv6 request cannot tag an IPv4 entry. -/
-theorem ResolutionCallRel.prepared_ipv6 {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.prepared_ipv6 {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged} {header : fictionet_core.layer.Header Rd}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (ready : Ready mem s n header) {address : Std.Array U8 16#usize}
     (ipv6 : header.requested.destination = .V6 address) :
     ∃ sock packet,
@@ -50,9 +50,9 @@ theorem ResolutionCallRel.prepared_ipv6 {c : Cfg} {facts : Facts} {n : Usize}
   rw [(UdpEffect.send_of_addresses asked).2.symm, ipv6]
   rfl
 
-theorem ResolutionCallRel.waiting_after_prepare {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.waiting_after_prepare {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s next : Udp X M P R AD} {l h q tagged} {now : U64} {header : fictionet_core.layer.Header Rd}
-    (related : ResolutionCallRel mem c facts n next l h q tagged)
+    (related : ResolutionCallRel mem c ledger n next l h q tagged)
     {q₀ : Run} {up₀ : List Up'} (before : Sim mem c s q₀ up₀ n)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
@@ -65,7 +65,7 @@ theorem ResolutionCallRel.waiting_after_prepare {c : Cfg} {facts : Facts} {n : U
         ok marked ∧
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now =
         ok deferred ∧
-      ResolutionCallRel mem c facts n deferred (l ++ [.notice (.waiting token.val)])
+      ResolutionCallRel mem c ledger n deferred (l ++ [.notice (.waiting token.val)])
         (h ++ [.waiting token.val, .deferred (callTime now)]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨chosen, selected, prepared⟩ := prepare_sim mem metaLaw payload rows before now

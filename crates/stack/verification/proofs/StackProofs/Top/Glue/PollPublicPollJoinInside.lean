@@ -199,7 +199,6 @@ private theorem PublicPollAt.settles_facts {before : p.State} {m : PublicModel p
     context := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
     rooms := table.rooms p.storage.udpEntries at_.udp.rooms
-    queues := table.sizes
     synced }
 
 /-- **What IP owes the host itself, settled at the head of a phase, is a step of the model.** -/

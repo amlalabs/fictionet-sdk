@@ -18,7 +18,7 @@ namespace TcpLayerCookie
 variable {Message : Type}
 
 /-- A record's rebuilt event is a received or a sent segment, at any tag. -/
-theorem own_rebuilt_shape {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem own_rebuilt_shape {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log)

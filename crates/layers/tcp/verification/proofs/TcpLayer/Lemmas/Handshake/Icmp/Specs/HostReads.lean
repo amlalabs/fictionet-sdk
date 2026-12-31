@@ -36,7 +36,7 @@ namespace TcpLayerTopHandshakeIcmpSpecs
 /-! ## 2-event `HostReads` extension for a live incarnation (`[.icmp, .report]` / `[.icmp, .closed .abort]`) -/
 
 theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x1 x2 : Tagged M) (init : List (Inc M)) (inc : Inc M)
@@ -44,7 +44,7 @@ theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Ta
     (hcs_nm : cs nm = init ++ [inc])
     (hend_ns : ended (({ inc with own := inc.own ++ [x1.ev, x2.ev] } : Inc M).proto) = true →
       nextStart ({ inc with own := inc.own ++ [x1.ev, x2.ev] } : Inc M).toConn = .fresh)
-    (hreop : IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }]))
+    (hreop : IncReopens (ownConfig cfgOf nm) secret tolPpm (init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }]))
     (htag1 : TagOk inc.pair x1) (htag2 : TagOk inc.pair x2)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (ordinary1 : ∀ t, x1.ev ≠ .entry (.wire (.closed t .handOff)))
@@ -53,11 +53,11 @@ theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Ta
       { inc with own := inc.own ++ [x1.ev, x2.ev] })
     (hok : let extended : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
       let records := fun n => if n = nm then init ++ [extended] else cs n
-      extended.Ok cfgOf secret tolPpm cfg
+      extended.Ok (ownConfig cfgOf nm) secret tolPpm cfg
         (hostStaleOffer (log ++ [.conn nm x1, .conn nm x2]) records nm extended)
         (hostHandedOff (log ++ [.conn nm x1, .conn nm x2]) records nm extended))
-    (hev1 : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm x1) (cfgOf secret).dropListenSynFin)
-    (hev2_triv : ∀ cs' pre', EvOk (cfgOf secret).mmsSAtOpen cs' pre' (.conn nm x2) (cfgOf secret).dropListenSynFin)
+    (hev1 : EvOk (cfgOf secret).host.mmsSAtOpen cs log (.conn nm x1) (cfgOf secret).host.dropListenSynFin)
+    (hev2_triv : ∀ cs' pre', EvOk (cfgOf secret).host.mmsSAtOpen cs' pre' (.conn nm x2) (cfgOf secret).host.dropListenSynFin)
     (hno1 : x1.ev.isOpen = false) (hno2 : x2.ev.isOpen = false)
     (htime1 : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x1.ev.time = some tb → ta ≤ tb)
     (htime2 : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x2.ev.time = some tb → ta ≤ tb)

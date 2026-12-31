@@ -46,39 +46,4 @@ structure ColdWildcardEgressHistory where
   tracked : List ColdWildcardTracked
   refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-variable {tcp : sockets.TcpMemory TM TE B G C O}
-variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
-
-/-- Native closing paths write back TCP only, including a touched TCP set with
-a pending settling pass. -/
-theorem coldWildcard_finish_egress_poll_udp {before after : Sockets} {swept : Bool}
-    (finish : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) :
-    after.udp = before.udp := by
-  unfold sockets.upper.SocketSet.finish_egress_poll at finish
-  cases touched : before.tcp.touched with
-  | false =>
-    rw [touched, ite_eq_right Bool.false_ne_true] at finish
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj finish)
-    rfl
-  | true =>
-    rw [touched, ite_eq_left rfl] at finish
-    obtain ⟨⟨_, _, _⟩, _, finish⟩ := Library.bind_ok_inv finish
-    simp only [Std.uncurry_apply_pair] at finish
-    cases pending : before.tcp.pending with
-    | false =>
-      rw [pending, ite_eq_right Bool.false_ne_true] at finish
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj finish)
-      rfl
-    | true =>
-      rw [pending, ite_eq_left rfl] at finish
-      obtain ⟨⟨_, _⟩, _, finish⟩ := Library.bind_ok_inv finish
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj finish)
-      rfl
-
-#print axioms coldWildcard_finish_egress_poll_udp
-
 end StackGlue.Poll

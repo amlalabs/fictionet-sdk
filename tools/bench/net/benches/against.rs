@@ -30,6 +30,7 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 
 mod pipe;
+mod smol_pipe;
 mod support;
 
 fn main() {
@@ -38,19 +39,18 @@ fn main() {
 
 mod smol {
 
-    use super::support::Fixed;
     use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
     use smoltcp::socket::{tcp, udp};
     use smoltcp::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
 
-    super::pipe::pipe!(smoltcp, 1024);
+    super::smol_pipe::pipe!(1024);
 
     fn iface(device: &mut Pipe, last: u8) -> Interface {
         let hardware = match device.medium {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let config = Config::fixed(hardware);
+        let config = Config::new(hardware);
         let mut iface = Interface::new(config, device, Instant::from_millis(0));
         iface.update_ip_addrs(|addrs| {
             addrs
@@ -213,19 +213,27 @@ mod smol {
 
 mod ours {
 
-    use super::support::{SECRETS, net_limits};
+    use super::support::SECRETS;
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::address::{EthernetAddress, HardwareAddress};
-    use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
+    use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+    use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+    use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
-    super::pipe::pipe!(fictionet_net, 1024);
+    super::pipe::pipe!(1024);
 
-    fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
+    const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(65535).send_bytes(65535);
+    const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
+
+    /// A net with places for `n` TCP sockets and one UDP socket.
+    fn net(device: &mut Pipe, last: u8, n: usize) -> OwnedNet {
         let hardware = match device.medium {
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
             Medium::Ip => HardwareAddress::Ip,
         };
-        let mut net = Net::builder(hardware, SECRETS, limits)
+        let mut net = Net::builder(hardware, SECRETS)
+            .tcp_capacity(n)
+            .udp_capacity(1)
             .build(device, Instant::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
@@ -253,32 +261,30 @@ mod ours {
         /// on a link of `medium`.
         pub fn new(n: usize, medium: Medium) -> Self {
             let (mut da, mut db) = pipes(medium);
-            let mut a = net(&mut da, 1, net_limits(n, 65535, 1, 8, 8192));
-            let mut b = net(&mut db, 2, net_limits(n, 65535, 1, 8, 8192));
+            let mut a = net(&mut da, 1, n);
+            let mut b = net(&mut db, 2, n);
             let mut listeners = Vec::new();
             for _ in 0..n {
                 listeners.push(
-                    b.listen_with(
-                        80,
-                        fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
-                    )
-                    .unwrap(),
+                    b.listen(80, 1, TCP, TcpOptions::new().ack_delay(None))
+                        .unwrap(),
                 );
             }
             let mut clients = Vec::new();
             for i in 0..n {
                 let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
                 let c = a
-                    .connect_with(
+                    .connect(
                         remote,
                         10000 + i as u16,
-                        fictionet_net::socket::tcp::TcpOptions::new().ack_delay(None),
+                        TCP,
+                        TcpOptions::new().ack_delay(None),
                     )
                     .unwrap();
                 clients.push(c);
             }
-            let ua = a.bind_udp(5000).unwrap();
-            let ub = b.bind_udp(5001).unwrap();
+            let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
+            let ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
             let mut world = Self {
                 a,
                 b,

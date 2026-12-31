@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.UdpAdded
-import StackProofs.Top.Accept.UdpCallItems
+import StackProofs.Top.Accept.UdpRefitItems
 
 /-! # The step law for `add_udp`
 
@@ -16,26 +16,29 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 
-theorem keepsProgram_addUdp (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets)
-    (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)) :
-    KeepsProgram o s (PublicCall.addUdp (p := p) (before := before) answer next ran) := by
+theorem keepsProgram_addUdp {buffers : sockets.layout.UdpBuffers} (answer : core.result.Result sockets.UdpHandle sockets.Full)
+    (next : p.Sockets)
+    (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
+    KeepsProgram o s (PublicCall.addUdp (p := p) (before := before) buffers answer next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
-  obtain ⟨record, named, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
-  obtain rfl := no_items_of_add named read
-  have table : UdpTableOf before.sockets g (r.and (recordsSeen (p := p) record.seen [])) :=
-    stands.program.udpTable.same_records (by simp [Records.and, recordsSeen]) (by simp [Records.and])
+  obtain ⟨_, ⟨run, passed, rows, -, refits, rfl⟩, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
+  obtain rfl := items_of_ran read
+  have table := stands.program.udpTable.same_records
+    (r' := r.and (recordsSeen (p := p) (UdpRecord.resized run passed rows).seen (itemsOf passed)))
+    (append_refits refits.isRefit) (by simp [Records.and])
+  have noError := errorsOn_refit_items refits.isRefit
   have occupied := stands.reached.udp.carrier.table
   cases answer with
   | Err _ =>
     obtain rfl := told_.2.2.1
     obtain ⟨tcp, table⟩ := table.not_added occupied ran
-    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) (.refl _) table
+    exact stands.keeps_udp saw shown rfl tells clock tcp noError (.refl _) table
   | Ok h =>
-    obtain rfl := told_.2.2.2.2.2
+    obtain ⟨-, -, -, -, -, _, -, rfl⟩ := told_
     obtain ⟨tcp, -, -, table⟩ := table.added occupied ran
-    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) { Program.SameTcp.refl g with } table
+    exact stands.keeps_udp saw shown rfl tells clock tcp noError { Program.SameTcp.refl g with } table
 
 #print axioms keepsProgram_addUdp
 

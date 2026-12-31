@@ -1,5 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceTextStood
-import StackProofs.Top.Glue.PollNetTraceFrame
+import StackProofs.Top.Glue.PollNetTraceTcpGrown
 import StackProofs.Top.Glue.PollTcpHostRanRelated
 import StackProofs.Top.Glue.PollPublicOnClock
 
@@ -84,27 +83,28 @@ abbrev PublicModel.tcpRan (model : PublicModel p) (steps : List TcpLayerTopJoin.
   { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
-interface's device MTU: the step it made. The interface may change where the model does not read it.
+interface's device MTU: the step it made. The table may grow before them (`larger`). The interface may change where the model does not read it.
 With no host call, TCP's log gets no step. The steps are on the clock of the TCP table. -/
-theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
-    {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
-    (lower : PublicLowerReached p iface model)
-    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+theorem tcpRanOn_made {larger next : p.TcpTable} {more : Bool} {iface : p.Iface}
+    {onDevice : List (PublicDeviceEvent p.D) → Prop} {onIp : List (IpStepMade p.ip p.TransportTurn) → Prop}
+    (lower : PublicLowerReached p iface model) (device : onDevice []) (reached : PublicReached p before model)
+    (grown : StackEffect.TcpTableGrown p.tcp before.sockets.tcp larger more)
     {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
-        (tcpAtMtu next.host model.base.mtu))
-    (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
-    (ip : call.IpSteps [] := by exact rfl) :
+      larger.now (tcpAtMtu larger.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
+    (mtu : next.host.device_mtu = larger.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
+    (ip : onIp []) :
     ∃ steps, (calls = [] → steps = []) ∧ CallsOnRecord model.tcpLog calls steps ∧
       Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps) ∧
       PublicTextStood model before.sockets.tcp.host next.host steps ∧
-      call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
+      PublicStepValid p before onDevice onIp model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, live, quiet, onRecord, texts, -, timed⟩ := ran.stepped_left reached.tcp
+  obtain ⟨steps, live, quiet, onRecord, texts, -, timed⟩ := ran.stepped_left (reached.tcp.grown grown)
+  rw [congrArg (·.now) grown.fields] at timed
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _), texts, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl
+  refine ⟨steps, quiet, onRecord, timed _ (.refl _ _),
+    (reached.grown_texts grown).trans rfl (List.append_nil _).symm (reached.tcp.grown grown) texts, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl rfl
     List.prefix_rfl links ?_ ?_ ?_ ?_, reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
@@ -125,7 +125,6 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(app_events_below calls).1] at here; cases here
     · exact (app_events_below calls).2
-  · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans was.1) id, was.2⟩
+  · exact reached.synced.imp_left fun was => ⟨mtu.elim (·.trans ((congrArg (·.device_mtu) grown.host).trans was.1)) id, was.2⟩
 
-#print axioms PublicCall.tcpRanOn_made
 end StackGlue.Poll

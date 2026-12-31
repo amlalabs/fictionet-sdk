@@ -164,8 +164,7 @@ pub struct HostConfig {
     /// for its sockets per host (Fictionet's socket set).
     pub tcp_sockets: usize,
     /// What the host's TCP sockets ask for, for a stack whose sockets share
-    /// it: the buffer sizes (Fictionet's socket set), or every setting
-    /// (rattle-network).
+    /// every setting (rattle-network).
     pub tcp: TcpOptions,
 }
 

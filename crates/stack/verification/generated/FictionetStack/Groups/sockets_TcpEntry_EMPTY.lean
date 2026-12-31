@@ -37,7 +37,8 @@ def sockets.TcpEntry.EMPTY : sockets.TcpEntry :=
     settings := sockets.tcp.Settings.NEW,
     room := 0#usize,
     room_epoch := 0#u64,
-    shown := 0#usize
+    shown := 0#usize,
+    next := none
   }
 
 end fictionet_stack

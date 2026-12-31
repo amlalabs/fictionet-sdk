@@ -100,7 +100,7 @@ variable {M Bf Rn Rw Ow : Type}
 carries the ISS selected from the host key at the recorded selection clock, which is no
 later than the emit (RFC 9293 section 3.4.1). -/
 theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {pl : output.Plan} {seg : Segment} (tx : Tx)
@@ -121,12 +121,12 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     (htx_isn : tx.isnChosenAt = emitIsnChosenAt row seg) :
     inc.start.isReopened = false →
     hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc = false →
-    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       inc.agreed inc.proto tx := by
   intro _fresh notHandedOff
   have hwf := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨_, issUna, unaNxt, nxtMax, _⟩ := hwf hft
-  apply TcpLayerTopTimersRowEmitInputs.emit_isn_of_selected_row config.receive_bytes key row
+  apply TcpLayerTopTimersRowEmitInputs.emit_isn_of_selected_row (config.receive_bytes (slotRecordId at_ row)) key row
     inc.agreed inc.proto tx (by omega) (fun lt => (hrm.snd_sync hft lt).1)
     ⟨by rw [htx_seg]; exact hsrc, by rw [htx_seg]; exact hdst⟩
     (fun syn => by

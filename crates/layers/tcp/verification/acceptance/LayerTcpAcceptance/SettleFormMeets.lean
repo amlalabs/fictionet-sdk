@@ -20,8 +20,8 @@ theorem GivesRel.kept (given : GivesRel mem laws config key cookieKey deviceMtu 
     Kept (settleForm config key cookieKey deviceMtu) tcpReadingWithSettle l h := by
   obtain ⟨rel, -, gone, -⟩ := given
   have kept := rel.1
-  obtain ⟨-, _, base, -⟩ := rel
-  exact ⟨⟨kept.allowed, base.only_logged.nothing_reclaimed, gone⟩, kept.below, kept.above, kept.up, kept.down⟩
+  obtain ⟨-, _, base, named, -⟩ := rel
+  exact ⟨⟨kept.allowed, base.only_logged.nothing_reclaimed, gone, named.opened⟩, kept.below, kept.above, kept.up, kept.down⟩
 
 /-- Every step the program does not ask for keeps the rows' names. -/
 private theorem quiet_none {h xs : List LayerEvSettle} (none_ : tookAbove tcpReadingWithSettle h xs = []) :
@@ -35,8 +35,8 @@ private theorem tookAbove_pulled {h : List LayerEvSettle} (p : fictionet_core.la
 commits is the one it prepared. -/
 private theorem prepared_base (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     {now : U64} {o} (read : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
-    ∃ log hBase es₀, TcpTopRel mem laws config key cookieKey deviceMtu s log hBase ∧
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (log ++ es₀) hBase := by
+    ∃ log hBase es₀, TcpTopRel mem laws (config.after l) key cookieKey deviceMtu s log hBase ∧
+      TcpTopRel mem laws (config.after l) key cookieKey deviceMtu s' (log ++ es₀) hBase := by
   obtain ⟨-, hBase, base⟩ := rel
   obtain ⟨_, _, es₀, read', kept, -⟩ := (tcp_meets_open_resolution (lasting_settledBefore l)).prepare now base
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read'.symm.trans read)
@@ -52,14 +52,27 @@ theorem settleForm_clock (l : List TcpSettleEv) (now : U64) :
     (settleForm config key cookieKey deviceMtu).clock l now = (tcpForm config key cookieKey deviceMtu).clock l now :=
   congrArg (max _) (settleForm_latest l)
 
+/-- A call of the application. -/
+theorem GivesRel.call (given : GivesRel mem laws config key cookieKey deviceMtu s l h) (now : U64) {q : HostQ}
+    (admits : tcpAdmits deviceMtu q) :
+    let r := settleForm config key cookieKey deviceMtu
+    ∃ x next es, inPlaceCall mem s now q = ok (x, next) ∧
+      GivesRel mem laws config key cookieKey deviceMtu next (l ++ es)
+        (h ++ [.above (.call (.inl q)), .up (.answer (.inl x))]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨x, next, es, run, rel, at_, onTime⟩ := call_keeps_open_resolution now admits given.1
+  dsimp only
+  rw [settleForm_clock]
+  exact ⟨x, next, es, run, given.of_call run rel, at_, onTime⟩
+
 /-- The release theorem of TCP over `settleForm`: no connection is ended for resources, and a name
 given up with its place stays unknown. -/
 theorem tcp_meets_settle_form :
-    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (settleForm config key cookieKey deviceMtu)
+    MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem memoryOf deviceMtu) (settleForm config key cookieKey deviceMtu)
       tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
       (GivesRel mem laws config key cookieKey deviceMtu)
       (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) := by
-  have base := tcp_meets_open_resolution_with_settle (mem := mem) (laws := laws) (config := config)
+  have base := tcp_meets_open_resolution_with_settle (mem := mem) (memoryOf := memoryOf) (laws := laws) (config := config)
     (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
   refine {
     kept := GivesRel.kept
@@ -84,7 +97,7 @@ theorem tcp_meets_settle_form :
       exact ⟨rfl, owes, control, es, given.of_quiet rel rows (quiet_none rfl), at_, onTime⟩
   · obtain ⟨x, s', es, run, rel, at_, onTime⟩ := base.call now q admits given.1
     refine ⟨x, s', es, run, ?_, at_, onTime⟩
-    rcases q with q | place | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
+    rcases q with q | ⟨place, sizes⟩ | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
       obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     · exact given.of_call call rel
@@ -147,7 +160,7 @@ theorem gives_starts (counts : Counts mem) :
   intro c
   obtain ⟨o, made, start⟩ := tcp_starts mem laws counts c
   exact ⟨o, made, fun s given => ⟨start s given, .nil, fun early _ _ split => by simp at split, .nil,
-    startTcp_listens laws (made.trans (congrArg ok given))⟩⟩
+    startTcp_listens laws (made.trans (congrArg ok given)), fun _ => startTcp_vacant laws (made.trans (congrArg ok given))⟩⟩
 
 /-- The relation of `tcp_meets_settle_form` for the host that `c` starts. -/
 abbrev GivesOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

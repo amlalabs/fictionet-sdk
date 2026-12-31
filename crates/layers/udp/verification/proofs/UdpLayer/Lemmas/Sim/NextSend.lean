@@ -53,7 +53,7 @@ theorem next_turn (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
       | some at_ => UdpLayerRfc.QueuedAt mem s1.rows n at_
       | none => AllWait mem s1.rows n := by
   obtain ⟨s1, run, retried, current⟩ := retry_at_spec rows sim.count now
-  obtain ⟨turn, next, found⟩ := next_sender_spec mem s1 n (retried.sim sim).count fun i =>
+  obtain ⟨turn, next, found⟩ := next_sender_spec mem s1 n (retried.sim rows sim).count fun i =>
     let ⟨slot, _, access⟩ := rows.law.agree s1.rows i
     ⟨slot, access.row⟩
   exact ⟨turn, s1, ⟨run, next⟩, retried, current, found⟩

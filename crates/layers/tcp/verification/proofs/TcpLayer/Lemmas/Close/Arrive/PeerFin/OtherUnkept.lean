@@ -95,7 +95,7 @@ variable {M Bf Rn Rw Ow : Type}
 `other_fin`'s domain on a row keeping no FIN is empty. -/
 theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -112,7 +112,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -150,7 +150,7 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     · exact absurd ⟨h, Or.inl hnk⟩ hunt
     · rfl
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=
-    TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack ⟨hv1, hv2⟩ hact
+    TcpLayerTopOpenGoTail.goVerdict_of (config.receive_bytes (slotRecordId at_ c)) key env hrst hsyn hack ⟨hv1, hv2⟩ hact
   have hwf := hRows.slot_wf at_ c hslot
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
@@ -208,7 +208,7 @@ segment's FIN when it ends at or before the kept one, else reaches the kept one
 (`TcpLayerTopDataGeneralGoTextFin.arrive_text_kept_inorder_taken`). -/
 theorem taken_of_kept {net : TcpProtoSpec.Network}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -224,7 +224,7 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -265,7 +265,7 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
   have hhi : c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val := by
     omega
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=
-    TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack ⟨hv1, hv2⟩ hact
+    TcpLayerTopOpenGoTail.goVerdict_of (config.receive_bytes (slotRecordId at_ c)) key env hrst hsyn hack ⟨hv1, hv2⟩ hact
   have hwf := hRows.slot_wf at_ c hslot
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
@@ -333,7 +333,7 @@ kept FIN, and a taken FIN on a kept row comes from a segment reaching RCV.NXT
 FIN. -/
 theorem other_fin_empty {net : TcpProtoSpec.Network}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -350,7 +350,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -396,7 +396,7 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
   have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
   have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
   have hverdG : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c arv.segment :=
-    TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key env hrst hsyn hack ⟨hv1, hv2⟩ hact
+    TcpLayerTopOpenGoTail.goVerdict_of (config.receive_bytes (slotRecordId at_ c)) key env hrst hsyn hack ⟨hv1, hv2⟩ hact
   -- The kept FIN's window is open: the segment was acceptable.
   have hacc : rxVerd c arv.segment = .accept := by
     rcases hverdG with h | ⟨-, hw, -⟩

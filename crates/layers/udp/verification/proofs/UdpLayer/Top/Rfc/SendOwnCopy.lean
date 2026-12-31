@@ -112,7 +112,7 @@ theorem send_from_own_copy
   refine ⟨m, from_, fun later out fits => ?_⟩
   obtain ⟨g', view'⟩ := sim.rows
   obtain ⟨s', out', result⟩ := emit_sim_from_rows mem hM hP hRows sim ready view' later out fits facts configured
-  obtain ⟨req, reported, packet, _, _, _, q', step, -⟩ := result.after
+  obtain ⟨req, reported, _, packet, _, _, _, q', step, -⟩ := result.after
   have allowed := (Udp.Host.runStep_send_iff.1 step.step).step.1
   have down : UnitSend hd.requested out'.val packet := by
     have := step.down

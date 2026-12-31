@@ -1,16 +1,16 @@
-import FictionetStack
-import Library
-import TcpLayer.Top.Limits
+import StackProofs.Lemmas.SliceWalk
+import StackProofs.Top.Accept.TcpFits
+import StackProofs.Top.Accept.UdpFits
 
-/-! # `socket_layout`: what a socket set needs, for every configuration
+/-! # `socket_layout`: how many sockets a set has, for every configuration
 
-`socket_layout(cfg)` always returns. When it answers `Ok`, each arena's
-length is the exact product of the limits, as natural numbers, with no
-bound on them. When the limits are ones the layers take and every product
-fits a `usize`, it answers `Ok`; when one does not fit, `Overflow`. -/
+It always returns. It reads the groups of TCP and then those of UDP, each from the first on. `Ok` has the number of
+sockets of each kind, as a natural number, with no bound on the groups. `InvalidConfig` says that there is no place for a
+reset or that a layer refuses a group's buffers, and `Overflow` that a number does not fit a `usize`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
+open SliceWalk (at_end at_next)
 
 set_option autoImplicit false
 
@@ -88,177 +88,99 @@ theorem mul_spec (a b : Usize) :
     rw [hs, bind_ok]
     exact ⟨some s, rfl, hsv⟩
 
-/-- `tcp_row_runs(cfg)` is a row's early, scoreboard and sent-packet runs
-together, or `none` past `usize`. -/
-theorem tcp_row_runs_spec (t : fictionet_layer_tcp.memory.Config) :
-    ∃ r, sockets.layout.tcp_row_runs t = ok r ∧
-      (match r with
-        | none => Usize.max < t.early_runs.val + t.runs.val + 2 * (t.send_bytes.val / 17 + 2)
-        | some s => s.val = t.early_runs.val + t.runs.val + 2 * (t.send_bytes.val / 17 + 2)) := by
-  unfold sockets.layout.tcp_row_runs
-  obtain ⟨o, ho, hos⟩ := add_spec t.early_runs t.runs
-  rw [ho, bind_ok]
-  cases o with
-  | none => exact ⟨none, rfl, by simp only [SumIs] at hos; omega⟩
-  | some n =>
-    simp only [SumIs] at hos
-    obtain ⟨f, hf, hfv⟩ := TcpTop.flight_runs_for_val t.send_bytes
-    dsimp only
-    rw [hf, bind_ok]
-    obtain ⟨r, hr, hrs⟩ := add_spec n f
-    refine ⟨r, hr, ?_⟩
-    cases r with
-    | none => simp only [SumIs] at hrs; simp only; omega
-    | some s => simp only [SumIs] at hrs; simp only; omega
+/-- How many sockets `groups` has. -/
+def countOf {B : Type} (groups : List (Usize × B)) : Nat := (groups.map (·.1.val)).sum
+
+/-- What a sum over `groups` answers, from `total` on, when the layer takes the buffers of which `Takes` holds. -/
+def Counted {B : Type} (Takes : B → Prop) (total : Nat) (groups : List (Usize × B)) :
+    core.result.Result Usize sockets.layout.LayoutError → Prop
+  | .Ok count => (∀ group ∈ groups, Takes group.2) ∧ count.val = total + countOf groups
+  | .Err .InvalidConfig => ∃ group ∈ groups, ¬ Takes group.2
+  | .Err .Overflow => Usize.max < total + countOf groups
+
+/-- The loop of `tcp_sockets` and that of `udp_sockets`, which differ in how they ask whether buffers are taken. -/
+private theorem groups_counted {B : Type} {fits : B → Result Bool} {Takes : B → Prop}
+    (asks : ∀ buffers, ∃ taken, fits buffers = ok taken ∧ (taken = true ↔ Takes buffers)) {groups : Slice (Usize × B)}
+    {loop : Usize → Usize → Result (core.result.Result Usize sockets.layout.LayoutError)}
+    (turn : ∀ total i, loop total i =
+      if i < Slice.len groups then do
+        let group ← Slice.index_usize groups i
+        let taken ← fits group.2
+        if taken then do
+          let sum ← sockets.layout.add total group.1
+          match sum with
+          | none => ok (core.result.Result.Err sockets.layout.LayoutError.Overflow)
+          | some sum => do
+            let next ← i + 1#usize
+            loop sum next
+        else ok (core.result.Result.Err sockets.layout.LayoutError.InvalidConfig)
+      else ok (core.result.Result.Ok total)) {rest : List (Usize × B)} :
+    ∀ {total i}, groups.val.drop i.val = rest → ∃ answer, loop total i = ok answer ∧ Counted Takes total.val rest answer := by
+  induction rest with
+  | nil => exact fun left => ⟨_, (turn _ _).trans (ite_eq_right (at_end left)), nofun, rfl⟩
+  | cons group rest ih =>
+    intro total i left
+    obtain ⟨more, read, next, step, left⟩ := at_next left
+    obtain ⟨taken, asked, takes⟩ := asks group.2
+    obtain ⟨sum, added, sumIs⟩ := add_spec total group.1
+    simp only [turn total i, ite_eq_left more, read, asked, added, step, bind_ok]
+    cases taken with
+    | false => exact ⟨_, rfl, group, List.mem_cons_self, fun is => nomatch takes.mpr is⟩
+    | true =>
+      simp only [↓reduceIte]
+      have count : countOf (group :: rest) = group.1.val + countOf rest := List.sum_cons
+      cases sum with
+      | none => exact ⟨_, rfl, by simp only [Counted, SumIs] at sumIs ⊢; omega⟩
+      | some sum =>
+        obtain ⟨answer, run, counted⟩ := ih (total := sum) left
+        refine ⟨answer, run, ?_⟩
+        rw [show sum.val = total.val + group.1.val from sumIs] at counted
+        rcases answer with _ | _ | _
+        · exact ⟨List.forall_mem_cons.mpr ⟨takes.mp rfl, counted.1⟩, by rw [counted.2, count, Nat.add_assoc]⟩
+        · exact counted.imp fun _ => .imp_left (List.mem_cons_of_mem _)
+        · simp only [Counted] at counted ⊢; omega
 
 /-- The limits the layers take. -/
 def Valid (cfg : sockets.layout.SocketConfig) : Prop :=
-  cfg.tcp.resets.val ≠ 0 ∧ cfg.tcp.receive_bytes.val ≤ Usize.max / 2 ∧
-    cfg.tcp.send_bytes.val ≤ Usize.max / 2 ∧ cfg.udp.entries.val ≠ 0 ∧
-    1452 ≤ cfg.udp.payload_bytes.val
+  cfg.resets.val ≠ 0 ∧ (∀ group ∈ cfg.tcp.val, ¬ StackAccept.TcpMisfit group.2) ∧
+    ∀ group ∈ cfg.udp.val, StackAccept.UdpBuffersFit group.2
 
-/-- The runs of one TCP row, as natural numbers. -/
-def rowRuns (cfg : sockets.layout.SocketConfig) : Nat :=
-  cfg.tcp.early_runs.val + cfg.tcp.runs.val + 2 * (cfg.tcp.send_bytes.val / 17 + 2)
-
-/-- Every sum and product the layout takes fits a `usize`. -/
+/-- Each number of sockets fits a `usize`. -/
 def Fits (cfg : sockets.layout.SocketConfig) : Prop :=
-  cfg.tcp.receive_bytes.val + cfg.tcp.send_bytes.val ≤ Usize.max ∧
-    cfg.tcp.connections.val * (cfg.tcp.receive_bytes.val + cfg.tcp.send_bytes.val) ≤ Usize.max ∧
-    cfg.tcp.early_runs.val + cfg.tcp.runs.val ≤ Usize.max ∧ rowRuns cfg ≤ Usize.max ∧
-    cfg.tcp.connections.val * rowRuns cfg ≤ Usize.max ∧ 2 * cfg.udp.sockets.val ≤ Usize.max ∧
-    2 * cfg.udp.sockets.val * cfg.udp.entries.val ≤ Usize.max ∧
-    2 * cfg.udp.sockets.val * cfg.udp.payload_bytes.val ≤ Usize.max
-
-/-- Every arena's length is its exact product. -/
-def Exact (cfg : sockets.layout.SocketConfig) (l : sockets.layout.SocketLayout) : Prop :=
-  l.tcp_rows = cfg.tcp.connections ∧ l.tcp_entries = cfg.tcp.connections ∧
-    l.tcp_bytes.val = cfg.tcp.connections.val * (cfg.tcp.receive_bytes.val + cfg.tcp.send_bytes.val) ∧
-    l.tcp_runs.val = cfg.tcp.connections.val * rowRuns cfg ∧ l.tcp_owed = cfg.tcp.resets ∧
-    l.udp_rows = cfg.udp.sockets ∧ l.udp_entries = cfg.udp.sockets ∧
-    l.udp_meta.val = 2 * cfg.udp.sockets.val * cfg.udp.entries.val ∧
-    l.udp_bytes.val = 2 * cfg.udp.sockets.val * cfg.udp.payload_bytes.val
+  countOf cfg.tcp.val ≤ Usize.max ∧ countOf cfg.udp.val ≤ Usize.max
 
 /-- What `socket_layout` answers. -/
 def Answer (cfg : sockets.layout.SocketConfig) :
     core.result.Result sockets.layout.SocketLayout sockets.layout.LayoutError → Prop
-  | .Ok l => Valid cfg ∧ Fits cfg ∧ Exact cfg l
+  | .Ok l => Valid cfg ∧ l.tcp.val = countOf cfg.tcp.val ∧ l.udp.val = countOf cfg.udp.val
   | .Err .InvalidConfig => ¬ Valid cfg
-  | .Err .Overflow => Valid cfg ∧ ¬ Fits cfg
+  | .Err .Overflow => ¬ Fits cfg
 
-/-- **`socket_layout` is exact, for every configuration.** It returns; it
-refuses exactly the limits the layers refuse; for the others it answers
-`Overflow` exactly when a length does not fit a `usize`, and otherwise each
-arena's length is its exact product, with no bound on the limits. -/
+/-- **`socket_layout` is exact, for every configuration.** It returns; `Ok` has the exact numbers, for limits that the
+layers take, and each refusal says what is so. -/
 theorem socket_layout_spec (cfg : sockets.layout.SocketConfig) :
     ∃ r, sockets.layout.socket_layout cfg = ok r ∧ Answer cfg r := by
-  have hm := max_val
   unfold sockets.layout.socket_layout
-  have h2 : (2#usize : Usize).val ≠ 0 := by simp
-  obtain ⟨half, hh, hhv⟩ := Library.ok_of_spec (Usize.div_spec core.num.Usize.MAX h2)
-  rw [hm] at hhv
-  simp only [fictionet_layer_tcp.memory.MAX_HALF, hh, bind_ok]
-  split
-  · next hbad =>
-    refine ⟨_, rfl, ?_⟩
-    simp only [Answer, Valid]
-    simp only [Bool.or_eq_true, decide_eq_true_eq, fictionet_layer_udp.MIN_RECEIVE_BUFFER] at hbad
-    intro ⟨r0, rx, tx, e0, p0⟩
-    rcases hbad with ((((h | h) | h) | h) | h) <;> scalar_tac
-  · next hgood =>
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, fictionet_layer_udp.MIN_RECEIVE_BUFFER] at hgood
-    have hv : Valid cfg := by
-      obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := hgood
-      simp only [Valid] at *
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> scalar_tac
-    have h2v : (2#usize : Usize).val = 2 := by simp
-    obtain ⟨o, ho, hos⟩ := add_spec cfg.tcp.receive_bytes cfg.tcp.send_bytes
-    rw [ho, bind_ok]
-    cases o with
-    | none =>
-      simp only [SumIs] at hos
-      exact ⟨_, rfl, hv, fun hf => absurd hf.1 (Nat.not_le.mpr hos)⟩
-    | some prb =>
-    simp only [SumIs] at hos
-    dsimp only
-    obtain ⟨o1, ho1, hos1⟩ := mul_spec cfg.tcp.connections prb
-    rw [ho1, bind_ok]
-    cases o1 with
-    | none =>
-      simp only [ProdIs] at hos1
-      rw [hos] at hos1
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.1 (Nat.not_le.mpr hos1)⟩
-    | some tb =>
-    simp only [ProdIs] at hos1
-    dsimp only
-    obtain ⟨o2, ho2, hos2⟩ := tcp_row_runs_spec cfg.tcp
-    rw [ho2, bind_ok]
-    cases o2 with
-    | none =>
-      dsimp only at hos2
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.2.2.1 (by simp only [rowRuns]; exact Nat.not_le.mpr hos2)⟩
-    | some rr =>
-    dsimp only at hos2
-    dsimp only
-    obtain ⟨o3, ho3, hos3⟩ := mul_spec cfg.tcp.connections rr
-    rw [ho3, bind_ok]
-    cases o3 with
-    | none =>
-      simp only [ProdIs] at hos3
-      rw [hos2] at hos3
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.2.2.2.1 (by simp only [rowRuns]; exact Nat.not_le.mpr hos3)⟩
-    | some tr =>
-    simp only [ProdIs] at hos3
-    dsimp only
-    obtain ⟨o4, ho4, hos4⟩ := mul_spec 2#usize cfg.udp.sockets
-    rw [ho4, bind_ok]
-    cases o4 with
-    | none =>
-      simp only [ProdIs, h2v] at hos4
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.2.2.2.2.1 (Nat.not_le.mpr hos4)⟩
-    | some q =>
-    simp only [ProdIs, h2v] at hos4
-    dsimp only
-    obtain ⟨o5, ho5, hos5⟩ := mul_spec q cfg.udp.entries
-    rw [ho5, bind_ok]
-    cases o5 with
-    | none =>
-      simp only [ProdIs] at hos5
-      rw [hos4] at hos5
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.2.2.2.2.2.1 (Nat.not_le.mpr hos5)⟩
-    | some um =>
-    simp only [ProdIs] at hos5
-    dsimp only
-    obtain ⟨o6, ho6, hos6⟩ := mul_spec q cfg.udp.payload_bytes
-    rw [ho6, bind_ok]
-    cases o6 with
-    | none =>
-      simp only [ProdIs] at hos6
-      rw [hos4] at hos6
-      exact ⟨_, rfl, hv, fun hf => absurd hf.2.2.2.2.2.2.2 (Nat.not_le.mpr hos6)⟩
-    | some ub =>
-    simp only [ProdIs] at hos6
-    dsimp only
-    have bprb : prb.val ≤ Usize.max := by scalar_tac
-    have btb : tb.val ≤ Usize.max := by scalar_tac
-    have brr : rr.val ≤ Usize.max := by scalar_tac
-    have btr : tr.val ≤ Usize.max := by scalar_tac
-    have bq : q.val ≤ Usize.max := by scalar_tac
-    have bum : um.val ≤ Usize.max := by scalar_tac
-    have bub : ub.val ≤ Usize.max := by scalar_tac
-    refine ⟨_, rfl, hv, ?_, ?_⟩
-    · refine ⟨hos ▸ bprb, ?_, ?_, ?_, ?_, hos4 ▸ bq, ?_, ?_⟩
-      · rw [← hos, ← hos1]; exact btb
-      · omega
-      · simp only [rowRuns]; rw [← hos2]; exact brr
-      · simp only [rowRuns]; rw [← hos2, ← hos3]; exact btr
-      · rw [← hos4, ← hos5]; exact bum
-      · rw [← hos4, ← hos6]; exact bub
-    · refine ⟨rfl, rfl, ?_, ?_, rfl, rfl, rfl, ?_, ?_⟩
-      · rw [hos1, hos]
-      · simp only [rowRuns]; rw [hos3, hos2]
-      · rw [hos5, hos4]
-      · rw [hos6, hos4]
+  by_cases none_ : cfg.resets = 0#usize
+  · exact ⟨_, ite_eq_left none_, fun valid => valid.1 (congrArg UScalar.val none_)⟩
+  rw [ite_eq_right none_]
+  have places : cfg.resets.val ≠ 0 := fun zero => none_ (UScalar.eq_of_val_eq zero)
+  obtain ⟨tcp, tcpRun, tcpIs⟩ := groups_counted StackAccept.tcp_fits_spec (groups := cfg.tcp)
+    (loop := sockets.layout.tcp_sockets_loop cfg.tcp)
+    (fun _ _ => by rw [sockets.layout.tcp_sockets_loop]; rfl) (total := 0#usize) (i := 0#usize) rfl
+  obtain ⟨udp, udpRun, udpIs⟩ := groups_counted StackAccept.udp_fits_spec (groups := cfg.udp)
+    (loop := sockets.layout.udp_sockets_loop cfg.udp)
+    (fun _ _ => by rw [sockets.layout.udp_sockets_loop]; simp only [sockets.layout.queue_sizes, bind_ok]; rfl)
+    (total := 0#usize) (i := 0#usize) rfl
+  simp only [Counted, UScalar.ofNatCore_val_eq, List.drop_zero, Nat.zero_add] at tcpIs udpIs
+  simp only [sockets.layout.tcp_sockets, sockets.layout.udp_sockets, tcpRun, udpRun, bind_ok]
+  rcases tcp with count | _ | _
+  · rcases udp with count' | _ | _
+    · exact ⟨_, rfl, ⟨places, tcpIs.1, udpIs.1⟩, tcpIs.2, udpIs.2⟩
+    · exact ⟨_, rfl, fun valid => let ⟨_, member, not⟩ := udpIs; not (valid.2.2 _ member)⟩
+    · exact ⟨_, rfl, fun fits => Nat.not_le.mpr udpIs fits.2⟩
+  · exact ⟨_, rfl, fun valid => let ⟨_, member, not⟩ := tcpIs; not (valid.2.1 _ member)⟩
+  · exact ⟨_, rfl, fun fits => Nat.not_le.mpr tcpIs fits.1⟩
 
 end StackTop.SocketLayout
 

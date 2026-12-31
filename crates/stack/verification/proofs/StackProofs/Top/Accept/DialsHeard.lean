@@ -74,7 +74,7 @@ theorem DialsHeard.step {o : Offsets} {s : Settings} {n : Nat} {g told : Program
     (follows : m.Follows seen next) (there : PublicReached p after next)
     (now : ∀ d ∈ told.dials, ∀ {K : Bytes → Prop} [DecidablePred K], Outside s (r.and (recordsSeen seen items)) d K →
       (recordOf (recordsSeen seen items) (tcpNameId d.nm)).countP (Heard ·.ev K) ≤ step.read.length)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (tcpNow : Nat) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) (tcpNow : Nat) :
     DialsHeard s (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   intro d dialled K _ outside

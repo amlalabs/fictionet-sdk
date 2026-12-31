@@ -16,7 +16,7 @@ theorem public_net_udp_rows_fit {p : PublicProfile} {initial final : p.State} (s
     ∃ m, PublicReached p final m ∧ m.udpRows.val ≤ 2 ^ 32 := by
   obtain ⟨first, last, _, _, _, fresh, _, replay, reached, _⟩ := public_net_trace_correspondence p start calls
   refine ⟨last, reached, ?_⟩
-  obtain ⟨_, _, _, udp, _, _, rows, top, _, _, _, _, _, _, count, width, _, _, _, made⟩ :=
+  obtain ⟨_, _, _, udp, _, _, rows, top, _, _, _, _, _, _, count, width, _, _, _, _, made⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   have count : (udpRowsOf p.udp).count initial.sockets.udp.udp.rows = ok rows := by rw [made]; exact count
   have most := replay.follows.udpRows.2

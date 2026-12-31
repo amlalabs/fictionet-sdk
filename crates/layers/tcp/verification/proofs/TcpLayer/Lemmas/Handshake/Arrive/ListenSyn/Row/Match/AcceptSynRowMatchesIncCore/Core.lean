@@ -81,7 +81,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {srcA dstA : fictionet_core.addresses.Address}

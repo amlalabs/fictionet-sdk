@@ -5,6 +5,7 @@ import StackProofs.Top.Accept.TellsOpens
 import StackProofs.Top.Glue.PathWaits6
 import StackProofs.Top.Glue.PollNetTraceSaw
 import TcpLayer.Top.Calls.OpenedNames
+import StackProofs.Top.Accept.TellsOne
 
 /-! # An active OPEN on TCP's record goes to a host that can be reached
 
@@ -54,13 +55,13 @@ theorem OpensAway.start : OpensAway {} := fun _ _ inside => nomatch inside
 
 /-- A call has its host calls on TCP's record, each with its answer right behind it, or none. -/
 private theorem answered_or_none {step : Step} (saw : call.Saw m next seen) (shown : StepOf call step)
-    (tells : Tells o s r (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     TcpTop.CallsAnswered (recordsSeen seen items).tcpEvents ∨ userCalls (recordsSeen seen items).tcpEvents = [] := by
   have told_ := tells.1
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => exact .inr rfl
-  | tcp _ calls _ steps _ _ _ _ ran =>
+  | tcp _ calls _ steps _ _ _ _ _ ran =>
     exact .inl ((congrArg Records.tcpEvents (recordsSeen_tcpRanSeen (p := p) steps calls)) ▸ ran.1.answered)
   | poll _ polls => exact .inr (by cases call <;> first | exact told_ | cases polls)
   | taken => exact .inr told_
@@ -71,7 +72,7 @@ private theorem answered_or_none {step : Step} (saw : call.Saw m next seen) (sho
 theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReached p before m) (records : RecordsOf n m r)
     (saw : call.Saw m next seen) (base : next.base = m.base) (reached' : PublicReached p after next)
     (records' : RecordsOf n next (r.and (recordsSeen seen items))) (shown : StepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     OpensAway (r.and (recordsSeen seen items)) := by
   intro id x inside port remote t here b route opens is
   change x ∈ subLog id (toHostLog (TcpLayerTopJoin.project (r.tcpLog ++ (recordsSeen seen items).tcpLog))) at inside
@@ -90,7 +91,7 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
     TcpTop.TcpRel.active_entry_crossed rel rel' answered new
   obtain rfl := names _ _ opens
   refine ⟨a, rfl, ?_⟩
-  obtain ⟨_, _, _, _, _, _, connect, is⟩ | ⟨-, _, -, _, _, is, -⟩ := tells.opens (by
+  obtain ⟨_, _, _, _, _, _, connect, is⟩ | ⟨_, _, -, -, _, _, is, -⟩ := TellsTcp.opens tells.1 (by
     rw [crossed, userCalls_append_of_start (by rintro _ ⟨⟩)]
     exact List.mem_append_right _ (List.mem_cons_self ..)) <;> cases is
   rw [shown.said] at connect

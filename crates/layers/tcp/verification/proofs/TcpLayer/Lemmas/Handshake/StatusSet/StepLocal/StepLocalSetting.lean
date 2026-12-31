@@ -69,14 +69,14 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (before : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    (before : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
@@ -119,7 +119,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧
     NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧ DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -288,7 +288,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     cases h
   have hlat_le : r.latest l ≤ r.latest (l ++ [ev]) := by
     rw [hlat_eq]; exact hle_lat
-  have relation (after : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+  have relation (after : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧
       NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧ DueInv deviceMtu mem laws s' cs (l ++ [ev])) :
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
@@ -409,7 +409,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                     exact ⟨nm.row, row, hslot, hid, hrp⟩
                   · exact ⟨j, rj, hsj, hid, hrp⟩ }
         witness := ⟨cs, after⟩ }
-  have after : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+  have after : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧
       NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧ DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
     have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs (l ++ [ev]) j rj c0 →
@@ -429,7 +429,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
           rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact (hrows.rows nm.row row hslot).of_setting hpres hr2_syn hwf.cold_mask_sound hts
+            · rw [hslot_id_eq]
+              exact (hrows.rows nm.row row hslot).of_setting hpres hr2_syn hwf.cold_mask_sound hts
             · exact hrows.rows j rj hsj
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hthl] at hn
@@ -445,10 +446,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · have hst_eq : row'.state = row.state := hpres.state
               exact ⟨by rw [hpres.recv_buffer]; exact hwf_i.recv_ring,
                 by rw [hpres.send_buffer]; exact hwf_i.send_ring,
-                by rw [hpres.recv_buffer]; exact hwf_i.recv_storage,
-                by rw [hpres.send_buffer]; exact hwf_i.send_storage,
-                by rw [hpres.early]; exact hwf_i.early_rows,
-                by rw [hpres.sacked]; exact hwf_i.sacked_rows,
+                by rw [hslot_id_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
+                by rw [hslot_id_eq, hpres.send_buffer]; exact hwf_i.send_storage,
+                by rw [hslot_id_eq, hpres.early]; exact hwf_i.early_rows,
+                by rw [hslot_id_eq, hpres.sacked]; exact hwf_i.sacked_rows,
                 by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.sack_board,
                 by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
                 hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms,
@@ -518,6 +519,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 let ⟨had, hfa⟩ := hack (TcpLayerTopCloseLog.recoverable_drop_neutral
                   config.receive_bytes key hneu hnd hlat_le hpost)
                 ⟨ackDeadlinesOkCalls_append_left had, finishedAckOkCalls_append_left hfa⟩⟩
+          ungiven_places := hrows.ungiven_places.of_slot hslot (.inl hpres.generation)
+            (fun j r slot => (hslot_cases j r).mp slot)
           unique_tcb := fun j1 j2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩
             · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩

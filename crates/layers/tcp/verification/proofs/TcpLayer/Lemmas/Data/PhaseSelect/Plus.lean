@@ -71,7 +71,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Array U8 32#usize}
+  {config : TcpHostConfig} {key : Array U8 32#usize}
 
 /-- The carried relation of the state a general step starts from: the host itself
 (`ce`), or the host after the clock tick, read through `TcpObsEq`. -/
@@ -160,7 +160,7 @@ theorem arrive_selected_of_general_step_unicast_frame
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row observed.rows j) →
       Frame observed → Frame actual)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (due : DueInv deviceMtu mem laws s cs l)
@@ -181,7 +181,7 @@ theorem arrive_selected_of_general_step_unicast_frame
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu base cs (l ++ prelude) →
       NotBeforeInv deviceMtu mem laws base cs (l ++ prelude) → DueInv deviceMtu mem laws base cs (l ++ prelude) →
@@ -356,14 +356,14 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Aeneas.Std.Array U8 32#usize}
 
 open TcpProtoSpec.Lookup
 open TcpLayerTopHandshakeArriveBase (netOf received_swap)
 
 /-- A taken arrival (`Or.inl` of `ArriveOblPlus`) carrying `TcpTopInvPlus`. -/
 def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Aeneas.Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Aeneas.Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -403,7 +403,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu base cs (l ++ prelude) →
       NotBeforeInv deviceMtu mem laws base cs (l ++ prelude) → DueInv deviceMtu mem laws base cs (l ++ prelude) →
@@ -452,7 +452,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff event rel effVal hostTime
       (fun _ _ hc => by simp [event] at hc) rfl rfl
-      (fun _ cs0 _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs0 (toHostLog l) t arriving inputLocal accepted group)
+      (fun _ cs0 _ => HostForm.evOk_ignored_group (mmsS := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen) cs0 (toHostLog l) t arriving inputLocal accepted group)
       (fun _ _ _ hc => by simp [event] at hc)
       (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
       (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -609,7 +609,7 @@ theorem general_step_of_ticked
       (TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu base cs (l ++ prelude) →
       NotBeforeInv deviceMtu mem laws base cs (l ++ prelude) → DueInv deviceMtu mem laws base cs (l ++ prelude) →
@@ -636,7 +636,7 @@ theorem general_step_of_ticked
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu base cs (l ++ prelude) →
       NotBeforeInv deviceMtu mem laws base cs (l ++ prelude) → DueInv deviceMtu mem laws base cs (l ++ prelude) →

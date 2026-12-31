@@ -21,7 +21,7 @@ namespace TcpLayerTopRefusals
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
 
 /-- The connection logs of the host's own reading start as the host starts them. -/
@@ -30,7 +30,7 @@ theorem cleanStarts (rows : RowsInv mem laws config key cookieKey deviceMtu s cs
 
 /-- The row that owes the ACK of a connection log. -/
 theorem owing_row
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
@@ -74,10 +74,10 @@ theorem owing_row
 
 /-- What was due now is answered, or its ACK is one that `owing_row` finds a row for. -/
 theorem answered_or_owed (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) s.clock.val)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm) {i : Nat} {x : Rx}
     (found : inc.proto[i]? = some (.received x)) (refused : x.d.verdict = .rejectSendAck)
@@ -106,7 +106,7 @@ theorem answered_or_owed (clock : ClockInv mem laws config key cookieKey deviceM
       exact List.any_eq_true.mpr ⟨_, Uniq.mem_withPrefix_of_getElem? _ at_, by simp [reopens]⟩
     · exact absurd dropped kept
 
-private theorem seen_before (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+private theorem seen_before (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm) {i : Nat} {x : Rx}
     (found : inc.proto[i]? = some (.received x)) (refused : x.d.verdict = .rejectSendAck) :
@@ -118,13 +118,13 @@ private theorem seen_before (reads : HostReads (tcpLocalConfigOf config.receive_
 
 /-- With no ACK due before `t`, the answers are still in time at `t`. -/
 theorem refusalsDue_of_quiet (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (quiet : AcksQuiet deviceMtu laws s cs l t)
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) s.clock.val) :
-    RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) t := by
   refine refusalsDue_of_reading reads (cleanStarts rows) fun nm named inc member i x found refused kept => ?_
   refine (answered_or_owed clock reads rows now_ named member found refused kept).imp_right ?_
@@ -141,13 +141,13 @@ theorem refusalsDue_of_quiet (clock : ClockInv mem laws config key cookieKey dev
 
 /-- Where no row has an ACK to send or a deferred one, every answer went. -/
 theorem refusalsAnswered_of_idle (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (idle : ∀ i row, SlotSome mem s i row → row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row)
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) s.clock.val) :
-    RefusalsAnswered (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    RefusalsAnswered (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) := by
   refine refusalsAnswered_of_reading reads (cleanStarts rows) fun nm named inc member i x found refused kept => ?_
   refine (answered_or_owed clock reads rows now_ named member found refused kept).resolve_right ?_

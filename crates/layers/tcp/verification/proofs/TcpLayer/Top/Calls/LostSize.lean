@@ -43,7 +43,7 @@ theorem TcpRel.lost_size (rel : TcpRel mem laws config key cookieKey deviceMtu s
   have fits := ok.2.2.2.2.1
   simp only [mmsSFor, plain.probes] at fits
   have := TcpLayerTopHandshakeSynSentMms.pathLimit_le_initial
-    ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion .v4) before
+    ((tcpLocalConfigOf ((config.after l).receive_bytes nm) deviceMtu key).pathVersion .v4) before
   exact (Nat.le_add_right _ _).trans (fits.trans this)
 
 end TcpTop

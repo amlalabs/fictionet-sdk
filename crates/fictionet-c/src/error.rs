@@ -12,8 +12,8 @@ use fictionet_net::Error;
 pub enum Code {
     /// `FNET_OK`.
     Ok = 0,
-    /// `FNET_ERR_FULL`: every row (or handle record) able to take a socket
-    /// holds one.
+    /// `FNET_ERR_FULL`: there is no memory for the socket. The allocator
+    /// refused it, or `fnet_limits_t` has no free one as large.
     Full = -1,
     /// `FNET_ERR_INVALID_HANDLE`: the handle names no live socket of this
     /// network: it was closed or cleared.
@@ -46,7 +46,7 @@ pub enum Code {
     /// `FNET_ERR_TOO_LARGE`: the datagram is longer than the interface
     /// sends.
     TooLarge = -12,
-    /// `FNET_ERR_INVALID_OPTION`: a setting out of range.
+    /// `FNET_ERR_INVALID_OPTION`: a setting, a size or a backlog out of range.
     InvalidOption = -13,
     /// `FNET_ERR_PORT_SHARED`: another socket holds the port.
     PortShared = -14,
@@ -63,7 +63,7 @@ pub enum Code {
     /// `FNET_ERR_NOT_ACQUIRING`: this network's UDP sockets may not
     /// acquire an address.
     NotAcquiring = -19,
-    /// `FNET_ERR_LAYOUT`: the limits have no layout.
+    /// `FNET_ERR_LAYOUT`: the limits, or the capacity, have no layout.
     Layout = -20,
     /// `FNET_ERR_DEVICE`: the stack refused the device.
     Device = -21,
@@ -98,7 +98,7 @@ impl Code {
     pub const fn message(self) -> &'static CStr {
         match self {
             Self::Ok => c"success",
-            Self::Full => c"every socket the limits allow is in use (tcp_sockets, udp_sockets)",
+            Self::Full => c"there is no memory for the socket: the allocator refused it, or fnet_limits_t has no free one as large",
             Self::InvalidHandle => c"the handle names no live socket of this network",
             Self::InvalidState => c"the socket's state does not take the call",
             Self::Unaddressable => c"an address or port is unspecified or unreachable",
@@ -110,7 +110,7 @@ impl Code {
             Self::InvalidCount => c"a count past the room or data given",
             Self::Truncated => c"the datagram was longer than the buffer",
             Self::TooLarge => c"the datagram is longer than the interface sends",
-            Self::InvalidOption => c"a setting out of range",
+            Self::InvalidOption => c"a setting, a size or a backlog out of range",
             Self::PortShared => c"another socket holds the port",
             Self::InUse => c"the port is in use",
             Self::NotLocal => c"the interface does not hold the address",

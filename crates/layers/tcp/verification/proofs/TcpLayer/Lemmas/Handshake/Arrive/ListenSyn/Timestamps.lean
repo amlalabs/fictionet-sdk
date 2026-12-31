@@ -54,11 +54,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem listener_timestamp_of_row_readback {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (i : Usize) (row : conn.Conn Bf Rn)
     (selected : SlotSome mem s i row) (listen : row.state = .Listen)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (offer : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       row.settings.offer_timestamps = (Settings.read {} (entries inc.log)).timestamps) :

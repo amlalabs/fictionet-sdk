@@ -71,10 +71,10 @@ private theorem no_end_iff (held : ClosedRowHeld (bufLaw laws) row inc) (noFin :
 /-- A CLOSED row that is not released or given up holds the end of its connection's log in the invariant's
 reading, and any other reading has the same end, or ends with a log without an event of the protocol. -/
 theorem ended_every_reading
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (slot : SlotSome mem s i row) (closed : row.state = .Closed) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (named : slotRecordId i row ∈ names (toHostLog l))
@@ -119,10 +119,10 @@ theorem ended_every_reading
 /-- In every reading of the log, a RECEIVE on the name of a CLOSED row that is not released or given up may
 say that the connection does not exist exactly when one on the row does. -/
 theorem ended_says
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (slot : SlotSome mem s i row) (closed : row.state = .Closed) (numbered : row.generation ≠ 0#u64)
     (owned : row.orphaned = false) (named : slotRecordId i row ∈ names (toHostLog l))

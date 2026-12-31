@@ -76,7 +76,7 @@ theorem LoopbackReleasedFirstAck.thirdPoll
     ack.readback.quiet.wake rfl echo.spareQuiet fixture.plan.retransmit fixture.plan.timeWait
     fixture.plan.idle fixture.plan.rto
     ((congrArg (fun u => u.udp.send_error) udp).trans echo.finalUdpErr)
-    ((congrArg (fun u => u.count) udp).trans echo.finalUdpCount)
+    ((congrArg NoUdpSocket udp).mpr echo.finalNoUdp)
 
 #print axioms LoopbackReleasedFirstAck.thirdPoll
 

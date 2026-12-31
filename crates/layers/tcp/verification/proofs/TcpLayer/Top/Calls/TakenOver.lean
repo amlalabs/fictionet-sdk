@@ -36,7 +36,7 @@ private theorem current_owned {zs : List (Inc Msg)} {k j : Nat} {z : Inc Msg} {v
 the SYN may reopen it (`twSynMayReopen`), and `last` is the last number that it used. It is over on every part of the record that has the
 SYN. -/
 theorem TakenOver.on_record (taken : TakenOver config key none deviceMtu log nm at_ syn pair last)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none) :
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig log cs none) :
     ∃ who k z old, nm ≠ tcpNameId who ∧ tcpNameId who ∈ names log ∧ (cs (tcpNameId who))[k]? = some z ∧ z.pair = pair ∧
       twSynMayReopen syn.d.timestampOffer z.agreed old syn.seg = true ∧ last = (sndState z.agreed old).nxt - 1 ∧
       ∀ upTo, upTo <+: log → at_ < upTo.length → old ++ [.closed syn.t .handOff] <+:

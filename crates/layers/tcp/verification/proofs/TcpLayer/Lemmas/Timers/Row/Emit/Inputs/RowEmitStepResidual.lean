@@ -81,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type}
   proved unconditionally by `emit_obs_kept_base`). -/
 structure RowEmitStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
@@ -99,7 +99,7 @@ structure RowEmitStepResidual
         loc := loc
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
-    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (rowNet row.ends.network) 0
+    ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key (rowNet row.ends.network) 0
       inc.agreed (proj (entries inc.log ++ [Entry.sent tx more]))
   sent_obl :
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -112,7 +112,7 @@ structure RowEmitStepResidual
         loc := loc
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
-    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc || inc.start.isReopened)
   syn_ack_ts :
@@ -135,7 +135,7 @@ structure RowEmitStepResidual
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
-    IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc2])
+    IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [inc2])
   touched_holds :
     let nm := slotRecordId at_ row
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg

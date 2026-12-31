@@ -1,6 +1,8 @@
+import UdpLayer.Effect.CheckSource
 import UdpLayer.Effect.SocketBind
 import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.SameFamily
+import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
@@ -32,7 +34,7 @@ theorem row_congr
     {i : Usize} {s : Socket M P} {g : List Udp.Host.Taken}
     (h : Row refM refP c q ups i s g) (hh : q'.host.held = q.host.held)
     (hu : handlePort ups' i = handlePort ups i) : Row refM refP c q' ups' i s g :=
-  ⟨by rw [hu]; exact h.handle, by rw [hh]; exact h.rx, h.tx⟩
+  ⟨by rw [hu]; exact h.handle, by rw [hh]; exact h.rx, h.tx, h.slot⟩
 
 variable {mem} in
 /-- An answer that names no handle leaves what every handle names. -/
@@ -42,19 +44,6 @@ theorem sim_ups
     Sim mem c s q ups' n := by
   refine sim_frame h [] [] (by sim_same) (by sim_kept) ?_
   sim_rest
-
-theorem first_free (t : R)
-    (n : Usize) (h : ∃ i : Usize, i.val < n.val ∧ Free rowsI t i) :
-    ∃ F : Usize, F.val < n.val ∧ Free rowsI t F ∧ ∀ j : Usize, j.val < F.val → ¬ Free rowsI t j := by
-  classical
-  have hP : ∃ k, ∃ i : Usize, i.val = k ∧ i.val < n.val ∧ Free rowsI t i := by
-    obtain ⟨i, hi, hf⟩ := h
-    have hif : i.val < n.val ∧ Free rowsI t i := ⟨hi, hf⟩
-    exact ⟨i.val, i, rfl, hif⟩
-  obtain ⟨F, hFk, hFn, hFf⟩ := Nat.find_spec hP
-  refine ⟨F, hFn, hFf, fun j hj hjf => ?_⟩
-  have := Nat.find_min hP (m := j.val) (by omega)
-  exact this ⟨j, rfl, by omega, hjf⟩
 
 /-- A source among the host's other addresses passes the source check. -/
 theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
@@ -179,6 +168,8 @@ structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
   /-- Each datagram's neighbour lookup. -/
   waits : ∀ es met pay, View refM refP s.tx es met pay →
     ∃ es' met' pay', View refM refP s'.tx es' met' pay' ∧ es'.map Meta.wait_v6 = es.map Meta.wait_v6
+  /-- The size of the send queue. -/
+  sizes : UdpQueue.SameSizes refM refP s.tx s'.tx
   /-- The send queue stands for the same sends. -/
   tx : ∃ es met pay, TxQueue refM refP c s'.tx g es met pay
 
@@ -204,9 +195,11 @@ theorem check_source_row
   have hb := hcso.bootstrap
   have v' := hcso.view
   have hsb := hcso.rechecked.imp fun _ _ h => h.sameBut
+  obtain ⟨_, _, _, checked, rfl⟩ := socket_check_source_writes hck
   subst h4 h6
-  exact ⟨s', hck,
+  exact ⟨_, hck,
     { port := hp, address := ha, remote := hr, rx := hrx, waiting := hd, bootstrap := hb,
+      sizes := UdpQueue.check_sources_sizes hM _ checked,
       waits := fun _ _ _ v => by
         obtain ⟨rfl, _, _⟩ := view_det v ht.view
         exact ⟨es', met', pay, v', waits_sameBut hsb⟩,

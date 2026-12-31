@@ -80,14 +80,14 @@ variable {M Bf Rn Rw Ow : Type}
 that the handling left; the slot holds it once what waits there has started to wait. -/
 theorem arrive_process_step_rel_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -106,7 +106,7 @@ theorem arrive_process_step_rel_with
     -- The record's logs after the events:
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)) cs' (tcpCookieTags cookieKey))
     (hcarried' : inc'.carried = inc.carried)
     (hsyns' : TcpProtoSpec.crossingSyns inc'.proto = false →
@@ -156,7 +156,7 @@ theorem arrive_process_step_rel_with
     (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
     (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
       ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (pawsKept : inc'.agreed.pawsEnabled = true)
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
@@ -710,30 +710,12 @@ theorem arrive_process_step_rel_with
             rw [protoAppend]
             exact TcpLayerTopFrameFirsts.of_same first events before (agreedKept (by rw [before]; rfl)))
       (fun _ hnm => (hnames_eq _).mp hnm)
-      ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, hRows.ungiven_places.of_slot hslot (.inl hgen)
+        (fun i r0 hs0 => (hslot_rel i r0 hs0).imp_left (.imp .symm .symm)), ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · refine
-          { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, closed_fin_none := ?_, iss_lt := ?_
-            rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_, syn_una_iss_sync := ?_
-            ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
-        · subst i; subst r0; exact hok.cold_mask_sound
-        · intro hne0; subst i; subst r0; exact hok.live_no_reset hne0
-        · intro hne0; subst i; subst r0; exact hok.live_no_close_report hne0
-        · intro established; subst i; subst r0; exact hok.est_fin_none established
-        · intro established; subst i; subst r0; exact hok.est_recv_fin established
-        · intro closed; subst i; subst r0; exact hok.closed_fin_none closed
-        · subst i; subst r0; exact hok.iss_lt
-        · subst i; subst r0; exact hok.rx_shift_eq
-        · subst i; subst r0; exact hok.retrans_limits_wf
-        · subst i; subst r0; exact hok.next_rtt_default
-        · intro hft0; subst i; subst r0; exact hok.syn_una_iss_sync hft0
-        · intro hft0; subst i; subst r0; exact hok.ts_offset_sync hft0
-        · intro hft0; subst i; subst r0; exact hok.receive_shift_sync hft0
-        · subst i; subst r0; exact hok.pre_sync_clean
-        · intro hft0; subst i; subst r0; exact hok.send_max_le_buf hft0
+      · subst i; subst r0; rw [hrec_id']; exact hok.toRowClauses
       · exact hRows.rows i r0 hs
     · intro nm0 hnm0 inc0 hinc0 hcr
       have hnm_l := (hnames_eq nm0).mp hnm0
@@ -748,7 +730,7 @@ theorem arrive_process_step_rel_with
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩
       · subst i; subst r0
-        have hwf := hok.slot_wf
+        have hwf := (congrArg config.places hrec_id').symm ▸ hok.slot_wf
         exact { hwf with
           listener := fun hl => absurd hl hst'_lis
           connected := fun hft' =>
@@ -914,7 +896,7 @@ theorem arrive_process_step_rel_with
     · rintro ⟨rfl, rfl⟩
       exact ⟨_, changed⟩
   -- 7. `Allowed` and `Kept`.
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+  have unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro event member time error equal
     rcases List.mem_cons.mp member with same | member
@@ -922,8 +904,8 @@ theorem arrive_process_step_rel_with
       cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
   have hif := iface_rest (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
-  have lastRules (old : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
-      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+  have lastRules (old : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+      LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
     refine lastRulesOk_append old (fun event member => ?_) fun event member => ?_
     all_goals rcases List.mem_cons.mp member with rfl | member
     · rfl

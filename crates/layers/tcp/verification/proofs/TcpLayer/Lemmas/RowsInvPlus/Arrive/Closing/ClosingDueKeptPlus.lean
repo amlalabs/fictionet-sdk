@@ -159,7 +159,7 @@ section ClosingDuePlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! # `CLOSING` / `LAST-ACK` arrival producers over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveClosing`)
 
@@ -215,7 +215,7 @@ theorem closing_due_kept_plus
     (curSlot : SlotSome mem after1 i cT0)
     (curState : cT0.state = row.state)
     (rel1 : TcpTopRel mem laws config key cookieKey deviceMtu after1 (l ++ events) h)
-    (reads1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs1 (tcpCookieTags cookieKey))
     (rowsPlus1 : RowsInvPlus mem laws config key cookieKey deviceMtu after1 cs1 (l ++ events))
     (nb1 : NotBeforeInv deviceMtu mem laws after1 cs1 (l ++ events))
@@ -279,7 +279,7 @@ theorem closing_due_kept_plus
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : LiveRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2.records i cT0 curSlot).live hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec1.records.2.1 h4t1
+    (config.receive_bytes (slotRecordId i cT0)) key hrec1.records.2.1 h4t1
   have hst6 : cT0.state = .Established ∨ cT0.state = .FinWait1 ∨ cT0.state = .FinWait2 ∨
       cT0.state = .CloseWait ∨ cT0.state = .Closing ∨ cT0.state = .LastAck :=
     state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inl hcl)))))
@@ -377,7 +377,7 @@ theorem closing_due_kept_plus
     rw [hrow_arr, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hcT0_far : cT0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
-  have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus config.receive_bytes key
+  have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus (config.receive_bytes (slotRecordId i cT0)) key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun hcT0_far
   -- The tick keeps the row open in CLOSING or LAST-ACK and the row arrival ticks it no
@@ -502,7 +502,7 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i cT0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
@@ -557,12 +557,12 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv act false rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i cT0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t1 hcT0_far
-          config.receive_bytes key rfl]
+          (config.receive_bytes (slotRecordId i cT0)) key rfl]
         exact hp)
       (fun ht => (hthrottle ht).2)
     rw [hnow1] at hchallenge
@@ -851,8 +851,8 @@ theorem closing_due_kept_plus
             (rows1.all_syns_ws (slotRecordId i cT0) hmatch.in_names inc hinc_mem)
           have hreset1 : cT0.reset = conn.Reset.None :=
             rows1.live_no_reset i cT0 curSlot (close_state_ne (.inr hla)).1
-          have hwf_cT0 : TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs1 L1 i cT0 := rows1.slot_wf i cT0 curSlot
-          have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config deviceMtu i cT0 final now1 := by
+          have hwf_cT0 : TcpLayerTopCloseFrame.SlotWf laws (config.places (slotRecordId i cT0)) deviceMtu cs1 L1 i cT0 := rows1.slot_wf i cT0 curSlot
+          have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws (config.places (slotRecordId i cT0)) deviceMtu i cT0 final now1 := by
             have hunsent1 := TcpLayerArrive.syn_ack_unsent_false
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -862,7 +862,7 @@ theorem closing_due_kept_plus
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               cT0 sg bytes _ _ _ .None final cT0 hrun hrst_f hunsent1 hpass (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ cT0 sg hsyn_f) hack_f
             obtain ⟨hdrop0, -, -, hcl0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-              laws config hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩
+              laws (config.places (slotRecordId i cT0)) hwf_cT0 env hla hreset1 (now1 := now1) (by rw [hnow1]) hack0 hlift ⟨hlo, hhi⟩
               (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked reads1 rows1 curSlot hla) hfin_at
             obtain ⟨-, hframe0⟩ := hstop0 (by rw [hdrop0]; exact arrive.Step.noConfusion)
             rw [hframe0]; exact hcl0

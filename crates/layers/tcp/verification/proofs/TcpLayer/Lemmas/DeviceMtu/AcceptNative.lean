@@ -365,7 +365,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok row') :
-    AcceptedSynRowFacts laws config row row' ends eff := by
+    AcceptedSynRowFacts laws (config.places (slotRecordId at_ row)) row row' ends eff := by
   obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, h1_isn, h1_rst, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, h1_sbs, h1_sbst, h1_sbl,
       h1_irs, h1_rnxt, h1_red, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, -, h1_sr, h1_sl, h1_ss, h1_rs,
@@ -457,7 +457,8 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     (latest : last = some inc') :
     let finalRow := { row' with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off }
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
-    RowClauses laws config key finalRow ∧ RowSlotWf deviceMtu laws config last finalLog recordId finalRow := by
+    RowClauses laws (config.places (slotRecordId at_ row)) key finalRow ∧
+      RowSlotWf deviceMtu laws (config.places (slotRecordId at_ row)) last finalLog recordId finalRow := by
   intro finalRow matchedFinalRow
   have rowFacts := mtu_accept_syn_row_wf hrows hnb hslot hlis hacc
   have startIss : row'.send.iss = seq.CYCLE := by

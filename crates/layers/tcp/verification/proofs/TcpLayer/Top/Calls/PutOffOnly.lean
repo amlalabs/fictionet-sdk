@@ -43,10 +43,10 @@ private theorem asks_for {network len tos hop} {request : fictionet_interface_da
     exact ⟨source.symm, destination.symm⟩
 
 /-- **`prepare` offers a segment** from and to the addresses its header names, with the octet it names. -/
-theorem prepare_offers {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem prepare_offers {laws : TcpStorageLaws mem} {config config' : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h l' h'}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (after : TcpTopRel mem laws config key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
+    (after : TcpTopRel mem laws config' key cookieKey deviceMtu s' l' h') (plain : PlainHost mem s') {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some header, s')) :
     ∃ who network tos, Offers mem now who network tos s' ∧ AsksFor who network tos header.requested := by
   obtain ⟨_, -, rows, -⟩ := rel.witness
@@ -144,7 +144,7 @@ theorem PutOffOnly.unblocked (laws : TcpStorageLaws mem) (put : PutOffOnly mem t
   .none_ kept.counted kept.plain (TcpEffect.Tcp.layer_unblocked_free run)
 
 /-- **The reading.** A row that is put off at the host's clock does not listen, and `Q` holds of it. -/
-theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem PutOffOnly.row {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (put : PutOffOnly mem s.clock.val Q s)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now_ : s.clock = s.deferred_at) {i row}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))

@@ -5,6 +5,9 @@ import TcpLayer.Top.Calls.Sizes
 import StackProofs.Top.Glue.PollRowsReadInjectiveVec
 import UdpLayer.Top.NewOnClosed
 import TcpLayer.Top.Calls.InUse
+import StackProofs.Effect.Sockets.MemoryMatches
+import StackProofs.Effect.Sockets.TcpRows
+import StackProofs.Effect.Sockets.UdpQueuesLeft
 import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # Cold builder-order borrowed-slice `SocketSet` construction
@@ -59,7 +62,7 @@ structure StandardBorrowedSocketStartBeforeSync
   udpNew : fictionet_layer_udp.Udp.new (borrowUdpMemory .Off) concreteUdpCfg
     (coldBorrowedUdpHost udpKey) coldBorrowedUdpArenas = ok (some udpState)
   sockNew : sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) id
-    (tcpHost, Slice.new _) (udpState, concreteUdpEntries) concreteCapacities = ok (.Ok ss)
+    (tcpHost, Slice.new _) (udpState, concreteUdpEntries) = ok (.Ok ss)
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
   udpQuiet : ss.udp_quiet = false
@@ -82,6 +85,7 @@ structure StandardBorrowedSocketStartBeforeSync
   tcpRoomGiven : ss.tcp.room_given = false
   udpSet : ss.udp.set = id
   udpCount : ss.udp.count = 0#usize
+  udpLeaving : ss.udp.leaving = 0#usize
   udpEntries : ss.udp.entries = concreteUdpEntries
   udpRows : ss.udp.udp.rows = concreteUdpArenas.rows
   udpTurn : ss.udp.udp.turn = 0#usize
@@ -117,18 +121,16 @@ theorem standard_borrowed_socket_start_before_sync
       udpState.source6 = 0#u128 ∧ udpState.size4_max = 0#usize ∧
       udpState.size6_max = 0#usize ∧
       udpState.addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE := by
-    have most := usize_max_ge_6000
     have run := UdpLayerTop.udp_new_unaddressed (mem := borrowUdpMem) rfl (borrowUdpStorageLaws .Off).rows
-      (sliceRows_injective _) rfl concreteUdpCfg udpKey (by decide) (by decide)
-      (show 2 * 2 * 2 < Usize.max by omega) (show 2 * 2 * 1452 < Usize.max by omega) concrete_udp_rows_count
-      fun i inside => ⟨_, _, _, _, _, concrete_udp_row i inside, concrete_udp_socket_fits⟩
+      (sliceRows_injective _) rfl concreteUdpCfg udpKey concrete_udp_rows_count
+      fun i inside => ⟨_, _, _, _, _, _, _, .inr ⟨by decide, le_rfl⟩, concrete_udp_row i inside, concrete_udp_socket_fits⟩
     exact ⟨_, run, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨udpState, hUdpNew, hUdpRows, hUdpTurn, hUdpChosen, hUdpSendErr, hUdpTooBig,
     hUdpBoot, hUdpDef, hUdpSrc4, hUdpSrc6, hUdpS4, hUdpS6, hUdpAddrs⟩ := hUdpNew
   -- 3. Construct `SocketSet.new` directly from cold `(tcpHost, udpState)`.
   have hSockNew : ∃ ss,
       sockets.SocketSet.new borrowTcpSocketsMemory (borrowUdpSocketsMemory .Off) id
-        (tcpHost, Slice.new _) (udpState, concreteUdpEntries) concreteCapacities = ok (.Ok ss) ∧
+        (tcpHost, Slice.new _) (udpState, concreteUdpEntries) = ok (.Ok ss) ∧
       ss.tcp.set = id ∧ ss.udp.set = id ∧ ss.udp.entries = concreteUdpEntries := by
     have hTcpFree : fictionet_layer_tcp.stream.Tcp.in_use borrowTcpMemory tcpHost = ok false :=
       TcpLayerTopStart.tcp_new_not_in_use borrowTcpMemory borrowTcpStorageLaws.rows hTcpNew
@@ -147,12 +149,10 @@ theorem standard_borrowed_socket_start_before_sync
       exact concrete_udp_rows_count
     let t : sockets.tcp.TcpSockets _ _ _ _ _ _ :=
       { set := id, host := tcpHost, entries := Slice.new sockets.TcpEntry, count := 0#usize,
-        receive_bytes := concreteCapacities.tcp_receive, send_bytes := concreteCapacities.tcp_send,
         now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false, called := false,
         reported := false, pending := false, epoch := 0#u64, room_given := false }
     let u : sockets.udp.UdpSockets _ _ _ _ _ _ :=
-      { set := id, udp := udpState, entries := concreteUdpEntries, count := 0#usize,
-        queue_entries := concreteCapacities.udp_entries, queue_bytes := concreteCapacities.udp_payload }
+      { set := id, udp := udpState, entries := concreteUdpEntries, count := 0#usize, leaving := 0#usize }
     have hTcpEntLen : (Slice.new sockets.TcpEntry).len = 0#usize := by
       apply UScalar.eq_of_val_eq; rfl
     have hTcpMatch : sockets.tcp.TcpSockets.entries_match_loop 0#usize (Slice.new sockets.TcpEntry) 0#usize =
@@ -199,10 +199,8 @@ theorem standard_borrowed_socket_start_before_sync
         rw [hCastMax] at this; change 2 > 2 ^ 32 - 1 at this; omega
       simp only [hNG, ↓reduceIte]
       congr 2; apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl
-    have rowsT : sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory t = ok 0#usize := by
-      unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
-      rw [Std.bind_ok]
-      exact hTcpRows0
+    have rowsT : sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory t = ok 0#usize :=
+      (StackEffect.tcpSockets_rows_eq t).trans hTcpRows0
     have rowsU : sockets.udp.UdpSockets.rows (borrowUdpSocketsMemory .Off) u = ok 2#usize := hUdpRows2
     have matchT : sockets.tcp.TcpSockets.entries_match borrowTcpSocketsMemory t = ok (true, t) := by
       unfold sockets.tcp.TcpSockets.entries_match
@@ -218,7 +216,11 @@ theorem standard_borrowed_socket_start_before_sync
         uncurry_apply_pair, cold_entries_len, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hUdpMatch]
     exact ⟨_, StackEffect.socketSet_new_ok_iff.mpr ⟨t, u, t, u, _, _, _, _, rfl, rfl, matchT, matchU, rowsT, hR0,
       rowsU, hR2, hTcpFree, hUdpFree,
-      ⟨_, _, TcpTop.new_buffer_sizes hTcpNew, UdpLayerSim.udp_new_tells_config hUdpNew, rfl⟩, rfl⟩, rfl, rfl, rfl⟩
+      StackEffect.tcp_memory_matches_iff.mpr ⟨_, hTcpRows0, fun _ none_ => absurd none_ (Nat.not_lt_zero _)⟩,
+      StackEffect.udp_memory_matches_iff.mpr ⟨_, hUdpRows2, fun i inside => ⟨false, ⟨2#usize, 1452#usize⟩, rfl,
+        StackEffect.udpQueueSizes_iff.mpr ⟨_, by rw [show u.udp.rows = _ from hUdpRows]; exact concrete_udp_row i inside,
+          (StackEffect.UdpHasQueues.of_fits concrete_udp_socket_fits).holds⟩,
+        by simp [fictionet_layer_udp.memory.QueueSizes.none]⟩⟩, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨ss, hSockNew, hTcpSet, hUdpSet, hUdpEnt⟩ := hSockNew
   have hF := socket_set_new_fields hSockNew
   refine ⟨tcpHost, udpState, ss, hTcpNew, hUdpNew, hSockNew,
@@ -234,7 +236,7 @@ theorem standard_borrowed_socket_start_before_sync
     by rw [hF.tcpHostEq]; exact hTcpDef,
     hF.tcpDueAt, hF.tcpPending, hF.tcpInput, hF.tcpTouched, hF.tcpCalled, hF.tcpReported,
     hF.tcpRoomGiven,
-    hUdpSet, hF.udpCount, hUdpEnt,
+    hUdpSet, hF.udpCount, hF.udpLeaving, hUdpEnt,
     by rw [hF.udpLayerEq]; exact hUdpRows,
     by rw [hF.udpLayerEq]; exact hUdpTurn,
     by rw [hF.udpLayerEq]; exact hUdpChosen,

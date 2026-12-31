@@ -87,7 +87,7 @@ theorem status_says (of : StatusOf refB mutB row status) {a : Agreed} {tr : List
 end Sockets
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
   {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
@@ -109,7 +109,7 @@ theorem listen_unacked (active : ActiveRowInc deviceMtu mem laws s cs l i row in
 
 /-- The octets an open row has queued are those given to SEND and not acknowledged, in every state. -/
 theorem queued_own
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (empty : TcpEffect.ListenEmpty row) :

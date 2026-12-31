@@ -123,7 +123,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -137,7 +137,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -301,7 +301,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
         exact List.mem_append_right _
           (List.mem_filterMap.mpr ⟨.received X, List.mem_singleton_self _, rfl⟩)))
     H.tsval
-  have initial := TcpLayerTopDataArriveOtherGoEceCut.adv_cut_reaction_ok_core (config := config)
+  have initial := TcpLayerTopDataArriveOtherGoEceCut.adv_cut_reaction_ok_core (config := config.places (slotRecordId at_ c))
     (key := key) (net := net) (x := X) (m := m) (optUrg := none) H.match0 H.env hft hiu hestL hnf
     hms hss_le hlow (by rw [hkeep, hc2]; exact hround) hnew hcap
     (fun r hr => hrtt bts (arv.ce && rxInWin c arv.segment && ecnOn c) [] r hr) honce
@@ -336,7 +336,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   refine ⟨_, _, _, out_of_parts (hloss := fun _ _ h => nomatch h) H hiu (close_go_retransmit_armed H) (some (congOf c')) true []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _) (no_third H hiu hnf2 _ _) hreact0 hcong ?_ ?_
     (adv_es_closed H _ true (Or.inl rfl))⟩
   rotate_left

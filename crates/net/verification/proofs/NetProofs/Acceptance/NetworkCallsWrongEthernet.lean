@@ -62,7 +62,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
       fresh, receiveLimit := 1514#usize, id := old.id, tcpCfg := old.tcpCfg, tcpArenas := old.tcpArenas, tcpKey := old.tcpKey
       cookieKey := old.cookieKey, tcpFresh := old.tcpFresh, tcpHost := old.tcpHost, tcpEntries := old.tcpEntries
       udpCfg := old.udpCfg, udpHost := old.udpHost, udpArenas := old.udpArenas, udp := old.udp
-      udpEntries := old.udpEntries, caps := old.caps, ifaceNew := made
+      udpEntries := old.udpEntries, ifaceNew := made
       limited := interface_set_receive_limit _ _
       tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
   obtain ⟨caps, medium, _, _, link0, _, _, _, capable, ⟨_, linked⟩, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=

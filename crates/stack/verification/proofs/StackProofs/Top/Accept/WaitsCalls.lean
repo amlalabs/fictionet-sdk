@@ -61,12 +61,13 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     rw [same]
     exact stands.untold carried ⟨.refl _, groups_routed StackDriven.ipMem_laws, rfl, id, rfl, id⟩ rfl
   have polls := kept.polls m.base.medium
+  obtain ⟨_, _, -, there⟩ := public_call_steps call reached
   have entered {eff timed cfg timestamp} := kept.entered (eff := eff) (timed := timed) (cfg := cfg)
     (timestamp := timestamp) stands reached.lower.ready later
   cases call
-  case poll ran => exact (polls.poll entered rfl reached ran).stand
-  case pollEgress ran => exact (polls.poll_egress entered rfl reached ran).stand
-  case pollIngressSingle ran => exact (kept.intake.poll_ingress_single entered ran).stand
+  case poll ran => exact (polls.poll entered there.udp.carrier.table rfl reached ran).stand
+  case pollEgress ran => exact (polls.poll_egress entered there.udp.carrier.table rfl reached ran).stand
+  case pollIngressSingle ran => exact (kept.intake.poll_ingress_single entered there.udp.carrier.table ran).stand
   case setIpAddrs ran =>
     obtain ⟨_, gives, told⟩ := StackEffect.set_ip_addrs_ran ran
     have given := given_addrs_entered stands gives

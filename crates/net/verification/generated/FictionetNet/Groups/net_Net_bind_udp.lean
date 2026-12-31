@@ -3,14 +3,23 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetLayerUdp.Groups.memory_QueueSizes_fit
+public import FictionetStack.Groups.iface_InterfaceOf_bind_udp
+public import FictionetStack.Groups.sockets_SocketSet_add_udp
+public import FictionetStack.Groups.sockets_SocketSet_remove_udp
+public import FictionetStack.Groups.sockets_SocketSet_udp_mut
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_udp_UdpOptions_new
+public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_set_options
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_layout_UdpBuffers
+public import FictionetStack.Groups.sockets_layout_queue_sizes
+public import FictionetStack.Groups.sockets_udp_BindError
+public import FictionetStack.Groups.sockets_udp_UdpOptions
 public import FictionetNet.Groups.error_BindError
+public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.socket_LocalPort
-public import FictionetNet.Groups.net_Net_bind_udp_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -67,7 +76,9 @@ def net.Net.bind_udp
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
   Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
   Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
-  Clause3_PathMtu6) («local» : T4) :
+  Clause3_PathMtu6) («local» : T4)
+  (buffers : fictionet_stack.sockets.layout.UdpBuffers)
+  (options : fictionet_stack.sockets.udp.UdpOptions) :
   Result ((core.result.Result net.handles.UdpSocket error.BindError) ×
     (net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
@@ -79,10 +90,79 @@ def net.Net.bind_udp
     Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
     Clause3_PathMtu6))
   := do
-  let uo ← fictionet_stack.sockets.udp.UdpOptions.new
-  net.Net.bind_udp_with fictionet_stacksocketsTcpMemoryInst
-    fictionet_stacksocketsUdpMemoryInst fictionet_layer_linkmemoryMemoryInst
-    fictionet_layer_ipmemoryMemoryInst coreconvertIntoT4LocalEndpointInst self
-    «local» uo
+  let local1 ← coreconvertIntoT4LocalEndpointInst.into «local»
+  let qs ← fictionet_stack.sockets.layout.queue_sizes buffers
+  let b ← fictionet_layer_udp.memory.QueueSizes.fit qs
+  if b
+  then
+    let (r, ss) ←
+      fictionet_stack.sockets.SocketSet.add_udp
+        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+        self.sockets buffers
+    match r with
+    | core.result.Result.Ok h =>
+      let (uc, udp_mut_back) ←
+        fictionet_stack.sockets.SocketSet.udp_mut
+          fictionet_stacksocketsTcpMemoryInst
+          fictionet_stacksocketsUdpMemoryInst ss
+      let (set, uc1) ←
+        fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.set_options
+          fictionet_stacksocketsUdpMemoryInst uc h options
+      let o ← socket.LocalEndpoint.for_stack local1
+      match set with
+      | core.result.Result.Ok _ =>
+        match o with
+        | none =>
+          let ss1 := udp_mut_back uc1
+          let (_, ss2) ←
+            fictionet_stack.sockets.SocketSet.remove_udp
+              fictionet_stacksocketsTcpMemoryInst
+              fictionet_stacksocketsUdpMemoryInst ss1 h
+          ok (core.result.Result.Err error.BindError.Unaddressable,
+            { self with sockets := ss2 })
+        | some local2 =>
+          let io ←
+            iface.InterfaceOf.impl.core fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst self.iface
+          let ss1 := udp_mut_back uc1
+          let (r1, ss2) ←
+            fictionet_stack.iface.InterfaceOf.bind_udp
+              fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst
+              fictionet_stacksocketsTcpMemoryInst
+              fictionet_stacksocketsUdpMemoryInst io ss1 h local2
+          match r1 with
+          | core.result.Result.Ok _ =>
+            ok (core.result.Result.Ok { h }, { self with sockets := ss2 })
+          | core.result.Result.Err be =>
+            let refused ←
+              match be with
+              | fictionet_stack.sockets.udp.BindError.InvalidHandle =>
+                ok error.BindError.Unaddressable
+              | fictionet_stack.sockets.udp.BindError.InvalidState =>
+                ok error.BindError.Unaddressable
+              | fictionet_stack.sockets.udp.BindError.Unaddressable =>
+                ok error.BindError.Unaddressable
+              | fictionet_stack.sockets.udp.BindError.InUse =>
+                ok error.BindError.InUse
+              | fictionet_stack.sockets.udp.BindError.NotLocal =>
+                ok error.BindError.NotLocal
+            let (_, ss3) ←
+              fictionet_stack.sockets.SocketSet.remove_udp
+                fictionet_stacksocketsTcpMemoryInst
+                fictionet_stacksocketsUdpMemoryInst ss2 h
+            ok (core.result.Result.Err refused, { self with sockets := ss3 })
+      | core.result.Result.Err _ =>
+        let ss1 := udp_mut_back uc1
+        let (_, ss2) ←
+          fictionet_stack.sockets.SocketSet.remove_udp
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst ss1 h
+        ok (core.result.Result.Err error.BindError.InvalidOption,
+          { self with sockets := ss2 })
+    | core.result.Result.Err _ =>
+      ok (core.result.Result.Err error.BindError.Full,
+        { self with sockets := ss })
+  else ok (core.result.Result.Err error.BindError.InvalidOption, self)
 
 end fictionet_net

@@ -10,9 +10,11 @@ public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
 public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_State
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_buffer_sizes
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_listened_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -107,6 +109,8 @@ def sockets.tcp.TcpSockets.status_at
             ({ address := s.remote_address, port := s.remote_port } :
             fictionet_core.addresses.Endpoint))
       ok (self1, state, s.ready, s.queued, o1, o2)
+  let capacity ←
+    sockets.tcp.TcpSockets.buffer_sizes TcpMemoryInst self2 «at»
   let b ←
     match state1 with
     | sockets.tcp.State.Closed => ok true
@@ -170,8 +174,8 @@ def sockets.tcp.TcpSockets.status_at
       may_recv := b4,
       can_send := b5,
       can_recv := b6,
-      recv_capacity := self2.receive_bytes,
-      send_capacity := self2.send_bytes,
+      recv_capacity := capacity.receive_bytes,
+      send_capacity := capacity.send_bytes,
       recv_queue,
       send_queue,
       «local»,

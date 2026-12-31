@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
 public section

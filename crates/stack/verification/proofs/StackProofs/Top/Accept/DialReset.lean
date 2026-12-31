@@ -74,7 +74,7 @@ theorem StandsWith.no_syn_heard {mid : PublicModel p} {part : List (PublicObserv
   obtain ⟨_, _, _, _, opened⟩ := stands.syns.opened dialled
   have new := (heard_le_frames (K := HasSyn) stands.reached there through (pair := d.toFlow.pair) (by
     rw [through.tcpLog, TcpLayerTopJoin.project_append, toHostLog_append]
-    exact List.mem_append_left _ (stands.records.tcpLog ▸ opened)) (stands.syns.not_handed stands.opens (stands.holds.follows follows reached)
+    exact List.mem_append_left _ (stands.records.tcpLog ▸ opened)) (stands.syns.not_handed stands.opens (stands.holds.follows follows)
       stands.reached reached saw follows shown dialled ((stands.dated d dialled).trans
         (StackAcceptJoin.clocked_of_stands stands.standsAt call shown).after) within there through rfl outside)).trans few
   have quiet : (TcpProtoSpec.HostForm.subLog (tcpNameId d.nm) (TcpProtoSpec.HostCalls.toHostLog (project mid.tcpLog))).countP
@@ -114,7 +114,7 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
     (stands.no_syn_heard saw valid.follows reached ran.shown dialled none_ here.reached (List.subset_append_left ..) through few
       outside) brought rst ack noSyn acks
   refine connectionNow_of_log ((TcpTop.unheld_connectionLog (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows reached)) (named_after rfl (stands.records.tcpLog ▸ on.named))
+    (stands.holds.follows valid.follows)) (named_after rfl (stands.records.tcpLog ▸ on.named))
     ((stands.name_since finished.setsTcpClock (stands.dials.each d dialled).nm rest.moved).closed closed)).mono fun _ _ => Or.inl)
 
 end StackAccept

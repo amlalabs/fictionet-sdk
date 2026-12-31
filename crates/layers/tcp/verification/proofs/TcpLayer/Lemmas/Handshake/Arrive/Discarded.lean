@@ -76,7 +76,7 @@ variable {M Bf Rn Rw Ow : Type}
 row table (`TcpRowsEquiv` with the clock-stepped state) or, on the established predicted path, has
 copied the payload into one row's free receive space and kept its live bytes. -/
 theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (decErr : fictionet_proto_tcp.segment.DecodeError)

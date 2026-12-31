@@ -60,7 +60,7 @@ section RowTickOfferAndPreparePlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `prepare` keeps `TcpTopInvPlus` with no reply owed, given that each row's offer does. -/
 theorem prepare_records_of_empty_queue_offers_at_prior_plus

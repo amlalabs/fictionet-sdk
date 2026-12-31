@@ -1,5 +1,6 @@
 import LayerTcpAcceptance.StackCalls
 import RfcFormTcpR3Fixtures
+import LayerTcpAcceptance.SettleAnswersWrong
 
 /-! # Wrong functions that `StackCalls` refuses
 
@@ -23,14 +24,14 @@ namespace TcpLayerAcceptance
 /-! ## On a new host -/
 
 /-- What `StackCalls` says of the new host without a place. -/
-private theorem of_new_host {fns : Fns} (claim : StackCalls tcpTakes Tcp.settle inPlaceCall fns) :
+private theorem of_new_host {fns : Fns} (claim : StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall fns) :
     ∃ Rel, ReadsOk topMem (fns topMem) (tcpTakes topMem) topInit topHost [] ∧
       PlaceCallsOk topMem (fns topMem) (tcpTakes topMem) topInit Rel topHost [] [] ∧
       BelowOk topMem (fns topMem) (tcpTakes topMem) topInit Rel topHost [] [] := by
   obtain ⟨Rel, starts, meets⟩ := claim topMem top_laws top_counts
   obtain ⟨o, given, start⟩ := starts topInit
   have start := start topHost (Library.ok_inj (given.symm.trans top_starts))
-  obtain ⟨-, said⟩ := (meets topInit).2 topHost [] [] start
+  obtain ⟨-, said⟩ := (meets topMemoryOf topInit).2 topHost [] [] start
   exact ⟨Rel topInit, said⟩
 
 /-- No name is held before the first call. -/
@@ -41,18 +42,18 @@ private theorem given_nil {nm : Nat} : ¬ NameGiven [] nm := fun ⟨_, inside, _
 /-- `Tcp::close_at` that says a CLOSE was taken, whatever the place. -/
 def closesAll : Fns := fun mem => { stackFns mem with closeAt := fun s _ _ => ok (some (.Ok ()), s) }
 
-theorem closes_all_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall closesAll := by
+theorem closes_all_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall closesAll := by
   intro claim
   obtain ⟨Rel, -, ⟨close, -⟩, -⟩ := of_new_host claim
   obtain ⟨o, s', who, run, -, -, right⟩ := close 0#u64 0#usize
   obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj run)
-  obtain ⟨cs, reads⟩ := reads_nil topInit
+  obtain ⟨cs, reads⟩ := reads_nil topMem topInit
   cases (right cs reads).1 held_nil
 
 /-- `Tcp::write_send_at` that says it took everything, whatever the place. -/
 def takesAll : Fns := fun mem => { stackFns mem with writeAt := fun s _ _ data => ok (.Ok (Slice.len data), s) }
 
-theorem takes_all_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall takesAll := by
+theorem takes_all_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall takesAll := by
   intro claim
   obtain ⟨Rel, -, ⟨-, -, write, -⟩, -⟩ := of_new_host claim
   obtain ⟨o, s', run, free, -⟩ := write 0#u64 0#usize (Slice.new U8)
@@ -63,7 +64,7 @@ theorem takes_all_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall takesA
 def givesOne : Fns := fun mem =>
   { stackFns mem with readAt := fun s _ _ out => ok (.Ok (1#usize, false), s, out) }
 
-theorem gives_one_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall givesOne := by
+theorem gives_one_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall givesOne := by
   intro claim
   obtain ⟨Rel, -, ⟨-, -, -, read⟩, -⟩ := of_new_host claim
   obtain ⟨o, s', out', run, -, free, -⟩ := read 0#u64 0#usize (Slice.new U8)
@@ -76,7 +77,7 @@ def listensEverywhere : Fns := fun mem =>
       let r ← (stackFns mem).places s slot
       ok { r with state := some .Listen } }
 
-theorem listens_everywhere_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall listensEverywhere := by
+theorem listens_everywhere_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall listensEverywhere := by
   intro claim
   obtain ⟨Rel, ⟨-, places, -⟩, -⟩ := of_new_host claim
   obtain ⟨r, run, free, -⟩ := places 0#usize
@@ -94,7 +95,7 @@ def acknowledgedEverywhere : Fns := fun mem =>
       ok { r with synAcknowledged := true } }
 
 theorem acknowledged_everywhere_refused :
-    ¬ StackCalls tcpTakes Tcp.settle inPlaceCall acknowledgedEverywhere := by
+    ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall acknowledgedEverywhere := by
   intro claim
   obtain ⟨Rel, ⟨-, places, -⟩, -⟩ := of_new_host claim
   obtain ⟨r, run, free, -⟩ := places 0#usize
@@ -106,10 +107,10 @@ theorem acknowledged_everywhere_refused :
 /-- `Tcp::in_use` that always says yes: no new host could be given to the stack. -/
 def alwaysInUse : Fns := fun mem => { stackFns mem with inUse := fun _ => ok true }
 
-theorem always_in_use_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall alwaysInUse := by
+theorem always_in_use_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall alwaysInUse := by
   intro claim
   obtain ⟨Rel, ⟨-, -, ⟨said, run, use⟩, -⟩, -⟩ := of_new_host claim
-  obtain ⟨cs, reads⟩ := reads_nil topInit
+  obtain ⟨cs, reads⟩ := reads_nil topMem topInit
   rcases (use cs reads).2 (Library.ok_inj run).symm with keeps | ⟨nm, given, -⟩
   · rcases keeps with ⟨owed, none_, some_⟩ | ⟨slot, nm, inside, -⟩ | ⟨nm, last, held, -⟩
     · obtain rfl : owed = OwedState.empty := (Option.some.inj none_).symm
@@ -121,7 +122,7 @@ theorem always_in_use_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall al
 /-- `Tcp::names_left` that always says no: the stack could never accept. -/
 def noNameLeft : Fns := fun mem => { stackFns mem with namesLeft := fun _ => ok false }
 
-theorem no_name_left_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall noNameLeft := by
+theorem no_name_left_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall noNameLeft := by
   intro claim
   obtain ⟨Rel, ⟨-, -, -, ⟨said, run, left⟩, -⟩, -⟩ := of_new_host claim
   exact Bool.false_ne_true ((Library.ok_inj run).trans (left.mpr fun ⟨_, inside, _⟩ => nomatch inside))
@@ -129,7 +130,7 @@ theorem no_name_left_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall noN
 /-- `Tcp::waits_below` that always says yes: the stack would never rest. -/
 def alwaysWaits : Fns := fun mem => { stackFns mem with waitsBelow := fun _ => ok true }
 
-theorem always_waits_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall alwaysWaits := by
+theorem always_waits_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall alwaysWaits := by
   intro claim
   obtain ⟨Rel, ⟨-, -, -, -, -, ⟨said, s₁, -, -, -, over⟩, -⟩, -⟩ := of_new_host claim
   cases Library.ok_inj over
@@ -137,7 +138,7 @@ theorem always_waits_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall alw
 /-- `Tcp::single_row_idle_wake` that names the time 1. -/
 def wakesAtOne : Fns := fun mem => { stackFns mem with idleWake := fun _ => ok 1#u64 }
 
-theorem wakes_at_one_refused : ¬ StackCalls tcpTakes Tcp.settle inPlaceCall wakesAtOne := by
+theorem wakes_at_one_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall wakesAtOne := by
   intro claim
   obtain ⟨Rel, ⟨-, -, -, -, ⟨w, run, wake⟩, -⟩, -⟩ := of_new_host claim
   obtain rfl := Library.ok_inj run
@@ -148,7 +149,7 @@ def alwaysTells (t : fictionet_interface_datagrams.TooBig) : Fns := fun mem =>
   { stackFns mem with learned := fun s => ok (some t, s) }
 
 theorem always_tells_refused (t : fictionet_interface_datagrams.TooBig) :
-    ¬ StackCalls tcpTakes Tcp.settle inPlaceCall (alwaysTells t) := by
+    ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall (alwaysTells t) := by
   intro claim
   obtain ⟨Rel, -, -, -, -, ⟨o, s', run, -, clear, -⟩, -⟩ := of_new_host claim
   cases Library.ok_inj clear
@@ -235,7 +236,7 @@ theorem unused_with_a_reset_refused (cs : Nat → List (Inc Msg)) (t : Nat) (a :
 
 /-! ## Who waits for a next hop -/
 
-private def anOpen : Tagged Msg :=
+def anOpen : Tagged Msg :=
   ⟨some R3Witnesses.p2, some (.active 12346 R3Witnesses.p2.remoteSocket),
     .entry (.user 2 (.openActive (some R3Witnesses.p2.localSocket.address) false none))⟩
 
@@ -243,7 +244,7 @@ private def anOpen : Tagged Msg :=
 private def itWaits : List TcpSettleEv :=
   [.base (.host (.conn 2 anOpen)), .base (.resolution (.waiting 7 (some 2)))]
 
-private def itsLog : Inc Msg := ⟨⟨.fresh, exWireAgreed, [], [anOpen.ev]⟩, R3Witnesses.p2⟩
+def itsLog : Inc Msg := ⟨⟨.fresh, exWireAgreed, [], [anOpen.ev]⟩, R3Witnesses.p2⟩
 
 /-- It waits by the rule; so a host that tells no connection of the failure is refused, and one that tells
 it is not. -/

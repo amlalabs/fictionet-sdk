@@ -31,8 +31,8 @@ def TcpSinceRel (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (laws : Tcp
     TcpTop.TextStood mem laws config key cookieKey deviceMtu start began host log ∧
     TcpTop.ListenersStand mem config key cookieKey deviceMtu start began host log events
 
-theorem tcp_since_meets_rfc :
-    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu)
+theorem tcp_since_meets_rfc {memoryOf} :
+    MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu)
       (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle
       TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True)
       (TcpSinceRel mem laws config key cookieKey deviceMtu start began)

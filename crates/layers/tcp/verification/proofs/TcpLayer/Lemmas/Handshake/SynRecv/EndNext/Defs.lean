@@ -73,7 +73,7 @@ def endCs (cs : Nat → List (Inc Msg)) (nm : Nat) (init : List (Inc Msg))
 /-- `RowsInv.slot_wf` for one slot whose record is `nm` and whose record's
 last log is `last`. -/
 def SlotWf (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (last : Option (Inc Msg))
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (last : Option (Inc Msg))
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWf deviceMtu laws config last l nm row
 
@@ -81,11 +81,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `RowsInv.slot_wf` read at one slot is `SlotWf` of that slot. -/
 theorem slotWf_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) :
-    SlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
+    SlotWf deviceMtu laws (config.places (slotRecordId i row)) (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   hRows.slot_wf i row hs
 
 /-- What the step that ends record `slotRecordId at_ row`'s log with the
@@ -94,7 +94,7 @@ the arrival, the ended log and the next one, the host state after (`s'`), and
 the row after (`row'`, LISTEN or TIME-WAIT) with the invariant's facts about
 its slot read against `d`. -/
 structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (d : Inc Msg) : Prop where
@@ -115,7 +115,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     m.localAddress = inc.pair.localSocket.address
   dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)
   -- The ended log.
-  inc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  inc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
     (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
     (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc)
   inc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -131,8 +131,8 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   d_agreed : d.agreed = inc.agreed
   d_not_ended : ended d.proto = false
   follows : Follows (init.getLast?.map Inc.toConn) (endInc inc x m).toConn d.toConn
-  d_ok : d.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-  reopens : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [endInc inc x m, d])
+  d_ok : d.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
+  reopens : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [endInc inc x m, d])
   d_clean : ∀ y m0, (d.start = .reopened ∧
     d.carried.getLast? = some (.entry (.received y m0))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
@@ -193,8 +193,8 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   receive_shift : HasFourTuple row'.state →
     row'.agreed.receive_shift.val =
       (match row'.state, row'.agreed.scaling with
-       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-       | _, .On => tcpShiftFor config.receive_bytes.val
+       | .SynSent, _ => tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
+       | _, .On => tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
        | _, .Off => 0)
   pre_sync : (row'.state = .Closed →
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
@@ -205,12 +205,12 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (row'.state = .SynSent →
       row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
       row'.send.max.val ≤ row'.send.iss.val + 1 ∧
-      row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      row'.agreed.receive_shift.val = tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val ∧
       row'.early.len = 0#usize)
   send_max_le_buf : HasFourTuple row'.state →
     row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
-  slot_wf : SlotWf deviceMtu laws config (some d) (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
+  slot_wf : SlotWf deviceMtu laws (config.places (slotRecordId at_ row)) (some d) (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
     (slotRecordId at_ row) row'
   -- `NotBeforeInv` at the slot.
   rto_floor : row'.timers.retransmit ≠ seq.FAR →

@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LowerLesson
 import TcpLayer.Top.Wake.TextHostCall
+import TcpLayer.Top.Wake.TextQuiet
 import TcpLayer.Top.Wake.TextTimed
 
 /-! # After a call of the application the text of every row has its time, or the host marks it -/
@@ -13,7 +14,8 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {now : U64}
 
@@ -56,14 +58,14 @@ theorem TextTimed.of_consume_in_place (timed : TextTimed mem s)
     (SameSend.of_consume ran).resting.called) mark rel'
 
 /-- The mark stays through a call of the application. -/
-theorem call_keeps_mark {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) (on : s.text_untimed = true) :
+theorem call_keeps_mark (laws : TcpStorageLaws mem) {q : TcpSettleCall} {a : TcpSettleAnswer}
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s')) (on : s.text_untimed = true) :
     s'.text_untimed = true := by
   match q with
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (congrArg Prod.snd (TcpEffect.PathLesson.settle_keeps_aside mem settle)).trans on
+    exact (settle_keeps_timed laws settle).trans on
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -94,9 +96,9 @@ theorem call_keeps_mark {q : TcpSettleCall} {a : TcpSettleAnswer}
 /-- A call of the application. -/
 theorem TextTimed.of_host_call (timed : TextTimed mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s'))
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s'))
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
-  timed.of_called rel (call_kept laws (rows_counted rel) run) (call_keeps_mark run) rel'
+  timed.of_called rel (call_kept laws (rows_counted rel) run) (call_keeps_mark laws run) rel'
 
 #print axioms TextTimed.of_host_call
 

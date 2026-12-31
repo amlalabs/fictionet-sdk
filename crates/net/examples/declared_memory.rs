@@ -13,19 +13,17 @@ use core::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{FixedLoopback, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Error, Limits, Net, Secrets};
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(2).bytes(1500);
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
 /// datagrams in 1500 bytes. A queue holds at least 1452 bytes. The network
 /// talks to at most 8 hosts on its link at a time, and keeps at most 4 answers
 /// to pings that can't be sent yet.
-const MAX: Limits = Limits::new()
-    .udp_sockets(2)
-    .udp_datagrams(2)
-    .udp_queue_bytes(1500)
-    .neighbors(8)
-    .icmp_messages(4);
+const MAX: Limits<'_> = Limits::new().udp(&[(2, UDP)]).neighbors(8).icmp_messages(4);
 
 fn main() -> Result<(), Error> {
     // 4 frames of 1500 bytes.
@@ -50,7 +48,7 @@ fn main() -> Result<(), Error> {
     let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
     // These could be other limits, chosen while the program runs, as long as
     // they need no more memory than there is.
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, MAX).build_in(
+    let mut net = Net::builder_in(HardwareAddress::Ip, secrets, MAX).build_in(
         &mut memory,
         &mut device,
         Instant::ZERO,
@@ -58,8 +56,8 @@ fn main() -> Result<(), Error> {
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let receiver = net.bind_udp(9)?;
-    let sender = net.bind_udp(1000)?;
+    let receiver = net.bind_udp(9, UDP, UdpOptions::new())?;
+    let sender = net.bind_udp(1000, UDP, UdpOptions::new())?;
     let message = b"no heap";
     let to = Endpoint::new(address, 9);
     net.udp_mut(&sender)

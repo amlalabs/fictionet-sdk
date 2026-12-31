@@ -26,7 +26,7 @@ namespace TcpLayerTopCloseArriveHandoff
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Array U8 32#usize}
+  {config : TcpHostConfig} {key : Array U8 32#usize}
   {original start clocked stepped final whole : Tcp M B E R O}
   {donor listener : Usize} {previous next closed prepared accepted seated : conn.Conn B E}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -41,7 +41,7 @@ theorem handoff_final_witness
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs l)
     (timing : NotBeforeInv deviceMtu mem laws stepped cs l) (due : DueInv deviceMtu mem laws stepped cs l)
     {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting : Inc Msg}
@@ -66,7 +66,7 @@ theorem handoff_final_witness
     (pair : pairOf priorDonor.pair rx = priorDonor.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
-      rx (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin)
+      rx (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin)
     (unmapped : mappedSource priorDonor.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) next.bound waiting)
     (passive : listens waiting.log = true)
@@ -80,12 +80,12 @@ theorem handoff_final_witness
     let lf := l ++ events
     let opened : Inc Msg := { waiting with
       pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] }
-    opened.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig →
+    opened.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId listener next)) deviceMtu) key 0 tcpEndpointConfig →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [.host (.conn (slotRecordId listener next)
         ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
       (slotRecordId listener next) initial opened →
-    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
+    ∃ after, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
       ClockInv mem laws config key cookieKey deviceMtu final lf ∧ HostQueueInv mem laws final lf ∧
       RowsInv mem laws config key cookieKey deviceMtu final after lf ∧ NotBeforeInv deviceMtu mem laws final after lf ∧
       DueInv deviceMtu mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
@@ -185,7 +185,8 @@ theorem handoff_final_witness
   have postReads := calls.symm ▸ afterReads
   have donorBefore := TcpLayerTopTimersTickSlot.slotInv_of_invs before.clock_inv before.host_queue
     rows timing due donorActive.slot
-  have closedSlot := AcceptedHandoff.donor_slot_inv mem (after := after) (lf := lf) run donorBefore timeWait
+  have closedSlot := AcceptedHandoff.donor_slot_inv mem (after := after) (lf := lf) run
+    ((congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same run.donor_generation)).symm ▸ donorBefore) timeWait
     (timeWait_empty reads rows timing donorActive.slot timeWait)
   have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
     rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
@@ -202,7 +203,7 @@ theorem handoff_final_witness
       donorActive.matched four issued run.listener_inherits
   have last : (after (slotRecordId listener next)).getLast? = some opened := by
     rw [listenerAfter, List.getLast?_concat]
-  have finalRowWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+  have finalRowWf : RowSlotWf deviceMtu laws (config.places (slotRecordId listener accepted)) (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
     simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
   have donorFlag : (TcpLayerTopTimersTickReads.extendMany priorDonor
@@ -214,7 +215,7 @@ theorem handoff_final_witness
   rw [donorFlag] at terminal
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
-      (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
+      (by rw [AcceptedHandoff.listener_record_id mem run, preparedShape]; exact clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
       rfl listenerAfter quiet entriesOk rfl logged.1 values rfl alignedFrame donorAfter terminal receipt boundary
       (fun kept => by rw [calls]; exact kept.append (by simp [handoffEvents])) floor
   have changed :=
@@ -278,7 +279,7 @@ theorem public_handoff_of_accepted
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
     ClockInv mem laws config key cookieKey deviceMtu final lf →
     HostQueueInv mem laws final lf →
     RowsInv mem laws config key cookieKey deviceMtu final after lf →

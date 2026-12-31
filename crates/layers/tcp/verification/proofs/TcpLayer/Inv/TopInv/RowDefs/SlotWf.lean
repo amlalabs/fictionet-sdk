@@ -1,3 +1,4 @@
+import RfcFormTcpRowPlaces
 import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
@@ -65,14 +66,14 @@ structure ConnectedRowWfWith
 
 /-- The well-formedness of one slot's row, with `matched` as in `ConnectedRowWfWith`. -/
 structure RowSlotWfWith
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : RowPlaces)
     (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row.recv_buffer
   send_ring : RingWf (bufLaw laws) row.send_buffer
   recv_storage : ((bufLaw laws).view row.recv_buffer.storage).length = config.receive_bytes.val
   send_storage : ((bufLaw laws).view row.send_buffer.storage).length = config.send_bytes.val
-  early_rows : config.early_runs.val ≤ ((runsLaw laws).view row.early.rows).length
-  sacked_rows : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length
+  early_rows : ((runsLaw laws).view row.early.rows).length = config.early_runs.val
+  sacked_rows : ((runsLaw laws).view row.sacked.rows).length = config.runs.val
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
     (min row.recv.edge.val
@@ -117,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type}
 records and the settings a slot's invariant reads keeps `RowSlotWfWith`; the
 step states only the closed, listener and connected clauses of the new row. -/
 theorem RowSlotWfWith.frame
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
     {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
     (recv_buffer : row'.recv_buffer = row.recv_buffer)
     (send_buffer : row'.send_buffer = row.send_buffer)
@@ -162,7 +163,7 @@ theorem RowSlotWfWith.frame
 
 /-- The flight table of a slot's row as the planner's premise. -/
 theorem RowSlotWfWith.planning
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
     {matched : Prop} {row : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row) :
     PlanningFlightWf (runsLaw laws) row :=
   h.flight.planning
@@ -178,7 +179,7 @@ abbrev LastIncMatched (deviceMtu : Aeneas.Std.U32)
     row.generation.val > 0
 
 abbrev RowSlotWf (deviceMtu : Aeneas.Std.U32)
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : RowPlaces)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWfWith laws config (LastIncMatched deviceMtu laws last l nm row) row

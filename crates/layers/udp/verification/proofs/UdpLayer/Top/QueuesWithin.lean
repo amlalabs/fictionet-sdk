@@ -2,8 +2,8 @@ import UdpLayer.Inv.Sim
 
 /-! # The size of the send queues
 
-`QueuesWithin mem places octets s`: no send queue of `s` has more than `places` places for datagrams, nor more than
-`octets` octets. It stays when each socket's send queue keeps its size (`SameRoom`, `QueuesWithin.kept`). -/
+`QueuesWithin mem places octets s`: the send queue in row `i` of `s` has at most `places i` places for datagrams and at
+most `octets` octets. It stays when each socket's send queue keeps its size (`SameRoom`, `QueuesWithin.kept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpQueue
 
@@ -19,11 +19,12 @@ def SameRoom (old new : Socket M P) : Prop :=
     ∃ es' met' pay', View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst new.tx es' met' pay' ∧
       met'.length = met.length ∧ pay'.length = pay.length
 
-/-- Every send queue reads back, with at most `places` places and `octets` octets. -/
-def QueuesWithin (places octets : Nat) (s : Udp X M P R AD) : Prop :=
+/-- Every send queue reads back, the one in row `i` with at most `places i` places, and each with at most `octets`
+octets. -/
+def QueuesWithin (places : Usize → Nat) (octets : Nat) (s : Udp X M P R AD) : Prop :=
   ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
     ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
-      met.length ≤ places ∧ pay.length ≤ octets
+      met.length ≤ places i ∧ pay.length ≤ octets
 
 variable {mem}
 
@@ -36,7 +37,7 @@ theorem SameRoom.trans {old mid new : Socket M P} (first : SameRoom mem old mid)
   have ⟨_, _, _, view, places', octets'⟩ := second _ _ _ view
   ⟨_, _, _, view, places'.trans places, octets'.trans octets⟩
 
-theorem QueuesWithin.kept {places octets : Nat} {s s' : Udp X M P R AD} (within : QueuesWithin mem places octets s)
+theorem QueuesWithin.kept {places : Usize → Nat} {octets : Nat} {s s' : Udp X M P R AD} (within : QueuesWithin mem places octets s)
     (kept : ∀ i new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some new) →
       ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧ SameRoom mem old new) :
     QueuesWithin mem places octets s' := fun i new read =>

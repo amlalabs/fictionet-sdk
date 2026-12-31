@@ -70,7 +70,7 @@ structure SeatAck (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
 /-- What the composed step knows of the seat, the record and the <ACK>'s
 arrival on the seated row `cookieSynAckSent seatedRow sent`. -/
 structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s0 : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (at_ : Usize) (row : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg) (ends : conn.Ends)
     (peerMss : U16) (peerIsn : U32) (accepted : conn.Conn Bf Rn) (free : U64) (seatedRow : conn.Conn Bf Rn)
@@ -80,7 +80,7 @@ structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
     (ce : Bool) (reply : arrive.Reply) (c' : conn.Conn Bf Rn) : Prop where
   run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
     (TcpEffect.cookieAckOwed accepted free) seatedRow sent
-  op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y
+  op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y
   named : slotRecordId at_ row = nm
   localPort : ends.local_port = row.ends.local_port
   ack : SeatAck mem laws (TcpEffect.cookieSynAckSent seatedRow sent eff) c' sg bytes sack sackLen ce

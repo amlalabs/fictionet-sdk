@@ -204,13 +204,13 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
 
 /-- `go_slice_reads_open` on the SYN-RECEIVED log: the host reads the receive,
 its own reactions, the urgent report and the reactions `rs`. -/
-theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_reads_synRecv (rb : Nat → Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : SynRecvEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
@@ -219,9 +219,9 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       AgreedOk v r (inc.proto ++ [.received x]) inc.agreed)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (hnet : network inc.pair = some net)
-    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf (rb nm) deviceMtu key) inc.agreed inc.proto x)
     (hact : x.d.action = .process)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig inc.agreed
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (rb nm) deviceMtu key) tcpEndpointConfig inc.agreed
       (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       phase inc.agreed (inc.proto ++ [.received x]) = .synchronized ∧
@@ -250,13 +250,13 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hreact : AdvReactionOk (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) x m optRtt
+    (hreact : AdvReactionOk (tcpLocalConfigOf (rb nm) deviceMtu key) net inc.agreed (entries inc.log) x m optRtt
       optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
-    (hstep : ReactionStep deviceMtu rb key net inc.agreed inc.start.isReopened
+    (hstep : ReactionStep deviceMtu (rb nm) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
       rs) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm
         (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) (tcpCookieTags cookieKey) := by
@@ -266,7 +266,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_trace_synRecv rb key net lwB lwE env hm agreed hla htr hrecv hact hchallenge
+  have htr' := go_trace_synRecv (rb nm) key net lwB lwE env hm agreed hla htr hrecv hact hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨hT, -⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::

@@ -81,6 +81,40 @@ def OfSize (sockets : Sockets) (octets : Nat) : Prop := ∀ s ∈ sockets, s.oct
 
 variable {sockets : Sockets} {octets : Nat}
 
+theorem OfSize.bind (all : sockets.OfSize octets) (slot : Nat) (port : ReceivePort) :
+    (sockets.bind slot port).OfSize octets := by
+  intro s mem
+  obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp mem
+  rw [Sockets.bind, List.getElem?_modify] at at_
+  obtain ⟨old, there, rfl⟩ := Option.map_eq_some_iff.mp at_
+  split <;> exact all old (List.mem_of_getElem? there)
+
+theorem OfSize.close (all : sockets.OfSize octets) (port : ReceivePort) : (sockets.close port).OfSize octets := by
+  intro s mem
+  obtain ⟨old, there, rfl⟩ := List.mem_map.mp mem
+  split <;> exact all old there
+
+/-- With one size for all sockets, a lost datagram is judged by it. -/
+theorem OfSize.receiveBuffer (all : sockets.OfSize octets) {port : ReceivePort}
+    (bound : ∃ s ∈ sockets, s.port = some port) : sockets.receiveBuffer port = some octets := by
+  obtain ⟨found, is⟩ : ∃ found, sockets.find? (·.port = some port) = some found :=
+    Option.isSome_iff_exists.mp (List.find?_isSome.mpr (by simpa using bound))
+  rw [Sockets.receiveBuffer, is, Option.map_some, all found (List.mem_of_find?_eq_some is)]
+
+/-- So is a refused send. -/
+theorem OfSize.sendBuffer (all : sockets.OfSize octets) (some_ : sockets ≠ []) (boots : List ReceivePort)
+    (req : SendRequest) : sockets.sendBuffer boots req = some octets := by
+  dsimp only [Sockets.sendBuffer]
+  split
+  · next socket is => rw [all socket (List.mem_of_find?_eq_some is)]
+  · have sizes : sockets.map (·.octets) = List.replicate sockets.length octets :=
+      List.eq_replicate_iff.mpr ⟨List.length_map .., by simpa using fun s => all s⟩
+    rw [sizes, List.max?_replicate_of_pos (List.length_pos_iff.mpr some_)]
+
+/-- And every socket is a place. -/
+theorem OfSize.places (all : sockets.OfSize octets) (memory : octets ≠ 0) : sockets.places = sockets.length :=
+  List.countP_eq_length.mpr fun s mem => by simpa [all s mem] using memory
+
 end Sockets
 
 end Udp.Host

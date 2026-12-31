@@ -75,8 +75,8 @@ initialization send; or 0.0.0.0 under the permission while its port's
 binding holds it, valid as an initialization send; or 0.0.0.0 once its
 port's binding no longer holds it, refused `SourceNotLocal`. -/
 theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool} (f : Udp.Host.SendFacts)
-    (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m ⟨req, rep, ended⟩) :
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool} (f : Udp.Host.SendFacts)
+    (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) :
     ∃ A, SourceRead c f m req A := by
   obtain ⟨o, ho⟩ := hsend.outbound
   have hent := ho.entry
@@ -132,9 +132,9 @@ theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
 that fits, with the pseudo-header addresses `A` and the initialization flag
 of the send (`InitializationSend`): allowed by `rfc/udp`. -/
 theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     (ports boots : List Udp.Host.ReceivePort) {A : Udp.IpAddrs}
-    (hsend : SendOf c pay m ⟨req, rep, ended⟩) (hA : SameIp m.local m.remote A)
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hA : SameIp m.local m.remote A)
     (hsok : Udp.Host.SourceOk (sendFactsOf c ports boots req) (toAddress m.local) req.destination)
     (hsfits : Udp.Host.SendFits (sendFactsOf c ports boots req) req) :
     Udp.Host.SendAllowed (sendFactsOf c ports boots req) req
@@ -155,11 +155,7 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
   obtain ⟨hopt, hrl⟩ := hsend.no_options
   have hrep := hsend.reported
   have hssrc := hsend.source
-  have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := by
-    rw [← hdest]
-    match m.local, m.remote, A, hA with
-    | .V4 _, .V4 _, .v4 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
-    | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
+  have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := hdest ▸ hA.ipAddrs
   have hchkAddrs : (Udp.Host.sendCtx (sendFactsOf c ports boots req) req A).checksumAddrs = A := by
     cases A <;> rfl
   have hssrc' : Udp.Host.sendSource (sendFactsOf c ports boots req) req = some (toAddress m.local) :=
@@ -182,8 +178,8 @@ theorem bootstrap_of_bootsNow
     {c : Cfg}
     {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) (hB : mem.BOOTSTRAP = ok .Acquiring)
-    {m : Meta} {pay : List U8} {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
-    (hbn : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m) (hsend : SendOf c pay m ⟨req, rep, ended⟩)
+    {m : Meta} {pay : List U8} {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
+    (hbn : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m) (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩)
     (ports : List Udp.Host.ReceivePort) :
     (sendFactsOf c ports q.host.bootstrap req).bootstrap = true := by
   obtain ⟨-, j, sj, hat⟩ := hbn

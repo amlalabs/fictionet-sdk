@@ -1,10 +1,11 @@
 import UdpLayer.Top.Form.LiveSettings
-import UdpLayer.Top.Join.ReportPullForm
+import UdpLayer.Top.Form.Pull
 
 /-! # UDP's form over settings that change
 
-`udpConfiguredForm` is `udpPullForm` with two events more: `.configure` sets the settings the later
-events are judged under, and `.grow` makes one more row. Without them the form reads `udpPullForm`'s logs
+`udpConfiguredForm` is `udpPullForm` with three events more: `.configure` sets the settings the later
+events are judged under, `.grow` makes one more socket, with no memory, and `.refit` gives a socket queues of a size, or
+takes them away. Without them the form reads `udpPullForm`'s logs
 (`udpConfiguredForm_lift_pull`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
@@ -19,15 +20,20 @@ structure RunWithConfig where
   res : Udp.Host.RunWithResolution
   live : Option UdpLiveCfg := none
 
-/-- Evolving-configuration UDP RFC events: ordinary `UdpPullEvent`s plus internal `.configure`, which leaves the
-number of rows, and `.grow`, which adds one and changes no other setting. -/
+/-- The same run with these sockets. -/
+def RunWithConfig.withSockets (run : RunWithConfig) (sockets : Udp.Host.Sockets) : RunWithConfig :=
+  { run with res := { run.res with udp := { run.res.udp with sockets } } }
+
+/-- Evolving-configuration UDP RFC events: ordinary `UdpPullEvent`s, internal `.configure` and `.grow`,
+and `.refit`, which asks for queues of `octets` octets at `slot` and is told whether they are there. -/
 inductive UdpConfiguredEvent where
   | pull (event : UdpPullEvent)
   | configure (live : UdpLiveCfg)
   | grow
+  | refit (slot octets : Nat) (done : Bool)
 
 def udpConfiguredInit (facts₀ : Udp.Host.Facts) (q : RunWithConfig) : Prop :=
-  facts₀.Coherent ∧ q = { res := { udp := { host := { ports := [] } } }, live := none }
+  facts₀.Coherent ∧ q = { res := { udp := { host := { ports := [] }, sockets := facts₀.sockets } }, live := none }
 
 def UdpConfiguredEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : RunWithConfig)
     (ev : UdpConfiguredEvent) (after : RunWithConfig) : Prop :=
@@ -37,21 +43,24 @@ def UdpConfiguredEvent.step (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (before : R
       Udp.Host.ResolutionEvent.step (Message := Msg)
         (effectiveConfigFacts facts₀ c₀ before.live) before.res e after.res
   | .pull (.reportPull _) => after = before
-  | .configure lv => lv.slotCount = (cfgWithLive c₀ before.live).slotCount ∧ after = { before with live := some lv }
-  | .grow =>
-      let now := UdpLiveCfg.ofCfg (cfgWithLive c₀ before.live)
-      after = { before with live := some { now with slotCount := now.slotCount + 1 } }
+  | .configure lv => after = { before with live := some lv }
+  | .grow => after = before.withSockets before.res.udp.sockets.grow
+  | .refit slot octets done => ∃ sockets,
+      before.res.udp.sockets.Refits (∃ sent ∈ before.res.udp.sending, sent.slot = slot) slot octets done sockets ∧
+        after = before.withSockets sockets
 
 /-- Evolving-configuration UDP `Rfc` with unchanged boundary types and `udpPullReading`. -/
 def udpConfiguredForm (facts₀ : Udp.Host.Facts) (c₀ : Cfg) :
     Rfc UdpConfiguredEvent (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput)
-      (Sum (Udp.Host.Up Msg) Bool) (Sum Udp.Host.Call Unit) Udp.Host.ToIp :=
+      (Sum (Udp.Host.Up Msg) UdpSaid) (Sum Udp.Host.Call UdpAsk) Udp.Host.ToIp :=
   Rfc.ofSteps (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀)
     (fun q => q.res.pending = [] ∧ q.res.udp.errors = [])
-    (fun | .pull e => (udpPullForm facts₀).below e | .configure _ | .grow => [])
-    (fun | .pull e => (udpPullForm facts₀).above e | .configure _ | .grow => [])
-    (fun | .pull e => (udpPullForm facts₀).up e | .configure _ | .grow => [])
-    (fun | .pull e => (udpPullForm facts₀).down e | .configure _ | .grow => [])
+    (fun | .pull e => (udpPullForm facts₀).below e | .configure _ | .grow | .refit .. => [])
+    (fun | .pull e => (udpPullForm facts₀).above e | .configure _ | .grow => []
+         | .refit slot octets _ => [.inr (.refit slot octets)])
+    (fun | .pull e => (udpPullForm facts₀).up e | .configure _ | .grow => []
+         | .refit _ _ done => [.inr (.refitted done)])
+    (fun | .pull e => (udpPullForm facts₀).down e | .configure _ | .grow | .refit .. => [])
     (fun _ => none)
 
 /-- Reading the images of a list is reading the list, where each image reads as its source. -/
@@ -66,7 +75,7 @@ theorem udpConfiguredForm_lift_pull {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {log : List UdpPullEvent} {history : List UdpPullHistoryItem}
     {qRes : Udp.Host.RunWithResolution}
     (hRun : Rfc.Runs (fun st : Udp.Host.RunWithResolution =>
-        facts₀.Coherent ∧ st = { udp := { host := { ports := [] } } })
+        facts₀.Coherent ∧ st = { udp := { host := { ports := [] }, sockets := facts₀.sockets } })
       (Udp.Host.ResolutionEvent.step (Message := Msg) facts₀) (udpPullLog log) qRes)
     (hKept : Kept (udpPullForm facts₀) udpPullReading log history) :
     Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀)
@@ -74,7 +83,7 @@ theorem udpConfiguredForm_lift_pull {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     Kept (udpConfiguredForm facts₀ c₀) udpPullReading (log.map UdpConfiguredEvent.pull) history := by
   have liftRun : ∀ (l : List UdpPullEvent) (q : Udp.Host.RunWithResolution),
       Rfc.Runs (fun st : Udp.Host.RunWithResolution =>
-          facts₀.Coherent ∧ st = { udp := { host := { ports := [] } } })
+          facts₀.Coherent ∧ st = { udp := { host := { ports := [] }, sockets := facts₀.sockets } })
         (Udp.Host.ResolutionEvent.step (Message := Msg) facts₀) (udpPullLog l) q →
       Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀)
         (l.map UdpConfiguredEvent.pull) { res := q, live := none } := by
@@ -112,12 +121,11 @@ theorem udpConfiguredForm_lift_pull {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
 /-- Appending `.configure lv` updates `q.live` on unchanged boundary history `h`. -/
 theorem udpConfiguredForm_configure_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig} (lv : UdpLiveCfg)
-    (rows : lv.slotCount = (cfgWithLive c₀ q.live).slotCount)
     (hRun : Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) l q)
     (hKept : Kept (udpConfiguredForm facts₀ c₀) udpPullReading l h) :
     Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) (l ++ [.configure lv]) { q with live := some lv } ∧
     Kept (udpConfiguredForm facts₀ c₀) udpPullReading (l ++ [.configure lv]) h := by
-  have run' := Rfc.Runs.snoc hRun (show UdpConfiguredEvent.step facts₀ c₀ q (.configure lv) _ from ⟨rows, rfl⟩)
+  have run' := Rfc.Runs.snoc hRun (show UdpConfiguredEvent.step facts₀ c₀ q (.configure lv) _ from rfl)
   refine ⟨run', ⟨_, run'⟩, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, List.flatMap_singleton, show (udpConfiguredForm facts₀ c₀).below (.configure lv) = [] from rfl, List.append_nil]; exact hKept.below
   · rw [List.flatMap_append, List.flatMap_singleton, show (udpConfiguredForm facts₀ c₀).above (.configure lv) = [] from rfl, List.append_nil]; exact hKept.above

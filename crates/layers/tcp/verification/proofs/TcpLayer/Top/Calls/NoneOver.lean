@@ -24,6 +24,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {t : U64}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- At `t` no open connection is over. -/
 def NoneOver (mem : memory.Memory M Bf Rn Rw Ow) (t : U64) (s : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -57,7 +58,7 @@ theorem NoneOver.of_pull (none_ : NoneOver mem t s)
 /-- The place a settlement clears is CLOSED, and every other place stays. -/
 theorem NoneOver.of_settle (none_ : NoneOver mem t s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem s at_ = ok (did, after)) : NoneOver mem t after := by
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, after)) : NoneOver mem t after := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
@@ -72,7 +73,7 @@ section readings
 
 variable (none_ : NoneOver mem t s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   {cs : Nat → List (Inc Msg)}
-  (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (project l)) cs (tcpCookieTags cookieKey))
   {nm : Nat} (named : nm ∈ names (toHostLog (project l))) {c : Inc Msg} {log : List (Ev Msg)}
   (now_ : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))

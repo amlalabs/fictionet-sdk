@@ -17,8 +17,9 @@ network inside the program, so it runs anywhere:
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::socket::LocalPort;
+use fictionet::net::socket::udp::{UdpBuffers, UdpOptions};
+use fictionet::net::{Error, Net, Secrets};
 use fictionet::net::address::HardwareAddress;
-use fictionet::net::{Error, Limits, Net, Secrets};
 use fictionet::{Address, Cidr};
 
 fn main() -> Result<(), Error> {
@@ -33,14 +34,13 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let limits = Limits::new().udp_sockets(2);
-    let mut net =
-        Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let server = net.bind_udp(7000)?;
-    let client = net.bind_udp(LocalPort::Any)?;
+    let (buffers, options) = (UdpBuffers::new(), UdpOptions::new());
+    let server = net.bind_udp(7000, buffers, options)?;
+    let client = net.bind_udp(LocalPort::Any, buffers, options)?;
     net.udp_mut(&client).send_to(b"hello", (address, 7000))?;
     net.poll(Instant::ZERO, &mut device); // sends it
     net.poll(Instant::ZERO, &mut device); // receives it

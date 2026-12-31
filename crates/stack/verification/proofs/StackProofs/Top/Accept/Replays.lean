@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollNetTrace
 
 /-! # The calls of a trace, one after the other, make a replay
 
@@ -24,7 +25,7 @@ def CallReplays (o : Offsets) (s : Settings) {p : PublicProfile} (shows : ∀ p,
     {device left : D} (call : PublicCall (p.on driver) ⟨iface, device, sockets⟩ ⟨iface', left, sockets'⟩)
     {g : Program} {r : Records}, Stands iface sockets g r →
     ∃ step more told tcpNow, shows (p.on driver) _ _ call step ∧ RecordsHold o s (r.and more) ∧
-      CallShows o s g r more step tcpNow ∧ Tells o s (r.and more) more g told step ∧
+      CallShows o s g told r more step tcpNow ∧ Tells o s r more g told step ∧
       (sends step.call = true → PollDoes o s (told.after o s step (r.and more) more tcpNow) r more step) ∧
       Stands iface' sockets' (told.after o s step (r.and more) more tcpNow) (r.and more)
 
@@ -34,7 +35,7 @@ theorem CallReplays.through {o : Offsets} {s : Settings} {p : PublicProfile} {sh
     {Stands : p.Iface → p.Sockets → Program → Records → Prop} (law : CallReplays o s shows Stands)
     {Done : List Step → Program → Records → Prop}
     (next : ∀ {done : List Step} {g : Program} {r : Records} (step : Step) (more : Records) (told : Program) (tcpNow : Nat),
-      Done done g r → RecordsHold o s (r.and more) → CallShows o s g r more step tcpNow → Tells o s (r.and more) more g told step →
+      Done done g r → RecordsHold o s (r.and more) → CallShows o s g told r more step tcpNow → Tells o s r more g told step →
       (sends step.call = true → PollDoes o s (told.after o s step (r.and more) more tcpNow) r more step) →
       Done (done ++ [step]) (told.after o s step (r.and more) more tcpNow) (r.and more))
     {iface lastIface : p.Iface} {sockets finalSockets : p.Sockets}

@@ -132,7 +132,7 @@ theorem ceRoute_of_slot {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
 closing timer: no timer is due at the stepped clock (`wake_of_quiet`), and a
 row with no closing timer has no TIME-WAIT deadline. -/
 theorem ceRoute_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

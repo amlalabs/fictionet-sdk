@@ -63,7 +63,7 @@ private theorem datagram_of_segment {src dst : Address} {x : SegmentIn} : ∀ {h
 unicast datagram addressed to the connection's local address. -/
 private theorem unicast_of_received (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (own : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} {x : Tagged Msg} {pair : Lookup.Pair Address} {r : Rx} {m : RecvMore}
     (onRecord : x ∈ subLog nm (toHostLog (project l))) (isPair : x.pair = some pair)
@@ -100,7 +100,7 @@ local address. -/
 private theorem local_end_of_active
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (own : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (inside : nm ∈ names (toHostLog (project l)))
     (openFirst : Uniq.OpenFirst (subLog nm (toHostLog (project l))))
@@ -147,7 +147,7 @@ address from an active OPEN on its record or from a unicast datagram IP handed u
 private theorem local_end_of_start
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (own : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (inside : nm ∈ names (toHostLog (project l)))
     (openFirst : Uniq.OpenFirst (subLog nm (toHostLog (project l))))
@@ -177,7 +177,7 @@ from an active OPEN on its record or from a unicast datagram IP handed up. -/
 private theorem local_end_of_log
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (own : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (inside : nm ∈ names (toHostLog (project l)))
     (openFirst : Uniq.OpenFirst (subLog nm (toHostLog (project l))))
@@ -217,7 +217,7 @@ theorem TcpRel.connection_local_end
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat}
     {cs : Nat → List (Inc Msg)}
     (named : nm ∈ names (toHostLog (project l)))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log))

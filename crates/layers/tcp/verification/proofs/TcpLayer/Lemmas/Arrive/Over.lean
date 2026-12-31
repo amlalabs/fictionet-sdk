@@ -44,7 +44,7 @@ section
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `HeldThen` over a larger relation. -/
 theorem heldThen_mono {S E B U W D Bl' Ab Rq Rd Rf Ur Q A N K : Type}
@@ -64,7 +64,7 @@ theorem heldThen_mono {S E B U W D Bl' Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- The `arrive` obligation with every state it relates (`Rel`) given. -/
 def ArriveOblOver (mem : memory.Memory M Bf Rn Rw Ow)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -79,7 +79,7 @@ def ArriveOblOver (mem : memory.Memory M Bf Rn Rw Ow)
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
      (a = .Done ∧ OwesReply mem s now ∧
-      MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+      MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
         (tcpReading.below (downs h) (.record b)) ∧
       ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
@@ -106,7 +106,7 @@ theorem ArriveOblOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) 
 
 /-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
 record is taken below. -/
-def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
+def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
@@ -138,11 +138,11 @@ theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → 
 /-- A state related to the grown log `l'` whose rows are those of `s` and whose
 witness is `cs`, the witness of `s`. -/
 def RowsKeptAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
   TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧ s'.rows = s.rows ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧ DueInv deviceMtu mem laws s' cs l'
 
 /-- `ArriveObl` from its form over `RowsKeptAt`. -/
@@ -156,7 +156,7 @@ theorem ArriveOblOver.toArriveObl_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat 
 (the same count and the same row at every slot, `TcpRowsEquiv`'s row half) and
 whose witness is `cs`, the witness of `s`. -/
 def RowsSameAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
   TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
@@ -164,17 +164,17 @@ def RowsSameAt (mem : memory.Memory M Bf Rn Rw Ow)
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧ DueInv deviceMtu mem laws s' cs l'
 
 /-- A state related to the grown log `l'` at the witness `cs` of `s`, whose row
 table is that of `s` with one row's clock moved forward (`row.now ≤ x`). -/
 def RowBumpAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
   TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧
     DueInv deviceMtu mem laws s' cs l' ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =

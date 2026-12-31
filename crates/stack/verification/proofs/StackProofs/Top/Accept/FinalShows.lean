@@ -6,6 +6,7 @@ import StackProofs.Top.Accept.LateRest
 import StackProofs.Top.Accept.RefusedCause
 import StackProofs.Top.Accept.RefusedOwn
 import StackProofs.Top.Accept.MakesPlace
+import StackProofs.Top.Accept.MakesTcpPlace
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.CarriedRun
 import StackProofs.Top.Accept.AskedRun
@@ -113,8 +114,9 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
   | _ => exact c.readsRest said rfl
 
 theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) :
-    CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step) where
+    (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) {told : Program}
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) :
+    CallShows codeOffsets s g told r (recordsSeen seen items) step (CallRan.tcpNow g step) where
   frames := run_frames c.ordered c.stood.with_.settings.limit c.ran items
   carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.with_.settings.limit c.ran items
   link := c.linkOnClock
@@ -137,6 +139,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   stations := c.stationsRight
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items
   places := c.makesPlace
+  tcpPlaces := c.makesTcpPlace tells
   clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
   tcpClock := tcpClock g step
   calls quiet x member := by

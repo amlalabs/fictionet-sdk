@@ -47,7 +47,7 @@ theorem MadeAt.no_deferral (made : MadeAt r t es) (time nm : Nat) : .deferred ti
   fun member => (made _ member).2.2 time nm rfl
 
 /-- The tick of the host's clock is made by the timers. -/
-theorem MadeAt.of_clock {receiveBytes : Aeneas.Std.Usize} {deviceMtu : Aeneas.Std.U32}
+theorem MadeAt.of_clock {receiveBytes : Nat → Aeneas.Std.Usize} {deviceMtu : Aeneas.Std.U32}
     {key : Aeneas.Std.Array Aeneas.Std.U8 32#usize} {cookieKey : Option TcpCookieKey}
     {moved : Prop} [Decidable moved] {tick : Nat}
     (timed : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).At t

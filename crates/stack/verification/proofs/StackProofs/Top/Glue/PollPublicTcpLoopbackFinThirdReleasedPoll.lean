@@ -126,7 +126,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
     (timeWait : 0#u64 < receiver.incarnation.timers.time_wait)
     (idleTimer : 0#u64 < receiver.incarnation.timers.idle)
     (rto : 0#u64 < rtoMs receiver)
-    (udpErr : release.released.udp.udp.send_error = none) (udpCount : release.released.udp.count = 0#usize) :
+    (udpErr : release.released.udp.udp.send_error = none) (noUdp : NoUdpSocket release.released.udp) :
     ∃ result : LoopbackTcpThirdReleasedPoll second.ifcAfter release.released second.frame
         (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra,
       LoopbackFinSentReadback (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) result.sent := by
@@ -175,10 +175,10 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
     tcp_settle_not_closed (loopbackTcpRowsOf_row0 sent clientAfter extra) (by rw [sentState]; intro closed; cases closed)
   have finish := finish_egress_poll_leaving_slot0_open beforeFinish (loopbackServerLeavingEntry entry)
     clientEntry extraEntry rfl release.room release.pending planningReports rfl rowCount entries rfl
-    clientEntryLive spareEntryLive settle
+    clientEntryLive spareEntryLive settle noUdp.leaving
   have called : beforeFinish.tcp.called = true := release.called
   rw [called, Bool.true_or] at finish
-  have pull := bare_ip_loopback_pull_phase_quiet second.ifcAfter received second.quiet reports udpErr udpCount
+  have pull := bare_ip_loopback_pull_phase_quiet second.ifcAfter received second.quiet reports udpErr noUdp
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf queued.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment 8185#u16) [] [])
   obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
@@ -198,7 +198,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked release.released 0#u64) (release.udpQuiet.trans second.udpQuiet)
     have h := bare_ip_loopback_pull_phase_quiet second.ifcAfter (tableClocked release.released 0#u64) second.quiet
-      (by rw [release.host]; exact second.reports) udpErr udpCount
+      (by rw [release.host]; exact second.reports) udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
     ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released _ received pulled socketsAfter

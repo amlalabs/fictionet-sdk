@@ -25,7 +25,7 @@ theorem new_rows
       conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst original = ok row := by
-  obtain ⟨-, -, ⟨count, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
+  obtain ⟨⟨count, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
   obtain ⟨countRead, seated⟩ := TcpLayerTopStart.reset_rows_spec rows counted reset
   by_cases inside : i.val < count.val
   · exact seated i inside row present

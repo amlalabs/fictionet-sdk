@@ -49,7 +49,7 @@ theorem linked_append_reincarnate (c c' c_new : Conn Msg) (hs : c'.start = c.sta
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
 (`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`). The old and new
 incarnations retain the completed host handoff readings. -/
-theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
@@ -65,18 +65,18 @@ theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.T
     (hchoice : nextStart (extendLast c (.entry (.wire (.closed t cause)))).toConn = .listen →
       c_new.start = .listen)
     (hcloseEvent : EvOk
-      (cfgOf secret).mmsSAtOpen (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
+      (cfgOf secret).host.mmsSAtOpen (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
       (.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩)
-      (cfgOf secret).dropListenSynFin)
+      (cfgOf secret).host.dropListenSynFin)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : cause ≠ .handOff)
-    (hok' : (extendLast c (.entry (.wire (.closed t cause)))).Ok cfgOf secret tolPpm cfg
+    (hok' : (extendLast c (.entry (.wire (.closed t cause)))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
-    (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
-    (hre' : IncReopens cfgOf secret tolPpm
+    (hok_new : c_new.Ok (ownConfig cfgOf nm) secret tolPpm cfg)
+    (hre' : IncReopens (ownConfig cfgOf nm) secret tolPpm
       (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩])
@@ -324,7 +324,7 @@ theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.T
       have htb' : tb = t := by simp [HostEv.time, x, Ev.time, Entry.time] at htb; exact htb.symm
       subst htb'; exact ht a ha ta hta
 
-theorem hostReads_snoc_reincarnate {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reincarnate {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
@@ -342,10 +342,10 @@ theorem hostReads_snoc_reincarnate {cookies : Option TcpProtoSpec.Cookie.Tag} {S
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
-    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok cfgOf secret tolPpm cfg
+    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
-    (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
-    (hre' : IncReopens cfgOf secret tolPpm
+    (hok_new : c_new.Ok (ownConfig cfgOf nm) secret tolPpm cfg)
+    (hre' : IncReopens (ownConfig cfgOf nm) secret tolPpm
       (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])

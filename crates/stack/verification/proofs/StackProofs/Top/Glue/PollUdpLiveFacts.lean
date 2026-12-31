@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- All 11 `LayerFactsOf` equations remain valid at any evolved live configuration `live`. -/
+/-- All `LayerFactsOf` equations remain valid at any evolved live configuration `live`. -/
 theorem layerFactsOf_effective {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     (lf : LayerFactsOf c₀ facts₀) (live : Option UdpLiveCfg) :
     LayerFactsOf (cfgWithLive c₀ live) (effectiveConfigFacts facts₀ c₀ live) := by
@@ -23,9 +23,7 @@ theorem layerFactsOf_effective {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
   | none => exact lf
   | some _ =>
     exact { settings := lf.settings
-            send_buffer := lf.send_buffer
             max_send_options := lf.max_send_options
-            max_ports := rfl
             host_addresses := rfl
             send_tunnel_ports := lf.send_tunnel_ports
             local_fragmentation := lf.local_fragmentation
@@ -51,9 +49,10 @@ theorem udpPullReading_above_call_inl (h : List UdpPullHistoryItem) (request : Q
       | answer a => cases a with
         | inl v => exact congrArg (List.cons _) ih
         | inr p => cases p with
-          | Up v => exact congrArg (List.cons _) ih
-          | Taken => exact ih
-          | Nothing => exact ih
+          | pulled p => cases p with
+            | Up v => exact congrArg (List.cons _) ih
+            | Taken | Nothing => exact ih
+          | refitted _ => exact ih
       | never r => exact congrArg (List.cons _) ih
     | above a => cases a with
       | unit _ _ | request _ | refusal _ => exact ih
@@ -62,7 +61,9 @@ theorem udpPullReading_above_call_inl (h : List UdpPullHistoryItem) (request : Q
       | record _ | never _ => exact ih
       | answer a => cases a with
         | inl _ => exact ih
-        | inr p => cases p <;> exact ih
+        | inr p => cases p with
+          | pulled p => cases p <;> exact ih
+          | refitted _ => exact ih
     | below _ | offered _ | unsent _ | down _ | deferred _ | released | failedUp _ | failed _ | resolving _ | waiting _ =>
       exact ih
 

@@ -23,10 +23,10 @@ variable (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include entriesLaw
 
-/-- A write of one entry that leaves its settings, or makes it new, keeps the
+/-- A write of one entry that leaves its settings, or makes it new, and one more empty entry keep the
 stored timeouts fitting. -/
 theorem tcpTableSettingsFit_frame : TcpSettingsFrame tcp (TcpTableSettingsFit tcp) where
-  same fit kept := TcpTableSettingsFit.same_entries fit kept.entries
+  same fit kept := TcpTableSettingsFit.same_entries fit kept
   forgot rooms fit := by
     intro final read i entry found
     obtain ⟨_, _, was, now, _, same⟩ := rooms.read entriesLaw
@@ -54,16 +54,24 @@ theorem tcpTableSettingsFit_frame : TcpSettingsFrame tcp (TcpTableSettingsFit tc
       obtain rfl := Library.ok_inj (read.symm.trans (readBack _ (by simp [Slice.length])))
       rw [same] at found
       exact fit readBefore found
+  grown fit grown := by
+    intro final read i entry found
+    rcases grown.entry entriesLaw read found with ⟨_, was, at_⟩ | rfl
+    · exact fit was at_
+    · rw [sockets.TcpEntry.EMPTY]; exact tcpSettingsFit_new
 
 theorem tcpTableSettingsFit_set : TcpSettingsSet tcp (TcpTableSettingsFit tcp) := by
   intro _ _ _ _ _ ran fit _
   exact TcpTableSettingsFit.set_options entriesLaw fit ran
 
 /-- One public call keeps the stored timeouts fitting. -/
-theorem SocketSetStep.keeps_settings_fit {before after : Socks} (step : SocketSetStep tcp udp before after)
+theorem SocketSetStep.keeps_settings_fit
+    (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp)
+    {before after : Socks} (step : SocketSetStep tcp udp before after)
     (fit : TcpTableSettingsFit tcp before.tcp) : TcpTableSettingsFit tcp after.tcp := by
   intro _
-  exact (tcpTableSettingsFit_frame entriesLaw).step (tcpTableSettingsFit_set entriesLaw) step fit
+  exact (tcpTableSettingsFit_frame entriesLaw).step (tcpTableSettingsFit_set entriesLaw) laws memory step fit
 
 #print axioms SocketSetStep.keeps_settings_fit
 end StackGlue.Poll

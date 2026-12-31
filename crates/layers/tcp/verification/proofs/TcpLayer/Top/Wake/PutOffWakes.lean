@@ -30,7 +30,7 @@ theorem wake_set_by_put_off (rel : TcpRel mem laws config key cookieKey deviceMt
   obtain ⟨count, counted, inside, read⟩ := slot
   obtain ⟨_, run', -, early⟩ := TcpLayerTopTimersWakeStep.earliest_deferred_with_bounds mem laws.rows s count counted
     (fun _ _ inside read =>
-      TcpLayerTopTimersPlan.planOf_total mem laws config key rows.rows ⟨count, counted, inside, read⟩)
+      TcpLayerTopTimersPlan.planOf_total mem laws (config.after l) key rows.rows ⟨count, counted, inside, read⟩)
     _ ((owedLaw laws).as_ref s.owed)
   change Tcp.earliest mem s = ok w at run
   simp only [TcpEffect.Tcp.earliest_eq, some_, ↓reduceIte] at run

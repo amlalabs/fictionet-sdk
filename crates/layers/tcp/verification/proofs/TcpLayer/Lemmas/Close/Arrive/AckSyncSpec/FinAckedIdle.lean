@@ -10,13 +10,14 @@ all the text, and the FIN is not unsent either (`fin_acked_idle`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopCloseArriveAckSyncSpec
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveFinAcked
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {matched : Prop} {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+  {config : RowPlaces} {matched : Prop} {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
   {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {step : arrive.Step} {ack at_ : U64}
 
 /-- Past the ACK of our FIN no text and no FIN is left to send. -/

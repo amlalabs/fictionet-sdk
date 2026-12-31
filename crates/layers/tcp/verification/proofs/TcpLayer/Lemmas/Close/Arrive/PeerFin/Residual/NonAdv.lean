@@ -101,13 +101,13 @@ section PerSlice
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Unconditional `AdvReactionOk` on any non-advancing open-data peer-`<FIN>` arrival**
 (`ack.val ≤ c.send.una.val`, with `optRtt = none`, `optUrg = none`, `optCong = none`,
 `emitCwndRed = false`): because `acksNew = false`, no newly-acknowledged send exists and
 `repairs = false`, discharging all 7 conjuncts of `AdvReactionOk` unconditionally. -/
-theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
+theorem peerFin_nonAdv_advReactionOk {config : RowPlaces} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}
@@ -177,7 +177,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
 
 /-- `peerFin_nonAdv_advReactionOk` with any urgent report in the burst: the clauses on the
 congestion record and the window reduction read none of it. -/
-theorem peerFin_nonAdv_advReactionOk_urg {l : List (CallsEv Msg)} {nm : Nat}
+theorem peerFin_nonAdv_advReactionOk_urg {config : RowPlaces} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64} {ceHon : Bool}

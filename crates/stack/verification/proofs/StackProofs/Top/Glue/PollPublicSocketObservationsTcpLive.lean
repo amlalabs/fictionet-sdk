@@ -20,7 +20,8 @@ structure TcpLiveObservations (tcp : sockets.TcpMemory TM TE B G C O)
     (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (table : sockets.tcp.TcpSockets TM TE B G C O)
     (handle : sockets.TcpHandle) (slot : Usize) (entry : sockets.TcpEntry) (row : conn.Conn B G) : Prop where
   status : ∃ status, sockets.tcp.TcpSockets.status tcp table handle = ok (.Ok status) ∧
-    TcpLiveStatus (bufLaw laws) table entry row status
+    TcpLiveStatus (bufLaw laws) (TcpProtoSpec.HostCalls.rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst
+      table.host.rows slot.val) entry row status
   peek : ∀ max, ∃ answer, sockets.tcp_data.TcpSockets.peek tcp table handle max = ok answer ∧
     TcpLivePeek (bufLaw laws) row max answer
   /-- It changes the table by no more than the count of shown octets of its own entry. -/

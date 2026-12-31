@@ -5,7 +5,6 @@ import StackProofs.Top.Accept.KeepsPollSends
 import StackProofs.Top.Accept.KeepsSetIpAddrs
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Accept.KeepsTakes
-import StackProofs.Top.Accept.KeepsTcpAccept
 import StackProofs.Top.Accept.KeepsTcpAdd
 import StackProofs.Top.Accept.KeepsTcpData
 import StackProofs.Top.Accept.KeepsTcpEnding
@@ -21,7 +20,7 @@ import StackProofs.Top.Accept.KeepsUdpTakes
 
 /-! # The ledger after a call
 
-`keepsProgram` is `KeepsProgram` for every call, whatever it answers. -/
+`keepsProgram` is `KeepsProgram` for every call on one socket at most, whatever it answers. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -31,8 +30,8 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after) :
-    KeepsProgram codeOffsets s call := by
+theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
+    (one : call.onListener = false) : KeepsProgram codeOffsets s call := by
   cases call with
   | poll | pollEgress => exact keepsProgram_poll_sends _ rfl
   | pollIngressSingle => apply keepsProgram_pollIngressSingle
@@ -54,7 +53,7 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   | addTcp => apply keepsProgram_addTcp
   | removeTcp => apply keepsProgram_removeTcp
   | releaseTcp => apply keepsProgram_releaseTcp
-  | accept => apply keepsProgram_accept
+  | openListener | accept | closeListener | abortListener | setListenerOptions => cases one
   | listen => apply keepsProgram_listen
   | connect => apply keepsProgram_connect
   | setTcpOptions _ _ _ answer =>

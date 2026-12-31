@@ -9,7 +9,7 @@ import TcpLayer.Top.Join.RecordEveryReading
 
 /-! # What an OPEN answers, in every reading of the log
 
-The row of a place says whether the place is in LISTEN, holds a connection or has no room, and the other rows
+The row of a place says whether the place is in LISTEN, holds a connection, has memory or has no room, and the other rows
 and the ring of resets say whether the pair is taken or waits for a reply. Each is the same in every reading
 of the log, so the causes of `PassiveSays` and `ActiveSays` are those of `OpenAnswer`. -/
 
@@ -24,7 +24,7 @@ set_option autoImplicit false
 namespace TcpLayerAcceptance
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {hBase : List LayerEv}
   {cs own : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
 
@@ -49,7 +49,7 @@ theorem lastName_iff (rows : RowsInv mem laws config key cookieKey deviceMtu s o
 section Place
 
 variable (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
-  (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (project l)) cs (tcpCookieTags cookieKey))
 
 include rel
@@ -110,14 +110,19 @@ theorem held_iff (ends : conn.Ends) :
 
 omit reads
 
-/-- A place with a row has no room exactly when its row cannot be opened. -/
-theorem noRoom_iff
+/-- A place with memory has no room exactly when its row cannot be opened. -/
+theorem noRoom_iff {memory : RowPlaces} (has : memory.HasMemory)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
-    NoRoom true l at_.val ↔ ¬ CanReopen s row := by
+    NoRoom memory l at_.val ↔ ¬ CanReopen s row := by
   obtain ⟨own, -, rows, -, -⟩ := rel.witness
   unfold NoRoom CanReopen
   rw [reportWaits_iff rel read, lastName_iff rows]
-  simp only [reduceCtorEq, false_or, ne_eq, not_and_or, not_not, Bool.not_eq_false, or_comm]
+  simp only [has, not_true_eq_false, false_or, ne_eq, not_and_or, not_not, Bool.not_eq_false, or_comm]
+
+theorem busy_noRoom {memory : RowPlaces}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (no : ¬ CanReopen s row) : NoRoom memory l at_.val :=
+  (em memory.HasMemory).elim (fun has => (noRoom_iff rel has read).mpr no) .inl
 
 /-- The ring holds a SYN,ACK of `ends` exactly when one waits for the pair. -/
 theorem cookieWaits_iff (ends : conn.Ends) : CookieWaits l (endsToPair ends) ↔ CookieQueued laws s ends := by
@@ -176,37 +181,31 @@ theorem refusal_cause {ends : conn.Ends} {e : user.CallError} {told : TcpError}
 
 section Answers
 
-variable {answer : TcpHostAnswer} {ring : Slice Owed} {filled : Usize → Bool}
+variable {answer : TcpHostAnswer} {ring : Slice Owed} {memory : RowPlaces}
   (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
-  (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-  (present : ∃ found, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok found ∧
-    filled at_ = found.isSome)
+  (filled : Tcp.has_memory mem s at_ = ok true ↔ memory.HasMemory)
   (taken : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring)
 
-include rel reads present taken
+include rel reads filled taken
 
 /-- A passive OPEN gives a name of its place when nothing refuses it, and else an error with its cause. -/
 theorem passive_answer (said : PassiveSays laws s at_ answer) :
-    OpenAnswer at_ (PassiveCause cs (filled at_) ring.val.length l at_.val) answer := by
-  obtain ⟨found, holds, full⟩ := present
-  have seen {row : conn.Conn Bf Rn}
-      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
-      filled at_ = true := by
-    rw [full, Library.ok_inj (holds.symm.trans read)]; rfl
+    OpenAnswer at_ (PassiveCause cs memory ring.val.length l at_.val) answer := by
   obtain rfl := Library.ok_inj (((owedLaw laws).as_ref s.owed).symm.trans taken)
   cases said with
-  | vacant none_ => exact .room (.inl (by rw [full, Library.ok_inj (holds.symm.trans none_)]; rfl))
+  | unfilled empty => exact .room (.inl fun has => nomatch Library.ok_inj (empty.symm.trans (filled.mpr has)))
   | listens read state => exact .listens ((place_iff rel reads read).1.mpr state)
   | connected read four => exact .connected ((place_iff rel reads read).2.mpr four)
-  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read).mpr no)
+  | busy read no => exact .room (busy_noRoom rel read no)
   | stuck read owes full => exact .reset ((resetStuck_iff rel read).mpr ⟨owes, full⟩)
-  | named read closed can fits =>
+  | named has read closed can fits =>
     refine ⟨rfl, fun why cause => ?_⟩
     cases cause with
     | listens here => have state := (place_iff rel reads read).1.mp here; rw [closed] at state; cases state
     | connected here => have four := (place_iff rel reads read).2.mp here; rw [closed] at four; exact four
-    | room no => rw [seen read] at no; exact (noRoom_iff rel read).mp no can
+    | room no => exact (noRoom_iff rel (filled.mp has) read).mp no can
     | reset stuck =>
       obtain ⟨owes, full⟩ := (resetStuck_iff rel read).mp stuck
       exact Nat.not_lt.mpr full (fits owes)
@@ -214,13 +213,8 @@ theorem passive_answer (said : PassiveSays laws s at_ answer) :
 /-- An active OPEN gives a name of its place when nothing refuses it, and else an error with its cause. -/
 theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     (said : ActiveSays laws s at_ la ra lp rp answer) :
-    OpenAnswer at_ (ActiveCause cs (filled at_) ring.val.length l at_.val
+    OpenAnswer at_ (ActiveCause cs memory ring.val.length l at_.val
       ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩) answer := by
-  obtain ⟨found, holds, full⟩ := present
-  have seen {row : conn.Conn Bf Rn}
-      (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
-      filled at_ = true := by
-    rw [full, Library.ok_inj (holds.symm.trans read)]; rfl
   have pair {net : fictionet_proto_tcp.segment.Network} (one : network_of la ra = ok (some net)) :
       endsToPair ⟨net, lp, rp⟩ = ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩ :=
     have facts := network_of_facts lp rp one
@@ -233,7 +227,7 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
   | versions mixed =>
     refine .versions ?_
     cases la <;> cases ra <;> first | rfl | simp [TcpEffect.network_of_eq, lift, bind_ok] at mixed
-  | vacant none_ => exact .room (.inl (by rw [full, Library.ok_inj (holds.symm.trans none_)]; rfl))
+  | unfilled empty => exact .room (.inl fun has => nomatch Library.ok_inj (empty.symm.trans (filled.mpr has)))
   | taken one elsewhere =>
     obtain ⟨i, row, -, slot, four, same⟩ := elsewhere
     exact .taken (pair one ▸ (held_iff rel reads _).mpr ⟨i, row, slot, four, same⟩)
@@ -247,10 +241,10 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
     · exact .address ⟨_, net_ one, address⟩
     · exact .group ⟨_, net_ one, group⟩
     · exact .connected ((place_iff rel reads read).2.mpr four)
-  | busy read no => exact .room (by rw [seen read]; exact (noRoom_iff rel read).mpr no)
+  | busy read no => exact .room (busy_noRoom rel read no)
   | full one no => exact .resets (pair one ▸ (resetsStuck_iff rel taken _).mpr no)
   | cookie one queued => exact .cookie (pair one ▸ (cookieWaits_iff rel _).mpr queued)
-  | @named net row g localPort one read closed refusal can free quiet fits =>
+  | @named net row g has localPort one read closed refusal can free quiet fits =>
     refine ⟨rfl, fun why cause => ?_⟩
     obtain ⟨-, port, valid⟩ := TcpLayerTopHandshakeTrace.open_active_refusal_none_facts row ⟨net, lp, rp⟩
       (by rw [TcpEffect.open_active_refusal_eq, refusal])
@@ -276,7 +270,7 @@ theorem active_answer {la ra : fictionet_core.addresses.Address} {lp rp : U16}
       rw [here] at found
       rw [Option.some.inj (Library.ok_inj (found.symm.trans read)), closed] at four
       exact four
-    | room no => rw [seen read] at no; exact (noRoom_iff rel read).mp no can
+    | room no => exact (noRoom_iff rel (filled.mp has) read).mp no can
     | resets stuck => exact (resetsStuck_iff rel taken _).mp (pair one ▸ stuck) fits
     | listens here => have state := (place_iff rel reads read).1.mp here; rw [closed] at state; cases state
     | cookie waits => exact quiet ((cookieWaits_iff rel _).mp (pair one ▸ waits))
@@ -285,17 +279,15 @@ end Answers
 
 /-- The answer of an OPEN in a state of the host's relation, under every reading of its log. -/
 theorem open_answers {c : TcpInit M Bf Rn Rw Ow} {now : U64} {call : TcpHostCall} {octets : Slice U8}
-    {answer : TcpHostAnswer} {read : List U8} {ring : Slice Owed} {filled : Usize → Bool}
+    {answer : TcpHostAnswer} {read : List U8} {ring : Slice Owed}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s (project l) hBase)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
-    (present : ∀ slot, ∃ found,
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok found ∧
-        filled slot = found.isSome)
+    (filled : ∀ slot, Tcp.has_memory mem s slot = ok true ↔ (placeMemory mem c l slot).HasMemory)
     (taken : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring)
     (opens : opensCall call = true)
     (run : inPlaceCall mem s now (call, octets) = ok ((answer, read), s')) :
-    AnswerOk mem c l cs filled ring.val.length now (call, octets) answer := by
+    AnswerOk mem c l cs ring.val.length now (call, octets) answer := by
   have asked := in_place_call run
   have clock := rel.clock_inv
   obtain ⟨_, _, rows, -⟩ := rel.witness
@@ -306,13 +298,13 @@ theorem open_answers {c : TcpInit M Bf Rn Rw Ow} {now : U64} {call : TcpHostCall
     rw [stepped_eq] at asked
     have carries net := TcpLayerCookieAdvertised.deviceMss_pos net s.device_mtu
       (by rw [clock.device_mtu_eq]; exact clock.device_mtu_range)
-    exact active_answer rel reads (present slot) taken (.of_clock (clock := effNow s now)
+    exact active_answer rel reads (filled slot) taken (.of_clock (clock := effNow s now)
       (open_active_says (s := { s with clock := effNow s now }) laws count clock.owed_start_lt
         clock.owed_cap_ok clock.owed_len_le carries asked).1)
   | OpenPassive slot port bound =>
     dsimp only at asked
     rw [stepped_eq] at asked
-    exact passive_answer rel reads (present slot) taken
+    exact passive_answer rel reads (filled slot) taken
       (.of_clock (clock := effNow s now) (open_passive_says (s := { s with clock := effNow s now }) laws
         clock.owed_start_lt clock.owed_cap_ok asked).1)
   | _ => cases opens

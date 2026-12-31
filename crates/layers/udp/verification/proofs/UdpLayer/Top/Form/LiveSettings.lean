@@ -1,12 +1,12 @@
-import UdpLayer.Lemmas.Sim.Prepare
+import UdpLayer.Top.LayerFacts
 
 /-! # The settings a call may change
 
-The interface's addresses, the host's other addresses, the sizes and the number of rows (`UdpLiveCfg`), and the
-facts `rfc/udp` reads once they are set (`effectiveConfigFacts`). -/
+The interface's addresses, the host's other addresses and the sizes (`UdpLiveCfg`), and the facts `rfc/udp` reads once
+they are set (`effectiveConfigFacts`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
-open UdpLayerSim UdpLayerRfc Machines Machines.Calls
+open UdpLayerSim UdpLayerRfc
 
 set_option autoImplicit false
 
@@ -19,11 +19,9 @@ structure UdpLiveCfg where
   addrs : UdpEffect.AddressLists
   z4 : Usize
   z6 : Usize
-  /-- The rows there are, each a place for one socket. -/
-  slotCount : Nat
 
 def UdpLiveCfg.ofCfg (c : Cfg) : UdpLiveCfg :=
-  { s4 := c.s4, s6 := c.s6, addrs := c.addrs, z4 := c.z4, z6 := c.z6, slotCount := c.slotCount }
+  { s4 := c.s4, s6 := c.s6, addrs := c.addrs, z4 := c.z4, z6 := c.z6 }
 
 def UdpLiveCfg.withSizes (live : UdpLiveCfg) (z4 z6 : Usize) : UdpLiveCfg :=
   { live with z4 := z4, z6 := z6 }
@@ -31,13 +29,11 @@ def UdpLiveCfg.withSizes (live : UdpLiveCfg) (z4 z6 : Usize) : UdpLiveCfg :=
 def cfgWithLive (c₀ : Cfg) : Option UdpLiveCfg → Cfg
   | none => c₀
   | some live =>
-      { c₀ with s4 := live.s4, s6 := live.s6, addrs := live.addrs, z4 := live.z4, z6 := live.z6
-                slotCount := live.slotCount }
+      { c₀ with s4 := live.s4, s6 := live.s6, addrs := live.addrs, z4 := live.z4, z6 := live.z6 }
 
-/-- Update `hostAddresses`, `host`, `sendFacts` and `maxPorts` in `Udp.Host.Facts` to live `c`. -/
+/-- Update `hostAddresses`, `host` and `sendFacts` in `Udp.Host.Facts` to live `c`. -/
 def factsWithLive (facts₀ : Udp.Host.Facts) (c : Cfg) : Udp.Host.Facts :=
-  { facts₀ with hostAddresses := hostAddressesOf c, host := hostViewOf c, sendFacts := sendFactsOf c
-                maxPorts := some c.slotCount }
+  { facts₀ with hostAddresses := hostAddressesOf c, host := hostViewOf c, sendFacts := sendFactsOf c }
 
 def effectiveConfigFacts (facts₀ : Udp.Host.Facts) (c₀ : Cfg) : Option UdpLiveCfg → Udp.Host.Facts
   | none => facts₀
@@ -45,8 +41,7 @@ def effectiveConfigFacts (facts₀ : Udp.Host.Facts) (c₀ : Cfg) : Option UdpLi
 
 /-- Immutable base-fact equations satisfied by `Udp.Host.udpLayerFacts` for `c₀`. -/
 structure FactsMatchesBase (facts₀ : Udp.Host.Facts) (c₀ : Cfg) : Prop where
-  settings : facts₀.settings = { receiveBuffer := some c₀.cap }
-  sendBuffer : facts₀.sendBuffer = some c₀.cap
+  settings : facts₀.settings = {}
   maxSendOptions : facts₀.maxSendOptions = some 0
   sendTunnelPorts : facts₀.sendTunnelPorts = Udp.noTunnelPorts
   localFragmentation : facts₀.localFragmentation = false

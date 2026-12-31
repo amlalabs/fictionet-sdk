@@ -86,7 +86,7 @@ theorem borrowed_udp_told_poll1_egress
     (receive_frames_loop_iff true false bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface1.now iface1 ⟨[], none⟩ _ false _).mpr (.stop rfl)
   obtain ⟨link', hostNow, s₆, qTxEmpty, pkt, udpOut, d, hLinkShape, hFinishCycle,
-    hGen6, hTcpHost6, hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hSet6,
+    hGen6, hTcpHost6, hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hLeaving6, hSet6,
     hSE6, hDef6, hTurn6, hQEmptyLen, hRows6,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
     hSrc, hDst, hOpts, hPay, hUdpEnc, _⟩ :=
@@ -105,7 +105,7 @@ theorem borrowed_udp_told_poll1_egress
       (by change s₄.tcp.reported = _; rw [tcp]; exact start.tcpReported)
       (by change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed)
       (by change s₄.tcp.room_given = _; rw [tcp]; exact start.tcpRoomGiven)
-      pair.count rfl own sendable noError noDeferred view hRem hPort hEnt hOct len hFit
+      pair.count pair.leaving rfl own sendable noError noDeferred view hRem hPort hEnt hOct len hFit
   let st2 : stackOn! lm im :=
     { iface1.stack with
       link := link',
@@ -147,7 +147,7 @@ theorem borrowed_udp_told_poll1_egress
       by rw [hTcpHost6]; change s₄.tcp.host.deferred_mask = _; rw [tcp]; exact start.tcpDeferredMask,
       by rw [hTcpHost6]; change s₄.tcp.host.prepared = _; rw [tcp]; exact start.tcpPrepared,
       by rw [hTcpHost6]; change s₄.tcp.host.reports_owed = _; rw [tcp]; exact start.tcpReportsOwed,
-      hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hSet6,
+      hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hLeaving6, hSet6,
       hSE6, hDef6, hTurn6, ⟨qTxEmpty, hQEmptyLen, hRows6⟩,
       hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst,
       hOpts, hPay, hUdpEnc⟩⟩

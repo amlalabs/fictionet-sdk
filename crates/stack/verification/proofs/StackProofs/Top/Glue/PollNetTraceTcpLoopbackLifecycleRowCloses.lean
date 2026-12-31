@@ -59,7 +59,7 @@ theorem row_closes_runs : RowClosesRuns := by
     a.serverReady (by decide) (by decide) rfl rfl table.quiet table.clock table.micros table.turn table.owed table.deferred
     table.reportsOwed a.client.wake a.client.owes spareQuiet a.server.retransmitTimer
     (by rw [a.serverWaits]; exact far) (by rw [a.server.idleTimer]; exact far) a.server.rto table.pending table.room
-    table.ifaceNow table.unchanged table.config table.udpError table.udpCount
+    table.ifaceNow table.unchanged table.config table.udpError table.noUdp
   have sentRead := third.readback
   have keeps {α : Type} (read : LoopbackTcpRow → α) : read third.sent = read { loopbackServerCloseRow a.serverRow with
       incarnation := { (loopbackServerCloseRow a.serverRow).incarnation with
@@ -111,7 +111,7 @@ theorem row_closes_runs : RowClosesRuns := by
         third.reports
     clientReports receiverReports third.room (.inl third.pending) third.now third.changed third.config
     ((congrArg (fun u => u.udp.send_error) third.udp).trans table.udpError)
-    ((congrArg (fun u => u.count) third.udp).trans table.udpCount) third.udpQuiet spareQuiet
+    ((congrArg NoUdpSocket third.udp).mpr table.noUdp) third.udpQuiet spareQuiet
   -- the server takes the last ACK
   have last := loopback_last_ack_server_inputs_of_native_fin a.serverReady a.serverBeforeFin sentRead third.sentWake
   have receiverEnds : receiver.incarnation.ends = a.clientRow.incarnation.ends := frame.ends
@@ -150,7 +150,7 @@ theorem row_closes_runs : RowClosesRuns := by
     (fun row found => ⟨(spareRow row found).2.2.2, (spareRow row found).2.2.1, (spareRow row found).2.1⟩)
     (fourth.pending.trans third.pending)
     ((congrArg (fun u => u.udp.send_error) (fourth.udp.trans third.udp)).trans table.udpError)
-    ((congrArg (fun u => u.count) (fourth.udp.trans third.udp)).trans table.udpCount) arrived
+    ((congrArg NoUdpSocket (fourth.udp.trans third.udp)).mpr table.noUdp) arrived
   have serverRing : closed.recv_buffer = a.serverRow.recv_buffer := kept.recvRing.trans (keeps (·.recv_buffer))
   refine ⟨{ fourth.ifcAfter with local_turns := 0#u8 }, _, ⟨{
     iface7 := third.ifcAfter, iface8 := fourth.ifcAfter, s₇ := third.socketsAfter, s₈ := fourth.socketsAfter
@@ -166,7 +166,7 @@ theorem row_closes_runs : RowClosesRuns := by
       unchanged := fourth.changed
       config := fourth.config
       udpError := (congrArg (fun u => u.udp.send_error) (fourth.udp.trans third.udp)).trans table.udpError
-      udpCount := (congrArg (fun u => u.count) (fourth.udp.trans third.udp)).trans table.udpCount
+      noUdp := (congrArg NoUdpSocket (fourth.udp.trans third.udp)).mpr table.noUdp
       rows := rfl
       entries
       count := (congrArg UScalar.val (fourth.count.trans third.count)).trans table.count
@@ -205,6 +205,7 @@ theorem row_closes_runs : RowClosesRuns := by
     closed := closedState
     owned := (kept.ownership.trans (keeps (·.orphaned))).trans a.server.owned
     finished := (kept.recvFin.trans (keeps (·.incarnation.recv.fin))).trans a.serverFin.2
+    serverSends := kept.sendCapacity.trans ((keeps (·.send_buffer.storage.val.length)).trans a.serverSends)
     holds := {
       start := (congrArg ring.Ring.start serverRing).trans a.holds.start
       length := (congrArg ring.Ring.len serverRing).trans a.holds.length

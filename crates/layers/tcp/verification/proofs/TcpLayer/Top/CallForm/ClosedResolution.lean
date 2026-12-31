@@ -32,7 +32,7 @@ private theorem kept_waiting {E B U W D Bl Ab Rq Ur Rd Rf Q A N : Type} {r : Rfc
 row to mark. Its own ordinary deferral supplies the relation at the current
 history, regardless of the history at the earlier prepare. -/
 theorem closed_waiting_from_ready {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (rows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -104,7 +104,7 @@ theorem closed_failed
 relation as its ordinary layer calls. -/
 theorem tcp_meets_rfc_quiet_resolving {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     (s₀ : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hOwed : lawfulOwedN mem)

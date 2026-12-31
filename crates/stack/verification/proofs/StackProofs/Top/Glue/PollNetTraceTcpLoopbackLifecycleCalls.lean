@@ -2,6 +2,7 @@ import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
+import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 
@@ -59,9 +60,9 @@ structure Opening (serverPort clientPort : U16) (iface0 : Net.Iface) (ss : Net.S
   accepted : sockets.tcp.TcpStatus
   setIpAddrs : iface.InterfaceOf.set_ip_addrs Net.link.mem Net.ip.mem Net.tcp Net.udp iface0 bareIpLoopbackCidrs ss = ok (true, iface1, told)
   /-- A socket may as well be added before the address is given. -/
-  adds : ∃ next, sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok server, next)
-  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told = ok (.Ok server, added₁)
-  addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ = ok (.Ok client, added₂)
+  adds : ∃ next, sockets.SocketSet.add_tcp Net.tcp Net.udp ss loopbackTcpBuffers = ok (.Ok server, next)
+  addServer : sockets.SocketSet.add_tcp Net.tcp Net.udp told loopbackTcpBuffers = ok (.Ok server, added₁)
+  addClient : sockets.SocketSet.add_tcp Net.tcp Net.udp added₁ loopbackTcpBuffers = ok (.Ok client, added₂)
   listen : sockets.tcp_calls.TcpSockets.listen Net.tcp added₂.tcp server ⟨none, serverPort⟩ =
     ok (.Ok (), listening)
   connect : sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem Net.ip.mem listening client iface1 (ended serverPort)
@@ -79,8 +80,8 @@ variable {serverPort clientPort : U16} {iface0 : Net.Iface} {ss : Net.Sockets}
 
 def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
   .cons (.setIpAddrs bareIpLoopbackCidrs true o.iface1 o.told o.setIpAddrs) <|
-  .cons (.addTcp (.Ok o.server) o.added₁ o.addServer) <|
-  .cons (.addTcp (.Ok o.client) o.added₂ o.addClient) <|
+  .cons (.addTcp loopbackTcpBuffers (.Ok o.server) o.added₁ o.addServer) <|
+  .cons (.addTcp loopbackTcpBuffers (.Ok o.client) o.added₂ o.addClient) <|
   .cons (.listen o.server o.mintedServer ⟨none, serverPort⟩ (.Ok ()) o.listening
     (StackEffect.tcp_view_listen _ ▸ o.listen)) <|
   .cons (.connect o.client o.mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
@@ -97,11 +98,11 @@ end Opening
 nothing. Otherwise a fresh row gets the listener's settings and listens on the same port. -/
 inductive Rearm (port : U16) (options : sockets.tcp.TcpOptions) (before : Net.Sockets) :
     Option sockets.TcpHandle → Net.Sockets → Type where
-  | full (add : sockets.SocketSet.add_tcp Net.tcp Net.udp before = ok (.Err (), before)) :
+  | full (add : sockets.SocketSet.add_tcp Net.tcp Net.udp before loopbackTcpBuffers = ok (.Err (), before)) :
       Rearm port options before none before
   | fresh {handle : sockets.TcpHandle} {added : Net.Sockets} {set_ listening : Net.TcpTable}
       (minted : handle.tag ≠ 0#u64)
-      (add : sockets.SocketSet.add_tcp Net.tcp Net.udp before = ok (.Ok handle, added))
+      (add : sockets.SocketSet.add_tcp Net.tcp Net.udp before loopbackTcpBuffers = ok (.Ok handle, added))
       (setOptions : sockets.tcp.TcpSockets.set_options Net.tcp added.tcp handle options = ok (.Ok (), set_))
       (listen : sockets.tcp_calls.TcpSockets.listen Net.tcp set_ handle ⟨none, port⟩ = ok (.Ok (), listening)) :
       Rearm port options before (some handle) { added with tcp := listening }
@@ -109,9 +110,9 @@ inductive Rearm (port : U16) (options : sockets.tcp.TcpOptions) (before : Net.So
 def Rearm.calls {port : U16} {options : sockets.tcp.TcpOptions} {before after : Net.Sockets}
     {listener : Option sockets.TcpHandle} (i : Net.Iface) :
     Rearm port options before listener after → PublicTrace Net (rest i before) (rest i after)
-  | .full add => .cons (.addTcp (.Err ()) before add) <| .nil _
+  | .full add => .cons (.addTcp loopbackTcpBuffers (.Err ()) before add) <| .nil _
   | .fresh (handle := handle) (added := added) (set_ := set_) (listening := listening) minted add setOptions listen =>
-      .cons (.addTcp (.Ok handle) added add) <|
+      .cons (.addTcp loopbackTcpBuffers (.Ok handle) added add) <|
       .cons (.setTcpOptions handle minted options (.Ok ()) set_ (StackEffect.tcp_view_set_options _ ▸ setOptions)) <|
       .cons (.listen handle minted ⟨none, port⟩ (.Ok ()) listening (StackEffect.tcp_view_listen _ ▸ listen)) <| .nil _
 
@@ -192,7 +193,7 @@ structure Reuse (old client : sockets.TcpHandle) (data out : Slice U8) (ss : Net
   minted : handle.tag ≠ 0#u64
   reused : Net.Sockets
   (empty peer : sockets.tcp.TcpStatus)
-  add : sockets.SocketSet.add_tcp Net.tcp Net.udp ss = ok (.Ok handle, reused)
+  add : sockets.SocketSet.add_tcp Net.tcp Net.udp ss loopbackTcpBuffers = ok (.Ok handle, reused)
   status : sockets.tcp.TcpSockets.status Net.tcp reused.tcp handle = ok (.Ok empty)
   stale : Refused old data out reused
   clientStatus : sockets.tcp.TcpSockets.status Net.tcp reused.tcp client = ok (.Ok peer)
@@ -217,7 +218,7 @@ structure ReleasedEnd (server client : sockets.TcpHandle) (data out : Slice U8) 
   release : sockets.SocketSet.release_tcp Net.tcp Net.udp { s₂ with tcp := serverClosed } server =
     ok (.Ok (), released)
   early : Refused server data out released
-  full : sockets.SocketSet.add_tcp Net.tcp Net.udp released = ok (.Err (), released)
+  full : sockets.SocketSet.add_tcp Net.tcp Net.udp released loopbackTcpBuffers = ok (.Err (), released)
   poll₃ : Polled iface2 [finAck] released iface3 [lastFin] s₃
   poll₄ : Polled iface3 [lastFin] s₃ iface4 [lastAck] s₄
   poll₅ : Polled iface4 [lastAck] s₄ iface5 [] s₅

@@ -76,9 +76,9 @@ structure Ready (g : Program) (r : Records) (h : sockets.UdpHandle) : Prop where
   none_ : acceptedIn r.udpLog = []
   bound : g.bound h = some here
 
-theorem interface_sends {s : Settings} {r : Records} {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram}
+theorem interface_sends {s : Settings} {r : Records} {addressing : iface.Addressing} {clock : Nat} {denied : Denied → Prop} {sends : List Datagram}
     {calls : List UdpCall} {g g' : Program} {call : ProgramCall} (on : onInterface call = true)
-    (tells : TellsUdp s r addressing clock sends calls g g' call) : sends = [] := by
+    (tells : TellsUdp s r addressing clock denied sends calls g g' call) : sends = [] := by
   cases call <;> first | exact tells.1 | cases on
 
 theorem accepted_and (r more : Records) : acceptedIn (r.and more).udpLog = acceptedIn r.udpLog ++ acceptedIn more.udpLog :=
@@ -90,8 +90,8 @@ theorem interface_next {o : Offsets} {s : Settings} {steps : List Step} {step : 
     ∃ g₀ r₀, Replay o s steps g₀ r₀ ∧ acceptedIn r.udpLog = acceptedIn r₀.udpLog ∧ g.udps = g₀.udps ∧ g.port = g₀.port ∧
       g.bound = g₀.bound := by
   obtain ⟨g₀, r₀, more, told, n, before, rfl, rfl, _, _, tells, _⟩ := Replay.last replay
-  obtain rfl := tells.2.2 on
-  exact ⟨_, r₀, before, by rw [accepted_and, interface_sends on tells.2.1, List.append_nil], rfl, rfl, rfl⟩
+  obtain rfl := tells.1.2.2 on
+  exact ⟨_, r₀, before, by rw [accepted_and, interface_sends on tells.1.2.1, List.append_nil], rfl, rfl, rfl⟩
 
 theorem still_waits {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {h : sockets.UdpHandle}
     (before : ∀ g r, Replay o s steps g r → OneWaits g r h) (on : onInterface step.call = true) :
@@ -101,7 +101,8 @@ theorem still_waits {o : Offsets} {s : Settings} {steps : List Step} {step : Ste
   obtain ⟨has, one⟩ := before g₀ r₀ replay₀
   exact ⟨udps ▸ has, by rw [accepted, port]; exact one⟩
 
-theorem ready {o : Offsets} {s : Settings} {a b c : Step} {h : sockets.UdpHandle} (add : a.call = .udpAdd (.Ok h))
+theorem ready {o : Offsets} {s : Settings} {a b c : Step} {h : sockets.UdpHandle}
+    {buffers : sockets.layout.UdpBuffers} (add : a.call = .udpAdd buffers (.Ok h))
     (second : onInterface b.call = true) (bind : c.call = .udpBind h ⟨some here, 1024#u16⟩ (.Ok ())) :
     ∀ g r, Replay o s ([a] ++ [b] ++ [c]) g r → Ready g r h := by
   intro g r replay
@@ -109,8 +110,8 @@ theorem ready {o : Offsets} {s : Settings} {a b c : Step} {h : sockets.UdpHandle
   obtain ⟨g₁, r₁, replay₁, accepted, -⟩ := interface_next (steps := [a]) second replay₂
   obtain ⟨g₀, r₀, m₁, told₁, _, replay₀, rfl, rfl, _, _, tells₁, _⟩ := Replay.last (steps := []) replay₁
   obtain ⟨rfl, rfl⟩ := replay_nil replay₀
-  have tells₁ := tells₁.2.1
-  have tells₃ := tells₃.2.1
+  have tells₁ := tells₁.1.2.1
+  have tells₃ := tells₃.1.2.1
   rw [add] at tells₁
   rw [bind] at tells₃
   obtain ⟨sends₁, -⟩ := tells₁
@@ -125,7 +126,7 @@ theorem waits {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {h 
   intro g r replay
   obtain ⟨g₀, r₀, more, told, n, replay₀, rfl, rfl, _, _, tells, _⟩ := Replay.last replay
   obtain ⟨has, none_, bound⟩ := before g₀ r₀ replay₀
-  have tells := tells.2.1
+  have tells := tells.1.2.1
   rw [send] at tells
   obtain ⟨-, rfl, sent, sends, queued⟩ := tells
   refine ⟨has, sent, sent.srcPort, ?_, queued.port, queued.source here ?_, queued.dest, ?_⟩
@@ -202,7 +203,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
-    .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
+    .cons (.addUdp (p := PeerNet ethernet silent) _ (.Ok run.handleA) run.added₁ run.addA) (.nil _)
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
   obtain ⟨bound, set₃, ran₃⟩ := public_net_calls_return start calls₂ (.bindUdp run.handleA run.mintedA ⟨some here, 1024#u16⟩)
@@ -319,7 +320,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       | Ok status => exact (shown₉.reads _ c₉).2.queued _ _ at_
       | Err => exact absurd has (shown₉.reads _ c₉)
     have same : acceptedIn (r₈.and m₉).udpLog = [sent] := by
-      rw [accepted_and, interface_sends (by rw [c₉]; cases status <;> rfl) tells₉.2.1, accepted]; rfl
+      rw [accepted_and, interface_sends (by rw [c₉]; cases status <;> rfl) tells₉.1.2.1, accepted]; rfl
     have unended : 0 ∉ r₈.ended.map Prod.fst := by
       intro no
       have no : 0 ∈ (r₈.and m₉).ended.map Prod.fst := by

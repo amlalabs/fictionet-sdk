@@ -88,11 +88,11 @@ theorem slotUpdate_written {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn 
 
 section
 
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
   (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-  (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+  (hreadsW : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
   (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
   (hnbW : NotBeforeInv deviceMtu mem laws s cs l) (hdueW : DueInv deviceMtu mem laws s cs l)
   (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs)
@@ -137,16 +137,16 @@ theorem path_cut_of_armed
     (arms : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una) :
     min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) := by
   obtain ⟨_, _, reads, rows, _, _, ⟨slot, _, last, matched⟩, cong, live, _⟩ :=
     TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now hRel hreadsW ⟨hrows, hrec⟩
       hnbW hdueW hslot hft ⟨huna_le, hpos_lt⟩
   obtain ⟨_, selected⟩ := List.getLast?_eq_some_iff.mp last
-  exact armed_path_cut reads rows.1 slot selected matched cong hft live path arms config.receive_bytes key
+  exact armed_path_cut reads rows.1 slot selected matched cong hft live path arms (config.receive_bytes (slotRecordId at_ row)) key
 
 include hRel hreadsW hrows hnbW hdueW hrec heff hproto6 hslot hft hqpair_row hqseq_spec hmsg hback_of
   hlift huna_le hpos_lt hreading path flightAfter legacyQuote selectedIPv4 selectedFamily controlBounds below
@@ -171,10 +171,10 @@ theorem arrive_icmp_too_big_records
         rows := row_mut_back (some row1), too_big := tb })) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   by_cases cut : min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)
   · obtain ⟨es, rel, atTime, onTime, step⟩ :=
       path_cut_records now eff p e hRel hreadsW hrows hnbW hdueW hrec heff hproto6 at_ row reduced row1

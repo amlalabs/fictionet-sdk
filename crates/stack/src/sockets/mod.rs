@@ -22,12 +22,15 @@ mod upper;
 use core::fmt;
 
 use fictionet_core::{Address, Endpoint};
-use fictionet_layer_tcp::Tcp;
-use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
+use fictionet_layer_tcp::{RowMemory, Tcp};
+use fictionet_layer_udp::{Addresses as UdpAddresses, QueueSizes, RowMemory as UdpRowMemory, Udp};
 
 pub use calls::{TcpCalls, UdpCalls};
-pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
-pub use listener::{AcceptError, Listening};
+pub use layout::{
+    LayoutError, SocketConfig, SocketLayout, TcpBuffers, TcpPlaces, UdpBuffers, queue_sizes,
+    socket_layout, tcp_fits,
+};
+pub use listener::{AcceptError, Listening, OpenError};
 pub use tcp::{
     Algorithm, CloseError, ConnectError, ListenError, OptionsError, RecvError, SendError, State,
     TcpOptions, TcpSockets, TcpStatus,
@@ -38,24 +41,76 @@ pub use udp::{
 };
 
 /// TCP memory of a socket set: the layer's arenas and one entry per row.
+///
+/// A program that writes its own keeps to what each item here says: the set
+/// relies on it.
 pub trait TcpMemory: fictionet_layer_tcp::Memory {
     /// The entries, one per TCP row.
     type Entries: AsRef<[TcpEntry]> + AsMut<[TcpEntry]>;
+
+    /// Whether a row takes its memory when a socket is added on it, and gives
+    /// it back when it is free again. If not, each row keeps what it has from
+    /// the start.
+    ///
+    /// In a new set each row has memory ([`Tcp::has_memory`]) exactly when this
+    /// is `false`: [`SocketSet::new`] refuses other rows.
+    const AT_OPEN: bool = false;
+
+    /// Memory for one row with the places `places`, from what `rows` keep to
+    /// grow from; `None` when it is refused. By default there is none.
+    ///
+    /// Each buffer and each table has exactly the places asked for, and the rows
+    /// and their memory stay as they are. With [`AT_OPEN`](Self::AT_OPEN), memory
+    /// with no place at all is never refused, and leaves `rows` as they were.
+    fn row_memory(
+        _rows: &mut Self::Rows,
+        _places: &TcpPlaces,
+    ) -> Option<RowMemory<Self::Buffer, Self::Runs>> {
+        None
+    }
+
+    /// Puts one more row, with no memory, after `rows`, and
+    /// [`TcpEntry::EMPTY`] after `entries`. `false`, and neither has one more,
+    /// when there is no room for it. By default there is none.
+    fn grow(_rows: &mut Self::Rows, _entries: &mut Self::Entries) -> bool {
+        false
+    }
 }
 
 /// UDP memory of a socket set: the layer's arenas and one entry per row.
+///
+/// A program that writes its own keeps to what each item here says: the set
+/// relies on it.
 pub trait UdpMemory: fictionet_layer_udp::Memory {
     /// The entries, one per UDP row.
     type Entries: AsRef<[UdpEntry]> + AsMut<[UdpEntry]>;
 
-    /// Puts one more unbound row after `rows`, its queues of the sizes in
-    /// `config`, and [`UdpEntry::EMPTY`] after `entries`. `false`, and neither
-    /// has one more, when there is no memory for it. By default there is none.
-    fn grow(
+    /// Whether a row takes its queues when a socket is added on it, and gives
+    /// them back when it is free again. If not, each row keeps what it has from
+    /// the start.
+    ///
+    /// In a new set each row has queues exactly when this is `false`:
+    /// [`SocketSet::new`] refuses other rows.
+    const AT_OPEN: bool = false;
+
+    /// Two queues of the size `sizes`, from what `rows` keep to grow from;
+    /// `None` when they are refused. By default there are none.
+    ///
+    /// Each queue has exactly the places and the octets asked for: a socket is
+    /// judged by the size its program wrote. The rows and their queues stay as
+    /// they are. With [`AT_OPEN`](Self::AT_OPEN), two queues with no place at all
+    /// are never refused, and leave `rows` as they were.
+    fn row_memory(
         _rows: &mut Self::Rows,
-        _entries: &mut Self::Entries,
-        _config: &fictionet_layer_udp::Config,
-    ) -> bool {
+        _sizes: &QueueSizes,
+    ) -> Option<UdpRowMemory<Self::Meta, Self::Payload>> {
+        None
+    }
+
+    /// Puts one more unbound row, with no memory, after `rows`, and
+    /// [`UdpEntry::EMPTY`] after `entries`. `false`, and neither has one more,
+    /// when there is no room for it. By default there is none.
+    fn grow(_rows: &mut Self::Rows, _entries: &mut Self::Entries) -> bool {
         false
     }
 
@@ -179,6 +234,8 @@ pub struct TcpEntry {
     pub(crate) room_epoch: u64,
     /// How many of the ready octets `peek_slice` showed and are not taken.
     pub(crate) shown: usize,
+    /// The next row of the listener it is one of ([`Listening`]).
+    pub(crate) next: Option<TcpHandle>,
 }
 
 impl TcpEntry {
@@ -198,6 +255,7 @@ impl TcpEntry {
         room: 0,
         room_epoch: 0,
         shown: 0,
+        next: None,
     };
 }
 
@@ -268,9 +326,10 @@ pub enum NewError {
     TcpInUse,
     /// The UDP layer is in use ([`Udp::in_use`]).
     UdpInUse,
-    /// The capacities are not those the layers were made with
-    /// ([`Tcp::buffer_sizes`], [`Udp::config`]).
-    Capacities,
+    /// A row has memory where a socket takes it when it is added
+    /// ([`TcpMemory::AT_OPEN`], [`UdpMemory::AT_OPEN`]), or has none where each
+    /// row keeps its own.
+    RowMemory,
 }
 
 /// The TCP and UDP sockets of one [`InterfaceOf`](crate::iface::InterfaceOf).
@@ -328,34 +387,26 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// with, else its timers run late by the difference until the polls pass
     /// that time.
     ///
+    /// The rows of a layer come with memory or without it, as
+    /// [`TcpMemory::AT_OPEN`] and [`UdpMemory::AT_OPEN`] say. Neither this nor the
+    /// `new` of a layer looks whether they do: a set on other rows is made too,
+    /// and what the stack promises of its sockets does not hold for it.
+    ///
     /// # Errors
     ///
     /// When the entries are not one per row, a table has more rows than a
     /// handle names, a layer is in use (the set starts with no socket, so no
-    /// handle would reach what the layer holds), or the capacities are not
-    /// the layers': a socket would tell others than it has.
+    /// handle would reach what the layer holds), or a row has memory or none
+    /// against what [`TcpMemory::AT_OPEN`] or [`UdpMemory::AT_OPEN`] says.
     pub fn new(
         id: u32,
         tcp: (Tcp<TM>, TM::Entries),
         udp: (Udp<UM>, UM::Entries),
-        capacities: Capacities,
     ) -> Result<Self, NewError> {
         let (host, tcp_entries) = tcp;
         let (layer, udp_entries) = udp;
-        let mut tcp = TcpSockets::new(
-            id,
-            host,
-            tcp_entries,
-            capacities.tcp_receive,
-            capacities.tcp_send,
-        );
-        let mut udp = UdpSockets::new(
-            id,
-            layer,
-            udp_entries,
-            capacities.udp_entries,
-            capacities.udp_payload,
-        );
+        let mut tcp = TcpSockets::new(id, host, tcp_entries);
+        let mut udp = UdpSockets::new(id, layer, udp_entries);
         if !tcp.entries_match() {
             return Err(NewError::TcpEntries);
         }
@@ -371,14 +422,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         if udp.udp.in_use() {
             return Err(NewError::UdpInUse);
         }
-        let buffers = tcp.host.buffer_sizes();
-        let queues = udp.udp.config();
-        if (capacities.tcp_receive != buffers.receive_bytes)
-            | (capacities.tcp_send != buffers.send_bytes)
-            | (capacities.udp_entries != queues.entries)
-            | (capacities.udp_payload != queues.payload_bytes)
-        {
-            return Err(NewError::Capacities);
+        if !(tcp.memory_matches() && udp.memory_matches()) {
+            return Err(NewError::RowMemory);
         }
         Ok(Self {
             tcp,
@@ -389,24 +434,29 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         })
     }
 
-    /// Adds a TCP socket, CLOSED, in a free row.
+    /// Adds a TCP socket with `buffers`, CLOSED. When rows take their memory at
+    /// the open, it is on a free row or a new one, with those buffers. When they
+    /// keep what they have, it is on the free row with the fewest octets whose
+    /// buffers are at least as large, of several the first.
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free.
-    pub fn add_tcp(&mut self) -> Result<TcpHandle, Full> {
-        self.tcp.add()
+    /// `Full` when there is no such row, or memory for one is refused.
+    pub fn add_tcp(&mut self, buffers: &TcpBuffers) -> Result<TcpHandle, Full> {
+        self.tcp.add(buffers)
     }
 
-    /// Adds a UDP socket, unbound, in a free row, or in a new one when none is
-    /// free and the memory of the set can grow.
+    /// Adds a UDP socket with `buffers`, unbound, on a row chosen as
+    /// [`Self::add_tcp`] chooses one: by its octets, then by its datagrams, then
+    /// the first.
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free, each with a socket or a closed one's
-    /// datagrams still to send, and there is no memory for another.
-    pub fn add_udp(&mut self) -> Result<UdpHandle, Full> {
-        self.udp.add()
+    /// `Full` when there is no such row, or memory for one is refused, or no
+    /// socket can have such queues: they hold no datagram, or not one of 1,452
+    /// octets. A closed socket's row is not free while it has datagrams to send.
+    pub fn add_udp(&mut self, buffers: &UdpBuffers) -> Result<UdpHandle, Full> {
+        self.udp.add(buffers)
     }
 
     /// Removes the TCP socket `h`: its handle names nothing from now on.
@@ -541,19 +591,6 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     pub fn udp_row(&self, h: UdpHandle) -> Result<usize, InvalidHandle> {
         self.udp.row_of(h)
     }
-}
-
-/// The capacities of each row's buffers, as the layers were made for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Capacities {
-    /// Octets of each TCP receive buffer.
-    pub tcp_receive: usize,
-    /// Octets of each TCP send buffer.
-    pub tcp_send: usize,
-    /// Datagrams each UDP queue holds.
-    pub udp_entries: usize,
-    /// Octets of each UDP queue.
-    pub udp_payload: usize,
 }
 
 /// The tag of the handle naming generation `generation` of a row of set

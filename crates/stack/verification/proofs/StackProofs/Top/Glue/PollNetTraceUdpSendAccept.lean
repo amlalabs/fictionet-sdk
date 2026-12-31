@@ -83,19 +83,19 @@ theorem UdpOrdinaryOwing.born {UM U P Rows Addr : Type} {u : fictionet_layer_udp
   exact ⟨entry, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp at_).1]; exact at_, row⟩
 
 /-- What the model sees of an accepted send crosses nothing below UDP. -/
-private theorem send_items_lifted {items : List PublicUdpHistoryItem} {packet : Udp.Host.PendingSend}
-    (which : items = [] ∨ items = publicUdpReadySendItems packet)
+private theorem send_items_lifted {items : List PublicUdpHistoryItem} {slot : Usize}
+    {packet : Udp.Host.PendingSend} (which : items = [] ∨ items = publicUdpReadySendItems slot packet)
     {Ab' Rq' Ur' Rf' Q' A' : Type} (fa : _ → Ab') (fr : _ → Rq') (fu : _ → Ur') (ff : _ → Rf') (fq : _ → Q')
     (fx : _ → A') : came (items.map (Ev.lift fa fr fu ff fq fx)) = [] ∧ downs (items.map (Ev.lift fa fr fu ff fq fx)) = [] := by
   rcases which with rfl | rfl <;> exact ⟨rfl, rfl⟩
 
-private theorem send_items_below {items : List PublicUdpHistoryItem} {packet : Udp.Host.PendingSend}
-    (which : items = [] ∨ items = publicUdpReadySendItems packet) : arrivals items = [] ∧ faileds items = [] := by
+private theorem send_items_below {items : List PublicUdpHistoryItem} {slot : Usize}
+    {packet : Udp.Host.PendingSend} (which : items = [] ∨ items = publicUdpReadySendItems slot packet) : arrivals items = [] ∧ faileds items = [] := by
   rcases which with rfl | rfl <;> exact ⟨rfl, rfl⟩
 
 /-- It finishes no datagram. -/
-private theorem send_items_finish {items : List PublicUdpHistoryItem} {packet : Udp.Host.PendingSend}
-    (which : items = [] ∨ items = publicUdpReadySendItems packet) : ∀ item ∈ items, item.finish = none := by
+private theorem send_items_finish {items : List PublicUdpHistoryItem} {slot : Usize}
+    {packet : Udp.Host.PendingSend} (which : items = [] ∨ items = publicUdpReadySendItems slot packet) : ∀ item ∈ items, item.finish = none := by
   rcases which with rfl | rfl
   · intro _ here; cases here
   · intro item here
@@ -157,8 +157,8 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept ⟨slot.1, slot.2.1⟩).born _⟩, rooms,
-        slot.2.2.2.queues reached.udp.queues, kept.order reached.udp.order⟩ ?_
-      (reached.synced.imp_left (·.withUdp slot.2.2.1))⟩
+        kept.order reached.udp.order⟩ ?_
+      (reached.synced.imp_left (·.withUdp slot.2.2))⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
     constructor <;> try exact kept
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]

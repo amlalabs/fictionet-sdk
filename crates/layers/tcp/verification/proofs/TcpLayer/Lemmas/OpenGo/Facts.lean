@@ -74,7 +74,7 @@ namespace TcpLayerTopOpenGoFacts
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
   {at_ : Usize} {c c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc' : Inc Msg} {rs0 : ReceiveState}
@@ -109,7 +109,7 @@ theorem go_matched
 /-- The processed arrival reads the updated incarnation from the actual host log. -/
 theorem go_inc_ok
     (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ c c' init inc x m rest inc' urg) :
-    inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest))
         (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (slotRecordId at_ c) inc')
       (hostHandedOff (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest))
@@ -150,7 +150,7 @@ on `hout.reads`: the record is named in the new host log and `inc'` is its last
 log under `Function.update`). -/
 theorem go_cong_records
     (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ c c' init inc x m rest inc' urg) :
-    ∃ net, CongestionRecordsOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    ∃ net, CongestionRecordsOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key)
       tcpEndpointConfig.rto net inc'.agreed (entries inc'.log) := by
   refine congestionRecords_of_hostReads (nm := slotRecordId at_ c) hout.reads ?_ ?_
   · rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
@@ -163,7 +163,7 @@ theorem go_cong_records
 open row: ISS < SND.MAX, `iss_lt_max_of_slot`) and the row's flight bound
 (`OpenEnv`). -/
 theorem ack_snd_before
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c) (hst : IsCloseOrOpenState c.state)
     (hcs : cs (slotRecordId at_ c) = init ++ [inc])

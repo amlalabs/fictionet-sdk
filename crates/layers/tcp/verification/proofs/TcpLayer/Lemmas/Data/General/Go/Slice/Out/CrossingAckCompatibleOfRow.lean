@@ -116,7 +116,7 @@ four-tuple) when the incoming ACK first settles a crossed handshake. The disable
 agreement readback for a peer that did not offer scaling. -/
 theorem crossing_settlement_options
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
@@ -176,7 +176,7 @@ established log (ISS < SND.UNA), and read off the row at SND.UNA = ISS (the FIN-
 CLOSE in SYN-RECEIVED left; `crossing_settlement_options`). -/
 theorem crossingAckCompatible_of_row
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState} {x : Rx}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i c)
@@ -228,7 +228,7 @@ theorem crossingAckCompatible_of_iss_lt {lwB : PoolProofs.Lawful iR iM}
 ESTABLISHED (`RowsInv.syn_una_iss_sync`), so our SYN is acknowledged and the log established. -/
 theorem crossingAckCompatible_of_textIss
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i c)

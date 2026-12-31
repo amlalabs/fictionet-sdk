@@ -37,8 +37,9 @@
 //! }
 //! # fn main() -> Result<(), Error> {
 //! #     let (mut net, mut device) = network()?;
-//! #     let server = net.bind_udp(9)?;
-//! #     let client = net.bind_udp(fictionet_net::socket::LocalPort::Any)?;
+//! #     use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+//! #     let server = net.bind_udp(9, UdpBuffers::new(), UdpOptions::new())?;
+//! #     let client = net.bind_udp(fictionet_net::socket::LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
 //! #     net.udp_mut(&client).send_to(b"hi", (ADDRESS, 9))?;
 //! #     run(&mut net, &mut device, |net| Ok(net.udp(&server).status()?.can_recv), |_, _| ())
 //! # }
@@ -121,7 +122,8 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
 //! # let now = Instant::ZERO;
-//! # let server = net.bind_udp(9)?;
+//! # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+//! # let server = net.bind_udp(9, UdpBuffers::new(), UdpOptions::new())?;
 //! # net.poll(now, &mut device);
 //! # assert_eq!(delay(&mut net, &device, now), None);
 //! # net.udp_mut(&server).send_to(b"hi", (ADDRESS, 9))?;

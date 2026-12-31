@@ -267,7 +267,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
 returns `.Err decErr` and where `Tcp.arrive_ready mem` advances `clock` to `eff`. -/
 theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -287,7 +287,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.TakenOver mem config key cookieKey deviceMtu
@@ -310,7 +310,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
 theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -332,7 +332,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.TakenOver mem config key cookieKey deviceMtu
@@ -347,7 +347,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     now eff event rel effVal hostTime
     (fun _ _ hc => by simp [event] at hc) rfl rfl
-    (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs (toHostLog l) t arriving localAddress accepted group)
+    (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen) cs (toHostLog l) t arriving localAddress accepted group)
     (fun _ _ _ hc => by simp [event] at hc)
     (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
     (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -357,7 +357,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
 theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -573,7 +573,7 @@ MTU in `cookie_ack_mtu`. An ESTABLISHED row the segment finds has a timer due,
 so the header-predicted path (`take_predicted`, which reads `!reached(wake, now)`)
 declines it. -/
 theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -804,7 +804,7 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `take_eq_take_general_of_rows_due` when the segment finds no ESTABLISHED row. -/
 theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -839,7 +839,7 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     (fun at_ row found slot est => absurd est (hnot_est at_ row found slot)) hdue_ack hrec_raw hseg_hdr
 
 theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)

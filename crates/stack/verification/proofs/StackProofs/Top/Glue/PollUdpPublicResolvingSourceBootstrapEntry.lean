@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.QueueRevoke
 import UdpLayer.Top.DatagramWaits
 import UdpLayer.Top.SendQueue
+import UdpLayer.Top.SocketSizes
 import UdpLayer.Effect.FindAcquiring
 
 /-! # A datagram queued from 0.0.0.0 under the bootstrap permission
@@ -135,6 +136,8 @@ structure UdpRowsRechecked (mem : memory.Memory UM U P Rows Addr) (f : Meta → 
   row : ∀ i old, (uRowsBe mem).row before i = ok (some old) → ∃ new,
     (uRowsBe mem).row after i = ok (some new) ∧ new = { old with bootstrap := new.bootstrap, tx := new.tx } ∧
     ∀ es met pay, UdpTxView mem old.tx es met pay → ∃ met', UdpTxView mem new.tx (es.map f) met' pay
+  size : ∀ i old new, (uRowsBe mem).row before i = ok (some old) → (uRowsBe mem).row after i = ok (some new) →
+    SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst old.tx new.tx
 
 end Table
 

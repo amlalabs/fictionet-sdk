@@ -46,8 +46,6 @@ sentences! {
     AcceptError {
         Self::InvalidHandle => HANDLE,
         Self::InvalidState => STATE,
-        Self::Unaddressable => PLACE,
-        Self::InvalidOption => OPTION,
     }
     CloseError {
         Self::InvalidHandle => HANDLE,

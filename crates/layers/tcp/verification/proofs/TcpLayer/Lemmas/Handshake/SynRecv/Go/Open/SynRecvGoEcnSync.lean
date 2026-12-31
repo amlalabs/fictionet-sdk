@@ -120,7 +120,7 @@ The receive tail takes the CE mark and `<CWR>` into `ece_owed`
 The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_ecn_native
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -357,7 +357,7 @@ the old row's `EcnHoldClock` at the old clock, or an RTO of at most 60 s).
 the old and the processed row's RTO bounds, `hclk` and `hnow` the clocks. -/
 theorem synRecv_go_ecn_hold_clock
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E} {clk clk' : U64}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -448,14 +448,14 @@ that may mark (RFC 3168 section 6.1.1), `hrto'` the processed row's
 `rto_sync`. -/
 theorem synRecv_go_ecn_sync
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws (config.places nm) matched c)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)

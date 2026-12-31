@@ -55,7 +55,6 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     (rows : SameTcpRows state.sockets state'.sockets)
     (kept : TcpLayerTopJoin.RunsKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host
       state'.sockets.tcp.host)
-    (places : TcpPlaces s state'.sockets.tcp)
     (same : Program.SameButTcpSockets g g')
     (tcp : ∀ h e, TcpNamed state'.sockets h e → TcpSocketOf state'.sockets g' h e)
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
@@ -82,7 +81,6 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
       exact ⟨e, minted, at_, tag'.symm.trans tag⟩
   tcpOnce := by rw [same.tcps]; exact before.tcpOnce
   unheld := by rw [same.tcps, same.nm]; exact before.unheld
-  tcpPlaces := places
   tcp := tcp
   leaving := by
     intro row e' at' left

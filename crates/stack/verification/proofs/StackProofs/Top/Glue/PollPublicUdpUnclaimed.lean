@@ -37,7 +37,7 @@ theorem PublicSourceState.arrive_unclaimed {mem : fictionet_layer_udp.memory.Mem
       ok (.Refused { datagram := dg }, next) := by
   obtain ⟨a, next, _, _, run, quiet, sim⟩ := state.arrive_returns storage layerFacts now evidence
   obtain rfl := arrive_refuses (now := now) (UdpLayerRfc.Lawful.of_chain storage.metas) (UdpLayerRfc.Lawful.of_chain storage.payload)
-    (udpRowsOkOfLawful storage.rows) state.body.config.cfg_ok.min_receive_buffer sim own evidence at_ accepted
+    (udpRowsOkOfLawful storage.rows) sim own evidence at_ accepted
     (fun p member => by
       obtain ⟨i, row, bound, rfl⟩ := (state.body.ports p).mp member
       exact free i row bound.row bound.bound) single quiet

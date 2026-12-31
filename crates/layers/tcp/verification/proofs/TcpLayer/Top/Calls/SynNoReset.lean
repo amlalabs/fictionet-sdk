@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 theorem syn_no_reset (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {x : Tagged Message}

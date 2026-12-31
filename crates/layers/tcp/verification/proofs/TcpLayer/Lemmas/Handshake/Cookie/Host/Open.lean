@@ -94,7 +94,7 @@ theorem toHostLog_open' (l : List (CallsEv Msg)) (nm : Nat) (p : Lookup.Pair Add
   simp [openTags, TcpLayerCookieOpens.openEvents, Function.comp_def]
 
 /-- **The host's reading after a cookie open.** -/
-theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
+theorem hostReads_cookie_open {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {tag : Cookie.Tag}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {bound : conn.Bound}
     {init : List (Inc Msg)} {inc : Inc Msg} {p : Lookup.Pair AddressesRoutes.Address}
@@ -102,7 +102,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {rest : List (CallsEv Msg)} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (keyed : tcpCookieTags cookieKey = some tag)
     -- The record in LISTEN that takes the <ACK>, and the pair.
@@ -134,9 +134,9 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     (hrest : toHostLog rest = es.map fun e => HostEv.conn nm (reactTag e))
     -- The opened log has not ended, and meets its rules at any offer.
     (notEnded : ended ([Event.received r, .sent s] ++ proj (Entry.received y ym :: es)) = false)
-    (incOk : ∀ offer handed, (openInc inc p a r rm s sm y ym es).Ok (tcpLocalConfigOf rb deviceMtu) key 0
+    (incOk : ∀ offer handed, (openInc inc p a r rm s sm y ym es).Ok (tcpLocalConfigOf (rb nm) deviceMtu) key 0
       tcpEndpointConfig offer handed) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ openEvs nm p r rm s sm y ym ++ rest))
       (Function.update cs nm (init ++ [openInc inc p a r rm s sm y ym es])) (tcpCookieTags cookieKey) := by
   obtain ⟨hproto, hno_addr, hent, hpair_none⟩ := hclean
@@ -271,7 +271,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
       simp only [xs, openTags, List.cons_append, List.getElem?_cons_succ, List.nil_append,
         List.getElem?_map, Option.map_eq_some_iff] at hj
       obtain ⟨e, he, rfl⟩ := hj
-      exact (reactTag_ok (mmsS := (tcpLocalConfigOf rb deviceMtu key).mmsSAtOpen) (p := p)
+      exact (reactTag_ok (mmsS := (tcpLocalConfigOf (rb nm) deviceMtu key).mmsSAtOpen) (p := p)
         (hes e (List.mem_of_getElem? he)).1).2.2.2 _ _ nm _
   · -- the opened log has not ended
     have hproto' : c'.proto = [Event.received r, .sent s] ++ proj (Entry.received y ym :: es) := by
@@ -290,7 +290,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     rw [keyed, toHostLog_open']
     have old := hR.2.cookieOpensOk
     have hmap : ((tcpCookieTags cookieKey).map fun tag =>
-        (⟨tag, (tcpLocalConfigOf rb deviceMtu key).mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag = some tag := by
+        (⟨tag, (tcpNamedConfigOf rb deviceMtu key).host.mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag = some tag := by
       rw [keyed]; rfl
     rw [hmap] at old
     refine TcpLayerCookieOpens.cookieOpensOk_append_open old

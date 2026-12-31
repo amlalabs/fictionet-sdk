@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerNothingLeft
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {own : Nat → List (Inc Msg)}
 
 /-- With nothing in flight, all the text sent, and the FIN if it went, is acknowledged. -/
@@ -70,7 +70,7 @@ theorem queued_same {net₁ net₂ : Network} {cfg₁ cfg₂ : LocalConfig} {a�
 /-- The row of a connection with nothing in flight whose queued text one of the rules lets go with SND.WND, in
 the log's own terms: its text may go by the row's own numbers, and its window takes an octet unless the highest
 edge the peer offered is not past SND.UNA. -/
-theorem text_of_log (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+theorem text_of_log (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (notBefore : NotBeforeInv deviceMtu mem laws s own l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}

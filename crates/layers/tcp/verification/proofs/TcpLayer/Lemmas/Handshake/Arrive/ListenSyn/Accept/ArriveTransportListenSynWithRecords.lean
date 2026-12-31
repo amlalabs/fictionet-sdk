@@ -83,7 +83,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -165,7 +165,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (finalGeneration : s2.generation = s.generation)
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    (pre : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption)
     (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
@@ -248,11 +248,11 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     simp [arr, pair', HostForm.Arriving.pair, hseg_hdr]
   have acceptedIncarnation :
       inc'.proto = [.received rx] ∧
-      inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig ∧
+      inc'.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig ∧
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
     have matched :=
-      accept_syn_rowMatchesInc_core (v6ev := v6ev) (mem := mem) (laws := laws) (config := config)
-        (key := key) (arr := arr) hrm_old hclean hlis hnet_of
+      accept_syn_rowMatchesInc_core (v6ev := v6ev) (mem := mem) (laws := laws)
+        (config := config.places (slotRecordId at_ row)) (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
         pairEq hrec_raw hseg_hdr (TcpSegmentRfc.choice_of_head _ _ mssHead) (TcpSegmentRfc.choice_of_head _ _ wsHead) hts_oc hsp_oc
@@ -436,6 +436,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
+  rw [show config.places (slotRecordId at_ row) = _ from congrArg config.places hrid.symm] at acceptedFrame
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) :=
     (hrows.keep (kept := (hrows.timers_kept.of_listen (inc' := inc') hcs_nm (ite_eq_left rfl)
           (TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs_nm) hclean.1 rfl rfl priorRecord).append)
@@ -525,6 +526,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
             rw [← hclk_inv'.clock_eq]
             exact hclk_inv'.host_time_le e member t time)
           recoverable hn hc0 ended
+      ungiven_places := hrows.ungiven_places.of_slot (new := finalRow) hslot (.inl rowFacts.generation)
+        (fun j r => (hslot2_cases j r).mp)
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hft1 hft2 => by
         have hno_match_ends : ∀ k rk, SlotSome mem s k rk → HasFourTuple rk.state → rk.ends ≠ ends := by
           intro k rk hsk hftk heq
@@ -575,7 +578,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
 
 theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -630,7 +633,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    (pre : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (v6ev : TcpEffect.V6Device net deviceMtu) :
     ∃ s', Tcp.arrive_ready mem s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧

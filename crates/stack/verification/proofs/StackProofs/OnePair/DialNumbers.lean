@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.DialNumberGiven
 
 `ClockNumbers`: for each `connect` that a program was answered well, a SYN on the record of its connection has the number that
 the clock gives at the first poll after the `connect`. Each call keeps this, with what stands of the dials
-between two calls (`DialsHeld.step`). -/
+between two calls (`DialsHeld.step`, `DialsHeld.ran`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpTop (DialClock DialTo OpenQuiet SynOn clockNumber synOn_append)
@@ -68,25 +68,84 @@ theorem firstPoll_append {steps : List Step} {j : Nat} (inside : j < steps.lengt
   unfold firstPoll
   rw [List.drop_append_of_le_length inside, List.find?_append, List.find?_singleton]
 
+/-- After a call the program is `g`, with `r` on record, and in it a `connect` opened `nm`, which has no number and no SYN yet. -/
+structure DialOpened (clock : TcpName → Option Nat → Prop) (g : Program) (r : Records) (h : sockets.TcpHandle)
+    (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) (nm : TcpName) (flow : Flow) : Prop where
+  asked : AskedFor remote from_ flow
+  named : g.nm h = some nm
+  opened : ∃ past, past <+: r.tcpLog ∧ OpenQuiet past nm flow.pair
+  clock : clock nm none
+  silent : ∀ tx, ¬ SynOn r.tcpLog nm tx
+
+/-- **One call more**, in which `more` came. The first poll after a `connect` gives the dial its number, and only a poll puts a
+SYN on record. -/
+theorem DialsHeld.step {clock clock' : TcpName → Option Nat → Prop} {done : List Step} {step : Step}
+    {states : List (Program × Records)} {g after : Program} {r more : Records} (dials : DialsHeld s clock done states r)
+    (long : states.length = done.length + 1) (last : states[done.length]? = some (g, r))
+    (opens : ∀ h remote from_, step.call = .tcpConnect h remote from_ (.Ok ()) →
+      ∃ nm flow, DialOpened clock' after (r.and more) h remote from_ nm flow)
+    (keeps : ∀ {nm pair chosen}, DialTo r.tcpLog nm pair → clock nm chosen →
+      clock' nm (chosen.or (if polls step.call then some step.now.toNat else none)))
+    (number : ∀ {nm} {flow : Flow} {chosen tx}, DialTo r.tcpLog nm flow.pair → clock nm chosen → SynOn more.tcpLog nm tx →
+      polls step.call = true ∧ clockNumber s.tcpKey flow.pair (chosen.getD step.now.toNat) = some tx.seg.header.seq) :
+    DialsHeld s clock' (done ++ [step]) (states ++ [(after, r.and more)]) (r.and more) := by
+  have new {state : Program × Records} : (states ++ [state])[done.length + 1]? = some state := by
+    rw [← long, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+  intro j was h remote from_ at_ connects
+  by_cases old : j < done.length
+  · rw [List.getElem?_append_left old] at at_
+    obtain ⟨nm, flow, asked, numbered, dialled, clock⟩ := dials j was h remote from_ at_ connects
+    have polled := firstPoll_append old step
+    refine ⟨nm, flow, asked, ⟨?_, fun state at_ tx syn => ?_⟩, dialled.append, ?_⟩
+    · obtain ⟨state, past, there, rest⟩ := numbered.opened
+      exact ⟨state, past, by rw [List.getElem?_append_left (by omega)]; exact there, rest⟩
+    · rw [List.length_append, List.length_singleton, new] at at_
+      cases at_
+      rcases synOn_append.mp syn with had | added
+      · obtain ⟨first, is, number⟩ := numbered.number _ last tx had
+        exact ⟨first, by rw [polled, is]; rfl, number⟩
+      · obtain ⟨polling, number⟩ := number dialled clock added
+        rw [polled, polling]
+        cases is : firstPoll done j with
+        | none => rw [is] at number; exact ⟨step, rfl, number⟩
+        | some first => rw [is] at number; exact ⟨first, rfl, number⟩
+    · have clock := keeps dialled clock
+      rw [polled, Option.map_or]
+      split at clock <;> simp_all
+  · obtain rfl : j = done.length := by
+      have := (List.getElem?_eq_some_iff.mp at_).1
+      rw [List.length_append, List.length_singleton] at this
+      omega
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at at_
+    cases at_
+    obtain ⟨nm, flow, asked, named, ⟨past, begins, quiet⟩, clock, noSyn⟩ := opens _ _ _ connects
+    have none_ : firstPoll (done ++ [step]) done.length = none := by
+      unfold firstPoll
+      rw [List.drop_of_length_le (by simp)]; rfl
+    refine ⟨nm, flow, asked, ⟨⟨_, past, new, named, begins, quiet⟩, fun state at_ tx syn => ?_⟩,
+      begins.choose_spec ▸ quiet.dialTo.append, by rw [none_]; exact clock⟩
+    rw [List.length_append, List.length_singleton, new] at at_
+    cases at_
+    exact (noSyn tx syn).elim
+
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {device : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
   {items : List UdpItem} {g told : Program} {r : Records} {done : List Step}
 
 /-- A `connect` that is answered well opens a dial, which has no number yet and no SYN on record. -/
 private theorem opens {step : Step} (c : CallRan codeOffsets s n call m next seen device calls items g r step)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     {h : sockets.TcpHandle} {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     (connects : step.call = .tcpConnect h remote from_ (.Ok ())) :
-    ∃ nm flow, AskedFor remote from_ flow ∧ told.nm h = some nm ∧
-      (∃ past, past <+: (r.and (recordsSeen seen items)).tcpLog ∧ OpenQuiet past nm flow.pair) ∧
-      DialClock Mem after.sockets.tcp.host nm none ∧ ∀ tx, ¬ SynOn (r.and (recordsSeen seen items)).tcpLog nm tx := by
+    ∃ nm flow, DialOpened (DialClock Mem after.sockets.tcp.host) told (r.and (recordsSeen seen items)) h remote from_ nm flow := by
   have told_ := tells.1
   rw [connects] at told_
   obtain ⟨-, _, nm, source, port, ⟨_, _, split, -⟩, ⟨_, _, _, is, held, -, -, same⟩, -, ⟨row, rfl⟩, rfl, -⟩ := told_
   cases is
-  obtain ⟨-, ⟨_, new, starts⟩, past, later, grown, free, _, _, _, _, ran, asked⟩ := opened_quiet (flow := ⟨source, port, remote⟩) (nm := nm)
-    c.saw c.ran.shown tells (split ▸ List.mem_append_right _ List.mem_cons_self)
-  obtain ⟨rel, -, -, dials⟩ := c.stood.with_.reached.tcp
+  obtain ⟨-, ⟨_, new, starts⟩, past, later, grown, free, _, _, _, _, ⟨_, _, larger, ran⟩, asked⟩ :=
+    opened_quiet (flow := ⟨source, port, remote⟩) (nm := nm) c.saw c.ran.shown tells
+      (split ▸ List.mem_append_right _ List.mem_cons_self)
+  obtain ⟨rel, -, -, dials⟩ := c.stood.with_.reached.tcp.grown larger
   refine ⟨nm, ⟨source, port, remote⟩, ⟨rfl, same, fun a is => ?_⟩, by simp [Program.opened, put], ⟨_, ⟨later, ?_⟩, free⟩,
     ran.1.opens_unnumbered rel dials.marked asked, fun tx on => ?_⟩
   · rw [is] at held; exact held
@@ -99,56 +158,20 @@ private theorem opens {step : Step} (c : CallRan codeOffsets s n call m next see
     rw [← c.stood.with_.records.tcpLog] at none_
     exact List.ne_nil_of_mem (TcpTop.mem_subLog_of_entry there) none_
 
-theorem DialsHeld.step {step : Step} {states : List (Program × Records)} {now : Nat}
+theorem DialsHeld.ran {step : Step} {states : List (Program × Records)} {now : Nat}
     (dials : DialsHeld s (DialClock Mem before.sockets.tcp.host) done states r) (long : states.length = done.length + 1)
     (last : states[done.length]? = some (g, r)) (c : CallRan codeOffsets s n call m next seen device calls items g r step)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
     DialsHeld s (DialClock Mem after.sockets.tcp.host) (done ++ [step]) (states ++ [(told.after codeOffsets s step
       (r.and (recordsSeen seen items)) (recordsSeen seen items) now, r.and (recordsSeen seen items))])
         (r.and (recordsSeen seen items)) := by
-  have new {state : Program × Records} : (states ++ [state])[done.length + 1]? = some state := by
-    rw [← long, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
-  intro j was h remote from_ at_ connects
-  by_cases old : j < done.length
-  · rw [List.getElem?_append_left old] at at_
-    obtain ⟨nm, flow, asked, numbered, dialled, clock⟩ := dials j was h remote from_ at_ connects
-    have polled := firstPoll_append old step
-    have on := dialled
-    rw [c.stood.with_.records.tcpLog] at on
-    refine ⟨nm, flow, asked, ⟨?_, fun state at_ tx syn => ?_⟩, dialled.append, ?_⟩
-    · obtain ⟨state, past, there, rest⟩ := numbered.opened
-      exact ⟨state, past, by rw [List.getElem?_append_left (by omega)]; exact there, rest⟩
-    · rw [List.length_append, List.length_singleton, new] at at_
-      cases at_
-      rcases synOn_append.mp syn with had | added
-      · obtain ⟨first, is, number⟩ := numbered.number _ last tx had
-        exact ⟨first, by rw [polled, is]; rfl, number⟩
-      · have number := c.dial_number early on clock added
-        rw [polled, c.polls_of_syn added]
-        cases is : firstPoll done j with
-        | none => rw [is] at number; exact ⟨step, rfl, number⟩
-        | some first => rw [is] at number; exact ⟨first, rfl, number⟩
-    · have clock := c.stood.with_.reached.dial_clock c.stood.with_.tcpDue call c.there c.ordered.valid.follows early on clock
-      rw [polled, Option.map_or, c.ran.shown.said, polls_shownBy]
-      rw [← c.ran.shown.clock_after] at clock
-      split at clock <;> simp_all
-  · obtain rfl : j = done.length := by
-      have := (List.getElem?_eq_some_iff.mp at_).1
-      rw [List.length_append, List.length_singleton] at this
-      omega
-    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at at_
-    cases at_
-    obtain ⟨nm, flow, asked, named, ⟨past, begins, quiet⟩, clock, noSyn⟩ := opens c tells connects
-    have none_ : firstPoll (done ++ [step]) done.length = none := by
-      unfold firstPoll
-      rw [List.drop_of_length_le (by simp)]; rfl
-    refine ⟨nm, flow, asked, ⟨⟨_, past, new, named, begins, quiet⟩, fun state at_ tx syn => ?_⟩,
-      begins.choose_spec ▸ quiet.dialTo.append, by rw [none_]; exact clock⟩
-    rw [List.length_append, List.length_singleton, new] at at_
-    cases at_
-    exact (noSyn tx syn).elim
-
-#print axioms DialsHeld.step
+  refine dials.step long last (fun h remote from_ connects => ?_) (fun on clock => ?_) fun on clock syn => ?_
+  · obtain ⟨nm, flow, opened⟩ := opens c tells connects
+    exact ⟨nm, flow, { opened with }⟩
+  · have clock := c.stood.with_.reached.dial_clock c.stood.with_.tcpDue call c.there c.ordered.valid.follows early
+      (c.stood.with_.records.tcpLog ▸ on) clock
+    rwa [← c.ran.shown.clock_after, ← polls_shownBy, ← c.ran.shown.said] at clock
+  · exact ⟨c.polls_of_syn syn, c.dial_number early (c.stood.with_.records.tcpLog ▸ on) clock syn⟩
 
 end StackAccept.OnePair

@@ -18,9 +18,12 @@ use fictionet_engine_dhcp::server;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{BuildError, UdpRecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
-use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Limits, Net, Secrets, UdpSocket};
+use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, Secrets, UdpSocket};
 use fictionet_proto_dhcp::dhcp as wire;
+
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
 const SERVER_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 1]);
@@ -89,11 +92,8 @@ fn network(
         duplicate_address_nonces: [seed + 3; 32],
     };
     // `acquiring`: a UDP socket may be used before there is an address.
-    let limits = Limits::new()
-        .udp_sockets(1)
-        .udp_datagrams(4)
-        .udp_queue_bytes(4096);
-    Net::builder(HardwareAddress::Ethernet(mac), secrets, limits)
+    Net::builder(HardwareAddress::Ethernet(mac), secrets)
+        .udp_capacity(1)
         .acquiring()
         .build(cable, Instant::ZERO)
 }
@@ -258,9 +258,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut server_net = network(&mut server_cable, SERVER_MAC, 20)?;
     server_net.set_ip_addrs(&[Cidr::new(Address::from(SERVER_IP), 24)?])?;
 
-    let server_socket = server_net.bind_udp(67)?;
+    let server_socket = server_net.bind_udp(67, UDP, UdpOptions::new())?;
     // A bootstrap socket sends from 0.0.0.0 to the broadcast address.
-    let client_socket = client_net.bind_udp(68)?;
+    let client_socket = client_net.bind_udp(68, UDP, UdpOptions::new())?;
     let client_socket = client_net.start_bootstrap(client_socket)?;
 
     let pools = [server::Pool {

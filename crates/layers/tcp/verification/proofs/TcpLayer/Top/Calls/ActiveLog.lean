@@ -23,7 +23,7 @@ theorem active_connectionLog (rel : TcpRel mem laws config key cookieKey deviceM
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     {P : Inc Msg → List (Ev Msg) → Prop}
-    (holds : ∀ cs inc, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (holds : ∀ cs inc, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) →
       current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (inc, inc.log) →
       ActiveRowInc deviceMtu mem laws s cs (project l) nm.row row inc → P inc inc.log) :

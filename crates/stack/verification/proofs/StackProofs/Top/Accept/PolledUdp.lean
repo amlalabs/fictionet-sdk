@@ -1,13 +1,14 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Top.Accept.ProgramOfUdpFrame
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # What the program knows of its UDP sockets, after a poll
 
-Each of the three polls, and a list of addresses that is taken, leaves the UDP table aged (`UdpTableAged`): it writes an error in an entry and nothing else, and
-arrivals go behind the datagrams that wait. So the rows are the same (`SameUdpRows`, which gives `udps`, `udpRows` and
-`next` of `ProgramOf`), and of a socket (`UdpSocketOf`)
-`named`, `options`, `slot`, `placed` and `draft` hold after it with the ledger as it was.
+Each of the three polls, and a list of addresses that is taken, leaves the UDP table aged (`UdpTableAged`): it writes an error
+in an entry and nothing else, and arrivals go behind the datagrams that wait. At its end a poll also frees the rows of closed
+sockets (`UdpTableReused`). In the aged table the rows are the same (`SameUdpRows`, which gives `udps`, `udpRows` and `next` of
+`ProgramOf`), and of a socket (`UdpSocketOf`) `named`, `options`, `slot`, `placed` and `draft` hold with the ledger as it was.
 
 For the whole table, `error`, `bound` and `permitted` with it, see `PolledTables`.
 
@@ -24,15 +25,20 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem udp_aged {before after : p.State} (call : PublicCall p before after)
-    (up : setsTcpClock (shownBy call) = true) : UdpTableAged p.udp before.sockets.udp after.sockets.udp := by
+    (up : setsTcpClock (shownBy call) = true) :
+    ∃ mid, UdpTableAged p.udp before.sockets.udp mid ∧ StackEffect.UdpTableReused p.udp mid after.sockets.udp := by
+  have swept : (∃ mid, UdpTableAged p.udp before.sockets.udp mid ∧ StackEffect.UdpSwept p.udp mid after.sockets.udp) →
+      ∃ mid, UdpTableAged p.udp before.sockets.udp mid ∧ StackEffect.UdpTableReused p.udp mid after.sockets.udp :=
+    .imp fun _ => .imp_right (·.reused p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory)
   cases call with
-  | poll _ _ _ ran => exact public_poll_udp_aged p.storage.udpLayer p.storage.udpEntries ran
-  | pollEgress _ _ _ ran => exact public_poll_egress_udp_aged p.storage.udpLayer p.storage.udpEntries ran
-  | pollIngressSingle _ _ _ ran => exact public_poll_ingress_single_udp_aged p.storage.udpLayer p.storage.udpEntries ran
+  | poll _ _ _ ran => exact swept (public_poll_udp_aged p.storage.udpLayer p.storage.udpEntries ran)
+  | pollEgress _ _ _ ran => exact swept (public_poll_egress_udp_aged p.storage.udpLayer p.storage.udpEntries ran)
+  | pollIngressSingle _ _ _ ran =>
+    exact swept (public_poll_ingress_single_udp_aged p.storage.udpLayer p.storage.udpEntries ran)
   | setIpAddrs _ answer _ _ ran =>
     obtain rfl : answer = true := up
     obtain ⟨_, -, tells⟩ := StackEffect.set_ip_addrs_taken ran
-    exact tell_ip_addrs_udp_aged p.storage.udpLayer p.storage.udpEntries tells
+    exact ⟨_, tell_ip_addrs_udp_aged p.storage.udpLayer p.storage.udpEntries tells, .refl _⟩
   | _ => cases up
 
 variable {set set' : p.Sockets} {row : U32}
@@ -62,7 +68,7 @@ theorem SameUdpRows.of_aged (aged : UdpTableAged p.udp set.udp set'.udp) : SameU
     obtain ⟨e, at_, rfl | ⟨_, _, rfl⟩⟩ := udp_back aged at' <;> exact .inl ⟨_, at_, rfl, rfl⟩
   forth row e at_ := by
     obtain ⟨_, at', rfl | ⟨_, _, rfl⟩⟩ := udp_forth aged at_ <;> exact ⟨_, at', rfl, rfl⟩
-  queues := aged.rows.queues
+  queues _ _ _ _ slot row _ := aged.rows.queues slot row
 
 variable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
 

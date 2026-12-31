@@ -5,7 +5,7 @@ import StackProofs.Lemmas.StackStorageSliceVec
 
 /-! # Net's heap memory keeps the laws the stack proofs ask for
 
-`OwnedTcp`'s memory is the one the stack proofs have for vectors. `OwnedUdp`'s is not: its tables grow. -/
+The tables of `OwnedTcp` and of `OwnedUdp` grow, each from a heap of its own. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -25,14 +25,10 @@ private theorem block_lawful (T A : Type) : SliceLawful (fictionet_block.block.B
   rw [block_as_mut]
   exact sliceLawful_vec T
 
-/-- `OwnedTcp`'s memory. -/
-theorem owned_tcp (A : Type) :
-    fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA A =
-      vecTcpSocketsMemory := by
-  unfold fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-    fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryBlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-  simp only [block_as_mut]
-  rfl
+/-- `OwnedTcp`'s memory, whose tables grow from `later`. -/
+abbrev ownedTcp {A G : Type} (later : fictionet_net.iface.heap.Heap G A) :=
+  fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryTableTcpEntryABlockU8ABlockRunAOnHeapConnBlockU8ABlockRunAAGBlockOwedA
+    later
 
 /-- `OwnedUdp<ACQUIRE>`'s memory, whose tables grow from `later`. -/
 abbrev ownedUdp {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A) :=
@@ -40,6 +36,24 @@ abbrev ownedUdp {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.
     acquire later
 
 variable {A G : Type} (acquire : Bool) (later : fictionet_net.iface.heap.Heap G A)
+
+theorem owned_tcp_lawful : TcpLayerTopInv.TcpStorageLaws (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst where
+  buf := block_lawful _ _
+  runs := block_lawful _ _
+  rows := rowsLawful_blanket _ _ (on_heap_lawful _ _ _) (on_heap_keeps _ _ _)
+  owed := block_lawful _ _
+
+/-- A socket takes its memory when it opens exactly on a heap that may be asked later. -/
+theorem owned_tcp_at_open : (ownedTcp later).AT_OPEN = later.LATER := by
+  change fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryTableTcpEntryABlockU8ABlockRunAOnHeapConnBlockU8ABlockRunAAGBlockOwedA.AT_OPEN
+    later = _
+  rw [fictionet_net.iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryTableTcpEntryABlockU8ABlockRunAOnHeapConnBlockU8ABlockRunAAGBlockOwedA.AT_OPEN]
+
+/-- And so for a UDP socket. -/
+theorem owned_udp_at_open : (ownedUdp acquire later).AT_OPEN = later.LATER := by
+  change fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryTableUdpEntryABlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284.AT_OPEN
+    acquire later = _
+  rw [fictionet_net.iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryTableUdpEntryABlockMetaABlockU8AOnHeapSocketBlockMetaABlockU8AAGAddressesArrayU324ArrayU1284.AT_OPEN]
 
 theorem owned_udp_bootstrap :
     (ownedUdp acquire later).fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok (bootstrapOf acquire) := by

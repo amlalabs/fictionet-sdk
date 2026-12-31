@@ -35,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The call's obligation at a named witness, with its log steps `receiveSteps`, and where its answer is logged:
 a RECEIVE is refused off the record only when no record is named for it (`offRecord`). -/
 def ReceiveAnswered (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (q : HostQ) : Prop :=
@@ -52,7 +52,7 @@ def ReceiveAnswered (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The step of a RECEIVE without the call: `s'` is the host with the row read, whoever did it,
 and `x` is what the record answers. -/
 def ReceiveStep (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (q : HostQ)
@@ -68,7 +68,7 @@ def ReceiveStep (mem : memory.Memory M Bf Rn Rw Ow)
       TcpEffect.ownsName row nm.generation → tcpNameId nm ∉ names (toHostLog l)
 
 theorem ReceiveStep.answered {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : Aeneas.Std.U32} {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {q : HostQ}
@@ -93,13 +93,13 @@ theorem on_record {x : HostEv Msg} {P : Prop} (e : CallsEv Msg) (listed : e ∈ 
 /-- The facts `call_receive_records` holds at a live, non-`Closed` row `row` of
 the named generation, with `s2` the host after that row was read. -/
 structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (cs : Nat → List (Inc Msg)) (now1 at_ : U64) (s2 : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (last : Inc Msg) : Prop where
   hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
-  hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l
   hnb : NotBeforeInv deviceMtu mem laws s cs l
   hdue : DueInv deviceMtu mem laws s cs l
@@ -111,7 +111,7 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last
   hgen_pos : row.generation.val > 0
   hlast_tr : ∀ net, network last.pair = some net →
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt)

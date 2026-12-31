@@ -87,13 +87,13 @@ datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 (with its reported source) and matches `downRel` both for `.unit`
 (`emit`) and `.request` (`unsent`). -/
 theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     {addrR : fictionet_core.addresses.Address} {hdLen : Usize} {initializing : Bool} {rq : Rd}
     (hz4 : z4 = c.z4) (hz6 : z6 = c.z6)
     (hfam : fits_family m.remote m.len z4 z6 = ok true)
     (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
-    (hsend : SendOf c pay m ⟨req, rep, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
     (hcase : ResolvedSend c m addrR initializing ∨ InitSend c st req m addrR initializing) :
     ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
@@ -177,11 +177,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
         (by rw [← hdp]; scalar_tac) hfrag hmms
       rw [hfam, Result.ok.injEq] at hb3
       exact hb3v.1 hb3.symm
-  have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := by
-    rw [← hdest]
-    match m.local, m.remote, A, hA with
-    | .V4 _, .V4 _, .v4 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
-    | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
+  have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := hdest ▸ hA.ipAddrs
   have hhl_map : req.ttl.map UInt8.toNat = ob.ttl.map (·.val) := by
     rw [← hhl]; cases ob.ttl <;> rfl
   refine ⟨A, ob.srcPort, { same_ip := hA, src_port := hsp, len := by omega, fits_length := by omega, fits := hsfits, sends := fun outBytes hout => ?_ }⟩
@@ -227,8 +223,8 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap
 permission, a `SourceNotLocal` refusal. -/
 theorem sendOf_sendAllowed {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
-    (hsend : SendOf c pay m ⟨req, rep, ended⟩)
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩)
     (hsfits : Udp.Host.SendFits (sendFactsOf c st.ports st.bootstrap req) req) :
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
@@ -245,13 +241,13 @@ whose permission has not ended, and what it gives IP. -/
 theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cfg} {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize} {g : Nat → List Udp.Host.Taken} {hd : fictionet_core.layer.Header Rd}
     (ready : Ready mem s n hd) (sim : Sim mem c s q ups n) (view : RowsWithSends mem c s q ups n g) :
-    ∃ sock es met pay m req rep source initializing A port,
-      NextSend mem c s.rows n g s.chosen sock es met pay m ⟨req, rep, false⟩ ∧
+    ∃ sock es met pay m req rep slot source initializing A port,
+      NextSend mem c s.rows n g s.chosen sock es met pay m ⟨req, rep, slot, false⟩ ∧
       GoesFrom mem s n m source initializing ∧ HEADER + m.len = ok hd.len ∧
       SendableOut c q.host req rep source m hd.len hd.requested A port := by
   obtain ⟨_, at_, sock, es, met, pay, m, source, initializing, rfl, within, read, queue, place, fits, total, asked, _,
     goes⟩ := ready
-  obtain ⟨⟨req, rep, ended⟩, next⟩ := next_send_at within read queue place view
+  obtain ⟨⟨req, rep, slot, ended⟩, next⟩ := next_send_at within read queue place view
   have send := next.send
   obtain rfl : ended = false := by
     rcases goes with ⟨_, own, _⟩ | ⟨_, _, boot, _⟩
@@ -264,6 +260,6 @@ theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cf
       rcases goes with ⟨own, not_boot, from_⟩ | ⟨init, from_, boot, acquiring, held⟩
       · exact .inl ⟨own, not_boot c.boot sim.boot.mode, by rw [← sim.config.source4, ← sim.config.source6]; exact from_⟩
       · exact .inr ⟨init, from_, unspecOf_of_bootOf_eq boot, bootstrap_of_bootsNow sim acquiring held send _⟩)
-  exact ⟨sock, es, met, pay, m, req, rep, source, initializing, A, port, next, goes, total, out⟩
+  exact ⟨sock, es, met, pay, m, req, rep, _, source, initializing, A, port, next, goes, total, out⟩
 
 end UdpLayerSim

@@ -52,16 +52,16 @@ theorem stopped_alike {Message : Type} {a₁ a₂ : Agreed} {front₁ front₂ t
     noPending_alike quiet along set timed none_⟩
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {w clock : U64} {ro ao : Bool} {t : Nat}
 
 /-- A row with an expiry no segment answered owes a segment, or R2 stopped the one at SND.UNA. -/
 theorem owes_or_stopped
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cookieKey deviceMtu own l clock ro ao i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu own l clock ro ao i row)
     (active : ActiveAt deviceMtu laws own l i row inc) (four : HasFourTuple row.state)
     (recovery : TcpLayerTopRowRecovery.RowRecovery row inc) (held : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (times : ∀ e ∈ entries inc.log, e.time ≤ clock.val) (later : clock.val ≤ t)
@@ -101,7 +101,7 @@ theorem owes_or_stopped
 put the connection off. -/
 theorem wake_at_expiry (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (late : ¬ RetransmittedOnExpiry inc.agreed (entries inc.log)) {y : UInt32}

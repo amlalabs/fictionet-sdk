@@ -129,7 +129,7 @@ theorem PublicCall.keeps_routers {before after : p.State} (call : PublicCall p b
 /-- **After every public call** the two are the same again. -/
 theorem GivenHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
     {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat} (held : GivenHeld before.ifaceState.cx g)
-    (shown : StepOf call step) (tells : Tells o s r more g told step) :
+    (shown : StepOf call step) (tells : TellsOne o s r more g told step) :
     GivenHeld after.ifaceState.cx (told.after o s step r' more tcpNow) := by
   obtain ⟨addresses, routes⟩ := PublicCall.given_after call
   rw [← shown.said, held.addresses, ← show told.asked = g.asked from congrArg (·.2.2.2.2.1) tells.settings] at addresses

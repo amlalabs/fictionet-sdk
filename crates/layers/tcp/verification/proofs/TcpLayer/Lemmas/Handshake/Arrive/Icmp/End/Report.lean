@@ -62,7 +62,7 @@ open TcpLayerScoreboard (ok_inj)
 /-- A report keeps the record witness and accounts for a cleared wait marker. -/
 def IcmpArrivalRecords {M B E W O : Type}
     (mem : memory.Memory M B E W O) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M B E W O) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (now : U64) (b : Bl) : Prop :=
@@ -74,7 +74,7 @@ def IcmpArrivalRecords {M B E W O : Type}
 /-- A report that always preserves markers can use the same native run as its records proof. -/
 theorem IcmpArrivalRecords.of_native {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s next : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (run : Tcp.arrive_ready mem s now b = ok (.Done, next))
     (clears : ∀ es, TcpLayerTopJoin.ClearsWaits mem s next es)
@@ -92,12 +92,12 @@ theorem IcmpArrivalRecords.of_native {M B E W O : Type}
 /-- Compose the native call's clock step with the selected ICMP report step. -/
 theorem arrive_icmp_clocked_report {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (timers : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
@@ -108,7 +108,7 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
       let t := r.clock l now
       let clockedLog := l ++ [CallsEv.clockTick t]
       TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } clockedLog h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog clockedLog) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu { s with clock := eff } cs clockedLog →
       NotBeforeInv deviceMtu mem laws { s with clock := eff } cs clockedLog →

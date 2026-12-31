@@ -147,7 +147,7 @@ end
 section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Writing a slot twice is one update of the host after the first write. -/
 theorem slotUpdate_again {s mid s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {main after : conn.Conn Bf Rn}
@@ -232,7 +232,7 @@ theorem rel_probe_step {mid s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     {at_ : Usize} {main after : conn.Conn Bf Rn} {now : U64} {due : Prop}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu mid l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu mid cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws mid cs l)
@@ -255,7 +255,7 @@ theorem rel_probe_step {mid s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧

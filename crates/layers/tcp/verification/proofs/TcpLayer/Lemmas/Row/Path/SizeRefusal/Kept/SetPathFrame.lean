@@ -22,7 +22,7 @@ namespace TcpLayerSizeRefusal
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The selected-row write preserves protocol state and deadlines.
 Callers supply the report queue check for the row they write. -/
@@ -42,7 +42,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
     (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (fields.row r) inc)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
@@ -113,7 +113,7 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
         · exact clock.row_fresh_isn j r0 hs_old
   have clock2' : ClockInv mem laws config key cookieKey deviceMtu s2 (L ++ []) := by
     rw [List.append_nil]; exact clock2
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ [])) cs (tcpCookieTags cookieKey) := by
     rw [List.append_nil]; exact hR
   -- the rows
@@ -170,7 +170,7 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
     (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu ((⟨pathMss, waitToken, none, none, false⟩ : SendFields).row r) inc)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)
@@ -231,7 +231,7 @@ theorem setPath_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (Inc 
     (selected : cs (slotRecordId at_ r) = init ++ [inc])
     (four : HasFourTuple r.state)
     (pathCong : TcpLayerTopRowPath.RowPathCong deviceMtu (setPath pm r) inc)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs L)
     (records : RecordsInv deviceMtu laws s cs)

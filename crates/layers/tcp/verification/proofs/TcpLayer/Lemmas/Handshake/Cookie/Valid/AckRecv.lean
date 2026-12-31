@@ -58,7 +58,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The confirming <ACK> meets `RecvOk` on the seated row.** -/
 theorem seat_ack_recvOk
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
     {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -72,7 +72,7 @@ theorem seat_ack_recvOk
       (ackRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x q)
       bytes sack sackLen ce reply c')
     (hrecv : Received net si.bytes (.accept x)) :
-    RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]
+    RecvOk net (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) a [.received r, .sent s]
       (ackRx (TcpEffect.cookieSynAckSent seatedRow sent eff) eff.val si x q) := by
   obtain ⟨run, op, -, localPort, ack, clock⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hc
@@ -99,8 +99,8 @@ theorem seat_ack_recvOk
   have hseq : s.seg.header.seq = x.header.ack - 1 := sh.s_seq
   have hproc : RxAction.process = ackAction true true (sndState a [.received r, .sent s]).una
       (sndState a [.received r, .sent s]).nxt
-      (ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]) y.seg.header.ack := by
-    rw [TcpLayerTopDataGeneralClassify.ackReach_of_synReceived config.receive_bytes key a _ env.phase hsa,
+      (ackReach (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) a [.received r, .sent s]) y.seg.header.ack := by
+    rw [TcpLayerTopDataGeneralClassify.ackReach_of_synReceived (config.receive_bytes nm) key a _ env.phase hsa,
       env.snd_max_wnd, hu, hn, hseq]
     show RxAction.process = ackAction true true (x.header.ack - 1) (x.header.ack - 1 + 1)
       c.send.max_window.val x.header.ack
@@ -108,12 +108,12 @@ theorem seat_ack_recvOk
     have hle : le32 (x.header.ack - 1 - UInt32.ofNat c.send.max_window.val) x.header.ack = true :=
       le32_ack_reach _ _ env.send_max_win
     simp [UInt32.sub_add_cancel, TcpLayerCookieTrace.lt32_pred, TcpLayerCookieTrace.le32_self', hle]
-  have hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s] y := by
-    refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced config.receive_bytes key a _ y
+  have hact : ActionOk net (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key) a [.received r, .sent s] y := by
+    refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced (config.receive_bytes nm) key a _ y
       env.phase env.time_wait hverd.1 hverd.2 ?_
       (TcpLayerPacedLog.throttled_process env.invalid_ack_sync (by rw [← hxt]; exact clock) hxt
-        config.receive_bytes key)
-      (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_ack config.receive_bytes key a _ y .process env.phase
+        (config.receive_bytes nm) key)
+      (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_ack (config.receive_bytes nm) key a _ y .process env.phase
         hrst (.inl hsyn) hack hproc)
     rcases hgv with hv | ⟨-, hw, hz⟩
     · exact Or.inr (Or.inl (rxInWin_of_accept hv))
@@ -137,7 +137,7 @@ theorem seat_ack_recvOk
       simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, Segment.isEcnSetupSynAck, sh.s_flags,
         Cookie.synAckOnly]
     simp [ecnRequired, txs_rs, hs_ecn]
-  exact TcpLayerTopHandshakeSynRecvDispatchProc.recvOk_go_sr config.receive_bytes key net env eff.val
+  exact TcpLayerTopHandshakeSynRecvDispatchProc.recvOk_go_sr (config.receive_bytes nm) key net env eff.val
     si.bytes (ackArrival x si) hrecv hxt (by have hsynx : x.header.flags.syn = false := hsyn; simp [discardsSyn, ackArrival, hsynx]) hrst hsyn hack
     si.facts.ce false rfl (by rw [facts.ecn]; simp) (fun h => by rw [hecn] at h; cases h) q none
     hact hrq (fun _ h => by cases h)

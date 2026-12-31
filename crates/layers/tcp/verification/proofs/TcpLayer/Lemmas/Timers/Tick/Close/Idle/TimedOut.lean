@@ -84,7 +84,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **A row closed at its user timeout.** `hdue` is what the rules ask of the time. -/
 theorem timed_out_rel_with_timing
@@ -93,7 +93,7 @@ theorem timed_out_rel_with_timing
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (oldDue : DueInv deviceMtu mem laws s cs l)
@@ -124,7 +124,7 @@ theorem timed_out_rel_with_timing
       es = (closeEntries now.val false false false .timeout
         (if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted)).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
@@ -190,7 +190,7 @@ theorem timed_out_rel_with_timing
             else TimerCloseKind.idleKeepAlive) = .timeout := by
         by_cases hm : TcpEffect.undelivered row = true <;> simp only [hm, ↓reduceIte] <;> rfl
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
-        (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val _ htr0 hrmi.no_pending_obl
         htimes hrmi.no_abort_call ?_ hcond.2
       · rw [hkind]

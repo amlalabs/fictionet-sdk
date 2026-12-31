@@ -142,7 +142,7 @@ theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 :
 /-! ## `hostReads_snoc_fresh_conn`: append `.conn nm x` for fresh `nm ∉ names log` -/
 
 theorem hostReads_snoc_fresh_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x : Tagged M) (inc : Inc M)
@@ -150,8 +150,8 @@ theorem hostReads_snoc_fresh_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (hstart : inc.start = .fresh) (hcar : inc.carried = []) (hown : inc.own = [x.ev])
     (hend_ns : ended inc.proto = true → nextStart inc.toConn = .fresh)
     (htag : TagOk inc.pair x)
-    (hok : inc.Ok cfgOf secret tolPpm cfg)
-    (hev : EvOk (cfgOf secret).mmsSAtOpen (fun n => if n = nm then [inc] else cs n) log (.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hok : inc.Ok (ownConfig cfgOf nm) secret tolPpm cfg)
+    (hev : EvOk (cfgOf secret).host.mmsSAtOpen (fun n => if n = nm then [inc] else cs n) log (.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →

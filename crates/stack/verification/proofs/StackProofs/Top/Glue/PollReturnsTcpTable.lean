@@ -13,7 +13,7 @@ import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendLive
 import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollNetTraceStart
-import StackProofs.Top.Glue.PollReturnsTcpTableAccept
+import StackProofs.Top.Glue.PollReturnsTcpTableListener
 import StackProofs.Top.Glue.PollTcpRowsNumberedCalls
 import StackProofs.Top.Glue.PollTcpRowsNumberedNew
 import StackProofs.Top.Glue.PollNetTraceStepTcpSendRoom
@@ -50,9 +50,11 @@ structure PublicTcpTableKept (p : PublicProfile) (table : p.TcpTable) : Prop ext
 
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
-/-- Every public call is a step of the socket set. -/
-theorem PublicCall.socket_step (call : PublicCall p before after) :
+/-- Every public call is a step of the socket set, or on a listener a run of them. -/
+theorem PublicCall.socket_step (call : PublicCall p before after) (tagged : TcpNamedTagged p.tcp before.sockets.tcp) :
     SocketSetStep p.tcp p.udp before.sockets after.sockets := by
+  have listener on := SocketSetStep.listener (call.listener_steps on
+    (tcpNamedTagged_names p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory) tagged fun _ => id).1
   cases call with
   | poll _ _ _ ran => exact .poll ran
   | pollIngressSingle _ _ _ ran => exact .poll_ingress_single ran
@@ -64,10 +66,10 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
     · exact .untouched rfl
     · exact .tell_ip_addrs tells
   | learnNeighbour4 _ _ _ _ ran => exact .unblocked (interface_learn_neighbour4_told ran)
-  | addTcp _ _ ran => exact .add_tcp ran
+  | addTcp _ _ _ ran => exact .add_tcp ran
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
   | releaseTcp _ _ _ _ ran => exact .release_tcp ran
-  | accept _ _ _ _ _ ran => exact .accept ran
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact listener rfl
   | listen _ _ _ _ _ ran => exact .tcp (.listen (StackEffect.tcp_view_listen p.tcp ▸ ran))
   | connect _ _ _ _ _ _ _ ran => exact .tcp (.connect (StackEffect.tcp_view_connect p.tcp ▸ ran))
   | setTcpOptions _ _ _ _ _ ran => exact .tcp (.set_options (StackEffect.tcp_view_set_options p.tcp ▸ ran))
@@ -81,7 +83,7 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | tcpRecvSlice _ _ _ _ _ _ ran => exact .tcp (.recv_slice (StackEffect.tcp_view_recv_slice p.tcp ▸ ran))
   | tcpConsume _ _ _ _ _ ran => exact .tcp (.consume (StackEffect.tcp_view_consume p.tcp ▸ ran))
   | tcpPeekSlice _ _ _ _ _ _ ran => exact .tcp (.peek_slice (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
-  | addUdp _ _ ran =>
+  | addUdp _ _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     exact .untouched (by rw [← (Library.ok_pair_inj ran).2])
@@ -167,13 +169,22 @@ theorem tcp_take_abandoned_kept {one two : p.TcpTable} {handle : sockets.TcpHand
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (run'.symm.trans run)
     exact written_kept at_ wrote rfl rfl rfl
 
+/-- A call on a listener keeps the rows numbered and the table ready. -/
+private theorem PublicReached.listener_kept (reached : PublicReached p before m)
+    (kept : PublicTcpTableKept p before.sockets.tcp) (call : PublicCall p before after) (on : call.onListener = true) :
+    TcpRowsNumbered p.tcp after.sockets.tcp ∧ TcpTableReady p.tcp after.sockets.tcp :=
+  reached.tcpLive.listener_kept kept.toTcpRowsNumbered kept.ready (call.listener_steps on
+    (tcpNamedTagged_names p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory) kept.tagged fun _ => id).1
+
 /-- `add_tcp` gives an entry a tag and counts it; `remove_tcp` and `release_tcp` take both back.
 The other calls name no socket and let none go. -/
 private theorem PublicReached.ready_kept (reached : PublicReached p before m)
-    (ready : TcpTableReady p.tcp before.sockets.tcp) (call : PublicCall p before after) :
+    (kept : PublicTcpTableKept p before.sockets.tcp) (call : PublicCall p before after) :
     TcpTableReady p.tcp after.sockets.tcp := by
   have entries := p.storage.tcpEntries
   have rows := p.storage.tcpLayer.rows
+  have ready := kept.ready
+  have listener := reached.listener_kept kept call
   cases call with
   | poll _ _ _ ran =>
     exact public_poll_keeps_tcp_table rows entries reached.lower.maxTime reached.lower.timeRead reached.tcp_host_sound
@@ -196,10 +207,10 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
         (ready.clocked rows reached.tcp_host_sound _ _)
   | learnNeighbour4 _ _ _ _ ran =>
     exact (unblocked_polled 0#u64 (interface_learn_neighbour4_told ran)).ready rows entries reached.tcp_host_sound ready
-  | addTcp _ _ ran => exact ready.add_tcp entries ran
+  | addTcp _ _ _ ran => exact reached.tcpLive.ready_add_tcp kept.seated.sized ready ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
-  | accept _ minted _ _ _ ran => exact ready.accept entries minted ran
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact (listener rfl).2
   | listen _ minted _ _ _ ran =>
     exact ready.call minted (tcp_listen_kept entries (StackEffect.tcp_view_listen p.tcp ▸ ran))
   | connect _ minted _ _ _ _ _ ran =>
@@ -226,7 +237,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     exact ready.call minted (tcp_consume_kept entries (StackEffect.tcp_view_consume p.tcp ▸ ran))
   | tcpPeekSlice _ minted _ _ _ _ ran =>
     exact ready.call minted (tcp_peek_slice_kept entries (StackEffect.tcp_view_peek_slice p.tcp ▸ ran))
-  | addUdp _ _ ran =>
+  | addUdp _ _ _ ran =>
     unfold sockets.SocketSet.add_udp at ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     rw [← (Library.ok_pair_inj ran).2]; exact ready
@@ -259,40 +270,41 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   have numbered := kept.toTcpRowsNumbered
   have frame := tcpOpenedKept_frame entries before.sockets.tcp fun _ => False
   have start : TcpOpenedKept p.tcp (fun _ => False) before.sockets.tcp before.sockets.tcp := .refl _
+  have listener := reached.listener_kept kept call
   cases call with
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, moved⟩ := public_poll_tcp_table_polled rows entries reached.lower.maxTime reached.lower.timeRead ran
-    exact moved.rows_numbered entries p.storage.tcpLayer { numbered with } (frame.polled.poll ran start)
+    exact moved.rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory { numbered with seated := { numbered.seated with } } (frame.polled.poll ran start)
   | pollIngressSingle _ _ _ ran =>
     obtain ⟨_, _, _, moved⟩ := reached.poll_ingress_single_polled ran
-    exact moved.rows_numbered entries p.storage.tcpLayer { numbered with }
+    exact moved.rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory { numbered with seated := { numbered.seated with } }
       (frame.polled.phase.poll_ingress_single frame.polled.finish_poll ran start)
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, moved⟩ := reached.poll_egress_polled ran
-    exact moved.rows_numbered entries p.storage.tcpLayer { numbered with }
+    exact moved.rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory { numbered with seated := { numbered.seated with } }
       (frame.polled.poll_egress ran start)
   | applyRoutes _ _ waits ran =>
     have told := (StackEffect.apply_routes_ran waits ran).2
-    exact (sync_sockets_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer numbered
+    exact (sync_sockets_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory numbered
       (frame.polled.phase.sync_sockets told start)
   | setAnyIp _ _ _ ran =>
     have told := (StackEffect.set_any_ip_ran ran).2.2
-    exact (sync_sockets_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer numbered
+    exact (sync_sockets_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory numbered
       (frame.polled.phase.sync_sockets told start)
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, gives, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact numbered
     · obtain ⟨_, there⟩ := reached.given gives
-      exact (there.tell_ip_addrs_polled 0#u64 tells).rows_numbered entries p.storage.tcpLayer { numbered with }
+      exact (there.tell_ip_addrs_polled 0#u64 tells).rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory { numbered with seated := { numbered.seated with } }
         (frame.polled.phase.tell_ip_addrs tells start)
   | learnNeighbour4 _ _ _ _ ran =>
     have told := interface_learn_neighbour4_told ran
-    exact (unblocked_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer numbered
+    exact (unblocked_polled 0#u64 told).rows_numbered entries p.storage.tcpLayer p.storage.tcpMemory numbered
       (frame.polled.phase.unblocked told start)
-  | addTcp _ _ ran => exact live.numbered_add_tcp numbered ran
+  | addTcp _ _ _ ran => exact live.numbered_add_tcp numbered ran
   | removeTcp _ _ _ _ ran => exact live.numbered_remove_tcp numbered ran
   | releaseTcp _ minted _ _ ran => exact live.numbered_release_tcp kept.ready.entries numbered minted ran
-  | accept _ minted _ _ _ ran => exact live.numbered_accept kept.ready numbered minted ran
+  | openListener | accept | closeListener | abortListener | setListenerOptions => exact (listener rfl).1
   | listen _ minted _ _ _ ran =>
     exact live.numbered_listen kept.ready.entries numbered minted (StackEffect.tcp_view_listen p.tcp ▸ ran)
   | connect _ minted _ _ _ _ _ ran =>
@@ -357,7 +369,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     have same := (StackEffect.tcpSockets_peek_slice_effect.mp ran).frame
     exact live.numbered_kept numbered (.of_host (congrArg (·.host) same) (congrArg (·.now) same))
       (tcp_peek_slice_kept entries ran).kept (frame.peek_slice ran start)
-  | addUdp _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact numbered
+  | addUdp _ _ _ ran => rw [StackEffect.add_udp_tcp ran]; exact numbered
   | removeUdp _ _ _ _ ran => rw [remove_udp_tcp ran]; exact numbered
   | bindUdp _ _ _ _ _ ran => rw [public_bind_tcp ran]; exact numbered
   | permitBootstrap _ _ _ _ ran => rw [permit_ipv4_bootstrap_tcp ran]; exact numbered
@@ -368,10 +380,10 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
 theorem PublicReached.tcpTableKept (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (call : PublicCall p before after) :
     PublicTcpTableKept p after.sockets.tcp :=
-  ⟨reached.numbered_kept kept call, reached.ready_kept kept.ready call,
-    call.socket_step.keeps_settings_fit p.storage.tcpEntries kept.fit,
-    (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) call.socket_step
-      kept.tagged⟩
+  ⟨reached.numbered_kept kept call, reached.ready_kept kept call,
+    (call.socket_step kept.tagged).keeps_settings_fit p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory kept.fit,
+    (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) p.storage.tcpLayer
+      p.storage.tcpMemory (call.socket_step kept.tagged) kept.tagged⟩
 
 /-- A new socket set has it. -/
 theorem PublicNetStart.tcpTableKept {state : p.State} (start : PublicNetStart p state) (reached : PublicReached p state m) :

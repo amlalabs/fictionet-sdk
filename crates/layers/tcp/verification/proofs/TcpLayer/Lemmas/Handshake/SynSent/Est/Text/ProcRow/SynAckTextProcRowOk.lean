@@ -83,7 +83,7 @@ the steps before the text leave; then across `arrive_text`
 `synAck_text_keep`). The new log's endpoint trace (`htr`, with the urgent
 report `urg` if any) gives `est_fin_none`. -/
 theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
@@ -92,7 +92,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8}
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
@@ -133,13 +133,13 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hnp : NoProc inc.proto)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff cookie)
     (_hrest : ∀ n ∈ names (toHostLog rest), n = slotRecordId at_ row)
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       (slotRecordId at_ row) after inc') :
-    ProcRowOk mem laws config key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       at_ after inc' := by
   ------------------------------------------------------------------
@@ -626,7 +626,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hA_st with h | h <;> rw [h, hscA, hrsA] <;> cases ws <;>
               first
                 | rfl
-                | (show shift.val = tcpShiftFor config.receive_bytes.val
+                | (show shift.val = tcpShiftFor (config.places (slotRecordId at_ row)).receive_bytes.val
                    rw [hshift]; exact o_rsv)
         case preSyncClean =>
           rcases hA_st with h | h <;> rw [h] <;>

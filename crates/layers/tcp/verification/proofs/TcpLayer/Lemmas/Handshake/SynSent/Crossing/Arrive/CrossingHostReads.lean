@@ -274,11 +274,11 @@ theorem start_fresh_or_listen_of_noProc {Secret : Type}
 read from then on under the `Agreed` `a'` the peer's SYN fixes
 (`hostReads_snoc_conn_received_swap_of_tcb`): the log after the arrival meets
 the endpoint rules (`endpointTraceUntimed_crossingSyn`). -/
-theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem crossing_hostReads {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
@@ -301,14 +301,14 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig a'
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (rb nm) deviceMtu key) tcpEndpointConfig a'
       (entries inc.log) x)
-    (hag : AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted
+    (hag : AgreedOk net.version (tcpLocalConfigOf (rb nm) deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a')
-    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x)
+    (hrecv : RecvOk net (tcpLocalConfigOf (rb nm) deviceMtu key) a' inc.proto x)
     (hzero : ∀ t, bytesSent inc.proto t = 0)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey) := by
@@ -343,19 +343,19 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     · subst hnet; rfl
     · subst hnet; rfl
   obtain ⟨htr', -⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
-    (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf rb deviceMtu) key a' _ rfl hzero)
-    (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
+    (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf (rb nm) deviceMtu) key a' _ rfl hzero)
+    (tcpLocalConfigOf (rb nm) deviceMtu) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
     inc.start.isReopened x m htrDefault hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
     hact hact_open hreopen hchallenge hinit
     hloc hrr hports (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) hag hrecv
   have hlast_ok : ({ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] } : Inc Msg).Ok
-      (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig := by
+      (tcpLocalConfigOf (rb nm) deviceMtu) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun e0 he0 => ?_, ?_⟩
     · simp only [List.mem_append, List.mem_singleton] at he0
       rcases he0 with he0 | rfl
       · exact hown0 e0 he0
       · trivial
-    · show EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a'
+    · show EndpointTraceUntimed (tcpLocalConfigOf (rb nm) deviceMtu) key net 0 tcpEndpointConfig a'
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
         (fun _ => []) false ((inc.own ++ [Ev.entry (Entry.received x m)]).any Ev.isRebuilt)
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -433,7 +433,7 @@ match, the decoded segment, the native run of the crossing branch
 agrees and receives (`AgreedOk`, `RecvOk`). -/
 def CrossingRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row after : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -441,7 +441,7 @@ def CrossingRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {clock : U64} {x : Rx} {m : RecvMore} {rowsFinal : Rw},
     TcpTopRel mem laws config key cookieKey deviceMtu base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu base cs l →
     NotBeforeInv deviceMtu mem laws base cs l →
     DueInv deviceMtu mem laws base cs l →
@@ -472,11 +472,11 @@ def CrossingRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     NetMatches net row.ends.network →
     network inc.pair = some (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)) →
     AgreedOk (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x])
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x])
       (crossingAgreed decoded.options.mss
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version after) →
     RecvOk (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net))
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       (crossingAgreed decoded.options.mss
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version after)
       inc.proto x →
@@ -485,7 +485,7 @@ def CrossingRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal at_ = ok (some after) →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) →
-    ProcRowOk mem laws config key cookieKey deviceMtu
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
       { base with
         clock := clock
         rows := rowsFinal

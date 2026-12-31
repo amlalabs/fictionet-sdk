@@ -96,7 +96,7 @@ theorem current_mem {Message : Type} :
 /-- A hard ICMP close back to LISTEN reads the record's latest OPEN as
 passive (`HardIcmpCloseOk`), so a record opened actively has none. -/
 theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L)
@@ -124,7 +124,7 @@ theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
 
 /-- `ToListenOk` for one record of a reading. -/
 theorem returnsToListen_of_hostReads {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L) :
     ReturnsToListen (cs nm) :=
@@ -137,7 +137,7 @@ ended, is in LISTEN with no protocol event, or holds its own pair as a TCB,
 and its reopen and LISTEN logs are clean. So an ICMP error is set aside
 (RFC 9293 §3.9.2.2, MUST-54) in every reading or in none. -/
 theorem recordAt_every_reading {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs ds : Nat → List (Inc Message)}
     (left : HostReads cfgOf secret tolPpm cfg L cs cookies) (right : HostReads cfgOf secret tolPpm cfg L ds cookies)

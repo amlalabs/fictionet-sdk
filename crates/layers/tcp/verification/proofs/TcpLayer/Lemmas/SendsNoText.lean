@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log es : List (CallsEv Message)}
   {cs : Nat → List (Inc Message)}
 

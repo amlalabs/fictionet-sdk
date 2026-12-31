@@ -142,7 +142,7 @@ section PeerFinDuePlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Discharge `PeerFinKeptPlusArm` directly from `PeerFinGoPlusStep`:**
 uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCountOk`,
@@ -308,7 +308,7 @@ theorem peerFinKeptPlus_of_goPlus
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hrec1 : LiveRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2.records i cT0 curSlot).live hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
-    config.receive_bytes key hrec1.records.2.1 h4t1
+    (config.receive_bytes (slotRecordId i cT0)) key hrec1.records.2.1 h4t1
   have hst6 := open_data_state6 (st := cT0.state) hopen1
   have hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers cT0 inc.agreed inc.proto :=
     hmatch.crossing_offers h4t1
@@ -403,7 +403,7 @@ theorem peerFinKeptPlus_of_goPlus
     rw [hrow_arr, hroute.trans hrun, TcpEffect.thenWaits_ok]
   have hcT0_far : cT0.now.val < seq.FAR.val :=
     Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
-  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
+  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with (config.receive_bytes (slotRecordId i cT0)) key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun hcT0_far
   -- The tick keeps the row open in an open data state and the row arrival ticks it no
@@ -491,7 +491,7 @@ theorem peerFinKeptPlus_of_goPlus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i cT0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
@@ -541,12 +541,12 @@ theorem peerFinKeptPlus_of_goPlus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i cT0)) deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t1 hcT0_far
-          config.receive_bytes key rfl]
+          (config.receive_bytes (slotRecordId i cT0)) key rfl]
         exact hp)
       (fun ht => (hthrottle ht).2.2)
     rw [hnow1] at hchallenge

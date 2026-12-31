@@ -112,7 +112,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -126,7 +126,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -211,12 +211,12 @@ theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot
     (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 hrec H.net_eq H.syn
   have hcap0 : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) :=
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log) :=
     TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap H.match0 hrec.records.2.2.1 hrb.routes_empty hft
       hntw hnss (by show (peerSyn inc.proto).isSome = true; rw [H.env.peer_syn])
       (by rw [hcong0.mss_eq]; exact (H.match0.agreed_sync hft hnss).1)
-      config.receive_bytes key net H.net_eq
-  have quiet := TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none config.receive_bytes
+      (config.receive_bytes (slotRecordId at_ c)) key net H.net_eq
+  have quiet := TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction_none (config.receive_bytes (slotRecordId at_ c))
     key net (m := m) (optRtt := rttOf (runsLaw laws) c sg.stamps ack tv) (optUrg := none) (cv := congOf c')
     htr H.match0 hnest hest' (.of_no_syn H.syn) H.ret
     (by show c'.congestion.mss.val ≤ _; rw [hkeepC, n_mss]; exact hcap0)
@@ -269,7 +269,7 @@ theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :
     (close_go_retransmit_armed H) (some (congOf c')) (decide (eceCut c sg)) []
     (fun _ h0 => nomatch h0) (fun _ h0 => nomatch h0) (fun _ _ h0 => nomatch h0)
     (TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
-    (TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key net inc.agreed
+    (TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed
       inc.start.isReopened _)
     hreact hcong (adv_ecn_iss H hS hadv (fun h0 => n_nf h0.1) hnoCong)
     (TcpLayerTopStreamClosedClose.rxClosed_noCong hnoCong)

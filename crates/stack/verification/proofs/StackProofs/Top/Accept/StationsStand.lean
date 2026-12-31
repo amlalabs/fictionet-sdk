@@ -83,7 +83,7 @@ theorem StationsStand.step {o : Offsets} {s : Settings} {r r' more : Records} {t
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) (ordered : call.Ordered m next seen entries calls)
     (there : PublicReached p after next) (low : call.LowerShown seen) (ran : RunStepOf call made)
     (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf made.now)
-    (tells : Tells o s r more g told made)
+    (tells : TellsOne o s r more g told made)
     (left : m.base.medium = .Ethernet → LastLeft (toldBy g made) (g.sent.map Prod.snd ++ made.wrote) (lastOwn next.ipLog)) :
     StationsStand after next (told.after o s made r' more tcpNow) := by
   have follows := ordered.valid.follows

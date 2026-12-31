@@ -129,11 +129,11 @@ relation at `s`, the row `row1` that the cut and its retry leave in the selected
 related over the clock tick, the notice, the reduction and the congestion record. `advice`
 is the negative advice a resend the cut arms waits for (RFC 9293 section 3.8.3 (b)). -/
 theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreadsW : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnbW : NotBeforeInv deviceMtu mem laws s cs l) (hdueW : DueInv deviceMtu mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs)
@@ -174,10 +174,10 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
     (controlBounds : 2 ≤ (tcpErroredOf e).messageLength)
     (below : ¬ (if (tcpErroredOf e).ipv6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4))
     (cut : min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen))
     (advice : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       TcpLayerTopRowRecovery.R1Advice row1 inc)
@@ -280,14 +280,14 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       t < twAnchor incPath.agreed incPath.proto + 2 * mslMs := by
     rw [noTimeWait] at waiting
     cases waiting
-  let pathCap := TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key
+  let pathCap := TcpLayerTopRowPath.cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
     (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen
   have explicitTrace
       (nonzero : mtu ≠ 0#u32)
       (cut : min reduced.send_cold.path_mss.val pathCap <
         min row.send_cold.path_mss.val pathCap) :=
     TcpLayerTopRowPathNative.explicit_reduction_trace_of_path_cut
-      config.receive_bytes key matchedPath pathCong hft networkRead
+      (config.receive_bytes (slotRecordId at_ row)) key matchedPath pathCong hft networkRead
       t e msg v6 mtu qtl qihl nonzero path cut trace noPending traceTime
       hmsg controlBounds hreading rfl networkFamily hproto6 flight
       matchedPath.not_ended matchedPath.not_awaiting_rst matchedPath.not_pending_abort
@@ -297,7 +297,7 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       (cut : min reduced.send_cold.path_mss.val pathCap <
         min row.send_cold.path_mss.val pathCap) :=
     TcpLayerTopRowPathNative.legacy_reduction_trace_of_path_update
-      config.receive_bytes key matchedPath pathCong hft livePath networkRead
+      (config.receive_bytes (slotRecordId at_ row)) key matchedPath pathCong hft livePath networkRead
       (selectedIPv4 ipv4) t e msg qtl qihl (by simpa only [zero] using path)
       (Or.inr cut) trace noPending traceTime hmsg controlBounds
       (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight
@@ -475,7 +475,7 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       (l ++ [.clockTick t]) ++ reductionTailBatch reported current := by
     unfold reductionTailCalls
     rw [← List.singleton_append, ← List.append_assoc]
-  have batchReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+  have batchReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig
       (toHostLog ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)) csNext (tcpCookieTags cookieKey) := by
     rw [← logSplit]

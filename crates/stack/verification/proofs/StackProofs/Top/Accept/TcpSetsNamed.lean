@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.TcpCallsBridge
+import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Glue.PollTcpHostRanShut
 import StackProofs.Top.Glue.PollTcpSetsNamed
@@ -32,11 +33,11 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
     {g told : Program} (sets : SetsNamed r) (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (saw : call.Saw m next seen) (reached' : PublicReached p after next)
     (records : RecordsOf n next (r.and (recordsSeen seen items))) (shown : StepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     SetsNamed (r.and (recordsSeen seen items)) := by
   intro nm setting data mem
   rcases List.mem_append.mp mem with old | new
-  · exact named_append (sets nm setting data old)
+  · exact TcpLayerTopJoin.named_append (sets nm setting data old)
   have told_ := tells.1
   rw [shown.said] at told_
   cases saw with

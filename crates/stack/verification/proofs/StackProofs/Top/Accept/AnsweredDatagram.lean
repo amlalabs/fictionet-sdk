@@ -59,7 +59,7 @@ private theorem waits_at_quiet (c : CallRan codeOffsets s n call m next seen ent
   obtain ⟨_, all⟩ := grown.accepted.trans grown'.accepted
   rw [← all, List.getElem?_append_left (List.getElem?_eq_some_iff.mp was).1, was] at is_
   obtain ⟨_, waits⟩ := grown.oldest first (open_ ∘ (grown'.ended ·))
-  obtain ⟨_, sent, -, now_, path⟩ := waiting_put_off at_.reached records at_.unowed
+  obtain ⟨_, sent, _, now_, path⟩ := waiting_put_off at_.reached records at_.unowed
     (fun run => Nat.zero_lt_of_lt (at_.udp at_.unowed run)) (at_.datagrams.waits mid.sockets.udp.udp.deferred_at)
     (fun _ => rfl) waits
   exact ⟨Prod.ext number.symm (Option.some.inj is_), by rw [sent]; exact now_ ▸ path⟩

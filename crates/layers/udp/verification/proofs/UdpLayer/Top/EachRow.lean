@@ -73,22 +73,29 @@ theorem EachRow.write (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketI
       exact ⟨new, rfl, here⟩
     · exact ⟨sock, read, same_ sock⟩
 
+/-- A loop over the first `n` rows, by what a run of it from one row does: it ends, or it goes on from the next row. -/
+theorem EachRow.of_run {α : Type} (joins : ∀ {x y z}, E x y → E y z → E x z) {n : Usize} {rows : α → R}
+    {loop : R → Usize → Result α} (step : ∀ {table at_ out}, loop table at_ = ok out → EachRow mem E table (rows out) ∨
+      ∃ mid next, at_ < n ∧ EachRow mem E table mid ∧ at_ + 1#usize = ok next ∧ loop mid next = ok out)
+    {table : R} {at_ : Usize} {out : α} (run : loop table at_ = ok out) : EachRow mem E table (rows out) := by
+  rcases step run with ended | ⟨mid, next, inside, first, advance, rest⟩
+  · exact ended
+  · have := Counted.uscalar_add_ok advance
+    exact first.trans joins (of_run joins step rest)
+termination_by n.val - at_.val
+decreasing_by scalar_tac
+
 /-- A loop over the first `n` rows, each of whose steps does it. -/
 theorem EachRow.of_loop (same_ : ∀ sock, E sock sock) (joins : ∀ {x y z}, E x y → E y z → E x z) {n : Usize}
     {loop : R → Usize → Result R} (stop : ∀ table at_, ¬ at_ < n → loop table at_ = ok table)
     (step : ∀ table at_ after, at_ < n → loop table at_ = ok after →
-      ∃ mid next, EachRow mem E table mid ∧ at_ + 1#usize = ok next ∧ loop mid next = ok after) :
-    ∀ (left : Nat) (at_ : Usize) table after, n.val - at_.val = left → loop table at_ = ok after → EachRow mem E table after := by
-  intro left
-  induction left with
-  | zero =>
-    intro at_ table after done run
-    obtain rfl := Library.ok_inj ((stop table at_ (by scalar_tac)).symm.trans run)
-    exact .refl same_ table
-  | succ left ih =>
-    intro at_ table after more run
-    obtain ⟨mid, next, first, advance, rest⟩ := step table at_ after (by scalar_tac) run
-    have value := Counted.uscalar_add_ok advance
-    exact first.trans joins (ih next mid after (by scalar_tac) rest)
+      ∃ mid next, EachRow mem E table mid ∧ at_ + 1#usize = ok next ∧ loop mid next = ok after)
+    {table : R} {at_ : Usize} {after : R} (run : loop table at_ = ok after) : EachRow mem E table after :=
+  .of_run (E := E) joins (rows := id) (fun {table at_ after} run => by
+    by_cases inside : at_ < n
+    · obtain ⟨mid, next, first, advance, rest⟩ := step table at_ after inside run
+      exact .inr ⟨mid, next, inside, first, advance, rest⟩
+    · cases Library.ok_inj ((stop table at_ inside).symm.trans run)
+      exact .inl (.refl same_ table)) run
 
 end UdpLayerSim

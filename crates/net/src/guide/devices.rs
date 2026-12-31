@@ -70,12 +70,13 @@
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
-//! # use fictionet_net::{Limits, Net};
+//! # use fictionet_net::Net;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let hardware = HardwareAddress::Ip;
-//! let limits = Limits::new().tcp_sockets(4).packet_bytes(9000);
-//! let net = Net::builder(hardware, secrets()?, limits).build(&mut device, Instant::ZERO)?;
+//! let net = Net::builder(hardware, secrets()?)
+//!     .packet_bytes(9000)
+//!     .build(&mut device, Instant::ZERO)?;
 //! # Ok(())
 //! # }
 //! ```

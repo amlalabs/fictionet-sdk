@@ -47,7 +47,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The seated row `c`, the ACK stage's row `c2` and the final row `c'` of
 the <ACK> `sg` (read as `seg`), as the record lemmas read them. -/
 structure SeatedGo {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (c c2 c' : conn.Conn Bf Rn) (sg : arrive.Seg)
+    (config : RowPlaces) (c c2 c' : conn.Conn Bf Rn) (sg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
     (seg : Segment) : Prop where
   state : c.incarnation.state = .SynReceived
@@ -68,7 +68,7 @@ structure SeatedGo {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   next : c.send.next = c.send.max
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -82,14 +82,14 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem seated_go
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c')) :
-    ∃ c2, SeatedGo laws config (TcpEffect.cookieSynAckSent seatedRow sent eff) c2 c' sg sack sackLen
+    ∃ c2, SeatedGo laws (config.places (slotRecordId at_ row)) (TcpEffect.cookieSynAckSent seatedRow sent eff) c2 c' sg sack sackLen
       y.seg := by
   obtain ⟨st0, -⟩ :=
     TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -112,7 +112,7 @@ end
 
 /-- After the <ACK> nothing is outstanding: SND.UNA = SND.MAX = ISS + 1. -/
 theorem SeatedGo.una_max {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {c c2 c' : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {config : RowPlaces} {c c2 c' : conn.Conn Bf Rn} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {seg : Segment}
     (g : SeatedGo laws config c c2 c' sg sack sackLen seg) :
     c'.send.una = c'.send.max ∧ c'.send.una.val = c.send.iss.val + 1 ∧
@@ -145,7 +145,7 @@ theorem openInc_proto {inc : Inc Msg} (clean : ∀ e ∈ entries inc.log, TcpLay
 
 /-- The listener's log of an opening holds listener entries only. -/
 theorem _root_.TcpLayerCookieSeatedPremises.Opening.listenClean {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
     {peerMss : U16} {peerIsn : U32} {net : Network} {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address}
     {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}

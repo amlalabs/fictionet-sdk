@@ -7,12 +7,14 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! # use fictionet_net::time::Instant;
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let (mut net, mut device) = network()?;
 //! # let address = ADDRESS;
-//! let mut listener = net.listen(80)?;
-//! let client = net.connect((address, 80), LocalPort::Any)?;
+//! let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+//! let mut listener = net.listen(80, 1, buffers, options)?;
+//! let client = net.connect((address, 80), LocalPort::Any, buffers, options)?;
 //! net.tcp_mut(&client).send(b"hello")?;
 //!
 //! // Copy the device too: it holds the packets that are on their way.

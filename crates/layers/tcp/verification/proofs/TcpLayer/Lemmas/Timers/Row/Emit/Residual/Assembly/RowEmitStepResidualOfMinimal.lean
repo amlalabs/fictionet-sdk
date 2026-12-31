@@ -161,13 +161,13 @@ variable {M Bf Rn Rw Ow : Type}
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
 theorem rowEmitStepResidual_of_minimal
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s' cs l)
     (hDue : DueInv deviceMtu mem laws s' cs l)
@@ -236,7 +236,7 @@ theorem rowEmitStepResidual_of_minimal
       hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,
       hfin, hrelE, hprep, hsel, hreads, hrecRow, hsackRow, htw_live, hpathRow,
       hrelE.elim fun _ hrel => hrel.clock_inv.clock_lt_far⟩
-  have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+  have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       inc.agreed inc.proto tx :=
     TcpLayerTopEmitSendOk.sendOk_of_ctx hctx
   obtain ⟨_, hrel⟩ := hrelE
@@ -293,7 +293,7 @@ theorem rowEmitStepResidual_of_minimal
     rw [← hpair_eq]
     unfold endsToPair rowNet network
     cases row.incarnation.ends.network <;> rfl
-  have htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+  have htr0 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened (hostStaleOffer (toHostLog l) cs nm inc)
       (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt) := by
@@ -368,7 +368,7 @@ theorem rowEmitStepResidual_of_minimal
   -- The agreement after the segment (RFC 7323 sections 2.2, 2.3, 3.2): a segment without SYN
   -- leaves it, SYN-SENT has no peer SYN, and a `<SYN,ACK>` carries the row's options.
   have hag' : AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.sent tx])
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted (inc.proto ++ [.sent tx])
       inc.agreed :=
     emit_agreedOk_after (tx := tx) hRows hslot ready hspan hwr hrm0 hencs hsyn hack_bit hreads hff hvu0 rfl
   -- RFC 7323 section 5.4 while Timestamps are agreed: in SYN-SENT no octet is sent
@@ -377,7 +377,7 @@ theorem rowEmitStepResidual_of_minimal
   have hts_clock : inc.agreed.tsOk = true →
       (txs (inc.proto ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0
+      TsClockOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).clock 0
         (bytesSent (inc.proto ++ [.sent tx])) mslMs := by
     intro htsok _
     apply TcpLayerTopTimersRowEmitActive.tsClockOk_after_emit
@@ -450,13 +450,13 @@ theorem rowEmitStepResidual_of_minimal
     have hact : ActiveRowInc deviceMtu mem laws s' cs l at_ row inc :=
       ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hrm0⟩
     exact (htw_live row hslot).closing.lt_anchor hst (hNB.time_wait_exact at_ row inc hact hst)
-  have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+  have hvalid_sent : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) :=
     valid_sent_of_minimal hft hrm0 hvu0 hports0 ht_proto hts_clock
       hack_allow hag' hntw hsendP
-  have hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+  have hvu' : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]) := by
-    change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    change ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log) ++ [.sent tx])
     rw [← TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvalid_sent
   have hwf0 := hRows.slot_wf at_ row hslot
@@ -774,7 +774,7 @@ theorem rowEmitStepResidual_of_minimal
     have syn := TcpLayerRetransAllowed.syn_testBit_of_exempt exempt
     rw [(shape below).2.2.2.1, ack_bit1_false] at syn
     cases syn
-  have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+  have hsent_obl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
       (hostHandedOff (toHostLog l) cs nm inc || inc.start.isReopened) :=
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_fin hnet_eq rfl hno_rst
@@ -879,7 +879,7 @@ theorem rowEmitStepResidual_of_minimal
       ∀ prev, init.getLast? = some prev →
         ReopenIsnOk prev.agreed prev.proto seg.header.seq :=
     emit_reop_first hR hRows hslot ready hcs_nm hrm0 htr0.2.2.2.2.1
-  have hreopens : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc2]) :=
+  have hreopens : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [inc2]) :=
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
       hreop_first

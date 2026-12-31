@@ -21,16 +21,16 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The layer below takes the reply `prepare` chose, refuses it, or puts it off. The log and the
 history may have grown since (`kept`). -/
-theorem resetAfterPrepare_plus
+theorem resetAfterPrepare_plus {priorConfig : TcpHostConfig}
     {s s' : Tcp M Bf Rn Rw Ow} {before after : List (CallsEv Msg)} {prior h : List LayerEv}
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s before prior)
+    (H : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s before prior)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (reset : s'.prepared = .Reset)
     (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' after h) :

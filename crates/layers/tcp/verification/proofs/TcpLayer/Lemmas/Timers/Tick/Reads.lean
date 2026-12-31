@@ -59,7 +59,7 @@ def csAppend (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Messa
 
 section Step
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- **Several own events of a record.** Record `nm`'s connection logs are
@@ -79,8 +79,8 @@ theorem hostReads_append_entries_checked {cookies : Option TcpProtoSpec.Cookie.T
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
     (hevok : ∀ j x, xs[j]? = some x →
-      EvOk (cfgOf secret).mmsSAtOpen (csAppend cs nm pre c (xs.map (·.ev))) (L ++ (xs.take j).map (HostEv.conn nm))
-        (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+      EvOk (cfgOf secret).host.mmsSAtOpen (csAppend cs nm pre c (xs.map (·.ev))) (L ++ (xs.take j).map (HostEv.conn nm))
+        (HostEv.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
       nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh)
     (htcb : ∀ ys, ys <+: xs → ys ≠ [] → ∀ p,
@@ -90,12 +90,12 @@ theorem hostReads_append_entries_checked {cookies : Option TcpProtoSpec.Cookie.T
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
     (issChange : HandoffIssChange L cs nm c (extendMany c (xs.map (·.ev))))
-    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
+    (hok : (extendMany c (xs.map (·.ev))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev))))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev)))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) cookies := by
@@ -423,7 +423,7 @@ theorem hostReads_append_entries {cookies : Option TcpProtoSpec.Cookie.Tag} {L :
     (hxt : ∀ x ∈ xs, x.ev.time = some t)
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
-    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).host.mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
       nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh)
     (htcb : ∀ ys, ys <+: xs → ys ≠ [] → ∀ p,
@@ -433,12 +433,12 @@ theorem hostReads_append_entries {cookies : Option TcpProtoSpec.Cookie.Tag} {L :
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
     (issChange : HandoffIssChange L cs nm c (extendMany c (xs.map (·.ev))))
-    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
+    (hok : (extendMany c (xs.map (·.ev))).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev))))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev)))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) cookies :=

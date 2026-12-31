@@ -63,7 +63,7 @@ theorem seated_log_fields {l : List (CallsEv Msg)}
 comment for the hypotheses. -/
 theorem seated_groups
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)}
@@ -112,7 +112,7 @@ theorem seated_groups
     (hrep_row : urg = none → c'.reports.pending = row.reports.pending ∧
       rowPendingReports c' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports c'.reports n)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es))
     (wake : PersistWake s'.clock c')
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed

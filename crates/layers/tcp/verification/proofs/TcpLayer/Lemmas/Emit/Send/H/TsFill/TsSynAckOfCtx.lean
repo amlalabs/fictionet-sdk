@@ -48,7 +48,7 @@ namespace TcpLayerTopEmitSendHTsFill
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
@@ -107,10 +107,10 @@ theorem tsSynAck_of_ctx
   obtain ⟨net0, -, -, het0⟩ :=
     (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc
       (by rw [C.hcs_nm]; simp)
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0 inc.agreed
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net0 0 inc.agreed
       inc.proto := het0.2.2.2.2.1
   have hEvs : ∀ pe ∈ withPrefix inc.proto,
-      EventOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed pe := by
+      EventOk net0 (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed pe := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := hvalid
     exact hevok
   cases hfa : (ourSyns inc.proto).find? (·.isSynAck) with
@@ -123,7 +123,7 @@ theorem tsSynAck_of_ctx
     obtain ⟨l0, r0, x, hsplit, hxs⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs1mem
     have hmem : (l0, Event.sent x) ∈ withPrefix inc.proto := by
       rw [hsplit]; exact TcpLayerTopTsSynAckPrefix.mem_withPrefix_mid l0 r0 _
-    have hok : SendOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed l0 x :=
+    have hok : SendOk net0 (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed l0 x :=
       (hEvs _ hmem).2.2.2.2.2.2
     obtain ⟨-, hrules, -⟩ := hok
     obtain ⟨-, -, -, -, -, -, -, -, -, -, htsSA, -⟩ := hrules

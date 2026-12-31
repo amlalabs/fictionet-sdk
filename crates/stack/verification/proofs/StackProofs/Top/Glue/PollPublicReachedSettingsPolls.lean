@@ -138,7 +138,7 @@ theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp 
   obtain ⟨_, timed, _, _, _, entry, mid, _, _, _, _, entered, _, _, loop, sweep, _, _⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
   have held := frame.same (b := (clockedSockets start.sockets timed.stack.last_now timed.clockMicros).tcp) held
-      ⟨rfl, rfl, rfl⟩
+      rfl
   exact frame.end_egress_poll sweep
     (frame.egress_loop loop (frame.phase.egress_entry entered held))
 

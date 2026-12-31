@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.TcpNotGrown
 import StackProofs.Lemmas.UdpNotGrown
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
@@ -44,9 +45,10 @@ def PublicProfile.owned {D : Type} (im : IpMemory) (driver : device.Device D)
     tcpLayer := vecTcpStorageLaws
     tcpEntries := vecTcpEntriesLawful
     tcpBuffers := vecBufferAsRefInjective
+    tcpMemory := tcpMemoryLaws_refused vecTcpStorageLaws.rows rfl (fun _ _ => rfl) fun _ _ => rfl
     udpLayer := vecUdpStorageLaws boot
     udpEntries := vecUdpEntriesLawful boot
-    udpGrow := fun config rows entries => ⟨false, rows, entries, rfl, .refused (vecUdpStorageLaws boot).rows config rows entries⟩
+    udpMemory := udpMemoryLaws_refused (vecUdpStorageLaws boot).rows rfl (fun _ _ => rfl) fun _ _ => rfl
     setAddresses := by
       intro _ next addresses ran
       change ok next = ok addresses at ran
@@ -79,9 +81,10 @@ def PublicProfile.borrowed {D : Type} (im : IpMemory) (driver : device.Device D)
     tcpLayer := borrowTcpStorageLaws
     tcpEntries := borrowTcpEntriesLawful
     tcpBuffers := borrowBufferAsRefInjective
+    tcpMemory := tcpMemoryLaws_refused borrowTcpStorageLaws.rows rfl (fun _ _ => rfl) fun _ _ => rfl
     udpLayer := borrowUdpStorageLaws boot
     udpEntries := borrowUdpEntriesLawful boot
-    udpGrow := fun config rows entries => ⟨false, rows, entries, rfl, .refused (borrowUdpStorageLaws boot).rows config rows entries⟩
+    udpMemory := udpMemoryLaws_refused (borrowUdpStorageLaws boot).rows rfl (fun _ _ => rfl) fun _ _ => rfl
     setAddresses := by
       intro _ next addresses ran
       change ok next = ok addresses at ran

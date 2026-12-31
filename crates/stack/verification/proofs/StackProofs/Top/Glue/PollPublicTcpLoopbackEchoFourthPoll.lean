@@ -29,7 +29,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
         flows := flows }))
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) (tcpCount : ss.tcp.count ≠ 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) (tcpCount : ss.tcp.count ≠ 0#usize)
     (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoAckPoll third.ifcAfter third.socketsAfter third.frame true receiver third.sent extra) := by
@@ -47,7 +47,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
     true hostRx receiver third.sent extra third.dataFrame takeExact fields third.quiet
     (third.readback.now.trans now) (third.readback.changed.trans changed)
     (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
-    (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
+    (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact noUdp)
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending) third.readback.room
     rfl third.owed third.deferred third.reports third.reports third.clock
     third.readback.hostMicros third.readback.hostMicros third.turn third.mtu

@@ -56,7 +56,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey}
 
 /-- A size refusal of the chosen row whose limit keeps the send MSS and lowers
@@ -78,7 +78,7 @@ theorem lost_part1
     (backRow : ∀ x j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some x)) j =
       if j = at_ then ok (some x) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (hNB : NotBeforeInv deviceMtu mem laws s' cs (l ++ es)) (hDue : DueInv deviceMtu mem laws s' cs (l ++ es))
@@ -172,8 +172,8 @@ theorem lost_part1
     hci.host_time_le
   obtain ⟨hR', nextPending, noCongestion, nextRoom⟩ :=
     size_record_step_bare config.receive_bytes key hR named hcs_nm hrm0 pathCong hft
-      hRows.handOffs_complete t logTime timeWaitLive limit.val (lowers config.receive_bytes key)
-  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      hRows.handOffs_complete t logTime timeWaitLive limit.val (lowers (config.receive_bytes (slotRecordId at_ row)) key)
+  have hR'' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ es1)) cs1 (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, sizeCalls_hostLog]
     exact hR'
@@ -365,15 +365,15 @@ theorem lost_part1
     rw [← hpair_eq]
     unfold endsToPair pairVersion rowIpVersion
     cases row.ends.network <;> rfl
-  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have lowered₀ : ∀ cs₀, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
+      lowersPath (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
         inc.pair limit.val = true := by
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
       (hRows.reopen_no_syn_data nm named) (hRows.listen_start_clean nm named)
       (H'.opened.first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
-      (by rw [versionRead]; exact lowers config.receive_bytes key)
+      (by rw [versionRead]; exact lowers (config.receive_bytes (slotRecordId at_ row)) key)
   -- the calls kept
   have hKept : Kept r tcpReading ((l ++ es) ++ es1)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) := by

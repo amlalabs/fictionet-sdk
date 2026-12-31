@@ -23,7 +23,7 @@ theorem StepOf.finishes (shown : StepOf call step) (some_ : step.read ≠ []) : 
   cases call <;> first | trivial | exact (some_ device.1).elim
 
 /-- A poll tells nothing of its own. -/
-theorem Tells.of_finished {more : Records} (tells : Tells o s r more g told step) (shown : StepOf call step)
+theorem TellsOne.of_finished {more : Records} (tells : TellsOne o s r more g told step) (shown : StepOf call step)
     (finished : FinishesPoll (shownBy call)) : told = g :=
   tells.2.2 (by rw [shown.said]; revert finished; cases shownBy call <;> simp [FinishesPoll, onInterface])
 
@@ -40,7 +40,7 @@ private theorem StandsWith.known_step {d : Dial} (stands : StandsWith o s n befo
         d.toFlow.pair)
     (heard : (recordOf (recordsSeen seen items) (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) ≤ step.read.length)
     (reached : PublicReached p after next) (ran : RunStepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {tcpNow offered : Nat}
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) {tcpNow offered : Nat}
     (dialled : d ∈ told.dials)
     (answered : (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow).answered d.handle =
       some offered) (single : ((told.got ++ step.read.map (step.now, ·)).drop d.got).length = 1) :
@@ -84,7 +84,7 @@ theorem StandsWith.answered_step (stands : StandsWith o s n before m g r) (valid
     (heard : ∀ d ∈ told.dials, Outside s (r.and (recordsSeen seen items)) d →
       (recordOf (recordsSeen seen items) (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) ≤ step.read.length)
     (reached : PublicReached p after next) (ran : RunStepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (tcpNow : Nat) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) (tcpNow : Nat) :
     DialsAnswered s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   obtain ⟨got, sent, under, -⟩ := id tells.dials

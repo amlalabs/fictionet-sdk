@@ -106,8 +106,8 @@ theorem pulled {now : U64} (run : sockets.upper.SocketSet.pull_transports p.tcp 
 /-- The sweep at the end of a poll. -/
 theorem finish {swept : Bool} (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after)) :
     SegmentsPutOff p t Q after :=
-  (finish_egress_poll_keeps (fun put run => TcpTop.PutOffOnly.pull p.storage.tcpLayer put run)
-    (fun put run => TcpTop.PutOffOnly.settle p.storage.tcpLayer put run) run put).1
+  (finish_egress_poll_keeps p.storage.tcpMemory (fun put run => TcpTop.PutOffOnly.pull p.storage.tcpLayer put run)
+    (fun put _ run => TcpTop.PutOffOnly.settle p.storage.tcpLayer put run) run put).1
 
 end SegmentsPutOff
 

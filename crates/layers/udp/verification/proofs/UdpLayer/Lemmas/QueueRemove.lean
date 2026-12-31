@@ -85,10 +85,10 @@ theorem Closed.shifts (hM : Lawful refM mutM) {q : Queue M P} {olds news news' :
     omega
   have nextIs : next.val = (q.start.val + 1) % met.length := by rw [nextVal, size, places₂, pastVal, one]
   refine ⟨_, { q₁ with «meta» := t', start := next, len := fewer }, met₂, moves, ?_, places₂, {
-    hmeta := read, hpay := closed.octets, entries := by omega,
+    hmeta := read, hpay := closed.octets,
     len := by rw [List.length_append, List.length_map, count]; show fewer.val = _; omega,
     room := by show fewer.val ≤ _; omega,
-    start := by rw [places₂]; show next.val < _; rw [nextIs]; exact Nat.mod_lt _ (by omega),
+    start := fun _ => by rw [places₂]; show next.val < _; rw [nextIs]; exact Nat.mod_lt _ (by omega),
     slots := fun k hk => ?_, layout := by rw [closed.size]; exact closed.layout,
     fitsP := by rw [closed.size]; exact v.fitsP, fitsM := by rw [places₂]; exact twice }⟩
   · unfold Queue.pop_front
@@ -126,9 +126,9 @@ private theorem close_run_closed (hM : Lawful refM mutM) (hP : Lawful refP mutP)
   have within := v.fitsP
   have size := slice_len_val met
   have hfirst : Slice.index_usize met q.start = ok first := by
-    obtain ⟨m, hm, mVal⟩ := ok_of_spec (Slice.index_usize_spec met q.start v.start)
+    obtain ⟨m, hm, mVal⟩ := ok_of_spec (Slice.index_usize_spec met q.start (v.first (by simp)))
     have h0 := v.slots 0 (by simp)
-    rw [Nat.add_zero, Nat.mod_eq_of_lt v.start, List.getElem?_eq_getElem v.start, Option.some.injEq] at h0
+    rw [Nat.add_zero, Nat.mod_eq_of_lt (v.first (by simp)), List.getElem?_eq_getElem (v.first (by simp)), Option.some.injEq] at h0
     exact hm.trans (congrArg ok (mVal.trans h0))
   obtain ⟨past, slot, hpast, hslot, _, hgone⟩ := entry_at refM refP v (before := before) (by simp; omega)
   have goneIs : ((first :: olds) ++ g :: news)[before.val]'(by simp; omega) = g := by
@@ -262,7 +262,7 @@ private theorem close_run_closed (hM : Lawful refM mutM) (hP : Lawful refP mutP)
       obtain ⟨t', pay', moves, read, octets⟩ := move_down_spec refM mutM refP mutP hP (q := q) (gap := g.len)
         (head := next) (tail := q.tail) (by scalar_tac) (by omega) (by omega) v.hpay inside
       obtain ⟨m', met', names, metas, out⟩ := rebase_spec refM mutM refP mutP hM (q := { q with payload := t' })
-        (first := later) (es := (first :: olds) ++ g :: b :: more) («from» := next) («to» := g.offset) v.hmeta v.room v.start
+        (first := later) (es := (first :: olds) ++ g :: b :: more) («from» := next) («to» := g.offset) v.hmeta v.room (v.first (by simp))
         v.fitsM v.len.symm (fun j hj _ => v.slots j hj) (by
           show later.val ≤ q.len.val; rw [laterIs, len, List.length_cons, List.length_cons]; omega) (fun j hj low => by
           have := between' (((first :: olds) ++ g :: b :: more)[j]) (by

@@ -43,7 +43,7 @@ theorem pawsForm_clock (l : List TcpSettleEv) (now : U64) :
   congrArg (max _) (pawsForm_latest l)
 
 /-- What TCP drops without an answer is what the rules let it drop (`refused_action`). -/
-theorem paws_finished_iff : (pawsForm mem c).Finished l ↔ (settleFormOf mem c).Finished l ∧ AllAnswered c l := by
+theorem paws_finished_iff : (pawsForm mem c).Finished l ↔ (settleFormOf mem c).Finished l ∧ AllAnswered mem c l := by
   unfold AllAnswered
   rw [tcpCookieTags_eq_map]
   refine and_congr_right fun _ => ⟨fun all cs reads nm named inc member i x found refused kept => ?_,
@@ -59,7 +59,7 @@ theorem paws_finished_iff : (pawsForm mem c).Finished l ↔ (settleFormOf mem c)
 
 /-- The relation of the release theorem on the base log. -/
 theorem GivesRel.base (given : GivesOf mem laws c s l h) :
-    ∃ hBase, TcpTopRel mem laws c.config c.key c.cookieKey c.deviceMtu.val s (project l) hBase := by
+    ∃ hBase, TcpTopRel mem laws ((c.host mem).after l) c.key c.cookieKey c.deviceMtu.val s (project l) hBase := by
   obtain ⟨⟨-, hBase, base, -⟩, -⟩ := given
   exact ⟨hBase, base.toRel⟩
 
@@ -72,7 +72,7 @@ theorem clock_of_given (given : GivesOf mem laws c s l h) : s.clock.val = (settl
 /-- `settleForm`'s own events are the base log's. -/
 theorem settle_recoverable_base (given : GivesOf mem laws c s l h) :
     (settleFormOf mem c).Recoverable l t ↔
-      (tcpHostForm c.config.receive_bytes c.deviceMtu.val c.key
+      (tcpHostForm ((c.host mem).after l).receive_bytes c.deviceMtu.val c.key
         (tcpCookieTags c.cookieKey)).Recoverable (project l) t := by
   have allowed := given.1.1.allowed
   have iff_ := settle_recoverable_iff (config := c.host mem) (key := c.key) (cookieKey := c.cookieKey)
@@ -84,7 +84,7 @@ theorem settle_recoverable_base (given : GivesOf mem laws c s l h) :
     exact recoverable_open base allowed.1 (form_recoverable_strict before allowed.1.1.2.2.2.2.2.2.2.1)
 
 theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settleFormOf mem c).latest l ≤ t) :
-    (pawsForm mem c).Recoverable l t ↔ (settleFormOf mem c).Recoverable l t ∧ AnswersDue c l t := by
+    (pawsForm mem c).Recoverable l t ↔ (settleFormOf mem c).Recoverable l t ∧ AnswersDue mem c l t := by
   obtain ⟨hBase, rel⟩ := given.base
   constructor
   · rintro ⟨ext, own, from_, finished⟩
@@ -97,10 +97,10 @@ theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settle
     obtain ⟨_, reads, rows, -⟩ := rel.witness
     obtain ⟨⟨⟨⟨_, reads', -⟩, -⟩, -⟩, -⟩ := settled
     unfold AllAnswered at answered
-    rw [project_append, project_map_base] at answered reads'
+    rw [project_append, project_map_base, after_append_base] at answered reads'
     refine refusalsDue_of_longer reads (cleanStarts rows) times (fun g inside ta time => ?_) reads' answered
     obtain ⟨e, listed, same⟩ := TcpLayerTopHandshakeHostSpecs.mem_toHostLog_of_own_time
-      (recvCap := c.config.receive_bytes) (key := c.key) (cookieKey := c.cookieKey)
+      (recvCap := (c.host mem).receive_bytes) (key := c.key) (cookieKey := c.cookieKey)
       (deviceMtu := c.deviceMtu.val) ownBase inside time
     exact times e listed ta same
   · rintro ⟨before, due⟩
@@ -115,11 +115,11 @@ theorem paws_recoverable_iff (given : GivesOf mem laws c s l h) (later : (settle
       exact from_ e listed
     · rw [project_append, project_map_base]
       dsimp only
-      rw [settledBefore_append_base]
+      rw [settledBefore_append_base, after_append_base]
       exact finished_with_resolution allowed.1 own finished skips
     · exact (settleFlushTimeOk_append_map_base l ext).mpr allowed.2
     · unfold AllAnswered
-      rw [project_append, project_map_base]
+      rw [project_append, project_map_base, after_append_base]
       exact answered (by rw [clock_of_given given]; exact later) due
 
 end TcpLayerAcceptance

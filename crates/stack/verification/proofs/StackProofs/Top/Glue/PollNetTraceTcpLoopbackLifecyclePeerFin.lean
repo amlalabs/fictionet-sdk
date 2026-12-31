@@ -73,7 +73,7 @@ theorem peer_fin_runs : PeerFinRuns := by
   obtain ⟨first⟩ := bare_ip_loopback_tcp_client_close_poll ss t.quiet t.rows t.room client a.clientEntry entryAt lookup
     c.state c.owned a.clientFin.1 c.reports (c.fin_ready (by decide) a.clientBound a.clientEmpty a.clientHot) t.clock t.micros t.tableNow
     (.inr t.turn) t.owed t.deferred t.reportsOwed c.retransmitTimer (a.clientWaits ▸ far) (c.idleTimer ▸ far) c.rto
-    s.wake s.owes spareQuiet t.pending t.ifaceNow t.unchanged t.config t.udpError t.udpCount
+    s.wake s.owes spareQuiet t.pending t.ifaceNow t.unchanged t.config t.udpError t.noUdp
   have frame := first.sentReadback
   -- the server takes it and acknowledges it
   have clientCycle := c.past_first_cycle
@@ -97,7 +97,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       ((congrArg seq.wire (s.received.trans c.sendNext.symm)).trans first.sequenceWire)
       ((congrArg seq.wire (s.sendUna.trans c.received.symm)).trans first.acknowledgmentWire)
       (by rw [first.count]; exact count) first.turn first.reports s.reports first.now first.changed first.config
-      (by rw [first.udp]; exact t.udpError) (by rw [first.udp]; exact t.udpCount) spareQuiet 8179#u16
+      (by rw [first.udp]; exact t.udpError) (by rw [first.udp]; exact t.noUdp) spareQuiet 8179#u16
   -- the client takes the ACK
   have sentAt : first.sent.incarnation.send.max.val = a.clientSeq.val + 1 :=
     frame.step.trans (congrArg (fun position : U64 => position.val + 1) c.sendNext)
@@ -139,7 +139,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     { quiet with }
     serverAfter.wake serverAfter.owes spareQuiet second.quiet second.pending second.room second.now second.changed
     second.config second.hostMicros
-        (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)
+        (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.noUdp)
     second.reports second.udpQuiet
   refine ⟨{ second.ifcAfter with local_turns := 0#u8 }, last.socketsAfter, ⟨{
     iface4 := first.ifcAfter
@@ -172,6 +172,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     serverFin := ⟨readback.fin.trans a.serverFin.1, received.fin⟩
     serverWaits := (congrArg conn.Timers.time_wait readback.arrival.timers).trans a.serverWaits
     serverHot := readback.arrival.coldClear s.warm
+    serverSends := (congrArg (·.storage.val.length) received.sendRing).trans a.serverSends
     holds := a.holds.close_wait received
     client := clientAfter
     clientFin := ⟨ack.fin.trans (frame.fin.trans (congrArg conn.Fin.Sent c.sendNext)),
@@ -185,7 +186,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     unchanged := second.changed
     config := last.readback.socketConfig.trans second.config
     udpError := by rw [last.readback.udp, second.udp, first.udp]; exact t.udpError
-    udpCount := by rw [last.readback.udp, second.udp, first.udp]; exact t.udpCount
+    noUdp := by rw [last.readback.udp, second.udp, first.udp]; exact t.noUdp
     rows := last.rows
     entries := by
       rw [last.readback.tcpEntries, second.entries, first.entriesWriteback]

@@ -26,7 +26,7 @@ theorem entries_append (l m : List (Ev Message)) : entries (l ++ m) = entries l 
 
 section Reading
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {log : List (HostEv Message)}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {log : List (HostEv Message)}
   {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Message}
 
 /-- The connection log that a place of a record is in is the one that the record is in just before it. -/
@@ -175,7 +175,7 @@ def Unopened (e : Ev Message) : Prop :=
 
 /-- The first connection log of a record with no OPEN, whose events of one deferral lie less
 than 180 seconds apart, is idle throughout. -/
-theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem idle_of_unopened {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
     (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (inside : nm ∈ names log)
     (unopened : ∀ x ∈ subLog nm log, Unopened x.ev)

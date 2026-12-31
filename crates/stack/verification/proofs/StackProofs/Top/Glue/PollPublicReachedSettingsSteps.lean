@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
-import StackProofs.Top.Glue.PollPublicNetAcceptCases
+import StackProofs.Top.Glue.PollPublicListenerSteps
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
 
 /-! # Any sequence of public calls that get the socket set
@@ -72,7 +72,7 @@ inductive TcpSocketsStep (tcp : sockets.TcpMemory TM TE B G C O) (before : TcpSo
 /-- One public call that gets the socket set. -/
 inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (before : Socks) : Socks → Prop where
-  | add_tcp {after : Socks} {answer} (ran : sockets.SocketSet.add_tcp tcp udp before = ok (answer, after)) :
+  | add_tcp {after : Socks} {answer} {buffers} (ran : sockets.SocketSet.add_tcp tcp udp before buffers = ok (answer, after)) :
       SocketSetStep tcp udp before after
   | remove_tcp {after : Socks} {handle answer}
       (ran : sockets.SocketSet.remove_tcp tcp udp before handle = ok (answer, after)) :
@@ -80,8 +80,8 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   | release_tcp {after : Socks} {handle answer}
       (ran : sockets.SocketSet.release_tcp tcp udp before handle = ok (answer, after)) :
       SocketSetStep tcp udp before after
-  | accept {after : Socks} {listener answer kept}
-      (ran : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, kept)) :
+  /-- The calls on a listener. -/
+  | listener {after : Socks} (steps : ListenerSteps tcp udp (·.tag ≠ 0#u64) before after) :
       SocketSetStep tcp udp before after
   | tcp {after : Socks} (step : TcpSocketsStep tcp before.tcp after.tcp) : SocketSetStep tcp udp before after
   /-- Every UDP call, and every call that gets no socket set. -/
@@ -137,33 +137,32 @@ theorem tcp_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {
   | take_icmp_error ran => exact frame.entry.take_icmp_error ran start
   | take_abandoned ran => exact frame.entry.take_abandoned ran start
 
-/-- `accept` keeps `I`: each of its arms is `add_tcp`, `set_options` and `listen`, or reads alone. -/
-theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
-    {listener : sockets.listener.Listening} {answer kept}
-    (ran : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, kept))
-    (start : I before.tcp) : I after.tcp := by
-  have fresh : ∀ {a b : Socks} {e o r}, ListenFreshRun tcp udp a e o r b → I a.tcp → I b.tcp := by
-    intro a b e o r arm held
-    cases arm with
-    | noName => exact held
-    | full _ add => exact frame.add_tcp add held
-    | listening _ add s l => exact frame.listen l (set s (frame.add_tcp add held))
-  cases accept_run ran with
-  | unarmed _ arm => exact fresh arm start
-  | port | hopLimit => exact start
-  | stale => exact start
-  | pending => exact start
-  | relisten _ _ _ _ listen => exact frame.listen listen start
-  | relistenRefused _ _ _ _ listen _ => exact frame.listen listen start
-  | handover _ _ _ _ _ arm => exact fresh arm start
+/-- A step of a call on a listener keeps `I`. -/
+theorem listener_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I)
+    (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp) {before after : Socks}
+    (step : ListenerStep tcp udp (·.tag ≠ 0#u64) before after) (start : I before.tcp) : I after.tcp := by
+  cases step with
+  | next names ran => exact frame.entry.set_next names ran start
+  | add ran => exact frame.add_tcp laws memory ran start
+  | setOptions _ ran => exact set ran start
+  | listen _ ran => exact frame.listen ran start
+  | release _ ran => exact frame.entry.release_tcp ran start
+  | remove _ ran => exact frame.entry.remove_tcp ran start
 
-theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
+theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I)
+    (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp)
+    {before after : Socks}
     (step : SocketSetStep tcp udp before after) (start : I before.tcp) : I after.tcp := by
   cases step with
-  | add_tcp ran => exact frame.add_tcp ran start
+  | add_tcp ran => exact frame.add_tcp laws memory ran start
   | remove_tcp ran => exact frame.entry.remove_tcp ran start
   | release_tcp ran => exact frame.entry.release_tcp ran start
-  | accept ran => exact frame.accept set ran start
+  | listener steps =>
+    induction steps with
+    | refl => exact start
+    | tail _ step ih => exact frame.listener_step set laws memory step ih
   | tcp step => exact frame.tcp_step set step start
   | untouched same => rw [same]; exact start
   | unblocked ran => exact frame.entry.polled.phase.unblocked ran start

@@ -99,7 +99,7 @@ variable {M Bf Rn Rw Ow : Type}
 with effective send MSS `0` and room in the reset ring. -/
 theorem arrive_synSent_unsent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -299,14 +299,14 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       show (dgArrival dg net spec).broadcastDestination = false
       unfold dgArrival
       cases net <;> exact unicast, rfl, heldPair⟩
-  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key) inc.agreed inc.proto x := by
     unfold ActionOk
     rw [phaseStart]
     dsimp only [x, Rx.seg, dgArrival]
     simp only [Bool.false_eq_true, ↓reduceIte, ackOff, rstOff, synOn]
     exact Or.inr ⟨noRoom _, trivial⟩
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
       else x.d.rstEcho = none := by
@@ -319,7 +319,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+      else ActionOk n (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore

@@ -16,7 +16,7 @@ namespace TcpLayerTopInv
 variable {M Bf Rn Rw Ow : Type}
 
 /-- What `TcpTopRel` says of the host and its log, besides the form and the witness. -/
-structure TcpHostInv (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+structure TcpHostInv (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   clock_inv : ClockInv mem laws config key cookieKey deviceMtu s l
@@ -24,7 +24,7 @@ structure TcpHostInv (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
   only_logged : OnlyLogged (toHostLog l)
   opened : OpenedLog (toHostLog l)
 
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
 
@@ -34,11 +34,11 @@ theorem TcpTopInv.hostInv (rel : TcpTopRel mem laws config key cookieKey deviceM
 
 /-- The form allows the log when, besides, its rules on ICMP errors and its last three rules hold. -/
 theorem TcpHostInv.allowed (host : TcpHostInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (last : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (last : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Allowed l :=
   let ⟨_, owed, _⟩ := host.host_queue.owed_match
   let ⟨_, reports, _⟩ := host.host_queue.pending_reports_match
@@ -47,7 +47,7 @@ theorem TcpHostInv.allowed (host : TcpHostInv mem laws config key cookieKey devi
 
 theorem TcpHostInv.toRel (host : TcpHostInv mem laws config key cookieKey deviceMtu s l)
     (kept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :

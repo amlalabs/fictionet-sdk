@@ -325,10 +325,10 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {last : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
@@ -427,10 +427,10 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row last)
     (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')

@@ -25,14 +25,14 @@ namespace TcpLayerTopTimersOfferRow
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {i : Usize} {row after : conn.Conn Bf Rn} {clock : U64} {reports advice : Bool}
 
 /-- What waits in the log of a held row waits in the row. -/
 theorem idleWaits_of_held {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc) (floor : TcpLayerTopRowReads.CwndFloor row)
     (mssPos : TcpLayerTopRowReads.MssPos row) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
     (waits : DataWaits inc.agreed (entries inc.log)) :
@@ -66,7 +66,7 @@ theorem cold_of_closed (sound : ColdMaskSound row) (notClosed : row.state ≠ .C
   cases state : row.state <;> simp_all
 
 /-- No probe of a held row that probes is due, and its persist timer has not run out. -/
-private theorem held_quiet (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+private theorem held_quiet {config : RowPlaces} (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) (atTime : row.now = clock)
     (early : clock.val < seq.FAR.val) (past : ProbePast clock row) (probing : TcpEffect.probing row = true) :
     row.retrans.probe_owed = .No ∧ clock.val < row.timers.persist.val := by
@@ -79,7 +79,7 @@ private theorem held_quiet (slot : SlotInv laws config key cookieKey deviceMtu c
   exact ⟨quiet.1, past.later four notTimeWait probing early quiet.2⟩
 
 /-- A held row that probes tries again after the time of the pull. -/
-theorem probePast_held {persist wake : U64}
+theorem probePast_held {config : RowPlaces} {persist wake : U64}
     (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) (atTime : row.now = clock)
     (early : clock.val < seq.FAR.val) (past : ProbePast clock row)
@@ -110,9 +110,9 @@ theorem probePast_held {persist wake : U64}
 
 /-- **`hold` keeps the clause on what waits for the window.** -/
 theorem windowWaits_held {persist wake : U64} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (slot : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (active : ActiveAt deviceMtu laws cs l i row inc) (floor : TcpLayerTopRowReads.CwndFloor row)
     (mssPos : TcpLayerTopRowReads.MssPos row) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
     (stuck : TcpLayerTopTimersPlan.HeldFor row)

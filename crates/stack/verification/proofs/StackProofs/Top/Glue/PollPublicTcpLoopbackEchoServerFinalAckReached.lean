@@ -94,7 +94,8 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     rttConfig := ?_
     rtt := ?_
     noFar := before.twAtFar.trans quiet.twAtFar
-    reports := before.reports.trans ordinary.reports }
+    reports := before.reports.trans ordinary.reports
+    sendCapacity := (loopback_ring_view_length _).symm.trans third.sentTxCapacity }
   · rw [before.sendIss]
     exact ordinary.reply.issFloor
   · rw [before.sendIss, ← sendSeq]

@@ -68,6 +68,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.CongestionMss
+import TcpLayer.Lemmas.Recoverable.ClosedAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,7 +102,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
@@ -201,7 +202,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   -- Clean witness `cs` outside `names (toHostLog l)` so `recordAt cs` is empty for non-names
   let cs : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs0 n else []
-  have hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) :=
+  have hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) :=
     hostReads_clean hreads0
   have hcs_mem : ∀ n, n ∈ names (toHostLog l) → cs n = cs0 n := fun n hn => by simp [cs, hn]
   -- Fresh record `nm` and singleton incarnation `inc`
@@ -219,13 +220,15 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   have hinc_log : entries inc.log = [.user t uc] := rfl
   have hinc_proto : inc.proto = [] := rfl
   have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
+  have memoryKept : config.places (slotRecordId at_ row') = config.places (slotRecordId at_ row) :=
+    hrows0.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
   have hfresh : nm ∉ names (toHostLog l) := by
     intro hmem; have hle := hrows0.gen_mono at_ row'.generation hmem; omega
   obtain ⟨hp_loc, hp_rem, hp_net, hnet_la⟩ := network_of_facts lp rp hnet
   obtain ⟨-, -, hrem_valid⟩ := open_active_refusal_none_facts row ends href
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig := by
+  have hinc_ok : inc.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row')) deviceMtu) key 0 tcpEndpointConfig := by
     refine ⟨netOf net, hp_net, (fun e he0 => by simp [inc] at he0; subst he0; trivial), ?_⟩
-    exact endpointTraceUntimed_openActive_singleton config.receive_bytes key (netOf net)
+    exact endpointTraceUntimed_openActive_singleton (config.receive_bytes (slotRecordId at_ row')) key (netOf net)
       defaultAgreed t (tcpToAddr la) hnet_la hrem_valid
   have hthl : toHostLog (l ++ [ev]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
   have hht_le : ∀ a ∈ toHostLog l, ∀ ta tb, a.time = some ta → tg.ev.time = some tb → ta ≤ tb := by
@@ -300,7 +303,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     · unfold recordAt stateOf at hmem_tcb
       simp [cs, hnm'_in, current] at hmem_tcb
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then [inc] else cs n
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine hostReads_snoc_fresh_conn hreads nm tg inc hfresh rfl rfl rfl
@@ -505,7 +508,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
 
           rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · refine (hrows0.rows at_ row hslot).frame
+            · rw [memoryKept]
+              refine (hrows0.rows at_ row hslot).frame
                 [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendUna, .sendIss,
                   .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
                   .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer,
@@ -576,7 +580,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               exact hrows0.listen_start_clean n hn_old c0 hc0 hns
           slot_wf := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-            · have hwf := hrows0.slot_wf at_ row hslot
+            · rw [memoryKept]
+              have hwf := hrows0.slot_wf at_ row hslot
               refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
                 (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
@@ -648,13 +653,16 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               have hcs : cs' n = cs0 n := by simp [cs', hnn, cs, hn_old]
               obtain ⟨hend, hrest, -⟩ := hrows0.closed_inc_ended n hn_old c0 hc0
                 (fun ho => hna (hown_mpr n c0 ho))
-              exact ⟨hend, hrest, fun hrec' => closed_ack_of_recoverable_latest hreads'
+              exact ⟨hend, hrest, fun hrec' => TcpLayerTopRecoverable.closed_ack_of_recoverable hreads'
                 (by rw [hcs]; exact hrows0.reopen_no_syn_data n hn_old)
                 (by rw [hcs]; exact hrows0.listen_start_clean n hn_old)
                 (hrows0.all_syns_ws n hn_old c0 hc0)
                 (host_time_le_latest_snoc (fun a ha ta hta => Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta)
                   (by rw [hRel.clock_inv.clock_eq]; exact Nat.le_max_right _ _)) rfl hlat_eq)
                 hrec' hn_new hc0_new hend⟩
+          ungiven_places := hrows0.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+            (fun j r => (hslot_cases j r).mp)
+            ((Nat.le_succ _).trans_eq hg_val.symm)
           unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨h1a, hs1⟩
             · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨h2a, hs2⟩

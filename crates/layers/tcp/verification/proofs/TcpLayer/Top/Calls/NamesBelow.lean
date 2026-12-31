@@ -19,7 +19,8 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu mtu : U32} {before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {now : U64}
@@ -27,7 +28,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- Only an OPEN is answered with a name. -/
 theorem named_opens {nm : TcpName} {call : fictionet_interface_streams.tcp.TcpHostCall} {data : Slice U8}
     {out : List U8}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
     opensCall call = true := by
   obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
   cases (Library.ok_pair_inj run).1
@@ -46,7 +47,7 @@ theorem named_opens {nm : TcpName} {call : fictionet_interface_streams.tcp.TcpHo
 
 theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {nm : TcpName}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {data : Slice U8} {out : List U8} (opens : opensCall call = true)
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
     nm.generation ≠ 0#u64 ∧ ∀ was : TcpName, tcpNameId was ∈ HostForm.names (toHostLog (project l)) →
       was.generation.val < nm.generation.val := by
   obtain ⟨-, _, base, -⟩ := rel
@@ -62,7 +63,7 @@ theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu befor
 /-- The name of a report is in the log, but for the number 0, which is that of no connection. -/
 theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {q : TcpSettleCall}
     {report : fictionet_interface_streams.tcp.TcpRowReport}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (.inr (.inr (.Up (.Report report))), after)) :
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now q = ok (.inr (.inr (.Up (.Report report))), after)) :
     report.name.generation = 0#u64 ∨ tcpNameId report.name ∈ HostForm.names (toHostLog (project l)) := by
   obtain rfl : q = .inr (.inr ()) := by
     rcases q with q | at_ | u

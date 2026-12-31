@@ -79,7 +79,7 @@ theorem Untaken.step {nx : U64} (kept : Untaken row next nx)
   · exact .of_syn runs syn una (back fun _ => by rw [kept.send]; exact iss.trans syn.symm)
 
 variable {deviceMtu : U32} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {P P' : Prop} {l l' : List (CallsEv Msg)} {nm nm' : Nat} {inc inc' : Inc Msg} {x : Rx}
+  {config : RowPlaces} {P P' : Prop} {l l' : List (CallsEv Msg)} {nm nm' : Nat} {inc inc' : Inc Msg} {x : Rx}
   {m : RecvMore}
 
 /-- **A segment that is not taken keeps the clause.** -/

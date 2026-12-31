@@ -32,7 +32,7 @@ theorem CallRan.learns (c : CallRan codeOffsets s n call m next seen entries cal
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     obtain ⟨rfl, rfl⟩ := said
     exact StackAcceptJoin.learned_or_refused_of_arp_record reached c.stood.with_.holds c.stood.starts
-      c.stood.with_.records c.stood.sizes.neighbours took shown.2
+      c.stood.with_.records c.stood.with_.sizes.neighbours took shown.2
 
 #print axioms CallRan.learns
 

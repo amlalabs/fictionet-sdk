@@ -70,7 +70,7 @@ namespace TcpLayerTopRowsInvPlusPrepare
 section RowDeferredPlus
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- Transfer `RowRecords` across two rows sharing all read fields and monotone `now`. -/
 theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}

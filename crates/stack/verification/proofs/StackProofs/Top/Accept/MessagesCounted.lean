@@ -120,7 +120,7 @@ theorem FramesHeld.step {before after : p.State} {m next : PublicModel p} {call 
     {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
     (reached : PublicReached p before m) (ordered : call.Ordered m next seen entries calls) {o : Offsets} {s : Settings}
     {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat} (held : FramesHeld before g)
-    (there : PublicReached p after next) (ran : RunStepOf call step) (tells : Tells o s r more g told step) : FramesHeld after (told.after o s step r' more tcpNow) := by
+    (there : PublicReached p after next) (ran : RunStepOf call step) (tells : TellsOne o s r more g told step) : FramesHeld after (told.after o s step r' more tcpNow) := by
   intro bare
   rw [there.lower.medium, ordered.valid.follows.base, ← reached.lower.medium] at bare
   obtain ⟨rx, tx, order⟩ := device_read_then_written ordered.valid.device

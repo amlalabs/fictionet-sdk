@@ -233,13 +233,12 @@ structure UdpFactsOf (o : Offsets) (c : UdpLayerSim.Cfg) (sockets : Udp.Host.Soc
 theorem tcpRules_eq (o : Offsets) (s : Settings) (isn : o.isn = tcpIsnOffset) (ts : o.timestamp = tcpTsOffset)
     (cookie : s.cookieKey.map o.cookie = tcpCookieTags s.cookieKey) :
     tcpRules o s = TcpLayerTopJoin.openResolutionFormWithSettle s.tcp s.mtu s.tcpKey s.cookieKey := by
-  have host : tcpHost o s = tcpLocalConfigOf s.tcp.receive_bytes s.mtu := by
-    funext key; unfold tcpHost tcpLocalConfigOf; rw [isn, ts]
-  have base : ∀ settled, tcpBase o s settled =
-      TcpLayerTopJoin.openResolutionForm s.tcp s.mtu s.tcpKey s.cookieKey settled := by
-    intro settled; unfold tcpBase TcpLayerTopJoin.openResolutionForm; rw [host, cookie]
+  have host : ∀ l, tcpHost o (s.after l) = tcpNamedConfigOf (s.tcp.after l).receive_bytes s.mtu := by
+    intro l; funext key; unfold tcpHost tcpNamedConfigOf tcpLocalConfigOf; rw [isn, ts]; rfl
   unfold tcpRules TcpLayerTopJoin.openResolutionFormWithSettle
-  simp only [base]
+  refine congrArg _ (funext fun l => ?_)
+  unfold tcpBase TcpLayerTopJoin.openResolutionForm
+  rw [host, show (s.after l).cookieKey = s.cookieKey from rfl, cookie]
   rfl
 
 /-! ## What crossed between the layers -/

@@ -23,6 +23,17 @@ namespace UdpLayerAcceptance
 /-- An empty byte slice. -/
 def emptySl : Slice U8 := sl []
 
+theorem unbound0 : Socket.unbound (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 = ok true := by
+  have places : netQueue8192.meta.len ≠ 0#usize := by
+    intro none_
+    have long := congrArg UScalar.val none_
+    simp only [slice_len_val, netQueue8192, Slice.length, Slice.from_val, List.length_replicate] at long
+    cases long
+  unfold Socket.unbound Queue.sizes memory.QueueSizes.none
+  rw [ite_eq_left (show sock0.port = 0#u16 from rfl), show (refS Meta).as_ref sock0.rx.meta = ok netQueue8192.meta from rfl,
+    show (refS U8).as_ref sock0.rx.payload = ok netQueue8192.payload from rfl]
+  simp [places]
+
 /-- `Udp.call` binding port 53 on `initLayer` succeeds at handle `0` and leaves
 `bound53Layer`. -/
 theorem init_bind53 :
@@ -60,7 +71,9 @@ theorem init_bind53 :
     have row0 : ∀ {j : Usize}, j.val < (1#usize : Usize).val → j = 0#usize := fun inside =>
       UScalar.eq_of_val_eq (Nat.lt_one_iff.1 inside)
     have run := UdpLayerSim.bind_spec memOne oneRow_ok initLayer (UdpBuild.bindRequest 53#u16) (n := 1#usize) rfl
-      nofun (fun F s0 inside row _ o s1 bound => by
+      (fun {i s} row => ⟨true, by
+        by_cases first : i = 0#usize <;> simp [memOne, initLayer, oneRow, first] at row
+        exact row ▸ unbound0⟩) nofun (fun F s0 inside row _ o s1 bound => by
         obtain rfl := row0 inside
         obtain rfl := Option.some.inj (Library.ok_inj row)
         have wrote := bound
@@ -80,7 +93,7 @@ theorem init_bind53 :
         obtain rfl := row0 out.below
         obtain rfl := Option.some.inj (Library.ok_inj row)
         exact absurd rfl port
-      | full _ none_ _ => exact absurd ⟨sock0, rfl, rfl⟩ (none_ 0#usize (by decide))
+      | full _ none_ _ => exact absurd ⟨sock0, rfl, unbound0⟩ (none_ 0#usize (by decide))
       | binds _ F w out =>
         obtain rfl := row0 out.below
         have row := out.row

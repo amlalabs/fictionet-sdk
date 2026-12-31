@@ -144,9 +144,9 @@ theorem finishedAckOkCalls_of_ended {Secret : Type}
 
 /-- Discharges `closed_inc_ended`'s `Recoverable → AckDeadlinesOkCalls ∧ FinishedAckOkCalls`
 directly from `RfcFormTcpUniq.ackDeadlinesOkCalls_of_recoverable` + `finishedAckOkCalls_of_ended`. -/
-theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem closed_inc_ack_of_recoverable {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hreop' : Uniq.AllReopenClean (cs' nm))
     (hls' : Uniq.AllListenStartClean (cs' nm))
     (hws' : TcpProtoSpec.crossingSyns c.proto = false →
@@ -348,7 +348,7 @@ section other_slots
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! ## `RowMatchesInc` and `SlotWf` preservation on untouched slots -/
 

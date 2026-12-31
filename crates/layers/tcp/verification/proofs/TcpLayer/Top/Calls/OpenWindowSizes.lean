@@ -34,7 +34,7 @@ theorem sendMssNow_pos {v : IpVersion} {r : Nat} (ok : AgreedOk v r p a) : 0 < s
 
 /-- In every reading of the host's log, once the peer's window is open its largest window and the send MSS are not
 zero. -/
-theorem open_window_sizes {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem open_window_sizes {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log) {inc : Inc Message}
     (member : inc ∈ cs nm) {net : Network} (on : network inc.pair = some net) {base : UInt32} {window : Nat}

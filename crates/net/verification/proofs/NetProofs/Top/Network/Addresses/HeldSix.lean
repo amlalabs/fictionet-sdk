@@ -28,7 +28,7 @@ theorem held_six (standing : Standing n) (ran : nativeNetwork.setIpAddrs p n cid
     | Ethernet => exact absurd ⟨medium, by rw [stood.with_.reached.lower.called.probes]; decide⟩ untested
   have kept : next.iface.core.stack.link.medium = n.iface.core.stack.link.medium := by
     obtain ⟨_, _, _, _, _, ordered, there⟩ :=
-      public_call_saw stood.with_.reached (.setIpAddrs (before := stateOf n dev) _ _ _ _ (took_addrs ran))
+      public_call_saw stood.with_.reached (.setIpAddrs (before := stateOf n dev) _ _ _ _ (took_addrs ran)) rfl
     exact there.lower.medium.trans ((congrArg (·.medium) ordered.valid.follows.base).trans stood.with_.reached.lower.medium.symm)
   generalize cidr.address = address at six here ⊢
   cases address with

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_SocketConfig
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_limits_Limits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,12 +20,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::config]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits<'a>}::config]:
     Source: 'crates/net/src/net/limits.rs' -/
 def net.limits.Limits.config
   (self : net.limits.Limits) :
   Result fictionet_stack.sockets.layout.SocketConfig
   := do
-  ok { id := 0#u32, tcp := self.tcp, udp := self.udp }
+  ok { id := 0#u32, resets := self.resets, tcp := self.tcp, udp := self.udp }
 
 end fictionet_net

@@ -38,7 +38,7 @@ theorem stash_eta (a : Tcp M Bf Rn Rw Ow) : stash a.cookie_ack_mtu a = a := rfl
 theorem stash_stash (a : Tcp M Bf Rn Rw Ow) (c d : U32) : stash c (stash d a) = stash c a := rfl
 
 /-- **A confirmation at the device MTU, as the general path at that MTU.** -/
-theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

@@ -29,7 +29,7 @@ variable {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {device
 /-- The row facts of a TCP host in the reached relation. -/
 theorem tcp_rows_of_open_resolution {host : fictionet_layer_tcp.Tcp TM B G C O} {log history}
     (reached : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log history) :
-    ∃ cs l, TcpLayerTopInv.RowsBody mem laws config key cookieKey deviceMtu host cs l := by
+    ∃ cs l, TcpLayerTopInv.RowsBody mem laws (config.after log) key cookieKey deviceMtu host cs l := by
   obtain ⟨_, _, top, _, _, _, _⟩ := reached
   obtain ⟨cs, _, rows, _, _⟩ := top.witness
   exact ⟨cs, _, rows.1.toRowsBody⟩

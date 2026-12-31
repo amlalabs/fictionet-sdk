@@ -64,10 +64,6 @@ theorem tcp_new_device_mtu_zero
   split at startTcp
   · cases Library.ok_inj startTcp
   obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
-  dsimp only at startTcp
-  split at startTcp
-  · cases Library.ok_inj startTcp
-  obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
   split at startTcp
   · obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
     obtain rfl := Option.some.inj (Library.ok_inj startTcp)

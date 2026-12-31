@@ -38,7 +38,7 @@ namespace TcpLayerTopCloseCall
 section main
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! # TcpLayerTopCloseCall: call_close on a synchronized row -/
 

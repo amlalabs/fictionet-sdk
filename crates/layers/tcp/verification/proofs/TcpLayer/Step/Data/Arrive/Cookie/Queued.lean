@@ -274,10 +274,10 @@ takes its pair (`hnt`, `hnl`, what `find_for` answering none reads as), a
 live connection's passive OPEN keeps its port (`persistent_slot_kept`), the
 reply encodes, and it is the `Cookie.SynAckOk` of the form's tag at `t`. -/
 theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
@@ -295,7 +295,7 @@ theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     (hok : Cookie.SynAckOk (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) mmsR t
       arr.seg reply)
     (dropSynFin : Bool) :
-    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.cookie t arr (reply, bytes)) dropSynFin
+    EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) (.cookie t arr (reply, bytes)) dropSynFin
       (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with

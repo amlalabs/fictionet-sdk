@@ -12,6 +12,8 @@ open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
 open TcpLayerTopJoin (HeldAs settle_held)
 
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -41,18 +43,19 @@ theorem TcpTablePolled.leaving_rows {after : sockets.SocketSet TM UM TE B G C O 
     (moved : TcpTablePolled tcp udp reads one after)
     (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) : TcpLeavingRowsKept tcp one after.tcp := by
+    (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (memory : TcpMemoryLaws tcp) :
+    TcpLeavingRowsKept tcp one after.tcp := by
   have frame : TcpRowsFrame tcp (Machines.callTime reads) (TcpLeavingRowsKept tcp one) :=
     { phase := fun held _ entries kept =>
         kept.trans fun i leaves => ⟨leaving_of_meta tcpEntries entries leaves, held.holders.back i⟩
       settled := by
-        rintro a b at_ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
+        rintro a b at_ ⟨_, ⟨_, _, _, _, settle⟩, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
         · exact kept.trans fun i leaves => ⟨leaving_of_meta tcpEntries (.of_entries entries) leaves,
             fun row slot => (settle_held laws settle).1 i row slot nofun⟩
         · exact kept.trans fun i leaves =>
             have ⟨ne, was⟩ := leaving_freed tcpEntries lent wrote leaves
             ⟨was, fun row slot => (settle_held laws settle).1 i row slot fun asked => ne asked.2⟩ }
-  exact frame.polled laws tcpEntries moved fun _ leaves => ⟨leaves, fun row slot => ⟨row, slot, .refl _⟩⟩
+  exact frame.polled laws tcpEntries memory moved fun _ leaves => ⟨leaves, fun row slot => ⟨row, slot, .refl _⟩⟩
 
 #print axioms TcpTablePolled.leaving_rows
 

@@ -119,12 +119,12 @@ the record's ACK deadlines (RFC 9293 section 3.8.6.3, MUST-40) carry over from
 `Recoverable` before the step to the log read under `a'`, which reads every
 prefix the ACK rules look at as the record's `Agreed` does. -/
 theorem crossing_log {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {a' : Agreed}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hcl : row.state ≠ .Closed)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -132,7 +132,7 @@ theorem crossing_log {mem : memory.Memory M Bf Rn Rw Ow}
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hne : x.d.action ≠ .process) (hc : crossingSyns inc.proto = true)
     (hsame : Same inc.agreed a' inc.proto)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]))
       (Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey)) :
@@ -168,12 +168,12 @@ log and after the arrival; and the decision meets `RecvOk` under `a'`. Named
 inputs: `AwaitedLog row inc.proto` and that a row without window scaling has
 send shift 0. -/
 theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row c1 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {eff : U64} {rs : ReceiveState} {sg : arrive.Seg} {arv : Arrival} {reply : arrive.Reply}
     {net : Network} {bts : Bytes}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -193,12 +193,12 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
     Same inc.agreed (crossingAgreed inc.agreed c') inc.proto ∧
     (crossingAgreed inc.agreed c').tsOk = inc.agreed.tsOk ∧
     (∀ pe ∈ withPrefix inc.proto,
-      AgreedOk net.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2])
+      AgreedOk net.version (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2])
         (crossingAgreed inc.agreed c')) ∧
-    AgreedOk net.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
+    AgreedOk net.version (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received (crossingDecision { row with now := eff } eff.val bts arv rs.queued)])
       (crossingAgreed inc.agreed c') ∧
-    RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) (crossingAgreed inc.agreed c') inc.proto
+    RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) (crossingAgreed inc.agreed c') inc.proto
       (crossingDecision { row with now := eff } eff.val bts arv rs.queued) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hns : row.state ≠ .SynSent := by rw [hsr]; intro h0; cases h0
@@ -294,9 +294,9 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
     rcases crossing.answered with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hact := actionOk_crossing (net := net) config.receive_bytes key env eff.val bts arv crossing.rst hsyn hpo
+  have hact := actionOk_crossing (net := net) (config.receive_bytes (slotRecordId at_ row)) key env eff.val bts arv crossing.rst hsyn hpo
     crossing.checks.1 crossing.checks.2 hans
-  have hrecvA := recvOk_crossing net config.receive_bytes key env eff.val bts arv hrecv rfl hdisc
+  have hrecvA := recvOk_crossing net (config.receive_bytes (slotRecordId at_ row)) key env eff.val bts arv hrecv rfl hdisc
     (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.checks.2 hact
   refine ⟨hcsa, hsame, hTS,
     agreedOk_prefixes_crossing aw.proc_initial aw.ours_first aw.no_synack hsame hag0,
@@ -312,7 +312,7 @@ crossing SYN,ACK and `Same inc.agreed a' inc.proto`. Named inputs: the
 awaited row's log (`AwaitedLog`), a row without window scaling has send shift
 0, and an awaited row was not reopened from TIME-WAIT. -/
 theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -326,7 +326,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     (F : TcpLayerTopHandshakeSynRecvFront.SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes
       syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)

@@ -100,8 +100,7 @@ theorem iface_reach_joined_open_api_borrowed
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount (borrowUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade (borrowUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -202,8 +201,7 @@ theorem stack_reach_joined_open_api_borrowed
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount (borrowUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade (borrowUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -304,8 +302,7 @@ theorem iface_reach_joined_open_api_vec
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade (vecUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
@@ -406,8 +403,7 @@ theorem stack_reach_joined_open_api_vec
     let r₄ := Udp.Host.formWithResolution fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 v4 v6
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_key
-        (Udp.Host.udpSlotCount (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
+        udpHost.ephemeral_key (UdpLayerTop.socketsMade (vecUdpMemory boot) udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧

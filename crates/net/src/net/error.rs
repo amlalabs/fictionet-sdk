@@ -31,7 +31,8 @@ use crate::error::{
 ///         }
 ///     }
 /// }
-/// # let socket = net.bind_udp(9)?;
+/// # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
+/// # let socket = net.bind_udp(9, UdpBuffers::new(), UdpOptions::new())?;
 /// # answer(&mut net, &socket)?;
 /// # let _ = &mut device;
 /// # Ok(())
@@ -39,9 +40,8 @@ use crate::error::{
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// All sockets are in use. Close one, or allow more with
-    /// [`Limits::tcp_sockets`](crate::Limits::tcp_sockets) or
-    /// [`Limits::udp_sockets`](crate::Limits::udp_sockets).
+    /// There is no memory for the socket: the allocator refused it, or, without a heap,
+    /// every socket of the [`Limits`](crate::Limits) that is large enough is in use.
     Full,
     /// The handle's socket was closed. A clone of a handle can outlive its socket.
     InvalidHandle,
@@ -72,7 +72,8 @@ pub enum Error {
     Truncated,
     /// The datagram is longer than can be sent whole.
     TooLarge,
-    /// A hop limit of zero.
+    /// A setting out of range: a hop limit or a backlog of zero, or buffers of a size that
+    /// no socket can have.
     InvalidOption,
     /// Another socket has the port, so [`start_bootstrap`](crate::Net::start_bootstrap) can't
     /// use it.
@@ -89,7 +90,8 @@ pub enum Error {
     /// [`start_bootstrap`](crate::Net::start_bootstrap) needs a network built with
     /// [`acquiring`](crate::Builder::acquiring).
     NotAcquiring,
-    /// One of the [`Limits`](crate::Limits) is too small or too large.
+    /// One of the [`Limits`](crate::Limits), or of the numbers given to the
+    /// [`Builder`](crate::Builder), is too small or too large.
     Layout(LayoutError),
     /// The memory given to [`Builder::build_in`](crate::Builder::build_in) is too small for the
     /// [`Limits`](crate::Limits).
@@ -148,7 +150,10 @@ impl core::fmt::Display for Error {
             }
             Self::Layout(e) => return e.fmt(f),
             Self::PrefixTooLong => return PrefixTooLong.fmt(f),
-            Self::Full => "every socket the limits allow is in use (tcp_sockets, udp_sockets)",
+            Self::Full => {
+                "there is no memory for the socket: the allocator refused it, or \
+                 Limits::tcp or Limits::udp has no free one as large"
+            },
             Self::InUse => "the port is in use",
             Self::NotLocal => "the interface does not hold the address",
             Self::TooSmall { .. } => "the memory given is smaller than the limits need",
@@ -237,7 +242,7 @@ macro_rules! from_core {
 
 from_core! {
     ListenError { Full, InvalidOption, Unaddressable }
-    AcceptError { InvalidHandle, InvalidState, Unaddressable, InvalidOption }
+    AcceptError { InvalidHandle, InvalidState }
     ConnectError { Full, InvalidOption, InvalidState, Unaddressable }
     CloseError { InvalidHandle, InvalidState }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }

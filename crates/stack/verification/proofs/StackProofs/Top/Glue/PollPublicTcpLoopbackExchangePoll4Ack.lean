@@ -118,9 +118,9 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       arrived_changed := true }
   have prePulled := bare_ip_loopback_pull_phase_quiet p3.iface3 (tableClocked p3.ss3 0#u64) p3.quiet3
     (by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
-    p3.ss3UdpSendErr p3.ss3UdpCount
+    p3.ss3UdpSendErr p3.ss3NoUdp
   have pulled := bare_ip_loopback_pull_phase_quiet p3.iface3 { receivedSockets with udp_quiet := true } p3.quiet3
-    noReports p3.ss3UdpSendErr p3.ss3UdpCount
+    noReports p3.ss3UdpSendErr p3.ss3NoUdp
   let pulledSockets : AppVecSockets := { receivedSockets with udp_quiet := true }
   let waitingSweep : AppVecSockets :=
     { pulledSockets with tcp := { pulledSockets.tcp with now := 0#u64, input := false, touched := true } }
@@ -130,7 +130,8 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       arrived_changed := false }
   have swept : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem waitingSweep =
       ok (waitingSweep.arrived_changed || (waitingSweep.tcp.called || waitingSweep.tcp.reported), finalSockets) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := waitingSweep) p3.ss3NoUdp.leaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     have touched : waitingSweep.tcp.touched = true := rfl
     have noRoom : waitingSweep.tcp.room_given = false := p3.ss3TcpRoomGiven
     have noPending : waitingSweep.tcp.pending = false := p3.ss3TcpPending
@@ -165,6 +166,7 @@ structure BareIpLoopbackTcpEstablishedOutcome (p3 : BareIpLoopbackPoll3AckOutcom
   hostClock : host.clock = 0#u64
   hostTurn : host.turn = 0#usize
   hostMtu : host.device_mtu = 1500#u32
+  hostGeneration : host.generation = 2#u64
   hostOwedLen : host.owed_len = 0#usize
   hostDeferredMask : host.deferred_mask = 0#u8
   hostPrepared : host.prepared = .Nothing
@@ -212,6 +214,12 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
     calc
       host.turn = p3.ss3.tcp.host.turn := by nth_rw 1 [shape]
       _ = 0#usize := by rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
+  have generation : host.generation = 2#u64 := by
+    calc
+      host.generation = p3.ss3.tcp.host.generation := by nth_rw 1 [shape]
+      _ = 2#u64 := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+        exact opened.hostGen
   have prepared : host.prepared = .Nothing := by
     calc
       host.prepared = p3.ss3.tcp.host.prepared := by nth_rw 1 [shape]
@@ -237,7 +245,8 @@ theorem bare_ip_loopback_tcp_poll4_ack_with_timers
   have prepare := bare_ip_loopback_tcp_prepare_quiet_pair p3 server host rows clock owed deferred turn
     prepared quiet.wake quiet.twAtFar quiet.owes
   obtain ⟨polled⟩ := bare_ip_loopback_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, timers, clock, turn, mtu, owed, deferred, prepared, noReports, cookie, micros⟩, timers⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, timers,
+    clock, turn, mtu, generation, owed, deferred, prepared, noReports, cookie, micros⟩, timers⟩
 
 theorem bare_ip_loopback_tcp_poll4_ack
     (p3 : BareIpLoopbackPoll3AckOutcome p2)

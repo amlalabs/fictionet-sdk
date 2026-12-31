@@ -51,13 +51,14 @@ private theorem latest_at (at_ : (settleFormOf mem c).At ((settleFormOf mem c).c
 
 /-- What is due at the clock after a step at the clock. -/
 theorem answersDue_append (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h')
-    (at_ : (settleFormOf mem c).At t es) (due : AnswersDue c l t) : AnswersDue c (l ++ es) t := by
+    (at_ : (settleFormOf mem c).At t es) (due : AnswersDue mem c l t) : AnswersDue mem c (l ++ es) t := by
   obtain ⟨_, rel⟩ := given.base
   obtain ⟨_, reads, rows, -⟩ := rel.witness
   have dated := given'.dated
   unfold AnswersDue
   rw [project_append] at dated ⊢
-  exact due.append reads (cleanStarts rows) (arrivalsFrom_of_at at_ fun e inside =>
+  have sizes := sameFor_after (c.host mem) l es c.deviceMtu.val
+  exact RefusalsDue.append (fun cs read => due cs (sizes.symm.reads read)) (sizes.reads reads) (cleanStarts rows) (arrivalsFrom_of_at at_ fun e inside =>
     dated e (List.mem_append_right _ inside))
 
 theorem paws_onTime (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h')
@@ -69,9 +70,16 @@ theorem paws_onTime (given : GivesOf mem laws c s l h) (given' : GivesOf mem law
   exact (paws_recoverable_iff given' (latest_at at_)).mpr
     ⟨onTime settled, answersDue_append given given' at_ due⟩
 
+/-- In a turn of the host nothing is settled, so each place keeps its memory. -/
+theorem after_turn (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h) :
+    (c.host mem).after (l ++ es) = (c.host mem).after l :=
+  after_append_quiet _ fun e member _ => by_contra fun some_ =>
+    nomatch (uncleared (xs := []) given.1 (by rw [List.append_nil]; exact given'.1) (fun _ _ => List.not_mem_nil) e
+      member).symm.trans (cleared_of_fitted some_)
+
 section Rest
 
-variable (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h')
+variable (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h)
   (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
 
 include given given' prepared
@@ -90,13 +98,13 @@ theorem paws_onTime_rest (at_ : (settleFormOf mem c).At ((settleFormOf mem c).cl
   have clock : (settleFormOf mem c).clock l now = max s.clock.val (callTime now) := by
     rw [clock_of_given given]; exact Nat.max_comm _ _
   unfold AnswersDue at after ⊢
-  rw [project_append] at rel' after ⊢
+  rw [after_turn given given', project_append] at rel' after ⊢
   rw [clock]
   exact refusalsDue_of_prepared rel prepared rel' after
 
 theorem paws_finished_of_rest {w : U64} (wake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (none_ : w.val = U64.max) (finished : (settleFormOf mem c).Finished (l ++ es))
-    (due : AnswersDue c (l ++ es) ((settleFormOf mem c).latest (l ++ es))) :
+    (due : AnswersDue mem c (l ++ es) ((settleFormOf mem c).latest (l ++ es))) :
     (pawsForm mem c).Finished (l ++ es) := by
   refine paws_finished_iff.mpr ⟨finished, ?_⟩
   obtain ⟨_, rel⟩ := given.base
@@ -104,7 +112,7 @@ theorem paws_finished_of_rest {w : U64} (wake : (tcpTakes mem).LayerInst.wake s'
   rw [← clock_of_given given'] at due
   unfold AnswersDue at due
   unfold AllAnswered
-  rw [project_append] at rel' due ⊢
+  rw [after_turn given given', project_append] at rel' due ⊢
   exact refusalsAnswered_of_rest rel prepared rel' wake none_ due
 
 end Rest

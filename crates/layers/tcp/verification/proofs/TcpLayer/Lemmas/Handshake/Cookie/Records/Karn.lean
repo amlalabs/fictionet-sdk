@@ -101,7 +101,7 @@ theorem sndState_rsy_una (a : Agreed) {r : Rx} {s : Tx} {y : Rx}
 
 section
 variable {M Bf Rn Rw Ow : Type}
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
   {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}

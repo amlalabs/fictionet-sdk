@@ -42,23 +42,34 @@ theorem EachSocket.refl (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocke
     | none => exact .inl ⟨access.row, access.row⟩
     | some sock => exact .inr ⟨sock, sock, access.row, access.row, same_ sock⟩⟩
 
-/-- One socket written back, edited by `E`, when `E` holds of a socket and itself. -/
-theorem EachSocket.write (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (same_ : ∀ sock, E sock sock)
-    {at_ : Usize} {old new : Socket M P} {put : Option (Socket M P) → R}
-    (edit : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut table at_ = ok (some old, put)) (edited : E new old) :
-    EachSocket mem E table (put (some new)) n := by
-  obtain ⟨count, after⟩ := rows.law.write table at_ old put edit new
+/-- One socket replaced, edited by `E`, when `E` holds of a socket and itself. -/
+theorem EachSocket.replaced (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (same_ : ∀ sock, E sock sock)
+    {at_ : Usize} {old new : Socket M P}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after = mem.fictionet_corelayerRowsSelf_RowsSocketInst.count table)
+    (was : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row table at_ = ok (some old))
+    (now_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i =
+      if i = at_ then ok (some new) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row table i) (edited : E new old) :
+    EachSocket mem E table after n := by
   refine ⟨count, fun i _ => ?_⟩
-  obtain ⟨slot, back, access⟩ := rows.law.agree table i
-  rw [after]
+  obtain ⟨slot, _, access⟩ := rows.law.agree table i
+  rw [now_]
   by_cases selected : i = at_
   · subst i
-    cases Library.ok_inj (edit.symm.trans access.row_mut)
-    exact .inr ⟨old, new, access.row, ite_eq_left rfl, edited⟩
+    exact .inr ⟨old, new, was, ite_eq_left rfl, edited⟩
   · rw [ite_eq_right selected]
     cases slot with
     | none => exact .inl ⟨access.row, access.row⟩
     | some sock => exact .inr ⟨sock, sock, access.row, access.row, same_ sock⟩
+
+/-- One socket written back. -/
+theorem EachSocket.write (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (same_ : ∀ sock, E sock sock)
+    {at_ : Usize} {old new : Socket M P} {put : Option (Socket M P) → R}
+    (edit : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut table at_ = ok (some old, put)) (edited : E new old) :
+    EachSocket mem E table (put (some new)) n := by
+  obtain ⟨count, now_⟩ := rows.law.write table at_ old put edit new
+  obtain ⟨_, _, access⟩ := rows.law.agree table at_
+  cases Library.ok_inj (edit.symm.trans access.row_mut)
+  exact .replaced rows same_ count access.row now_ edited
 
 /-- The socket before a step at a row that holds one after it. -/
 theorem EachSocket.back {new : Socket M P} (h : EachSocket mem E table after n)
@@ -97,15 +108,6 @@ theorem EachSocket.rows (h : EachSocket mem E table after n) (laws : RowsOk mem.
       · cases Library.ok_inj (read.symm.trans was)
     · exact laws.past _ n i (h.count.trans size) (Nat.le_of_not_lt inside)
   some_ i old read := h.forward (Nat.lt_of_not_le fun past => nomatch Library.ok_inj ((laws.past _ n i size past).symm.trans read)) read
-
-/-- The same rows hold a socket. -/
-theorem EachSocket.slots (h : EachSocket mem E table after n)
-    (size : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count table = ok n) :
-    Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst after =
-      Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst table :=
-  udpSlotCount_replace mem.fictionet_corelayerRowsSelf_RowsSocketInst size (h.count.trans size) fun _ inside =>
-    ⟨fun ⟨_, now⟩ => (h.back inside now).imp fun _ => And.left,
-      fun ⟨_, was⟩ => (h.forward inside was).imp fun _ => And.left⟩
 
 /-- **A native loop over the rows** that passes a row without a socket by and
 edits a socket `Q` holds of by `E`. -/

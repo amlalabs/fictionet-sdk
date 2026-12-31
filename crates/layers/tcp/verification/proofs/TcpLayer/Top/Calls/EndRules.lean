@@ -14,13 +14,13 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Msg}
   (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
 include reads named
 
 theorem end_of_log (there : c ∈ cs nm) :
-    ∃ net, network c.pair = some net ∧ TwoEnds.EndOk net (cfgOf secret) c.agreed (entries c.log) := by
+    ∃ net, network c.pair = some net ∧ TwoEnds.EndOk net ((cfgOf secret).of nm) c.agreed (entries c.log) := by
   obtain ⟨net, of, -, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c there
   exact ⟨net, of, trace.1, trace.events_ok, trace.send_data, trace.send_after_close, trace.fin_after_close,
     trace.receive_data⟩

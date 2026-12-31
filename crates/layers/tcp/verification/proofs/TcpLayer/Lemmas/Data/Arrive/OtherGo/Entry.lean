@@ -135,7 +135,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **The advancing ACK that takes the SACK entry on a row the ACK keeps in its state**
 (`EstAdvEntrySlice`: ESTABLISHED, or FIN-WAIT-1 leaving our FIN unacknowledged, `AdvKept`):
@@ -220,7 +220,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
     hrun0 ht hk.kept hrfin
     geom (hfin.untaken) hverd hbytes
   have hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf (runsLaw laws) c sg.stamps ack tv))
         m (rttOf (runsLaw laws) c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := fun q optUrg =>
     TcpLayerTopCloseArriveClosingGoEntry.adv_entry_reaction_ok_any (ceHon := ce0 && ecnOn c) (q := q)
@@ -257,7 +257,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
     (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.1 hent
   -- `ReactionStep`: the pinned witnesses on the SACK entry
   have hstep : ∀ q (optUrg : Option Nat),
-      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q
             (sampOf (runsLaw laws) c sg.stamps ack tv)) m ::
@@ -265,7 +265,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
         rs := by
     intro q optUrg
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q
             (sampOf (runsLaw laws) c sg.stamps ack tv)) m]) := by
       simpa [headEs, optEntry] using

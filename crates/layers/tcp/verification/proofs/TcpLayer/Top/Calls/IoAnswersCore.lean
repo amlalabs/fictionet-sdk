@@ -42,7 +42,7 @@ def ConnectionLog (config : TcpHostConfig) (key : Std.Array U8 32#usize)
   ∃ cs c log,
     let whole := toHostLog (project l)
     tcpNameId nm ∈ HostForm.names whole ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig whole cs
+    HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig whole cs
       (tcpCookieTags cookieKey) ∧
     current (cs (tcpNameId nm)) (subLog (tcpNameId nm) whole).length = some (c, log) ∧
     (∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
@@ -60,7 +60,7 @@ theorem ConnectionLog.mono {config : TcpHostConfig} {key : Std.Array U8 32#usize
 /-- In every reading of the log the connection `nm` is not over. -/
 def StillGoing (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName) : Prop :=
-  ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
+  ∀ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
       (tcpCookieTags cookieKey) →
     ∀ c log, current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log) →
       ended (proj (entries log)) = false
@@ -92,7 +92,7 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     let events := toHostLog (project l)
     tcpNameId nm ∈ HostForm.names events ∧
     (row.orphaned = true ↔ ∃ x ∈ subLog (tcpNameId nm) events, ∃ t, x.ev = .entry (.user t .release)) ∧
-    ∀ ds, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig events ds
+    ∀ ds, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig events ds
         (tcpCookieTags cookieKey) →
       ∃ c log, current (ds (tcpNameId nm)) (subLog (tcpNameId nm) events).length = some (c, log) ∧
         ended (proj (entries log)) = false ∧
@@ -204,7 +204,7 @@ theorem open_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     {P : Inc Msg → List (Ev Msg) → Prop}
     (holds : ∀ cs c log,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) →
       current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log) →
       ended (proj (entries log)) = false → StateReads row c.agreed log →
@@ -319,16 +319,30 @@ theorem userEnded_true_of_close {log : List (Ev Msg)}
   | user t call => cases call <;> first | rfl | cases is
   | _ => cases is
 
-/-- The rings of a row are well formed, and its send buffer has the configured octets. -/
+private theorem slot_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {slot : Usize} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
+    ∃ incarnation, RowSlotWf deviceMtu laws ((config.after l).places (slotRecordId slot row)) incarnation
+      (TcpLayerTopJoin.project l)      (slotRecordId slot row) row := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, _, rows, -⟩ := base.witness
+  exact ⟨_, rows.rows.slot_wf slot row (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)⟩
+
+/-- A row has the memory that the log gives its name. -/
+theorem row_places_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {slot : Usize} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
+    rowPlaces mem s.rows slot.val = (config.after l).places (slotRecordId slot row) :=
+  let ⟨_, wf⟩ := slot_wf_of_rel rel read
+  (TcpLayerTopStart.rowPlaces_of_read laws read).trans wf.places.symm
+
+/-- The rings of a row are well formed, and its send buffer has the octets of its place. -/
 theorem row_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
     RingWf (bufLaw laws) row.send_buffer ∧ RingWf (bufLaw laws) row.recv_buffer ∧
-      ((bufLaw laws).view row.send_buffer.storage).length = config.send_bytes.val := by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, _, rows, -⟩ := base.witness
-  have sl := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-  have wf := rows.rows.slot_wf slot row sl
+      ((bufLaw laws).view row.send_buffer.storage).length = ((config.after l).places (slotRecordId slot row)).send_bytes.val := by
+  obtain ⟨_, wf⟩ := slot_wf_of_rel rel read
   exact ⟨wf.send_ring, wf.recv_ring, wf.send_storage⟩
 
 end CoreFacts

@@ -20,16 +20,16 @@ namespace TcpLayerTopRefusals
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
   {l es : List (CallsEv Msg)} {h h' : List LayerEv}
 
 /-- After a `prepare` that sends nothing, an answer after its clock is still in time. -/
 theorem refusalsDue_of_prepared {now : U64} (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
       (tcpCookieTags cookieKey) s'.clock.val) :
-    RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+    RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
       (tcpCookieTags cookieKey) (max s.clock.val (callTime now) + 1) := by
   obtain ⟨cs, reads, rows, -, due⟩ := rel'.witness
   exact refusalsDue_of_quiet rel'.clock_inv reads rows due
@@ -38,9 +38,9 @@ theorem refusalsDue_of_prepared {now : U64} (rel : TcpTopRel mem laws config key
 /-- The host wakes before an answer is too late. -/
 theorem wake_before_refusals (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {w : U64}
     (wake : (tcpTakes mem).LayerInst.wake s = ok w)
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) s.clock.val) {t : Nat}
-    (late : ¬ RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (late : ¬ RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
       (tcpCookieTags cookieKey) t) : w.val ≠ U64.max ∧ w.val < t := by
   obtain ⟨cs, reads, rows, timed, due⟩ := rel.witness
   obtain ⟨w', wake', quiet⟩ := TcpLayerTopTimersWakeStep.wake_quiet rel.host_queue rows timed
@@ -58,9 +58,9 @@ theorem refusalsAnswered_of_rest {now w : U64}
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
     (wake : (tcpTakes mem).LayerInst.wake s' = ok w) (none_ : w.val = U64.max)
-    (now_ : RefusalsDue (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+    (now_ : RefusalsDue (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
       (tcpCookieTags cookieKey) s'.clock.val) :
-    RefusalsAnswered (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+    RefusalsAnswered (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
       (tcpCookieTags cookieKey) := by
   obtain ⟨cs, reads, rows, timed, due⟩ := rel'.witness
   have far : w = seq.FAR := UScalar.eq_of_val_eq (none_.trans TcpLayerTopTimersFinished.u64_max_eq_far)

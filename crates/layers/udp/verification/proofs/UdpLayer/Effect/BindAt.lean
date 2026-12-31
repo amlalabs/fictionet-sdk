@@ -1,5 +1,6 @@
 import FictionetLayerUdp
 import Library
+import UdpLayer.Top.Form.Unbound
 
 /-! # Effect of `Udp::bind_row` and `Udp::bind_at`
 
@@ -102,14 +103,16 @@ inductive BindAtRun (s : Udp X M P R AD) (at_ : Usize) (req : BindRequest) :
   | missing (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok none) :
       BindAtRun s at_ req (.Refused .TableFull) s
-  /-- The socket at the row is bound. -/
+  /-- The socket at the row is bound, or has no memory. -/
   | occupied {sock : Socket M P} (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
-      (bound : sock.port ≠ 0#u16) : BindAtRun s at_ req (.Refused .TableFull) s
+      (taken : Socket.unbound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock = ok false) :
+      BindAtRun s at_ req (.Refused .TableFull) s
   /-- Port zero, and no ephemeral port is free. -/
   | noPort {sock : Socket M P} {rand : U32} (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
-      (free : sock.port = 0#u16) (zero : req.port = 0#u16)
+      (free : Unbound mem sock) (zero : req.port = 0#u16)
       (draw : ephemeral_draw s.ephemeral_key s.ephemeral_binds = ok rand)
       (select : Udp.select_ephemeral mem (drewPort s) req.address req.remote rand = ok none) :
       BindAtRun s at_ req (.Refused .NoEphemeralPort) (drewPort s)
@@ -117,7 +120,7 @@ inductive BindAtRun (s : Udp X M P R AD) (at_ : Usize) (req : BindRequest) :
   | drawn {sock : Socket M P} {rand : U32} {port : U16} {outcome : BindOutcome}
       {s' : Udp X M P R AD} (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
-      (free : sock.port = 0#u16) (zero : req.port = 0#u16)
+      (free : Unbound mem sock) (zero : req.port = 0#u16)
       (draw : ephemeral_draw s.ephemeral_key s.ephemeral_binds = ok rand)
       (select : Udp.select_ephemeral mem (drewPort s) req.address req.remote rand = ok (some port))
       (write : BindRowRun mem (drewPort s) at_ { req with port := port } outcome s') :
@@ -125,13 +128,13 @@ inductive BindAtRun (s : Udp X M P R AD) (at_ : Usize) (req : BindRequest) :
   /-- A bound socket overlaps the port asked for. -/
   | inUse {sock : Socket M P} (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
-      (free : sock.port = 0#u16) (named : req.port ≠ 0#u16)
+      (free : Unbound mem sock) (named : req.port ≠ 0#u16)
       (overlap : Udp.port_overlaps mem s req = ok true) : BindAtRun s at_ req (.Refused .InUse) s
   /-- The port asked for is bound at the row. -/
   | named {sock : Socket M P} {outcome : BindOutcome} {s' : Udp X M P R AD}
       (valid : Udp.bind_invalid mem s req = ok none)
       (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at_ = ok (some sock))
-      (free : sock.port = 0#u16) (named : req.port ≠ 0#u16)
+      (free : Unbound mem sock) (named : req.port ≠ 0#u16)
       (apart : Udp.port_overlaps mem s req = ok false)
       (write : BindRowRun mem s at_ req outcome s') : BindAtRun s at_ req outcome s'
 
@@ -151,12 +154,12 @@ theorem bind_at_effect (s s' : Udp X M P R AD) (at_ : Usize) (req : BindRequest)
     rcases o with _ | sock
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       exact .missing invalid row
-    by_cases free : sock.port = 0#u16
-    swap
-    · simp only [bne_iff_ne.mpr free, ↓reduceIte] at run
+    obtain ⟨b, free, run⟩ := Library.bind_ok_inv run
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       exact .occupied invalid row free
-    simp only [free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
+    simp only [↓reduceIte] at run
     by_cases zero : req.port = 0#u16
     · simp only [zero, ↓reduceIte, lift, Std.bind_ok] at run
       obtain ⟨rand, draw, run⟩ := Library.bind_ok_inv run
@@ -178,8 +181,7 @@ theorem bind_at_effect (s s' : Udp X M P R AD) (at_ : Usize) (req : BindRequest)
     cases run with
     | invalid refused => simp [refused]
     | missing valid row => simp [valid, row]
-    | occupied valid row bound =>
-      simp only [valid, Std.bind_ok, row, bne_iff_ne.mpr bound, ↓reduceIte]
+    | occupied valid row taken => simp [valid, row, taken]
     | noPort valid row free zero draw select => simp [valid, row, free, zero, draw, lift, select]
     | drawn valid row free zero draw select write =>
       simp [valid, row, free, zero, draw, lift, select, (bind_row_effect mem _ _ _ _ _).mpr write]

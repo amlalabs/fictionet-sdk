@@ -5,8 +5,8 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_InvalidHandle_Insts_CoreCloneClone_clone
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_SocketError
 public import FictionetNet.Groups.net_handles_private_Here

@@ -2,10 +2,10 @@ import StackProofs.Top.Accept.RunSettings
 
 /-! # A start has one set of settings
 
-`MadeAsRun` fixes every field of the settings: two settings that both fit one start are the same. So the
-settings of the closed statement are a function of the start, though they stand under an exists. Each
-field is fixed by the text's own clause in `MadeAsAsked`, and Link's settings by the equation of
-`MadeAsRun`. -/
+`MadeAsRun` fixes the settings: two that both fit one start are the same, but for the sizes of UDP places that the
+table does not have (`udpQueues`). So the settings of the closed statement are a function of the start, though they
+stand under an exists. Each field is fixed by the text's own clause in `MadeAsAsked`, and Link's settings by the
+equation of `MadeAsRun`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim
@@ -22,27 +22,29 @@ variable {p : PublicProfile} {state : p.State}
 private theorem ok_one {α : Type} {a b : α} (h : Aeneas.Std.Result.ok a = Aeneas.Std.Result.ok b) : a = b := by
   simpa using h
 
-/-- Two settings with the same sixteen fields are one. -/
+/-- Two settings with the same fields are one. -/
 private theorem settings_one {s t : Settings} (mtu : s.mtu = t.mtu) (medium : s.medium = t.medium)
     (link : s.link = t.link) (ip : s.ip = t.ip) (tcp : s.tcp = t.tcp) (tcpPlaces : s.tcpPlaces = t.tcpPlaces)
+    (tcpAtOpen : s.tcpAtOpen = t.tcpAtOpen)
     (tcpKey : s.tcpKey = t.tcpKey) (cookieKey : s.cookieKey = t.cookieKey) (udp : s.udp = t.udp)
-    (udpPlaces : s.udpPlaces = t.udpPlaces) (udpStart : s.udpStart = t.udpStart)
+    (udpPlaces : s.udpPlaces = t.udpPlaces) (udpAtOpen : s.udpAtOpen = t.udpAtOpen)
+    (udpQueues : s.udpQueues = t.udpQueues) (udpStart : s.udpStart = t.udpStart)
     (udpFacts : s.udpFacts = t.udpFacts) (receiveLimit : s.receiveLimit = t.receiveLimit)
     (started : s.started = t.started) (neighbours : s.neighbours = t.neighbours)
     (neighbours6 : s.neighbours6 = t.neighbours6) : s = t := by
   cases s; cases t; simp_all
 
-/-- Two UDP configurations with the same nine fields are one. -/
+/-- Two UDP configurations with the same fields are one. -/
 private theorem cfg_one {c d : UdpLayerSim.Cfg} (s4 : c.s4 = d.s4) (s6 : c.s6 = d.s6) (z4 : c.z4 = d.z4)
-    (z6 : c.z6 = d.z6) (cap : c.cap = d.cap) (key : c.ephemeralKey = d.ephemeralKey)
-    (slots : c.slotCount = d.slotCount) (addrs : c.addrs = d.addrs) (boot : c.boot = d.boot) : c = d := by
+    (z6 : c.z6 = d.z6) (key : c.ephemeralKey = d.ephemeralKey)
+    (addrs : c.addrs = d.addrs) (boot : c.boot = d.boot) : c = d := by
   cases c; cases d; simp_all
 
 /-- The facts `UdpFactsOf` reads off one configuration are one. -/
-theorem UdpFactsOf.one {o : Offsets} {c : UdpLayerSim.Cfg} {f g : Udp.Host.Facts} (a : UdpFactsOf o c f)
-    (b : UdpFactsOf o c g) : f = g := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := a
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11⟩ := b
+theorem UdpFactsOf.one {o : Offsets} {c : UdpLayerSim.Cfg} {sockets : Udp.Host.Sockets} {f g : Udp.Host.Facts}
+    (a : UdpFactsOf o c sockets f) (b : UdpFactsOf o c sockets g) : f = g := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := a
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := b
   cases f; cases g; simp_all
 
 /-- The addresses three reads answer are one. -/
@@ -53,9 +55,9 @@ private theorem addresses_one {AD : Type} {inst : fictionet_layer_udp.memory.Add
   have any := ok_one (x.any_ip.symm.trans y.any_ip)
   cases a; cases b; simp_all
 
-/-- Two settings that fit one start are the same. -/
+/-- Two settings that fit one start are the same, but for UDP's places that are not there. -/
 theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Settings} (a : MadeAsRun o start s)
-    (b : MadeAsRun o start t) : s = t := by
+    (b : MadeAsRun o start t) : { s with udpQueues := t.udpQueues } = t := by
   obtain ⟨caps, capable, mediumS, mtuS, ipS⟩ := a.asked.device
   obtain ⟨caps', capable', mediumT, mtuT, ipT⟩ := b.asked.device
   cases ok_one (capable.symm.trans capable')
@@ -83,14 +85,15 @@ theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Sett
     obtain ⟨reads', _, s6', s4'⟩ := b.asked.udpAddresses
     have addrs := addresses_one reads reads'
     refine cfg_one ?_ (s6.trans s6'.symm) (a.asked.udpSizes.1.trans b.asked.udpSizes.1.symm)
-      (a.asked.udpSizes.2.trans b.asked.udpSizes.2.symm) (a.asked.udpBuffer.trans b.asked.udpBuffer.symm)
-      (a.asked.udpKey.trans b.asked.udpKey.symm) ?_ addrs
+      (a.asked.udpSizes.2.trans b.asked.udpSizes.2.symm)
+      (a.asked.udpKey.trans b.asked.udpKey.symm) addrs
       (ok_one (a.asked.udpBootstrap.symm.trans b.asked.udpBootstrap))
-    · rw [s4, s4', addrs]
-    · rw [a.asked.udpRows, b.asked.udpRows, udpPlaces]
+    rw [s4, s4', addrs]
   have udpFacts : s.udpFacts = t.udpFacts := UdpFactsOf.one a.asked.udpFacts (by rw [udpStart]; exact b.asked.udpFacts)
   have link : s.link = t.link := by rw [a.link, b.link, medium, mtu]
-  exact settings_one mtu medium link ip tcp tcpPlaces tcpKey cookieKey udp udpPlaces udpStart udpFacts
+  exact settings_one mtu medium link ip tcp tcpPlaces
+    (ok_one (a.asked.tcpAtOpen.symm.trans b.asked.tcpAtOpen)) tcpKey cookieKey udp udpPlaces
+    (ok_one (a.asked.udpAtOpen.symm.trans b.asked.udpAtOpen)) rfl udpStart udpFacts
     (a.asked.receiveLimit.trans b.asked.receiveLimit.symm) (a.asked.started.trans b.asked.started.symm)
     (a.asked.neighbours.trans b.asked.neighbours.symm) (a.asked.neighbours6.trans b.asked.neighbours6.symm)
 

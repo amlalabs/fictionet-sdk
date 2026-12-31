@@ -49,16 +49,16 @@ at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.ro
 closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
 time `t` and `ended inc'.proto = true`). -/
 theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
     (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (hact0 : ActiveRowInc deviceMtu mem laws s cs l nmRow r inc)
@@ -81,9 +81,9 @@ theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
-    (pathOk : LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (pathOk : LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
         (tcpCookieTags cookieKey) →
-      LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+      LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
         (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
@@ -161,16 +161,16 @@ theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
 under every reading (`sized`): `onTime_of_close_abort_step_path` with the
 path limits of the log extended event by event. -/
 theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
     (hClk : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hClk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
     (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (hact0 : ActiveRowInc deviceMtu mem laws s cs l nmRow r inc)
@@ -194,7 +194,7 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
     (sized : ∀ e ∈ es, ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)),
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok)
+      sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok)
     (quiet : ∀ e ∈ es, e.callQuiet = true := by call_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t :=
   onTime_of_close_abort_step_path hClk hR hRows hClk' hQ' hR' hRows' ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack hself_proto noUnmatched

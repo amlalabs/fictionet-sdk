@@ -42,7 +42,7 @@ theorem synchronized_cases {Message : Type} {a : Agreed} {tr : List (Entry Messa
     cases ourFinSeq (proj tr) <;> simp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
   {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
@@ -68,7 +68,7 @@ theorem unread_octets_of {a : Agreed} {p : List Event} {row : conn.Conn Bf Rn} {
 
 /-- An acknowledged FIN of ours is past our SYN and the text: SND.UNA is two or more past ISS. -/
 private theorem fin_past_syn
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (four : HasFourTuple row.state)
     (last : row.send.una = row.send.max) (empty : row.send_buffer.len = 0#usize) {at_ : U64}
@@ -106,7 +106,7 @@ private theorem fin_past_syn
 /-- The octets given to SEND, against those queued and those acknowledged. `ackedStreamOffset` counts our FIN
 once it is acknowledged, in FIN-WAIT-2 and TIME-WAIT; `written` does not. -/
 theorem queued_and_acked
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (four : HasFourTuple row.state) :
@@ -171,7 +171,7 @@ theorem queued_and_acked
 
 /-- The octets an open row holds unread are the peer's stream after the octets RECEIVE gave. -/
 theorem unread_octets
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) :

@@ -121,7 +121,7 @@ section Classes
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -135,7 +135,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf (runsLaw laws) c bts arv sg ack tv
@@ -448,7 +448,7 @@ and ECE steps, its `AckDuplicateOutcome`) gives the trigger and the record
 unacknowledged (`state_sync`, SND.UNA kept), so the log is in neither LAST-ACK with our FIN
 acknowledged nor TIME-WAIT. As `go_slice_third_duplicate_step` on ESTABLISHED. -/
 theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
-    ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+    ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf (runsLaw laws) c sg.stamps ack tv) none none false)
       (lossSuffix c c2 c.now.val (ecnOn c)) := by
@@ -462,7 +462,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hr : rttOf (runsLaw laws) c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
-  change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
+  change ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
     (entries inc.log ++ Entry.received X m ::
       TcpLayerTopDataProcBurst.optEntry (none : Option Nat)
         (fun n => Entry.report (X).t (.urgent n)))
@@ -575,7 +575,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     omega
   have hlimited := hrb.limited hestL hno_ep hdup_lt3
   have hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
@@ -584,7 +584,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     unfold lossSuffix; rw [hc2]
   rw [hls]
   intro offer handed _cookie htr hnp
-  exact TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss config.receive_bytes key net
+  exact TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss (config.receive_bytes (slotRecordId at_ c)) key net
     (bufLaw laws) (runsLaw laws) (x := X) (seg := sg) (ack := ack) (m := m) (optUrg := none)
     (reduced := ecnOn c) H.env H.match0 hft hestL hact H.ackf H.syn hfinS hempty_x hak hgd.1
     hwindow bu bm hbs hba hframe hdupT (hg.mpr hgd) hout hnewreno hlimited hsmssCap htr hnp

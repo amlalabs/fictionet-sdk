@@ -15,6 +15,7 @@ import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Join.PrepareSteps
 import TcpLayer.Top.Join.ResolutionHost.HostOpen
 import TcpLayer.Top.Join.ResolutionPrepare
+import TcpLayer.Top.Join.SettleWith
 import TcpLayer.Top.Join.TimersRun
 import TcpLayer.Top.Wake.PutOff
 import TcpLayer.Top.Wake.Rests
@@ -44,6 +45,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s next : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {t : Nat} {nm : TcpName}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-! ## Quiet unput connections and `NotPreparedFor` -/
 
@@ -106,6 +108,7 @@ open TcpTop (QuietUnput NotPreparedFor)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s next : Tcp M Bf Rn Rw Ow} {t : Nat} {nm : TcpName}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- A `HeldAs` step that leaves `nm` absent, of another generation, or closed keeps `QuietUnput`. -/
 theorem quiet_of_held_inactive (kept : HoldersKept mem s next) (clock : next.clock.val ≤ t)
@@ -233,6 +236,7 @@ open TcpLayerTopQuietUnput
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s next : Tcp M Bf Rn Rw Ow} {t : Nat} {nm : TcpName}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- Unblocking TCP keeps a quiet connection quiet, even when other rows were deferred. -/
 theorem QuietUnput.of_unblocked (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
@@ -300,8 +304,7 @@ theorem QuietUnput.of_pull (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t
   obtain ⟨old, prior, _, rfl⟩ := rel.back nm.row row slot
   exact quiet.2 old prior gen open_
 
-/-- Settling a closed row leaves every open row untouched and every closed row closed. -/
-theorem QuietUnput.of_settle (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
+private theorem QuietUnput.of_settle_alone (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     {at_ : Usize} {did : Bool} (run : Tcp.settle mem s at_ = ok (did, next)) :
     QuietUnput mem t nm next := by
   rw [TcpEffect.Tcp.settle_eq] at run
@@ -407,6 +410,23 @@ theorem QuietUnput.of_settle (laws : TcpStorageLaws mem) (quiet : QuietUnput mem
               · exact quiet_of_same_slot quiet quiet.1 sameCount
                   ((reads nm.row).trans (ite_eq_right here))
           exact clearTail hq1 run
+
+theorem QuietUnput.of_refitted (quiet : QuietUnput mem t nm s) {at_ : Usize} (step : Refitted mem at_ s next) :
+    QuietUnput mem t nm next := by
+  obtain ⟨⟨rows, rfl⟩, step⟩ := step
+  refine ⟨quiet.1, fun row slot gen open_ => ?_⟩
+  obtain ⟨old, prior, same⟩ := step.back nm.row row slot
+  rcases same with rfl | ⟨-, _, rfl⟩
+  · exact quiet.2 _ prior gen open_
+  · exact quiet.2 old prior gen open_
+
+/-- Settling a closed row leaves every open row untouched and every closed row closed. -/
+theorem QuietUnput.of_settle (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s) {at_ : Usize} {did : Bool}
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : QuietUnput mem t nm next := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  · exact quiet
+  · exact quiet.of_settle_alone laws settle
+  · exact (quiet.of_settle_alone laws settle).of_refitted step
 
 /-- Taking a pending path-MTU lesson leaves every row and the clock unchanged. -/
 theorem QuietUnput.of_learned (quiet : QuietUnput mem t nm s) {lesson}

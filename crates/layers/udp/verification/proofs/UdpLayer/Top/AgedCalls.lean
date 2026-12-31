@@ -46,7 +46,9 @@ theorem take_aged {d answer} (run : TakeRun mem s d (answer, s')) : UdpAged mem 
   have queued {at_ d octets p port specific} (run : QueueArrivalRun mem s at_ d octets p port specific s') : UdpAged mem s s' := by
     cases run with
     | empty _ row => exact .of_rows (.write rows row .none)
-    | queued _ row push => exact .of_rows (.write rows row (.some ⟨⟨rfl, rfl, rfl, .refl _⟩, id, .pushed push⟩))
+    | queued _ row push => exact .of_rows (.write rows row (.some ⟨⟨rfl, rfl, rfl, .refl _⟩, id, .pushed push,
+      fun metas payloads => match push with
+        | .mk _ push => push_parts_sizes metas payloads _ (queue_push_parts_of_run push)⟩))
   cases run with
   | matched _ _ _ row => exact queued row
   | acquiring_branch _ took =>

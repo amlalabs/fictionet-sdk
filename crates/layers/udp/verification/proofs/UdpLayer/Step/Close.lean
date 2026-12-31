@@ -1,3 +1,4 @@
+import UdpLayer.Inv.Sim.Ports
 import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Effect.Call
 import UdpLayer.Lemmas.Sim.Answer
@@ -51,6 +52,16 @@ theorem close_null
     simpa using this
   rw [h1, h2, h3]
 
+variable {mem} in
+/-- Nor of the sockets. -/
+theorem close_no_socket {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :
+    q.sockets.close nullPort = q.sockets := by
+  refine (List.map_congr_left fun memory held => ite_eq_right fun holds => ?_).trans (List.map_id _)
+  obtain ⟨slot, at_⟩ := List.mem_iff_getElem?.mp held
+  obtain ⟨_, sock, _, bound, is⟩ := hs.bound_at laws at_ holds
+  exact bound.bound (UScalar.eq_of_val_eq (congrArg Udp.Host.ReceivePort.port is).symm)
+
 /-- A close is `rfc/udp`'s close of the receive port its handle names: the
 port goes, and the datagrams held for it. -/
 theorem close_sim
@@ -58,7 +69,7 @@ theorem close_sim
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
     ∃ x s', Returns (Udp.call mem s now (.Close hd) out) (x, s', out)
       (∃ host', HostAnswer mem c q.host (.close (handlePort ups hd)) .closed host' (x, out) s'
-        { q with host := host' } ups n) := by
+        { q with host := host', sockets := q.sockets.close (handlePort ups hd) } ups n) := by
   obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
   have hro := hrowAt.row
   have hrm := hrowAt.row_mut
@@ -77,7 +88,7 @@ theorem close_sim
     refine ⟨some (.Closed hd), s,
         { returns := by rw [UdpEffect.call_close_none now out hrm, hback],
           after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
-    rw [hnull, close_null hs]
+    rw [hnull, close_null hs, close_no_socket hs hRows]
     exact sim_ups hs (fun j => by
       by_cases e : j = hd
       · subst e; rw [hupd, hnull]
@@ -95,6 +106,8 @@ theorem close_sim
     have hheld := hrq.held
     obtain ⟨hcl, hv'⟩ := clear_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
     set s1 : Socket M P := UdpQueue.closed s0 with hs1
+    have sizes : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s0.rx s1.rx :=
+      .of_reads hv.hmeta hv.hpay hv'.hmeta hv'.hpay rfl rfl
     have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 = ok s1 :=
       UdpQueue.close_eq _ _ _ _ s0
     have hcall : Udp.call mem s now
@@ -113,14 +126,16 @@ theorem close_sim
     · -- An unbound socket: the host does not change.
       have hnull : handlePort ups hd = nullPort := by rw [h0.handle]; simp [hp0]
       refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
-      rw [hnull, close_null hs]
+      rw [hnull, close_null hs, close_no_socket hs hRows]
       refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
       sim_rest
       case waits => exact hs.waits.write hRows hro hrm id
       case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
                       back (some s1) from rfl, (hrows s1).1, hs.count]
-      case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
+      case sockets => 
+        simpa using hs.sockets.replaced (change := id) hro hrow' fun is =>
+          { rx := is.rx.same_ sizes, tx := is.tx, port := is.port.trans (by simp [hp0, s1]), least := is.least
+            bound := absurd rfl }
       case' ports => refine fun p' => ?_
       · rw [hs.ports p']
         constructor
@@ -193,13 +208,16 @@ theorem close_sim
         exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl p)
       refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
       rw [hpn]
-      refine sim_frame hs [.rows] [.ports, .held, .hostBootstrap, .handles] (by sim_same) (by sim_kept) ?_
+      refine sim_frame hs [.rows] [.ports, .held, .hostBootstrap, .handles, .sockets] (by sim_same) (by sim_kept) ?_
       sim_rest
       case waits => exact hs.waits.write hRows hro hrm id
       case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
                       back (some s1) from rfl, (hrows s1).1, hs.count]
-      case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
+      case sockets =>
+        obtain ⟨memory, at_, is⟩ := hs.sockets.socket hro
+        rw [hs.closed hRows at_ (is.port.trans (ite_eq_right hp0))]
+        exact hs.sockets.replaced hro hrow' fun is =>
+          { rx := is.rx.same_ sizes, tx := is.tx, port := rfl, least := is.least, bound := absurd rfl }
       case' ports => refine fun p' => ?_
       · show p' ∈ q.host.ports.erase p ↔ _
         rw [hs.nodup.mem_erase_iff]

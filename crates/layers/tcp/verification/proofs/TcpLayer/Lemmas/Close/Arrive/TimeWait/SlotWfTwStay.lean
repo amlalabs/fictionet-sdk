@@ -340,7 +340,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem slotWf_tw_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64} {x : Rx} {m : RecvMore}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -352,7 +352,7 @@ theorem slotWf_tw_stay
       some (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))))
     (hrmi' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)))) :
-    SlotWf laws config deviceMtu cs' l' i c' := by
+    SlotWf laws (config.places (slotRecordId i c')) deviceMtu cs' l' i c' := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hact.1
   have h1 := hwf0.recv_ring
@@ -376,9 +376,10 @@ theorem slotWf_tw_stay
   have htx_ok' : TxChecksumAndMtuOk c' := by
     unfold TxChecksumAndMtuOk at f25 ⊢
     rw [hstay.ends, hstay.tx_base_sum, hstay.tx_max_len]; exact f25
+  have place : slotRecordId i c' = slotRecordId i row := by rw [slotRecordId, slotRecordId, hstay.generation]
   refine ⟨hstay.recv_buf_wf (bufLaw laws) h1, hstay.send_buf_wf (bufLaw laws) h2,
-    by rw [hstay.recv_buf_storage]; exact h3, by rw [hstay.send_buf_storage]; exact h4,
-    by rw [hstay.early]; exact h5, by rw [hstay.sacked]; exact h6,
+    by rw [place, hstay.recv_buf_storage]; exact h3, by rw [place, hstay.send_buf_storage]; exact h4,
+    by rw [place, hstay.early]; exact h5, by rw [place, hstay.sacked]; exact h6,
     hsb_inv', by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
     hstay.challenge_le, by rw [hstay.keep_alive_ms]; exact h11,
     by rw [hstay.user_timeout_ms]; exact h12,
@@ -461,14 +462,14 @@ theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Network}
 control path when the reset queue has no room. -/
 theorem timeWait_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {segment : TcpProtoSpec.Segment}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (last : cs (slotRecordId i row) = pre ++ [inc])
     (state : row.state = .TimeWait)
@@ -481,7 +482,7 @@ theorem timeWait_controlOnly
     (localPort : inc.pair.localSocket.port = segment.header.dstPort)
     (remotePort : inc.pair.remoteSocket.port = segment.header.srcPort)
     (noReset : segment.header.flags.rst = false) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨input, read, dataRead, _⟩ := below_transport_eq h proto dg addr network data
   have header : parseHeader input.bytes = segment.header := by

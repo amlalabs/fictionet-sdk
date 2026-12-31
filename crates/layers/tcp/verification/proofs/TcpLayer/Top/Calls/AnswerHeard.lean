@@ -36,7 +36,7 @@ theorem answer_processed {net : Network} {cfg : LocalConfig} {a : Agreed} {p : L
   simp only [enters, unicast, Bool.and_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at action
   simpa [ActionOk, waits, no_echo plain, rst, syn, acks, selected, low, high, fits] using action
 
-variable {receiveBytes : Usize} {mtu : U32} {key : Std.Array U8 32#usize} {log : List (HostEv Msg)}
+variable {receiveBytes : Nat → Usize} {mtu : U32} {key : Std.Array U8 32#usize} {log : List (HostEv Msg)}
   {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag} {nm : Nat}
 
 /-- What IP says of the two addresses of a segment that it hands up: a segment to a group is one to a broadcast address, and
@@ -58,7 +58,7 @@ theorem told_of_addresses {u : fictionet_interface_datagrams.Up
       cases ends : dg.endpoints <;> simp only [tcpDgSource, tcpDgDestination, network, ends] at over <;> cases over <;>
         simp_all [tcpArrivalEvidence, tcpDgNetwork, Network.version]
 
-theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig log cs cookies)
+theorem answer_heard (reads : HostReads (tcpNamedConfigOf receiveBytes mtu) key 0 tcpEndpointConfig log cs cookies)
     (logged : OnlyLogged log) (range : mtu = 0#u32 ∨ (68 ≤ mtu.val ∧ mtu.val ≤ 65535))
     (openFirst : OpenFirst (subLog nm log)) (clean : AllListenStartClean (cs nm))
     {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
@@ -86,7 +86,8 @@ theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 
   have header : r.seg.header = parseHeader r.bytes := recv.1.2.2.2.2.2.1
   have admitted := enters r.arrival header rfl rfl (.inl rfl)
   simp only [Lookup.discardsIngress, Bool.or_eq_false_iff] at admitted
-  have room := TcpLayerTopCloseAbort.pathLimit_ge_32_of_room (deviceMtu := mtu) receiveBytes key net
+  have room : 32 ≤ pathLimit (((tcpNamedConfigOf receiveBytes mtu key).of nm).pathVersion net.version)
+      (protoOf ((subLog nm log).take n)) := TcpLayerTopCloseAbort.pathLimit_ge_32_of_room (deviceMtu := mtu) (receiveBytes nm) key net
     (protoOf ((subLog nm log).take n))
     (TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range _ range fun is => (v6 is).imp id (by omega)) fun e inside t limit is => by
       obtain ⟨en, among, read⟩ := List.mem_filterMap.mp inside

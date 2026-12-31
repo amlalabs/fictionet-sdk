@@ -59,7 +59,7 @@ namespace TcpLayerTopHandshakeSynRecvEndNextHost
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
@@ -142,7 +142,7 @@ theorem endNext_names (H : EndNextStep mem laws config key cookieKey deviceMtu s
 
 /-- The record holds the pair of its SYN-RECEIVED log before the arrival. -/
 theorem endNext_holds (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)) :
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)) :
     (recordAt cs (toHostLog l) (slotRecordId at_ row)).tcbs = [inc.pair] := by
   have hrec := hR.1 _ H.match0.in_names
   rw [H.cs_nm] at hrec
@@ -167,10 +167,10 @@ theorem endNext_holds (H : EndNextStep mem laws config key cookieKey deviceMtu s
 open TcpLayerTopTimersTickReads (extendMany tickTag) in
 open TcpLayerTopTimersTickReturnReads (endIncWith hostReads_append_reincarnate_entries_of_mid_tcbs) in
 theorem endNext_hostReads (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hclk : ClockInv mem laws config key cookieKey deviceMtu s l) :
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey) := by
   let nm := slotRecordId at_ row

@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.Datagrams
 import StackProofs.Top.Glue.PollPublicRoutedUdpReadyHistory
 import StackProofs.Top.Glue.PollUdpColdWildcardAppendReady
 
@@ -10,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 abbrev PublicUdpQuestion := Sum UdpPullCall Udp.Host.SendRequest
-abbrev PublicUdpAnswer := Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)
+abbrev PublicUdpAnswer := Sum UdpPullAnswer StackAccept.UdpTaken
 abbrev PublicUdpHistoryItem :=
   Ev Bl Ab layer.NoUnit Ur Rd Rf PublicUdpQuestion PublicUdpAnswer Nr
 
@@ -25,7 +26,7 @@ public send has its own observed request and accepted source; its full DF mode
 is preserved by the typed request. -/
 def publicUdpReading :
     Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput)
-      (Sum (Udp.Host.Up Msg) Bool) (Sum Udp.Host.Call Unit) Udp.Host.ToIp
+      (Sum (Udp.Host.Up Msg) UdpSaid) (Sum Udp.Host.Call UdpAsk) Udp.Host.ToIp
       (Took Bl Nr) (Told Ab PublicUdpAnswer Nr) (Asked layer.NoUnit Ur PublicUdpQuestion)
       (Item Rd Rf) where
   below := udpPullReading.below
@@ -37,7 +38,7 @@ def publicUdpReading :
     | .refusal why => udpPullReading.above (past.filterMap readFacadeTold) (.refusal why)
   up heard model :=
     match heard with
-    | .answer (.inr (request, source)) => model = .inl (.taken request source)
+    | .answer (.inr taken) => model = .inl (.taken taken.request taken.source taken.slot.val)
     | other =>
       match readFacadeTold other with
       | some ordinary => udpPullReading.up ordinary model
@@ -73,9 +74,9 @@ def PublicUdpHistoryItem.layerEvent : UdpPullHistoryItem → PublicUdpHistoryIte
   | .offered record => .offered record
 
 /-- The model reads precisely the request and result of one public ready
-send. The native call evidence is carried separately at the facade boundary. -/
-def publicUdpReadySendItems (packet : Udp.Host.PendingSend) : List PublicUdpHistoryItem :=
-  [.above (.call (.inr packet.request)), .up (.answer (.inr (packet.request, packet.reportedSource)))]
+send, taken by the socket `slot`. The native call evidence is carried separately at the facade boundary. -/
+def publicUdpReadySendItems (slot : Usize) (packet : Udp.Host.PendingSend) : List PublicUdpHistoryItem :=
+  [.above (.call (.inr packet.request)), .up (.answer (.inr ⟨packet.request, packet.reportedSource, slot⟩))]
 
 /-- The exact ready facade event extends the model history for every
 native DF choice. The projected SEND is an RFC call. -/
@@ -84,21 +85,22 @@ theorem publicUdpReading_keep_ready_send
     {packet : Udp.Host.PendingSend} {events : List RetainedUdpEvent} {history : List PublicUdpHistoryItem}
     (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events history)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
+    {slot : Usize} (at_ : packet.slot = slot.val)
     (take : RetainedUdpEvent.step facts cfg q (nativeReadyTake facts cfg q packet) next) :
     Kept (retainedUdpForm facts cfg) publicUdpReading
-      (events ++ [nativeReadyTake facts cfg q packet]) (history ++ publicUdpReadySendItems packet) := by
+      (events ++ [nativeReadyTake facts cfg q packet]) (history ++ publicUdpReadySendItems slot packet) := by
   constructor
   · exact ⟨next, run.snoc take⟩
   · rw [List.flatMap_append, tookBelow_append, kept.below]
     rfl
   · rw [List.flatMap_append, tookAbove_append, kept.above]
     rfl
-  · change List.Forall₂ publicUdpReading.up (ups (history ++ publicUdpReadySendItems packet))
+  · change List.Forall₂ publicUdpReading.up (ups (history ++ publicUdpReadySendItems slot packet))
       ((events ++ [nativeReadyTake facts cfg q packet]).flatMap (retainedUdpForm facts cfg).up)
     rw [ups_append, List.flatMap_append]
-    exact UdpLayerTop.forall₂_append kept.up (.cons (by rfl) .nil)
+    exact UdpLayerTop.forall₂_append kept.up (.cons (congrArg (fun at_ => (.inl (.taken packet.request packet.reportedSource at_) : Sum (Udp.Host.Up Msg) UdpSaid)) at_) .nil)
   · have nothing : [nativeReadyTake facts cfg q packet].flatMap (retainedUdpForm facts cfg).down = [] := rfl
-    rw [downs_append, show downs (publicUdpReadySendItems packet) = [] from rfl, List.append_nil]
+    rw [downs_append, show downs (publicUdpReadySendItems slot packet) = [] from rfl, List.append_nil]
     change List.Forall₂ publicUdpReading.down (downs history)
       ((events ++ [nativeReadyTake facts cfg q packet]).flatMap (retainedUdpForm facts cfg).down)
     rw [List.flatMap_append, nothing, List.append_nil]

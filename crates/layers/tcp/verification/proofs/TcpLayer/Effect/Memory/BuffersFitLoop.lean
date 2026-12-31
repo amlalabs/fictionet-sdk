@@ -1,4 +1,3 @@
-import FictionetLayerTcp.Groups.memory_Layout
 import CoreProofs.Lemmas.Loop.For
 import Library
 import FictionetLayerTcp.Groups.memory_buffers_fit_loop
@@ -23,36 +22,36 @@ inductive BuffersFitSkip
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rowsI : fictionet_core.layer.Rows R (conn.Conn B E))
-    (rows : R) (lay : memory.Layout) (i : Usize) : Prop
+    (rows : R) (i : Usize) : Prop
   | fitting {row : conn.Conn B E} (read : rowsI.row rows i = ok (some row))
-      (fits : memory.row_fits bR bM eR eM row lay = ok true) :
-      BuffersFitSkip bR bM eR eM rowsI rows lay i
+      (fits : memory.row_fits bR bM eR eM row = ok true) :
+      BuffersFitSkip bR bM eR eM rowsI rows i
 
 inductive BuffersFitStop
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rowsI : fictionet_core.layer.Rows R (conn.Conn B E))
-    (rows : R) (lay : memory.Layout) (i : Usize) : Bool → Prop
+    (rows : R) (i : Usize) : Bool → Prop
   | empty (read : rowsI.row rows i = ok none) :
-      BuffersFitStop bR bM eR eM rowsI rows lay i false
+      BuffersFitStop bR bM eR eM rowsI rows i false
   | refused {row : conn.Conn B E} (read : rowsI.row rows i = ok (some row))
-      (fails : memory.row_fits bR bM eR eM row lay = ok false) :
-      BuffersFitStop bR bM eR eM rowsI rows lay i false
+      (fails : memory.row_fits bR bM eR eM row = ok false) :
+      BuffersFitStop bR bM eR eM rowsI rows i false
 
 abbrev BuffersFitLoopRun
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rowsI : fictionet_core.layer.Rows R (conn.Conn B E))
-    (rows : R) (lay : memory.Layout) (count start : Usize) (out : Bool) : Prop :=
-  Loop.LoopFirst count (BuffersFitSkip bR bM eR eM rowsI rows lay)
-    (BuffersFitStop bR bM eR eM rowsI rows lay) true start out
+    (rows : R) (count start : Usize) (out : Bool) : Prop :=
+  Loop.LoopFirst count (BuffersFitSkip bR bM eR eM rowsI rows)
+    (BuffersFitStop bR bM eR eM rowsI rows) true start out
 
-theorem buffers_fit_loop_effect (rows : R) (lay : memory.Layout) (count start : Usize)
+theorem buffers_fit_loop_effect (rows : R) (count start : Usize)
     (out : Bool) :
-    memory.buffers_fit_loop bR bM eR eM rowsI rows lay count start = ok out ↔
-      BuffersFitLoopRun bR bM eR eM rowsI rows lay count start out := by
-  refine Loop.loopSearch_iff (memory.buffers_fit_loop bR bM eR eM rowsI rows lay count) count
-    (BuffersFitSkip bR bM eR eM rowsI rows lay) (BuffersFitStop bR bM eR eM rowsI rows lay)
+    memory.buffers_fit_loop bR bM eR eM rowsI rows count start = ok out ↔
+      BuffersFitLoopRun bR bM eR eM rowsI rows count start out := by
+  refine Loop.loopSearch_iff (memory.buffers_fit_loop bR bM eR eM rowsI rows count) count
+    (BuffersFitSkip bR bM eR eM rowsI rows) (BuffersFitStop bR bM eR eM rowsI rows)
     true ?_ ?_ start out
   · intro i r past
     conv_lhs => rw [memory.buffers_fit_loop]
@@ -76,7 +75,7 @@ theorem buffers_fit_loop_effect (rows : R) (lay : memory.Layout) (count start : 
           subst r
           exact Or.inl (.refused (read := read) (fails := checked))
         | true =>
-          have nextRun : memory.buffers_fit_loop bR bM eR eM rowsI rows lay count next = ok r := by
+          have nextRun : memory.buffers_fit_loop bR bM eR eM rowsI rows count next = ok r := by
             simpa only [↓reduceIte, inc, bind_ok] using run
           exact Or.inr ⟨.fitting (read := read) (fits := checked), nextRun⟩
     · rintro (stop | ⟨skip, rest⟩)

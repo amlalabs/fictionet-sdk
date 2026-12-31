@@ -1,12 +1,14 @@
 import NetProofs.Acceptance.CloneOwned
 import StackProofs.Lemmas.SameVec
 
-/-! # On heaps that answer alike, the table of UDP sockets grows alike -/
+/-! # On heaps that answer alike, the tables of sockets grow alike -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open NetAccept NetClone SameVec
 open fictionet_block.table (Table)
 open fictionet_net.iface.heap (OnHeap)
+open fictionet_layer_udp.memory (QueueSizes)
+open sockets.layout (TcpPlaces)
 
 set_option autoImplicit false
 
@@ -16,7 +18,7 @@ namespace NetCalls
 private def Follows {X : Type} (R : X → X → Prop) (run run' : Result X) : Prop :=
   ∀ x, run = ok x → ∃ x', run' = ok x' ∧ R x x'
 
-variable {A G X Y T : Type} {R : X → X → Prop} {S : Y → Y → Prop}
+variable {A G X Y Z T : Type} {R : X → X → Prop} {S : Y → Y → Prop}
 
 private theorem Follows.bind {run run' : Result X} {f f' : X → Result Y} (first : Follows R run run')
     (rest : ∀ x x', R x x' → Follows S (f x) (f' x')) :
@@ -64,6 +66,26 @@ private theorem with_alike (alike : AnswerAlike heap same) (is : same g g') (fir
   | none => exact .bind (fun _ ran => alike.give_back is ran) fun _ _ is => .done ⟨rfl, is⟩
   | some _ => exact .done ⟨rfl, is⟩
 
+/-- One more part from the heap, and the rest with it. -/
+private theorem Follows.join (alike : AnswerAlike heap same) {second second' : Result (Option Y × G)} {first : X}
+    {rest : Option (X × Y) × G → Result (Option Z × G)} (part : Follows (Same same) second second')
+    (left : ∀ h, rest (none, h) = ok (none, h))
+    (go : ∀ {both h h'}, same h h' → Follows (Same same) (rest (some both, h)) (rest (some both, h'))) :
+    Follows (Same same)
+      (do let (part, h) ← second
+          let both ← fictionet_net.iface.heap.with heap h first part
+          rest both)
+      (do let (part, h) ← second'
+          let both ← fictionet_net.iface.heap.with heap h first part
+          rest both) := by
+  refine .bind part ?_
+  rintro ⟨_, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  refine .bind (with_alike alike is _ _) ?_
+  rintro ⟨_ | both, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  · rw [left, left]
+    exact .done ⟨rfl, is⟩
+  · exact go is
+
 private theorem more_alike (alike : AnswerAlike heap same) (is : same g g') (table : Table T A) :
     Follows (SameTable same) (fictionet_net.iface.heap.more heap g table) (fictionet_net.iface.heap.more heap g' table) := by
   unfold fictionet_net.iface.heap.more
@@ -79,57 +101,129 @@ private theorem more_alike (alike : AnswerAlike heap same) (is : same g g') (tab
       · exact .done ⟨rfl, is, rfl⟩
   · exact .done ⟨rfl, is, rfl⟩
 
-private theorem queue_alike (alike : AnswerAlike heap same) (is : same g g') (cfg : fictionet_layer_udp.memory.Config) :
-    Follows (Same same) (fictionet_net.iface.owned.queue heap g cfg) (fictionet_net.iface.owned.queue heap g' cfg) := by
+private theorem queue_alike (alike : AnswerAlike heap same) (is : same g g') (sizes : QueueSizes) :
+    Follows (Same same) (fictionet_net.iface.owned.queue heap g sizes) (fictionet_net.iface.owned.queue heap g' sizes) := by
   unfold fictionet_net.iface.owned.queue
   refine .bind (places_alike alike is _ _ _) ?_
   rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
   · exact .done ⟨rfl, is⟩
-  refine .bind (places_alike alike is _ _ _) ?_
-  rintro ⟨_, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
-  refine .bind (with_alike alike is _ _) ?_
-  rintro ⟨_ | ⟨_, _⟩, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  refine .join alike (places_alike alike is _ _ _) (fun _ => rfl) fun is => ?_
+  exact .after fun _ => .done ⟨rfl, is⟩
+
+private theorem udp_memory_alike (alike : AnswerAlike heap same) (is : same g g') (sizes : QueueSizes) :
+    Follows (Same same) (fictionet_net.iface.owned.udp_memory heap g sizes) (fictionet_net.iface.owned.udp_memory heap g' sizes) := by
+  unfold fictionet_net.iface.owned.udp_memory
+  refine .bind (queue_alike alike is sizes) ?_
+  rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  · exact .done ⟨rfl, is⟩
+  refine .join alike (queue_alike alike is sizes) (fun _ => rfl) fun is => ?_
+  exact .done ⟨rfl, is⟩
+
+private theorem udp_row_alike (alike : AnswerAlike heap same) (is : same g g') (sizes : QueueSizes) :
+    Follows (Same same) (fictionet_net.iface.owned.udp_row heap g sizes) (fictionet_net.iface.owned.udp_row heap g' sizes) := by
+  unfold fictionet_net.iface.owned.udp_row
+  refine .bind (udp_memory_alike alike is sizes) ?_
+  rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
   · exact .done ⟨rfl, is⟩
   · exact .after fun _ => .done ⟨rfl, is⟩
 
-private theorem udp_row_alike (alike : AnswerAlike heap same) (is : same g g') (cfg : fictionet_layer_udp.memory.Config) :
-    Follows (Same same) (fictionet_net.iface.owned.udp_row heap g cfg) (fictionet_net.iface.owned.udp_row heap g' cfg) := by
-  unfold fictionet_net.iface.owned.udp_row
-  refine .bind (queue_alike alike is cfg) ?_
+private theorem tcp_memory_alike (alike : AnswerAlike heap same) (is : same g g') (places : TcpPlaces) :
+    Follows (Same same) (fictionet_net.iface.owned.tcp_memory heap g places)
+      (fictionet_net.iface.owned.tcp_memory heap g' places) := by
+  unfold fictionet_net.iface.owned.tcp_memory
+  refine .bind (places_alike alike is _ _ _) ?_
   rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
   · exact .done ⟨rfl, is⟩
-  refine .bind (queue_alike alike is cfg) ?_
-  rintro ⟨_, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
-  refine .bind (with_alike alike is _ _) ?_
-  rintro ⟨_ | ⟨_, _⟩, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  refine .join alike (places_alike alike is _ _ _) (fun _ => rfl) fun is => ?_
+  refine .join alike (places_alike alike is _ _ _) (fun _ => rfl) fun is => ?_
+  refine .join alike (places_alike alike is _ _ _) (fun _ => rfl) fun is => ?_
+  refine .join alike (places_alike alike is _ _ _) (fun _ => rfl) fun is => ?_
+  exact .done ⟨rfl, is⟩
+
+private theorem tcp_row_alike (alike : AnswerAlike heap same) (is : same g g') (places : TcpPlaces) :
+    Follows (Same same) (fictionet_net.iface.owned.tcp_row heap g places)
+      (fictionet_net.iface.owned.tcp_row heap g' places) := by
+  unfold fictionet_net.iface.owned.tcp_row
+  refine .bind (tcp_memory_alike alike is places) ?_
+  rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
   · exact .done ⟨rfl, is⟩
   · exact .after fun _ => .done ⟨rfl, is⟩
+
+/-- The same answer and the same two tables, of rows and of entries. -/
+private def SameTables (same : G → G → Prop) (x x' : Bool × OnHeap X A G × Table Y A) : Prop :=
+  ∃ h, x' = (x.1, { x.2.1 with heap := h }, x.2.2) ∧ same x.2.1.heap h
+
+/-- A row goes in one table and an entry in the other. -/
+private theorem push_alike (is : same g g') (rows : Table X A) (row : X) (entries : Table Y A) (entry : Y) :
+    let push (g : G) := do
+      let (pushed, rows) ← Table.push rows row
+      let rowIn ← core.result.Result.is_ok pushed
+      if rowIn then
+        let (pushed, entries) ← Table.push entries entry
+        let entryIn ← core.result.Result.is_ok pushed
+        ok (entryIn, (⟨rows, g⟩ : OnHeap X A G), entries)
+      else ok (false, ⟨rows, g⟩, entries)
+    Follows (SameTables same) (push g) (push g') := by
+  refine .after fun _ => .after fun rowIn => ?_
+  cases rowIn
+  · exact .done ⟨_, rfl, is⟩
+  · exact .after fun _ => .after fun _ => .done ⟨_, rfl, is⟩
+
+/-- Two tables that grow by what `make` gives, added in `last`. -/
+private theorem tables_alike (alike : AnswerAlike heap same) {make : G → Result (Option X × G)}
+    (makes : ∀ {g g'}, same g g' → Follows (Same same) (make g) (make g'))
+    {last : Table X A → Table Y A → Option X × G → Result (Bool × OnHeap X A G × Table Y A)}
+    {rows rows' : OnHeap X A G} {entries entries' : Table Y A} {grown : Bool} (is : same rows.heap g') :
+    let grow (g : G) := do
+      let (more, g, rows) ← fictionet_net.iface.heap.more heap g rows.table
+      if more then
+        let (more', g, entries) ← fictionet_net.iface.heap.more heap g entries
+        if more' then
+          let given ← make g
+          last rows entries given
+        else ok (false, ⟨rows, g⟩, entries)
+      else ok (false, (⟨rows, g⟩ : OnHeap X A G), entries)
+    grow rows.heap = ok (grown, rows', entries') →
+    (∀ {rows entries row g g'}, same g g' →
+      Follows (SameTables same) (last rows entries (row, g)) (last rows entries (row, g'))) →
+    ∃ h, grow g' = ok (grown, { rows' with heap := h }, entries') ∧ same rows'.heap h := by
+  intro grow run lasts
+  suffices alike : Follows (SameTables same) (grow rows.heap) (grow g') by
+    obtain ⟨_, ran, h, rfl, is⟩ := alike _ run
+    exact ⟨h, ran, is⟩
+  refine .bind (more_alike alike is _) ?_
+  rintro ⟨_ | _, _, _⟩ ⟨_, _, _⟩ ⟨rfl, is, rfl⟩
+  · exact .done ⟨_, rfl, is⟩
+  refine .bind (more_alike alike is _) ?_
+  rintro ⟨_ | _, _, _⟩ ⟨_, _, _⟩ ⟨rfl, is, rfl⟩
+  · exact .done ⟨_, rfl, is⟩
+  refine .bind (makes is) ?_
+  rintro ⟨_, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
+  exact lasts is
+
+/-- **The tables of TCP grow alike on heaps that answer alike**: the same answer, and the same tables. -/
+theorem grow_tcp_alike (alike : AnswerAlike heap same) {rows rows' : OnHeap HeapTcpRow A G}
+    {entries entries' : Table sockets.TcpEntry A} {more : Bool}
+    (is : same rows.heap g') (run : fictionet_net.iface.owned.grow_tcp heap rows entries = ok (more, rows', entries')) :
+    ∃ h, fictionet_net.iface.owned.grow_tcp heap { rows with heap := g' } entries =
+      ok (more, { rows' with heap := h }, entries') ∧ same rows'.heap h := by
+  unfold fictionet_net.iface.owned.grow_tcp at run ⊢
+  refine tables_alike (rows := rows) alike (fun is => tcp_row_alike alike is _) is run fun {_ _ row _ _} is => ?_
+  cases row
+  · exact .done ⟨_, rfl, is⟩
+  · exact push_alike is _ _ _ _
 
 /-- **The tables of UDP grow alike on heaps that answer alike**: the same answer, and the same tables. -/
 theorem grow_udp_alike (alike : AnswerAlike heap same) {rows rows' : OnHeap HeapUdpRow A G}
-    {entries entries' : Table sockets.UdpEntry A} {cfg : fictionet_layer_udp.memory.Config} {more : Bool}
-    (is : same rows.heap g') (run : fictionet_net.iface.owned.grow_udp heap rows entries cfg = ok (more, rows', entries')) :
-    ∃ h, fictionet_net.iface.owned.grow_udp heap { rows with heap := g' } entries cfg =
+    {entries entries' : Table sockets.UdpEntry A} {more : Bool}
+    (is : same rows.heap g') (run : fictionet_net.iface.owned.grow_udp heap rows entries = ok (more, rows', entries')) :
+    ∃ h, fictionet_net.iface.owned.grow_udp heap { rows with heap := g' } entries =
       ok (more, { rows' with heap := h }, entries') ∧ same rows'.heap h := by
-  suffices alike : Follows (fun x x' => ∃ h, x' = (x.1, { x.2.1 with heap := h }, x.2.2) ∧ same x.2.1.heap h)
-      (fictionet_net.iface.owned.grow_udp heap rows entries cfg)
-      (fictionet_net.iface.owned.grow_udp heap { rows with heap := g' } entries cfg) by
-    obtain ⟨_, ran, h, rfl, is⟩ := alike _ run
-    exact ⟨h, ran, is⟩
-  unfold fictionet_net.iface.owned.grow_udp
-  refine .bind (more_alike alike is _) ?_
-  rintro ⟨_ | _, _, _⟩ ⟨_, _, _⟩ ⟨rfl, is, rfl⟩
+  unfold fictionet_net.iface.owned.grow_udp at run ⊢
+  refine tables_alike (rows := rows) alike (fun is => udp_row_alike alike is _) is run fun {_ _ row _ _} is => ?_
+  cases row
   · exact .done ⟨_, rfl, is⟩
-  refine .bind (more_alike alike is _) ?_
-  rintro ⟨_ | _, _, _⟩ ⟨_, _, _⟩ ⟨rfl, is, rfl⟩
-  · exact .done ⟨_, rfl, is⟩
-  refine .bind (udp_row_alike alike is _) ?_
-  rintro ⟨_ | _, _⟩ ⟨_, _⟩ ⟨rfl, is⟩
-  · exact .done ⟨_, rfl, is⟩
-  refine .after fun _ => .after fun pushed => ?_
-  cases pushed
-  · exact .done ⟨_, rfl, is⟩
-  · exact .after fun _ => .after fun _ => .done ⟨_, rfl, is⟩
+  · exact push_alike is _ _ _ _
 
 #print axioms grow_udp_alike
 

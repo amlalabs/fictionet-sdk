@@ -50,7 +50,7 @@ theorem Answers.unmarked {before later : List Event} {x : Rx} (answers : Answers
   simp [ecnMayMark, none_]
 
 /-- **After the answer alone, text that waits may go.** -/
-theorem Answers.text_free {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem Answers.text_free {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log) {c : Inc Message}
     (member : c ∈ cs nm) (answers : Answers c.agreed c.proto iss window) (room : 0 < window)

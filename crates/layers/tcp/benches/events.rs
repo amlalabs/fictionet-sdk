@@ -74,10 +74,6 @@ fn key_of(seed: u32) -> [u8; 32] {
 fn host(seed: u32) -> Host {
     let config = Config {
         connections: 1,
-        receive_bytes: 65536,
-        send_bytes: 65536,
-        runs: runs_for(65536),
-        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let arenas = Arenas {

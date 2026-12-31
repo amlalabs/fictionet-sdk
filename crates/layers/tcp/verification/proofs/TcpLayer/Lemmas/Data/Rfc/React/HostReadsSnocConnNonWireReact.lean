@@ -13,7 +13,7 @@ variable {Message : Type}
 
 /-- Append an internal receive reaction on the existing record. -/
 theorem hostReads_snoc_conn_nonWireReact {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
@@ -22,7 +22,7 @@ theorem hostReads_snoc_conn_nonWireReact {cookies : Option TcpProtoSpec.Cookie.T
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
-    (hlast_ok : (extendLast last (.entry e)).Ok cfgOf secret tolPpm cfg
+    (hlast_ok : (extendLast last (.entry e)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
     (hno_listen : nextStart last.toConn ≠ .listen)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :

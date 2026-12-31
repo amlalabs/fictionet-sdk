@@ -66,11 +66,11 @@ theorem PublicCall.Valid.holds_back {call : PublicCall p before after} (valid : 
   have bound := there.held_port holds
   have names := StackAccept.PublicCall.udp_names reached call
   cases call with
-  | bindUdp _ _ _ _ _ ran =>
+  | bindUdp _ minted _ _ _ ran =>
     -- The holder before keeps its port, and no other row has the port of a holder.
     obtain ⟨j, held⟩ := was
     obtain ⟨row, read, port_, _⟩ := id held
-    obtain ⟨new, now, steady⟩ := (public_bind_steady ran).some_ j row read
+    obtain ⟨new, now, steady⟩ := (public_bind_steady minted ran).some_ j row read
     obtain ⟨holder, at_, port', boot⟩ := holds
     by_cases here : j = i
     · rw [← here]; exact held
@@ -97,10 +97,10 @@ theorem PublicCall.Valid.holds_forth {call : PublicCall p before after} (valid :
   have bound := reached.held_port holds
   have names := StackAccept.PublicCall.udp_names reached call
   cases call with
-  | bindUdp _ _ _ _ _ ran =>
+  | bindUdp _ minted _ _ _ ran =>
     -- A row with a port keeps it and its address.
     obtain ⟨row, read, port_, _⟩ := id holds
-    obtain ⟨new, at_, steady⟩ := (public_bind_steady ran).some_ i row read
+    obtain ⟨new, at_, steady⟩ := (public_bind_steady minted ran).some_ i row read
     obtain ⟨ports, addresses, -⟩ := steady.bound (port_ ▸ bound)
     refine there.same_holder holds bound ((udpNameAt_of read).trans (.trans ?_ (udpNameAt_of at_).symm)) now
     simp [ports, addresses]

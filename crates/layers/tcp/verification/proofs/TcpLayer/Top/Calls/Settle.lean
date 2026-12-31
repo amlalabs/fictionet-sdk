@@ -4,7 +4,7 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 
 /-! # A settlement: when it clears the row, what it leaves, and its place in the record
 
-`Tcp::settle` is the only call that puts a settlement in TCP's log or history: `settle_calls` finds
+`Tcp::settle`, or `Tcp::refit` when other memory comes with the call, is the only call that puts a settlement in TCP's log or history: `settle_calls` finds
 each one of the log among the calls and answers of the history. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -16,46 +16,42 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-  {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {at_ : Usize} {did : Bool}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {at_ : Usize} {did : Bool}
 
-/-- A settlement answers `true` exactly for a place that is over: its row is CLOSED, has no report to
-pull, and owes no reset or the host has room for it. When it answers `false` nothing changed. -/
-theorem settle_answer (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (run : Tcp.settle mem s at_ = ok (did, s')) :
-    (did = true ↔ PlaceOver mem s at_) ∧ (did = false → s' = s) := by
+/-- A settlement answers `true` exactly for a place that is over, when the buffers that came with the call are not too
+long: its row is CLOSED, has no report to pull, and owes no reset or the host has room for it. When it answers `false`
+nothing changed. -/
+theorem settle_answer (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (sized : SettleSized mem memoryOf sizes)
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) :
+    (did = true ↔ PlaceOver mem s at_ ∧ LengthsFit sizes) ∧ (did = false → s' = s) := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with ⟨rfl, same, no⟩ | ⟨rfl, -, yes⟩
-  · exact ⟨⟨nofun, fun yes => (no yes).elim⟩, fun _ => same⟩
-  · exact ⟨⟨fun _ => yes, fun _ => rfl⟩, nofun⟩
+  · exact ⟨⟨nofun, fun yes => (no sized yes.2 yes.1).elim⟩, fun _ => same⟩
+  · exact ⟨⟨fun _ => ⟨yes, settleWith_fits sized run⟩, fun _ => rfl⟩, nofun⟩
 
 /-- A settlement always returns, with one event in the log, which the row of the place decides
 (`SettleEvent`), and the call and its answer in the history. -/
-theorem settle_step (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (at_ : Usize) :
-    ∃ did s' e, Tcp.settle mem s at_ = ok (did, s') ∧
-      SettleEvent mem s at_ did e ∧
+theorem settle_step (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (at_ : Usize)
+    (sized : SettleSized mem memoryOf sizes) :
+    ∃ did s' e, settleWith mem memoryOf s at_ sizes = ok (did, s') ∧
+      SettleEvent mem s at_ sizes did e ∧
       TcpRel mem laws config key cookieKey deviceMtu s' (l ++ [e])
-        (h ++ [.above (.call (.inr (.inl at_))), .up (.answer (.inr (.inl did)))]) := by
-  obtain ⟨did, s', e, run, event, after, -⟩ := tcp_settle_keeps_open_resolution 0#u64 at_ rel
+        (h ++ [.above (.call (.inr (.inl (at_, sizes)))), .up (.answer (.inr (.inl did)))]) := by
+  obtain ⟨did, s', e, run, event, after, -⟩ := tcp_settle_keeps_open_resolution 0#u64 at_ sized rel
   exact ⟨did, s', e, run, event, after⟩
 
-/-- The place a settlement of the log was asked for, and its answer. -/
-def settlement : TcpSettleEv → Option (Nat × Bool)
-  | .settleNoop slot => some (slot, false)
-  | .settleClean slot | .settleFlush slot _ _ => some (slot, true)
-  | _ => none
-
-/-- The settlements of a log are those of its history: the same places asked for, and the same answers,
-in order. So a history without a settlement has none in its log. -/
+/-- The settlements of a log are those of its history: the same places and sizes asked for, and the
+same answers, in order. So a history without a settlement has none in its log. -/
 theorem settle_calls (kept : Kept (tcpForm config key cookieKey deviceMtu) tcpReadingWithSettle l h) :
     (l.filterMap settlement).map Prod.fst =
-        (aboves h).filterMap (fun | .call (.inr (.inl at_)) => some at_.val | _ => none) ∧
+        (aboves h).filterMap (fun | .call (.inr (.inl (at_, sizes))) => some (at_.val, sizes) | _ => none) ∧
       (l.filterMap settlement).map Prod.snd =
         (ups h).filterMap (fun | .answer (.inr (.inl did)) => some did | _ => none) := by
   constructor
   · have asked (done : List LayerEvSettle) (h : List LayerEvSettle) :
-        (tookAbove tcpReadingWithSettle done h).filterMap (fun | .settle slot => some slot | _ => none) =
-          (aboves h).filterMap (fun | .call (.inr (.inl at_)) => some at_.val | _ => none) := by
+        (tookAbove tcpReadingWithSettle done h).filterMap (fun | .settle slot sizes => some (slot, sizes) | _ => none) =
+          (aboves h).filterMap (fun | .call (.inr (.inl (at_, sizes))) => some (at_.val, sizes) | _ => none) := by
       induction h generalizing done with
       | nil => rfl
       | cons e h ih =>

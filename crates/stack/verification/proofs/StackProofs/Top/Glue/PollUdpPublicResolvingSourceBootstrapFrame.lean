@@ -30,7 +30,8 @@ theorem UdpRowsRechecked.of_same {before after : Rows}
     (rows : ∀ i, (uRowsBf mem).row after i = (uRowsBf mem).row before i) :
     UdpRowsRechecked mem id before after :=
   ⟨count, fun i h => (rows i).trans h, fun i old h => ⟨old, (rows i).trans h, rfl, fun es met pay v =>
-    ⟨met, by rw [List.map_id]; exact v⟩⟩⟩
+    ⟨met, by rw [List.map_id]; exact v⟩⟩, fun i old new was now => by
+      cases Library.ok_inj (((rows i).trans was).symm.trans now); exact .refl _⟩
 
 /-- The rows before, read back from the rows after. -/
 theorem UdpRowsRechecked.back (laws : RowsLawful (uRowsBf mem)) {f : Meta → Meta} {before after : Rows}

@@ -43,7 +43,7 @@ theorem of_entries {M : Type} {e : Entry M} {l : List (Ev M)} (listed : e ∈ en
       · exact .inr (.inl List.mem_cons_self)
       · exact later listed
 
-theorem stays_of_logged {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem stays_of_logged {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {cookies : Option Cookie.Tag}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (logged : OnlyLogged log) (nm : Nat) :
     Stays (subLog nm log) := by

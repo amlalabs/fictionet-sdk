@@ -77,7 +77,7 @@ theorem incReopens_snoc_end {M Secret : Type} {cfgOf : Secret → LocalConfig} {
       simpa only [List.cons_append] using this
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
@@ -90,7 +90,7 @@ theorem ended_ack_of_arrival {l' : List (CallsEv Msg)}
     (action : x.d.action = .toListen)
     (stamp : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hsub : ∀ event ∈ l, event ∈ l')
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hrec : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l

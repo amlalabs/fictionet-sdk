@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `free`: whatever the place still holds, the application released. -/
 theorem write_given_up_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after log).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project log)) cs (tcpCookieTags cookieKey)) (now : U64) (place : Usize) (data : Slice U8)
     (free : ∀ nm ∈ names (toHostLog (project log)), nameRow nm = place.val →
       recordAt cs (toHostLog (project log)) nm ≠ ⟨[], []⟩ → NameReleased (project log) nm) :

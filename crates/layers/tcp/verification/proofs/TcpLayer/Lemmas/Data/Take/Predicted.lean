@@ -101,7 +101,7 @@ open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 variable {M Bf Rn Rw Ow : Type}
 
 theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hq : HostQueueInv mem laws s l)
@@ -669,7 +669,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `GeneralTake` for a transport datagram whose octets `decode_received`
 accepts: with CE `take_with_ce` runs `take_general`; without it, `take_route`. -/
 theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hq : HostQueueInv mem laws s l) (now : U64)
@@ -692,7 +692,7 @@ theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
 host relation, including the folded-checksum path for non-CE datagrams. -/
 theorem generalTake_of_targetsRow
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now : U64)

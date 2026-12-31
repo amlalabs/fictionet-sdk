@@ -36,7 +36,7 @@ namespace TcpLayerTopTimersTickProbe
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The probes' entries close nothing, end no hand-off and clear no estimate. -/
 theorem rowProbeEntries_plain {row : conn.Conn Bf Rn} {now : U64} {e : Entry Msg}
@@ -127,12 +127,12 @@ theorem reports_probed {row : conn.Conn Bf Rn} {now wake : U64} {l : List (Calls
 the relation, the reading with the entries at the end of the slot's record, and the entries'
 time. -/
 structure Probed {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
     (l evs : List (CallsEv Msg)) (h : List LayerEv) (now : Nat) (nm : Nat)
     (pre : List (Inc Msg)) (inc' : Inc Msg) : Prop where
   rel : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ evs) h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs)
   notBefore : NotBeforeInv deviceMtu mem laws s' cs' (l ++ evs)
@@ -148,7 +148,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     {at_ : Usize} {row : conn.Conn Bf Rn} {now wake : U64} {cs : Nat → List (Inc Msg)}
     {pre : List (Inc Msg)} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
@@ -224,7 +224,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     show proj (entries after.log) = _
     rw [grown]
     exact proj_append_timerOnly _ _ fun e found => timerOnly_of_mem found
-  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+  have hostRead : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, evsDef, toHostLog_closeEvs]
     refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last (t := now.val)
@@ -267,7 +267,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
   have oldRecords : ∀ n, n ≠ nm → records n = cs n := by
     intro n other
     rw [recordsDef]; unfold csAppend; exact ite_eq_right other
-  have goodSlot : SlotInv laws config key cookieKey deviceMtu records (l ++ evs) s'.clock
+  have goodSlot : SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu records (l ++ evs) s'.clock
       s'.reports_owed s'.advice_owed at_ (probedRow row now wake) := by
     rw [update.clock]
     exact slotInv_probed slot four owes rowClock probing ended first settled
@@ -280,7 +280,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         exact againBy_expired waits (timer.counted ((matched.window_probe_sync.asks four notTw).handoff probed))
           (matched.rto_sync four).2.2) waits logged.pending matchAfter
   have framed : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ evs) h ∧
-      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      ∃ cs', HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) ∧
         NotBeforeInv deviceMtu mem laws s' cs' (l ++ evs) ∧

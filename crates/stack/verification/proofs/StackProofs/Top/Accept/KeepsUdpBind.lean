@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.KeepsUdpRan
 import StackProofs.Top.Accept.ProgramOfUdpOne
 import StackProofs.Top.Accept.UdpBoundCall
+import StackProofs.Top.Accept.UdpUnbound
 import StackProofs.Top.Glue.PollPublicUdpBindQueues
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
 
@@ -33,14 +34,14 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
   have grown : UdpQueuesGrown before.sockets (before.withUdp copied).sockets := table.aged.rows.queues
   rcases passed with ⟨rfl, none_⟩ | ⟨slot, row, outcome, heard, enters, layer, rfl⟩
   · cases udpSockets_checked_bind_of_run bind with
-    | checked _ _ _ _ lookup read free => exact (none_ _ _ ⟨lookup, read, free⟩).elim
+    | checked _ _ _ _ lookup read free => exact (none_ _ _ ⟨lookup, read, stands.udp_unbound minted table lookup read free⟩).elim
     | _ =>
       exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl) told_.2.2.1 table.entries grown
         (by simp)
   have queues : UdpQueuesGrown before.sockets (before.withUdp { copied with udp := heard }).sockets :=
     grown.trans (udpBindAt_queues p.storage.udpLayer layer)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj
-    (bind.symm.trans (udpSockets_checked_bind_of_layer_run enters.1 enters.2.1 enters.2.2 layer)))
+    (bind.symm.trans (udpSockets_checked_bind_of_layer_run enters.1 enters.2.1 enters.2.2.port layer)))
   cases outcome with
   | Refused why =>
     exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ _ => rfl)

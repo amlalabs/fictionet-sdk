@@ -13,13 +13,13 @@ open PrivateHelpers
 
 section Facts
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- Upgrade `Inc.Ok` for all incarnations of record `nm` across a reincarnating
 step `init ++ [c] ↦ init ++ [c', d]` where `d.own = []` and no new `.received`
 event of `c'` is a silent TIME-WAIT `<SYN>` drop (`hnot_drop`). -/
-theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
+theorem recReads_reincarnate_ok_sub {cfgOf : Secret → LocalConfig} {log suf : List (HostEv Message)}
     {cs cs' : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {c c' d : Inc Message} {tail : List (Ev Message)}
     {s_old : Nat → List (Option Bool)}
@@ -366,13 +366,13 @@ theorem allowed_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair
     (hp : ∀ x ∈ tl, x.pair = some p) :
     (form Message cfgOf secret tolPpm cfg).Allowed (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
-        Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
+        Reads (HostForm.ownConfig cfgOf nm) secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).host.mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).host.dropListenSynFin := by
   constructor
   · rintro ⟨cs, recs, rules⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)
     rw [subLog_conn] at h
-    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed cfgOf secret n tolPpm c.agreed c.proto := by
+    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed (HostForm.ownConfig cfgOf nm) secret n tolPpm c.agreed c.proto := by
       intro c hc
       obtain ⟨n, -, -, htr⟩ := h.2.2.2.2.2.2.2.2 c hc
       exact ⟨n, htr.valid_trace⟩
@@ -385,7 +385,7 @@ theorem allowed_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair
     refine ⟨cs, fun n hn => ?_, rules⟩
     rw [(mem_names_conn hne).mp hn, subLog_conn]
     have hcanon := recReads_of_reads hnet hp hall r f
-    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed cfgOf secret n tolPpm c.agreed c.proto := by
+    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed (HostForm.ownConfig cfgOf nm) secret n tolPpm c.agreed c.proto := by
       intro c hc
       obtain ⟨n, -, -, htr⟩ := hcanon.2.2.2.2.2.2.2.2 c hc
       exact ⟨n, htr.valid_trace⟩
@@ -398,17 +398,17 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
     (hp : ∀ x ∈ tl, x.pair = some p) :
     (form Message cfgOf secret tolPpm cfg).Finished (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
-        Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
+        Reads (HostForm.ownConfig cfgOf nm) secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
         (∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
-        AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
+        AllLive (fun c => EndpointFinished (HostForm.ownConfig cfgOf nm) secret net tolPpm cfg c.agreed (entries c.log)
           c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
           ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (cfgOf secret).host.mmsSAtOpen (tl.map (HostEv.conn nm)) cs (cfgOf secret).host.dropListenSynFin := by
   constructor
   · rintro ⟨cs, ⟨recs, rules⟩, hack, live⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)
     rw [subLog_conn] at h
-    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed cfgOf secret n tolPpm c.agreed c.proto := by
+    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed (HostForm.ownConfig cfgOf nm) secret n tolPpm c.agreed c.proto := by
       intro c hc
       obtain ⟨n, -, -, htr⟩ := h.2.2.2.2.2.2.2.2 c hc
       exact ⟨n, htr.valid_trace⟩
@@ -424,7 +424,7 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
       (incLive_iff hnet _ hall).mp hlive_canon, f, rules⟩
   · rintro ⟨cs, hall, r, hack, live, f, rules⟩
     have hcanon := recReads_of_reads hnet hp hall r f
-    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed cfgOf secret n tolPpm c.agreed c.proto := by
+    have hvalid : ∀ c ∈ cs nm, ∃ n, ValidTraceUntimed (HostForm.ownConfig cfgOf nm) secret n tolPpm c.agreed c.proto := by
       intro c hc
       obtain ⟨n, -, -, htr⟩ := hcanon.2.2.2.2.2.2.2.2 c hc
       exact ⟨n, htr.valid_trace⟩
@@ -452,7 +452,7 @@ theorem allowed_record {log : List (HostEv Message)}
         ∀ o ∈ hostStaleOffer log cs nm c i, o = none)
     (hno_ho : ∀ cs, HostReads cfgOf secret tolPpm cfg log cs →
       ∀ c ∈ cs nm, hostHandedOff log cs nm c = false) :
-    (TcpProtoSpec.form Message cfgOf secret net tolPpm cfg).Allowed
+    (TcpProtoSpec.form Message (ownConfig cfgOf nm) secret net tolPpm cfg).Allowed
       ((subLog nm log).map Tagged.ev) := by
   obtain ⟨cs, hrs⟩ := h
   have hrec := recReads_replace_handedOff (h₂ := fun _ => false)

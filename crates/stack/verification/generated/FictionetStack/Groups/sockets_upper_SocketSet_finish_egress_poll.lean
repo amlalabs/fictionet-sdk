@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
-public import FictionetStack.Groups.sockets_tcp_forget_rooms_loop
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_upper_SocketSet_finish_tcp_poll
+public import FictionetStack.Groups.sockets_udp_UdpSockets_sweep_leaving_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,59 +45,12 @@ def sockets.upper.SocketSet.finish_egress_poll
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  if self.tcp.touched
+  let (changed, self1) ←
+    sockets.upper.SocketSet.finish_tcp_poll TcpMemoryInst UdpMemoryInst self
+  if self1.udp.leaving > 0#usize
   then
-    let (t, i, b) ←
-      if self.tcp.room_given
-      then
-        do
-        let i1 ← lift (core.num.U64.wrapping_add self.tcp.epoch 1#u64)
-        let t1 ←
-          if i1 = 0#u64
-          then
-            do
-            let (s, as_mut_back) ←
-              TcpMemoryInst.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut
-                self.tcp.entries
-            let s1 ← sockets.tcp.forget_rooms s
-            ok (as_mut_back s1)
-          else ok self.tcp.entries
-        ok (t1, i1, false)
-      else ok (self.tcp.entries, self.tcp.epoch, self.tcp.room_given)
-    if self.tcp.pending
-    then
-      let (b1, ts) ←
-        sockets.tcp.TcpSockets.settle_pending TcpMemoryInst
-          {
-            self.tcp
-              with
-              entries := t,
-              touched := false,
-              called := false,
-              reported := false,
-              epoch := i,
-              room_given := b
-          }
-      ok ((self.arrived_changed || (self.tcp.called || self.tcp.reported)) ||
-        b1, { self with tcp := ts, arrived_changed := false })
-    else
-      ok (self.arrived_changed || (self.tcp.called || self.tcp.reported),
-        {
-          self
-            with
-            tcp :=
-              {
-                self.tcp
-                  with
-                  entries := t,
-                  touched := false,
-                  called := false,
-                  reported := false,
-                  epoch := i,
-                  room_given := b
-              },
-            arrived_changed := false
-        })
-  else ok (self.arrived_changed, { self with arrived_changed := false })
+    let us ← sockets.udp.UdpSockets.sweep_leaving UdpMemoryInst self1.udp
+    ok (changed, { self1 with udp := us })
+  else ok (changed, self1)
 
 end fictionet_stack

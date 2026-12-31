@@ -188,7 +188,7 @@ theorem recordsInv_of_obsEq
 /-- Observational row-table equality (`TcpObsEq`) preserves `TcpTopInvPlus`. -/
 theorem tcpTopInvPlus_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu b l h) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu a l h := by
@@ -203,7 +203,7 @@ section OpenGoUniversal
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Bundled per-row facts read off `RowRecords` (`RowsInvPlus`) and `TcpTopRel`
 for any `IsOpenDataState` row. -/
@@ -220,7 +220,7 @@ structure OpenGoRecordsBundle (deviceMtu : Aeneas.Std.U32) (_s : Tcp M Bf Rn Rw 
   smss_cap : established inc.agreed inc.proto = true →
     arv.returnRoute = none →
     ∀ (ceHon : Bool) (samp : Option UInt32) (optRtt optUrg : Option Nat) (q : List UInt32),
-      c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+      c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
           headEs c.now.val optRtt optUrg)
@@ -246,7 +246,7 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state ∨ c.state = .Closing ∨ c.state = .LastAck)
@@ -282,7 +282,7 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       probe_sync := hrec.records.2.1.probe_sync
       routes_empty := hroutes
       smss_cap := fun hestL hrr ceHon samp optRtt optUrg q =>
-        hcap_open config.receive_bytes key net
+        hcap_open (config.receive_bytes (slotRecordId at_ c)) key net
           (xOf := fun q0 => openRx c c.now.val bts arv .process ceHon q0 samp)
           m optRtt hmatch0 hrec.records.2.2.1 hroutes hft hne.2.1 hne.2.2.2.2 hestL hnet
           (fun _ => hsyn) (fun _ => hrr) q optUrg
@@ -309,7 +309,7 @@ section EstablishedDischarges
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Once `Fld.snd_sync` holds on `procInc inc [Entry.received x m]` for a non-`TimeWait`
 row whose SYN is acknowledged (`ISS < SND.UNA ≤ SND.MAX`), `adoptedZero` on
@@ -362,13 +362,13 @@ section EstablishedProcOut
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Unconditional bound `c.send_cold.loss_flight ≤ 1073741821` for any established row in
 fast recovery, read from the active loss episode's detection prefix in `HostReads`. -/
 theorem est_adv_saved_loss_flight {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hft : HasFourTuple c.state)
@@ -391,7 +391,7 @@ theorem est_adv_saved_loss_flight {cs : Nat → List (Inc Msg)} {l : List (Calls
   obtain ⟨net0, _, _, endpoint⟩ := valid
   have wire := endpoint.2.2.2.2.1
   have beforeEvents : ∀ pe ∈ withPrefix (proj before),
-      EventOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed pe := by
+      EventOk net0 (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed pe := by
     intro pe member
     apply wire.2.2.2.2.2.2.2.2.2.2
     rw [log, TcpProtoSpec.SendStream.proj_append]
@@ -415,7 +415,7 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     {rs : ReceiveState} {sg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (last : cs (slotRecordId at_ c) = init ++ [inc])
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -585,7 +585,7 @@ additionally carries `RowRecords (runsLaw laws) c inc`, `arv.segment = takeSeg h
 `arv.ce = true → c.agreed.ecn = .On → ce = true`, and `arv.returnRoute = none`. -/
 def DataQuietGoPlusStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -593,7 +593,7 @@ def DataQuietGoPlusStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
@@ -621,7 +621,7 @@ def DataQuietGoPlusStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = false →
     Lookup.discardsIngress arv = false →
-    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -655,12 +655,12 @@ section Producers
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The obligation of a data arrival over `TcpTopInvPlus` (parallel to `CloseInputs` in
 `tcp_meets_rfc_plus_of_close_plus`). -/
 def DataArrivePlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl),
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →

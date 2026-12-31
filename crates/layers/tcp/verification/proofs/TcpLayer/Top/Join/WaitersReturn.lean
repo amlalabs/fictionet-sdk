@@ -138,7 +138,7 @@ theorem ReturnedToListen.of_left {Message : Type} {nm : Nat} {pre es : List (Cal
 
 /-- Returning to LISTEN removes the old TCB at that prefix in the
 reading of the whole log. -/
-theorem ReturnsToListenEv.recordAt_after {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+theorem ReturnsToListenEv.recordAt_after {Secret Message : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre rest : List (HostEv Message)} {tag : Tagged Message}
     (back : ReturnsToListenEv tag.ev)
@@ -178,7 +178,7 @@ theorem ReturnsToListenEv.recordAt_after {Secret Message : Type} {cfgOf : Secret
 
 /-- A step that returns to LISTEN has a call-log prefix with no TCB for
 that record. -/
-theorem ReturnedToListen.cut {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+theorem ReturnedToListen.cut {Secret Message : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre es : List (CallsEv Message)}
     (back : ReturnedToListen nm es)
@@ -208,7 +208,7 @@ theorem ListenerReply.of_left {Message : Type} {nm : Nat} {pre es : List (CallsE
   exact ⟨t, a, reply, bytes, List.mem_append_left _ member⟩
 
 /-- A listener reply has no TCB at the cut before its arrival. -/
-theorem ListenerReply.cut {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+theorem ListenerReply.cut {Secret Message : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre es : List (CallsEv Message)}
     (listened : ListenerReply nm es)
@@ -246,7 +246,7 @@ theorem ListenerCookie.of_left {Message : Type} {nm : Nat} {pre es : List (Calls
   obtain ⟨tag, rx, more, member, rebuilt⟩ := opened
   exact ⟨tag, rx, more, List.mem_append_left _ member, rebuilt⟩
 
-theorem ListenerCookie.cut {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+theorem ListenerCookie.cut {Secret Message : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre es : List (CallsEv Message)}
     (opened : ListenerCookie nm es)
@@ -320,7 +320,7 @@ theorem LiveWait.of_append {Message : Type} {log es : List (CallsEv Message)} {n
 
 /-- If all prefixes since the last wait have a TCB, its record has not
 returned to LISTEN since the wait. -/
-theorem LiveWait.of_continuous {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+theorem LiveWait.of_continuous {Secret Message : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {cs : Nat → List (Inc Message)} {nm token : Nat} {before after : List (CallsEv Message)}
     (tail : WaitTail after nm token)

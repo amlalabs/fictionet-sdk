@@ -75,7 +75,7 @@ normal close report after the actual decoded arrival closes it. The
 quiet timer guard excludes a preceding timer transition. -/
 theorem take_general_lastAck_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config)
+    (config : RowPlaces)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}

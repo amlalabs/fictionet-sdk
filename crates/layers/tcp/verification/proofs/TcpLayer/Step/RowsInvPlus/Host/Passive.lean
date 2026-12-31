@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Passive.CallOpenPassiveFreshPlus
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Passive.StepFreshOpenPassivePlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.HostOpenPassive
@@ -57,7 +58,7 @@ section OpenCalls
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Field 8 (`call_open_passive`) — EXACT `RecordsPreserved.call_open_passive` signature.** -/
 theorem call_open_passive_plus
@@ -70,22 +71,25 @@ theorem call_open_passive_plus
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := TcpLayerTopHandshakeHostSpecs.bound_of_spec bound
-  obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
-  cases o with
-  | none =>
+  obtain ⟨filled, memory⟩ := TcpEffect.Tcp.has_memory_returns laws s row
+  cases filled with
+  | false =>
     obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
     let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
         ok ((.Refused .InsufficientResources, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        have memory1 : Tcp.has_memory mem s1 row = ok false := memory
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-        rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, bind_ok, uncurry_apply_pair,
-          core.option.Option.is_none, Option.isNone, ↓reduceIte])
+        rw [hs1]; simp only [TcpEffect.Tcp.host_open_passive_eq, s1, hcb, memory1, bind_ok,
+          Bool.false_eq_true, ↓reduceIte])
     exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
       .InsufficientResources .insufficientResources H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
-  | some c =>
+  | true =>
+    obtain ⟨_, _, ho, -⟩ := laws.rows.1 s.rows row
+    obtain ⟨c, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory ho
     obtain ⟨cs, -, hRows, -, -⟩ := H.witness
     obtain ⟨n_cnt, hcnt_s, -⟩ := hRows.1.count_ok
     obtain ⟨oref, href, href_cl, href_ne⟩ := TcpLayerTopHandshakeOpen.open_passive_refusal_spec c
@@ -99,9 +103,10 @@ theorem call_open_passive_plus
           ok ((.Refused te, []), s1) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
           simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          have memory1 : Tcp.has_memory mem s1 row = ok true := memory
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-          rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hte, bind_ok,
-            uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
+          rw [hs1]; simp only [TcpEffect.Tcp.host_open_passive_eq, s1, hcb, memory1, ho, href, hte, bind_ok,
+            uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
       exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
         te err H heff hcall (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) herr
     | none =>
@@ -116,9 +121,10 @@ theorem call_open_passive_plus
             ok ((.Refused .InsufficientResources, []), s1) :=
           TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
             simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+            have memory1 : Tcp.has_memory mem s1 row = ok true := memory
             have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-            rw [hs1]; simp only [Tcp.host_open_passive, s1, hcb, ho, href, hreus1, bind_ok,
-              uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
+            rw [hs1]; simp only [TcpEffect.Tcp.host_open_passive_eq, s1, hcb, memory1, ho, href, hreus1, bind_ok,
+              uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
         exact callSteps_of_refused now eff (.OpenPassive row lp bound) data
           .InsufficientResources .insufficientResources H heff hcall
           (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
@@ -131,7 +137,7 @@ theorem call_open_passive_plus
           rw [ho] at hnone; cases ok_inj hnone
         have hslot : SlotSome mem s row c := ⟨n_cnt, hcnt_s, hrow_lt, ho⟩
         cases hrst : c.reset with
-        | None => exact call_open_passive_fresh_plus now row lp bound cb data c H hcb hslot hcl hrst hgen hrep0
+        | None => exact call_open_passive_fresh_plus now row lp bound cb data c H hcb memory hslot hcl hrst hgen hrep0
         | Owed ends sq tos hop ts_p ts_v ts_e =>
           obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
           let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -161,10 +167,11 @@ theorem call_open_passive_plus
               ok ((.Named { row := row, generation := g }, []), s') :=
             TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
               simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+              have memory1 : Tcp.has_memory mem s1 row = ok true := memory
               have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
               rw [hs1]; simp only [TcpEffect.Tcp.host_open_passive_eq]
-              simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
-                core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+              simp only [hcb, s1, memory1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
+                ↓reduceIte]
               rfl)
           have hPlus_comb : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [ev_fl, ev])
               (h ++ [.above (.call (.OpenPassive row lp bound, data)),

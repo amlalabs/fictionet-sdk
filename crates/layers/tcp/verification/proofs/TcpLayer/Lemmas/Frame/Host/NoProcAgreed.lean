@@ -113,12 +113,12 @@ section Readings
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- A log that processed no segment is correct under another `Agreed` and any
 host readings: no arrival found TIME-WAIT, and the log took no hand-off. -/
-theorem incOk_agreed_noProc {c : Inc Message} (a' : Agreed)
+theorem incOk_agreed_noProc {cfgOf : Secret → LocalConfig} {c : Inc Message} (a' : Agreed)
     {offer offer' : Nat → List (Option Bool)} {handed handed' : Bool}
     (quiet : NoProc c.proto) (notHanded : handed = false)
     (ok : c.Ok cfgOf secret tolPpm cfg offer handed)
@@ -141,7 +141,7 @@ theorem incOk_agreed_noProc {c : Inc Message} (a' : Agreed)
 
 /-- A log that processed no segment, with one received segment added, is
 correct under any host readings when it is correct under the default ones. -/
-theorem incOk_snoc_received_of_noProc {c : Inc Message} {x : Rx} {m : RecvMore}
+theorem incOk_snoc_received_of_noProc {cfgOf : Secret → LocalConfig} {c : Inc Message} {x : Rx} {m : RecvMore}
     {offer : Nat → List (Option Bool)} {handed : Bool} (quiet : NoProc c.proto)
     (ok : (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg) :
     (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg
@@ -198,7 +198,7 @@ theorem recReads_other
     (records : ∀ pre n, recordAt cs' pre n = recordAt cs pre n)
     (offers : ∀ pre n, tsForNewAt cs' pre n = tsForNewAt cs pre n)
     {n : Nat} (differs : n ≠ nm) (listed : n ∈ names log) :
-    RecReads cfgOf secret tolPpm cfg (subLog n log) (cs' n)
+    RecReads (ownConfig cfgOf n) secret tolPpm cfg (subLog n log) (cs' n)
       (hostStaleOffer log cs' n) (hostHandedOff log cs' n) := by
   have appended := TcpLayerTopFrameToListen.recReads_append_same (suffix := []) (cs' := cs')
     (reads.1 n listed) (by rw [List.append_nil]) (other n differs)
@@ -215,10 +215,10 @@ theorem incOk_swapped
     (other : ∀ n, n ≠ nm → cs' n = cs n) (quiet : NoProc last.proto)
     (clock : ∀ net, network last.pair = some net → a'.tsOk = true →
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-      TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs)
+      TsClockOk ((cfgOf secret).of nm).clock tolPpm (bytesSent last.proto) mslMs)
     (records : ∀ pre n, recordAt cs' pre n = recordAt cs pre n)
     (offers : ∀ pre n, tsForNewAt cs' pre n = tsForNewAt cs pre n) :
-    ∀ d ∈ cs' nm, d.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs' nm d)
+    ∀ d ∈ cs' nm, d.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer log cs' nm d)
       (hostHandedOff log cs' nm d) := by
   have record := reads.1 nm named
   have lastOk := record.incOk last (by rw [old]; simp)

@@ -1,3 +1,6 @@
+import NetProofs.Top.BindAnswers
+import NetProofs.Top.BindOpens
+import NetProofs.Top.BindRefuses
 import NetProofs.Top.ConnectAnswers
 import NetProofs.Top.ListenAnswers
 import NetProofs.Top.OpenAnswers
@@ -15,19 +18,21 @@ set_option autoImplicit false
 namespace NetAccept
 
 theorem native_opens_meet : OpensMeet nativeOpens where
-  listens := listen_with_listens
-  listenRefuses := listen_with_refuses
-  connects := connect_with_connects
-  connectRefuses := connect_with_refuses
-  connectLeaves := connect_with_leaves
-  binds := bind_udp_with_binds
-  bindRefuses := bind_udp_with_refuses_option
-  connectNoPort := connect_with_no_port
-  bindNoPort := bind_udp_with_no_port
-  listenReturns := listen_with_returns
-  connectReturns := connect_with_returns
-  connectDrawsReturns := connect_with_draws_returns
-  bindReturns := bind_udp_with_returns
+  listens := listen_listens
+  listenRefuses := listen_refuses
+  listenLeaves := listen_leaves
+  connects := connect_connects
+  connectRefuses := connect_refuses
+  connectLeaves := connect_leaves
+  binds := bind_udp_binds
+  bindRefuses := bind_udp_refuses
+  bindLeaves := bind_udp_leaves
+  connectNoPort := connect_no_port
+  bindNoPort := bind_udp_no_port
+  listenReturns := listen_returns
+  connectReturns := connect_returns
+  connectDrawsReturns := connect_draws_returns
+  bindReturns := bind_udp_returns
 
 #print axioms native_opens_meet
 

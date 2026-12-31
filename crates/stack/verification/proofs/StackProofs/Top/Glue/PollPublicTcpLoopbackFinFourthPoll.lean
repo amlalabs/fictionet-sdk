@@ -46,17 +46,18 @@ private theorem finish_time_wait_ack (ss : AppVecSockets) (server client : Loopb
     (state : server.incarnation.state = .LastAck)
     (touched : ss.tcp.touched = true) (room : ss.tcp.room_given = false)
     (noReports : ss.tcp.host.reports_owed = false) (now : ss.tcp.now = 0#u64)
-    (pending : ss.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving ss extra)) :
+    (pending : ss.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving ss extra))
+    (unswept : ss.udp.leaving = 0#usize) :
     sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
       ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
         { ss with
           tcp := { ss.tcp with touched := false, called := false, reported := false }
           arrived_changed := false }) := by
   rcases pending with clear | hasLeaving
-  · exact finish_egress_poll_no_pending ss touched room clear
+  · exact finish_egress_poll_no_pending ss touched room clear unswept
   obtain ⟨leaving⟩ := hasLeaving
   cases on : ss.tcp.pending
-  · exact finish_egress_poll_no_pending ss touched room on
+  · exact finish_egress_poll_no_pending ss touched room on unswept
   have tableCount : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ss.tcp.host.rows =
       ok (loopbackEntriesCount leaving.spareEntry) := by
     rw [rows, loopbackTcpRowsOf_count]
@@ -69,7 +70,7 @@ private theorem finish_time_wait_ack (ss : AppVecSockets) (server client : Loopb
     simp only [state, Std.bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_or, ↓reduceIte]
   have run := finish_egress_poll_leaving_slot0_open ss leaving.serverEntry leaving.clientEntry
     leaving.spareEntry touched room on noReports now tableCount leaving.entries leaving.serverLeaving
-    leaving.clientNamed leaving.spareNamed settle
+    leaving.clientNamed leaving.spareNamed settle unswept
   rw [← on] at run
   exact run
 
@@ -150,7 +151,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     (pending : ss.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving ss extra))
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (udpQuiet : ss.udp_quiet = true)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpFourthClosePoll ifc ss packet sentServer receiver extra) := by
@@ -221,7 +222,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     unfold hostRx loopbackReverseFinHost
     rw [reportsBefore, clientReports, receivedReports]
     rfl
-  have pulling := bare_ip_loopback_pull_phase_quiet ifc received quietBefore reports udpErr udpCount
+  have pulling := bare_ip_loopback_pull_phase_quiet ifc received quietBefore reports udpErr noUdp
   have finishFields : beforeFinish.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving beforeFinish extra) := by
     rcases pending with clear | hasLeaving
     · exact Or.inl clear
@@ -229,7 +230,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
       exact Or.inr ⟨⟨leaving.serverEntry, leaving.clientEntry, leaving.spareEntry, leaving.shape,
         leaving.entries, leaving.serverLeaving, leaving.clientNamed, leaving.spareNamed⟩⟩
   have finish := finish_time_wait_ack beforeFinish sentServer sent extra rfl serverState
-    rfl room reports rfl finishFields
+    rfl room reports rfl finishFields noUdp.leaving
   obtain ⟨ip, frame, d, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
     source, dest, _, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter chosen hostAfter
@@ -245,7 +246,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
         tableClocked ss 0#u64 :=
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked ss 0#u64) udpQuiet
-    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietBefore reportsBefore udpErr udpCount
+    have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietBefore reportsBefore udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter
     ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss _ received pulled socketsAfter

@@ -15,7 +15,7 @@ namespace ReleaseWitness
 
 open HostForm HostCalls R3Witnesses
 
-theorem open_release_rejected {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem open_release_rejected {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {l rest : List (CallsEv Message)}
     {e : CallsEv Message} {t nm : Nat} {x : Tagged Message} {cs : Nat → List (Inc Message)}
     {c : Inc Message} {evs : List (Ev Message)}
@@ -34,14 +34,15 @@ private def opened : List (CallsEv Unit) := r3c9PosLog.map .host
 
 theorem left_open_rejected (rest : List (CallsEv Unit)) :
     ∀ e ∈ [.release 3 2 false, .host (.conn 2 ⟨none, none, .entry (.user 3 .release)⟩)],
-      ¬ (HostCalls.form Unit exWireCfgOf 0 0 ecfg).Allowed (opened ++ e :: rest) := by
+      ¬ (HostCalls.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed (opened ++ e :: rest) := by
   intro e logged allowed
   have alone : toHostLog [e] = [.conn 2 ⟨none, none, .entry (.user 3 .release)⟩] := by
     fin_cases logged <;> rfl
   exact open_release_rejected (l := opened) (cs := r3c9PosCs) alone rfl r3c9Pos_reads rfl rfl rfl
     allowed.2.2.2.2.2.2.2.2
 
-theorem closed_allowed : ReleaseClosesOk exWireCfgOf 0 0 ecfg (opened ++ [.release 3 2 true]) none := by
+theorem closed_allowed : ReleaseClosesOk (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg
+    (opened ++ [.release 3 2 true]) none := by
   intro i e t nm x found alone release
   match i with
   | 0 | 1 | 2 | 3 => cases found; cases alone; cases release

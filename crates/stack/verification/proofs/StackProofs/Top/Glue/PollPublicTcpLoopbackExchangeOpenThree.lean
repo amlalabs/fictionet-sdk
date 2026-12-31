@@ -96,6 +96,7 @@ structure BareIpLoopbackTcpThreeOpenedState
     first.generation = 1#u32 ∧ second.generation = 1#u32
   /-- No octet was shown to any socket. -/
   noneShown : LoopbackNoneShown ssConnect.tcp
+  alone : ∀ entry ∈ ssConnect.tcp.entries.val, entry.next = none
   tcpEntrySettings : ∀ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] →
     first.opened = some 1#u64 ∧ second.opened = some 2#u64 ∧
@@ -173,6 +174,7 @@ theorem bare_ip_loopback_tcp_open_three
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) := by
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
+  have hStored : f.closedRow.send_buffer.storage.val.length = 8192 := by rw [f.closedSendBuf]; exact loopback_tcp_buf_len
   -- Step 1: `listen` on `f.server` (`row = 0`, `generation = 1`).
   obtain ⟨rowL0, hOpenPass, hRowL0State, hRowL0Gen, hRowL0Port, hRowL0Bound,
     hRowL0Orph, hRowL0Now, _, _, hRowL0Reset⟩ :=
@@ -212,8 +214,8 @@ theorem bare_ip_loopback_tcp_open_three
     have hGen1 : (0#u64 + 1#u64 : Result U64) = ok 1#u64 := by
       obtain ⟨g, hg, hgv⟩ := Library.ok_of_spec (U64.add_spec (x := 0#u64) (y := 1#u64) (by scalar_tac))
       rwa [show g = 1#u64 from UScalar.eq_of_val_eq hgv] at hg
-    rw [hBound, Std.bind_ok, hRd0, Std.bind_ok]
-    simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+    rw [hBound, Std.bind_ok, loopback_has_memory hRd0 hStored, Std.bind_ok, ite_eq_left rfl, hRd0, Std.bind_ok]
+    dsimp only
     rw [hRef0, Std.bind_ok, hReus0, Std.bind_ok, ite_eq_left rfl, hFlush0, Std.bind_ok]
     rw [show f.ss2.tcp.host.generation = 0#u64 by rw [f.tcpHostEq, f.tcpGen], hGen1, Std.bind_ok]
     rw [show f.ss2.tcp.host.rows = loopbackThreeTcpRows f.closedRow f.closedRow f.closedRow by rw [f.tcpHostEq, f.tcpRowsEq],
@@ -446,9 +448,10 @@ theorem bare_ip_loopback_tcp_open_three
       obtain ⟨g, hg, hgv⟩ := Library.ok_of_spec (U64.add_spec (x := 1#u64) (y := 1#u64) (by scalar_tac))
       rwa [show g = 2#u64 from UScalar.eq_of_val_eq hgv] at hg
     rw [hNet, Std.bind_ok]; dsimp only
-    rw [hRd1, Std.bind_ok]
-    simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-    rw [hUse, Std.bind_ok, ite_eq_right (by decide), f.closedState]
+    rw [loopback_has_memory hRd1 hStored, Std.bind_ok, ite_eq_left rfl, hUse, Std.bind_ok, ite_eq_right (by decide), hRd1,
+      Std.bind_ok]
+    dsimp only
+    rw [f.closedState]
     dsimp only
     rw [Std.bind_ok]
     change (if false = true then _ else _) = _
@@ -636,6 +639,14 @@ theorem bare_ip_loopback_tcp_open_three
       rcases inside with rfl | rfl | rfl
       · rfl
       · rfl
+      · unfold sockets.TcpEntry.EMPTY; rfl,
+    alone := by
+      intro entry inside
+      rw [show ssConnect.tcp.entries.val = [eL0, eC1, sockets.TcpEntry.EMPTY] from hEntriesCVal] at inside
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
+      rcases inside with rfl | rfl | rfl
+      · unfold eL0 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY; rfl
+      · unfold eC1 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY; rfl
       · unfold sockets.TcpEntry.EMPTY; rfl,
     tcpEntrySettings := by
       intro first second entries

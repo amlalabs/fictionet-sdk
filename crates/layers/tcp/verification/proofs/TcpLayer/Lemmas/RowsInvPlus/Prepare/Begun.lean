@@ -21,9 +21,9 @@ variable {Bf Rn : Type} {deviceMtu : Aeneas.Std.U32}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
-theorem begun_of_matched {rb : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+theorem begun_of_matched {rb : Nat → Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (reads : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (clean : Uniq.AllListenStartClean (cs nm)) (opened : OpenedLog (toHostLog l))
     (last : (cs nm).getLast? = some inc) (named : nm ∈ names (toHostLog l))
     (matched : RowMatchesInc deviceMtu lwB lwE l' nm row inc) (four : HasFourTuple row.state) :
@@ -33,9 +33,9 @@ theorem begun_of_matched {rb : Usize} {key : Std.Array U8 32#usize} {cookies : O
       TcpLayerSizeRefusal.activeOpen_of_start matched four (by rw [quiet]; rfl)
 
 /-- Where our SYN is acknowledged, the record has it. -/
-theorem synWent_of_acked {rb : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+theorem synWent_of_acked {rb : Nat → Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (reads : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (clean : Uniq.AllListenStartClean (cs nm)) (last : (cs nm).getLast? = some inc) (named : nm ∈ names (toHostLog l))
     (live : ended inc.proto = false) (acked : (sndState inc.agreed inc.proto).synAcked = true) :
     Uniq.SynWent (proj (entries ((subLog nm (toHostLog l)).map Tagged.ev))) := by
@@ -50,9 +50,9 @@ theorem synWent_of_acked {rb : Usize} {key : Std.Array U8 32#usize} {cookies : O
 
 /-- The same of a connected row the table holds. -/
 theorem begun_of_slot {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (opened : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :

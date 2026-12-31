@@ -45,7 +45,7 @@ theorem deferredWaits {chosen next : Tcp M Bf Rn Rw Ow} {now : U64} {hd : fictio
   rw [TcpEffect.Tcp.waits_below_eq]
   rcases selected hd rfl with reset | ⟨i, row, chose, ⟨count, counted, inside, found⟩, -⟩
   · have clock := (TcpLayerTopTimersReset.effNow_eq_clock now ready.1.toRel.clock_inv).trans
-      ((resolution_clock (sackRuns := config.rowRuns) _ now).trans (strict_clock (settled := SettledBefore log) _ now)).symm
+      ((resolution_clock (sackRuns := (config.after log).runs) _ now).trans (strict_clock (settled := SettledBefore log) _ now)).symm
     have early := early.resolve_left fun isRow => by
       obtain ⟨_, said, iff⟩ := TcpEffect.Tcp.prepared_is_row_spec mem _
       obtain ⟨_, row⟩ := iff.mp (Library.ok_inj (said.symm.trans isRow))

@@ -91,7 +91,8 @@ theorem bare_ip_loopback_take_udp (u : AppVecUdpState) (a b : Row)
       have fits' : options.length + payload.length ≤ b.rx.payload.slice.length := by
         rw [space.payload]
         simpa [Slice.length, noOptions, octets] using fits
-      exact (impossible.elim (fun h => h rfl) (not_lt_of_ge fits')).elim
+      exact (impossible.elim (· rfl)
+        (·.elim (fun none_ => by simpa [space.entries] using none_ _ view.hmeta) (not_lt_of_ge fits'))).elim
   obtain ⟨placed, write⟩ := push.queued pushed
   let m := { entry with offset := placed.offset, len := placed.len }
   let receiver := { b with rx := q }

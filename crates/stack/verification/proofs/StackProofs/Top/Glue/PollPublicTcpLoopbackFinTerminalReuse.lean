@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpAddFirst
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 
@@ -26,6 +27,7 @@ structure LoopbackTcpTerminalPreSweep (ss : AppVecSockets) (old client : sockets
   rows : ss.tcp.host.rows = loopbackTcpRowsOf closed clientRow (spare.map Prod.fst)
   entries : ss.tcp.entries.val = loopbackEntriesList leaving clientEntry (spare.map Prod.snd)
   closedState : closed.incarnation.state = .Closed
+  closedRoom : LoopbackRoom closed
   closedReports : closed.reports.pending = false
   closedReset : closed.reset = .None
   prepared : ss.tcp.host.prepared = .Nothing
@@ -34,6 +36,7 @@ structure LoopbackTcpTerminalPreSweep (ss : AppVecSockets) (old client : sockets
   touched : ss.tcp.touched = true
   room : ss.tcp.room_given = false
   pending : ss.tcp.pending = true
+  noUdp : NoUdpSocket ss.udp
   count : ss.tcp.count.val = 1 + spare.toList.length
   leavingState : leaving.state = .Leaving
   leavingTag : leaving.tag = 0#u64
@@ -58,7 +61,7 @@ structure LoopbackTcpTerminalReuse {ss : AppVecSockets} {old client : sockets.Tc
   pendingCleared : swept.tcp.pending = false
   sweptEntries : swept.tcp.entries.val =
     loopbackEntriesList { start.leaving with state := .Free } start.clientEntry (spare.map Prod.snd)
-  add : sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem swept = ok (.Ok handle, reused)
+  add : sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem swept loopbackTcpBuffers = ok (.Ok handle, reused)
   sameSlot : handle.row = old.row
   freshTag : handle.tag ≠ old.tag
   distinct : handle ≠ old
@@ -118,7 +121,7 @@ theorem bare_ip_loopback_tcp_terminal_reuse
   have rowCount : tcpRows.count ss.tcp.host.rows = ok (loopbackEntriesCount extra) := by
     rw [start.rows, loopbackTcpRowsOf_count]
     cases spare <;> rfl
-  obtain ⟨resetHost, _, settle, _, _, sameCount, keptRows, _, _, _⟩ :=
+  obtain ⟨resetHost, _, settle, reset, resetRow, sameCount, keptRows, _, _, _⟩ :=
     tcp_settle_closed_row_spec (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
       atZero start.closedState start.closedReports start.closedReset start.prepared
   have resetCount : tcpRows.count resetHost.rows = ok (loopbackEntriesCount extra) :=
@@ -137,6 +140,7 @@ theorem bare_ip_loopback_tcp_terminal_reuse
   obtain ⟨sweep, sweptEntries⟩ := finish_egress_poll_leaving_slot0_settles ss resetHost
     start.leaving start.clientEntry extra start.touched start.room start.pending start.reports start.now
     nonzero rowCount resetCount start.entries start.leavingState clientKept start.spareKept settle
+    start.noUdp.leaving
   let free := { start.leaving with state := sockets.Use.Free }
   let swept : AppVecSockets := { ss with
     tcp := { ss.tcp with
@@ -152,59 +156,43 @@ theorem bare_ip_loopback_tcp_terminal_reuse
     · exact two_below_usize_max
   obtain ⟨handle, reused, add, newZero, _, clientEntry, spareEntry⟩ :=
     add_tcp_reuses_free_slot0 swept free start.clientEntry extra
-      resetCount sweptEntries rfl start.generationFits fits
-  have rowsLe : ∀ r, sockets.tcp.TcpSockets.rows vecTcpSocketsMemory swept.tcp = ok r →
-      r.val ≤ U32.max := by
-    intro r h
-    unfold sockets.tcp.TcpSockets.rows Tcp.memory at h
-    rw [Std.bind_ok] at h
-    change tcpRows.count resetHost.rows = ok r at h
-    rw [resetCount] at h
-    have same := Library.ok_inj h
-    rw [← same]
-    cases spare
-    · change (2#usize : Usize).val ≤ U32.max
-      scalar_tac
-    · change (3#usize : Usize).val ≤ U32.max
-      scalar_tac
-  have genPres : ∀ e, swept.tcp.entries.slice[UScalar.cast .Usize old.row]? = some e →
-      e.generation = start.leaving.generation := by
-    intro e found
-    rw [oldCast] at found
-    change swept.tcp.entries.val[0]? = _ at found
-    rw [sweptEntries, firstEntry free] at found
-    cases Option.some.inj found
-    rfl
+      resetCount sweptEntries rfl start.generationFits fits resetRow (start.closedRoom.settled reset)
+  have counted : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory swept.tcp = ok (loopbackEntriesCount extra) := by
+    unfold sockets.tcp.TcpSockets.rows Tcp.memory
+    rw [Std.bind_ok]
+    exact resetCount
   have same := newZero.trans start.oldSlot.symm
-  obtain ⟨tag, distinct, live, stale, _⟩ :=
-    socketSet_add_tcp_same_slot_reuse_fresh entriesLaw (ss := swept) rfl rowsLe start.oldTag genPres add same
-  obtain ⟨_, _, hostEq, _, newCount, _, _, slot, es, oldEntry, newEntry,
-    _, cast, atOld, atNew, _, _, _, _, increment, _, esRead, _, _, _⟩ :=
-    socketSet_add_tcp_ok_spec entriesLaw rfl rowsLe add
-  have slotZero : slot = 0#usize := by rw [cast, newZero]; exact cast_slot _ _ rfl
-  have oldGen := genPres oldEntry (by rw [oldCast, ← slotZero]; exact atOld)
-  have esEq : reused.tcp.entries.slice = es := Library.ok_inj esRead
-  have generation : ∃ e, reused.tcp.entries.val[0]? = some e ∧
-      e.generation.val = start.leaving.generation.val + 1 := by
-    refine ⟨newEntry, ?_, increment.trans (by rw [oldGen])⟩
-    change reused.tcp.entries.slice.val[0]? = _
-    rw [esEq]
-    rw [slotZero] at atNew
-    exact atNew
+  have newCast : UScalar.cast .Usize handle.row = 0#usize := by rw [newZero]; exact cast_slot _ _ rfl
+  obtain ⟨is, _, final, entry, generation, taken⟩ :=
+    StackEffect.add_tcp_took vecTcpStorageLaws entriesLaw rfl counted add
+  have hostEq : reused.tcp.host = swept.tcp.host := by rw [is]
+  cases Library.ok_inj ((show _ = ok swept.tcp.entries.slice from rfl).symm.trans taken.read)
+  have was : entry = free := by
+    have was := taken.was
+    rw [newCast] at was
+    change swept.tcp.entries.val[0]? = _ at was
+    rw [sweptEntries, firstEntry free] at was
+    exact (Option.some.inj was).symm
+  subst was
+  obtain ⟨tag, live, stale, -⟩ := taken.fresh (by rw [is]; exact start.oldTag) same
+  have now : reused.tcp.entries.val[0]? = some (StackEffect.newTcpEntry generation handle.tag) := by
+    have now := taken.now
+    rw [newCast, ← Library.ok_inj ((show _ = ok reused.tcp.entries.slice from rfl).symm.trans taken.left)] at now
+    exact now
   have clientCast : UScalar.cast .Usize client.row = 1#usize := by
     rw [start.clientSlot]
     exact cast_slot _ _ rfl
   refine ⟨{
     swept, reused, handle, sweep, pendingCleared := rfl, sweptEntries, add
-    sameSlot := same, freshTag := tag, distinct
-    live := by simpa only [newZero, cast_slot _ _ (show (0#u32).val = (0#usize).val from rfl)] using live
+    sameSlot := same, freshTag := tag, distinct := fun is => tag (congrArg (·.tag) is)
+    live := newCast ▸ live
     oldBefore := loopbackStaleHandleRefusals_of_row_of_err oldErr
     oldAfter := loopbackStaleHandleRefusals_of_row_of_err stale
     clientLive := row_of_at_entry clientCast clientEntry start.clientTag
     clientRow := ?_, clientEntry
     spareRow := ?_, spareEntry := fun row entry eq => spareEntry entry (by simp [extra, eq])
     capacity := hostEq ▸ resetCount
-    count := ?_, generation }⟩
+    count := ?_, generation := ⟨_, now, taken.grown⟩ }⟩
   · rw [hostEq]
     change tcpRows.row resetHost.rows 1#usize = _
     rw [otherRows 1#usize (by decide), start.rows]
@@ -215,7 +203,7 @@ theorem bare_ip_loopback_tcp_terminal_reuse
     have rowEq : spare.map Prod.fst = some row := congrArg (Option.map Prod.fst) eq
     rw [otherRows 2#usize (by decide), start.rows, rowEq]
     exact loopbackTcpRowsOf_row2 _ _ _
-  · rw [newCount, show swept.tcp.count = ss.tcp.count from rfl, start.count]
+  · rw [taken.counted, show swept.tcp.count = ss.tcp.count from rfl, start.count]
     omega
 
 #print axioms bare_ip_loopback_tcp_terminal_reuse

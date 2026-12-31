@@ -147,11 +147,11 @@ private theorem forall₂_zip {A B C D : Type} {R : C → D → Prop} {f : A →
 
 section Events
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat} {es : List TcpSettleEv} {done xs : List LayerEvSettle}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
+  formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies (SettledBefore l)
 
 /-- The call that an event of the log takes, with the answer it gives. -/
 def callOf (e : CallsEv Msg) : List (Above × Up) := e.above.zip (e.up.filter isAnswer)

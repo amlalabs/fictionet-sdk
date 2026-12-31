@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The host's reading after a seated cookie confirmation.** -/
 theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {at_ : Usize} {row : conn.Conn Bf Rn} {tag : Cookie.Tag}
@@ -71,7 +71,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {a : Agreed} {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
@@ -90,7 +90,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
+    (valid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 a
       [.received r, .sent sx, .received y])
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr row.bound = some address →
       net.localAddress = address)
@@ -108,12 +108,12 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     (synThrottle : r.d.hostThrottled = false ∧ r.d.throttled = false)
     (ackThrottle : y.d.hostThrottled = false ∧ y.d.throttled = false)
     (urgent : UrgentOk a (entries inc.log ++ [.received r rm, .sent sx sm]) y optUrg)
-    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net a
+    (record : CongestionRecordOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) net a
       (entries inc.log ++ [.received r rm, .sent sx sm] ++ Entry.received y ym ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report y.t (.urgent n))) cv)
     (hrest : toHostLog rest =
       (cookieEs y.t optUrg cv).map fun e => HostEv.conn (slotRecordId at_ row) (reactTag e)) :
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest))
       (seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym (cookieEs y.t optUrg cv)]))
@@ -138,7 +138,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     hp pairNet fits confirms synSeg synAckSeg synAt synAckAt synTaken opens unmapped
     arrivalEq moreEq ackKept synAddr synAckAddr ackAddr hes hrest
     (ended_append_burst ackTaken hend2 (fun e he => (mem_proj_burst hburst e he).1))
-    (fun offer handed => openInc_ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key tcpEndpointConfig
+    (fun offer handed => openInc_ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key tcpEndpointConfig
       (reads.incOk inc (List.mem_append_right _ (List.mem_singleton_self _)))
       (TcpLayerTopHandshakeListenSynTrace.inc_start_fresh_or_listen reads hclean.1)
       hclean.2.1 hclean.2.2.1 awaiting before pairNet rfl localBound confirms synSeg synAckSeg synAt

@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_resets_first_loop
 public import FictionetLayerTcp.Groups.Tcp_flush_resets_first_loop
 public import FictionetLayerTcp.Groups.tcp_error_of
+public import FictionetLayerTcp.Groups.Tcp_has_memory
 public import FictionetLayerTcp.Groups.user_Conn_open_active_refusal
 public import FictionetLayerTcp.Groups.user_Conn_open_active_on_device
 public section
@@ -54,15 +55,9 @@ def Tcp.host_open_active
     ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
       fictionet_interface_streams.tcp.TcpError.InvalidRemote, self)
   | some network =>
-    let o1 ←
-      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        self.rows row
-    let b := core.option.Option.is_none o1
+    let b ← Tcp.has_memory memoryMemoryInst self row
     if b
     then
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
-    else
       let b1 ←
         Tcp.ends_in_use memoryMemoryInst self row
           { network, local_port, remote_port }
@@ -72,6 +67,9 @@ def Tcp.host_open_active
           fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists,
           self)
       else
+        let o1 ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            self.rows row
         match o1 with
         | none =>
           let b2 ← Tcp.row_reusable memoryMemoryInst self row
@@ -249,5 +247,8 @@ def Tcp.host_open_active
               let te ← tcp_error_of e
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                 self)
+    else
+      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+        fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
 
 end fictionet_layer_tcp

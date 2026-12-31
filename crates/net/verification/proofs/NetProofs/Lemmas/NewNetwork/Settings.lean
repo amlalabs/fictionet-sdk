@@ -1,10 +1,8 @@
 import NetProofs.Acceptance.NewNetwork
-import TcpLayer.Top.Limits
 
 /-! # Each call on the settings changes its own and no other
 
-The one place the bodies of `Limits::new` and of `Limits`' and `Builder`'s
-setters are opened. -/
+The one place the bodies of `Limits::new` and of the setters of the sizes, of `Limits` and of `Builder` are opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open SameVec (thenOk)
@@ -13,39 +11,45 @@ set_option autoImplicit false
 
 namespace NetAccept
 
+/-- `Limits::new`. -/
+private theorem limits_new : fictionet_net.net.limits.Limits.new = ok {
+    tcp := .from [] (by simp), udp := .from [] (by simp), resets := 4#usize
+    neighbors := .ForSockets, packet_bytes := 1500#usize, icmp_messages := 16#usize } := by
+  unfold fictionet_net.net.limits.Limits.new
+  simp only [fictionet_layer_tcp.RESETS, fictionet_layer_ip.icmp.QUEUE]
+  exact thenOk rfl (thenOk rfl rfl)
+
 theorem settings_kept : SettingsKept native where
-  noSockets := by
-    obtain ⟨runs, counted, is⟩ := TcpLayerTop.runs_for_val 65536#usize
-    have : runs = 62#usize := by scalar_tac
-    subst this
-    unfold native fictionet_net.net.limits.Limits.new
-    exact thenOk counted (by simp only [fictionet_layer_tcp.memory.EARLY_RUNS, fictionet_layer_tcp.RESETS,
-      fictionet_layer_ip.icmp.QUEUE])
-  tcpSockets _ _ := by
-    unfold native fictionet_net.net.limits.Limits.tcp_sockets
-    rfl
+  tcpBuffers := by
+    unfold native sockets.layout.TcpBuffers.new
+    simp only [fictionet_layer_tcp.memory.EARLY_RUNS, defaultTcp]
   tcpReceiveBytes _ _ := by
-    unfold native fictionet_net.net.limits.Limits.tcp_receive_bytes
+    unfold native sockets.layout.TcpBuffers.impl.receive_bytes
     rfl
-  tcpSendBytes _ octets := by
-    obtain ⟨runs, counted, meaning⟩ := TcpLayerTop.runs_for_val octets
-    refine ⟨runs, meaning, ?_⟩
-    unfold native fictionet_net.net.limits.Limits.tcp_send_bytes
-    exact thenOk counted rfl
+  tcpSendBytes _ _ := by
+    unfold native sockets.layout.TcpBuffers.impl.send_bytes
+    rfl
   tcpEarlyRuns _ _ := by
-    unfold native fictionet_net.net.limits.Limits.tcp_early_runs
+    unfold native sockets.layout.TcpBuffers.impl.early_runs
+    rfl
+  udpBuffers := by
+    unfold native sockets.layout.UdpBuffers.new
+    rfl
+  udpDatagrams _ _ := by
+    unfold native sockets.layout.UdpBuffers.impl.datagrams
+    rfl
+  udpBytes _ _ := by
+    unfold native sockets.layout.UdpBuffers.impl.bytes
+    rfl
+  noSockets := limits_new
+  tcpSockets _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.tcp
+    rfl
+  udpSockets _ _ := by
+    unfold native fictionet_net.net.limits.Limits.impl.udp
     rfl
   tcpResets _ _ := by
     unfold native fictionet_net.net.limits.Limits.tcp_resets
-    rfl
-  udpSockets _ _ := by
-    unfold native fictionet_net.net.limits.Limits.udp_sockets
-    rfl
-  udpDatagrams _ _ := by
-    unfold native fictionet_net.net.limits.Limits.udp_datagrams
-    rfl
-  udpQueueBytes _ _ := by
-    unfold native fictionet_net.net.limits.Limits.udp_queue_bytes
     rfl
   neighbors _ _ := by
     unfold native fictionet_net.net.limits.Limits.impl.neighbors
@@ -56,22 +60,42 @@ theorem settings_kept : SettingsKept native where
   icmpMessages _ _ := by
     unfold native fictionet_net.net.limits.Limits.impl.icmp_messages
     rfl
-  builder _ _ _ := by
-    unfold native
-      fictionet_net.net.NetOwnedTcpBorrowedOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedBlockTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedBlockConnBlockU8BorrowedBlockRunBorrowedBorrowedBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowedArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedArrayPathMtu461ArrayPmtu661.builder
-      fictionet_net.net.builder.BuilderGlobalFalse.new
-    exact thenOk (a := .mk) rfl rfl
+  builder _ _ := by
+    unfold native fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowedArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedArrayPathMtu461ArrayPmtu661.builder fictionet_net.net.builder.BuilderMFalse.new fictionet_net.net.builder.CapacityGlobal.NEW
+    rw [limits_new]
+    exact thenOk (thenOk rfl (thenOk (a := .mk) rfl rfl)) rfl
+  builderIn _ _ _ := by
+    unfold native fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedArrayOwn4BlockNeighbour6BorrowedArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpBorrowedArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedArrayPathMtu461ArrayPmtu661.builder_in fictionet_net.net.builder.BuilderMFalse.new
+    rfl
   synCookies _ _ := by
     unfold native fictionet_net.net.builder.Builder.syn_cookies entropy.CookieKey.new
     exact thenOk rfl rfl
   receiveLimit _ _ := by
     unfold native fictionet_net.net.builder.Builder.impl.receive_limit
     rfl
-  allocator _ _ _ := by
-    unfold native fictionet_net.net.builder.Builder.impl.allocator
-    rfl
   acquiring _ := by
-    unfold native fictionet_net.net.builder.Builder.acquiring fictionet_net.net.builder.Builder.with_types
+    unfold native fictionet_net.net.builder.Builder.acquiring
+    rfl
+  tcpCapacity _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.tcp_capacity
+    rfl
+  udpCapacity _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.udp_capacity
+    rfl
+  heapResets _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.tcp_resets
+    rfl
+  heapNeighbors _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.neighbors
+    rfl
+  heapPacketBytes _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.packet_bytes
+    rfl
+  heapIcmpMessages _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.icmp_messages
+    rfl
+  allocator _ _ _ := by
+    unfold native fictionet_net.net.builder.BuilderCapacityACQUIRE.allocator
     rfl
 
 end NetAccept

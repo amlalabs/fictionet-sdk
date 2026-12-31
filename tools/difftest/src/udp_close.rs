@@ -16,9 +16,10 @@ use fictionet_core::{Cidr, Endpoint};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::tcp::TcpBuffers;
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::time::Instant as Moment;
-use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket};
+use fictionet_net::{Error, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};
 use crate::link::Direction;
@@ -28,6 +29,10 @@ use crate::scenarios::SUBJECT_MAC;
 use crate::suite::{Cell, Options, Pairing};
 use crate::vm::Vm;
 use crate::wire::{self, Packet, Transport};
+
+/// The buffers of the sockets on [`network`].
+pub(crate) const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
+pub(crate) const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
 /// The port the harness's datagrams come from and the closed socket sent to.
 const HARNESS_PORT: u16 = 9;
@@ -205,18 +210,10 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
         duplicate_address_nonces: [4; 32],
     };
     let mut port = Port::default();
-    let mut net = Net::builder(
-        HardwareAddress::Ethernet(EthernetAddress(mac)),
-        secrets,
-        Limits::new()
-            .tcp_sockets(2)
-            .tcp_receive_bytes(4096)
-            .tcp_send_bytes(4096)
-            .udp_sockets(2)
-            .udp_datagrams(4)
-            .udp_queue_bytes(2048),
-    )
-    .build(&mut port, Moment::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ethernet(EthernetAddress(mac)), secrets)
+        .tcp_capacity(2)
+        .udp_capacity(2)
+        .build(&mut port, Moment::ZERO)?;
     let own = Cidr::new(address.into(), 24)?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
@@ -232,10 +229,10 @@ impl Ours {
     fn new(case: &Case) -> Result<Self, Error> {
         let (mut net, port, now_ms) = network(GUEST_MAC, case.subject())?;
         let to = Endpoint::from((case.neighbor, HARNESS_PORT));
-        let first = net.bind_udp(case.port)?;
+        let first = net.bind_udp(case.port, UDP, UdpOptions::new())?;
         net.udp_mut(&first).send_to(b"old", to)?;
         net.close(first)?;
-        let second = net.bind_udp(case.port)?;
+        let second = net.bind_udp(case.port, UDP, UdpOptions::new())?;
         net.udp_mut(&second).send_to(b"new", to)?;
         Ok(Self {
             net,

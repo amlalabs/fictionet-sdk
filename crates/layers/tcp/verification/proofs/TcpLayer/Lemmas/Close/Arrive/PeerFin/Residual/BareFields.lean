@@ -64,7 +64,7 @@ namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section PerSlice
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- **`owed_sync` on any bare in-order `<FIN>`** (`c'.ack_owed = true`, `c'.recv.next.val = c.recv.next.val + 1`,
 and `c.send.iss < c.send.una` or `c'.send.next = c.send.next`): an owed ACK stays at or below the

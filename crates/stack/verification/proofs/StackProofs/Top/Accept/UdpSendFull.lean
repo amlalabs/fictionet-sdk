@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.SizesHeld
+import StackProofs.Effect.Sockets.UdpQueueLengths
 import StackProofs.Top.Accept.UdpSendRefused
 import StackProofs.Top.Accept.UdpWaiting
 import UdpLayer.Top.QueueRoom
@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
   {m : PublicModel p} {handle : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket p.U p.P}
   {to_ : sockets.udp.UdpTo} {len : Usize}
 
-theorem full_of_place (stands : StandsWith o s n before m g r) (sizes : SizesHeld s before) (minted : handle.tag ≠ 0#u64)
+theorem full_of_place (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row)) (bound : row.port ≠ 0#u16)
     (none_ : udpSplitPlace p.udp row len = ok none) (addressing : iface.Addressing) (clock : Nat) :
@@ -28,11 +28,9 @@ theorem full_of_place (stands : StandsWith o s n before m g r) (sizes : SizesHel
   obtain ⟨q, _, state, _⟩ := stands.reached.udp.aligned
   obtain ⟨_, _, octets, queue⟩ := (state.body.fifo slot row
     (udp_row_inside p.storage.udpLayer.rows state.body.count read) read).tx
-  obtain ⟨metas, there, places⟩ := sizes.udpPlaces slot row read
-  cases Library.ok_inj (there.symm.trans queue.view.hmeta)
-  have cap : s.udp.payload_bytes.val ≤ octets.length := by
-    rw [← sizes.udpCap, stands.holds.udpStart]
-    exact (by cases q.live <;> rfl : (UdpLayerTop.cfgWithLive m.base.udpCfg q.live).cap = _) ▸ queue.cap
+  have mine := (stands.program.udps handle).mpr ⟨_, udpNamed_of_selected minted selected⟩
+  obtain ⟨entries, room⟩ := (stands.sizes.udpSockets handle mine slot row selected.row read).lengths (by simp)
+    queue.view.hmeta queue.view.hpay
   have many := waiting_length stands.reached stands.records stands.unowed read queue.view
   have sum := waiting_sum id stands.reached stands.records stands.unowed read queue.view
   rw [queue.view.len] at many

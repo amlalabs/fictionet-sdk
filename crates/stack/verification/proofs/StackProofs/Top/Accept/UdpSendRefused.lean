@@ -73,7 +73,7 @@ theorem datagramRefused_of_ends_now (stands : StandsWith o s n before m g r)
     (now : UdpEndsNow p.udp before.sockets.udp before.ifaceState.stack slot entry.df_mode to_ len (.Err why)) :
     DatagramRefused s r' g before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val handle len.val to_ why := by
   cases now with
-  | noRow _ missing => exact (udp_row_there stands.reached stands.holds selected.selected missing).elim
+  | noRow _ missing => exact (udp_row_there stands.reached selected.selected missing).elim
   | source read found refused =>
     exact refused_of_ends stands valid minted log selected read found refused
   | ends read refused =>

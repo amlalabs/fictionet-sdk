@@ -1,4 +1,5 @@
 import UdpLayer.Inv.Sim
+import UdpLayer.Record.HeldFacts
 import RfcFormUdp.ResolutionForm
 
 /-! # A held send refused up
@@ -17,12 +18,6 @@ set_option autoImplicit false
 
 namespace UdpLayerSim
 
-/-- The send facts a held send is judged under: its own while the permission
-it was made under holds (`ended = false`), the permission off once it ended. -/
-def heldFacts (f : Udp.Host.SendFacts) : Bool → Udp.Host.SendFacts
-  | true => { f with bootstrap := false }
-  | false => f
-
 /-- The event refusing a held send up: `failSend` while its permission holds,
 `failEnded` once it ended. -/
 def refuseEv (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest) (rep : Option Udp.Host.Address)
@@ -30,30 +25,32 @@ def refuseEv (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest) (rep : Option
   if ended then .failEnded f req rep r else .failSend f req rep r
 
 theorem refuseEv_step {q : Udp.Host.Run} {f : Udp.Host.SendFacts} {req : Udp.Host.SendRequest}
-    {rep : Option Udp.Host.Address} {ended : Bool} {r : Udp.Host.SendRefusal}
+    {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool} {r : Udp.Host.SendRefusal}
     {pre post : List Udp.Host.Taken}
-    (split : q.sending = pre ++ ⟨req, rep, ended⟩ :: post)
+    (split : q.sending = pre ++ ⟨req, rep, slot, ended⟩ :: post)
     (refusal : Udp.Host.RefusalAllowed (heldFacts f ended) req r) :
     Udp.Host.RunStep (Message := Msg) q (refuseEv f req rep ended r) { q with sending := pre ++ post } := by
   cases ended
   · exact Udp.Host.runStep_failSend_iff.mpr
-      { held := ⟨pre, post, split, rfl⟩, step := ⟨refusal, rfl⟩, errors := rfl, ephemeral_binds := rfl }
+      { held := ⟨pre, slot, post, split, rfl⟩, step := ⟨refusal, rfl⟩, errors := rfl,
+        ephemeral_binds := rfl, sockets := rfl }
   · exact Udp.Host.runStep_failEnded_iff.mpr
-      { held := ⟨pre, post, split, rfl⟩, step := ⟨refusal, rfl⟩, errors := rfl, ephemeral_binds := rfl }
+      { held := ⟨pre, slot, post, split, rfl⟩, step := ⟨refusal, rfl⟩, errors := rfl,
+        ephemeral_binds := rfl, sockets := rfl }
 
 /-- A refusal step taken again on another split of the same sends taken. -/
 theorem refuseEv_reindex {q q' : Udp.Host.Run} {f : Udp.Host.SendFacts}
-    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {ended : Bool}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     {r : Udp.Host.SendRefusal} {pre post : List Udp.Host.Taken}
     (step : Udp.Host.RunStep (Message := Msg) q (refuseEv f req rep ended r) q')
-    (split : q.sending = pre ++ ⟨req, rep, ended⟩ :: post) :
+    (split : q.sending = pre ++ ⟨req, rep, slot, ended⟩ :: post) :
     Udp.Host.RunStep (Message := Msg) q (refuseEv f req rep ended r)
       { q' with sending := pre ++ post } := by
   cases ended
   · have fields := Udp.Host.runStep_failSend_iff.mp step
-    exact Udp.Host.runStep_failSend_iff.mpr { fields with held := ⟨pre, post, split, rfl⟩ }
+    exact Udp.Host.runStep_failSend_iff.mpr { fields with held := ⟨pre, slot, post, split, rfl⟩ }
   · have fields := Udp.Host.runStep_failEnded_iff.mp step
-    exact Udp.Host.runStep_failEnded_iff.mpr { fields with held := ⟨pre, post, split, rfl⟩ }
+    exact Udp.Host.runStep_failEnded_iff.mpr { fields with held := ⟨pre, slot, post, split, rfl⟩ }
 
 theorem refuseEv_ne_deliver (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
     (rep : Option Udp.Host.Address) (ended : Bool) (r : Udp.Host.SendRefusal)

@@ -22,12 +22,12 @@ namespace Uniq
 
 section Record
 
-variable {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret Message : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs : List (Inc Message)}
   {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
 
 /-- What a log carries from the one before is at most the SYN it was opened again with. -/
-theorem carried_first (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat} {z : Inc Message}
+theorem carried_first {cfgOf : Secret → LocalConfig} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat} {z : Inc Message}
     (atZ : zs[k]? = some z) (clean : z.start = .listen → proj (entries z.carried) = []) :
     (proj (entries z.carried) = [] ∨ ∃ y, proj (entries z.carried) = [.received y]) ∧
       ended (proj (entries z.carried)) = false := by
@@ -55,7 +55,7 @@ theorem carried_first (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k
 
 /-- The octets a log gave, and the ends it told, are past the front of its own events that has no
 protocol event. -/
-theorem receives_past_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat}
+theorem receives_past_front {cfgOf : Secret → LocalConfig} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat}
     {z : Inc Message} (atZ : zs[k]? = some z) (clean : z.start = .listen → proj (entries z.carried) = [])
     {front rest : List (Ev Message)} (own : z.own = front ++ rest) (quiet : proj (entries front) = []) :
     receivedStream (entries z.log) = receivedStream (entries rest) ∧
@@ -107,7 +107,7 @@ theorem current_in_last {Message : Type} : ∀ (front : List (Inc Message)) (w :
 
 section Host
 
-variable {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret Message : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {L : List (HostEv Message)}
   {cs ds : Nat → List (Inc Message)} {nm : Nat}
 

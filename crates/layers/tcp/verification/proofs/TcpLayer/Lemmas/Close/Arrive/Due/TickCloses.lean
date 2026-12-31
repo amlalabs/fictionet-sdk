@@ -127,7 +127,7 @@ variable {M Bf Rn Rw Ow : Type}
 acknowledged (`lastAck_fin_position`), so `SND.UNA < SND.MAX` holds. -/
 theorem lastAck_una_lt_max
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -152,7 +152,7 @@ theorem began_of_userTimeoutDeadline {row : conn.Conn Bf Rn} (four : HasFourTupl
 segment that the layer below put off, a peer that the keep-alive asks, or unanswered probes of the closed window. -/
 theorem idle_close_control_guard
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -198,7 +198,7 @@ theorem idle_close_control_guard
 /-- **The causes of a closing tick.** -/
 theorem tick_closes
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (clock : s.clock = eff)

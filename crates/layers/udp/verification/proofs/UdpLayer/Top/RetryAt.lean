@@ -17,7 +17,7 @@ theorem udp_retry_at (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIn
       ∀ i new, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i = ok (some new) →
         ∃ old, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some old) ∧ new.tx = old.tx := by
   obtain ⟨s', run, retried, -⟩ := retry_at_spec rows sim.count now
-  have sim' := retried.sim sim
+  have sim' := retried.sim rows sim
   refine ⟨s', run, sim', fun i new read => ?_⟩
   obtain ⟨old, before, rewaits⟩ := (retried.rewaits rows).back (rows.inside sim'.count read) read
   exact ⟨old, before, rewaits.tx⟩

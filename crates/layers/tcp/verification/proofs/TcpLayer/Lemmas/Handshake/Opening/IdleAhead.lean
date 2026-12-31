@@ -80,7 +80,7 @@ theorem opening_idle_ahead {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 
 /-- An armed user timeout means a segment that went or waits to go: no probe is
 unanswered before ESTABLISHED. -/
-theorem opening_undelivered {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem opening_undelivered {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -93,7 +93,7 @@ theorem opening_undelivered {config : memory.Config} {key : Std.Array U8 32#usiz
   rw [((rows.reads selected last).syn_timers_quiet opening).2.2] at probes
   exact absurd probes.2 (by decide)
 
-theorem opening_quiet_after {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem opening_quiet_after {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn} {now : U64}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)

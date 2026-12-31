@@ -61,7 +61,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The consumed result of a selected general take with the ingress facts available. -/
 abbrev SelectedGeneralTake (deviceMtu : Aeneas.Std.U32)
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -92,7 +92,7 @@ transport route. The folded route preserves the general result's row
 observations and the relation after its event suffix. -/
 theorem arrive_selected_of_general_step_unicast_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -210,7 +210,7 @@ theorem arrive_selected_of_general_step_unicast_taken
 
 theorem arrive_selected_of_general_step_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}

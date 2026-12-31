@@ -104,12 +104,32 @@ structure Good (limits : NetLimits) : Prop where
 
 theorem few_good : Good few := by
   refine ⟨?_, ?_, ?_⟩
-  · unfold Taken neighboursFor few fictionet_layer_link.nd.ROUTERS6; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
-  · unfold RowsNumbered sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+  · unfold Taken neighboursFor few limitsOf fewPlaces StackAccept.UdpBuffersFit defaultTcp defaultUdp
+      fictionet_layer_link.nd.ROUTERS6
+    simp only [UScalar.ofNatCore_val_eq, Slice.from_val, List.forall_mem_singleton]
+    scalar_tac
+  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor eachOf few limitsOf fewPlaces
+    simp [UScalar.ofNatCore_val_eq]
+    scalar_tac
+  · unfold RowsNumbered eachOf few limitsOf fewPlaces
+    simp [UScalar.ofNatCore_val_eq]
+    scalar_tac
 
 /-- `fewPlaces`, with none for a UDP socket. -/
 def noUdp : NetCapacity Unit := { fewPlaces with udp := 0#usize }
+
+theorem no_udp_good : Good (limitsOf noUdp) := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold Taken neighboursFor noUdp limitsOf fewPlaces StackAccept.UdpBuffersFit defaultTcp defaultUdp
+      fictionet_layer_link.nd.ROUTERS6
+    simp only [UScalar.ofNatCore_val_eq, Slice.from_val, List.forall_mem_singleton]
+    scalar_tac
+  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor eachOf noUdp limitsOf fewPlaces
+    simp [UScalar.ofNatCore_val_eq]
+    scalar_tac
+  · unfold RowsNumbered eachOf noUdp limitsOf fewPlaces
+    simp [UScalar.ofNatCore_val_eq]
+    scalar_tac
 
 /-! ## The heap -/
 
@@ -146,19 +166,19 @@ variable {A : Type} {acquire : Bool} {caps : device.DeviceCapabilities} {b : Bui
   {limits : NetLimits} {events : List Event} {T : Type} {answer : core.result.Result T NetError}
 
 /-- A device that does not serve is told, whatever else is wrong. -/
-theorem no_device (right : Answers caps b events answer) (no : ¬ Serves caps b.hardware) : answer = .Err .Device := by
+theorem no_device (right : Answers caps b limits events answer) (no : ¬ Serves caps b.hardware) : answer = .Err .Device := by
   unfold Answers at right
   split at right <;> first | rfl | exact absurd right.1 no | exact right.elim
 
 /-- With nothing wrong, and no refusal, there is a network. -/
-theorem nothing_wrong (right : Answers caps b events answer) (serves : Serves caps b.hardware)
-    (good : Good b.limits) (granted : .refused ∉ events) : ∃ net, answer = .Ok net := by
+theorem nothing_wrong (right : Answers caps b limits events answer) (serves : Serves caps b.hardware)
+    (good : Good limits) (granted : .refused ∉ events) : ∃ net, answer = .Ok net := by
   unfold Answers at right
   split at right
   · exact ⟨_, rfl⟩
   · exact absurd serves right.1
   · exact absurd good.taken right.2.1
-  · exact absurd good.fits right.2.2.1
+  · exact absurd good.fits right.2.1
   · exact absurd right.2.2.2.1 granted
   · exact absurd good.numbered right.2.2.2.1
   · exact right.elim
@@ -170,28 +190,28 @@ variable {make : Makers.{1}} (meets : NewNetworkMeets make)
 include meets
 
 /-- What the statement says of a run on the generous heap. -/
-theorem on_generous {acquire : Bool} (caps : device.DeviceCapabilities) (b : Builder Unit acquire)
-    (now : time.Instant) : Builds (quiet caps) (noHeap_grows Unit) (fun h : Grants => h.1) b caps nothing () false now
-      (make.build (quiet caps) generous (noHeap Unit) b nothing () false now) :=
-  meets.build (quiet caps) generous _ generous_keeps _ (noHeap_grows Unit) b nothing () false caps rfl now
+theorem on_generous {acquire : Bool} (caps : device.DeviceCapabilities) (b : Builder (NetCapacity Unit) acquire)
+    (now : time.Instant) : Builds (quiet caps) (noHeap_grows Unit) (fun h : Grants => h.1) b (limitsOf b.memory) caps nothing ((), ()) false now
+      (make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now) :=
+  meets.build (quiet caps) generous _ generous_keeps _ (noHeap_grows Unit) b nothing ((), ()) false caps rfl now
 
 /-- On a device that is served there is a network. -/
-theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder Unit acquire}
-    (serves : Serves caps b.hardware) (good : Good b.limits) (now : time.Instant) :
+theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire}
+    (serves : Serves caps b.hardware) (good : Good (limitsOf b.memory)) (now : time.Instant) :
     ∃ (net : Network (sample acquire caps)) (h : Grants),
-      make.build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (.Ok net, h, false) := by
+      make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (.Ok net, h, false) := by
   obtain ⟨answer, h, events, run, logged, right, -⟩ := on_generous meets caps b now
   obtain ⟨net, rfl⟩ := nothing_wrong right serves good (none_refused logged)
   exact ⟨net, h, run⟩
 
 /-- The network of a run stands on new memory and is a start on the settings asked for. -/
-theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder Unit acquire}
+theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire}
     {now : time.Instant} {net : Network (sample acquire caps)} {h : Grants}
-    (run : make.build (quiet caps) generous (noHeap Unit) b nothing () false now = ok (.Ok net, h, false)) :
-    ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire caps)), NewLinkMemory b.limits link ∧
-      NewIpMemory b.limits ip ∧ NewMemory (sizesOf b.limits) () memory ∧
+    (run : make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (.Ok net, h, false)) :
+    ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire caps)), NewLinkMemory (limitsOf b.memory) link ∧
+      NewIpMemory (limitsOf b.memory) ip ∧ NewMemory (noHeap Unit) (limitsOf b.memory) ((), ()) memory ∧
       ∃ start : PublicNetStart (sample acquire caps) (stateOf (p := sample acquire caps) net false),
-        OnSettings b link ip memory false now start := by
+        OnSettings b (limitsOf b.memory) link ip memory false now start := by
   obtain ⟨answer, _, _, ran, -, -, starts⟩ := on_generous meets caps b now
   obtain ⟨link, ip, memory, newLink, newIp, new, -, start, on⟩ := starts net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   exact ⟨link, ip, memory, newLink, newIp, new, start, on⟩
@@ -206,10 +226,10 @@ def Twice (caps : device.DeviceCapabilities) (one two : Builder (NetCapacity Uni
 
 omit meets in
 /-- Two settings with one run give one state. -/
-theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : Builder Unit false}
-    {then_ after : time.Instant} (serves : Serves caps one.hardware) (good : Good one.limits)
-    (alike : make.build (quiet caps) generous (noHeap Unit) one nothing () false then_ =
-      make.build (quiet caps) generous (noHeap Unit) two nothing () false after) : Twice caps one two then_ after := by
+theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : Builder (NetCapacity Unit) false}
+    {then_ after : time.Instant} (serves : Serves caps one.hardware) (good : Good (limitsOf one.memory))
+    (alike : make.build (quiet caps) generous (noHeap Unit) one nothing ((), ()) false then_ =
+      make.build (quiet caps) generous (noHeap Unit) two nothing ((), ()) false after) : Twice caps one two then_ after := by
   obtain ⟨net, _, run⟩ := network meets serves good then_
   obtain ⟨link, ip, first, -, -, -, a, asked⟩ := started meets run
   obtain ⟨link', ip', second, -, -, -, b, asked'⟩ := started meets (alike.symm.trans run)

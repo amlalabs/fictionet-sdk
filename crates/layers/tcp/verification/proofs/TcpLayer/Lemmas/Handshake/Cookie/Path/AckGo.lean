@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type}
 advancing ACK. -/
 theorem accept_ack_synAcked_total
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     (c : conn.Conn Bf Rn) (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
@@ -98,7 +98,7 @@ well formed in its slot (`wf`), and the segment `seg` that `sg` reads:
   `arrive_ack_with` answers `Go`. -/
 theorem seated_ack_go
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16} {peerIsn : U32} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)

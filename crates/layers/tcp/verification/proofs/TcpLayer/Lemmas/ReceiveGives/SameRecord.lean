@@ -66,7 +66,7 @@ private theorem alone_of_final {M : Type} {z : Conn M} {u v : List (Ev M)} {e : 
     rw [List.concat_eq_append, final, entries_append, proj_append, List.append_eq_nil_iff] at quiet
     cases quiet.2
 
-variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {nm : Nat} {z : Inc M}
   (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
 include reads named

@@ -70,7 +70,7 @@ theorem ProgramOf.row_owns (program : ProgramOf o s before g r) (table : PublicT
   obtain ⟨-, ⟨es, read, here⟩, -⟩ := named
   rw [← handleRow_val handle.row] at here
   obtain ⟨number, opened, rfl⟩ := Option.map_eq_some_iff.mp (sock.nm.symm.trans has)
-  obtain ⟨row, slot⟩ := table.seated es read _ e here
+  obtain ⟨row, slot⟩ := table.seated.row es read _ e here
   have held := table.named es read _ e row here sock.named slot
   rw [opened] at held
   obtain ⟨_, _, _, place⟩ := slot
@@ -85,16 +85,18 @@ theorem ProgramOf.left_row (program : ProgramOf o s before g r) (table : PublicT
   cases Library.ok_inj (read.symm.trans again)
   exact number
 
-/-- An ABORT of the row that is taken is on the connection of the ledger. -/
-theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r) (live : TcpTableLive p m set.tcp)
-    (numbered : TcpNamedNumbered p.tcp set.tcp) (minted : handle.tag ≠ 0#u64)
-    (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp handle = ok (.Ok slot))
+/-- An ABORT of the row that is taken is on the connection of the ledger. The host may have been called since (`host`). -/
+theorem TcpTableOf.abort_taken {set : p.Sockets} {host} (table : TcpTableOf o s set g r)
+    (live : TcpTableLive p m { set.tcp with host }) (numbered : TcpNamedNumbered p.tcp { set.tcp with host })
+    (minted : handle.tag ≠ 0#u64)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp { set.tcp with host } handle = ok (.Ok slot))
     {who : fictionet_interface_streams.tcp.TcpName} (at_ : who.row = slot) {data : Slice U8} {octets : List U8}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens set.tcp (pre ++ post) next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens { set.tcp with host } (pre ++ post) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (taken : (.inl (.Abort who, data), .inl (.Taken, octets)) ∈ pre) : g.nm handle = some who := by
   subst at_
-  obtain ⟨_, e, read, here, named⟩ := tcpNamed_of_row minted row
+  obtain ⟨_, e, read, here, minted, at_, tag⟩ := tcpNamed_of_row (set := { set with tcp := { set.tcp with host } }) minted row
+  have named : TcpNamed set handle e := ⟨minted, at_, tag⟩
   have sock := table.tcp handle e named
   rw [sock.nm, live.abort_taken numbered ran quiet taken read here sock.named, ← tcp_row_of_slot row]
   rfl
@@ -102,9 +104,9 @@ theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r
 /-- With no connection the settlement of the row lets it go. -/
 theorem ProgramOf.settled_unopened (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
     (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64)
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {settled : Bool}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {atOpen settled : Bool}
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp
-      (pre ++ [(.inr (.inl slot), .inr (.inl settled))]) next)
+      (pre ++ [(.inr (.inl (slot, StackEffect.settleSizes atOpen)), .inr (.inl settled))]) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) (unopened : g.nm handle = none) : settled = true := by
   obtain ⟨_, _, read, here, -, inUse, nm⟩ := program.tcp_row minted row
   exact live.settled_unopened table.named table.seated ran quiet read here inUse

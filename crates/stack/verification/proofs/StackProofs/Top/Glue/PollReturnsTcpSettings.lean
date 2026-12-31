@@ -18,7 +18,7 @@ theorem TcpTableLive.give (live : TcpTableLive p m one) (nm : fictionet_interfac
     ∃ next, sockets.tcp.TcpSockets.give p.tcp one nm setting = ok next ∧ TcpTableLive p m next := by
   suffices returns : ∃ next, sockets.tcp.TcpSockets.give p.tcp one nm setting = ok next by
     obtain ⟨next, run⟩ := returns
-    exact ⟨next, run, live.ran (tcp_give_ran run)⟩
+    exact ⟨next, run, live.ran (opens := fun _ => False) (tcp_give_ran run)⟩
   unfold sockets.tcp.TcpSockets.give
   obtain ⟨marked, marks⟩ := tcp_mark_input_returns one
   obtain ⟨_, _, ran⟩ := (live.of_host (tcp_mark_input_host marks)).host_call marked.now (.Set nm setting) nofun nofun
@@ -68,7 +68,7 @@ theorem TcpTableLive.give_changed (live : TcpTableLive p m one) (nm : fictionet_
     ∃ next, sockets.tcp.TcpSockets.give_changed p.tcp one nm old new = ok next ∧ TcpTableLive p m next := by
   suffices returns : ∃ next, sockets.tcp.TcpSockets.give_changed p.tcp one nm old new = ok next by
     obtain ⟨next, run⟩ := returns
-    exact ⟨next, run, live.ran (tcp_give_changed_ran run)⟩
+    exact ⟨next, run, live.ran (opens := fun _ => False) (tcp_give_changed_ran run)⟩
   unfold sockets.tcp.TcpSockets.give_changed sockets.tcp.same_settings
   obtain ⟨hops, sameHops⟩ := same_hop_limit_returns old.hop_limit new.hop_limit
   obtain ⟨algorithms, sameAlgorithms⟩ := same_algorithm_returns old.algorithm new.algorithm

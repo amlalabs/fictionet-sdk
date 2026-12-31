@@ -4,9 +4,7 @@ import UdpLayer.Top.UnsendableDropped
 /-! # What a native source check and a native pull do to one UDP row
 
 Read back from the native run, for any row and any queue contents:
-- `Socket::check_source` keeps the queue's octets and places, and rechecks every
-  entry (`QueueRechecked`);
-- `Udp::check_sources` does that to every row;
+- `Udp::check_sources` checks every row again (`Socket::check_source`);
 - `Udp::unsendable` on a row's head checks that row again after dropping the head
   when its source is not held. -/
 
@@ -26,63 +24,6 @@ abbrev socketCheckSource (mem : memory.Memory UM U P Rows Addr) :=
   Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
     mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst
-
-/-- `Socket::check_source` keeps the queue's octets and rechecks each entry in
-its place. -/
-theorem socketCheckSource_entries {mem : memory.Memory UM U P Rows Addr}
-    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    {sock sock' : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
-    {s4 : U32} {s6 : U128} {ad : Addr} {a : UdpEffect.AddressLists}
-    (reads : UdpEffect.ReadsAs mem.AddressListInst ad a)
-    (run : socketCheckSource mem sock s4 s6 ad = ok sock') :
-    ∃ es' met', View mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock'.tx es' met' pay ∧
-      List.Forall₂ (QueueRechecked s4 s6 a) es es' := by
-  obtain ⟨t', met', hCheck⟩ :=
-    check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.AddressListInst hM s4 s6 ad a reads sock.tx.start sock.tx.len (Slice.len met)
-      (by rw [slice_len_val]; exact view.entries) (by rw [slice_len_val]; exact view.room)
-      (by rw [slice_len_val]; exact view.start) (by rw [slice_len_val]; exact view.fitsM)
-      es view.len.symm sock.tx.len.val 0#usize sock.tx.meta met (by simp) (by scalar_tac) view.hmeta
-      (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact view.slots k hk)
-  have hex : ∀ k (hk : k < es.length), ∃ m', met'.val[(sock.tx.start.val + k) % met.length]? = some m' ∧
-      QueueRechecked s4 s6 a es[k] m' := fun k hk => by
-    have := hCheck.after k hk (Nat.zero_le _); rwa [slice_len_val] at this
-  choose gM hgSlot hgRec using hex
-  let es' := List.ofFn (fun i : Fin es.length => gM i.val i.isLt)
-  have hEsLen : es'.length = es.length := by simp [es']
-  have hQueue : Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock.tx s4 s6 ad =
-      ok { sock.tx with «meta» := t' } := by
-    unfold Queue.check_sources; simp only [view.hmeta, bind_ok, hCheck.call]
-  have hTx : sock'.tx = { sock.tx with «meta» := t' } := by
-    unfold socketCheckSource Socket.check_source at run
-    cases ha : sock.address with
-    | none =>
-      simp only [ha, UdpEffect.check_eq reads, bind_ok, Std.uncurry_apply_pair, hQueue] at run
-      exact (congrArg Socket.tx (Library.ok_inj run)).symm
-    | some addr =>
-      cases addr <;>
-        (simp only [ha, UdpEffect.check_eq reads, bind_ok, Std.uncurry_apply_pair, hQueue] at run
-         exact (congrArg Socket.tx (Library.ok_inj run)).symm)
-  refine ⟨es', met', ?_, ?_⟩
-  · have hLayout : UdpRing.Layout pay.length sock.tx.tail.val (es'.map UdpQueue.run) := by
-      have hRuns : es'.map UdpQueue.run = es.map UdpQueue.run := by
-        apply List.ext_getElem (by simp [hEsLen])
-        intro k hk1 _; simp only [List.getElem_map, es', List.getElem_ofFn]
-        have ⟨hR, _⟩ := hgRec k (by simpa [hEsLen] using hk1); unfold UdpQueue.run; rw [hR]
-      rw [hRuns]; exact view.layout
-    rw [hTx]
-    exact ⟨hCheck.metas, view.hpay, hCheck.length ▸ view.entries, (by rw [hEsLen]; exact view.len),
-      hCheck.length ▸ view.room, hCheck.length ▸ view.start,
-      (fun k hk => by rw [hCheck.length]; simp only [es', List.getElem_ofFn]; exact hgSlot k (hEsLen ▸ hk)),
-      hLayout, view.fitsP, hCheck.length ▸ view.fitsM⟩
-  · rw [List.forall₂_iff_get]
-    refine ⟨hEsLen.symm, fun k hk _ => ?_⟩
-    simpa [es'] using hgRec k hk
 
 private theorem check_sources_loop_row {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)

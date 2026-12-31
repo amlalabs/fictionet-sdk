@@ -57,7 +57,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.udpRows u' after.ordinary after.log.model q' tagged' after.entries after.refusal)
     (aligned : PublicUdpOrdinalAlignment accepted' after tagged')
-    (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent item)
+    (noUdpCall : ∀ item ∈ added.model, ¬ UdpUserEvent p.udp item)
     (written : SizesWritten m.base.mtu.val events := by exact .none rfl) :
     PublicUdpOn m u' (h ++ [.up (.record (.Unsent i why to_))]) := by
   subst row destination

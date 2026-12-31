@@ -34,8 +34,8 @@ structure PublicSourceWire (e : PublicSourceEntry) (check : SourceCheck) (pay : 
 
 /-- The octets of an entry inside the storage are as many as its length says. -/
 theorem octetsOf_length {pay : List U8} {m : Meta} (bound : m.offset.val + m.len.val ≤ pay.length) :
-    (octetsOf pay m).length = m.len.val := by
-  rw [octetsOf, List.length_take, List.length_drop]; omega
+    (UdpQueue.octetsOf pay m).length = m.len.val := by
+  rw [UdpQueue.octetsOf, List.length_take, List.length_drop]; omega
 
 theorem PublicSourceEntry.Match.wire {e : PublicSourceEntry} {c : Cfg} {pay : List U8} {m : Meta} (entry : e.Match pay m)
     (phase : e.QueuedPhase c) (bound : m.offset.val + m.len.val ≤ pay.length) : ∃ check, PublicSourceWire e check pay m := by

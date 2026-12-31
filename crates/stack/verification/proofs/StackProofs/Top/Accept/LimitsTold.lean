@@ -1,8 +1,8 @@
-import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.TellsOne
 
 /-! # The time limit of a dial in the ledger after a call
 
-A call leaves it, or gives the socket other options, or made the dial (`Tells.timeouts`). -/
+A call leaves it, or gives the socket other options, or made the dial (`TellsOne.timeouts`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -40,39 +40,17 @@ private theorem ending_kept (named : ∀ d ∈ g.dials, g.nm d.handle = some d.n
 
 end Kept
 
-theorem Tells.timeouts {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s r more g told step) (named : ∀ d ∈ g.dials, g.nm d.handle = some d.nm) {d : Dial}
+theorem TellsOne.timeouts {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) (named : ∀ d ∈ g.dials, g.nm d.handle = some d.nm) {d : Dial}
     (dialled : d ∈ told.dials) :
     (d ∈ g.dials ∧ told.timeout d.handle = g.timeout d.handle ∧ told.options d.handle = g.options d.handle) ∨
-    (d ∈ g.dials ∧ (Over o s r d.nm → told.timeout d.handle = g.timeout d.handle) ∧
-      (¬ Over o s r d.nm → told.timeout d.handle = (told.options d.handle).timeout)) ∨
+    (d ∈ g.dials ∧ (Over o s (r.and more) d.nm → told.timeout d.handle = g.timeout d.handle) ∧
+      (¬ Over o s (r.and more) d.nm → told.timeout d.handle = (told.options d.handle).timeout)) ∨
     (told.timeout d.handle = (told.options d.handle).timeout ∧ ∃ row,
       .opened (.OpenActive row d.source d.port d.remote.address d.remote.port) d.nm ∈ userCalls more.tcpEvents) := by
-  have relisted {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
-      (made : Relisted (userCalls more.tcpEvents) g told r row listener) :
-      d ∈ g.dials ∧ told.timeout d.handle = g.timeout d.handle ∧ told.options d.handle = g.options d.handle := by
-    obtain ⟨_, _, -, -, rfl, -⟩ := made
-    exact opened_kept named dialled
-  have next {listener kept : sockets.listener.Listening}
-      (next : NextRow (userCalls more.tcpEvents) g told s r listener kept) :
-      d ∈ g.dials ∧ told.timeout d.handle = g.timeout d.handle ∧ told.options d.handle = g.options d.handle := by
-    obtain ⟨-, -, rfl, -⟩ | ⟨_, -, -, -, _, _, -, -, rfl, -⟩ := next
-    · exact ⟨dialled, rfl, rfl⟩
-    · obtain ⟨old, other⟩ := apart named dialled
-      exact ⟨old, by simp [Program.opened, put, other], by simp [Program.opened, put, other]⟩
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> try exact (ti rfl) ▸ .inl ⟨dialled, rfl, rfl⟩
-  case tcpAccept listener answer kept =>
-    obtain (_ | _) | _ := answer
-    · obtain ⟨-, -, tt⟩ := tt
-      split at tt
-      · exact .inl (next tt)
-      · obtain ⟨-, ⟨-, rfl, -⟩ | made⟩ := tt
-        · exact .inl ⟨dialled, rfl, rfl⟩
-        · exact .inl (relisted made)
-    · exact .inl (next tt.2.2.2.1)
-    · exact tt.2.1 ▸ .inl ⟨dialled, rfl, rfl⟩
   case tcpConnect h remote from_ answer =>
     cases answer with
     | Err => exact tt.2.1 ▸ .inl ⟨dialled, rfl, rfl⟩
@@ -105,7 +83,5 @@ theorem Tells.timeouts {o : Offsets} {s : Settings} {r more : Records} {g told :
           | exact .inl (ending_kept named dialled)
           | exact .inl (withoutTcp_kept named dialled)
           | exact .inl (opened_kept named dialled)
-
-#print axioms Tells.timeouts
 
 end StackAccept

@@ -102,7 +102,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A row keeps matching its log when the host log grows by non-OPEN events of a
 record `nm`, unless it is a LISTEN row of `nm` itself. -/
@@ -136,7 +136,7 @@ theorem rmi_append_conns
 
 /-- Back from the grown log: own events at a time no earlier than the log's latest
 keep recoverability as it was before them. -/
-theorem recoverable_back_list {receiveBytes : Usize} {key' : Std.Array U8 32#usize} {t : Nat} :
+theorem recoverable_back_list {receiveBytes : Nat → Usize} {key' : Std.Array U8 32#usize} {t : Nat} :
     ∀ (es l : List (CallsEv Msg)),
       (∀ e ∈ es, (tcpHostForm receiveBytes deviceMtu key' (tcpCookieTags cookieKey)).Own e) →
       (∀ e ∈ es, e.time = some t) →
@@ -170,7 +170,7 @@ theorem closedIncOk_append {l es : List (CallsEv Msg)} {n : Nat} {inc : Inc Msg}
       TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩⟩
 
 /-- The slot facts of a row of another record carry over to the grown log. -/
-theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+theorem slotInv_append_other_mono {config : RowPlaces} {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {nm : Nat} {xs : List (Tagged Msg)} {clk clk' : U64} {ro ro' ao ao' : Bool}
     {j : Usize} {r : conn.Conn Bf Rn}
     (hhost : toHostLog es = xs.map (HostEv.conn nm))
@@ -229,7 +229,7 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
       a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, by rw [hcs]; exact b,
       hrmi inc hm, c⟩
 
-theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+theorem slotInv_append_other {config : RowPlaces} {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {nm : Nat} {xs : List (Tagged Msg)} {clk clk' : U64} {ro ro' ao ao' : Bool}
     {j : Usize} {r : conn.Conn Bf Rn}
     (hhost : toHostLog es = xs.map (HostEv.conn nm))

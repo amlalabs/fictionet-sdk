@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_secrets_Secrets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,13 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::syn_cookies]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<M, ACQUIRE>}::syn_cookies]:
     Source: 'crates/net/src/net/builder.rs'
     Visibility: public -/
 def net.builder.Builder.syn_cookies
-  {A : Type _} {ACQUIRE : Bool} (self : net.builder.Builder A ACQUIRE)
+  {M : Type _} {ACQUIRE : Bool} (self : net.builder.Builder M ACQUIRE)
   (key : Array Std.U8 32#usize) :
-  Result (net.builder.Builder A ACQUIRE)
+  Result (net.builder.Builder M ACQUIRE)
   := do
   let ck ← fictionet_core.entropy.CookieKey.new key
   ok { self with cookie_key := (some ck) }

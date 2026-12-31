@@ -105,7 +105,7 @@ theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag
       (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
   rw [StackEffect.tcp_view_send_slice] at ran
   obtain ⟨calls, made, case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
-  refine tellsCall_tcp made fun steps step stands _ silent reached records => ?_
+  refine tellsCall_tcp made fun steps step stands _ silent _ reached records => ?_
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
@@ -209,7 +209,7 @@ theorem tellsCall_tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag 
     TellsCall codeOffsets s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length) := by
   rw [StackEffect.tcp_view_send_room] at ran
-  refine tellsCall_tcp (calls := []) rfl fun steps step stands _ silent _ _ => ?_
+  refine tellsCall_tcp (calls := []) rfl fun steps step stands _ silent _ _ _ => ?_
   rw [Records.and_silent _ silent rfl]
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
   cases answer with
@@ -278,7 +278,7 @@ theorem tellsCall_tcpSendWritten (handle : sockets.TcpHandle) (minted : handle.t
       (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran) := by
   rw [StackEffect.tcp_view_send_written] at ran
   obtain ⟨calls, made, case_⟩ := tcp_send_written_cases (laws := p.storage.tcpLayer) p.storage.tcpEntries ran
-  refine tellsCall_tcp made @fun _ m g _ steps step stands _ _ _ _ => ?_
+  refine tellsCall_tcp made @fun _ m g _ steps step stands _ _ _ _ _ => ?_
   have room {slot entry} (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :=
     (stands.program.tcp _ _ (tcpNamed_of_selected minted selected)).room
   cases case_ with

@@ -30,18 +30,18 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusPrepare
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {plan : output.Plan} {pre : List (Inc Msg)}
   {inc : Inc Msg} {now : U64}
 
 /-- The log after the steps of `deferred` for the row, which is `marked` then. -/
-structure PutOffLog (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+structure PutOffLog (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (cs cs' : Nat → List (Inc Msg)) (l steps : List (CallsEv Msg))
     (h : List LayerEv) (nm : Nat) (tick : U64) (row marked : conn.Conn Bf Rn) (pre : List (Inc Msg)) (inc inc' : Inc Msg)
     (es : List (Entry Msg)) : Prop where
   kept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ steps) h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ steps)) cs'
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ steps)) cs'
     (tcpCookieTags cookieKey)
   logged : OnlyLogged (toHostLog (l ++ steps))
   opened : OpenedLog (toHostLog (l ++ steps))
@@ -77,7 +77,7 @@ private theorem log_same : toHostLog (l ++ [CallsEv.deferred now.val (slotRecord
 
 /-- Neither the timer nor the count starts: the log of the connection stays. -/
 theorem putOffLog_same (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (last : cs (slotRecordId at_ row) = pre ++ [inc])
@@ -106,7 +106,7 @@ theorem putOffLog_same (rel : TcpTopRel mem laws config key cookieKey deviceMtu 
 
 /-- The timer or the count starts, on the row and in the log. -/
 theorem putOffLog_first (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l at_ row inc)

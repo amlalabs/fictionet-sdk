@@ -84,7 +84,6 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     context := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
     rooms := at_.udp.rooms.aged p.storage.udpEntries table
-    queues := table.sizes
     synced }
 
 /-- One frame the device gave, delivered and released. -/

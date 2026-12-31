@@ -90,10 +90,11 @@ theorem PublicUdpKept.ready_send {facts : Udp.Host.Facts} {cfg : Cfg} {q next : 
     {packet : Udp.Host.PendingSend} {events : List RetainedUdpEvent} {history : List PublicUdpHistoryItem}
     (kept : PublicUdpKept facts cfg events history)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
+    {slot : Usize} (at_ : packet.slot = slot.val)
     (take : RetainedUdpEvent.step facts cfg q (nativeReadyTake facts cfg q packet) next) :
     PublicUdpKept facts cfg (events ++ [nativeReadyTake facts cfg q packet])
-      (history ++ publicUdpReadySendItems packet) :=
-  kept.grow (publicUdpReading_keep_ready_send kept.toKept run take) rfl
+      (history ++ publicUdpReadySendItems slot packet) :=
+  kept.grow (publicUdpReading_keep_ready_send kept.toKept run at_ take) rfl
 
 #print axioms not_left_of_allTaken
 #print axioms allTaken_layer

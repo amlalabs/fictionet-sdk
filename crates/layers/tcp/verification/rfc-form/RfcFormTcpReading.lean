@@ -471,6 +471,9 @@ noncomputable def tcpNamedConfigOf (receiveBytes : Nat → Usize) (mtu : U32) (k
   host := tcpLocalConfigOf 0#usize mtu key
   buffer := fun nm => ⟨(receiveBytes nm).val, tcpShiftFor (receiveBytes nm).val⟩
 
+@[simp] theorem tcpNamedConfigOf_of (receiveBytes : Nat → Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+    (nm : Nat) : (tcpNamedConfigOf receiveBytes mtu key).of nm = tcpLocalConfigOf (receiveBytes nm) mtu key := rfl
+
 /-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
 theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (net : Network) (src dst : UInt16) (time : Nat) :
@@ -627,7 +630,7 @@ private theorem activeOpen_calls_member {M : Type} (l : List (CallsEv M))
 /-- The accepted active OPEN in the RFC call log names a local address when
 the log reads the concrete layer calls. -/
 theorem kept_activeOpen_local
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {l : List (CallsEv fictionet_interface_datagrams.IcmpMessage)} {h : List _}
     (kept : Kept (tcpHostForm receiveBytes deviceMtu key cookies) tcpReading l h)
     {nm t : Nat} {tag : Tagged fictionet_interface_datagrams.IcmpMessage}

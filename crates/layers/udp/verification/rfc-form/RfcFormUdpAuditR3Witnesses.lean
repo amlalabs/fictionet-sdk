@@ -95,8 +95,8 @@ private theorem dualHostView_sound : dualHostView.SourceSound := by
 
 private theorem dynamicOwnFacts_coherent : dynamicOwnFacts.Coherent := by
   refine (coherent_iff _).2
-    { host_addresses := rfl, receive_buffer := (fun _ h => by cases h),
-      send_buffer := (fun _ h => by cases h), unicast := dualHostView_sound.1,
+    { host_addresses := rfl, sockets := by simp [dynamicOwnFacts, HoldsLeast, minReceiveBuffer],
+      unicast := dualHostView_sound.1,
       source_sound := dualHostView_sound, ephemeral := (fun _ h => by cases h),
       draw_valid := fun _ _ _ => validAlg2Draw_valid, send := fun ports boots req => ?_ }
   refine { host_addresses := rfl, tunnel_ports := rfl, local_fragmentation := rfl, send_buffer := rfl,
@@ -164,12 +164,12 @@ theorem r3_c1_pos_bind_then_send_no_deadlock : BindThenSend := by
       protocol := protocolNumber.toNat, tos := 0, hopLimit := none,
       dfMode := .Want, options := [], payload := layout dg ck,
       initializing := false, receiverLimit := none }
-  have hfits : SendFits (dynamicOwnFacts.sendFacts [p53] [] req53) req53 := by
+  have hfits : SendFits (facts53 [p53]) req53 := by
     simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
-      routingHeaderLen, dynamicOwnFacts, req53, peer4, Address.isV4, headerLen,
+      routingHeaderLen, facts53, dynamicOwnFacts, req53, peer4, Address.isV4, headerLen,
       maxLength, List.length_cons, List.length_nil, ↓reduceIte, Bool.true_or]
     omega
-  have hsent : SendAllowed (dynamicOwnFacts.sendFacts [p53] [] req53) req53 (.sent o (some host4)) :=
+  have hsent : SendAllowed (facts53 [p53]) req53 (.sent o (some host4)) :=
     UdpClause.sent_allowed_iff.2 ⟨host4,
       { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := rfl, hop_limit := rfl, tos := rfl,
         df_mode := rfl, initializing := rfl, receiver_limit := rfl, source := rfl,
@@ -185,20 +185,22 @@ theorem r3_c1_pos_bind_then_send_no_deadlock : BindThenSend := by
         { factual := rfl
           step := runStep_step_iff.2
             { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h),
-              step := ⟨rfl, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl } }
+              not_bound := (fun _ h => by cases h), step := ⟨rfl, rfl⟩, sending := rfl, errors := rfl,
+              ephemeral_binds := rfl, sockets := rfl } }
       bound :=
         { factual := ⟨rfl, rfl, rfl, rfl⟩
-          step := runStep_step_iff.2
-            { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h),
+          step := runStep_bound_iff.2
+            { free := ⟨_, rfl, rfl, by decide⟩
               step := ⟨UdpClause.bound_iff.2
                 { address_held := (fun _ h => by cases h), remote_ok := (fun _ _ h => by cases h),
                   fresh := (fun h => by cases h), port := Or.inl ⟨rfl, by decide⟩ }, rfl⟩,
-              sending := rfl, errors := rfl, ephemeral_binds := rfl } }
-      sent := ⟨o, some host4, { host := { ports := [p53], sent := 1 } },
+              sending := rfl, errors := rfl, ephemeral_binds := rfl, sockets := rfl } }
+      sent := ⟨o, some host4, { bound53 with host := { ports := [p53], sent := 1 } },
         { factual := rfl
           step := runStep_step_iff.2
             { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h),
-              step := ⟨hsent, rfl⟩, sending := rfl, errors := rfl, ephemeral_binds := rfl } }⟩ }
+              not_bound := (fun _ h => by cases h), step := ⟨hsent, rfl⟩, sending := rfl, errors := rfl,
+              ephemeral_binds := rfl, sockets := rfl } }⟩ }
 
 /-- Negative: A static `sendFacts` that leaves
 `ownsSourcePort = false` for port 53 even when port 53 is in `ports` is
@@ -266,14 +268,14 @@ theorem r3_c4_neg_configured_bootstrap_rejected :
 `ephemeralDraw`), binding with `port = 0` succeeds and selects an ephemeral
 port in range. -/
 theorem r3_m1_pos_alg2_valid_draw_binds :
-    let q0 : Run := { host := { ports := [] } }
     let req : BindRequest := ⟨none, 0, none⟩
     let p1024 : ReceivePort := ⟨none, 1024, none⟩
-    let q1 : Run := { host := { ports := [p1024] }, ephemeralBinds := 1 }
+    let q1 : Run :=
+      { host := { ports := [p1024] }, ephemeralBinds := 1, sockets := [{ octets := 8192, port := some p1024 }] }
     dynamicOwnFacts.Coherent ∧
-    FactualStep dynamicOwnFacts q0
-      (.step (.bind [host4, host6] alg2Small validAlg2Draw req) (.bind (.bound p1024))) q1 := by
-  intro q0 req p1024 q1
+    FactualStep dynamicOwnFacts unbound
+      (.bound [host4, host6] alg2Small validAlg2Draw req (some 1) p1024 0) q1 := by
+  intro req p1024 q1
   have hsel : Ephemeral.SelectsFor alg2Small validAlg2Draw
       (fun port => ReceivePort.Unique [] ((⟨none, 0, none⟩ : BindRequest).withPort port))
       (ReceivePort.InUse []) (some 1024) :=
@@ -284,14 +286,14 @@ theorem r3_m1_pos_alg2_valid_draw_binds :
         result_eq := by decide }⟩
   exact ⟨dynamicOwnFacts_coherent,
     { factual := ⟨rfl, rfl, rfl, rfl⟩
-      step := runStep_step_iff.2
-        { send_error_room := (fun _ h => by cases h), unreachable := (fun _ _ _ h => by cases h),
+      step := runStep_bound_iff.2
+        { free := ⟨_, rfl, rfl, by decide⟩
           step := ⟨UdpClause.bound_iff.2
             { address_held := (fun _ h => by cases h), remote_ok := (fun _ _ h => by cases h),
               fresh := (fun h => by cases h),
               port := Or.inr { zero := rfl, selected := ⟨1024, rfl, fun _ => ⟨by decide, by decide⟩, hsel⟩ } },
             rfl⟩,
-          sending := rfl, errors := rfl, ephemeral_binds := rfl } }⟩
+          sending := rfl, errors := rfl, ephemeral_binds := rfl, sockets := rfl } }⟩
 
 /-- Negative: Using Algorithm 2 (`.random`)
 with the empty draw `{}` (`rands = []`) is rejected by `Facts.Coherent`. -/
@@ -324,6 +326,21 @@ theorem r3_m3_neg_per_request_frag_toggle_rejected :
   cases hf'
 
 /-! ## The least size of the sockets' queues (`Facts.Coherent`) -/
+
+/-- Positive witness: a socket of 8192 octets and one with no memory satisfy `Facts.Coherent`. -/
+theorem sockets_8192_coherent :
+    ({ dynamicOwnFacts with sockets := [{ octets := 8192 }, { octets := 0 }] } : Facts).Coherent := by
+  have h := (coherent_iff _).1 dynamicOwnFacts_coherent
+  exact (coherent_iff _).2
+    { h with
+      sockets := by simp [HoldsLeast, minReceiveBuffer]
+      send := fun ports boots req => { h.send ports boots req with } }
+
+/-- Negative witness: an undersized socket of 100 octets (below RFC 8200 5 / RFC 1122 3.3.2 minimum) is rejected by
+`Facts.Coherent`. -/
+theorem sockets_100_not_coherent : ¬ ({ dynamicOwnFacts with sockets := [{ octets := 100 }] } : Facts).Coherent := by
+  intro hcoh
+  exact absurd (((coherent_iff _).1 hcoh).sockets _ List.mem_cons_self).1 (by simp [HoldsLeast, minReceiveBuffer])
 
 #print axioms r3_c1_pos_bind_then_send_no_deadlock
 #print axioms r3_c1_neg_static_unowned_bound_port_rejected

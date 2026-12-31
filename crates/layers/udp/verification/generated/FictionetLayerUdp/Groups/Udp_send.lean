@@ -13,7 +13,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.check
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.fits_family
 public import FictionetLayerUdp.Groups.Udp_acquiring_of
 public import FictionetLayerUdp.Groups.Udp_queue_anywhere_loop

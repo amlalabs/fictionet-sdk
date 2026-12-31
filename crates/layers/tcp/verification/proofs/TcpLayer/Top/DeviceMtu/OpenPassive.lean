@@ -43,6 +43,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data : Slice U8) (row : conn.Conn Bf Rn)
     (hcb : bound_of bound = ok cb)
+    (memory : Tcp.has_memory mem s at_ = ok true)
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
@@ -64,7 +65,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
                .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) := by
   let curMtu := effectiveMtu initMtu dynLog
   let l := project (projectDynamicMtu dynLog)
-  let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
+  let r := tcpHostForm (config.along dynLog).receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s at_
@@ -78,6 +79,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
   rw [noRefusal] at refused
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have memory1 : Tcp.has_memory mem s1 at_ = ok true := memory
   have hreus1 : Tcp.row_reusable mem s1 at_ = ok true := by
     simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
   obtain ⟨s_fl, hfl, heq_fl, -⟩ :=
@@ -133,9 +135,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
   have hhost_open : Tcp.host_open_passive mem s1 at_ lp bound =
       ok (.Named { row := at_, generation := g }, s') := by
     simp only [TcpEffect.Tcp.host_open_passive_eq]
-    simp only [hcb, s1, hrow_s, refused, hreus1, hfl, hg, hmut, hop,
-      bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
-      Bool.false_eq_true, ↓reduceIte]; rfl
+    simp only [hcb, s1, memory1, hrow_s, refused, hreus1, hfl, hg, hmut, hop,
+      bind_ok, uncurry_apply_pair, ↓reduceIte]; rfl
   have hcall : Tcp.host_call mem s now (.OpenPassive at_ lp bound) =
       ok (.Named { row := at_, generation := g }, s') := by
     rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]; exact hhost_open
@@ -156,6 +157,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
     rw [hthl, TcpLayerTopHandshakeHostLog.names_append]; rfl
   obtain ⟨cs0, incMtu0, hreads0, hrows0, hrecs0, hnb0, hdue0⟩ := rel.witness
   have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
+  have memoryKept : (config.along dynLog).places (slotRecordId at_ row') = (config.along dynLog).places (slotRecordId at_ row) :=
+    hrows0.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
   have hfresh : nm ∉ names (toHostLog l) := fun hmem => by
     have := hrows0.gen_mono at_ row'.generation hmem; omega
   have hsub_nm : subLog nm (toHostLog (l ++ [ev])) = [tg] := by
@@ -163,9 +166,9 @@ theorem TcpEventMtuOpenRel.step_open_passive
       TcpLayerTopHandshakeHostLog.subLog_eq_nil_of_not_mem_names hfresh]; simp [he, subLog]
   have hba_eq : boundToAddr cb = la := TcpLayerTopHandshakeOpen.boundToAddr_of_bound_of hcb
   obtain ⟨net_p, hnet_p, hnet_la⟩ := TcpLayerTopHandshakeOpen.passiveDummyPair_net lp cb
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes curMtu) key 0 tcpEndpointConfig :=
+  have hinc_ok : inc.Ok (tcpLocalConfigOf ((config.along dynLog).receive_bytes (slotRecordId at_ row')) curMtu) key 0 tcpEndpointConfig :=
     ⟨net_p, hnet_p, (fun e he0 => by simp [inc] at he0; subst he0; trivial),
-      TcpLayerTopHandshakeTrace.endpointTraceUntimed_openPassive_singleton config.receive_bytes key
+      TcpLayerTopHandshakeTrace.endpointTraceUntimed_openPassive_singleton ((config.along dynLog).receive_bytes (slotRecordId at_ row')) key
         net_p TcpLayerTopHandshakeOpen.defaultAgreed t la (fun l0 hl0 => hnet_la l0 (hba_eq.trans hl0))⟩
   have hht_le : ∀ a ∈ toHostLog l, ∀ ta tb, a.time = some ta → tg.ev.time = some tb → ta ≤ tb := by
     intro a ha ta tb hta htb
@@ -177,7 +180,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
   have hevSame : ∀ i < (toHostLog l).length,
       eventMtuAt initMtu (dynLog ++ [.settle (.base ev)]) i = eventMtuAt initMtu dynLog i := fun _ hi =>
     eventMtuAt_append_left initMtu dynLog [.settle (.base ev)] (by simpa [hostEvsOfSettle, l] using hi)
-  have hreads' : MtuHostReads config.receive_bytes key cookieKey incMtu'
+  have hreads' : MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu'
       (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)])) (toHostLog (l ++ [ev])) cs' := by
     rw [hthl]
     refine mtuHostReads_snoc_fresh_conn hreads0 nm tg inc curMtu hevSame hfresh rfl rfl rfl
@@ -221,7 +224,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     case no_owed_rst => exact fun _ h0 => by cases h0
     case no_pending_obl =>
       exact (TcpLayerTopHandshakeTrace.endpointFinished_openPassive_singleton (deviceMtu := curMtu)
-        config.receive_bytes key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
+        ((config.along dynLog).receive_bytes (slotRecordId at_ row')) key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
         (fun l0 hl0 => hnet_la l0 (hba_eq.trans hl0))).2.2.1
     case sent_le_now => exact fun _ _ => rfl
     case phase_eq =>
@@ -292,7 +295,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty l <;> rfl
   have hrep_eq : pendingReports (l ++ [ev]) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
-  have hclk' : DynamicClockInv mem laws config key cookieKey
+  have hclk' : DynamicClockInv mem laws (config.along dynLog) key cookieKey
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s'
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]
@@ -320,7 +323,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
       rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
       · exact Or.inl ⟨rfl, hr'_ftw⟩
       · exact Or.inr oldActive)
-  have hrows' : MtuRowsInv mem laws config key incMtu' s' cs' (l ++ [ev]) :=
+  have hrows' : MtuRowsInv mem laws (config.along dynLog) key incMtu' s' cs' (l ++ [ev]) :=
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows0.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
       handOffs_complete := complete, handoff_recipient := recipient, handoff_isn_floor := floor
       gen_mono := fun j g' hmem => by
@@ -333,7 +336,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
           omega
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine (hrows0.rows at_ row hslot).frame
+        · rw [memoryKept]
+          refine (hrows0.rows at_ row hslot).frame
             [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendLen, .recvFin,
               .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
               .offerTimestamps, .activeTsOffer, .stamps] ?_ ?_
@@ -382,7 +386,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
         · have hwf := hrows0.slot_wf at_ row hslot
-          rw [show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
+          rw [memoryKept, show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
             ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
@@ -428,6 +432,9 @@ theorem TcpEventMtuOpenRel.step_open_passive
             by rw [hr'_st]; simp, rfl, by rw [hrmtu_nm]; exact hrm_new⟩)
         · simp only [cs', hnn, ↓reduceIte] at hc0
           exact hrows0.closed_inc_ended n (hn.resolve_right hnn) c0 hc0 (fun ho => hna (hown_mpr n c0 ho))
+      ungiven_places := hrows0.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+        (fun j r => (hslot_cases j r).mp)
+        ((Nat.le_succ _).trans_eq hg_val.symm)
       unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
         rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨-, hs1⟩
         · rw [hr'_st] at hft1; exact False.elim hft1
@@ -467,7 +474,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
       · rcases List.mem_append.mp hm with hm0 | hm1
         · exact rel.kept.allowed.2.1 mtu hm0
         · simp at hm1
-      · rw [hdyn_proj]; exact ⟨_, _, hreads'⟩
+      · rw [along_settle_base, hdyn_proj]; exact ⟨_, _, hreads'⟩
       · rw [hdyn_proj, howed_eq]; exact rel.kept.allowed.2.2.2.1
       · rw [hdyn_proj, hrep_eq]; exact rel.kept.allowed.2.2.2.2.1
       · exact hclk'.non_decreasing
@@ -500,8 +507,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
   refine ⟨g, row', s', ev, hcall, hi_dev.trans rel.clock_inv.device_mtu_eq,
     (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩), hr'_st, hr'_lp, hr'_bnd,
     fun j rj hne => by rw [hslot_cases]; simp [Ne.symm hne, hne],
-    { kept := hkept', clock_inv := hclk', host_queue := hhq',
-      witness := by rw [hdyn_proj]; exact ⟨cs', incMtu', hreads', hrows', hrecs', hnb', hdue'⟩,
+    { kept := hkept', clock_inv := by rw [along_settle_base]; exact hclk', host_queue := hhq',
+      witness := by rw [along_settle_base, hdyn_proj]; exact ⟨cs', incMtu', hreads', hrows', hrecs', hnb', hdue'⟩,
       opened := by rw [hdyn_proj, hthl]; exact rel.opened.fresh hfresh,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }⟩
 

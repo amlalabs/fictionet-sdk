@@ -151,7 +151,7 @@ theorem settled_bits {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
 comment). -/
 theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

@@ -32,7 +32,7 @@ theorem Tcp.earliest_eq
             self.owed_len self.owed_behind self.key self.cookies self.cookie_sent_at
             self.cookie_ack_mtu self.generation self.turn self.prepared self.built
             self.reports_owed self.advice_owed self.too_big self.device_mtu self.micros self.deferred_mask
-            self.deferred_at self.text_untimed self.clock self.flows self.sizes count seq.FAR 0#usize
+            self.deferred_at self.text_untimed self.clock self.flows count seq.FAR 0#usize
       ) : Result Std.U64) := by
   rw [fictionet_layer_tcp.Tcp.earliest, Tcp.chosen_owed_eq, bind_ok]
 

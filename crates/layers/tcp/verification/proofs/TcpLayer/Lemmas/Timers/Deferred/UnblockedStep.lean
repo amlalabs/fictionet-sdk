@@ -51,7 +51,7 @@ section Keep
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `clear_deferred` keeps `TcpTopRel`, with the same log and history. -/
 theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -207,6 +207,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
             rw [hcnt', hn0], hcfg⟩
         rows := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_id]
           exact (hrows.rows i row hrow).walkRow b
         reopen_no_syn_data := hrows.reopen_no_syn_data
         listen_start_clean := hrows.listen_start_clean
@@ -232,6 +233,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
               exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
         closed_inc_ended := fun nm hnm inc hinc hno =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
+        ungiven_places := hrows.ungiven_places.of_slots fun i r hs => by
+          obtain ⟨old, held, rfl⟩ := slot_back (b := b) hiff hs
+          exact ⟨old, held, .inl (walkRow_generation b old)⟩
         unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by
           obtain ⟨r1, hr1, rfl⟩ := slot_back (b := b) hiff hs1
           obtain ⟨r2, hr2, rfl⟩ := slot_back (b := b) hiff hs2
@@ -393,7 +397,7 @@ theorem idleDeadlineOk_of_exact {row : conn.Conn Bf Rn}
     | On => exact (idle.2.2 hi).2
 
 theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

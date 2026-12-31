@@ -23,7 +23,7 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.Lin
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
-    (options : sockets.tcp.TcpOptions) (hopLimit : options.hop_limit ≠ some 0#u8) :
+    (options : sockets.tcp.TcpOptions) :
     ∃ fixture : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey,
       ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
         ∃ first : BareIpLoopbackPoll1SynOutcome opened,
@@ -33,11 +33,11 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.Lin
                 let before : AppVecState .owned .owned BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
                 let listener : sockets.listener.Listening :=
-                  ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
+                  listenerOfOne (some fixture.server) ⟨none, serverPort⟩ loopbackTcpBuffers options
                 sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
-                  ok (.Ok (some fixture.server), before.sockets, { listener with row := none }) ∧
+                  ok (.Ok (some fixture.server), before.sockets, listenerOfOne none ⟨none, serverPort⟩ loopbackTcpBuffers options) ∧
                 (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) ∧
-                sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
+                sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets loopbackTcpBuffers =
                   ok (.Err (), before.sockets) := by
   obtain ⟨fixture⟩ := bare_ip_loopback_tcp_pair_fixture room ipRoom waiting sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey
   obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_pair fixture serverPort clientPort serverNonzero clientNonzero
@@ -52,13 +52,17 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation (room : StackEffect.Lin
     (by rw [fixture.clientEq]; exact minted) first.poll1 second.poll2 third.poll3 established.polled.poll4
     ((TcpTop.row_state_some (by rw [established.rows]; exact loopbackTcpRowsOf_row0 _ _ none)).trans
       (by rw [established.serverState]; rfl))
+  have generation : established.polled.ss4.tcp.host.generation = 2#u64 := by
+    rw [established.polled.tcpHost]
+    exact established.hostGeneration
   obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
     (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState .owned .owned BareIpLoopbackState)
-    ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
-    established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ⟨serverNonzero, hopLimit⟩
+    ⟨none, serverPort⟩ options fixture.server
+    established.server third.ackTx.clientQuiet serverEntry clientEntry
     (by rw [fixture.serverEq]) (by rw [tag, fixture.serverEq])
-    established.rows reachedEntries serverNamed clientNamed established.serverState acknowledged
-    established.serverQuiet.sendRing
+    established.rows reachedEntries serverNamed clientNamed
+    (opened.alone serverEntry (by rw [show opened.ssConnect.tcp.entries.val = _ from entries]; exact .head _))
+    (TcpTop.names_left_of _ (by rw [generation]; decide)) established.serverState acknowledged
   exact ⟨fixture, opened, first, second, third, established, accept, same,
     loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
       third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed⟩

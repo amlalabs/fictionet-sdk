@@ -41,8 +41,8 @@ theorem DialsStand.of_held_text_waits (stand : DialsStand mem laws config key co
 theorem DialsStand.of_run_timers (stand : DialsStand mem laws config key cookieKey deviceMtu s l h)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (run : Tcp.run_timers mem s now = ok s') :
     DialsStand mem laws config key cookieKey deviceMtu s' l h := by
-  have marks := dials_marked_keeps (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) id
+  have marks := dials_marked_keeps (mem := mem) (laws := laws) (memoryOf := fun _ => none) (config := config) (key := key)
+    (cookieKey := cookieKey) (deviceMtu := deviceMtu) id
   obtain ⟨_, _, _, letGo, putOff, told, kept⟩ := run_timers_kept laws run
   have ⟨⟨_, _, drained⟩, marked⟩ := (rel.unblocked letGo).put_off_firsts (P := DialsMarked mem) putOff
     (marks.unblocked rel stand.marked letGo) id (fun rel marked => marks.prepare rel marked) marks.deferred
@@ -73,7 +73,7 @@ theorem DialsStand.of_waiting (stand : DialsStand mem laws config key cookieKey 
 theorem DialsStand.of_unblocked (stand : DialsStand mem laws config key cookieKey deviceMtu s l h)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (run : (tcpTakes mem).LayerInst.unblocked s = ok s') :
     DialsStand mem laws config key cookieKey deviceMtu s' l h :=
-  (dials_stand_keeps id).unblocked rel stand run
+  (dials_stand_keeps (memoryOf := fun _ => none) id).unblocked rel stand run
 
 /-- A host with the same rows and the same mark. -/
 theorem DialsStand.of_rows (stand : DialsStand mem laws config key cookieKey deviceMtu s l h)
@@ -103,26 +103,31 @@ theorem DialsMarked.of_write (marked : DialsMarked mem s) (laws : TcpStorageLaws
     (mark : s.text_untimed = true → s'.text_untimed = true) : DialsMarked mem s' :=
   marked.of_rows mark (RowsRel.of_write laws place written (fun _ => .refl) (.of_kept kept.number kept.mark id id)).back
 
+/-- A row that was cleared is closed, and nothing was sent on it. -/
+theorem cleared_row {bR bM eR eM} {old row : conn.Conn Bf Rn}
+    (clear : conn.Conn.reset_closed_in_place bR bM eR eM old = ok row) :
+    row.incarnation.state = .Closed ∧ SentNothing row :=
+  have reset := TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ clear
+  have unsent : row.send.max = row.send.iss := by simp only [reset]
+  ⟨reset.1, (congrArg UScalar.val unsent).le⟩
+
 /-- The rows of a new host are CLOSED, and nothing was sent on them. -/
 private theorem DialsMarked.of_new (laws : TcpStorageLaws mem) {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
     {key : Std.Array U8 32#usize} (made : Tcp.new mem config arenas key = ok (some s)) : DialsMarked mem s := by
-  obtain ⟨-, -, ⟨n, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨⟨n, counted, -⟩, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   obtain ⟨after, cleared⟩ := TcpLayerTopStart.reset_rows_spec laws.rows counted reset
   rintro i row ⟨m, counts, inside, read⟩
   obtain rfl := Library.ok_inj (counts.symm.trans after)
   obtain ⟨_, _, clear⟩ := cleared i inside row read
-  have reset := TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ clear
-  have closed : row.incarnation.state = .Closed := reset.1
-  have unsent : row.send.max = row.send.iss := by simp only [reset]
-  exact ⟨fun state => (nomatch closed.symm.trans state), fun _ =>
-    ⟨(congrArg UScalar.val unsent).le, fun state => nomatch closed.symm.trans state⟩⟩
+  obtain ⟨closed, unsent⟩ := cleared_row clear
+  exact ⟨fun state => (nomatch closed.symm.trans state), fun _ => ⟨unsent, fun state => nomatch closed.symm.trans state⟩⟩
 
 /-- A new host, with the key of its cookies and any device MTU. -/
 theorem DialsMarked.of_installed (laws : TcpStorageLaws mem) {config : memory.Config}
     {arenas : memory.Arenas M Bf Rn Rw Ow} {key : Std.Array U8 32#usize} (made : Tcp.new mem config arenas key = ok (some s))
     (installed : TcpLayerTopStart.InstallsCookieKey mem s s' cookieKey) {mtu : U32} :
     DialsMarked mem { s' with device_mtu := mtu } := by
-  obtain ⟨-, -, -, -, -, ⟨_, -, fresh⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨-, -, -, ⟨_, -, fresh⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   have same := TcpLayerTopStart.installs_eq installed (by rw [fresh]) (by rw [fresh])
   have marked : DialsMarked mem s := .of_new laws made
   rw [same]

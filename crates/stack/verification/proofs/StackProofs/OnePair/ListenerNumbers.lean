@@ -9,8 +9,9 @@ import StackProofs.Top.Glue.PollSetIpAddrsClock
 
 /-! # The numbers of the connections of a program's listeners
 
-`ListenersHeld`: each SYN on TCP's record under a name that no active OPEN has goes with the number that `TcpTop.SynNumbered` says of the
-SYN that the listener took and of the clock in the call that took it. Each call keeps this (`ListenersHeld.step`). -/
+`ListenersHeld`: each SYN on TCP's record under a name that no active OPEN has goes with the number that `TcpTop.SynNumbered`
+says of the SYN that the listener took and of the clock in the call that took it. Each call keeps this (`ListenersHeld.step`,
+`ListenersHeld.ran`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines (callTime)
@@ -47,11 +48,55 @@ def ListenersHeld (s : Settings) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.
 /-- **The numbers of a program's listeners**, at a host that sends no cookies: `ListenersHeld` without the state of the stack. -/
 def ListenerNumbers (s : Settings) (steps : List Step) (states : List (Program × Records)) (r : Records) : Prop :=
   s.cookieKey = none → ∃ micros, ClockShown steps states r.tcpLog micros ∧
-    TcpTop.SynsNumbered s.tcp s.tcpKey s.cookieKey s.mtu micros (toHostLog (project r.tcpLog))
+    TcpTop.SynsNumbered (s.tcp.after r.tcpLog) s.tcpKey s.cookieKey s.mtu micros (toHostLog (project r.tcpLog))
 
 theorem ListenersHeld.numbers {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {steps : List Step}
     {states : List (Program × Records)} {r : Records} (held : ListenersHeld s host steps states r) : ListenerNumbers s steps states r :=
   fun plain => held.imp fun _ => And.imp_right fun numbered => (numbered plain).sent
+
+/-- **One call more**, in which `more` came. The clock of the numbers shows the time of the call at each segment that it brought. -/
+theorem ListenersHeld.step {host host' : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {done : List Step} {step : Step}
+    {states : List (Program × Records)} {g after : Program} {r more : Records} (trail : Trail codeOffsets s done states)
+    (held : ListenersHeld s host done states r) (last : states[done.length]? = some (g, r))
+    (clocked : ∀ {nm x rx also}, x ∈ subLog nm (toHostLog (project more.tcpLog)) → x.ev = .entry (.received rx also) →
+      numberClock rx.t host'.micros = step.now.toNat)
+    (keeps : ∀ {micros}, s.cookieKey = none → (∀ k, (toHostLog (project r.tcpLog)).length ≤ k → micros k = host'.micros) →
+      ListenersNumbered Mem s.tcp s.tcpKey s.cookieKey s.mtu micros host r.tcpLog →
+      ListenersNumbered Mem s.tcp s.tcpKey s.cookieKey s.mtu micros host' (r.and more).tcpLog) :
+    ListenersHeld s host' (done ++ [step]) (states ++ [(after, r.and more)]) (r.and more) := by
+  obtain ⟨micros, shown, numbered⟩ := held
+  have long := trail.length
+  have grown : toHostLog (project (r.and more).tcpLog) =
+      toHostLog (project r.tcpLog) ++ toHostLog (project more.tcpLog) := by
+    rw [← toHostLog_append, ← project_append]; rfl
+  refine ⟨fun k => if k < (toHostLog (project r.tcpLog)).length then micros k else host'.micros,
+    fun i was one two at_ first second k nm x rx also event from_ upTo is => ?_, fun plain => ?_⟩
+  · rw [grown] at event
+    by_cases old : i < done.length
+    · rw [List.getElem?_append_left old] at at_
+      rw [List.getElem?_append_left (by omega)] at first second
+      have within : k < (toHostLog (project r.tcpLog)).length := by
+        obtain ⟨rest, whole⟩ := trail.grows (Nat.succ_le_of_lt old) second last
+        rw [← whole, project_append, toHostLog_append, List.length_append]
+        omega
+      rw [List.getElem?_append_left within] at event
+      dsimp only
+      rw [ite_eq_left within]
+      exact shown i was one two at_ first second k nm x rx also event from_ upTo is
+    · obtain rfl : i = done.length := by
+        have := (List.getElem?_eq_some_iff.mp at_).1
+        rw [List.length_append, List.length_singleton] at this
+        omega
+      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at at_
+      rw [List.getElem?_append_left (by omega), last] at first
+      cases at_
+      cases first
+      rw [List.getElem?_append_right from_] at event
+      dsimp only
+      rw [ite_eq_right (Nat.not_lt.mpr from_)]
+      exact clocked (TcpTop.mem_subLog_of_entry (List.mem_of_getElem? event)) is
+  · exact keeps plain (fun _ late => ite_eq_right (Nat.not_lt.mpr late))
+      ((numbered plain).shown_as fun _ within => ite_eq_left within)
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {device : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
@@ -80,7 +125,8 @@ private theorem micros_after (reached : PublicReached p before m) (saw : call.Sa
   cases saw with
   | poll _ polls =>
     have counted := TcpTop.rows_counted reached.tcp.1
-    exact ((reached.polled_at _ polls).chosen p.storage.tcpLayer p.storage.tcpEntries counted).micros
+    have numbers := (reached.polled_at _ polls).chosen p.storage.tcpLayer p.storage.tcpEntries p.storage.tcpMemory counted
+    exact numbers.micros
   | taken _ ran gives _ tells =>
     have now := (give_ip_addrs_now gives).trans (set_ip_addrs_now ran).symm
     exact tells.timed.micros.trans (congrArg (fun now : time.Instant =>
@@ -123,49 +169,18 @@ theorem ListenersHeld.start {o : Offsets} {g : Program} (stood : Stood o s n bef
   rw [← holds.tcp, ← holds.tcpKey, ← holds.cookieKey, ← holds.mtu] at started
   exact ⟨started.rows, started.sent⟩
 
-theorem ListenersHeld.step {step : Step} {states : List (Program × Records)} {now : Nat} (trail : Trail codeOffsets s done states)
+theorem ListenersHeld.ran {step : Step} {states : List (Program × Records)} {now : Nat} (trail : Trail codeOffsets s done states)
     (held : ListenersHeld s before.sockets.tcp.host done states r) (last : states[done.length]? = some (g, r))
     (c : CallRan codeOffsets s n call m next seen device calls items g r step)
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
-    ListenersHeld s after.sockets.tcp.host (done ++ [step]) (states ++ [(told.after codeOffsets s step (r.and (recordsSeen seen items))
-      (recordsSeen seen items) now, r.and (recordsSeen seen items))]) (r.and (recordsSeen seen items)) := by
-  obtain ⟨micros, shown, numbered⟩ := held
-  have long := trail.length
-  have grown : toHostLog (project (r.and (recordsSeen seen items)).tcpLog) =
-      toHostLog (project r.tcpLog) ++ toHostLog (project (PublicObservation.tcpSteps seen)) := by
-    rw [← toHostLog_append, ← project_append]; rfl
-  refine ⟨fun k => if k < (toHostLog (project r.tcpLog)).length then micros k else after.sockets.tcp.host.micros,
-    fun i was one two at_ first second k nm x rx more event from_ upTo is => ?_, fun plain => ?_⟩
-  · rw [grown] at event
-    by_cases old : i < done.length
-    · rw [List.getElem?_append_left old] at at_
-      rw [List.getElem?_append_left (by omega)] at first second
-      have within : k < (toHostLog (project r.tcpLog)).length := by
-        obtain ⟨rest, whole⟩ := trail.grows (Nat.succ_le_of_lt old) second last
-        rw [← whole, project_append, toHostLog_append, List.length_append]
-        omega
-      rw [List.getElem?_append_left within] at event
-      dsimp only
-      rw [ite_eq_left within]
-      exact shown i was one two at_ first second k nm x rx more event from_ upTo is
-    · obtain rfl : i = done.length := by
-        have := (List.getElem?_eq_some_iff.mp at_).1
-        rw [List.length_append, List.length_singleton] at this
-        omega
-      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at at_
-      rw [List.getElem?_append_left (by omega), last] at first
-      cases at_
-      cases first
-      rw [List.getElem?_append_right from_] at event
-      dsimp only
-      rw [ite_eq_right (Nat.not_lt.mpr from_)]
-      exact clock_of_call c early (TcpTop.mem_subLog_of_entry (List.mem_of_getElem? event)) is
-  · have ⟨reached, holds, records⟩ := (⟨c.stood.with_.reached, c.stood.with_.holds, c.stood.with_.records⟩ :
-      PublicReached p before m ∧ HoldsSettings s m ∧ RecordsOf n m r)
-    have stood := (c.saw.stood reached c.there c.ordered.valid.follows).listeners
-    rw [← holds.tcp, ← holds.tcpKey, ← holds.cookieKey, ← holds.mtu, ← records.tcpLog] at stood
-    exact stood plain _ (fun _ late => ite_eq_right (Nat.not_lt.mpr late)) ((numbered plain).shown_as fun _ within => ite_eq_left within)
-
-#print axioms ListenersHeld.step
+    ListenersHeld s after.sockets.tcp.host (done ++ [step]) (states ++ [(told.after codeOffsets s step
+      (r.and (recordsSeen seen items)) (recordsSeen seen items) now, r.and (recordsSeen seen items))])
+        (r.and (recordsSeen seen items)) := by
+  refine held.step trail last (clock_of_call c early) fun plain shown numbered => ?_
+  have ⟨reached, holds, records⟩ := (⟨c.stood.with_.reached, c.stood.with_.holds, c.stood.with_.records⟩ :
+    PublicReached p before m ∧ HoldsSettings s m ∧ RecordsOf n m r)
+  have stood := (c.saw.stood reached c.there c.ordered.valid.follows).listeners
+  rw [← holds.tcp, ← holds.tcpKey, ← holds.cookieKey, ← holds.mtu, ← records.tcpLog] at stood
+  exact stood plain _ shown numbered
 
 end StackAccept.OnePair

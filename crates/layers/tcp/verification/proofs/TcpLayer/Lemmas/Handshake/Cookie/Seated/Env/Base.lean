@@ -53,7 +53,7 @@ end Fields
 variable {M Bf Rn Rw Ow : Type}
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -76,14 +76,14 @@ theorem Run.stampsOff
 end
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
   {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {net : Network}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx}
 
 /-- The listener in LISTEN was opened passively: its record's log is a LISTEN log. -/
-theorem Seating.listenerPassive
+theorem Seating.listenerPassive {config : RowPlaces}
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y)
     (listens : row.state = .Listen) : row.opened = .Passive := by
   have logListens := (op.matched.listen_sync listens).2.1
@@ -101,14 +101,14 @@ theorem Seating.listenerPassive
 end
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {row accepted : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
 
 /-- The seated row's four-tuple bounds: the accepted row's, with the send
 sequence variables at `start` and `sent` = `start` + 1 (`start` within one
 cycle past `CYCLE`), nothing outstanding past the SYN, and the window edge at
 RCV.NXT. -/
-theorem Accepted.seatConnected (acc : Accepted laws config row accepted eff sg ends peerMss peerIsn deviceMtu)
+theorem Accepted.seatConnected {config : RowPlaces} (acc : Accepted laws config row accepted eff sg ends peerMss peerIsn deviceMtu)
     {ackOwed : Bool} {start sent now : U64} (lo : seq.CYCLE.val ≤ start.val)
     (hi : start.val < seq.CYCLE.val + seq.CYCLE.val) (hsent : sent.val = start.val + 1)
     {matched : Prop} (hmatched : matched) :

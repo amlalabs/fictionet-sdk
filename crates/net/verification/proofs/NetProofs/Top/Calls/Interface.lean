@@ -22,16 +22,16 @@ variable {D : Type} {A : Type} {acquire : Bool} {driver : device.Device D} {dev 
 
 /-- It gives an interface exactly when one can be made. -/
 theorem interface_succeeds (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) :
-    (∃ made, fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Ok made, dev)) ↔
-      Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes := by
-  rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
+    (b : fictionet_net.net.builder.Builder A acquire) (packetBytes : Usize) (now : time.Instant) :
+    (∃ made, fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) dev now = ok (.Ok made, dev)) ↔
+      Suits arenas ipArenas caps (macOf b.hardware) packetBytes := by
+  rcases interface_cases capable b packetBytes now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
 
 /-- `Device` means: none can. -/
 theorem refused_device (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire) (now : time.Instant) :
-    fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b arenas ipArenas dev now = ok (.Err .Device, dev) ↔
-      ¬ Suits arenas ipArenas caps (macOf b.hardware) b.limits.packet_bytes := by
-  rcases interface_cases capable b now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
+    (b : fictionet_net.net.builder.Builder A acquire) (packetBytes : Usize) (now : time.Instant) :
+    fictionet_net.net.builder.Builder.interface lm.mem im.mem driver b packetBytes (arenas, ipArenas) dev now = ok (.Err .Device, dev) ↔
+      ¬ Suits arenas ipArenas caps (macOf b.hardware) packetBytes := by
+  rcases interface_cases capable b packetBytes now with ⟨refused, run⟩ | ⟨suits, on, run⟩ <;> rw [run] <;> simp_all
 
 end NetCalls

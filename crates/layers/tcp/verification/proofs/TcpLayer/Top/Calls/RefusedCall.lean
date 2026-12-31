@@ -31,7 +31,6 @@ theorem TcpRel.of_refused (rel : TcpRel mem laws config key cookieKey deviceMtu 
       r.At (r.clock log now) es ∧ OnTime r log es (r.clock log now) (r.clock log now) := by
   have rows : (stepped s now).rows = s.rows := by rw [stepped_eq]
   refine (OpenResolutionRelWithSettle.of_in_place now rel ((RowsKept.of_rows rows).taken (taken := 0))
-    (congrArg (TcpLayerSackInv.tablePlaces mem) rows)
     (.of_rows (fun _ _ => rfl) rows)
     fun lasting base names => ?_).imp fun _ ⟨after, timed, onTime, _⟩ => ⟨after, timed, onTime⟩
   obtain ⟨cs, reads, inv, notBefore, due, records⟩ := base.witness_records

@@ -56,7 +56,7 @@ theorem finishedAckOkCalls_append_left {M : Type} {l es : List (CallsEv M)} {nm 
   | Or.inr ⟨k, e, hik, hk, hcond, hend⟩ =>
     Or.inr ⟨k, e, hik, hk, hcond.imp id ackDeferredBelow_append_left, hend⟩
 
-theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_append_eq_clock {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
     (ht : ev.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
@@ -152,7 +152,7 @@ theorem lastKeepAliveTime_mem {Message : Type} {a : Agreed} {tr : List (Entry Me
     simp [Entry.event?]
 
 theorem mem_inc_entries_time_le {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     {nm : Nat} {inc : Inc M} {t : Nat}

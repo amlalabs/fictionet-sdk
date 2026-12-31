@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 /-- The connection a named record has after its last event is the last on it, and its log then is all of it. -/
-theorem last_now {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem last_now {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Msg} {own : List (Ev Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
@@ -23,7 +23,7 @@ theorem last_now {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secr
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj now)
     exact ⟨rfl, rfl⟩
 
-theorem open_now {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem open_now {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     {cookies : Option Cookie.Tag} {nm : Nat} {c : Inc Msg} {own : List (Ev Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)

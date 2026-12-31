@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollEgress
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
@@ -192,7 +193,9 @@ theorem finish_egress_poll_tcp_tags {ss after : Socks} {swept : Bool}
       b.count = a.count ∧ TcpTagsKept tcp a b :=
     ⟨count, .of_meta fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
       cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩⟩
-  unfold sockets.upper.SocketSet.finish_egress_poll at run
+  replace run := StackEffect.socketSet_finish_egress_poll_ran run
+  obtain ⟨_, _, run, -, -, rfl⟩ := run
+  unfold sockets.upper.SocketSet.finish_tcp_poll at run
   cases touched : ss.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
@@ -289,20 +292,20 @@ theorem tcpTableReady_of_new
     {tcpKey : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {tcp₀ tcp₁ tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {entriesT : TE}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {entriesU : UE}
-    {caps : sockets.Capacities} {ss : Socks}
+    {ss : Socks}
     (startTcp : fictionet_layer_tcp.Tcp.new tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
       ok (some tcp₀))
     (installed : TcpLayerTopStart.InstallsCookieKey tcp.fictionet_layer_tcpmemoryMemoryInst tcp₀ tcp₁ cookieKey)
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst tcp₁ deviceMtu =
       ok tcpHost)
-    (new : sockets.SocketSet.new tcp udp id (tcpHost, entriesT) (udpLayer, entriesU) caps = ok (.Ok ss))
+    (new : sockets.SocketSet.new tcp udp id (tcpHost, entriesT) (udpLayer, entriesU) = ok (.Ok ss))
     (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host) :
     TcpTableReady tcp ss.tcp := by
   have fields := socket_set_new_fields new
   obtain ⟨_, _, _, _, owed, mask, _, count, countRead, rows⟩ :=
     tcp_new_initial_fields (tcp := tcp) tcpRows startTcp installed onDevice
   refine ⟨⟨?_⟩, fun _ _ => ?_⟩
-  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, _, rfl⟩ :=
+  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, _, _, rfl⟩ :=
       StackEffect.socketSet_new_ok_iff.mp new
     obtain rfl := Library.ok_inj made
     obtain rfl := Library.ok_inj madeU

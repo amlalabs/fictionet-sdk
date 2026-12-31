@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackMaintenance
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 import UdpLayer.Top.Returns
@@ -133,6 +134,7 @@ theorem bare_ip_loopback_finish_sent {im : IpMemory} (s next : ifaceOn! lm im)
     (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
+    (unswept : sent.udp.leaving = 0#usize)
     (due : ss.tcp.due_at = 0#u64)
     (egress : iface.egress.InterfaceOf.egress_with_udp true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       { s with local_turns := 0#u8 } stamp ⟨[], none⟩ ss false = ok (true, next, ⟨[frame], none⟩,
@@ -146,7 +148,8 @@ theorem bare_ip_loopback_finish_sent {im : IpMemory} (s next : ifaceOn! lm im)
           called := false
           reported := false }, arrived_changed := false }) := by
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop, sockets.tcp.TcpSockets.egress_due, due,
-    egress, StackEffect.last_now_eq, end_egress_poll_quiet, noReports,
-    noneDeferred, sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
+    egress, StackEffect.last_now_eq, end_egress_poll_quiet, noReports, noneDeferred,
+    StackEffect.socketSet_finish_egress_poll_unswept, unswept, sockets.upper.SocketSet.finish_tcp_poll, pending, room,
+    StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

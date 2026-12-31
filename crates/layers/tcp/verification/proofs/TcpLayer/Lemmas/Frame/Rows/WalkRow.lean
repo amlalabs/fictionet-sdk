@@ -9,6 +9,7 @@ clauses (`RowClauses.of_cold`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopTimersDeferred
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -18,7 +19,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `walkRow` keeps the row clauses. -/
 theorem _root_.TcpLayerTopInv.RowClauses.walkRow {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     (b : Bool) {row : conn.Conn Bf Rn} (h : RowClauses laws config key row) :
     RowClauses laws config key (walkRow b row) := by
   refine h.of_cold (walkRow_cold_mask_sound b row h.cold_mask_sound) ?_

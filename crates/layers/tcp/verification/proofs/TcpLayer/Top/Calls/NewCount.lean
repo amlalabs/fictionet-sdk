@@ -28,7 +28,7 @@ theorem new_rows_count {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Conf
     (made : Tcp.new mem config arenas key = ok (some s)) :
     ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n ∧
       config.connections.val ≤ n.val := by
-  obtain ⟨-, -, ⟨n, counted, enough⟩, -⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨⟨n, counted, enough⟩, -⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   exact ⟨n, counted, enough⟩
 
 private theorem reset_rows_loop_count {B E R : Type}
@@ -55,7 +55,7 @@ theorem new_rows_count_kept {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
       config.connections.val ≤ n.val := by
-  obtain ⟨-, -, ⟨n, counted, enough⟩, -, -, ⟨_, reset, rfl⟩⟩ :=
+  obtain ⟨⟨n, counted, enough⟩, -, -, ⟨_, reset, rfl⟩⟩ :=
     (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   cases TcpEffect.reset_rows_effect.mp reset with
   | reset _ fold =>
@@ -69,7 +69,7 @@ theorem tcp_new_arenas_populated {mem : memory.Memory M Bf Rn Rw Ow} {config : m
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows = ok n) :
     ∀ i : Usize, i.val < n.val →
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some row) := by
-  obtain ⟨-, -, -, -, buffers, -⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨-, -, buffers, -⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   match TcpEffect.buffers_fit_effect.mp buffers with
   | .checked (count_read := read) (scan := scan) =>
     rw [counted] at read
@@ -149,7 +149,7 @@ theorem tcp_new_rows_populated {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨m, countedArena, countedHost, -⟩ := new_rows_count_kept rows made
   obtain rfl := Library.ok_inj (countedHost.symm.trans counted)
   have arenaPop := tcp_new_arenas_populated made countedArena
-  obtain ⟨-, -, -, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨-, -, -, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   cases TcpEffect.reset_rows_effect.mp reset with
   | reset countRead fold =>
     rw [countedArena] at countRead

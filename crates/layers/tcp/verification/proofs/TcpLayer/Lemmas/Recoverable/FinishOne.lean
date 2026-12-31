@@ -81,7 +81,7 @@ appends a pure `Own` extension `ext` at time `t` that finishes `c` (`IncFinished
 + `AckDeadlinesOkCalls`), preserves `HostReads` / `owedState` / `pendingReports` /
 `NonDecreasing`, and leaves every other record `n ≠ nm` and every earlier incarnation
 in `pre` untouched! -/
-theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
@@ -117,7 +117,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).latest (l ++ ext) ≤ t ∧
       (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
       AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
-      IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
+      IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c'
         (hostStaleOffer (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
         (hostHandedOff (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c') ∧
       TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ ext)) ∧ Finishes c c' := by
@@ -160,7 +160,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         (c'.own.any Ev.isRebuilt) →
       (∃ t0 cl0, c'.proto = c.proto ++ [.closed t0 cl0] ∨
         ∃ tx0, c'.proto = c.proto ++ [.sent tx0, .closed t0 cl0]) →
-      IncFinishedCalls cfgOf secret tolPpm cfg l' nm c'
+      IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg l' nm c'
         (hostStaleOffer (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
         (hostHandedOff (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) nm c') := by
     intro l' c' reads named hack' hfinAck' hno' hshape_p
@@ -199,7 +199,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).latest (l ++ ext) ≤ t ∧
         (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
         AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
-        IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
+        IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c'
         (hostStaleOffer (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
         (hostHandedOff (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c') ∧
       TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ ext)) ∧ Finishes c c' := by
@@ -208,26 +208,26 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       [.host (.conn nm (closeTag t cause)), .queueReport nm t .closedNormally, .pullReport t nm .closedNormally]
     let c1 := extendLast c (closeEv t cause)
     let c2 := extendLast c1 (.entry (.report t .closedNormally))
-    have hval1 : ValidTraceUntimed cfgOf secret net tolPpm c.agreed (c.proto ++ [.closed t cause]) :=
+    have hval1 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm c.agreed (c.proto ++ [.closed t cause]) :=
       validTraceUntimed_snoc_closed net c.agreed c.proto t cause htr.2.2.2.2.1
         (entry_time_le_of_proj ht_tr) hne hnrst (fun h => absurd h (by simp [hnpa])) hla htw hclose_ok
     have hent1 : entries c1.log = entries c.log ++ [.wire (.closed t cause)] := by
       unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
     have hproto1 : c1.proto = c.proto ++ [.closed t cause] := proto_extend c t cause
-    have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
+    have htr1 : EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)
         (c.own.any Ev.isRebuilt) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
         t cause (hc.elim Or.inl (Or.inr ∘ Or.inl))
         htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
-    have oldRead : c1.Ok cfgOf secret tolPpm cfg
+    have oldRead : c1.Ok (ownConfig cfgOf nm) secret tolPpm cfg
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
       · simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
         rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
       · exact htr1.cookie_eq (by simp [c1, extendLast, closeEv, List.any_append, Ev.isRebuilt])
-    have hre1 : IncReopens cfgOf secret tolPpm (pre ++ [c1]) := by
+    have hre1 : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c1]) := by
       apply incReopens_extendLast hnet hRec.2.1 hRec.2.2.1 hRec.2.2.2.1
       · rw [hproto1]; exact hval1
       · rw [hproto1, sndState_snoc_closed]
@@ -393,7 +393,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         subst net2
         have ht_tr2 : ∀ x ∈ entries c2.log, x.time ≤ t :=
           entries_time_le_of_hostReads hR2 ht_h2 hnm2 c2 (by rw [hcs2]; simp)
-        have hval3 : ValidTraceUntimed cfgOf secret net tolPpm c2.agreed (c2.proto ++ [.closed t .abort]) :=
+        have hval3 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm c2.agreed (c2.proto ++ [.closed t .abort]) :=
           validTraceUntimed_snoc_closed net c2.agreed c2.proto t .abort htr2.2.2.2.2.1
             (entry_time_le_of_proj ht_tr2)
             (by rw [hproto2]; exact abortTx_ended net c.pair c.proto _ t hnrst hne)
@@ -408,7 +408,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
               unfold abortMayRst at hab; simp only [Bool.and_eq_true, Bool.not_eq_true'] at hab
               rw [hab.2] at h1; cases h1)
             (fun _ => by rw [hproto2]; exact abortTx_pendingAbort net c.pair c.agreed c.proto _ t hno_rst)
-        have hstep3 := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort cfgOf secret net tolPpm cfg
+        have hstep3 := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort (ownConfig cfgOf nm) secret net tolPpm cfg
           c2.agreed (entries c2.log) c2.start.isReopened t (.wire (.closed t .abort)) (Or.inr rfl)
           htr2 hno2 ht_tr2 (by rw [proj_snoc_closed]; exact hval3)
           (fun _ => ⟨(entries c.log).length, by rw [hent2]; simp, by rw [hent2]; simp,
@@ -422,14 +422,14 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         have hent3 : entries c3.log = entries c2.log ++ [.wire (.closed t .abort)] := by
           unfold Conn.log c3 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
         have hproto3 : c3.proto = c2.proto ++ [.closed t .abort] := proto_extend c2 t .abort
-        have oldRead : c3.Ok cfgOf secret tolPpm cfg
+        have oldRead : c3.Ok (ownConfig cfgOf nm) secret tolPpm cfg
             (hostStaleOffer ((toHostLog l ++ [.conn nm (reclaimTag t)]) ++ [.conn nm (sentTag c1.pair tx m)]) (csSnoc (csSnoc cs nm pre c (.entry (.reclaimed t))) nm pre c1 (.entry (.sent tx m))) nm c2)
             (hostHandedOff ((toHostLog l ++ [.conn nm (reclaimTag t)]) ++ [.conn nm (sentTag c1.pair tx m)]) (csSnoc (csSnoc cs nm pre c (.entry (.reclaimed t))) nm pre c1 (.entry (.sent tx m))) nm c2) := by
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c3, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown2 ev h1; trivial
           · rw [hent3]; exact hstep3.1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c2.own _).symm
-        have hre3 : IncReopens cfgOf secret tolPpm (pre ++ [c3]) := by
+        have hre3 : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c3]) := by
           apply incReopens_extendLast (show network c2.pair = some net from hnet) hRec2.2.1 hRec2.2.2.1 hRec2.2.2.2.1
           · rw [hproto3]; exact hval3
           · rw [hproto3, sndState_snoc_closed]
@@ -543,14 +543,14 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         subst net1
         have ht_tr1 : ∀ x ∈ entries c1.log, x.time ≤ t :=
           entries_time_le_of_hostReads hR1 ht_h1 hnm1 c1 (by rw [hcs1]; simp)
-        have hval2 : ValidTraceUntimed cfgOf secret net tolPpm c1.agreed (c1.proto ++ [.closed t .abort]) :=
+        have hval2 : ValidTraceUntimed (ownConfig cfgOf nm) secret net tolPpm c1.agreed (c1.proto ++ [.closed t .abort]) :=
           validTraceUntimed_snoc_closed net c1.agreed c1.proto t .abort htr1.2.2.2.2.1
             (entry_time_le_of_proj ht_tr1) (by rw [hproto1]; exact hne)
             (by rw [hproto1]; exact hnrst) (fun _ => rfl)
             (fun h1 h2 => False.elim (hla ⟨by rwa [hproto1] at h1, by rwa [hproto1] at h2⟩))
             (fun h1 h2 => False.elim (htw ⟨by rwa [hproto1] at h1, by rwa [hproto1] at h2⟩))
             (fun h => by rw [hproto1, show c1.agreed = c.agreed from rfl, hno_ab] at h; cases h)
-        have hstep2 := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort cfgOf secret net tolPpm cfg
+        have hstep2 := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort (ownConfig cfgOf nm) secret net tolPpm cfg
           c1.agreed (entries c1.log) c1.start.isReopened t (.wire (.closed t .abort)) (Or.inr rfl)
           htr1 hno1 ht_tr1 (by rw [proj_snoc_closed]; exact hval2)
           (fun _ => ⟨(entries c.log).length, by rw [hent1]; simp, by rw [hent1]; simp,
@@ -560,14 +560,14 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
           unfold Conn.log c2 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
         have hproto2 : c2.proto = c.proto ++ [.closed t .abort] := by
           rw [proto_extend c1 t .abort, hproto1]
-        have oldRead : c2.Ok cfgOf secret tolPpm cfg
+        have oldRead : c2.Ok (ownConfig cfgOf nm) secret tolPpm cfg
             (hostStaleOffer (toHostLog l ++ [.conn nm (reclaimTag t)]) (csSnoc cs nm pre c (.entry (.reclaimed t))) nm c1)
             (hostHandedOff (toHostLog l ++ [.conn nm (reclaimTag t)]) (csSnoc cs nm pre c (.entry (.reclaimed t))) nm c1) := by
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c2, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown1 ev h1; trivial
           · rw [hent2]; exact hstep2.1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c1.own _).symm
-        have hre2 : IncReopens cfgOf secret tolPpm (pre ++ [c2]) := by
+        have hre2 : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c2]) := by
           apply incReopens_extendLast (show network c1.pair = some net from hnet) hRec1.2.1 hRec1.2.2.1 hRec1.2.2.2.1
           · rw [hproto2, ← hproto1]; exact hval2
           · rw [hproto2, hproto1, sndState_snoc_closed]

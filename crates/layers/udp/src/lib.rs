@@ -22,8 +22,8 @@ mod memory;
 pub use connected::{ConnectedUdp, Peer};
 
 pub use memory::{
-    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout,
-    queues_fit,
+    ADDRESSES, AddressList, Addresses, Arenas, Config, HostConfig, Memory, QueueSizes, RowMemory,
+    memory_fits, queues_fit,
 };
 
 use fictionet_core::Address;
@@ -250,6 +250,16 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             start: 0,
             len: 0,
             tail: 0,
+        }
+    }
+
+    /// How many entries and octets it has room for.
+    #[inline]
+    #[must_use]
+    pub fn sizes(&self) -> QueueSizes {
+        QueueSizes {
+            entries: self.meta.as_ref().len(),
+            payload_bytes: self.payload.as_ref().len(),
         }
     }
 
@@ -885,6 +895,12 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
         }
     }
 
+    /// Whether a bind may take the socket: it is bound to nothing, and its
+    /// queues have memory.
+    fn unbound(&self) -> bool {
+        (self.port == 0) && !self.rx.sizes().none()
+    }
+
     /// Makes the socket the receive port `req` asks for (RFC 768 User
     /// Interface: "the creation of new receive ports"; RFC 1122 4.1.5:
     /// "Applic layer can specify Local IP addr", "Applic layer specify wild
@@ -1161,8 +1177,6 @@ pub struct Udp<M: Memory> {
     /// Fragmentation Needed or Packet Too Big about a datagram one of its
     /// sockets sent ([`Learns`]), until the layer below is told.
     pub too_big: Option<TooBig>,
-    /// The configuration this layer was made with.
-    config: Config,
 }
 
 impl<M: Memory> Clone for Udp<M>
@@ -1187,25 +1201,20 @@ where
             deferred_at: self.deferred_at,
             bootstrap: self.bootstrap.clone(),
             too_big: self.too_big,
-            config: self.config,
         }
     }
 }
 
 impl<M: Memory> Udp<M> {
-    /// The layer for `config` and `host` on the arenas `arenas`; `None` when
-    /// `config.entries == 0`, the queues together do not fit a `usize`, a
+    /// The layer for `config` and `host` on the arenas `arenas`; `None` when a
     /// configured host address is a group address, the addresses carry
-    /// `any_ip`, there are fewer rows than
-    /// `layout(config)` says, a place below `count()` holds no socket, or a
-    /// socket's queues are not of its sizes.
+    /// `any_ip`, there are fewer rows than `config` has sockets, a place below
+    /// `count()` holds no socket, or a socket can't have its queues
+    /// ([`memory_fits`]).
     /// Clears every socket row and its queues so the returned layer starts
     /// empty with no bound receive ports.
     #[must_use]
     pub fn new(config: &Config, host: &HostConfig, arenas: Arenas<M>) -> Option<Self> {
-        if (config.entries == 0) | (config.payload_bytes < MIN_RECEIVE_BUFFER) {
-            return None;
-        }
         if (host.source4 != 0) & group4(host.source4) {
             return None;
         }
@@ -1215,15 +1224,11 @@ impl<M: Memory> Udp<M> {
         if any_group(&arenas.addresses) | arenas.addresses.any_ip() {
             return None;
         }
-        let need = layout(config);
-        if (need.entries_total == usize::MAX) | (need.payload_total == usize::MAX) {
-            return None;
-        }
         let count = arenas.rows.count();
-        if count < need.rows {
+        if count < config.sockets {
             return None;
         }
-        if !queues_fit(&arenas.rows, &need) {
+        if !queues_fit(&arenas.rows) {
             return None;
         }
         let Arenas { rows, addresses } = arenas;
@@ -1253,15 +1258,44 @@ impl<M: Memory> Udp<M> {
             deferred_at: u64::MAX,
             bootstrap: BootstrapMode::configured(),
             too_big: None,
-            config: *config,
         })
     }
 
-    /// The configuration this layer was made with: each queue has exactly its
-    /// `entries` and `payload_bytes`.
+    /// The size of each queue of the socket at `at`, if there is one.
     #[must_use]
-    pub const fn config(&self) -> Config {
-        self.config
+    pub fn queue_sizes(&self, at: usize) -> Option<QueueSizes> {
+        match self.rows.row(at) {
+            Some(row) => Some(row.rx.sizes()),
+            None => None,
+        }
+    }
+
+    /// Gives the socket at `at`, bound to nothing and with no datagram to
+    /// send, the empty queues of `replacement` in place of its own, which are
+    /// dropped. `false` when it is not such a socket or can't have those queues
+    /// ([`memory_fits`]): it then keeps its own, and `replacement` is dropped.
+    ///
+    /// With queues of no place at all a socket has no memory: BIND refuses it
+    /// until it is given some.
+    #[cold]
+    #[inline(never)]
+    pub fn refit(&mut self, at: usize, replacement: RowMemory<M::Meta, M::Payload>) -> bool {
+        let RowMemory { mut rx, mut tx } = replacement;
+        if !memory_fits(&rx, &tx) {
+            return false;
+        }
+        let Some(row) = self.rows.row_mut(at) else {
+            return false;
+        };
+        if (row.port != 0) | (row.tx.len > 0) {
+            return false;
+        }
+        rx.clear();
+        tx.clear();
+        row.rx = rx;
+        row.tx = tx;
+        row.waiting = 0;
+        true
     }
 }
 
@@ -2379,13 +2413,13 @@ impl<M: Memory> Udp<M> {
         false
     }
 
-    /// The first unbound socket row, if any.
+    /// The first unbound socket row with memory, if any.
     fn find_free_row(&self) -> Option<usize> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row(at)
-                && s.port == 0
+                && s.unbound()
             {
                 return Some(at);
             }
@@ -2469,7 +2503,7 @@ impl<M: Memory> Udp<M> {
     /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
     /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families,
     /// when an existing receive port overlaps (`BindRefusal::InUse`), and when
-    /// every socket row is already bound (`BindRefusal::TableFull`).
+    /// every socket row with memory is already bound (`BindRefusal::TableFull`).
     fn bind(&mut self, req: &BindRequest) -> ToUserCopied {
         if let Some((_, 0)) = req.remote {
             return FromUdp::Bound {
@@ -2502,7 +2536,7 @@ impl<M: Memory> Udp<M> {
         while at < count {
             if let Some(s) = self.rows.row(at) {
                 if s.port == 0 {
-                    if free == usize::MAX {
+                    if (free == usize::MAX) && s.unbound() {
                         free = at;
                     }
                 } else if overlaps(&s.receive_port(), req) {
@@ -2566,7 +2600,7 @@ impl<M: Memory> Udp<M> {
     /// section 3.2, 3.5), refusing with `BindRefusal::NoEphemeralPort` if none
     /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
     /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families
-    /// (`bind_invalid`), when there is no unbound socket at `at`
+    /// (`bind_invalid`), when there is no unbound socket with memory at `at`
     /// (`BindRefusal::TableFull`), and when an existing receive port overlaps
     /// (`BindRefusal::InUse`).
     pub fn bind_at(&mut self, at: usize, req: &BindRequest) -> BindOutcome {
@@ -2576,7 +2610,7 @@ impl<M: Memory> Udp<M> {
         let Some(s) = self.rows.row(at) else {
             return BindOutcome::Refused(BindRefusal::TableFull);
         };
-        if s.port != 0 {
+        if !s.unbound() {
             return BindOutcome::Refused(BindRefusal::TableFull);
         }
         if req.port == 0 {

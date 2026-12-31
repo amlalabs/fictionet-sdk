@@ -26,7 +26,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusHost
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s t : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} {found : Option Usize} {now : U64}
   {ends : conn.Ends}
 
@@ -36,7 +36,7 @@ def NoRoom (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsE
     ((owedLaw laws).view s.owed).length < st.replies.length + first.length
 
 /-- The host before the answer to a segment for the row `found`. It is ready for it once the resets are in the queue. -/
-structure BeforeAnswer (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+structure BeforeAnswer (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32) (s t : Tcp M Bf Rn Rw Ow)
     (l es : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (ends : conn.Ends) (found : Option Usize) (ready : Bool) :
     Prop where

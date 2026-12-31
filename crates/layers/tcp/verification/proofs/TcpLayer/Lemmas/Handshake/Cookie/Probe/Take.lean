@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The take on a seated window probe.** -/
 theorem probe_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : Aeneas.Std.U32}
     {start clocked after : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

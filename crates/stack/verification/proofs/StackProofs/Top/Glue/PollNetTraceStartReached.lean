@@ -13,14 +13,6 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- A new network tells the sizes of its UDP configuration. -/
-theorem PublicNetStart.udp_sizes {state : p.State} (start : PublicNetStart p state) :
-    state.sockets.udp.queue_entries = start.udpCfg.entries ∧
-      state.sockets.udp.queue_bytes = start.udpCfg.payload_bytes := by
-  obtain ⟨_, told, sizes⟩ := (socket_set_new_fields start.socketsNew).udpTold
-  cases Library.ok_inj (told.symm.trans (UdpLayerSim.udp_new_tells_config start.udpNew))
-  exact sizes
-
 /-- A fresh socket set has no datagram and no lookup on record, and no source check made. -/
 theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state) :
     Nonempty (PublicUdpStart start) := by
@@ -37,7 +29,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
       reached := by
         intro m cfgEq factsEq rowsEq historyEq accepted ended
         refine ⟨?_, ?_, ?_, udpRoomsMade_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-          start.socketsNew, ?_, by rw [accepted]; exact fun _ => rfl⟩
+          start.socketsNew, by rw [accepted]; exact fun _ => rfl⟩
         · rw [cfgEq, factsEq, rowsEq, historyEq, accepted]
           exact rows.carrier occupied ⟨rfl, rfl⟩
         · rw [cfgEq, factsEq, rowsEq, historyEq, accepted]
@@ -50,9 +42,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
           rw [historyEq]
           change false = (_ && true)
           rw [host, made.layerSendError]
-          rfl
-        · rw [cfgEq, start.udp_sizes.1, start.udp_sizes.2]
-          exact ⟨fun zero => made.entries (UScalar.eq_of_val_eq zero), made.cap.le⟩ }⟩
+          rfl }⟩
 
 /-- Every successful construction is a reached state. -/
 theorem public_net_constructed_reached {state : p.State} (start : PublicNetStart p state) :

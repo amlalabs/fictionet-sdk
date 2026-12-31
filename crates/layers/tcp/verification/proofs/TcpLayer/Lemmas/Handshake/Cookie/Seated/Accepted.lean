@@ -19,6 +19,7 @@ host's row invariant (`AcceptedSynRowFacts`).
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (TcpHostConfig RowPlaces)
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -33,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 `rebuiltSynSeg`) is accepted on, from the row `row` in LISTEN at `eff`, for
 `ends`, with the cookie's MSS `peerMss`. -/
 structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (config : memory.Config) (row a : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg)
+    (config : RowPlaces) (row a : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg)
     (ends : conn.Ends) (peerMss : U16) (peerIsn : U32) (deviceMtu : Aeneas.Std.U32) : Prop where
   facts : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row a ends eff
   bound : a.bound = row.bound
@@ -122,7 +123,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   probeSince : a.retrans.probe_since = seq.FAR
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -133,7 +134,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem Run.acceptedFacts
     (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    Accepted laws config row accepted eff sg ends peerMss peerIsn deviceMtu := by
+    Accepted laws (config.places (slotRecordId at_ row)) row accepted eff sg ends peerMss peerIsn deviceMtu := by
   have acc := run.accept
   obtain ⟨a1, hacc1, -, -, -, h1_bound, -, -, -, -, h1_ack_ow, -, -, -, h1_iss, -, h1_nxt, -,
       h1_win, h1_fin, h1_sbs, -, h1_sbl, h1_irs, h1_rnxt, -, h1_rbs, -, h1_rbl, -, h1_el, h1_rfin,

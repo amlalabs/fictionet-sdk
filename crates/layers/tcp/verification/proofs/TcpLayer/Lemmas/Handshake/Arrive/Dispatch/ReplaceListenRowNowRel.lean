@@ -100,7 +100,7 @@ theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
     (hstart : s0.owed_start = s.owed_start) (hlen : s0.owed_len = s.owed_len)
@@ -316,7 +316,7 @@ theorem rstFormOk_of_listen_ack (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
   exact ⟨by rw [hfl']; rfl, by rw [hsq, hitem_seq, hack]⟩
 
 theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)
     (hlis : row.state = .Listen)
@@ -490,6 +490,10 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hslot_b_to_a j r hsb with ⟨hja, hre, hsa⟩ | ⟨-, hsa⟩
             · subst j; subst r; exact ⟨at_, row2, hsa, hne, hid, by rw [← hid] at hrm ⊢; exact (hrm_iff inc).mpr hrm⟩
             · exact ⟨j, r, hsa, hne, hid, hrm⟩)
+        ungiven_places := hrows.ungiven_places.of_slots fun j r hs => by
+          rcases hslot_cases j r hs with ⟨rfl, rfl, held⟩ | ⟨-, held⟩
+          · exact ⟨row, held, .inl rfl⟩
+          · exact ⟨r, held, .inl rfl⟩
         unique_tcb := fun i1 i2 r1 r2 hne h1 h2 hf1 hf2 => by
           rcases hslot_cases i1 r1 h1 with ⟨hja1, hr1e, -⟩ | ⟨-, hb1⟩
           · subst i1; subst r1; exact False.elim (noPair hf1)

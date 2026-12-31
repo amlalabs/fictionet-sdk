@@ -12,22 +12,24 @@ set_option autoImplicit false
 namespace TcpLayerLate
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config config' : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {own own' cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
   {h h' : List LayerEv}
 
 /-- `cs` reads `l ++ es`. There the text of `inc` waited from its log `start` on until the end of `l`, and `inc` is
 still open. Then it waited so in the invariant's reading of `l`. -/
 theorem waited_before
+    (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config.receive_bytes deviceMtu)
+      (tcpNamedConfigOf config'.receive_bytes deviceMtu))
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (rel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h')
-    (reads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (rel' : TcpTopRel mem laws config' key cookieKey deviceMtu s' (l ++ es) h')
+    (reads' : HostReads (tcpNamedConfigOf config'.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) own' (tcpCookieTags cookieKey))
-    (rows' : RowsInv mem laws config key cookieKey deviceMtu s' own' (l ++ es))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (rows' : RowsInv mem laws config' key cookieKey deviceMtu s' own' (l ++ es))
+    (reads : HostReads (tcpNamedConfigOf config'.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog (l ++ es))) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (open_ : established inc.agreed inc.proto = true) {option : List Nat → Nat}
@@ -41,11 +43,12 @@ theorem waited_before
       current (own nm) (subLog nm (toHostLog l)).length = some (inc₀, inc₀.log) ∧ ended inc₀.proto = false ∧
       TookScale option inc₀.agreed inc₀.proto ∧
       StoodFrom (TextWaits inc₀.agreed) (entries inc₀.log) (entries start₀).length := by
-  obtain ⟨_, _, inc₀, active, called, named₀, same, live₀, shift, size⟩ := row_log_before reads₀ rows rel' reads' rows' reads
+  obtain ⟨_, _, inc₀, active, called, named₀, same, live₀, shift, size⟩ := row_log_before sizes reads₀ rows rel' reads' rows' reads
     named member live open_ first took at_ fun none_ => by
       have waits := stood.now.1.1
       rw [none_, Unsent.established (.inl rfl)] at waits
       cases waits
+  replace reads₀ := sizes.reads reads₀
   have last₀ : (own nm).getLast? = some inc₀ := called ▸ active.2.2.1
   have last := TcpLayerTopTimersFinished.getLast?_of_not_ended (reads.1 _ named).2.1 member live
   have join : subLog nm (toHostLog (l ++ es)) = subLog nm (toHostLog l) ++ subLog nm (toHostLog es) := by

@@ -18,7 +18,7 @@ theorem arrive_returns
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) (now : U64) (b : Bl) :
     ∃ out,
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
@@ -27,7 +27,7 @@ theorem arrive_returns
   | Upward record =>
     cases record with
     | Transport proto dg =>
-      obtain ⟨out, take⟩ := take_returns mem hM hP hRows hcfg hs dg
+      obtain ⟨out, take⟩ := take_returns mem hM hP hRows hs dg
       exact ⟨out, UdpEffect.arrive_of_run (now := now) (.transport (proto := proto) take)⟩
     | Error proto e =>
       obtain ⟨answer, report, _⟩ := report_spec mem hRows hs.count hs.config.addresses e

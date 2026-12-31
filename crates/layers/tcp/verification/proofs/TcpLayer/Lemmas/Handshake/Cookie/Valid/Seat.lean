@@ -47,7 +47,7 @@ namespace TcpLayerCookieValid
 /-- The seated row's receive MSS fits MMS_R: it is the device MSS, at most
 what the device carries (`accept_syn_with_mtu` at the device MTU). -/
 theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg}
     {ends : conn.Ends} {peerMss : U16} {peerIsn : U32} {accepted : conn.Conn Bf Rn} {ackOwed : Bool}
@@ -71,13 +71,13 @@ theorem seatValidHyp : SeatValidHyp := by
   have hlm := seated_receiveMss_le ctx.run
   have hpm : peerMss.val < 65536 := by have := peerMss.hBounds; simpa using this
   have hmss := sendMss_synRx net.version eff.val net si x (UInt32.ofBitVec peerIsn.bv) peerMss.val hpm
-  refine TcpLayerCookieHost.cookie_open_valid config.receive_bytes key net _ sh rfl rfl rfl rfl rfl rfl rfl
+  refine TcpLayerCookieHost.cookie_open_valid (config.receive_bytes nm) key net _ sh rfl rfl rfl rfl rfl rfl rfl
     (received_synRx _ _ _ _ _ _) (discardsSyn_synRx _ _ _ _ _ _ hbcast hvalid hspec) hgrp hmss rfl
     rfl (fun cap h => by simp [tcpLocalConfigOf] at h) (Nat.le_refl _) (fun h => by cases h)
     ⟨TcpLayerTopTimersRowEmitResidual.isnClockOk_tcp _ _,
       TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp _⟩
     (agreedOk_rs net.version _ _ sh hmss rfl rfl rfl rfl)
-    (sendOk_synAck config.receive_bytes key net _ sh rfl rfl (by rw [sh.r_data]; decide)
+    (sendOk_synAck (config.receive_bytes nm) key net _ sh rfl rfl (by rw [sh.r_data]; decide)
       (synAckTx_ack _ _ _ _ _ _ _) ctx.run.range
       (by
         intro v hv

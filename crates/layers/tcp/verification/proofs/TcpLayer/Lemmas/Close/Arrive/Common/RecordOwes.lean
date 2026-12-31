@@ -31,7 +31,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArriveCommon
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
   {i : Usize} {row : conn.Conn Bf Rn}
 
@@ -48,7 +48,7 @@ def MayEnd (inc : Inc Msg) : Prop :=
 theorem mayOweReset_of_mayEnd {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {source destination : U16}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -61,7 +61,7 @@ theorem mayOweReset_of_mayEnd {proto : U8} {dg : fictionet_interface_datagrams.D
     (four : HasFourTuple row.state)
     (ends : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc → MayEnd inc) :
-    MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+    MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row slot).connected four).matched
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last

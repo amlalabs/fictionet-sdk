@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The records step of a seated cookie confirmation.** See the module comment. -/
 theorem seated_recordsStep
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg} {at_ : Usize} {row c' : conn.Conn Bf Rn}
     {p : Pair Address} {a : Agreed}
@@ -65,7 +65,7 @@ theorem seated_recordsStep
     (hnfw2 : c'.state ≠ .FinWait2)
     -- The witness after the take: the host's reading (part b2), `RowsInv`
     -- (`seated_rowsInv`), `NotBeforeInv` and `DueInv` (part c).
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))

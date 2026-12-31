@@ -47,8 +47,7 @@ theorem TcpRel.deferred_steps (before : TcpRel mem laws config key cookieKey dev
     after.toRel.only_logged quiet rows.holders
     (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
   exact step_base kept base (base.of_rowsKept ⟨after, names⟩ rfl rows
-    (.of_stable (stable.mono fun _ _ _ step => step.2))
-    (TcpLayerNoHangs.deferred_fixed laws (.refl _) deferred).runs)
+    (.of_stable (stable.mono fun _ _ _ step => step.2)))
 
 end TcpTop
 

@@ -73,7 +73,7 @@ theorem waiting_for_v6_spec
       simp only [List.get_eq_getElem, List.getElem_mapIdx]
       split <;> exact ⟨_, rfl⟩⟩)
     exact ⟨_, waiting_for_v6_at mem access.row_mut run, .inr ⟨sock, { sock with tx },
-      sim_keep rows sim view inside access.row access.row_mut ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩ ⟨_, _, _, tx'⟩ rfl
+      sim_keep rows sim view inside access.row access.row_mut ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, UdpQueue.set_wait_sizes hM _ run⟩ ⟨_, _, _, tx'⟩ rfl
         fun _ matched => matched.wait hM run⟩⟩
 
 /-- The marks keep `Sim` and every send. -/
@@ -88,15 +88,16 @@ theorem failed_v6_spec
       RowsWithSends mem c { s with rows := after } q ups n g := by
   obtain ⟨after, run, each⟩ := failed_v6_marks mem hM rows sim.count (fun i sock inside read =>
     let ⟨_, _, _, held⟩ := (view.1 i sock inside read).tx; ⟨_, _, _, held.view⟩) now token
-  have keeps (new old : Socket M P) (h : LookupFailed mem token new old) : SameButSends new old := by
+  have keeps (new old : Socket M P) (h : LookupFailed mem token new old) : SameButSends mem new old := by
+    have sizes := UdpQueue.fail_v6_sizes hM _ h.marked
     rw [h.others]
-    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, sizes⟩
   have sends : RowsWithSends mem c { s with rows := after } q ups n g := each.sends keeps
     (fun new old sends h ⟨es, met, pay, held⟩ => by
       obtain ⟨_, queue⟩ := h.view hM held.view
       exact ⟨_, _, _, held.rewaited queue
         (List.forall₂_map_left_iff.2 (List.forall₂_same.2 fun _ _ => ⟨_, rfl⟩))⟩) view
-  exact ⟨after, run, each, sim_sockets sim (each.mono keeps) sends (sim.waits.congr fun i new inside read =>
+  exact ⟨after, run, each, sim_sockets rows sim (each.mono keeps) sends (sim.waits.congr fun i new inside read =>
     let ⟨old, was, h⟩ := each.back inside read
     ⟨old, was, fun quiet => by rw [h.others]; exact quiet⟩) sim.errs sim.sentBound, sends⟩
 
@@ -108,7 +109,7 @@ theorem failed_v6_each (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
     EachRow mem E table after := by
   refine .of_loop same_ joins (n := n)
     (loop := fun table at_ => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem table hop n at_)
-    (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) _ _ _ _ rfl run
+    (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) run
   · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_right stop]
   · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_left inside] at run
     obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run

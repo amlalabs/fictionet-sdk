@@ -48,7 +48,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `prepare` that gives nothing leaves no ACK due at its time. -/
 theorem prepare_none_acks {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h : List LayerEv} {cs' : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -83,7 +83,7 @@ theorem prepare_none_acks {mem : memory.Memory M Bf Rn Rw Ow}
 /-- For the `o = none` branch of `prepare_step`: `OnTime r l es (r.clock l now + 1) (r.clock l now)`
 follows directly from `prepare_none_quiet` + `recoverable_of_rel_due_at_sync`. -/
 theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

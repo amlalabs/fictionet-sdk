@@ -18,7 +18,7 @@ open StackGlue.Poll
 theorem tcpBusy_code (s : Settings) :
     TcpBusy codeOffsets s = TcpTop.LeftBusy s.tcp s.tcpKey s.cookieKey s.mtu := by
   unfold TcpBusy TcpTop.LeftBusy
-  rw [tcpRules_code, tcpHost_code, codeOffsets_cookie]
+  simp only [tcpRules_code, tcpHost_code, codeOffsets_cookie]
 
 theorem tcp_left {p : PublicProfile} {state : p.State} {m : PublicModel p} {n : Nat} {r : Records}
     (reached : PublicReached p state m) (records : RecordsOf n m r) {s : Settings}

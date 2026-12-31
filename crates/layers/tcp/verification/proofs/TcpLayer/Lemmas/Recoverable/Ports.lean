@@ -33,7 +33,7 @@ namespace TcpLayerTopRecoverable
 variable {Message : Type}
 
 section ExtendHelpers
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- Every `.sent` and `.received` entry in `entries c.log` of any incarnation
@@ -176,7 +176,7 @@ theorem hostReads_entries_ports_localAddr
       cs nm = pre_xs ++ ys →
       Linked (b?.map Inc.toConn) (ys.map Inc.toConn) →
       PairsLinked ys →
-      IncReopens cfgOf secret tolPpm ys →
+      IncReopens (ownConfig cfgOf nm) secret tolPpm ys →
       (∀ a r, ys = a :: r →
         (∀ x m, Entry.sent x m ∈ entries a.carried →
           x.seg.header.srcPort = a.pair.localSocket.port ∧
@@ -241,7 +241,7 @@ theorem hostReads_entries_ports_localAddr
           exact ha_car_start k hk_phase hnao_k hne_k
         · -- `k > a.carried.length`, so `a.log.take k = a.carried ++ a.own.take (k - a.carried.length)`.
           obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
-          have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
+          have hv_a : ValidTraceUntimed (ownConfig cfgOf nm) secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
           have hUserState_a : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
             htr_a.user_calls_state
           have hended_pre : ∀ m, m ≤ k → ended (proj (entries (a.log.take m))) = false := by

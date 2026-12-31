@@ -59,11 +59,15 @@ def sockets.udp.UdpSockets.remove
   let (o1, get_mut_back) ←
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
       sockets.UdpEntry) s «at»
-  let t1 ←
+  let (t1, i) ←
     match o1 with
-    | none => let s1 := get_mut_back none
-              ok (as_mut_back s1)
+    | none =>
+      let s1 := get_mut_back none
+      let t2 := as_mut_back s1
+      ok (t2, self.leaving)
     | some e =>
+      do
+      let i1 ← self.leaving + 1#usize
       let s1 :=
         get_mut_back (some
           {
@@ -74,8 +78,10 @@ def sockets.udp.UdpSockets.remove
               error := none,
               pending := sockets.udp.Pending.NONE
           })
-      ok (as_mut_back s1)
+      let t2 := as_mut_back s1
+      ok (t2, i1)
   sockets.udp.UdpSockets.free_if_settled UdpMemoryInst
-    { self with udp := { self.udp with rows := t }, entries := t1 } «at»
+    { self with udp := { self.udp with rows := t }, entries := t1, leaving := i
+    } «at»
 
 end fictionet_stack

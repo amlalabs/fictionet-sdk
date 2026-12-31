@@ -174,12 +174,12 @@ theorem estTail_react (t : Nat) (rtt : Option Nat) (cg : CongestionVars) (urg : 
 read from then on under `a'`. `hrest`: the host events after the arrival's
 are the burst's reactions, on record `nm`. `htr`: the endpoint rules of the
 new log (`synAck_trace`). -/
-theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem synAck_hostReads {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -196,11 +196,11 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf (rb nm) deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
         (inc.own.any Ev.isRebuilt)) :
-    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) (tcpCookieTags cookieKey) := by
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_agreed_swap a' hR hnm hcs hstart hnp

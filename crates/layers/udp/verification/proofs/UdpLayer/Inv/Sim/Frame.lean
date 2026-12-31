@@ -67,9 +67,10 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
     have o1 : n' = n := ho .count (by decide)
     rw [e1, o1]
     exact h
-  case slots =>
+  case sockets =>
     have e1 : s'.rows = s.rows := hs .rows (by decide)
-    rw [e1]
+    have o1 : q'.sockets = q.sockets := ho .sockets (by decide)
+    rw [e1, o1]
     exact h
   case ports =>
     have e1 : s'.rows = s.rows := hs .rows (by decide)
@@ -111,7 +112,7 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
     obtain ⟨g, hg, hgn, hp⟩ := h
     refine ⟨g, fun i si hi hsi => ?_, fun i hi hsi => ?_, hp⟩
     · have r := hg i si hi hsi
-      exact ⟨by rw [o3]; exact r.handle, by rw [o2]; exact r.rx, r.tx⟩
+      exact ⟨by rw [o3]; exact r.handle, by rw [o2]; exact r.rx, r.tx, r.slot⟩
     · rw [o3]
       exact hgn i hi hsi
   case far =>

@@ -1,20 +1,27 @@
 //! TCP: listeners, connections and their calls, each the Rust API's call
 //! of the same name.
+#![expect(
+    clippy::result_large_err,
+    reason = "a refused close hands the listener back to its record"
+)]
 
 use fictionet_net::socket::LocalPort;
+use fictionet_net::socket::tcp::{TcpBuffers as RustBuffers, TcpOptions as RustOptions};
 
 use crate::args::{Buffer, Put, optional, slice, value};
 use crate::error::Code;
 use crate::network::Network;
 use crate::state::{Net, Out, State, TcpSlot, enter, run};
-use crate::types::{Endpoint, Handle, TcpListener, TcpOptions, TcpStatus, TcpStream};
+use crate::types::{Endpoint, Handle, TcpBuffers, TcpListener, TcpOptions, TcpStatus, TcpStream};
+
+/// The sizes at `buffers`: the defaults for null.
+fn sizes(buffers: Option<TcpBuffers>) -> RustBuffers {
+    buffers.map_or_else(RustBuffers::new, |b| b.rust())
+}
 
 /// The settings at `options`, checked: the defaults for null.
-fn settings(options: Option<TcpOptions>) -> Result<fictionet_net::socket::tcp::TcpOptions, Code> {
-    options.map_or_else(
-        || Ok(fictionet_net::socket::tcp::TcpOptions::new()),
-        |o| o.rust(),
-    )
+fn settings(options: Option<TcpOptions>) -> Result<RustOptions, Code> {
+    options.map_or_else(|| Ok(RustOptions::new()), |o| o.rust())
 }
 
 /// Takes the socket out of the record `h` names and gives it to `give`;
@@ -38,8 +45,10 @@ fn give_up<H: Handle>(
 /// Listens on `*local` and writes the listener in `*listener`: lwIP's
 /// `tcp_new`, `tcp_bind` and `tcp_listen`.
 ///
-/// No address in `*local` is every address. `*options` (null: the
-/// defaults) are the settings every connection it takes has.
+/// No address in `*local` is every address. `backlog` clients can wait for
+/// `fnet_accept`; memory for all of them is taken here. `*buffers` and
+/// `*options` (null: the defaults) are the sizes and the settings every
+/// connection it takes has.
 ///
 /// # Safety
 ///
@@ -49,11 +58,20 @@ fn give_up<H: Handle>(
 pub unsafe extern "C" fn fnet_listen(
     net: *mut Net,
     local: *const Endpoint,
+    backlog: usize,
+    buffers: *const TcpBuffers,
     options: *const TcpOptions,
     listener: *mut TcpListener,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (local, options, out) = unsafe { (value(local), optional(options), Put::new(listener)) };
+    let (local, buffers, options, out) = unsafe {
+        (
+            value(local),
+            optional(buffers),
+            optional(options),
+            Put::new(listener),
+        )
+    };
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
@@ -61,7 +79,7 @@ pub unsafe extern "C" fn fnet_listen(
         let (local, out) = (local?.listen()?, out?);
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let l = s.net.listen(local, options)?;
+        let l = s.net.listen(local, backlog, sizes(buffers), options)?;
         out.put(s.fill_tcp(at, TcpSlot::Listener(l)));
         Ok(())
     })
@@ -70,8 +88,8 @@ pub unsafe extern "C" fn fnet_listen(
 /// Writes in `*stream` the connection `listener` took once its handshake
 /// is done: lwIP's `tcp_accept` callback, called after a poll.
 ///
-/// `FNET_ERR_WOULD_BLOCK` while there is none. The listener keeps
-/// listening, on a fresh row.
+/// `FNET_ERR_WOULD_BLOCK` while there is none. The listener takes a new
+/// socket in its place, so another client can wait.
 ///
 /// # Safety
 ///
@@ -98,8 +116,9 @@ pub unsafe extern "C" fn fnet_accept(
     })
 }
 
-/// Writes in `*listening` 1 if the listener has a row listening now, 0
-/// while it waits for a free row.
+/// Writes in `*listening` whether the listener can take another client now: 1
+/// if it can or is just taking one, 0 while as many as its backlog wait for `fnet_accept`, or there
+/// is no memory for more.
 ///
 /// # Safety
 ///
@@ -154,8 +173,8 @@ pub unsafe extern "C" fn fnet_listener_close(net: *mut Net, listener: *mut TcpLi
 /// Connects to `*remote` and writes the connection in `*stream`: lwIP's
 /// `tcp_connect`.
 ///
-/// It goes from `*local` (null, or port 0: an ephemeral port), with the
-/// settings `*options` (null: the defaults). Only the SYN is queued: it
+/// It goes from `*local` (null, or port 0: an ephemeral port), with buffers of
+/// the sizes `*buffers` and the settings `*options` (null: the defaults). Only the SYN is queued: it
 /// goes at the next poll, and the status's `may_send` turns 1 when the
 /// handshake is done. `FNET_ERR_UNADDRESSABLE` when no route leads there.
 ///
@@ -168,14 +187,16 @@ pub unsafe extern "C" fn fnet_connect(
     net: *mut Net,
     remote: *const Endpoint,
     local: *const Endpoint,
+    buffers: *const TcpBuffers,
     options: *const TcpOptions,
     stream: *mut TcpStream,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (remote, local, options, out) = unsafe {
+    let (remote, local, buffers, options, out) = unsafe {
         (
             value(remote),
             optional(local),
+            optional(buffers),
             optional(options),
             Put::new(stream),
         )
@@ -191,7 +212,7 @@ pub unsafe extern "C" fn fnet_connect(
         };
         let options = settings(options)?;
         let at = s.free_tcp()?;
-        let c = s.net.connect(remote, local, options)?;
+        let c = s.net.connect(remote, local, sizes(buffers), options)?;
         out.put(s.fill_tcp(at, TcpSlot::Stream(c)));
         Ok(())
     })
@@ -384,7 +405,7 @@ pub unsafe extern "C" fn fnet_tcp_shutdown(net: *mut Net, stream: TcpStream) -> 
 }
 
 /// Closes the connection `*stream` gracefully and clears `*stream`: the
-/// FIN goes after the queued data at a later poll, and the row is free
+/// FIN goes after the queued data at a later poll, and the socket is free
 /// once the connection has closed. lwIP's `tcp_close`.
 ///
 /// # Safety

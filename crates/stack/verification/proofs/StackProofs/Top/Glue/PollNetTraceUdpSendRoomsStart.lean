@@ -21,14 +21,13 @@ theorem udpRoomsMade_of_new
     {cfg : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas UM U P Rows Addr}
     {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpHost : Udp UM U P Rows Addr} {udpEntries : UE}
-    {id : U32} {caps : sockets.Capacities} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {id : U32} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (newUdp : Udp.new (udpMemOf udp) cfg host arenas = ok (some udpHost))
-    (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) caps =
+    (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) =
       ok (.Ok ss)) : UdpRoomsMade udp ss.udp := by
   intro es slot entry read here stands
-  have inside := (List.getElem?_eq_some_iff.mp here).1
-  have empty := (udpSocketTableInv_of_new rows entries newUdp newSockets).2 es read slot inside
-  obtain rfl := Option.some.inj (here.symm.trans empty)
+  obtain ⟨_, _, empty⟩ := udpSocketTable_of_new rows entries newUdp newSockets
+  obtain rfl := empty es read entry (List.mem_of_getElem? here)
   exact absurd (by simp only [sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]) stands
 
 #print axioms udpRoomsMade_of_new

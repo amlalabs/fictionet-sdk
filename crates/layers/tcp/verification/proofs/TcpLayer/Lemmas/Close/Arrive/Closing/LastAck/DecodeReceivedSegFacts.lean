@@ -119,7 +119,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The closed-row facts against the ticked row are the facts against the
 stored row: the tick changes only the row clock. -/
 theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {i : Usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {i : Usize}
     {row c' : conn.Conn Bf Rn} {n now1 : U64}
     (h : LastAckCloseRel laws config deviceMtu i { row with now := n } c' now1) :
     LastAckCloseRel laws config deviceMtu i row c' now1 :=
@@ -130,7 +130,7 @@ the quiet tick, is written back with its normal close report after the
 decoded arrival closes it. -/
 theorem take_general_lastAck_closed_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config)
+    (config : RowPlaces)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -223,7 +223,7 @@ acknowledges our FIN runs on the ticked row, closes it, and the host keeps
 `TcpTopRel` with the burst at the call's clock and on time. -/
 theorem lastAck_close_take_general_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now now1 : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -234,7 +234,7 @@ theorem lastAck_close_take_general_ticked
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNb : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -269,7 +269,7 @@ theorem lastAck_close_take_general_ticked
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -337,21 +337,21 @@ theorem lastAck_close_take_general_ticked
     decoded.fields.source_port decoded.fields.destination_port
   have hreset := hRows.live_no_reset i row hact.1
     (by rw [hla]; exact conn.State.noConfusion)
-  have hwf0 : SlotWf laws config deviceMtu cs l i { row with now := now1 } :=
-    slotWf_now laws config (hRows.slot_wf i row hact.1) rfl hle
+  have hwf0 : SlotWf laws (config.places (slotRecordId i row)) deviceMtu cs l i { row with now := now1 } :=
+    slotWf_now laws (config.places (slotRecordId i row)) (hRows.slot_wf i row hact.1) rfl hle
   have hwake0 : ¬ (({ row with now := now1 } : conn.Conn Bf Rn).timers.wake ≤
       ({ row with now := now1 } : conn.Conn Bf Rn).now ∧
       ({ row with now := now1 } : conn.Conn Bf Rn).timers.wake < seq.FAR) := hwake
   obtain ⟨ackRow, hack, -, hframe, harr, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
-    laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
+    laws (config.places (slotRecordId i row)) { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle
       (by rw [hnow1_clk]; exact Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now,
             by rw [← hrel.clock_inv.clock_eq]; exact hrel.clock_inv.clock_lt_far⟩)) hla hreset hwake0 hends
     hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩
     (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked (row := row) hR hRows hact.1 hla) hfin reply c' run
-  have hclose : LastAckCloseRel laws config deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
+  have hclose : LastAckCloseRel laws (config.places (slotRecordId i row)) deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
-    take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
+    take_general_lastAck_closed_ticked mem laws (config.places (slotRecordId i row)) s0 net bytes sy ce now1 now1 hdec hseg hign
       hfind0 hslot0 hla hclk0 hle hwake htw harr hclose
   have hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcount0.trans hsame.1

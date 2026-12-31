@@ -383,7 +383,7 @@ end Closes
 
 /-- The obligation of the call `q` over the carried relation, with its log steps `steps` at the time
 of the call and its answer. -/
-def CallSteps (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def CallSteps (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (q : HostQ)
     (steps : Nat → HostA → List (CallsEv Msg)) : Prop :=
@@ -394,7 +394,7 @@ def CallSteps (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c
       (h ++ [.above (.call q), .up (.answer x)]) ∧
     r.At t (steps t x) ∧ OnTime r l (steps t x) t t
 
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {q : HostQ}
   {steps : Nat → HostA → List (CallsEv Msg)}
@@ -416,7 +416,7 @@ theorem CallSteps.intro {x : HostA} {after : Tcp M Bf Rn Rw Ow} {es : List (Call
 
 /-- `CallSteps` at a named witness `cs`, with the step of the records. -/
 def CallStepsRecords (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (now : U64) (q : HostQ) (steps : Nat → HostA → List (CallsEv Msg)) : Prop :=
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -435,7 +435,7 @@ theorem CallStepsRecords.toObl {cs : Nat → List (Inc Msg)}
 /-- A call whose steps are named at every witness has them over the carried relation. -/
 theorem callSteps_of_records (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l →
       DueInv deviceMtu mem laws s cs l →

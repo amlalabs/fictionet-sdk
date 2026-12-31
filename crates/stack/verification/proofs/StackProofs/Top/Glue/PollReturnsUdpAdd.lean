@@ -1,14 +1,19 @@
-import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Lemmas.OwnedSocketSetNew
 import StackProofs.Top.Glue.PollNetTraceReached
+import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollPublicUdpTableAdd
+import StackProofs.Top.Glue.PollReturnsAsk
+import UdpLayer.Top.RefitRow
 
 /-! # `add_udp` returns
 
-The table counts the entries in use. So where the scan finds a free entry the count is below the
-number of entries, and one more fits. The scan frees a leaving row on the way, which keeps this. -/
+The table counts the entries in use. So where an entry is free the count is below the number of entries, and one more
+fits. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
-open Machines.Storage
+open Machines.Storage StackEffect UdpLayerTop
+open StackEffect.StorageSliceVec (UdpMemoryLaws UdpStorageLaws)
+open fictionet_layer_udp.memory (QueueSizes)
 
 set_option autoImplicit false
 
@@ -16,169 +21,121 @@ namespace StackGlue.Poll
 
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
+variable {table : sockets.udp.UdpSockets UM UE U P Rows Addr} {capacity at_ : Usize}
 
-private theorem tag_of_returns (set generation : U32) : ∃ tag, sockets.tag_of set generation = ok tag := by
-  unfold sockets.tag_of
-  simp only [lift, Std.bind_ok]
-  obtain ⟨_, shifts, _, _⟩ := Library.ok_of_spec
-    (U64.ShiftLeft_IScalar_spec (x := UScalar.cast .U64 set) (y := 32#i32) (by decide) (by decide))
-  simp only [shifts, Std.bind_ok]
-  exact ⟨_, rfl⟩
+/-- A free row takes a name. -/
+private theorem name_returns (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (occupied : UdpSocketOccupiedTable udp table capacity)
+    (free : UdpRowFree udp table at_) : ∃ r, sockets.udp.UdpSockets.name udp table at_ = ok r := by
+  obtain ⟨entries, read, -, used, -⟩ := occupied.backing
+  obtain ⟨_, e, again, here, state, young⟩ := free.entry
+  cases Library.ok_inj (read.symm.trans again)
+  obtain ⟨_, _, again, lent, -⟩ := entriesLaw table.entries
+  cases Library.ok_inj (read.symm.trans again)
+  have room : table.count.val < entries.val.length := by
+    refine used ▸ Nat.lt_of_le_of_ne List.countP_le_length fun all => ?_
+    have := List.countP_eq_length.mp all e (List.mem_of_getElem? ((slice_getElem?_eq_val ..).symm.trans here))
+    simp [udpEntryOccupied, state] at this
+  obtain ⟨count, counts, -⟩ := Library.ok_of_spec (Usize.add_spec (x := table.count) (y := 1#usize)
+    (Nat.le_trans room entries.property))
+  obtain ⟨generation, ages, -⟩ := Library.ok_of_spec (U32.add_spec (x := e.generation) (y := 1#u32) (by
+    have young : e.generation.val < core.num.U32.MAX.val := young
+    simp only [core.num.U32.MAX, U32.rMax] at young
+    scalar_tac))
+  obtain ⟨tag, tagged⟩ := tag_of_exists table.set generation
+  obtain ⟨row, width, -⟩ := row_u32_answers at_
+  unfold sockets.udp.UdpSockets.name
+  simp only [lent, core.slice.Slice.get_mut, here, width, ages, tagged, counts, Std.bind_ok, uncurry_apply_pair]
+  cases row <;> exact ⟨_, rfl⟩
 
-private theorem free_if_settled_returns (rows : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {table : UdpSocks} {slot : Usize} {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry}
-    (read : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok entries)
-    (picked : entries[slot]? = some entry) :
-    ∃ after, sockets.udp.UdpSockets.free_if_settled udp table slot = ok after := by
-  unfold sockets.udp.UdpSockets.free_if_settled
-  rw [udpSockets_leaving_of_entry read picked, Std.bind_ok]
-  cases entry.state with
-  | Free | Named => exact ⟨_, rfl⟩
-  | Leaving =>
-    obtain ⟨row, _, rowRead, rowMut⟩ := rows.1 table.udp.rows slot
-    obtain ⟨seen, _, readSeen, mutate, _⟩ := entriesLaw table.entries
-    obtain rfl := Library.ok_inj (readSeen.symm.trans read)
-    simp only [↓reduceIte, sockets.udp.UdpSockets.tx_len, rowRead, Std.bind_ok]
-    cases row <;> simp only [Std.bind_ok] <;> split <;> first
-      | exact ⟨_, rfl⟩
-      | (simp only [rowMut, mutate, core.slice.Slice.get_mut, picked, lift, Std.bind_ok, uncurry_apply_pair]
-         exact ⟨_, rfl⟩)
+variable (layer : UdpStorageLaws (udpMemOf udp)) (memory : UdpMemoryLaws udp)
+include layer memory
 
-private theorem add_loop_returns (rowsLaw : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (id : U32) (capacity : Usize) :
-    ∀ (left : Nat) (table : UdpSocks) (at_ : Usize), capacity.val - at_.val ≤ left →
-      UdpSocketOccupiedTable udp table capacity → table.set = id →
-      ∃ r, sockets.udp.UdpSockets.add_from_loop udp table.set table.udp table.entries table.count table.queue_entries
-        table.queue_bytes at_ id capacity = ok r := by
-  intro left
-  induction left with
-  | zero =>
-    intro table at_ bound _ _
-    rw [sockets.udp.UdpSockets.add_from_loop.eq_def, ite_eq_right (by
-      intro less; change at_.val < capacity.val at less; omega)]
-    exact ⟨_, rfl⟩
-  | succ left ih =>
-    intro before at_ bound occupied same
-    rw [sockets.udp.UdpSockets.add_from_loop.eq_def]
-    split
-    case isFalse => exact ⟨_, rfl⟩
-    case isTrue less =>
-    have less : at_.val < capacity.val := less
-    obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-    have closer : capacity.val - next.val ≤ left := by rw [sum]; change capacity.val - (at_.val + 1) ≤ left; omega
-    have at_entry : ∀ {one : UdpSocks}, UdpSocketOccupiedTable udp one capacity → ∃ entries entry,
-        udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref one.entries = ok entries ∧
-          entries[at_]? = some entry := by
-      intro one table
-      obtain ⟨entries, read, length, _, _⟩ := table.backing
-      have inside : at_.val < entries.val.length := by rw [← Slice.length, length]; exact less
-      exact ⟨entries, entries.val[at_.val], read, by rw [slice_getElem?_eq_val, List.getElem?_eq_getElem inside]⟩
-    obtain ⟨entries₀, entry₀, read₀, picked₀⟩ := at_entry occupied
-    obtain ⟨mid, frees⟩ := free_if_settled_returns rowsLaw entriesLaw read₀ picked₀
-    obtain ⟨_, _, exactStep⟩ := udpSockets_reclaim_exact rowsLaw entriesLaw read₀ picked₀ frees
-    have midTable := exactStep.preserves_occupancy occupied read₀ picked₀
-    have midSet : mid.set = id := by
-      cases exactStep with
-      | kept _ kept => rw [kept]; exact same
-      | freed _ _ fields _ _ _ => exact (congrArg sockets.udp.UdpSockets.set fields).trans same
-    obtain ⟨entries, entry, read, picked⟩ := at_entry midTable
-    obtain ⟨_, back, readAgain, borrow, written⟩ := entriesLaw mid.entries
-    obtain rfl := Library.ok_inj (read.symm.trans readAgain)
-    simp only [show sockets.udp.UdpSockets.free_if_settled udp
-      { set := before.set, udp := before.udp, entries := before.entries, count := before.count,
-        queue_entries := before.queue_entries, queue_bytes := before.queue_bytes } at_ = ok mid from frees,
-      Std.bind_ok, borrow, uncurry_apply_pair, core.slice.Slice.get_mut, picked, adds]
-    have inside := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries at_).symm ▸ picked)).1
-    have old := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries at_).symm ▸ picked)).2
-    have rewritten : entries.set_opt at_ (some entry) = entries := by
-      apply Slice.ext
-      rw [Slice.set_opt_val_eq, list_set_opt_some, ← old, List.set_getElem_self]
-    have skips := ih { mid with entries := back (entries.set_opt at_ (some entry)) } next closer (by
-      obtain ⟨seen, ref, length, count, facts⟩ := midTable.backing
-      obtain rfl := Library.ok_inj (ref.symm.trans read)
-      exact ⟨midTable.rowCount, _, by rw [rewritten]; exact written _ rfl, length, count, facts⟩) midSet
-    cases state : entry.state with
-    | Named | Leaving => simpa [state] using skips
-    | Free =>
-      simp only [Std.bind_ok, ↓reduceIte]
-      split
-      case isFalse => exact skips
-      case isTrue young =>
-      have young' : entry.generation.val < U32.max := by
-        have : entry.generation.val < core.num.U32.MAX.val := young
-        simpa [core.num.U32.MAX, U32.rMax, U32.max, U32.numBits] using this
-      obtain ⟨generation, ages, aged⟩ := Library.ok_of_spec
-        (U32.add_spec (x := entry.generation) (y := 1#u32) (by change entry.generation.val + 1 ≤ U32.max; omega))
-      obtain ⟨tag, tags⟩ := tag_of_returns id generation
-      obtain ⟨more, counts, moreVal⟩ := Library.ok_of_spec (Usize.add_spec (x := mid.count) (y := 1#usize) (by
-        obtain ⟨seen, ref, _, count, _⟩ := midTable.backing
-        obtain rfl := Library.ok_inj (read.symm.trans ref)
-        have free : udpOccupiedCount entries.val < entries.val.length := by
-          refine Nat.lt_of_le_of_ne List.countP_le_length fun all => ?_
-          have := List.countP_eq_length.mp all _ (List.getElem_mem inside)
-          rw [old] at this
-          simp [udpEntryOccupied, state] at this
-        have most : entries.val.length ≤ Usize.max := entries.property
-        change mid.count.val + 1 ≤ Usize.max
-        omega))
-      obtain ⟨row, width⟩ : ∃ row, sockets.row_u32 at_ = ok row := by
-        unfold sockets.row_u32
-        simp only [lift, Std.bind_ok]
-        split <;> exact ⟨_, rfl⟩
-      simp only [ages, tags, counts, width, Std.bind_ok]
-      cases row with
-      | some _ => exact ⟨_, rfl⟩
-      | none =>
-        let minted : UdpSocks :=
-          { mid with entries := back (entries.set_opt at_ (some (udpMintedEntry generation tag))), count := more }
-        have mint : UdpSlotMint udp mid minted at_ generation tag :=
-          ⟨⟨entries, entry, read, picked, state, young, aged, written _ (by simp [Slice.length])⟩,
-            by rw [midSet]; exact tags, rfl, moreVal⟩
-        exact ih minted next closer (mint.keeps_occupancy midTable) midSet
+/-- A row is given queues, or none. -/
+private theorem fits_returns (table : UdpSocks) (at_ : Usize) (sizes : QueueSizes) : ∃ given rows,
+    udp.row_memory table.udp.rows sizes = ok (given, rows) ∧ ∀ new, given = some new →
+      ∃ did host, Udp.refit (udpMemOf udp) { table.udp with rows } at_ new = ok (did, host) := by
+  obtain ⟨given, rows, brought, -⟩ := memory.rowMemory table.udp.rows sizes
+  exact ⟨given, rows, brought, fun new _ =>
+    UdpLayerTop.refit_answers layer.metas layer.payload layer.rows { table.udp with rows } at_ new⟩
 
-private theorem add_from_returns (rowsLaw : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {table : UdpSocks} {capacity : Usize}
-    (occupied : UdpSocketOccupiedTable udp table capacity) (start : Usize) :
-    ∃ r, sockets.udp.UdpSockets.add_from udp table start = ok r := by
-  obtain ⟨⟨_, _, _, _, _, _, _⟩, run⟩ := add_loop_returns rowsLaw entriesLaw table.set capacity _ table start (Nat.le_refl _) occupied rfl
-  unfold sockets.udp.UdpSockets.add_from sockets.udp.UdpSockets.rows
-  rw [occupied.rowCount, Std.bind_ok, run, Std.bind_ok]
-  exact ⟨_, rfl⟩
+/-- What is left of `fitted_row` once it has its row, whose queues are `given`. -/
+local macro "row_fits " given:term : tactic => `(tactic| (
+  obtain ⟨new, _, brought, fits⟩ := $given
+  simp only [brought, Std.bind_ok, uncurry_apply_pair]
+  cases new with
+  | none => exact ⟨_, _, rfl⟩
+  | some new =>
+    obtain ⟨did, _, refit⟩ := fits new rfl
+    simp only [refit, Std.bind_ok, uncurry_apply_pair]
+    cases did <;> exact ⟨_, _, rfl⟩))
 
-theorem udpSockets_add_returns (rowsLaw : RowsLawful (udpRowsOf udp))
-    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (law : UdpGrowLawful udp) {table : UdpSocks} {capacity : Usize}
-    (occupied : UdpSocketOccupiedTable udp table capacity) : ∃ r, sockets.udp.UdpSockets.add udp table = ok r := by
-  obtain ⟨⟨answer, searched⟩, search⟩ := add_from_returns rowsLaw entriesLaw occupied 0#usize
-  unfold sockets.udp.UdpSockets.add sockets.udp.UdpSockets.rows
-  simp only [occupied.rowCount, search, Std.bind_ok, uncurry_apply_pair]
-  cases answer with
-  | Ok _ =>
-    simp only [core.result.Result.is_ok, Std.bind_ok, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  | Err _ =>
-    have room := (udpSockets_add_native_exact rowsLaw entriesLaw occupied search).2
-    obtain ⟨more, _, grew, grown, -⟩ := udpSockets_grow_exact rowsLaw law room.rowCount
-    obtain ⟨_, counted, -⟩ := grown.count room.rowCount
-    simp only [core.result.Result.is_ok, Bool.false_eq_true, ↓reduceIte, grew, Std.bind_ok, uncurry_apply_pair]
+private theorem fitted_row_returns (occupied : UdpSocketOccupiedTable udp table capacity) (sizes : QueueSizes) :
+    ∃ found after, sockets.udp.UdpSockets.fitted_row udp table sizes = ok (found, after) := by
+  obtain ⟨_, read, -⟩ := occupied.backing
+  obtain ⟨found, looked, -⟩ := udpSockets_free_row_spec (least := .NONE)
+    (queue_sizes_answers _ layer.metas layer.payload layer.rows table.udp) occupied.rowCount read
+  have rows : sockets.udp.UdpSockets.rows udp table = ok capacity := occupied.rowCount
+  simp only [sockets.udp.UdpSockets.fitted_row, rows, looked, Std.bind_ok]
+  cases found with
+  | none =>
+    obtain ⟨more, larger, ran, -⟩ := udpSockets_grow_exact layer.rows memory occupied.rowCount
+    simp only [ran, Std.bind_ok, uncurry_apply_pair]
     cases more with
-    | false => exact ⟨_, rfl⟩
-    | true => exact add_from_returns rowsLaw entriesLaw (grown.occupied room counted) capacity
+    | false => exact ⟨_, _, rfl⟩
+    | true =>
+      simp only [↓reduceIte]
+      row_fits fits_returns layer memory larger capacity sizes
+  | some at_ => row_fits fits_returns layer memory table at_ sizes
+
+theorem udpSockets_add_returns (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) (occupied : UdpSocketOccupiedTable udp table capacity)
+    (buffers : sockets.layout.UdpBuffers) : ∃ r, sockets.udp.UdpSockets.add udp table buffers = ok r := by
+  obtain ⟨fits, asked, whether⟩ := sizes_fit_iff ⟨buffers.datagrams, buffers.bytes⟩
+  simp only [sockets.udp.UdpSockets.add, sockets.layout.queue_sizes, asked, Std.bind_ok]
+  cases fits with
+  | false => exact ⟨_, rfl⟩
+  | true =>
+    obtain ⟨swept, sweeps, occupied⟩ : ∃ swept, (if table.leaving > 0#usize then
+        sockets.udp.UdpSockets.sweep_leaving udp table else ok table) = ok swept ∧
+          UdpSocketOccupiedTable udp swept capacity := by
+      split
+      · obtain ⟨swept, ran, -, -, occupied, -⟩ := udpSockets_sweep_leaving_table layer entriesLaw memory occupied
+        exact ⟨swept, ran, occupied⟩
+      · exact ⟨table, rfl, occupied⟩
+    obtain ⟨atOpen, gives⟩ := memory.atOpen
+    obtain ⟨found, after, looked, ran⟩ : ∃ found after, (if atOpen then do
+        let (found, after) ← sockets.udp.UdpSockets.fitted_row udp swept ⟨buffers.datagrams, buffers.bytes⟩
+        ok (after, found)
+      else do
+        let found ← sockets.udp.UdpSockets.free_row udp swept ⟨buffers.datagrams, buffers.bytes⟩
+        ok (swept, found)) = ok (after, found) ∧
+        UdpRowFound udp swept ⟨buffers.datagrams, buffers.bytes⟩ found after := by
+      cases atOpen with
+      | true =>
+        obtain ⟨found, after, fitted⟩ := fitted_row_returns layer memory occupied ⟨buffers.datagrams, buffers.bytes⟩
+        exact ⟨found, after, by simp [fitted], udpSockets_fitted_row_ran gives fitted⟩
+      | false =>
+        obtain ⟨_, read, -⟩ := occupied.backing
+        obtain ⟨found, looked, -⟩ := udpSockets_free_row_spec (least := ⟨buffers.datagrams, buffers.bytes⟩)
+          (queue_sizes_answers _ layer.metas layer.payload layer.rows swept.udp) occupied.rowCount read
+        exact ⟨found, swept, by simp [looked], .kept gives looked⟩
+    obtain ⟨-, ⟨_, occupied⟩, ready⟩ := ran.ready layer memory occupied (whether.mp rfl).2
+    simp only [↓reduceIte, sweeps, gives, looked, Std.bind_ok, uncurry_apply_pair]
+    cases found with
+    | none => exact ⟨_, rfl⟩
+    | some => exact name_returns entriesLaw occupied ready
+
+omit layer memory
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-theorem PublicReached.addUdp_returns (reached : PublicReached p before model) :
-    (PublicAsk.addUdp : PublicAsk p).Returns before := by
-  obtain ⟨⟨answer, table⟩, run⟩ :=
-    udpSockets_add_returns p.storage.udpLayer.rows p.storage.udpEntries p.storage.udpGrow
-      reached.udp.carrier.table
-  refine ⟨answer, { before.sockets with udp := table }, ?_⟩
-  unfold sockets.SocketSet.add_udp
-  simp only [run, Std.bind_ok, uncurry_apply_pair]
+theorem PublicReached.addUdp_returns (reached : PublicReached p before model) (buffers : sockets.layout.UdpBuffers) :
+    (PublicAsk.addUdp buffers : PublicAsk p).Returns before := by
+  obtain ⟨⟨answer, table⟩, run⟩ := udpSockets_add_returns p.storage.udpLayer p.storage.udpMemory p.storage.udpEntries
+    reached.udp.carrier.table buffers
+  exact ⟨answer, { before.sockets with udp := table }, by
+    simp only [sockets.SocketSet.add_udp, run, Std.bind_ok, uncurry_apply_pair]⟩
 
 #print axioms PublicReached.addUdp_returns
 

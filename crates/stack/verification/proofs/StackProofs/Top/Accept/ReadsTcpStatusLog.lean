@@ -58,7 +58,10 @@ theorem tcpStatus_canSend (stands : StandsWith codeOffsets s n before m g r) (ha
     (seen : TcpSeen p before g handle nm entry row status) :
     status.can_send = true ↔ status.may_send = true ∧ ¬ BufferFull codeOffsets s r g handle := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  rw [seen.said.can_send, seen.said.may_send, (TcpTop.row_wf_of_rel rel seen.at_.rowAt).2.2, ← not_le]
+  have memory : (s.tcp.after r.tcpLog).places (TcpLayerTopInv.slotRecordId nm.row row) = connectionMemory s r nm := by
+    rw [TcpLayerTopInv.slotRecordId, seen.generation]
+    rfl
+  rw [seen.said.can_send, seen.said.may_send, (TcpTop.row_wf_of_rel rel seen.at_.rowAt).2.2, memory, ← not_le]
   refine and_congr_right fun ⟨is, fin⟩ => not_congr ⟨fun full => ⟨nm, hasNm, ?_⟩, ?_⟩
   all_goals
     have open_ : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
@@ -124,11 +127,8 @@ theorem tcpStatus_state_is (stands : StandsWith codeOffsets s n before m g r)
 /-- "A socket that never opened a connection is CLOSED", and one that did has the state of its connection. -/
 theorem tcpStatus_state (stands : StandsWith codeOffsets s n before m g r) (hasNm : g.nm handle = some nm)
     (seen : TcpSeen p before g handle nm entry row status) :
-    match g.nm handle with
-    | none => status.state = .Closed
-    | some nm => ConnectionNow codeOffsets s r nm fun c log => status.state = stateOf c.agreed log ∨
-        (awaitingRstClose (proj (entries log)) = true ∧ status.state = .Closed) := by
-  rw [hasNm]
+    TcpStateNow codeOffsets s r g handle status.state := by
+  rw [TcpStateNow, hasNm]
   obtain ⟨cs, c, log, inNames, reads, now, first, is⟩ := tcpStatus_state_is stands seen
   exact ⟨cs, c, log, inNames, reads, now, first, .inl is⟩
 

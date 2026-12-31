@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
 import StackProofs.Top.Glue.PollUdpPublicSourceQueuedOctets
+import UdpLayer.Top.SocketsRead
 
 /-! # One accepted datagram on a reached UDP history
 
@@ -51,7 +52,7 @@ model's boundary either nothing or the call and its answer. -/
 structure UdpSendEvents (s : PublicUdpSend) (added : PublicUdpLog) : Prop where
   sends : added.sends = [s]
   lookups : added.lookups = []
-  model : added.model = [] ∨ added.model = publicUdpReadySendItems s.packet
+  model : added.model = [] ∨ added.model = publicUdpReadySendItems s.slot s.packet
   /-- What they pass over UDP's boundaries is the model's items and nothing else. -/
   crossed : ∀ {old log crossed}, PublicUdpCrossing old log crossed →
     PublicUdpCrossing old (log ++ added) (crossed ++ added.model)
@@ -129,7 +130,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     rw [← slot] at inside w
     refine ⟨st.run, st.kept, st.body.append_entry inside w p pos phase ⟨entry, by rw [is_.wait, fresh]; rfl⟩ fresh,
       fun free => st.slotSound (error.symm.trans free), fun free o queued => ?_,
-      st.checks.queue_written w⟩
+      st.checks.queue_written w.toOneRow⟩
     rcases List.mem_append.mp queued with old | new
     · exact st.lookupSound (error.symm.trans free) o old
     · obtain rfl := List.mem_singleton.mp new; rw [fresh]; exact nofun
@@ -213,25 +214,30 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       obtain ⟨_, allowed⟩ := sent.current_ordinary_acceptance (by rw [is_.source]; exact zero)
         (by rw [is_.source]; exact host) (by simp only [Udp.Host.sendSource, req.source, is_.source]; rfl) ((entry.fits_iff _ _ req).mp size)
       rw [← effectiveConfigFacts_sendFacts q.live sendFacts] at allowed
-      have step := nativeReadyTake_step st.body.agrees (packet := s.packet) rfl rfl allowed
-      have ports : publicUdpPortHistory (history.log.model ++ publicUdpReadySendItems s.packet) =
+      have step := nativeReadyTake_step st.body.agrees (packet := s.packet) rfl rfl allowed <| by
+        obtain ⟨_, there, many, some_⟩ := st.body.sockets.at_sends w.read w.size p.after (by simp)
+        refine ⟨_, there, some_, ?_⟩
+        change (octs s.data).length ≤ _
+        rw [many, ← is_.octets, List.length_map, UdpQueue.octetsOf, List.length_take, List.length_drop]
+        exact (Nat.min_le_right _ _).trans (Nat.sub_le _ _)
+      have ports : publicUdpPortHistory (history.log.model ++ publicUdpReadySendItems s.slot s.packet) =
           publicUdpPortHistory history.log.model := by
         rw [publicUdpPortHistory_eq, publicUdpPortHistory_eq, publicUdpLayerItems_append]
         exact congrArg (fun h => ups (projectUdpHistory h)) (List.append_nil _)
-      have model : PublicUdpLog.model (.send s :: (publicUdpReadySendItems s.packet).map .model) =
-          publicUdpReadySendItems s.packet := rfl
-      refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .send s :: (publicUdpReadySendItems s.packet).map .model,
+      have model : PublicUdpLog.model (.send s :: (publicUdpReadySendItems s.slot s.packet).map .model) =
+          publicUdpReadySendItems s.slot s.packet := rfl
+      refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .send s :: (publicUdpReadySendItems s.slot s.packet).map .model,
         .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, last, ⟨rfl, rfl, rfl, check, zero⟩,
         nofun, { q with res := udpRunTaken q.res s.packet }, ?_⟩
-      · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.packet)
+      · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.slot s.packet)
           (by simp [publicUdpReadySendItems])
         simpa [model] using through
       have entries : history.entries ++ (PublicUdpOrdinalPosition.ordinary s.slot es.length s.packet).sourceEntry.toList =
           history.entries := List.append_nil _
       rw [model, entries]
-      refine ⟨st.run.snoc step, st.kept.ready_send st.run step,
+      refine ⟨st.run.snoc step, st.kept.ready_send st.run rfl step,
         ?_,
-        fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), st.checks.queue_written w⟩
+        fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), st.checks.queue_written w.toOneRow⟩
       · rw [ports]
         exact st.body.append_ready inside w p sent (entry.not_bootstrap (.inr (.inl rfl)))
       rcases List.mem_append.mp hx with old | new

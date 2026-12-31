@@ -18,7 +18,7 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {settled : Nat → Nat → Prop} {before after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
-  {h xs : List LayerEv} {receiveBytes : Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize}
+  {h xs : List LayerEv} {receiveBytes : Nat → Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize}
   {cookies : Option Cookie.Tag}
 
 theorem unnamed_of_above (above : es.flatMap CallsEv.above = tookAbove tcpReading h xs)
@@ -104,7 +104,7 @@ private theorem refused_of_call (ok : NamesOk mem settled before l)
     rw [Nat.add_zero, List.take_left]
     exact ok.refuse free
 
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {cookieKey : Option TcpCookieKey}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {cookieKey : Option TcpCookieKey}
 
 private theorem asked_call {q : HostQ} {x : HostA} (a : Above)
     (member : a ∈ tookAbove tcpReading h [.above (.call q), .up (.answer x)]) :

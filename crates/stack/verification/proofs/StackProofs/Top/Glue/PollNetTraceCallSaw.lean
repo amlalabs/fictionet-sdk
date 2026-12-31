@@ -11,10 +11,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem public_call_saw {p : PublicProfile} {before after : p.State} {m : PublicModel p}
-    (reached : PublicReached p before m) (call : PublicCall p before after) :
+    (reached : PublicReached p before m) (call : PublicCall p before after)
+    (one : call.onListener = false) :
     ∃ next seen entries calls, call.Saw m next seen ∧ call.Ordered m next seen entries calls ∧
       PublicReached p after next :=
-  call.saw_ordered reached fun _ => public_call_stepsSaw call reached
+  call.saw_ordered reached fun _ => public_call_stepsSaw call one reached
 
 #print axioms public_call_saw
 

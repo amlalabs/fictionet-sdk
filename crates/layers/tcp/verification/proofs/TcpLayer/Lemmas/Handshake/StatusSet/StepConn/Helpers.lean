@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Append a user entry that leaves the incarnation's protocol and open mode unchanged. -/
 theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tol : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tol : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads cfgOf secret tol cfg log cs cookies)
     {nm t : Nat} {uc : UserCall} {inc : Inc Msg} {init : List (Inc Msg)} {net : Network}
@@ -87,7 +87,7 @@ theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.
     (live : ended inc.proto = false)
     (htime : ∀ e ∈ log, ∀ time, e.time = some time → time ≤ t)
     (hnet : network inc.pair = some net) (hev_ok : ∀ e ∈ inc.own, e.Ok net)
-    (htrace' : EndpointTraceUntimed cfgOf secret net tol cfg
+    (htrace' : EndpointTraceUntimed (ownConfig cfgOf nm) secret net tol cfg
       inc.agreed (entries inc.log ++ [.user t uc]) inc.start.isReopened
       (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) (inc.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
@@ -114,7 +114,7 @@ theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.
     subst tb
     exact htime e member ta read
   have hrec_nm := hreads.1 nm member
-  have oldRead : inc'.Ok cfgOf secret tol cfg
+  have oldRead : inc'.Ok (ownConfig cfgOf nm) secret tol cfg
       (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) := by
     refine ⟨net, hnet, ?_, ?_⟩
     · intro x hx
@@ -126,7 +126,7 @@ theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.
         (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) (inc'.own.any Ev.isRebuilt)
       rw [hinc'_entries]
       exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
-  have hreop' : IncReopens cfgOf secret tol (init ++ [inc']) := by
+  have hreop' : IncReopens (ownConfig cfgOf nm) secret tol (init ++ [inc']) := by
     have h0 := hrec_nm.2.2.2.1
     rw [hcs_nm] at h0
     exact incReopens_snoc_last_user init inc t uc hnc_uc h0
@@ -190,7 +190,7 @@ theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.
 
 /-- Moving the row clock keeps the user-call frame and weakens only the time bounds. -/
 theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {t : Nat}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)

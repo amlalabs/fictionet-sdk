@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_limits_Limits
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,7 +20,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::neighbors]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits<'a>}::neighbors]:
     Source: 'crates/net/src/net/limits.rs'
     Visibility: public -/
 def net.limits.Limits.impl.neighbors

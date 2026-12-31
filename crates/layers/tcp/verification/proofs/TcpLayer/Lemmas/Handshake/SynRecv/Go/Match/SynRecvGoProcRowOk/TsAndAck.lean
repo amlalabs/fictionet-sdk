@@ -44,7 +44,7 @@ is not sent (`hfin0`, `SynRecvEnv.fin`), so
 `hsmb` is the old row's `RowsInv.send_max_le_buf`. -/
 theorem synRecv_go_send_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -148,7 +148,7 @@ every step of the run (the ACK stage `synRecv_go_ack_send`, `heard`, the ECN
 steps, `arrive_text` through `arrive_text_ts_at`, the final `owes`). -/
 theorem synRecv_go_ts_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -386,7 +386,7 @@ reports: `accept_ack` on `synAckedRow` (`accept_ack_stage_detail_spec`) keeps
 them, and without a sent FIN (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_timer {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -483,7 +483,7 @@ timer only over unacknowledged text (`TcpLayerTopDataGeneralGo.arrive_text_arm_o
 from the old row's `ack_timer_unacked`); the final `owes` step keeps both. -/
 theorem synRecv_go_ack_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

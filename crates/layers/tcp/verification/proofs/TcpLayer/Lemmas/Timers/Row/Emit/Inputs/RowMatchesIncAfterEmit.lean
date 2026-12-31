@@ -494,11 +494,11 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
-    (hR : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hmem : inc ∈ cs nm) :
     let m := rowSendMore row inc.pair
@@ -653,7 +653,7 @@ variable {M Bf Rn Rw Ow : Type}
 `emitBaseKeptObs`, zero 61-field `RowMatchesInc` constructors). -/
 theorem rowMatchesInc_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {tx : Tx} {more : SendMore}

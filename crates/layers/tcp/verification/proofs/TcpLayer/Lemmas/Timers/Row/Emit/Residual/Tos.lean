@@ -52,7 +52,7 @@ variable {M Bf Rn Rw Ow : Type}
 `conn.Conn.tx_tos` of that row's planned segment (the cold path through `tx_ip_fields`; with
 `COLD_TX` clear the row's TOS setting is zero and ECN is off, so `tx_tos` is zero too). -/
 theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -176,7 +176,7 @@ theorem tx_ect_of_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
 from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed
 (`tx_ect_of_tx_tos`). -/
 theorem prepare_row_tx_ect {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)

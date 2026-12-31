@@ -490,7 +490,7 @@ open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- The actual timeout either retains the old loss window or saves the
 episode it ends, with the window's width in the lifted sequence space. -/
@@ -615,7 +615,7 @@ theorem backoff_reports {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
 
 /-- The host reads the timeout entries in the same incarnation and keeps
 the earlier incarnations in that record. -/
-theorem host_reads_backoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem host_reads_backoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
     {clk : U64} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
@@ -624,7 +624,7 @@ theorem host_reads_backoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : 
     (live : ended inc.proto = false)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (valid : let es := rtoEntries inc r row.congestion clk
-      (Inc.appendOwn inc (es.map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig
+      (Inc.appendOwn inc (es.map Ev.entry)).Ok (ownConfig cfgOf nm) secret 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)) :
     let es := rtoEntries inc r row.congestion clk
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ es.map (closeEv nm inc.pair)))

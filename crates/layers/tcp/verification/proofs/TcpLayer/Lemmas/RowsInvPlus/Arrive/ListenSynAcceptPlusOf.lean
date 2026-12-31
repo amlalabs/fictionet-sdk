@@ -30,7 +30,7 @@ namespace TcpLayerTopRowsInvPlusArrive
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The accept, and then the number of its SYN,ACK: the arrival's whole step. -/
 theorem listenSynAccept_numbered {s s2 s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

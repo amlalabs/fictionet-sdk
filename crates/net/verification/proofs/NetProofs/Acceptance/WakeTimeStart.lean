@@ -33,7 +33,7 @@ theorem startOf {D : Type} {driver : device.Device D} {station : Option (Std.Arr
            address := station, linkSources := keys, ports, ipv4Ids, device := dev, now := ⟨0#i64⟩, fresh
            receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
            cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
-           udp, udpEntries := _, caps := _, ifaceNew := make
+           udp, udpEntries := _, ifaceNew := make
            limited := interface_set_receive_limit _ _
            tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }⟩
 

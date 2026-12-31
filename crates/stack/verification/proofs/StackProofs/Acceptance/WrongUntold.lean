@@ -40,7 +40,7 @@ theorem quiet_calls {o : Offsets} {s : Settings} {x : List Step} (y : List Step)
     rw [← List.append_assoc] at replay
     obtain ⟨g₁, r₁, _, told, _, before, _, rfl, _, shown, tells, _⟩ := Replay.last replay
     obtain ⟨interface, ⟨read, wrote⟩, clock⟩ := quiet step (by simp)
-    obtain rfl := tells.2.2 interface
+    obtain rfl := tells.1.2.2 interface
     obtain ⟨g₀, r₀, first, dials, timeout, sent, got, now⟩ := ih (fun z mem => quiet z (by simp [mem])) before
     exact ⟨g₀, r₀, first, dials, timeout, by simpa [Program.after, wrote] using sent,
       by simpa [Program.after, read] using got, fun zero => clock _ (now zero) shown.clock⟩

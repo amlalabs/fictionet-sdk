@@ -9,9 +9,8 @@ to Link on record is one the program got, and the octets given on a socket are t
 connection since the OPEN that named it (`sentOn`).
 
 `GotGaveOf.step` carries it over every call of `Replay.next`. From outside it takes the clause
-`CallShows.frames` of the call, that names of sockets stay apart in the ledger after it (`NamesApart`, which
-`ProgramOf.names_apart` gives from the native tables), and that an `accept` knew its socket
-(`AcceptKnown`). No fact about how TCP chooses names is needed.
+`CallShows.frames` of the call, and that names of sockets stay apart in the ledger after it (`NamesApart`, which
+`ProgramOf.names_apart` gives from the native tables). No fact about how TCP chooses names is needed.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -96,10 +95,10 @@ theorem ProgramOf.names_apart {state : p.State} {g : Program} {r : Records} (pro
 theorem GotGaveOf.step {g told : Program} {r more : Records} {step : Step} {tcpNow : Nat} (before : GotGaveOf g r)
     (frames : framesPassed more.linkEvents =
       (step.read.filter (·.length ≤ g.limit.val)).map .came ++ step.wrote.map .went)
-    (tells : Tells o s (r.and more) more g told step) (known : AcceptKnown g step.call) (apart : NamesApart g)
+    (tells : TellsOne o s r more g told step) (apart : NamesApart g)
     (apart' : (∀ h nm, told.nm h = some nm → h ∈ told.tcps) → NamesApart told) :
     GotGaveOf (told.after o s step (r.and more) more tcpNow) (r.and more) := by
-  obtain ⟨moves, got⟩ := tells.toldGave known
+  obtain ⟨moves, got⟩ := tells.toldGave
   have answered : ∀ q, UserCall.unanswered q ∉ userCalls (r.and more).tcpEvents := by
     intro q mem
     change _ ∈ userCalls (r.tcpEvents ++ more.tcpEvents) at mem

@@ -3,7 +3,6 @@ import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.RunSettings
 import StackProofs.Top.Accept.SettingReadsRun
-import StackProofs.Top.Accept.TcpPlacesAtStart
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Now
 
@@ -24,9 +23,9 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State}
 
 /-- Every TCP entry of a freshly constructed socket set is `TcpEntry.EMPTY`. -/
-private theorem start_tcp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.TcpEntry}
+theorem start_tcp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt state.sockets row e) : e = sockets.TcpEntry.EMPTY := by
-  obtain ⟨_, _, tcp2, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, _, eq⟩ :=
+  obtain ⟨_, _, tcp2, _, _, _, _, _, _, _, tcpMatch, _, _, _, _, _, _, _, _, _, eq⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   obtain ⟨es0, _, read0, _, _, empty0⟩ := StackEffect.tcpSockets_entries_match_true p.storage.tcpEntries tcpMatch
   obtain ⟨es, read, elem⟩ := at_
@@ -35,14 +34,11 @@ private theorem start_tcp_entries_empty (start : PublicNetStart p state) {row : 
   exact empty0 row.val e elem
 
 /-- Every UDP entry of a freshly constructed socket set is `UdpEntry.EMPTY`. -/
-private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.UdpEntry}
+theorem start_udp_entries_empty (start : PublicNetStart p state) {row : U32} {e : sockets.UdpEntry}
     (at_ : UdpEntryAt state.sockets row e) : e = sockets.UdpEntry.EMPTY := by
   obtain ⟨es, read, elem⟩ := at_
-  have lt := (List.getElem?_eq_some_iff.mp elem).1
-  rw [← handleRow_val row] at elem lt
-  have empty := (udpSocketTableInv_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-    start.socketsNew).2 es read _ lt
-  exact Option.some.inj (elem.symm.trans empty)
+  obtain ⟨_, _, empty⟩ := udpSocketTable_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
+  exact empty es read e (List.mem_of_getElem? elem)
 
 /-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
 theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : MadeAsRun codeOffsets start s)
@@ -66,7 +62,6 @@ theorem programOf_start {start : PublicNetStart p state} {s : Settings} (run : M
     { tcps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
       unheld := fun _ _ => rfl
-      tcpPlaces := tcpPlaces_at_start run.asked
       tcp := fun h e named => (noTcpNamed h e named).elim
       leaving := fun row e at_ => by
         rw [start_tcp_entries_empty start at_]

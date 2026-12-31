@@ -112,7 +112,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Any slot with `timers.wake < seq.FAR` in `RowsInv` is in a four-tuple state. -/
 theorem hasFourTuple_of_wake_lt_far
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -132,7 +132,7 @@ theorem hasFourTuple_of_wake_lt_far
 /-- Extract the unique last incarnation and `RowMatchesInc` for a four-tuple slot. -/
 theorem rowMatchesInc_of_last
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -153,10 +153,10 @@ theorem rowMatchesInc_of_last
 /-- The row of a slot and its last record agree on the first segment waiting. -/
 theorem waitsAgree_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r) (four : HasFourTuple r.state)
@@ -190,7 +190,7 @@ theorem not_synSent_of_established {Bf Rn : Type}
 /-- **Unconditional discharge of Branch 3 of `TickRecordInputs`** from `RowsInvPlus`. -/
 theorem ecnRelease_no_rto_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -217,7 +217,7 @@ SYN is unacknowledged (`RowReads.iss_guard`) and our FIN, once sent, between ISS
 (`RowReads.fin_past_iss`), from the row's last record. -/
 theorem ecnRelease_reads_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -238,7 +238,7 @@ theorem ecnRelease_reads_of_rowsInvPlus
 four-tuple row with unacknowledged sequence space (`r.send.una.val < r.send.max.val`). -/
 theorem synRetryMatches_of_rowsInvPlus_flight
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -254,7 +254,7 @@ theorem synRetryMatches_of_rowsInvPlus_flight
 (`r.timers.wake.val < seq.FAR.val`). -/
 theorem synRetryMatches_of_rowsInvPlus_wake
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -269,12 +269,12 @@ theorem synRetryMatches_of_rowsInvPlus_wake
 `TcpTopRel`, `HostReads`, and `RowsInvPlus`. -/
 theorem smss_le_smssCap_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r)
     (four : HasFourTuple r.state)
@@ -282,7 +282,7 @@ theorem smss_le_smssCap_of_rowsInvPlus
     (last : (cs (slotRecordId i r)).getLast? = some inc) :
     established inc.agreed inc.proto = true → ∀ net, network inc.pair = some net →
       r.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) := by
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId i r)) deviceMtu key) net inc.agreed (entries inc.log) := by
   intro hest net hnet
   obtain ⟨_, _, _, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
   have noTw : r.state ≠ .TimeWait := fun tw => by
@@ -293,7 +293,7 @@ theorem smss_le_smssCap_of_rowsInvPlus
   have memInc : inc ∈ cs (slotRecordId i r) := List.mem_of_getLast? last
   have hroute := TcpLayerTopRouteFree.routeFree_of_kept rel.kept.below rel.kept.above
     reads rmi.in_names inc memInc
-  exact hp.smss_le_smssCap rmi hroute four noTw noSs hest config.receive_bytes key net hnet
+  exact hp.smss_le_smssCap rmi hroute four noTw noSs hest (config.receive_bytes (slotRecordId i r)) key net hnet
 
 /-! ## 3. `zeroWindowRegime`, `rtoStallSince`, and `rtoExpiryCount` bridges -/
 
@@ -535,10 +535,10 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
 when `r.send.una.val < r.send.max.val` and `RtoR2Hit r clk` holds. -/
 theorem r2RetryMatchesCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r)
@@ -589,15 +589,15 @@ timer-resent range from `RowRecovery.resent_sync`, and `BackoffRetry`'s `rtoExpi
 `rtoStallSince`, and `smssCap`). -/
 theorem tickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
+    TickRecordInputsCs deviceMtu laws (config.places (slotRecordId i r)) key cookieKey cs i r clk := by
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
     ecnRelease_reads_of_rowsInvPlus rowsPlus slot, ?_⟩
   · intro branch init inc hcs
@@ -649,14 +649,14 @@ theorem tickRecordInputsCs_of_rowsInvPlus
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
 theorem timerTickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i row) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) :=
+    TickRecordInputsCs deviceMtu laws (config.places (slotRecordId i row)) key cookieKey cs i row (TcpLayerStepClock.effNow s now) :=
   tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus

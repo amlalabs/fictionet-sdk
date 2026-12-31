@@ -214,7 +214,9 @@ private def plain : sockets.tcp.TcpOptions := TcpLoopback.listenerOptions
 theorem swallows_refuted : ¬ ReadsThroughMeet swallows := by
   intro meets
   obtain ⟨_, _, _, e, _⟩ := some_exchange
-  let waiter : TcpListener := { listening := { row := none, «local» := ⟨none, 80#u16⟩, options := plain } }
+  let waiter : TcpListener :=
+    { listening := { first := none, last := none, held := 0#usize, backlog := 1#usize, «local» := ⟨none, 80#u16⟩
+                     buffers := loopbackTcpBuffers, options := plain } }
   have run := (meets.waiting Lo (netOf e.iface3 e.delivered) waiter rfl).1
   simp only [swallows] at run
   obtain ⟨⟨got, n, _⟩, _, last⟩ := Library.bind_ok_inv run

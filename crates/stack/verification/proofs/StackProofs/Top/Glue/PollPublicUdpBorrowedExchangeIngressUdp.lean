@@ -52,9 +52,7 @@ private theorem borrow_slice_lawful {T : Type} :
 private theorem borrow_empty_rx_view :
     UdpQueue.View bMetaRead bPayRead concreteEmptyQueue []
       concreteEmptyQueue.meta concreteEmptyQueue.payload := by
-  refine ⟨rfl, rfl, by decide, rfl, by decide, ?_, ?_, rfl, ?_, ?_⟩
-  · change (0 : Nat) < (concreteMetaSlice Meta.EMPTY Meta.EMPTY).val.length
-    simp [concreteMetaSlice, mkSlice_val]
+  refine ⟨rfl, rfl, rfl, Nat.zero_le _, fun some_ => some_, ?_, rfl, ?_, ?_⟩
   · intro k hk; simp at hk
   · have hP : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
     rw [hP]; scalar_tac
@@ -353,8 +351,9 @@ theorem borrow_udp_take_row1
       | true => rfl
       | false =>
         obtain ⟨_, hFail⟩ := hPushOut.full rfl
-        rcases hFail with hNe | hLt
+        rcases hFail with hNe | none_ | hLt
         · exact (hNe rfl).elim
+        · exact absurd (none_ _ borrow_empty_rx_view.hmeta) (by simp [concreteEmptyQueue, concreteMetaSlice, mkSlice_val])
         · have hCap : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
           have hOL : opts.length = 0 := by simp [Slice.length, hOptsNil]
           have hPL : paySlice.length = data.length := congrArg List.length hPaySliceEq

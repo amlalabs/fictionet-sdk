@@ -15,10 +15,10 @@ set_option autoImplicit false
 
 namespace TcpLayerCalls
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
-private theorem event_of_split {net : Network} {a : Agreed} {before after : List Event} {e : Event}
+private theorem event_of_split {cfgOf : Secret → LocalConfig} {net : Network} {a : Agreed} {before after : List Event} {e : Event}
     (valid : ValidTraceUntimed cfgOf secret net tolPpm a (before ++ e :: after)) :
     EventOk net (cfgOf secret) a (before, e) := by
   refine valid.2.2.2.2.2.2.2.2.2.2 (before, e) ?_
@@ -37,7 +37,7 @@ private theorem opened_of_split {a : Agreed} {before after : List (Entry Message
   exact List.mem_append_right _ (List.mem_singleton_self _)
 
 /-- A log past `Phase.start` has the peer's SYN or an active OPEN. -/
-theorem past_listen_of_phase {net : Network} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem past_listen_of_phase {cfgOf : Secret → LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (begun : phase a (proj tr) ≠ .start) :

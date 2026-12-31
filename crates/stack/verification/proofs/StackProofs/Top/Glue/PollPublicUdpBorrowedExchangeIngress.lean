@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressUdp
 import StackProofs.Top.Glue.BareIngress
 import StackProofs.Top.Glue.SocketUdpArrival
 import StackProofs.Effect.Iface.PollResultOf
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -79,7 +80,8 @@ private theorem borrow_poll2_finish_cycle
     (hTcpCall : sPull.tcp.called = false)
     (hTcpRep : sPull.tcp.reported = false)
     (hTcpOwes : sPull.tcp.host.reports_owed = false)
-    (hTcpRG : sPull.tcp.room_given = false) :
+    (hTcpRG : sPull.tcp.room_given = false)
+    (hUdpLeaving : sPull.udp.leaving = 0#usize) :
     ∃ (iface3 : ifaceOn! lm im) (s₇ : AppBorrowSockets),
       iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
         borrowUdpSockMem iface2 iface2.now ⟨[], none⟩ sPull true true =
@@ -182,7 +184,8 @@ private theorem borrow_poll2_finish_cycle
       arrived_changed := false }
   have hFinishEgress : sockets.upper.SocketSet.finish_egress_poll borrowTcpSocketsMemory
       borrowUdpSockMem sAfterTcp = ok (sAfterTcp.arrived_changed, s₇) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := sAfterTcp) hUdpLeaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     have hT : sAfterTcp.tcp.touched = true := rfl
     have hRG : sAfterTcp.tcp.room_given = false := hTcpRG
     have hP : sAfterTcp.tcp.pending = false := hTcpPend
@@ -394,6 +397,7 @@ theorem borrowed_udp_loopback_poll2_ingress
       p1.turnFirst p1.lookups p1.ipIcmpLen p1.ipRoutes4Len p1.ipRoutes6Len p1.ipHasPmtu4 p1.ipHasPmtu6
       p1.ipWantWake p1.ipReasmEarliest p1.tcpRows p1.tcpOwedLen p1.tcpDefMask
       p1.tcpPrep p1.tcpDueAt p1.tcpInput p1.tcpPending p1.tcpCalled p1.tcpReported p1.tcpRepOwed p1.tcpRoomGiven
+      p1.udpLeaving
   have hPoll2 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory borrowUdpSockMem
       iface2 iface2.now ⟨[pkt], none⟩ s₆ =
       ok (.SocketStateChanged, iface3, ⟨[], none⟩, s₇) := by

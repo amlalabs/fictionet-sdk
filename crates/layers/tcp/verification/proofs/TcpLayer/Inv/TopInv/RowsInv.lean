@@ -39,7 +39,7 @@ open TcpLayerTopInv
 
 /-- The terminal obligations of a record that no live row owns. The full
 endpoint trace is read from `RecReads.incOk` using the actual host context. -/
-def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+def ClosedIncOk (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
   ended inc.proto = true ∧
   (∃ net, network inc.pair = some net ∧
@@ -60,7 +60,7 @@ def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKe
     FinishedAckOkCalls l nm inc.agreed inc.proto)
 
 /-- Every closed log's facts are built here: the ones that only ask for the end follow from `endedNow`. -/
-theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem ClosedIncOk.of_ended {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
     (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
     (replies : owedReplies inc.agreed inc.proto = [])
@@ -104,7 +104,7 @@ no reset or close report while live, FIN and shift bounds, `MUST-41`
 retransmission limit, ISS / timestamp offset (`TsOffsetSync`) / window-shift links, the clean
 pre-sync states and SND.MAX within the queued text. -/
 structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize)
     (row : conn.Conn Bf Rn) : Prop where
   cold_mask_sound : ColdMaskSound row
   live_no_reset : row.state ≠ .Closed → row.reset = conn.Reset.None
@@ -152,6 +152,42 @@ structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.max.val ≤ textStart row + row.send_buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
 
+/-- No connection of a place past the first `n` has memory. -/
+def NoMemoryPast (config : TcpHostConfig) (n : Usize) : Prop :=
+  ∀ i : Usize, n.val ≤ i.val → ∀ g : U64, config.places (tcpNameId ⟨i, g⟩) = ⟨0#usize, 0#usize, 0#usize, 0#usize⟩
+
+/-- A name that no OPEN has given yet has the memory of the row in its place: an OPEN takes that memory. -/
+def UngivenPlaces (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i row, SlotSome mem s i row → ∀ g : U64, g = 0#u64 ∨ s.generation.val < g.val →
+    config.places (tcpNameId ⟨i, g⟩) = config.places (slotRecordId i row)
+
+/-- A step keeps it that leaves each place its generation, clears it, or gives it a new one. -/
+theorem UngivenPlaces.of_slots {mem : memory.Memory M Bf Rn Rw Ow} {config : TcpHostConfig} {s s' : Tcp M Bf Rn Rw Ow}
+    (before : UngivenPlaces mem config s)
+    (slots : ∀ i row, SlotSome mem s' i row → ∃ old, SlotSome mem s i old ∧
+      (row.generation = old.generation ∨ row.generation = 0#u64 ∨ s.generation.val < row.generation.val))
+    (gen : s.generation.val ≤ s'.generation.val := by
+      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces mem config s' := by
+  intro i row slot g ungiven
+  obtain ⟨old, held, given⟩ := slots i row slot
+  have ungivenBefore := before i old held
+  refine (ungivenBefore g (ungiven.imp_right gen.trans_lt)).trans ?_
+  rcases given with same | new
+  · rw [slotRecordId, slotRecordId, same]
+  · exact (ungivenBefore _ new).symm
+
+/-- `UngivenPlaces.of_slots` for a step that writes one row. -/
+theorem UngivenPlaces.of_slot {mem : memory.Memory M Bf Rn Rw Ow} {config : TcpHostConfig} {s s' : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {old new : conn.Conn Bf Rn} (before : UngivenPlaces mem config s) (held : SlotSome mem s at_ old)
+    (given : new.generation = old.generation ∨ new.generation = 0#u64 ∨ s.generation.val < new.generation.val)
+    (back : ∀ i row, SlotSome mem s' i row → (at_ = i ∧ new = row) ∨ (i ≠ at_ ∧ SlotSome mem s i row))
+    (gen : s.generation.val ≤ s'.generation.val := by
+      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces mem config s' := by
+  refine before.of_slots (fun i row slot => ?_) gen
+  rcases back i row slot with ⟨rfl, rfl⟩ | ⟨-, other⟩
+  · exact ⟨old, held, given⟩
+  · exact ⟨row, other, .inl rfl⟩
+
 /-- The rows' clauses of group 1: the row clauses of every slot (`rows`),
 per-slot buffer/ring/run-table well-formedness, SACK scoreboard `RunsInv`
 (`Apart` + `[una, max]`), sequence liftoff bounds (`CYCLE..LIMIT`), cached
@@ -159,13 +195,13 @@ per-slot buffer/ring/run-table well-formedness, SACK scoreboard `RunsInv`
 / window bounds, 1-to-1 link to `HostReads` (`cs`), and 4-tuple uniqueness
 (`MUST-41`). -/
 structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop where
   count_ok : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
-    config.connections.val ≤ n.val
-  rows : ∀ i row, SlotSome mem s i row → RowClauses laws config key row
+    config.connections.val ≤ n.val ∧ NoMemoryPast config n
+  rows : ∀ i row, SlotSome mem s i row → RowClauses laws (config.places (slotRecordId i row)) key row
   /-- A reopened SYN stays clean when preceded by carried settings. -/
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, (inc.start = .reopened ∧
@@ -179,10 +215,11 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
     ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
   slot_wf : ∀ i row, SlotSome mem s i row →
-    RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
+    RowSlotWf deviceMtu laws (config.places (slotRecordId i row)) (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ¬ ActiveRowOwns deviceMtu mem laws s l nm inc →
       TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey deviceMtu l nm inc
+  ungiven_places : UngivenPlaces mem config s
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
@@ -199,7 +236,7 @@ section RowClauseReads
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
 theorem RowsBody.cold_mask_sound (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
@@ -227,7 +264,7 @@ theorem RowsBody.iss_lt (h : RowsBody mem laws config key cookieKey deviceMtu s 
 theorem RowsBody.rx_shift_eq (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row →
       tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
-        tcpShiftFor config.receive_bytes.val :=
+        tcpShiftFor (config.receive_bytes (slotRecordId i row)).val :=
   fun i row hs => (h.rows i row hs).rx_shift_eq
 theorem RowsBody.retrans_limits_wf (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row → row.retrans.r2_syn_ms = conn.r2SynMs :=
@@ -249,8 +286,8 @@ theorem RowsBody.receive_shift_sync (h : RowsBody mem laws config key cookieKey 
     ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
       row.agreed.receive_shift.val =
         (match row.state, row.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
+         | .SynSent, _ => tcpShiftFor (config.receive_bytes (slotRecordId i row)).val
+         | _, .On => tcpShiftFor (config.receive_bytes (slotRecordId i row)).val
          | _, .Off => 0) :=
   fun i row hs => (h.rows i row hs).receive_shift_sync
 theorem RowsBody.pre_sync_clean (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
@@ -264,7 +301,7 @@ theorem RowsBody.pre_sync_clean (h : RowsBody mem laws config key cookieKey devi
       (row.state = .SynSent →
         row.recv.fin = false ∧ row.recv_buffer.len = 0#usize ∧
         row.send.max.val ≤ row.send.iss.val + 1 ∧
-        row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        row.agreed.receive_shift.val = tcpShiftFor (config.receive_bytes (slotRecordId i row)).val ∧
         row.early.len = 0#usize) :=
   fun i row hs => (h.rows i row hs).pre_sync_clean
 theorem RowsBody.send_max_le_buf (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
@@ -308,7 +345,7 @@ def HandoffIsnFloor (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw
 /-- Group 1 (`rows`): the rows' clauses (`RowsBody`) and the host's: names
 below the host's generation. -/
 structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop extends RowsBody mem laws config key cookieKey deviceMtu s cs l where
@@ -348,7 +385,7 @@ macro "timers_kept" : tactic =>
 
 /-- The generation of a name of the log is at most the host's. -/
 theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (i : Usize) (g : U64)
     (named : tcpNameId { row := i, generation := g } ∈ names (toHostLog l)) :
@@ -359,14 +396,14 @@ theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Every seated row's flight table, from the slot clauses. -/
 theorem RowsBody.planning_flight {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) : RowsPlanningFlightWf laws s :=
   fun i row slot => (h.slot_wf i row slot).planning
 
 /-- Every seated row's flight bounds, from the slot clauses. -/
 theorem RowsBody.flight_wf {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) : RowsFlightWf laws s :=
   h.planning_flight.bounds

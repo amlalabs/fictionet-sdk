@@ -1,9 +1,8 @@
-import FictionetStack.Groups.sockets_SocketSet_add_tcp
 import StackProofs.Effect.Sockets.TcpOpen
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 
-/-! # `add_tcp` and `listen` as host calls, and the pieces of every open -/
+/-! # `listen` as host calls, and the pieces of every open -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
@@ -24,29 +23,6 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "OpenAnswer" => core.result.Result fictionet_interface_streams.tcp.TcpName
   fictionet_interface_streams.tcp.TcpError
-
-/-- `add_tcp` makes no host call. -/
-theorem public_tcp_add_calls {ss ss' : Socks} {result : core.result.Result sockets.TcpHandle sockets.Full}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (result, ss')) : TcpTableRanCalls tcp laws mtu opens ss.tcp
-      [] ss'.tcp := by
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run
-  obtain ⟨⟨_, _⟩, added, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  obtain ⟨_, _, added⟩ := Library.bind_ok_inv added
-  obtain ⟨⟨_, _, _⟩, _, added⟩ := Library.bind_ok_inv added
-  simp only [Std.uncurry_apply_pair] at added
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj added
-  exact .of_host rfl
-
-/-- `add_tcp` changes the TCP table alone. -/
-theorem tcp_add_only {ss ss' : Socks} {result : core.result.Result sockets.TcpHandle sockets.Full}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (result, ss')) : ss' = { ss with tcp := ss'.tcp } := by
-  unfold sockets.SocketSet.add_tcp at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-  rfl
 
 local notation "HostCalls" => List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)
 

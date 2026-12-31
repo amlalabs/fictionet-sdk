@@ -25,9 +25,12 @@ It needs Rust 1.100 or later. This program is a TCP server and its client on
 one network, joined by a loopback device:
 
 ```rust
+use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Loopback, Medium};
-use fictionet::net::{Error, Limits, Net, Secrets};
-use fictionet::net::{address::HardwareAddress, socket::LocalPort, time::Instant};
+use fictionet::net::socket::LocalPort;
+use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
+use fictionet::net::time::Instant;
+use fictionet::net::{Error, Net, Secrets};
 use fictionet::{Address, Cidr, Endpoint};
 
 fn main() -> Result<(), Error> {
@@ -41,14 +44,14 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    // Three TCP sockets: a listener and both ends of a connection.
-    let limits = Limits::new().tcp_sockets(3);
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, limits).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
-    let mut listener = net.listen(80)?;
-    let client = net.connect(Endpoint::new(address, 80), LocalPort::Any)?;
+    // At most 16 clients can wait until we accept them.
+    let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
+    let mut listener = net.listen(80, 16, buffers, options)?;
+    let client = net.connect(Endpoint::new(address, 80), LocalPort::Any, buffers, options)?;
     let mut server = None;
     for ms in 0..100 {
         net.poll(Instant::from_millis(ms), &mut device);

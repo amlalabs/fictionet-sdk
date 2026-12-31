@@ -16,7 +16,7 @@ public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_build_SetKeys
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_InterfaceOf_new
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_secrets_Secrets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,10 +34,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::interface]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<M, ACQUIRE>}::interface]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.interface
-  {A : Type _} {LM : Type _} {IM : Type _} {D : Type _} {Clause0_Addresses :
+  {M : Type _} {LM : Type _} {IM : Type _} {D : Type _} {Clause0_Addresses :
   Type _} {Clause0_Neighbours : Type _} {Clause0_Own : Type _}
   {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
   {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _} {Clause0_OwedUp :
@@ -53,14 +53,14 @@ def net.builder.Builder.interface
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : net.builder.Builder A ACQUIRE)
-  (link : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
+  (self : net.builder.Builder M ACQUIRE) (packet_bytes : Std.Usize)
+  (p : ((fictionet_layer_link.memory.Arenas LM Clause0_Addresses
   Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (ip : fictionet_layer_ip.memory.Arenas IM Clause1_Addresses4
-  Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6 Clause1_Slots
-  Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
-  Clause1_PathMtu6) (device : D) (now : fictionet_stack.time.Instant) :
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) ×
+  (fictionet_layer_ip.memory.Arenas IM Clause1_Addresses4 Clause1_Addresses6
+  Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
+  Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)))
+  (device : D) (now : fictionet_stack.time.Instant) :
   Result ((core.result.Result ((iface.InterfaceOf LM IM Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
     Clause0_Destinations6 Clause0_Owed Clause0_OwedUp Clause1_Addresses4
@@ -68,6 +68,7 @@ def net.builder.Builder.interface
     Clause1_Reassembly Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4
     Clause1_PathMtu6) × iface.build.SetKeys) error.BuildError) × D)
   := do
+  let (link, ip) := p
   let ik ←
     fictionet_core.entropy.IsnKey.new self.secrets.tcp_sequence_numbers
   let ups ← fictionet_core.entropy.UdpPortSource.new self.secrets.udp_ports
@@ -84,7 +85,7 @@ def net.builder.Builder.interface
       {
         hardware_addr := self.hardware,
         receive_limit := self.receive_limit,
-        packet_bytes := self.limits.packet_bytes,
+        packet_bytes,
         ports := ps,
         link_sources := { nd := ns, dad := ds },
         ipv4_ids := iik

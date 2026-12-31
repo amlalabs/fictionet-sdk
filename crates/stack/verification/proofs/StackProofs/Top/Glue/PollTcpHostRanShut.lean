@@ -6,6 +6,7 @@ import TcpLayer.Top.Calls.NamesBelow
 import TcpLayer.Top.Calls.SetRefused
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.HoldersInPlace
+import TcpLayer.Top.Join.PlacesAfter
 
 /-! # What a run of host calls says of one connection
 
@@ -15,7 +16,7 @@ import TcpLayer.Top.Join.HoldersInPlace
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
-open TcpLayerTopJoin (RowsKept HoldersKept TcpSettleCall TcpSettleAnswer LayerEvSettle SameHolder project opensCall)
+open TcpLayerTopJoin (RowsKept HoldersKept TcpSettleCall TcpSettleAnswer LayerEvSettle SameHolder named_append project opensCall)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
 
@@ -39,7 +40,7 @@ theorem TcpHostRan.closed_after_abort
     (named : tcpNameId nm ∈ names (toHostLog (project log))) {row : fictionet_layer_tcp.conn.Conn B G}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows nm.row = ok (some row))
     (owned : row.orphaned = false) : TcpTop.NameClosed mem last nm := by
-  obtain ⟨_, _, start, admitted, abort, more⟩ := ran.at_call (pre := []) ⟨by simp, by simp⟩
+  obtain ⟨_, _, _, start, admitted, abort, more⟩ := ran.at_call (pre := []) ⟨by simp, by simp⟩
   obtain ⟨_, there⟩ := start.related live
   obtain ⟨_, _, after⟩ := related_call there admitted abort
   obtain ⟨_, seen, same⟩ := start.held live (place := nm.row) (List.forall_mem_nil _) read
@@ -51,7 +52,7 @@ theorem TcpHostRan.shut_after_release
     (ran : TcpHostRan mem laws deviceMtu opens now host ((.inl (.Release nm, data), answer) :: rest) last)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameShut mem last nm := by
-  obtain ⟨_, _, start, admitted, release, more⟩ := ran.at_call (pre := []) ⟨by simp, by simp⟩
+  obtain ⟨_, _, _, start, admitted, release, more⟩ := ran.at_call (pre := []) ⟨by simp, by simp⟩
   obtain ⟨_, there⟩ := start.related live
   obtain ⟨_, _, after⟩ := related_call there admitted release
   exact (more.nameKept after (named_append (named_append named))).shut (.of_release there after release)
@@ -66,7 +67,7 @@ theorem TcpHostRan.closed_after_refused_set {pre : List (TcpSettleCall × TcpSet
     (sets : ∀ c ∈ rest, ∃ nm setting data, c.1 = .inl (.Set nm setting, data))
     {row : fictionet_layer_tcp.conn.Conn B G} (slot : TcpLayerTopInv.SlotSome mem last nm.row row)
     (same : row.generation = nm.generation) (owned : row.orphaned = false) : TcpTop.NameClosed mem last nm := by
-  obtain ⟨_, _, start, admitted, refused, more⟩ := ran.at_call ⟨by simp, by simp⟩
+  obtain ⟨_, _, _, start, admitted, refused, more⟩ := ran.at_call ⟨by simp, by simp⟩
   obtain ⟨_, there⟩ := start.related live
   obtain ⟨_, _, after⟩ := related_call there admitted refused
   have quiet : ∀ c ∈ rest, TcpLayerTopJoin.NumbersWithin (fun _ => False) c.1 c.2 := by

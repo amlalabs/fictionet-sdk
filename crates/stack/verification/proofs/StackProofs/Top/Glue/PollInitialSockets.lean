@@ -1,10 +1,8 @@
 import StackProofs.Top.Glue.PollStateInvariant
-import FictionetStack.Groups.sockets_Capacities
-import TcpLayer.Effect.Conn.TimersNone
-import TcpLayer.Effect.Tcp.New
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Start.ResolutionWaiters
-import TcpLayer.Top.Calls.NewRowRuns
+import TcpLayer.Top.Calls.NewCount
+import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import UdpLayer.Step.New
 import UdpLayer.Top.CallForm
@@ -55,11 +53,7 @@ structure SocketSetNewFields
   udpCount : ss.udp.count = 0#usize
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
-  /-- The sizes the set tells are the layers'. -/
-  tcpTold : fictionet_layer_tcp.Tcp.buffer_sizes tcp.fictionet_layer_tcpmemoryMemoryInst tcpHost =
-    ok { receive_bytes := ss.tcp.receive_bytes, send_bytes := ss.tcp.send_bytes }
-  udpTold : ∃ config, fictionet_layer_udp.Udp.impl.config udp.fictionet_layer_udpmemoryMemoryInst udpLayer = ok config ∧
-    ss.udp.queue_entries = config.entries ∧ ss.udp.queue_bytes = config.payload_bytes
+  udpLeaving : ss.udp.leaving = 0#usize
   udpQuiet : ss.udp_quiet = false
   tcpRowsCount : ∃ n,
     tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
@@ -100,12 +94,12 @@ private theorem udp_entries_match_true_shape
 theorem socket_set_new_fields
     {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Sockets}
-    (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
+    {ss : Sockets}
+    (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) =
       ok (.Ok ss)) :
     SocketSetNewFields tcp udp tcpHost udpLayer ss := by
-  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _,
-    ⟨_, queues, tcpTold, udpTold, rfl⟩, rfl⟩ :=
+  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _, _, _,
+    rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp hNew
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU
@@ -120,48 +114,7 @@ theorem socket_set_new_fields
   refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
     by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
     by rw [hTcp2], by rw [hTcp2], by rw [hUdp2],
-    rfl, rfl, by rw [hTcp2] at tcpTold ⊢; exact tcpTold,
-    ⟨queues, by rw [hUdp2] at udpTold; exact udpTold, by rw [hUdp2], by rw [hUdp2]⟩, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
-
-private theorem tcp_new_raw_fields
-    {tcpCfg : fictionet_layer_tcp.memory.Config}
-    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
-    {tcpKey : Std.Array U8 32#usize} {tcp₀ : fictionet_layer_tcp.Tcp TM B G C O}
-    (hTRows : RowsLawful rowOps)
-    (startTcp : fictionet_layer_tcp.Tcp.new Tcp tcpCfg tcpArenas tcpKey = ok (some tcp₀)) :
-    tcp₀.too_big = none ∧
-    tcp₀.reports_owed = false ∧
-    tcp₀.prepared = .Nothing ∧
-    tcp₀.clock = 0#u64 ∧
-    tcp₀.owed_len = 0#usize ∧
-    tcp₀.deferred_mask = 0#u8 ∧
-    ∃ count, (rowOps).count tcp₀.rows = ok count ∧
-      ∀ (i : Usize) row, i < count → (rowOps).row tcp₀.rows i = ok (some row) →
-        row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
-  rw [TcpEffect.Tcp.new_eq] at startTcp
-  obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
-  split at startTcp
-  · cases Library.ok_inj startTcp
-  obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
-  obtain ⟨count, counted, startTcp⟩ := Library.bind_ok_inv startTcp
-  split at startTcp
-  · cases Library.ok_inj startTcp
-  obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
-  dsimp only at startTcp
-  split at startTcp
-  · cases Library.ok_inj startTcp
-  obtain ⟨_, -, startTcp⟩ := Library.bind_ok_inv startTcp
-  split at startTcp
-  · obtain ⟨table, reset, startTcp⟩ := Library.bind_ok_inv startTcp
-    obtain rfl := Option.some.inj (Library.ok_inj startTcp)
-    obtain ⟨countRead, seated⟩ := TcpLayerTopStart.reset_rows_spec hTRows counted reset
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, count, countRead, fun i row hi present => ?_⟩
-    obtain ⟨orig, _, cleared⟩ := seated i hi row present
-    have hSpec := TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ orig row cleared
-    refine ⟨hSpec.2.1, ?_⟩
-    have hTimers : row.incarnation.timers = fictionet_layer_tcp.conn.Timers.NONE := hSpec.2.2.2.2.2.1
-    rw [hTimers, fictionet_layer_tcp.conn.Timers.NONE_eq]
-  · cases Library.ok_inj startTcp
+    rfl, rfl, by rw [hUdp2], rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
 
 /-- Initial TCP host fields after `Tcp::new`, optional cookie key installation,
 and `Tcp::set_device_mtu`, using only `RowsLawful`. -/
@@ -184,7 +137,8 @@ theorem tcp_new_initial_fields
     ∃ count, (rowOps).count tcpHost.rows = ok count ∧
       ∀ (i : Usize) row, i < count → (rowOps).row tcpHost.rows i = ok (some row) →
         row.owes = false ∧ row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
-  have hRaw := tcp_new_raw_fields (tcp := tcp) hTRows startTcp
+  have new := TcpTop.new_is hTRows startTcp
+  obtain ⟨count, -, counted, -⟩ := TcpTop.new_rows_count_kept hTRows startTcp
   have hDev : tcpHost = { tcp₁ with device_mtu := deviceMtu } := by
     unfold fictionet_layer_tcp.Tcp.set_device_mtu at onDevice
     exact (Library.ok_inj onDevice).symm
@@ -207,10 +161,10 @@ theorem tcp_new_initial_fields
       obtain rfl := (Library.ok_inj installed).symm
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [hDev]
-  exact ⟨hInst.1.trans hRaw.1, hInst.2.1.trans hRaw.2.1, hInst.2.2.1.trans hRaw.2.2.1,
-    hInst.2.2.2.1.trans hRaw.2.2.2.1, hInst.2.2.2.2.1.trans hRaw.2.2.2.2.1,
-    hInst.2.2.2.2.2.1.trans hRaw.2.2.2.2.2.1, rfl,
-    by rw [hInst.2.2.2.2.2.2]; exact hRaw.2.2.2.2.2.2⟩
+  refine ⟨hInst.1.trans new.too_big, hInst.2.1.trans new.reports_owed, hInst.2.2.1.trans new.prepared,
+    hInst.2.2.2.1.trans new.clock, hInst.2.2.2.2.1.trans new.owed_len, hInst.2.2.2.2.2.1.trans new.deferred_mask, rfl, ?_⟩
+  rw [hInst.2.2.2.2.2.2]
+  exact ⟨count, counted, fun i row _ present => have ⟨_, _, cleared⟩ := new.rows i row present; ⟨cleared.owes, cleared.wake⟩⟩
 
 /-- Initial TCP open-resolution-with-settle invariant from `Tcp::new`, optional
 cookie key installation, and `Tcp::set_device_mtu`. -/
@@ -231,7 +185,7 @@ theorem tcp_new_open_resolution_with_settle_start
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ deviceMtu = ok tcpHost)
     (mtuRange : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     let laws : TcpLayerTopInv.TcpStorageLaws Tcp := ⟨hTBuf, hTRuns, hTRows, hTOwed⟩
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus Tcp laws tcpCfg tcpKey cookieKey deviceMtu tcpHost [] [] ∧
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus Tcp laws (TcpProtoSpec.HostCalls.tcpHostConfig Tcp tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu tcpHost [] [] ∧
     TcpLayerTop.RowsUntagged Tcp tcpHost.rows ∧
     TcpLayerTopJoin.OpenResolutionRelWithSettle Tcp laws (TcpProtoSpec.HostCalls.tcpHostConfig Tcp tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
       tcpHost [] [] := by
@@ -240,8 +194,7 @@ theorem tcp_new_open_resolution_with_settle_start
     tcpCfg tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed tcpHost onDevice mtuRange
   have hUntag := (TcpLayerTopJoin.RowsUntagged.on_cookie_key
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice
-  exact ⟨hTop, hUntag, TcpLayerTopJoin.OpenResolutionRelWithSettle.start hTop hUntag
-    (TcpTop.new_rowRuns laws startTcp installed onDevice)⟩
+  exact ⟨hTop, hUntag, TcpLayerTopJoin.OpenResolutionRelWithSettle.start hTop hUntag⟩
 
 /-- Convert standard `RowsLawful` into `UdpLayerSim.RowsOk`. -/
 theorem udp_new_rowsOk (hURows : RowsLawful udpRowOps) :
@@ -305,10 +258,10 @@ theorem socket_set_new_udp_entry_guards
     {udpHost : fictionet_layer_udp.memory.HostConfig}
     {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : Sockets}
+    {ss : Sockets}
     (hURows : RowsLawful udpRowOps)
     (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpLayer))
-    (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
+    (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) =
       ok (.Ok ss)) :
     ss.udp.udp.too_big = none ∧
     ss.udp.udp.chosen = core.num.Usize.MAX ∧

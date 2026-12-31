@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A live row in a slot of a host meeting `RowsInv` has its send bounds. -/
 theorem rowBounds_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by

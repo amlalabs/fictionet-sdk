@@ -5,7 +5,8 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.net_limits_Layout
 public import FictionetNet.Groups.iface_check_device
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_secrets_Secrets
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_layout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,19 +25,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE>}::layout]:
+/-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<M, ACQUIRE>}::layout]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.layout
-  {A : Type _} {D : Type _} {ACQUIRE : Bool} (fictionet_stackdeviceDeviceInst :
-  fictionet_stack.device.Device D) (self : net.builder.Builder A ACQUIRE)
-  (device : D) :
+  {M : Type _} {D : Type _} {ACQUIRE : Bool} (fictionet_stackdeviceDeviceInst :
+  fictionet_stack.device.Device D) (self : net.builder.Builder M ACQUIRE)
+  (limits : net.limits.Limits) (device : D) :
   Result (core.result.Result net.limits.Layout error.BuildError)
   := do
   let r ←
     iface.check_device fictionet_stackdeviceDeviceInst self.hardware device
   match r with
   | core.result.Result.Ok _ =>
-    let r1 ← net.limits.Limits.layout self.limits
+    let r1 ← net.limits.Limits.layout limits
     match r1 with
     | core.result.Result.Ok layout => ok (core.result.Result.Ok layout)
     | core.result.Result.Err e =>

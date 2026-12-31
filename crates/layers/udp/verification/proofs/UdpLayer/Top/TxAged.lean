@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.QueueRemove
 import UdpLayer.Lemmas.QueueRevoke
 import UdpLayer.Lemmas.RingPacked
 import UdpLayer.Lemmas.QueueSend
+import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Lemmas.Sim.Bind
 
 /-! # A send queue that takes no more datagrams
@@ -25,6 +26,9 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- No datagram was added from `q` to `q'` (see the module doc). -/
 structure UdpTxAged (q q' : Queue M P) : Prop where
   fewer : q'.len.val ≤ q.len.val
+  sizes : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
+    Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst →
+    SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q q'
   each : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
     Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst →
     ∀ {es met pay}, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay →
@@ -41,10 +45,11 @@ def RoomFree (q : Queue M P) (place len : Usize) : Prop :=
 variable {mem} {q q' q'' : Queue M P}
 
 theorem UdpTxAged.refl (q : Queue M P) : UdpTxAged mem q q :=
-  ⟨le_refl _, fun _ _ _ _ _ view => ⟨_, _, _, view, ⟨rfl, rfl⟩, fun _ free => ⟨free, rfl⟩, fun _ => rfl⟩⟩
+  ⟨le_refl _, fun _ _ => .refl _, fun _ _ _ _ _ view => ⟨_, _, _, view, ⟨rfl, rfl⟩, fun _ free => ⟨free, rfl⟩, fun _ => rfl⟩⟩
 
 theorem UdpTxAged.trans (first : UdpTxAged mem q q') (second : UdpTxAged mem q' q'') : UdpTxAged mem q q'' where
   fewer := second.fewer.trans first.fewer
+  sizes metas payloads := (first.sizes metas payloads).trans (second.sizes metas payloads)
   each metas payloads _ _ _ view := by
     obtain ⟨_, _, _, view, size, holes, runs⟩ := first.each metas payloads view
     obtain ⟨_, _, _, view, size', holes', runs'⟩ := second.each metas payloads view
@@ -62,11 +67,14 @@ theorem UdpTxAged.empty (aged : UdpTxAged mem q q') (empty : q.len = 0#usize) : 
 
 /-- The entries are written again, each with the run it had. -/
 theorem UdpTxAged.rewritten (rest : q' = { q with «meta» := q'.meta })
+    (sizes : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
+      SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q q')
     (each : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst →
       ∀ {es met pay}, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay →
       ∃ es' met', View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q' es' met' pay ∧
         met'.length = met.length ∧ es'.map run = es.map run) : UdpTxAged mem q q' where
   fewer := by rw [rest]
+  sizes metas _ := sizes metas
   each metas _ _ _ _ view :=
     have ⟨_, _, view, size, runs⟩ := each metas view
     ⟨_, _, _, view, ⟨size, rfl⟩, fun _ free => ⟨runs ▸ free, rfl⟩, fun _ => runs⟩
@@ -77,7 +85,7 @@ theorem UdpTxAged.removed {before : Usize}
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q before = ok q') :
     UdpTxAged mem q q' := by
   by_cases here : before.val < q.len.val
-  · refine ⟨remove_len _ _ _ _ run, fun metas payloads es met pay view => ?_⟩
+  · refine ⟨remove_len _ _ _ _ run, fun metas payloads => remove_sizes metas payloads _ run, fun metas payloads es met pay view => ?_⟩
     obtain ⟨_, es', met', pay', out⟩ := remove_view _ _ _ _ metas payloads view (view.len ▸ here)
     obtain rfl := Library.ok_inj (out.call.symm.trans run)
     refine ⟨es', met', pay', out.view, ⟨out.places, out.size⟩, out.free, fun same_ => ?_⟩
@@ -91,10 +99,10 @@ private theorem oldest_read {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q (first :: es) met pay) :
     Slice.index_usize met q.start = ok first := by
   have slot := view.slots 0 (by simp)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt view.start] at slot
-  obtain ⟨_, read, is⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start view.start)
+  rw [Nat.add_zero, Nat.mod_eq_of_lt (view.first (by simp))] at slot
+  obtain ⟨_, read, is⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start (view.first (by simp)))
   rw [read, is]
-  rw [List.getElem?_eq_getElem view.start] at slot
+  rw [List.getElem?_eq_getElem (view.first (by simp))] at slot
   exact congrArg ok (Option.some.inj slot)
 
 /-- **While no datagram leaves,** the queue puts the next one where it did. -/
@@ -152,7 +160,7 @@ theorem RoomFree.of_place {es : List Meta} {met : Slice Meta} {pay : Slice U8} {
     | nil => exact placed.placed_empty (by simpa using view.len)
     | cons first es =>
       have slot := view.slots 0 (by simp)
-      rw [Nat.add_zero, Nat.mod_eq_of_lt view.start] at slot
+      rw [Nat.add_zero, Nat.mod_eq_of_lt (view.first (by simp))] at slot
       exact placed.placed_after first (by have := view.len; simp at this; omega) slot)).1
   exact ⟨es, met, pay, view, fun k low high x held => (apart x held).imp (by simp only; omega) (by simp only; omega)⟩
 

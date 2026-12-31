@@ -139,10 +139,10 @@ SYN,ACK has gone, SND.MAX = ISS + 1 > SND.UNA = ISS, so `RowReads.synack_ack`
 gives `ack_owed`). The old row's match is read only away from `karn_sync`. -/
 theorem synRecv_go_owed_sync
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : TcpHostConfig} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws (config.places nm) matched c)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (synAckOwed : Reply.synAck ∈ owedReplies inc.agreed inc.proto →
       (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true)
@@ -314,15 +314,15 @@ new `rto_sync`; a cut answers an ECN-Echo on a connection that may mark,
 `RowReads.ecn_may_mark`, our SYN,ACK having gone). -/
 theorem synRecv_go_open_fields
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (clock : c.now.val < seq.FAR.val)
     (state : c.incarnation.state = .SynReceived)
-    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws (config.places nm) matched c)
     (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (synrecvMax : TcpLayerTopRowReads.SynRecvMaxLe c) (fresh0 : TcpLayerTopRowReads.SynRecvFresh c)
     (mayMark : HasFourTuple c.state → c.state ≠ .SynSent → TcpLayerTopRowReads.EcnMayMarkReady c →

@@ -180,9 +180,9 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   set optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport
     ({ row with now := eff } : conn.Conn Bf Rn) c' sg
   -- No reaction after the receive's own (`no_further_reactions`).
-  have hrstep : ∀ tr, TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu config.receive_bytes key
+  have hrstep : ∀ tr, TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu (config.receive_bytes (slotRecordId at_ row)) key
       (netSwap (netOf net)) inc.agreed inc.start.isReopened tr [] :=
-    fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
+    fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil (config.receive_bytes (slotRecordId at_ row)) key
       (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
   -- The ACK deadlines of the old log (`old_ack_deadlines`).
   have hfresh := TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines (now := now) hRel hR hRows
@@ -217,7 +217,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       (((hRowsPlus.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).syn_recv_fresh hsr).early_far)
   -- The segment has no SYN, or an old one (RFC 9293 section 3.10.7.4, fourth check).
   have past : TcpLayerOldSyn.PastSyn ({ row with now := eff } : conn.Conn Bf Rn) sg seg :=
-    TcpLayerOldSyn.pastSyn_of_process config.receive_bytes key hm1 env hrfin hseg hflags.1
+    TcpLayerOldSyn.pastSyn_of_process (config.receive_bytes (slotRecordId at_ row)) key hm1 env hrfin hseg hflags.1
       (hact false [] none)
   have known := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase
   -- On a row an old SYN reaches we sent no initial SYN.
@@ -243,7 +243,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     | accept => exact Or.inl hv
     | outsideWindow =>
       exact Or.inr ⟨hv, TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk
-        config.receive_bytes key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
+        (config.receive_bytes (slotRecordId at_ row)) key (Or.inr env.phase) env.time_wait eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival false [] none (hact false [] none) hv hflags.1
         (past.no_syn (rxInWin_of_outside hv)) hflags.2⟩
     | rejectSendAck => exact absurd hv hverd.1
@@ -303,7 +303,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto x = true ∧
       ∃ v ∈ seg.tsValues, rxTsVal ({ row with now := eff } : conn.Conn Bf Rn) seg = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (netSwap (netOf net))
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue (netSwap (netOf net))
           seg.header.dstPort seg.header.srcPort eff.val - v.2 :=
     hrtt.1
   -- The octets are the segment over the pair's IP layer.
@@ -316,9 +316,9 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       (seg.header.flags.syn && (netSwap (netOf net)).localGroup)) = false := by
     rw [F.disc, TcpLayerOldSyn.not_group_of_peerSyn htrR.events_ok known, Bool.and_false]; rfl
   -- The decision meets `RecvOk`.
-  have hrecvx : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+  have hrecvx : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       inc.agreed inc.proto x := by
-    refine TcpLayerOldSyn.recvOk_processedRx config.receive_bytes key (netSwap (netOf net)) env
+    refine TcpLayerOldSyn.recvOk_processedRx (config.receive_bytes (slotRecordId at_ row)) key (netSwap (netOf net)) env
       eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival hrecvR rfl hdisc hflags.1 hflags.2 ?_
       kept.stamps ?_ ?_ (TcpLayerOldSyn.actionOk_processedRx (hact _ _ _)) hrq hsamp
     · cases syn : seg.header.flags.syn with
@@ -378,7 +378,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
   -- the ACK stage leaves at most the old window and the same SMSS
   -- (`synRecv_go_cong_native`, with or without <FIN>), the old log is not established,
   -- and a cut comes in a window not yet reduced (`hcut`).
-  have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) (netSwap (netOf net))
+  have hreact : AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) (netSwap (netOf net))
       inc.agreed (entries inc.log)
       x
       segIn.ip optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) := by
@@ -415,7 +415,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
             (List.mem_filterMap.mpr ⟨.received x,
               List.mem_singleton_self _, rfl⟩)))
       htv
-    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction config.receive_bytes key
+    exact TcpLayerTopHandshakeSynRecvGoReact.synRecv_adv_reaction (config.receive_bytes (slotRecordId at_ row)) key
       (netSwap (netOf net)) htrR hm1
       (TcpLayerTopChallengeWire.rowReads_of_now_bump readsR hn)
       (TcpLayerTopDataArriveQuietInputs.rowPathCong_of_now_bump (hRowsPlus.path hslot hlastR))
@@ -424,12 +424,12 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
       hrtt.2
       honce hcut
   -- `ChallengeArrivalOk` does not read the decision's TSval, so it is `openRx`'s.
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x :=
     TcpLayerPacedLog.challenge_process (bts := segIn.bytes) (ceHon := x.d.ceHonored) (q := q)
       (samp := samp) (arv := (arrOf srcA dstA segIn seg).arrival) env.invalid_ack_sync
       (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now) rfl
-      config.receive_bytes key
+      (config.receive_bytes (slotRecordId at_ row)) key
   have hreads := go_reads_synRecv (cookieKey := cookieKey) (deviceMtu := deviceMtu) config.receive_bytes key (netSwap (netOf net))
     (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
@@ -542,7 +542,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     hseg hflags.1 past hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
     old_hold_clock t_rhi t_rhi' (s_four hft).rto_min t_rlo' hclk2
     (Nat.le_of_eq (congrArg UScalar.val F.clock2.symm))
-  have hnpo := go_no_pending_synRecv config.receive_bytes key (netSwap (netOf net))
+  have hnpo := go_no_pending_synRecv (config.receive_bytes (slotRecordId at_ row)) key (netSwap (netOf net))
     (bufLaw laws) (runsLaw laws) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
     (emitCwndRed := emitCwndRed) env hm1 agreed hla htrR hrecvx rfl
     challenge hurg_ok hurg_new hports

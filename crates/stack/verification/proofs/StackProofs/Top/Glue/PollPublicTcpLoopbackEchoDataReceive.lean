@@ -153,14 +153,6 @@ theorem loopback_echo_window_taken (x : LoopbackTcpRow) (position ack offered : 
       exact .inl ⟨rfl, by omega⟩
     rw [ite_eq_right newer, ite_eq_right differ]
 
-/-- The storage view of an owned ring is its vector. -/
-theorem loopback_ring_view_length (rb : ring.Ring (alloc.vec.Vec U8)) :
-    ((bufLaw vecTcpStorageLaws).view rb.storage).length = rb.storage.val.length := by
-  have read := (bufLaw vecTcpStorageLaws).as_ref rb.storage
-  change ok rb.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rb.storage) at read
-  rw [← Library.ok_inj read]
-  rfl
-
 /-- The empty 8192-octet ring of a reached row is well formed. -/
 theorem loopback_empty_ring_wf (rb : ring.Ring (alloc.vec.Vec U8))
     (start : rb.start = 0#usize) (len : rb.len = 0#usize)

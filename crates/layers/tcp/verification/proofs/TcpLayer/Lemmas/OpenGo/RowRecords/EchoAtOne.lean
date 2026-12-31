@@ -31,10 +31,10 @@ namespace TcpLayerTopOpenGoRowRecords
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
   {rs : ReceiveState} {sg : arrive.Seg} {x : Rx}
-  (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog l) cs (tcpCookieTags cookieKey))
   (hst : IsCloseOrOpenState c.state) (hcs : cs (slotRecordId at_ c) = init ++ [inc])
   (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -48,7 +48,7 @@ omit hrec in
 /-- What the log of the row says for an echo: its congestion records, the rule on the hold, and the
 new data sent. -/
 theorem echo_trace :
-    (∃ net, CongestionRecordsOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (∃ net, CongestionRecordsOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key)
       tcpEndpointConfig.rto net inc.agreed (entries inc.log)) ∧
     EceTimerOk tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
     sentNew inc.agreed (entries inc.log) ≤ ackedStreamOffset inc.agreed inc.proto +

@@ -34,7 +34,7 @@ theorem no_keepAlive_time {a : Agreed} {log : List (Entry Msg)} (none_ : keepAli
   | _ => exact both
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {w : U64}
 
 /-- The first keep-alive of a row goes no later than its full interval after the timer's start. -/
@@ -95,7 +95,7 @@ private theorem state_of_established {own : Nat → List (Inc Msg)}
 /-- The wake is not later than the interval and a millisecond after `t`, when nothing moved after `t`. -/
 theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (on : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)

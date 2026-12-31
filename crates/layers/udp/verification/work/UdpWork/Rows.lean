@@ -7,7 +7,7 @@ import FictionetLayerUdpCounted.Udp_clear_deferred_loop
 import FictionetLayerUdpCounted.Udp_next_sender_loop
 import FictionetLayerUdpCounted.Udp_refuse
 import FictionetLayerUdpCounted.Udp_port_shared_loop
-import FictionetLayerUdpCounted.memory_Layout
+import FictionetLayerUdpCounted.memory_queues_fit_loop
 import FictionetLayerUdpCounted.Udp_boots
 import UdpWork.Loops.UdpFindAcquiringLoop
 import UdpWork.Loops.UdpSenderLoop

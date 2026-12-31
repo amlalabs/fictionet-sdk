@@ -27,7 +27,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 
 theorem CallRan.limitsKept (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (limits : LimitsKept g r)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) {tcpNow : Nat}
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) {tcpNow : Nat}
     (stands : StandsWith codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :

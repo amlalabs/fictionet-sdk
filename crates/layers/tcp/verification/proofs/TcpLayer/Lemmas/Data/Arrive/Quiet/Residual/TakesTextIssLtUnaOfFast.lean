@@ -127,7 +127,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **A row that takes text in fast recovery has its SYN acknowledged**: SND.UNA = ISS only in
 SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 and CLOSING (`RowsInv.syn_una_iss_sync`), and the FIN-WAIT-1 row
@@ -317,7 +317,7 @@ open TcpLayerTopDataGeneralGoAdvCong (adv_ca_acked adv_repair_acked) in
 four-tuple past ISS**, from the run's facts: the ACK check's congestion step (`hcc`), the new
 acknowledgment (`hnew`), the SMSS cap, the RTT witness, the window bound (`hcw_bound`) and
 `honce`. The decision `x` is any receive (its CE mark and queue are free). -/
-theorem adv_cubic_reaction_ok_frame
+theorem adv_cubic_reaction_ok_frame {config : RowPlaces}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -394,7 +394,7 @@ theorem adv_cubic_reaction_ok_frame
 
 open TcpLayerTopDataGeneralGoAdvCongCc (CcAck) in
 /-- `adv_cubic_reaction_ok_frame` from the ACK check's congestion step `hcc` (`ccAck_frame`). -/
-theorem adv_cubic_reaction_ok_core
+theorem adv_cubic_reaction_ok_core {config : RowPlaces}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -689,7 +689,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The run of an arrival outside the receive window is the run with `ce = false`
 (`TcpEffect.arrive_open_general_with_ce_unaccepted`): the receive test does not accept it. -/
@@ -729,7 +729,7 @@ under the zero-window allowance**: accepted, the run itself; outside the window,
 RCV.WND = 0 (`outsideWindow_zeroWindow_of_actionOk`), so no FIN is retained and the run is the one
 with `ce = false` (`run_ce_false`, RFC 3168 section 6.1.5: the CE mark of an unacceptable segment
 is not taken). -/
-theorem run_of_verdict_case {net : TcpProtoSpec.Network}
+theorem run_of_verdict_case {places : RowPlaces} {net : TcpProtoSpec.Network}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -739,7 +739,7 @@ theorem run_of_verdict_case {net : TcpProtoSpec.Network}
     (hack : arv.segment.header.flags.ack = true)
     (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf places.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -762,7 +762,7 @@ theorem run_of_verdict_case {net : TcpProtoSpec.Network}
       TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
   rcases hverdCase with ⟨hacc, geom⟩ | hout
   · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
-  · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := config) (key := key)
+  · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := places) (key := key)
       env c.now.val bts arv false [] none (hact false [] none) hout hrst hsyn hack
     have hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment false :=
       Or.inr ⟨hout, rfl, hw0, hseqz⟩

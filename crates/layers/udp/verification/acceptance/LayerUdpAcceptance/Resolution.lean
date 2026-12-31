@@ -54,8 +54,8 @@ private theorem no_failed_ordinary {M : Type} {host : State} {before after : Lis
     intro packet member
     obtain ⟨old, here, rfl⟩ := List.mem_map.mp member
     exact clean old here
-  | take _ request source =>
-    change after = before ++ [⟨request, source, .ready, false⟩] at step
+  | take _ request source slot =>
+    change after = before ++ [⟨request, source, slot, .ready, false⟩] at step
     subst after
     intro packet member
     rcases List.mem_append.mp member with first | last
@@ -80,11 +80,11 @@ private theorem no_failed_refill {before after : Run} {pending remaining : List 
 theorem ordinary_run {M : Type} {facts : Facts} {events : List (ResolutionEvent M)}
     {q : RunWithResolution}
     (run : Rfc.Runs (fun q : RunWithResolution =>
-      facts.Coherent ∧ q = { udp := { host := { ports := [] } } }) (ResolutionEvent.step facts) events q)
+      facts.Coherent ∧ q = { udp := { host := { ports := [] }, sockets := facts.sockets } }) (ResolutionEvent.step facts) events q)
     (noNotice : ∀ notice, Sum.inr notice ∉ events.flatMap ResolutionEvent.below) :
-    Rfc.Runs (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    Rfc.Runs (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q e q' => e.Factual facts q ∧ RunStep q e q') (events.filterMap ordinaryEvent) q.udp := by
-  suffices Rfc.Runs (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] } })
+  suffices Rfc.Runs (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q (e : Ev M) q' => e.Factual facts q ∧ RunStep q e q')
       (events.filterMap ordinaryEvent) q.udp ∧ NoFailed q.pending from this.1
   induction run with

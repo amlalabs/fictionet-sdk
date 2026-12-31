@@ -29,7 +29,7 @@ for any record `nm ∈ names (toHostLog l)` whose last incarnation `last_l` in `
 1. `AckDeadlinesOkCalls l nm last_l.agreed last_l.proto`, AND
 2. `hfresh` at time `t` (with `D := AckDeferredBelow l nm`). -/
 theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t)
@@ -178,7 +178,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
     exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩
   · have hc₂_mem : c₂ ∈ cs_fin nm := by rw [hpfx₂]; exact List.mem_append_right _ List.mem_cons_self
     have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
-    have hfin₂ : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+    have hfin₂ : IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg (l ++ ext) nm c₂
         (hostStaleOffer (toHostLog (l ++ ext)) cs_fin nm c₂)
         (hostHandedOff (toHostLog (l ++ ext)) cs_fin nm c₂) := by
       have hl := hlive_fin nm hnm_fin; rw [hpfx₂] at hl
@@ -186,9 +186,9 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
     obtain ⟨_, _, _, _, _, _, hfinAck₂, -⟩ := hfin₂
     obtain ⟨net₁, _, _, htr₁⟩ := hrec_l.2.2.2.2.2.2.2.2 last_l (by rw [hcs]; simp)
     obtain ⟨net₂, _, _, htr₂⟩ := hrec_fin.2.2.2.2.2.2.2.2 c₂ hc₂_mem
-    have he₁ : ∀ pe ∈ withPrefix last_l.proto, EventOk net₁ (cfgOf secret) last_l.agreed pe :=
+    have he₁ : ∀ pe ∈ withPrefix last_l.proto, EventOk net₁ ((cfgOf secret).of nm) last_l.agreed pe :=
       htr₁.events_ok
-    have he₂ : ∀ pe ∈ withPrefix (c₂.proto.take last_l.proto.length), EventOk net₂ (cfgOf secret) c₂.agreed pe :=
+    have he₂ : ∀ pe ∈ withPrefix (c₂.proto.take last_l.proto.length), EventOk net₂ ((cfgOf secret).of nm) c₂.agreed pe :=
       fun pe hpe => htr₂.events_ok pe (withPrefix_take_subset c₂.proto last_l.proto.length pe hpe)
     have hlen_pre : (c₂.proto.take last_l.proto.length).length = last_l.proto.length := hpeq.length_eq.symm
     have hdef_down : ∀ r₁ r₂ : Rx, r₁.t = r₂.t → r₁.t + ackDelayMs ≤ t →
@@ -343,7 +343,7 @@ theorem finishedAckOkCalls_of_ended_ackDeadlines {Secret : Type}
     · exact Or.inr ⟨j, e_last, hij, hj, Or.inr hdef, hend_j⟩
 
 theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t)
@@ -372,9 +372,9 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option Tc
   have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
   obtain ⟨net₁, _, _, htr₁⟩ := hok₁ inc hinc
   obtain ⟨net₂, _, _, htr₂⟩ := hok₂ c₂ hc₂_mem
-  have he₁ : ∀ pe ∈ withPrefix inc.proto, EventOk net₁ (cfgOf secret) inc.agreed pe :=
+  have he₁ : ∀ pe ∈ withPrefix inc.proto, EventOk net₁ ((cfgOf secret).of nm) inc.agreed pe :=
     htr₁.events_ok
-  have he₂ : ∀ pe ∈ withPrefix c₂.proto, EventOk net₂ (cfgOf secret) c₂.agreed pe :=
+  have he₂ : ∀ pe ∈ withPrefix c₂.proto, EventOk net₂ ((cfgOf secret).of nm) c₂.agreed pe :=
     htr₂.events_ok
   have hdead₁ : AckDeadlinesOkCalls l nm inc.agreed inc.proto := by
     intro i j r₁ hij hi₁ hneeds₁ ⟨e₁, hj₁, hge₁⟩

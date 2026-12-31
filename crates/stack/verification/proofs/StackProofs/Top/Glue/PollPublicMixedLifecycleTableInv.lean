@@ -9,18 +9,16 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import UdpLayer.Top.RowsAged
 
-/-! # Row-level UDP transmit monotonicity and `UdpSocketTableInv` preservation across `InterfaceOf.poll`
+/-! # Row-level UDP transmit monotonicity and the socket table across `InterfaceOf.poll`
 
 Proves that every UDP layer and socket-table transition executed during
 `InterfaceOf.poll` (`sync_sockets_slow`, `prepare_sockets_bootstrap`,
 `deliver_frame`/`receive_frames`, `drain_link_up`, `pull_phase`, `pull_all`,
 `egress_loop`/`turn`, and `close_sweeps`):
 1. preserves row count and never populates an empty row transmit queue
-   (`UdpRowsTxEmptyMonotone`),
+   (`UdpRowsTxEmptyMonotone`), and
 2. preserves entry slice length and per-entry `(state, tag, generation)`
-   (`UdpEntriesMetaEq`), and
-3. therefore preserves `UdpSocketTableInv udp ss.udp` (with arbitrary live
-   UDP rows `ss.udp.count ≥ 0`). -/
+   (`UdpEntriesMetaEq`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage

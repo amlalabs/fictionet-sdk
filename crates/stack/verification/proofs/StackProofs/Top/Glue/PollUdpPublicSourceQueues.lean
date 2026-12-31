@@ -19,7 +19,7 @@ variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c : C
   {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
 
 theorem PublicSourceBody.port_queues (body : PublicSourceBody mem c s q ups n tagged entries refusal) :
-    PortQueues mem c s.rows n (handlePort ups) q.udp.host where
+    PortQueues mem s.rows n (handlePort ups) q.udp.host where
   count := body.count
   socket i sock inside row := ⟨(body.fifo i sock inside row).handle, (body.fifo i sock inside row).rx⟩
   empty i inside row := (body.emptyRow i inside row).2

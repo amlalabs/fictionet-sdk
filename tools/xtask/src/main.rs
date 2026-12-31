@@ -857,8 +857,8 @@ fn used_files(
 /// an item it does not have.
 ///
 /// In net, no theorem covers what is left out here, for four reasons:
-/// - `Builder::build` and `Builder::build_in`, one line each over `build_on`, with
-///   the heaps they hand it, which ask an allocator or cut the octets of a
+/// - `Builder::build` and `Builder::build_in`, one line each over `build_from` and `build_on`, with
+///   the heaps they hand them, which ask an allocator or cut the octets of a
 ///   program: no translation has either;
 /// - the calls that hand a caller's closure a `&mut` (`send_with` and the
 ///   others below): Aeneas's `FnOnce` gives back the closure's answer and

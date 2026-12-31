@@ -125,6 +125,54 @@ theorem tcpSockets_listen_after_time_wait_ran {port : U16} {bound : TcpBound} {a
     cases Library.ok_inj run
     exact .inl ⟨waits, rfl, rfl⟩
 
+/-- A `listen`, whatever it answers: it changes nothing, or opened the row, at once or after TIME-WAIT, and wrote its
+entry where the layer took the open. -/
+theorem tcpSockets_listen_ran {handle : sockets.TcpHandle} {endpoint : sockets.ListenEndpoint} {answer}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp s handle endpoint = ok (answer, b)) :
+    ((∃ e, answer = .Err e) ∧ b = s) ∨
+      ∃ slot bound opened one, sockets.tcp.TcpSockets.row_of tcp s handle = ok (.Ok slot) ∧ endpoint.port ≠ 0#u16 ∧
+        sockets.tcp.bound_of endpoint.address = ok bound ∧
+        sockets.tcp_calls.TcpSockets.open_passive tcp s slot endpoint.port bound = ok (opened, one) ∧
+        ((∃ nm, opened = .Ok nm ∧ sockets.tcp.TcpSockets.finish_open tcp one slot nm endpoint = ok b) ∨
+          ∃ e again two, opened = .Err e ∧
+            sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp one slot endpoint.port bound = ok (again, two) ∧
+            (((∃ e, answer = .Err e) ∧ b = two) ∨
+              ∃ nm, again = .Ok nm ∧ sockets.tcp.TcpSockets.finish_open tcp two slot nm endpoint = ok b)) := by
+  unfold sockets.tcp_calls.TcpSockets.listen at run
+  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
+  cases found with
+  | Err _ => cases Library.ok_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
+  | Ok slot =>
+    dsimp only at run
+    split at run
+    · cases Library.ok_inj run; exact .inl ⟨⟨_, rfl⟩, rfl⟩
+    next port =>
+      obtain ⟨bound, bound_, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨opened, one⟩, open_, run⟩ := Library.bind_ok_inv run
+      refine .inr ⟨slot, bound, opened, one, row, port, bound_, open_, ?_⟩
+      cases opened with
+      | Ok nm =>
+        obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        exact .inl ⟨nm, rfl, finished⟩
+      | Err e =>
+        obtain ⟨⟨again, two⟩, waited, run⟩ := Library.bind_ok_inv run
+        refine .inr ⟨e, again, two, rfl, waited, ?_⟩
+        cases again with
+        | Err _ =>
+          simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
+          obtain ⟨_, said, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, said⟩ := Library.bind_ok_inv said
+          cases Library.ok_inj said
+          cases Library.ok_inj run
+          exact .inl ⟨⟨_, rfl⟩, rfl⟩
+        | Ok nm =>
+          simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+          obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
+          cases Library.ok_inj run
+          exact .inr ⟨nm, rfl, finished⟩
+
 /-- A `listen` that is taken opened the row, at once or after TIME-WAIT, and wrote its entry. -/
 theorem tcpSockets_listen_taken {handle : sockets.TcpHandle} {endpoint : sockets.ListenEndpoint}
     (run : sockets.tcp_calls.TcpSockets.listen tcp s handle endpoint = ok (.Ok (), b)) :
@@ -135,33 +183,11 @@ theorem tcpSockets_listen_taken {handle : sockets.TcpHandle} {endpoint : sockets
         ∃ e nm two, opened = .Err e ∧
           sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp one slot endpoint.port bound = ok (.Ok nm, two) ∧
           sockets.tcp.TcpSockets.finish_open tcp two slot nm endpoint = ok b) := by
-  unfold sockets.tcp_calls.TcpSockets.listen at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases Library.ok_inj run
-  | Ok slot =>
-    dsimp only at run
-    split at run
-    · cases Library.ok_inj run
-    next port =>
-      obtain ⟨bound, bound_, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨opened, one⟩, open_, run⟩ := Library.bind_ok_inv run
-      refine ⟨slot, bound, opened, one, row, port, bound_, open_, ?_⟩
-      cases opened with
-      | Ok nm =>
-        obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run
-        exact .inl ⟨nm, rfl, finished⟩
-      | Err e =>
-        obtain ⟨⟨again, two⟩, waited, run⟩ := Library.bind_ok_inv run
-        cases again with
-        | Err _ =>
-          simp [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at run
-        | Ok nm =>
-          simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-          obtain ⟨_, finished, run⟩ := Library.bind_ok_inv run
-          cases Library.ok_inj run
-          exact .inr ⟨e, nm, two, rfl, waited, finished⟩
+  rcases tcpSockets_listen_ran run with ⟨⟨_, no⟩, -⟩ | ⟨slot, bound, opened, one, row, port, bound_, open_, ends⟩
+  · cases no
+  · refine ⟨slot, bound, opened, one, row, port, bound_, open_, ends.imp_right ?_⟩
+    rintro ⟨e, _, two, refused, waited, ⟨⟨_, no⟩, -⟩ | ⟨nm, rfl, finished⟩⟩
+    · cases no
+    · exact ⟨e, nm, two, refused, waited, finished⟩
 
 end StackEffect

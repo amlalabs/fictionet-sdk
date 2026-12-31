@@ -46,7 +46,7 @@ it so (`AcceptAckFlightPost.afterFin`) and the receive tail keeps the table,
 the send record and the send buffer. The premises are `synRecv_go_send`'s. -/
 theorem synRecv_go_flight_post {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

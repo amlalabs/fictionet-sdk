@@ -111,7 +111,7 @@ theorem PublicSourceBody.owes {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {
 /-- A row's checks and the others' after one row was written. -/
 theorem UdpTableChecksTrue.written {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {u u' : UdpState}
     {slot : Usize} {row row' : Socket U P} (checks : UdpTableChecksTrue mem c u)
-    (w : UdpSendRowWritten mem u u' slot row row') (here : UdpRowChecksTrue c row') :
+    (w : OneRow mem u u' slot row row') (here : UdpRowChecksTrue c row') :
     UdpTableChecksTrue mem c u' := by
   intro i sock read
   by_cases at_ : i = slot
@@ -123,7 +123,7 @@ theorem UdpTableChecksTrue.written {mem : memory.Memory UM U P Rows Addr} {c : C
 /-- A row's checks stay when only its send queue and the count of what waits there were written. -/
 theorem UdpTableChecksTrue.queue_written {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {u u' : UdpState}
     {slot : Usize} {row : Socket U P} {tx : Queue U P} {waiting : Usize} (checks : UdpTableChecksTrue mem c u)
-    (w : UdpSendRowWritten mem u u' slot row { row with tx, waiting }) : UdpTableChecksTrue mem c u' :=
+    (w : OneRow mem u u' slot row { row with tx, waiting }) : UdpTableChecksTrue mem c u' :=
   checks.written w (checks _ _ w.read :)
 
 /-- The row after native code checked its sources again, as the last part of
@@ -157,7 +157,7 @@ theorem udp_row_rechecked {mem : memory.Memory UM U P Rows Addr}
     have fields := checked.fields
     refine ⟨sock', es', met', ⟨⟨rfl, write.count, read, by simpa using write.rows slot,
       fun j other => by simpa [other] using write.rows j⟩, by rw [fields], by rw [fields], by rw [fields],
-      by rw [fields], by rw [fields]⟩, fun allowed => socketCheckSource_checks reads allowed s4 s6 check, view', entries⟩
+      by rw [fields], by rw [fields], checked.size⟩, fun allowed => socketCheckSource_checks reads allowed s4 s6 check, view', entries⟩
 
 end Move
 

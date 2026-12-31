@@ -75,14 +75,14 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_reset_step_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rep : Report} {crep : conn.CloseReport}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
@@ -101,10 +101,10 @@ theorem arrive_reset_step_with
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
-      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x)
     -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
@@ -175,7 +175,7 @@ theorem arrive_reset_step_with
     let ev2 : CallsEv Msg := .queueReport nm t rep
     (TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
       r.At t [ev1, ev2] ∧ OnTime r l [ev1, ev2] t t) ∧
-    ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    ∃ cs', HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [ev1, ev2])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev1, ev2]) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev1, ev2]) ∧
@@ -271,11 +271,11 @@ theorem arrive_reset_step_with
     intro y hy
     have h1' := inc_entries_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names inc hinc_mem y hy
     rw [hxt]; exact Nat.le_trans h1' hnow_le_t
-  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt) := by
-    have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed inc.proto :=
+    have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 inc.agreed inc.proto :=
       htr0.2.2.2.2.1
     have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
       intro last0 hl0
@@ -328,7 +328,7 @@ theorem arrive_reset_step_with
       · subst hnet; rfl
     exact endpointTraceUntimed_snoc_nonProcess_open htr0 hmatch0.no_pending_obl
       hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr0 hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
-  have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc1_ok : inc1.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by
       rw [show entries inc1.toConn.log = entries inc.log ++ [.received x m] from hent1]
@@ -341,7 +341,7 @@ theorem arrive_reset_step_with
   have receivedOk := incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm hRows.handOffs_complete
     (by simp [isTwSynDrop, hntw_p]) hinc1_ok
   have receivedTrace :
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
         (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
         (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
@@ -349,12 +349,12 @@ theorem arrive_reset_step_with
     change network inc.pair = some net' at pairRead
     rw [hnet] at pairRead
     obtain rfl := Option.some.inj pairRead
-    change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    change EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc1.log) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace
     rwa [hent1] at trace
-  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t rep]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
@@ -427,7 +427,7 @@ theorem arrive_reset_step_with
         split at hph
         · assumption
         · cases hph
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, ?_⟩
@@ -442,7 +442,7 @@ theorem arrive_reset_step_with
         rw [hent2]; simp
       rw [this]; exact htr2.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   -- 2. `HostReads` across `ev1` then `ev2`:
-  have hreop1 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc1]) :=
+  have hreop1 : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 (init ++ [inc1]) :=
     TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR hmatch0.in_names hcs_nm
       (e := .entry (.received x m)) (t := x.t)
       (fun event member time read => (hclk.host_time_le event member time read).trans (hxt.symm ▸ hnow_le_t))
@@ -451,7 +451,7 @@ theorem arrive_reset_step_with
       (fun _ impossible => nomatch impossible)
       (by change (sndState inc.agreed inc1.proto).iss = _; rw [hproto1, sndState_snoc_nonProcess _ _ _ hne])
       hinc1_ok
-  have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l ++ [received]) cs1 (tcpCookieTags cookieKey) :=
     hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm hmatch0.not_ended hph_ne
       (fun event member time read => (hclk.host_time_le event member time read).trans (hxt.symm ▸ hnow_le_t))
@@ -460,7 +460,7 @@ theorem arrive_reset_step_with
   have receivedComplete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l ++ [received]) :=
     TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne hRows.handOffs_complete
       (fun _ impossible => nomatch impossible)
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev1, ev2])) cs2 (tcpCookieTags cookieKey) := by
     have hlog_eq : toHostLog (l ++ [ev1, ev2]) =
         (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) ++
@@ -704,7 +704,7 @@ theorem arrive_reset_step_with
           est_recv_fin := fun impossible => by rw [hstate] at impossible; cases impossible
           closed_fin_none := fun _ => hfin_none
           iss_lt := by rw [hiss_kept]; exact hRows.iss_lt at_ row hslot
-          rx_shift_eq := by rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot
+          rx_shift_eq := by rw [hrec_id', hrx_st]; exact hRows.rx_shift_eq at_ row hslot
           retrans_limits_wf := by rw [hretrans_lim]; exact hRows.retrans_limits_wf at_ row hslot
           next_rtt_default := by rw [hnext_rtt]; exact hRows.next_rtt_default at_ row hslot
           syn_una_iss_sync := fun live => (noTuple live).elim
@@ -730,6 +730,7 @@ theorem arrive_reset_step_with
         have hr_eq : r = { r with len := 0#usize } := by cases r; simp at hlen0; subst hlen0; rfl
         rw [hr_eq]
         exact TcpLayerTopDataArriveText.runsInv_clear (runsLaw laws) r lo hi
+      rw [hrec_id']
       exact (hRows.slot_wf at_ row hslot).ended hrx_wf htx_wf htx_empty (hruns_empty row'.sacked hsacked_len)
         (hruns_empty row'.early hearly_len) (by rw [howes, hreset, hlive_rst]) hdef0 hstate htimers hrx_st htx_st
         hearly_rows hsacked_rows hack_delay hsettings hchal hka_ms hut_ms hidle hflight hiss_kept hmax_kept
@@ -861,7 +862,7 @@ theorem arrive_reset_step_with
       obtain ⟨h1, _⟩ := hDue.pending_report_pullable i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hnot_np
       exact ⟨h1, hs'_rep⟩
   -- 9. `Allowed` & `Kept`:
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [ev1, ev2]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro e member ti prot equal

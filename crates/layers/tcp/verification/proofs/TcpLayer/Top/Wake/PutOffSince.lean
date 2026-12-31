@@ -25,7 +25,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem OwedFromPutOff.connection (kept : OwedFromPutOff mem t P mid s) (all : PutOffOnly mem s.clock.val Q s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat} (put : PutOff mem s nm)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log)) :

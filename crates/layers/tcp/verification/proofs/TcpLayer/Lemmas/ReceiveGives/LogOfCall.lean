@@ -82,7 +82,7 @@ private theorem cut {α : Type} {a o c b m d : List α} (is : a ++ (o ++ c) = b 
   simp only [List.take_append, List.drop_append, List.length_take]
   congr 3 <;> omega
 
-variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)} {nm : Nat} {z : Inc M}
   (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
 include reads named

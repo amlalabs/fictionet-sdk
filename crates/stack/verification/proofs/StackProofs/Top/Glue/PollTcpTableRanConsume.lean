@@ -26,7 +26,7 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {nm : fictionet_interfa
       [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))] two := by
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.ReceiveRead nm count)
     (fun _ _ _ _ _ h => nomatch h)
-  refine .of_call (question := .inl (.ReceiveRead nm count, tcpNoOctets))
+  refine .of_call (memoryOf := fun _ => none) (question := .inl (.ReceiveRead nm count, tcpNoOctets))
     (answer := .inl (answer, first.val ++ second.val)) trivial nofun ?_ (.inl (ignores.keeps called)) clock
   dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall]
   rw [show stream.Tcp.readable TcpMem (tcpAtMtu one.host mtu) nm = ok (first, second) from readable, Std.bind_ok,

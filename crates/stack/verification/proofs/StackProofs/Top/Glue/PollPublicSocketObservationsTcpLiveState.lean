@@ -8,6 +8,7 @@ import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_def
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_peek
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
+import TcpLayer.Top.Calls.Sizes
 
 /-! # What the public reads of a TCP connection answer: the statement
 
@@ -17,6 +18,7 @@ received in order, and then says how the connection ended. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing Machines.Storage StackEffect.StorageSliceVec
+open TcpProtoSpec.HostCalls (RowPlaces rowPlaces)
 
 set_option autoImplicit false
 
@@ -103,6 +105,17 @@ inductive TcpLivePeekSlice (out : Slice U8) :
 
 end
 
+/-- The capacities a user reads are the sizes of the row's memory. -/
+theorem tcpSockets_buffer_sizes {TM TE O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+    (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) {table : sockets.tcp.TcpSockets TM TE B G C O}
+    {slot : Usize} {row : conn.Conn B G}
+    (rowAt : tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      table.host.rows slot = ok (some row)) :
+    sockets.tcp.TcpSockets.buffer_sizes tcp table slot = ok
+      { receive_bytes := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).receive_bytes
+        send_bytes := (rowPlaces tcp.fictionet_layer_tcpmemoryMemoryInst table.host.rows slot.val).send_bytes } := by
+  simp only [sockets.tcp.TcpSockets.buffer_sizes, TcpTop.buffer_sizes_eq_places laws rowAt, Std.bind_ok]
+
 /-- The state a user reads for the layer's. -/
 def tcpSocketState : conn.State → sockets.tcp.State
   | .Closed => .Closed | .Listen => .Listen | .SynSent => .SynSent | .SynReceived => .SynReceived
@@ -116,7 +129,7 @@ def TcpMaySend (row : conn.Conn B G) : Prop :=
 /-- What `status` answers on a connection. A CLOSED row shows its unread octets and nothing
 else of the connection. -/
 structure TcpLiveStatus {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
-    (law : PoolProofs.Lawful refB mutB) (table : TcpSocks) (entry : sockets.TcpEntry) (row : conn.Conn B G)
+    (law : PoolProofs.Lawful refB mutB) (places : RowPlaces) (entry : sockets.TcpEntry) (row : conn.Conn B G)
     (status : sockets.tcp.TcpStatus) : Prop where
   state : status.state = tcpSocketState row.incarnation.state
   is_open : status.is_open = true ↔ row.incarnation.state ≠ .TimeWait ∧ row.incarnation.state ≠ .Closed
@@ -128,8 +141,8 @@ structure TcpLiveStatus {refB : core.convert.AsRef B (Slice U8)} {mutB : core.co
   can_send : status.can_send = true ↔
     TcpMaySend row ∧ row.send_buffer.len.val < (law.view row.send_buffer.storage).length
   can_recv : status.can_recv = true ↔ row.recv_buffer.len ≠ 0#usize
-  recv_capacity : status.recv_capacity = table.receive_bytes
-  send_capacity : status.send_capacity = table.send_bytes
+  recv_capacity : status.recv_capacity = places.receive_bytes
+  send_capacity : status.send_capacity = places.send_bytes
   recv_queue : status.recv_queue = row.recv_buffer.len
   send_queue : row.incarnation.state ≠ .Closed → status.send_queue = row.send_buffer.len
   send_queue_closed : row.incarnation.state = .Closed → status.send_queue = 0#usize

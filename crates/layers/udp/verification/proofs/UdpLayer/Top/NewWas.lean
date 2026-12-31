@@ -1,3 +1,4 @@
+import UdpLayer.Top.RowsOk
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Socket
 import UdpLayer.Record.Build.Udp
@@ -25,7 +26,7 @@ theorem udp_new_host (made : Udp.new mem config host arenas = ok (some s)) :
       s = UdpBuild.udp s.rows arenas.addresses host.size4_max host.size6_max
         (source4 := if host.source4 ≠ 0#u32 then host.source4 else (lists.v4.val.find? (· ≠ 0#u32)).getD 0#u32)
         (source6 := host.source6) (ephemeral_key := host.ephemeral_key)
-        (bootstrap := UdpBuild.bootstrapMode boot) (config := config) := by
+        (bootstrap := UdpBuild.bootstrapMode boot) := by
   obtain ⟨boot, lists, _, takes, state⟩ := UdpLayerSim.new_start mem made
   have fresh := state.fields
   rw [source4Of_eq_find_ne_zero host.source4 _ takes.no_group] at fresh
@@ -44,7 +45,7 @@ theorem udp_new_closes (lawful : RowsLawful mem.fictionet_corelayerRowsSelf_Rows
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some
             { UdpQueue.closed old with waiting := 0#usize, tx := UdpQueue.cleared old.tx }) := by
   obtain ⟨_, _, count, takes, state⟩ := UdpLayerSim.new_start mem made
-  have rows := state.rows ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩
+  have rows := state.rows (rows_ok lawful)
   exact ⟨count, takes.count, rows.count, rows.closed⟩
 
 /-- What no write of a socket changes of the rows, `Udp::new` leaves as it was. -/
@@ -53,7 +54,7 @@ theorem udp_new_keeps {α : Type} (part : R → α) (lawful : RowsLawful mem.fic
       part (back (some row')) = part t)
     (made : Udp.new mem config host arenas = ok (some s)) : part s.rows = part arenas.rows := by
   obtain ⟨_, _, _, _, state⟩ := UdpLayerSim.new_start mem made
-  exact (state.rows ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨lawful.1, lawful.2.1⟩, lawful.2.2.1, lawful.2.2.2⟩).kept part kept
+  exact (state.rows (rows_ok lawful)).kept part kept
 
 /-- Rows of closed, empty sockets come back from `Udp::new` as they went in, where rows that read alike are the
 same rows. -/

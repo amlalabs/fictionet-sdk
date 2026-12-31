@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseOutcome
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -12,7 +13,7 @@ one of its row, a close takes it away, and every other call leaves all of them. 
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)
-open Machines.Storage StackEffect.StorageSliceVec
+open Machines.Storage StackEffect StackEffect.StorageSliceVec
 open fictionet_interface_datagrams_with_ports
 open UdpLayerTop
 
@@ -98,13 +99,16 @@ variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Ad
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
 
-theorem UdpTableAdded.names {more : Bool} (added : UdpTableAdded udp more before after) (law : RowsLawful (udpRowsOf udp)) :
+theorem _root_.StackEffect.UdpRowReused.names {row next : Socket U P} (reused : UdpRowReused udp row next) :
+    next.address = row.address ∧ next.port = row.port := by
+  cases reused with
+  | same | settled => exact ⟨rfl, rfl⟩
+  | refit _ _ refit => rw [refit.is]; exact ⟨rfl, rfl⟩
+
+theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : RowsLawful (udpRowsOf udp)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows :=
-  udpNameAt_each law (fun i row read =>
-    let ⟨next, now, one⟩ := added.some_ i row read
-    let ⟨_, is⟩ := one.waiting
-    ⟨next, now, by rw [is], by rw [is]⟩) fun i read =>
-      (added.none_ i read).imp_right fun ⟨_, next, now, fresh⟩ => ⟨next, now, fresh.nameless⟩
+  udpNameAt_each law (fun i row read => (added.some_ i row read).imp fun _ next => ⟨next.1, next.2.names⟩) fun i read =>
+    (added.none_ i read).imp_right fun ⟨_, next, now, _, _, fresh⟩ => ⟨next, now, fresh.nameless⟩
 
 theorem UdpSendRoomCall.names {im : IpMemory} {st : stackOn! lm im} {len : Usize}
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
@@ -181,7 +185,8 @@ theorem udp_bind_at_names (law : RowsLawful (udpRowsOf udp)) {u next : Udp UM U 
   simpa [onPort, onAddress] using udpNameAt_update now other
 
 /-- A close that finds its socket leaves its row bound to nothing. -/
-theorem udpSockets_close_names (law : RowsLawful (udpRowsOf udp)) (entriesLaw : EntriesLaw udp) {capacity : Usize}
+theorem udpSockets_close_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
+    (memory : UdpMemoryLaws udp) {capacity : Usize}
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64)
     {answer : core.result.Result Unit sockets.InvalidHandle}
     (ran : sockets.udp_calls.UdpSockets.close udp before handle = ok (answer, after)) :
@@ -189,20 +194,18 @@ theorem udpSockets_close_names (law : RowsLawful (udpRowsOf udp)) (entriesLaw : 
     | .Ok _ => ∃ slot : Usize, slot.val = handle.row.val ∧ udpNameAt (udpMemOf udp) after.udp.rows =
         Function.update (udpNameAt (udpMemOf udp) before.udp.rows) slot (ok (none, 0#u16))
     | .Err _ => udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
-  cases (udpSockets_close_native_exact law entriesLaw table minted ran).1 with
-  | refused _ same => subst same; rfl
-  | @closed _ slot _ _ oldRow lookup _ _ _ marked settled =>
-    obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of marked.priorEntries lookup
+  have closed := (udpSockets_close_outcome storage entriesLaw memory table minted ran).2
+  cases answer with
+  | Err => exact congrArg (udpNameAt (udpMemOf udp) ·.udp.rows) closed.2
+  | Ok =>
+    obtain ⟨slot, _, _, row, closed⟩ := closed
+    obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of closed.priorEntries closed.lookup
     refine ⟨slot, selected.row, ?_⟩
-    funext j
-    by_cases here : j = slot
-    · subst here
-      cases settled with
-      | kept _ same => cases oldRow <;> simp [same, udpNameAt, marked.rows]
-      | freed _ _ _ _ _ rows => cases oldRow <;> simp [udpNameAt, rows]
-    · cases settled with
-      | kept _ same => simp [same, udpNameAt, marked.rows, here]
-      | freed _ _ _ _ _ rows => simp [udpNameAt, rows, marked.rows, here]
+    cases row with
+    | none => exact udpNameAt_update (o := none) (closed.none_ rfl) closed.others
+    | some old =>
+      obtain ⟨next, now, reused⟩ := closed.here old rfl
+      simpa [reused.names, UdpQueue.closed] using udpNameAt_update now closed.others
 
 #print axioms udpSockets_send_slice_names
 #print axioms udp_bind_at_names

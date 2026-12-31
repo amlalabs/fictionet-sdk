@@ -22,7 +22,8 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {nm : TcpName}
@@ -79,7 +80,7 @@ theorem NameClosed.of_abort (laws : TcpStorageLaws mem) {now : U64} {mtu : U32} 
     {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows nm.row = ok (some row))
     (owned : row.orphaned = false)
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Abort nm, data)) = ok (a, after)) :
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now (.inl (.Abort nm, data)) = ok (a, after)) :
     NameClosed mem after nm := by
   obtain ⟨⟨⟨_, _⟩, _⟩, inner, run⟩ := Library.bind_ok_inv run
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -93,7 +94,7 @@ theorem NameClosed.of_abort (laws : TcpStorageLaws mem) {now : U64} {mtu : U32} 
 theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {l' : List TcpSettleEv}
     {h' : List LayerEvSettle} (rel' : TcpRel mem laws config key cookieKey deviceMtu after l' h') {now : U64}
     {mtu : U32} {data : Slice U8} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Release nm, data)) = ok (a, after)) :
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now (.inl (.Release nm, data)) = ok (a, after)) :
     NameShut mem after nm := by
   obtain ⟨-, _, base, names, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness

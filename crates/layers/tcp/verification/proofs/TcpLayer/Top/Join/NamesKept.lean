@@ -1,5 +1,6 @@
 import RfcFormTcpSettled
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Top.Join.NamesCounted
 import TcpLayer.Top.Join.RowNamed
 import TcpLayer.Top.Join.RowsKept
@@ -145,18 +146,6 @@ theorem NamesOk.mono {settled' : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {
   counted := ok.counted
   released := ok.released
   rows := ok.rows
-
-theorem slotRecordId_row {Bf Rn : Type} (i : Usize) (row : conn.Conn Bf Rn) :
-    nameRow (slotRecordId i row) = i.val := by
-  have small : row.generation.val < 2 ^ 64 := row.generation.hBounds
-  unfold nameRow slotRecordId tcpNameId
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos 64), Nat.div_eq_of_lt small, Nat.zero_add]
-
-theorem tcpNameId_row (given : fictionet_interface_streams.tcp.TcpName) :
-    nameRow (tcpNameId given) = given.row.val := by
-  have small : given.generation.val < 2 ^ 64 := given.generation.hBounds
-  unfold nameRow tcpNameId
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos 64), Nat.div_eq_of_lt small, Nat.zero_add]
 
 /-- A RECEIVE is the host's to refuse on a name that no row holds, or that no OPEN gave. -/
 theorem NamesOk.refuse {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {nm : Nat}

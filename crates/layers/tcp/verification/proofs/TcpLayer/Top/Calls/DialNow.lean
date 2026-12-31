@@ -38,9 +38,9 @@ theorem dial_last (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {
     {b : Bool} {route : Option (List Nat)}
     (opened : .conn nm ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈
       toHostLog (project l)) :
-    ∃ cs c, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    ∃ cs c, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s cs (project l) ∧ (cs nm).getLast? = some c ∧
+      RowsInv mem laws (config.after l) key cookieKey deviceMtu s cs (project l) ∧ (cs nm).getLast? = some c ∧
       (ended c.proto = true ∨ phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, reads, rows, -⟩ := base.witness
@@ -65,7 +65,7 @@ theorem dial_now (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (o
     {port : UInt16} {remote : Lookup.Socket Address} {b : Bool} {route : Option (List Nat)}
     (opened : (toHostLog (project l))[i]? = some
       (.conn nm ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩)) :
-    ∃ cs c, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    ∃ cs c, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) ∧
       current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, c.log) ∧
       (∀ syn rest, peerSyns c.proto = syn :: rest →

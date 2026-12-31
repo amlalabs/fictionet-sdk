@@ -1,17 +1,17 @@
 //! The layer's memory: one type parameter, `M: Memory`, names every arena.
 //!
-//! The caller computes what a configuration needs with [`layout`], makes
-//! each arena once, and hands them to [`Udp::new`](crate::Udp::new) as
-//! [`Arenas`]. The layer allocates nothing after: the sockets (its ports)
-//! and their two queues each live in the caller's memory for the layer's
-//! whole life. A received datagram's data is copied once, into the receive
+//! The caller makes each arena once and hands them to
+//! [`Udp::new`](crate::Udp::new) as [`Arenas`]. The layer allocates nothing
+//! after: the sockets (its ports) and their two queues each live in the
+//! caller's memory. A socket keeps its queues until the caller gives it others
+//! ([`Udp::refit`](crate::Udp::refit)), and two sockets may have queues of
+//! different sizes. A received datagram's data is copied once, into the receive
 //! queue of its socket, because the socket keeps it; a datagram sent is
 //! written straight into the caller's frame from the send queue.
 
 use fictionet_core::layer::Rows;
-use fictionet_core::sat_mul_usize;
 
-use crate::{Bootstrap, Meta, Socket};
+use crate::{Bootstrap, MIN_RECEIVE_BUFFER, Meta, Queue, Socket};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -110,10 +110,50 @@ impl<A: AddressList> AddressList for &A {
 pub struct Config {
     /// How many sockets the layer holds at once.
     pub sockets: usize,
+}
+
+/// The size of each of a socket's two queues.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueueSizes {
     /// How many datagrams each queue holds at once.
     pub entries: usize,
     /// The octets of each queue: the datagrams it holds together.
     pub payload_bytes: usize,
+}
+
+impl QueueSizes {
+    /// The size of the queues of a socket with no memory.
+    pub const NONE: Self = Self {
+        entries: 0,
+        payload_bytes: 0,
+    };
+
+    /// Whether queues of this size can be a bound socket's: they hold a
+    /// datagram, one of [`MIN_RECEIVE_BUFFER`] octets if it is alone, and each
+    /// length is at most half of `usize::MAX`, so that no index into them
+    /// overflows.
+    #[must_use]
+    pub const fn fit(&self) -> bool {
+        let half = usize::MAX / 2;
+        (self.entries > 0)
+            & (self.entries <= half)
+            & (self.payload_bytes >= MIN_RECEIVE_BUFFER)
+            & (self.payload_bytes <= half)
+    }
+
+    /// Whether they are the queues of a socket with no memory.
+    #[must_use]
+    pub const fn none(&self) -> bool {
+        (self.entries == 0) & (self.payload_bytes == 0)
+    }
+}
+
+/// The memory of one socket: its two queues.
+pub struct RowMemory<M, P> {
+    /// For the datagrams received.
+    pub rx: Queue<M, P>,
+    /// For the datagrams to send.
+    pub tx: Queue<M, P>,
 }
 
 /// Host-level parameters of the UDP layer: the interface's local addresses,
@@ -148,37 +188,6 @@ impl HostConfig {
     };
 }
 
-/// What a configuration needs: one count per arena.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Layout {
-    /// Places in the rows arena.
-    pub rows: usize,
-    /// Places in each queue's entries.
-    pub entries: usize,
-    /// Octets of each queue.
-    pub payload_bytes: usize,
-    /// Entries of every queue together (two queues a socket), for a
-    /// caller that cuts them from one table.
-    pub entries_total: usize,
-    /// Octets of every queue together, for a caller that cuts them from
-    /// one buffer.
-    pub payload_total: usize,
-}
-
-/// What `config` needs. A total that does not fit a `usize` is
-/// `usize::MAX`, which [`Udp::new`](crate::Udp::new) refuses.
-#[must_use]
-pub const fn layout(config: &Config) -> Layout {
-    let queues = sat_mul_usize(2, config.sockets);
-    Layout {
-        rows: config.sockets,
-        entries: config.entries,
-        payload_bytes: config.payload_bytes,
-        entries_total: sat_mul_usize(queues, config.entries),
-        payload_total: sat_mul_usize(queues, config.payload_bytes),
-    }
-}
-
 /// One value of each arena of `M`, handed to the layer once, when it is
 /// made.
 pub struct Arenas<M: Memory> {
@@ -188,39 +197,38 @@ pub struct Arenas<M: Memory> {
     pub addresses: M::Addresses,
 }
 
-/// Whether every place of `rows` below `count()` holds a socket whose queues
-/// have the size `layout` says, no smaller and no larger, and bounded by
-/// `usize::MAX / 2` so queue index arithmetic never overflows.
-pub fn queues_fit<E, P, R>(rows: &R, layout: &Layout) -> bool
+/// Whether every place of `rows` below `count()` holds a socket whose two
+/// queues have one size, which [fits](QueueSizes::fit) or is
+/// [none](QueueSizes::none) at all.
+pub fn queues_fit<E, P, R>(rows: &R) -> bool
 where
     E: AsRef<[Meta]> + AsMut<[Meta]>,
     P: AsRef<[u8]> + AsMut<[u8]>,
     R: Rows<Socket<E, P>>,
 {
-    let half = usize::MAX / 2;
     let count = rows.count();
     let mut at = 0;
     while at < count {
         let Some(row) = rows.row(at) else {
             return false;
         };
-        let rx_m = row.rx.meta.as_ref().len();
-        let tx_m = row.tx.meta.as_ref().len();
-        let rx_p = row.rx.payload.as_ref().len();
-        let tx_p = row.tx.payload.as_ref().len();
-        if (rx_m != layout.entries) | (rx_m > half) {
-            return false;
-        }
-        if (tx_m != layout.entries) | (tx_m > half) {
-            return false;
-        }
-        if (rx_p != layout.payload_bytes) | (rx_p > half) {
-            return false;
-        }
-        if (tx_p != layout.payload_bytes) | (tx_p > half) {
+        if !memory_fits(&row.rx, &row.tx) {
             return false;
         }
         at += 1;
     }
     true
+}
+
+/// Whether a socket can have the queues `rx` and `tx`.
+pub fn memory_fits<E, P>(rx: &Queue<E, P>, tx: &Queue<E, P>) -> bool
+where
+    E: AsRef<[Meta]> + AsMut<[Meta]>,
+    P: AsRef<[u8]> + AsMut<[u8]>,
+{
+    let sizes = rx.sizes();
+    let other = tx.sizes();
+    (sizes.entries == other.entries)
+        & (sizes.payload_bytes == other.payload_bytes)
+        & (sizes.fit() | sizes.none())
 }

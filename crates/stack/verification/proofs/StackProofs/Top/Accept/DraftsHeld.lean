@@ -39,7 +39,7 @@ theorem waiting_ended {slot : Usize} (fewer : (waiting (r.and more) slot).length
 
 /-- The room of a socket the call ended holds no datagram of the program any more. -/
 private theorem draft_over {h : sockets.UdpHandle} (mine : h ∈ g.udps) (ends : call.EndsRoom h)
-    (over : UdpRoomOver p.udp after.sockets.udp h) (shown : StepOf call one) (tells : Tells o s r more g told one)
+    (over : UdpRoomOver p.udp after.sockets.udp h) (shown : StepOf call one) (tells : TellsOne o s r more g told one)
     (placed : DraftAsPlaced after.sockets told one.call) : told.draft h = none := by
   have udp := tells.2.1
   rw [shown.said] at udp placed
@@ -81,7 +81,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
     (recorded : RecordsOf n m r) (settled : before.sockets.udp.udp.send_error = none)
     (program : ProgramOf o s before g r) (there : PublicReached p after next)
     (unowed : after.sockets.udp.udp.send_error = none) (records : RecordsOf n next (r.and more))
-    (shown : StepOf call one) (tells : Tells o s (r.and more) more g told one)
+    (shown : StepOf call one) (tells : TellsOne o s r more g told one)
     (placed : DraftAsPlaced after.sockets told one.call) :
     DraftsHeld after (told.after o s one (r.and more) more tcpNow) (r.and more) := by
   intro h data to_ some_

@@ -25,7 +25,7 @@ theorem closed_row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (numbered : nm.generation ≠ 0#u64)
     (closed : row.incarnation.state = .Closed) :
-    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    ∃ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) ∧
       ∃ c log, current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log) ∧
         ended (proj (entries log)) = true := by

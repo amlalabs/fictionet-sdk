@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerAnswers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -69,7 +69,7 @@ theorem peerFin_of_state (active : ActiveRowInc deviceMtu mem laws s cs l slot r
 
 /-- On an open connection: the octets ready, then the peer's FIN, then nothing yet. -/
 theorem receive_open
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc) :

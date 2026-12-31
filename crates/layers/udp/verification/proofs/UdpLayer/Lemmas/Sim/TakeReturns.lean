@@ -38,18 +38,18 @@ theorem take_returns
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ out, UdpEffect.TakeRun mem s dg out := by
   by_cases acquiringRecord : dg.specific = .Acquiring
   · obtain ⟨after, taken⟩ :=
-      take_acquiring_sim mem hM hP hRows hcfg.min_receive_buffer hs dg acquiringRecord
+      take_acquiring_sim mem hM hP hRows hs dg acquiringRecord
     exact ⟨(.Done, after), UdpEffect.take_to_run taken.take⟩
   have noAcquisition := acquiring_false acquiringRecord
   obtain ⟨src, dst, addresses⟩ := addresses_total dg
   obtain ⟨bytes, datagram, _⟩ := datagram_total dg
   obtain ⟨addrs, sameIp, _⟩ := arrival_ctx src dst (arrivalOf dg) addresses.from_ip
-  let ctx := (arrivalOf dg).ctxAt { receiveBuffer := some c.cap } addrs
+  let ctx := (arrivalOf dg).ctxAt {} addrs
   obtain ⟨result, read, facts⟩ := verdict ctx src dst sameIp rfl rfl bytes
   cases result with
   | Err error => exact ⟨_, .bad_header noAcquisition ⟨addresses.call, datagram, read⟩⟩

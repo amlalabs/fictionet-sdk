@@ -5,22 +5,10 @@ import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Unsendable
 import UdpLayer.Lemmas.Sim.HostAddress
 
-/-! # Native UDP synchronization admission, source validity, and repair spec
+/-! # The addresses that the stack gives UDP
 
-Builds on `PollEntryUdpConfiguredBootstrap` to provide:
-1. Concrete `UdpAddresses` readback laws for both borrowed (`&mut [T]`) and owned
-   (`Vec<T>`) storage, `StackUdpSourcesValid` from `InterfaceOf.new` and
-   `Stack.copied`, and conversion into `UdpLayerSim.CfgOk`.
-2. Exact scope of queued-source compatibility (`O7QueueSourcesCompatible`):
-   discharged unconditionally for empty queues, unchanged sources, and all
-   bootstrap (`BootSource`) and ended-permit (`RevokedSource`) entries, while
-   keeping the exact remaining obligation explicit for `CheckedSource` entries
-   under source changes.
-3. Native `UdpSyncCallAdmit` predicate matching `.setSizes`/`.checkSources`
-   unconditional discharge and leaving `.setSources` explicitly guarded.
-4. Abstract characterization of the missing semantic properties when queued sends
-   outlive a source change (`UdpSourceRepairSpec`), keeping concrete reproducers
-   outside this lane and never asserting an unproved universal source guard. -/
+`UdpAddresses` in lent and in owned storage reads back what was written (`UdpAddressesLawful`), and the addresses that
+`InterfaceOf.new` and `Stack.copied` leave are ones UDP's configuration can have (`StackUdpSourcesValid`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)
@@ -80,16 +68,6 @@ theorem StackUdpAddressValidity.source4_eq {st : stackOn! lm im} (h : StackUdpAd
       simp [UdpEffect.source4Test, hx0]
     rw [hnone, h0]; rfl
   · simp [bne_iff_ne.mpr h0]
-
-/-- Under `StackUdpSourcesValid`, `source4Of st.sources.1 (addressListsOf st.addresses)`
-equals `st.sources.1` and the resulting target `UdpLayerSim.Cfg` satisfies `CfgOk`. -/
-theorem StackUdpSourcesValid.toCfgOk {st : stackOn! lm im} (h : StackUdpSourcesValid st)
-    (cap slotCount : Nat) (ephemeralKey : Std.Array U8 32#usize) (boot : Bootstrap)
-    (hCap : Udp.Host.minReceiveBuffer false ≤ cap) :
-    let a := addressListsOf st.addresses
-    UdpEffect.source4Of st.sources.1 a = st.sources.1 ∧
-    CfgOk (Cfg.mk st.sources.1 st.sources.2 st.sizes.1 st.sizes.2 cap ephemeralKey slotCount a boot) := by
-  exact ⟨h.source4_eq, ⟨hCap, h.s4_not_group, h.s6_not_group, h.addrs4, h.addrs6_not_group⟩⟩
 
 private theorem group4_zero_ok : group4 0#u32 = ok false := by
   rw [UdpEffect.group4_eq]; rfl
@@ -373,20 +351,6 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             by simpa [← hKeepCop.2.1, ← hKeepCop.2.2] using hValid.addrs4,
             by simpa [← hKeepCop.2.2] using hValid.addrs6_not_group⟩
 
-/-- Exact queued-source compatibility condition required by dynamic UDP
-source reconfiguration (`c → c'`): every queued send `p ∈ q.sending` is either
-a bootstrap/ended-permit zero-IPv4 send (`p.req.source = some a ∧ a.isV4 ∧ a.zero`),
-or its source remains in `hostAddressesOf c'` and matches `sendSource` under `c'`. -/
-def O7QueueSourcesCompatible (c' : Cfg) (q : Udp.Host.Run) : Prop :=
-  ∀ p ∈ q.sending,
-    ∃ a, p.source = some a ∧
-      ((p.req.source = some a ∧ a.isV4 = true ∧ a.zero = true) ∨
-       (a ∈ hostAddressesOf c' ∧ Udp.Host.sendSource (sendFactsOf c' [] [] p.req) p.req = some a))
-
-theorem o7QueueSourcesCompatible_of_empty_sending (c' : Cfg) {q : Udp.Host.Run}
-    (hempty : q.sending = []) : O7QueueSourcesCompatible c' q := by
-  intro p hp; rw [hempty] at hp; cases hp
-
 end AddressLawAndSourceCompatibility
 
 section DefensiveRepairSpecification
@@ -398,62 +362,10 @@ outlive a source/address update, without introducing concrete reproducers or
 execution recipes and without asserting an unproved source-preservation guard
 for arbitrary native runs. -/
 
-/-- Under the UDP RFC, a send whose request left `req.source = none` cannot be
-emitted with a previously bound source `some a` once `fNew.chosenSource ≠ some a`,
-and when `fNew` still fits and holds some `chosenSource = some b`, none of
-`.doesNotFit`, `.sourceNotLocal`, or `.noSourceAddress` is allowed. -/
-theorem primary_source_drift_unspecified_forbidden_spec
-    {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest}
-    {a b : Udp.Host.Address} {o : Udp.Host.IpSend}
-    (hNone : req.source = none)
-    (hChosen : fNew.chosenSource = some b)
-    (hNe : a ≠ b)
-    (hFits : Udp.Host.SendFits fNew req) :
-    ¬ Udp.Host.SendAllowed fNew req (.sent o (some a)) ∧
-    ¬ Udp.Host.RefusalAllowed fNew req .doesNotFit ∧
-    ¬ Udp.Host.RefusalAllowed fNew req .sourceNotLocal ∧
-    ¬ Udp.Host.RefusalAllowed fNew req .noSourceAddress := by
-  refine ⟨?_, fun hNot => hNot hFits, ?_, ?_⟩
-  · intro hAllow
-    obtain ⟨src, _, _, _, _, _, _, _, _, hSrc, hRep, _, _, _, _⟩ := hAllow
-    simp only [Udp.Host.sendSource, hNone, hChosen, Option.some.injEq] at hSrc
-    exact hNe ((hRep a rfl).trans hSrc.symm)
-  · rintro ⟨x, hx, _⟩; rw [hNone] at hx; cases hx
-  · rintro ⟨_, hNo⟩; rw [hChosen] at hNo; cases hNo
-
-/-- Abstract defensive repair specification capturing the exact semantic
-properties missing for unrestricted live source reconfiguration:
-1. `unsendable_explicit_notLocal`: on the `!unspecified_source` branch of
-   `Udp.unsendable`, report `SourceNotLocal` (not `DoesNotFit`) whenever a
-   fitting datagram's source is neither held nor awaiting acquisition.
-2. `unspecified_primary_drift_needs_pin_or_guard`: either pin an already-`.take`n
-   send's reported source against `fNew.hostAddresses` in the UDP RFC transition
-   (decoupling it from later `fNew.chosenSource` changes), or restrict live
-   primary-source reconfiguration to states satisfying `O7QueueSourcesCompatible`. -/
-structure UdpSourceRepairSpec : Prop where
-  unsendable_explicit_notLocal : ∀ {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest},
-    Udp.Host.SendFits fNew req → ¬ Udp.Host.RefusalAllowed fNew req .doesNotFit
-  unspecified_primary_drift_needs_pin_or_guard :
-    ∀ {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest} {a b : Udp.Host.Address}
-      {o : Udp.Host.IpSend},
-      req.source = none → fNew.chosenSource = some b → a ≠ b →
-      ¬ Udp.Host.SendAllowed fNew req (.sent o (some a))
-
-theorem udpSourceRepairSpec_holds : UdpSourceRepairSpec where
-  unsendable_explicit_notLocal hFits := fun hNot => hNot hFits
-  unspecified_primary_drift_needs_pin_or_guard hNone hChosen hNe hAllow := by
-    obtain ⟨src, _, _, _, _, _, _, _, _, hSrc, hRep, _, _, _, _⟩ := hAllow
-    simp only [Udp.Host.sendSource, hNone, hChosen, Option.some.injEq] at hSrc
-    exact hNe ((hRep _ rfl).trans hSrc.symm)
-
 end DefensiveRepairSpecification
 
-#print axioms StackUdpSourcesValid.toCfgOk
 #print axioms stack_copied_udpSourcesValid
 #print axioms iface_new_udpSourcesValid
-#print axioms o7QueueSourcesCompatible_of_empty_sending
-#print axioms primary_source_drift_unspecified_forbidden_spec
-#print axioms udpSourceRepairSpec_holds
 
 #print axioms StackUdpAddressValidity.source4_eq
 #print axioms stack_copied_udp_address_validity

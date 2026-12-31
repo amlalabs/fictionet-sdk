@@ -2,10 +2,10 @@ import TcpLayer.Lemmas.NoHangs.Keeps
 import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Join.SettleRel
 
-/-! # What every call of the API with settlement keeps of TCP's host
+/-! # What a call of the API with settlement keeps of each row
 
-`keeps_fixed` for `tcpHostApiWithSettleOn`: the host's calls and the pull of a report are those of
-`Keeps.lean`, and `Tcp::settle` keeps the host too (`settle_kept`). -/
+The host's calls and the pull of a report keep the host as `Keeps.lean` says, and so does `Tcp::settle`
+(`settle_kept`). `Tcp::refit` puts other memory in a row, which has no part in its mark and its number. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec.HostCalls
@@ -17,47 +17,37 @@ set_option autoImplicit false
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {deviceMtu : U32}
 
-/-- Every call of that API that does not offer ECN keeps the host. -/
-theorem settle_call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
+/-- Every row after a call of that API that does not offer ECN was in its place before, with its mark, and with its number
+or one that such a call may give. -/
+theorem settle_call_rows {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (x, s'))
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (x, s'))
     (noEcn : ∀ call, q = .inl call → ¬ OffersEcn call.1)
-    (opens : ∀ call, q = .inl call → Dials call.1 → scope.opens) : HostKept mem scope s s' := by
-  rcases q with q | place | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
-    obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
+    (opens : ∀ call, q = .inl call → Dials call.1 → scope.opens) :
+    SameChoice s s' ∧ ∀ i row, SlotSome mem s' i row → ∃ old, SlotSome mem s i old ∧
+      TcpRowKept.MarkKept row old ∧ TcpRowKept.NumberKept (callSeat scope s s') row old := by
+  have of_kept {next} (kept : HostKept mem scope s next) {i row} : SlotSome mem next i row → ∃ old, SlotSome mem s i old ∧
+      TcpRowKept.MarkKept row old ∧ TcpRowKept.NumberKept (callSeat scope s next) row old := fun ⟨n, counted, inside, read⟩ =>
+    have ⟨old, prior, mark, _, number⟩ := kept.table.rows i row read
+    ⟨old, ⟨n, kept.table.count.symm.trans counted, inside, prior⟩, mark, number⟩
+  rcases q with q | ⟨place, sizes⟩ | ⟨⟩ <;> obtain ⟨⟨_, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-  · exact call_kept rel call (noEcn _ rfl) (opens _ rfl)
-  · exact TcpLayerSettle.settle_kept laws call (.refl _)
+  · have kept := call_kept rel call (noEcn _ rfl) (opens _ rfl)
+    exact ⟨kept.choice, fun _ _ => of_kept kept⟩
+  · rcases settleWith_cases laws call with ⟨-, rfl, -⟩ | ⟨mid, settle, after⟩
+    · exact ⟨.refl _, fun _ _ => of_kept (.refl _)⟩
+    · have kept := TcpLayerSettle.settle_kept (scope := scope) laws settle (.refl _)
+      obtain rfl | ⟨-, ⟨_, rfl⟩, step⟩ := after
+      · exact ⟨kept.choice, fun _ _ => of_kept kept⟩
+      · refine ⟨{ kept.choice with }, fun i row slot => ?_⟩
+        obtain ⟨old, prior, rfl | ⟨-, _, rfl⟩⟩ := step.back i row slot
+        · exact of_kept kept prior
+        · exact (of_kept kept prior).imp fun _ found => found.imp_right fun kept => ⟨kept.1, kept.2.written⟩
   · obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-    exact pull_kept laws rows.count_ok.choose_spec.1 (.refl _) call
-
-theorem keeps_fixed_settle (s₁ : Tcp M Bf Rn Rw Ow) :
-    Keeps (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu)
-      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) :=
-  have base := keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) s₁
-  { arrive := base.arrive
-    refused := base.refused
-    call := fun {_ _ _ q _} ⟨_, _, rel⟩ p run => by
-      cases q with
-      | inl q =>
-        dsimp only [tcpHostApiWithSettleOn] at run
-        obtain ⟨⟨_, _⟩, call, run⟩ := Library.bind_ok_inv run
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-        exact call_fixed rel call p
-      | inr _ => exact p.kept (settle_call_kept rel run nofun nofun)
-    pull := base.pull
-    header := base.header
-    wrap := base.wrap
-    want := base.want
-    prepare := base.prepare
-    emit := base.emit
-    unsent := base.unsent
-    deferred := base.deferred
-    unblocked := base.unblocked
-    release := base.release }
+    have kept := pull_kept (scope := scope) laws rows.count_ok.choose_spec.1 (.refl _) call
+    exact ⟨kept.choice, fun _ _ => of_kept kept⟩
 
 end TcpLayerNoHangs

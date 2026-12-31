@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpLayerTopTimersOfferRow
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
 
@@ -52,7 +52,7 @@ theorem open_edge_fits (rows : RowsInv mem laws config key cookieKey deviceMtu s
     rcases opened with state | state | state | state | state | state <;> rw [state] <;> first | trivial | nofun
 
 theorem send_edge_fits
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (slot : SlotSome mem s i row)
     (owes : row.owes = true) (noReset : row.reset = .None) (put_off : row.incarnation.retrans.first_handoff = .Deferred) :
@@ -74,7 +74,7 @@ theorem send_edge_fits
   exact .inr (send_edge_bound rows slot four timeWait)
 
 theorem resume_wait_total
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (slot : SlotSome mem s i row)
     (owes : row.owes = true) (noReset : row.reset = .None) :

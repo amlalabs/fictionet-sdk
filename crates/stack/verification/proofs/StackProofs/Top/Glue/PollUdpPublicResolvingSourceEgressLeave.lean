@@ -43,7 +43,7 @@ theorem PublicSourceRunStep.left {q : Udp.Host.RunWithResolution} {entries : Lis
       pendingAtRow i (earlier ++ later) =
         publicPendingLeft entries i k (pendingAtRow i (earlier ++ (i, packet) :: later)) := by
   obtain ⟨old, new, others⟩ := pending_split (i := i) (packet := packet) (earlier := earlier) (later := later)
-  refine ⟨{ host := rfl, errors := rfl, binds := rfl, agrees := rfl, queueMap := rfl
+  refine ⟨{ host := rfl, errors := rfl, binds := rfl, sockets := rfl, agrees := rfl, queueMap := rfl
             other := fun j other => (others j other).symm
             tags := fun e he => .inl ((List.mem_append.mp he).elim (List.mem_append_left _)
               fun h => List.mem_append_right _ (List.mem_cons_of_mem _ h)) }, ?_⟩
@@ -65,7 +65,7 @@ theorem PublicSourceRunStep.waiting {q : Udp.Host.RunWithResolution} {entries : 
   obtain ⟨old, _, others⟩ := pending_split (i := i) (packet := packet) (earlier := earlier) (later := later)
   obtain ⟨new, _, others'⟩ := pending_split (i := i) (packet := udpPacketWaiting packet hop) (earlier := earlier)
     (later := later)
-  refine ⟨{ host := rfl, errors := rfl, binds := rfl
+  refine ⟨{ host := rfl, errors := rfl, binds := rfl, sockets := rfl
             agrees := ?_
             queueMap := rfl
             other := fun j other => (others' j other).trans (others j other).symm

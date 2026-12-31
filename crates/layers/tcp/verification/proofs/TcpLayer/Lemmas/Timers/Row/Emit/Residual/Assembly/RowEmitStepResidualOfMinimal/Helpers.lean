@@ -87,7 +87,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem emit_agreedOk_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -109,11 +109,11 @@ theorem emit_agreedOk_after
     (hack_bit : seg.header.flags.ack = s'.built.plan.flags.val.testBit 4)
     (hreads : RowReads deviceMtu row inc)
     (hff : PlanFlagFacts row s'.built.plan)
-    (hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (hvu0 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed inc.proto)
     (htx_seg : tx.seg = seg) :
     AgreedOk (rowNet row.ends.network).version
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.sent tx])
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).rcvShiftWanted (inc.proto ++ [.sent tx])
       inc.agreed := by
   have hft : HasFourTuple row.state := ready.live
   have hag0 := TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0
@@ -193,7 +193,7 @@ theorem emit_agreedOk_after
 
 theorem emit_ceil_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -388,13 +388,13 @@ theorem emit_ceil_after
 
 theorem emit_reop_first
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {seg : TcpProtoSpec.Segment}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -403,7 +403,7 @@ theorem emit_reop_first
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+    (hvalid0 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed inc.proto)
     (hreop : inc.start = .reopened) (_ : seg.isSyn = true)
     (hissNone : (sndState inc.agreed inc.proto).iss = none)
@@ -513,7 +513,7 @@ theorem emit_syn_sack_and_ws
 
 theorem emit_syn_sent_syns_and_ts_stamps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

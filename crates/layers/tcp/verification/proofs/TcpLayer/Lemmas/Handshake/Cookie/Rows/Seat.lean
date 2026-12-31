@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **`RowsInv` after a seated cookie confirmation.** See the module comment. -/
 theorem seat_rowsInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg} {at_ : Usize} {row c' : conn.Conn Bf Rn}
     {srcA dstA : fictionet_core.addresses.Address} {net0 : fictionet_proto_tcp.segment.Network}
@@ -81,7 +81,7 @@ theorem seat_rowsInv
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     -- The host before the take.
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     -- The row in LISTEN that takes the <ACK>, and the pair the lookup named.
@@ -100,7 +100,7 @@ theorem seat_rowsInv
     (hproto' : (openInc inc p a r rm sx sm y ym es).proto = [.received r, .sent sx, .received y])
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
     -- The host's reading of the new log (part b2) and the clock after (part c).
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))
@@ -117,7 +117,7 @@ theorem seat_rowsInv
     -- The final row.
     (hr'_gen : c'.generation = row.generation) (hft' : HasFourTuple c'.state)
     (hns' : c'.state ≠ .SynSent)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s2
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
     RowsInv mem laws config key cookieKey deviceMtu s2
@@ -326,16 +326,19 @@ theorem seat_rowsInv
     (fun _ hn => (hnames' _).mp hn)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := reopenNoSynData,
       listen_start_clean := listenStartClean, all_syns_ws := allSynsWs, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_,
+      ungiven_places := hrows.ungiven_places.of_slot hslot (.inl hr'_gen)
+        (fun j r hs => (TcpLayerCookieInv.slot_back hs2_cnt hs2_ne hs2_at j r hs).imp_left (.imp .symm .symm)),
+      unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n0, h1, h2⟩ := hrows.count_ok
     exact ⟨n0, hs2_cnt.trans h1, h2⟩
   · intro j rj hsj
     rcases TcpLayerCookieInv.slot_back hs2_cnt hs2_ne hs2_at j rj hsj with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hok.toRowClauses
+    · exact (congrArg config.places hrid).symm ▸ hok.toRowClauses
     · exact hrows.rows j rj hs
   · intro j rj hsj
     rcases TcpLayerCookieInv.slot_back hs2_cnt hs2_ne hs2_at j rj hsj with ⟨rfl, rfl⟩ | ⟨hja, hs⟩
-    · exact TcpLayerTopFrameRows.RowSlotWfWith.map_matched hok.slot_wf
+    · exact TcpLayerTopFrameRows.RowSlotWfWith.map_matched ((congrArg config.places hrid).symm ▸ hok.slot_wf)
         (fun ⟨hm, hg⟩ => ⟨inc', hgl', hm, hg⟩)
     · exact TcpLayerTopFrameRows.RowSlotWfWith.map_matched (hrows.slot_wf j rj hs) (fun ⟨c0, hgl, hm, hg⟩ =>
         ⟨c0, by rw [hcs'_other _ (hother_ne j rj hja) hm.in_names]; exact hgl,

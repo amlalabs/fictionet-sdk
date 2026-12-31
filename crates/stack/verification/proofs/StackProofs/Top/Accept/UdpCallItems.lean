@@ -73,12 +73,4 @@ theorem items_of_ran {run : List RetainedUdpEvent} {passed : List UdpPullHistory
     items = (passed.map PublicUdpHistoryItem.layerEvent).map .ordinary :=
   read.unique (.of_ran run passed)
 
-/-- `add_udp` passes nothing at UDP's upper side. -/
-theorem no_items_of_add {before : p.State} {m : PublicModel p} {answer : core.result.Result sockets.UdpHandle sockets.Full} {now : p.Sockets}
-    {ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, now)} {record : UdpRecord}
-    {items : List UdpItem} (named : (PublicCall.addUdp (p := p) (before := before) answer now ran).UdpCallsOf m record)
-    (read : UdpItemsOf (PublicObservation.udps (record.seen (p := p))) items) : items = [] := by
-  obtain ⟨rows, -, rfl⟩ := named
-  split at read <;> exact items_of_ran read
-
 end StackAccept

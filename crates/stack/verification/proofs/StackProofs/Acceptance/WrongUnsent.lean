@@ -24,20 +24,20 @@ theorem other_datagram_unsent_refuted {slot : Usize} {destination : addresses.Ad
 
 variable {o : Offsets} {s : Settings} {g g' : Program} {step : Step} {r more now : Records} {tcpNow : Nat}
   {h : sockets.UdpHandle} {slot : Usize} {port : U16} {remote : addresses.Address} {addressing : iface.Addressing} {clock : Nat}
-  {sends : List Datagram} {calls : List UdpCall} {told : Option sockets.udp.UdpError}
+  {denied : Denied → Prop} {sends : List Datagram} {calls : List UdpCall} {told : Option sockets.udp.UdpError}
 
 /-- **A host that tells another error than the one of the datagram it dropped is refused.** -/
 theorem other_unsent_error_refuted (bound : g.port h = some (slot, port))
     (dropped : passedIn more.udpLog = [.up (.record (.Unsent slot why remote))])
     (other : told ≠ some (.Refused (unsentError s.mtu.val why remote))) :
-    ¬ TellsUdp s now addressing clock sends calls (g.after o s step r more tcpNow) g' (.udpError h (.Ok told)) := by
+    ¬ TellsUdp s now addressing clock denied sends calls (g.after o s step r more tcpNow) g' (.udpError h (.Ok told)) := by
   rintro ⟨-, -, -, is, -⟩
   exact other (by simpa [Program.after, errorsOn, bound, dropped] using is)
 
 /-- **A host that says nothing of a datagram it dropped is refused.** -/
 theorem silent_unsent_refuted (bound : g.port h = some (slot, port))
     (dropped : passedIn more.udpLog = [.up (.record (.Unsent slot why remote))]) :
-    ¬ TellsUdp s now addressing clock sends calls (g.after o s step r more tcpNow) g' (.udpError h (.Ok none)) :=
+    ¬ TellsUdp s now addressing clock denied sends calls (g.after o s step r more tcpNow) g' (.udpError h (.Ok none)) :=
   other_unsent_error_refuted bound dropped (by simp)
 
 /-- On a device with packets of 1279 octets no datagram goes by IPv6, and 1259 octets of UDP go by IPv4. -/

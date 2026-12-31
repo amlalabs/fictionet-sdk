@@ -136,7 +136,7 @@ inductive TcpSplitSendReached (laws : TcpStorageLaws TcpMem) (deviceMtu : U32) (
       (length : octets.length = count.val)
       (taken : said = .Taken → ∃ conn, (TcpRows).row before.sockets.tcp.host.rows slot = ok (some conn) ∧
         octets.val = tcpTail (bufLaw laws) conn.send_buffer count.val)
-      (ran : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first before.sockets.tcp.now
+      (ran : (tcpHostApiWithSettleOn TcpMem (fun _ => none) deviceMtu).call joined.upper.first before.sockets.tcp.now
         (.inl (.SendWritten connection count false, octets)) = ok (.inl (said, []), final.upper.first))
       (reached : final = { joined with upper := { joined.upper with first := final.upper.first } })
 

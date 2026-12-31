@@ -62,10 +62,12 @@ theorem status_of_unopened {ss : AppVecSockets} {handle : sockets.TcpHandle} {i 
     rw [tcp_row_ready_eq at_, unread]
     simp
   have whole : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
+  have sizes := tcpSockets_buffer_sizes (tcp := vecTcpSocketsMemory) (table := ss.tcp) vecTcpStorageLaws at_
   have status : ∃ status, sockets.tcp.TcpSockets.status_at vecTcpSocketsMemory ss.tcp i = ok status ∧
       status.state = .Closed ∧ status.recv_queue = 0#usize ∧ status.send_queue = 0#usize := by
     unfold sockets.tcp.TcpSockets.status_at sockets.tcp.TcpSockets.listened_at sockets.ListenEndpoint.Insts.CoreDefaultDefault.default
-    simp only [state, name_, whole, Std.bind_ok, Std.uncurry_apply_pair, noOctets, maySend, mayRecv, canSend, notReady, ↓reduceIte]
+    simp only [state, name_, whole, Std.bind_ok, Std.uncurry_apply_pair, noOctets, maySend, mayRecv, canSend,
+      notReady, sizes, ↓reduceIte]
     exact ⟨_, rfl, rfl, rfl, rfl⟩
   obtain ⟨status, run, facts⟩ := status
   refine ⟨status, ?_, facts⟩

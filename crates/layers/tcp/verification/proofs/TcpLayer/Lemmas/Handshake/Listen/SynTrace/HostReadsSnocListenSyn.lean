@@ -112,7 +112,7 @@ theorem entry_before_last_listen {M : Type} {log : List (HostEv M)} {nm i : Nat}
   exact disallowed (listen entry (entry_mem_entries (List.mem_append_right inc.carried (tagged ▸ own))))
 
 theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (bound : conn.Bound)
@@ -129,13 +129,13 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg))
     (hok : ({ inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
-        cfgOf secret tolPpm cfg)
+        (ownConfig cfgOf nm) secret tolPpm cfg)
     (handoffs : let inc' : Inc Msg := { inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
       let records := fun n => if n = nm then init ++ [inc'] else cs n
       HandOffsOk log records →
         HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩]) records)
-    (hev : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
+    (hev : EvOk (cfgOf secret).host.mmsSAtOpen cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).host.dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
@@ -234,7 +234,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
           simp [start]
     · simp [cs', hn]
   have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} {ck : Option Cookie.Keyed} :
-      EvOk (cfgOf secret).mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).mmsSAtOpen cs' (log.take k) e d ck :=
+      EvOk (cfgOf secret).host.mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).host.mmsSAtOpen cs' (log.take k) e d ck :=
     evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k) (hkept_pre k)
   have donorFrame : ∀ i n tag t, log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) →
@@ -254,7 +254,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
       tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n :=
     fun i _ n _ => ⟨congrArg (·.listening) (hrec_pre i n), (hts_pre i n).symm⟩
   have records : cs' nm = init ++ [inc'] := ite_eq_left rfl
-  have contextual : inc'.Ok cfgOf secret tolPpm cfg
+  have contextual : inc'.Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (log ++ [.conn nm x]) cs' nm inc')
       (hostHandedOff (log ++ [.conn nm x]) cs' nm inc') := by
     have appended : entries inc'.log = entries inc.log ++ [.received rx more] := by
@@ -454,7 +454,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      have old : EvOk (cfgOf secret).mmsSAtOpen cs (log.take log.length) (.conn nm x) (cfgOf secret).dropListenSynFin := by
+      have old : EvOk (cfgOf secret).host.mmsSAtOpen cs (log.take log.length) (.conn nm x) (cfgOf secret).host.dropListenSynFin := by
         simpa only [List.take_length, x] using hev
       have this := hEv_pre log.length old
       simp only [List.take_length] at this ⊢

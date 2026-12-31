@@ -66,11 +66,11 @@ theorem public_bind_tcp
     next.tcp = before.sockets.tcp := by
   obtain ⟨_, _, _, _, _, rfl⟩ := public_bind_of_run ran; rfl
 
-theorem public_bind_steady
+theorem public_bind_steady (minted : handle.tag ≠ 0#u64)
     (ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
     UdpTableSteady p.udp before.sockets.udp next.udp := by
   obtain ⟨_, _, _, table, bound, rfl⟩ := public_bind_of_run ran
-  exact table.aged.steady.trans (udpSockets_bind_steady p.storage.udpLayer bound)
+  exact table.aged.steady.trans (udpSockets_bind_steady p.storage.udpLayer minted bound)
 
 #print axioms public_bind_of_run
 #print axioms public_bind_steady

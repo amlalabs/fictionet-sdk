@@ -31,26 +31,24 @@ theorem PublicSourceState.copied {s : ifaceOn! lm im} {u checked : Udp UM U P Ro
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n u l h q tagged entries refusal)
-    {slots : Nat} (now : slots = (cfgWithLive c₀ q.live).slotCount)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack) (stored : udp.set_addresses u.addresses s.stack.addresses = ok addrs)
     (checks : Udp.check_sources (udpMemOf udp) (syncedUdp s u addrs) = ok checked) :
     UdpEffect.ReadsAs (udpMemOf udp).AddressListInst addrs (addressListsOf s.stack.addresses) ∧
     UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s u addrs) checked ∧
     PublicSourceState (udpMemOf udp) c₀ facts₀ n checked
-      (l ++ [.refresh (udpSyncTold s.stack u.size4_max u.size6_max slots),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2 slots)),
-        .refresh (udpSyncLive s.stack slots)])
-      h { q with live := some (udpSyncLive s.stack slots) } tagged
+      (l ++ [.refresh (udpSyncTold s.stack u.size4_max u.size6_max),
+        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
+        .refresh (udpSyncLive s.stack)])
+      h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
-        (·.rechecked (udpSyncLive s.stack slots).s4 (udpSyncLive s.stack slots).s6 (udpSyncLive s.stack slots).addrs)) refusal := by
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by
   have reads := addresses u.addresses s.stack.addresses addrs stored
-  have installedOk : CfgOk (cfgWithLive c₀ (some (udpSyncLive s.stack slots))) := by
-    have target := sources.targetCfgOk st.body.config.cfg_ok.min_receive_buffer
-    unfold nativeUdpSourceTarget at target
-    cases eq : q.live <;> rw [eq] at target <;> exact { target with }
+  have installedOk : CfgOk (cfgWithLive c₀ (some (udpSyncLive s.stack))) := by
+    have target := sources.targetCfgOk (live := c₀)
+    exact { target with }
   exact ⟨reads, udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads checks,
-    st.synced storage _ _ (live := udpSyncLive s.stack slots) now rfl rfl rfl rfl reads installedOk checks⟩
+    st.synced storage _ _ (live := udpSyncLive s.stack) rfl rfl reads installedOk checks⟩
 
 /-- One sync, on the state. The ordinary queue stays as it is. -/
 theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Sockets}
@@ -58,7 +56,6 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Socke
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n ss.udp.udp l h q tagged entries refusal)
-    {slots : Nat} (now : slots = (cfgWithLive c₀ q.live).slotCount)
     (storage : UdpStorageLaws (udpMemOf udp)) (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
     (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok ss') :
@@ -68,15 +65,15 @@ theorem PublicSourceState.sync_sockets_slow {s : ifaceOn! lm im} {ss ss' : Socke
       UdpTableChecked (udpMemOf udp) (addressListsOf s.stack.addresses) (syncedUdp s ss.udp.udp addrs) checked ∧
       ss'.udp.udp = { checked with rows := ss'.udp.udp.rows, deferred_at := core.num.U64.MAX }) ∧
     PublicSourceState (udpMemOf udp) c₀ facts₀ n ss'.udp.udp
-      (l ++ [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max slots),
-        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2 slots)),
-        .refresh (udpSyncLive s.stack slots)])
-      h { q with live := some (udpSyncLive s.stack slots) } tagged
+      (l ++ [.refresh (udpSyncTold s.stack ss.udp.udp.size4_max ss.udp.udp.size6_max),
+        .configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2)),
+        .refresh (udpSyncLive s.stack)])
+      h { q with live := some (udpSyncLive s.stack) } tagged
       (entries.map
-        (·.rechecked (udpSyncLive s.stack slots).s4 (udpSyncLive s.stack slots).s6 (udpSyncLive s.stack slots).addrs)) refusal := by
+        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs)) refusal := by
   have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨addrs, checked, acquiring, generation, sync⟩ := sync_sockets_slow_iff.mp run
-  obtain ⟨reads, table, next⟩ := st.copied now storage addresses sources sync.stored sync.checks
+  obtain ⟨reads, table, next⟩ := st.copied storage addresses sources sync.stored sync.checks
   -- UDP's part of `unblocked`.
   have pair := (pair_unblocked_socket_eq tcp udp s.stack.turn initControl.holder
     (show (socketUpper tcp udp).unblocked _ = ok ss' from sync.unblocked)).1

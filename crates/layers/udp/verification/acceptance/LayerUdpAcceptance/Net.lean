@@ -99,52 +99,22 @@ theorem udp_new_net_default :
   have octets : netQueue8192.payload.length = 8192 := by
     simp only [netQueue8192, Slice.length, Slice.from_val, List.length_replicate]
   have room : 32768 ≤ Usize.max := by scalar_tac
-  obtain ⟨s, run⟩ := UdpLayerSim.new_answers memOne (config := defaultConfig) (host := defaultHost)
-    (arenas := defaultArenas) (b := .Off) (ad := noAddrs) (n := 1#usize) oneRow_ok
-    { entries := by decide
-      payload := by decide
-      entries_total := by change 2 * 1 * 8 < _; omega
-      payload_total := by change 2 * 1 * 8192 < _; omega
-      source4 := fun _ => init_g4
-      source6 := fun _ => init_g6
-      addresses := noAddrs_reads
-      no_group := by simp [UdpEffect.anyGroupOf, noAddrs]
-      any_ip := rfl
-      count := rfl
-      sockets := Nat.le_refl _
-      populated := fun i inside => by
-        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
-          have : i.val < 1 := inside
-          change i.val = 0; omega)
-        exact ⟨sock0, rfl⟩
-      queues := fun i sock inside read => by
-        obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
-          have : i.val < 1 := inside
-          change i.val = 0; omega)
-        obtain rfl := Option.some.inj (Library.ok_inj read)
-        refine ⟨⟨netQueue8192.meta, netQueue8192.payload, netQueue8192.meta, netQueue8192.payload⟩,
-          { rx_meta := rfl, rx_payload := rfl, tx_meta := rfl, tx_payload := rfl
-            rx_entries := metas, tx_entries := metas
-            rx_bytes := octets, tx_bytes := octets
-            rx_meta_half := by rw [metas]; omega
-            tx_meta_half := by rw [metas]; omega
-            rx_payload_half := by rw [octets]; omega
-            tx_payload_half := by rw [octets]; omega }⟩
-      mode := rfl }
-  obtain ⟨b, ad, n, takes, state⟩ := UdpLayerSim.new_start memOne run
-  obtain rfl := Library.ok_inj takes.mode
-  obtain rfl := Library.ok_inj takes.count
-  have source : UdpEffect.source4Of 167772161#u32 ad = 167772161#u32 :=
-    (UdpLayerSim.source4Of_spec 167772161#u32 ad).1 (by decide)
-  have rows : s.rows = some sock0 :=
-    Library.ok_inj (((state.rows oneRow_ok).closed 0#usize (by decide)).2 sock0 rfl)
-  have fields := state.fields
-  rw [rows] at fields
-  rw [run, fields]
-  change ok (some (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize
-    (source4 := UdpEffect.source4Of 167772161#u32 ad) (config := defaultConfig))) = _
-  rw [source]
-  rfl
+  have alike (before after : Option Sock) (_ : oneRow.count after = oneRow.count before)
+      (reads : ∀ i, oneRow.row after i = oneRow.row before i) : after = before := Library.ok_inj (reads 0#usize)
+  refine (UdpLayerTop.udp_new_on_closed (mem := memOne) oneRow_lawful alike (count := 1#usize) (boot := .Off) rfl
+    noAddrs_reads ⟨.inr (by decide), .inl rfl, by simp [UdpEffect.anyGroupOf, noAddrs], rfl, le_rfl⟩ rfl
+    fun i inside => ?_).trans rfl
+  obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by
+    have : i.val < 1 := inside
+    change i.val = 0; omega)
+  exact ⟨_, _, _, _, 8, 8192, ⟨netQueue8192.meta, netQueue8192.payload, netQueue8192.meta, netQueue8192.payload⟩,
+    .inr (by decide), rfl,
+    { rx_meta := rfl, rx_payload := rfl, tx_meta := rfl, tx_payload := rfl
+      rx_entries := metas, tx_entries := metas, rx_bytes := octets, tx_bytes := octets
+      rx_meta_half := by rw [metas]; omega
+      tx_meta_half := by rw [metas]; omega
+      rx_payload_half := by rw [octets]; omega
+      tx_payload_half := by rw [octets]; omega }⟩
 
 /-- Check B2 witness: `Udp.new` accepts `net`'s real default 8192-byte
 configuration (closed configuration, proved on the foundations). -/

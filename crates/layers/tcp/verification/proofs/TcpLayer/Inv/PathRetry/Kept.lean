@@ -249,7 +249,7 @@ variable {M Rw Ow : Type}
 /-- `outstanding_of_matched` from the slot clause of a row with a four-tuple
 whose `matched` clause is `RowMatchesInc` (`ProcRowOk.slot_wf`). -/
 theorem outstanding_of_slot {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {P : Prop} {l : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {P : Prop} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (wf : RowSlotWfWith laws config (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc ∧ P) row) :
     HasFourTuple row.state →
@@ -264,7 +264,7 @@ theorem outstanding_of_slot {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
 /-- `outstanding_of_matched` from the slot clause of `RowsInv` at a record whose
 last log is `inc`. -/
 theorem outstanding_of_last {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {l : List (CallsEv Msg)} {nm : Nat}
+    {config : RowPlaces} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (wf : RowSlotWf deviceMtu laws config (init ++ [inc]).getLast? l nm row) :
     HasFourTuple row.state →

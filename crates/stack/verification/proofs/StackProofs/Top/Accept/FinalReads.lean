@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.ReadsListener
 import StackProofs.Top.Accept.ReadsOfStep
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.ReadsTcpRefused
@@ -8,7 +9,7 @@ import StackProofs.Top.Accept.ReadsUdpStatus
 
 /-! # The field `reads` of `CallShows`, for the readings `readJoined` leaves
 
-The clock, the addressing, and the options and the status of a socket, for one call of a
+The clock, the addressing, and the options and the status of a socket or a listener, for one call of a
 program from what stands before it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -46,11 +47,13 @@ theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls it
   case udpOptions minted _ ran => exact readsTrue_udpOptions stands.program minted ran r step
   case tcpStatus minted answer ran =>
     cases answer with
-    | Ok _ => exact readsTrue_tcpStatus stands c.stood.sizes minted ran step
+    | Ok _ => exact readsTrue_tcpStatus stands minted ran step
     | Err _ => exact readsTrue_tcpStatus_refused stands.program ran r step
+  case listenerStatus minted _ ran => exact readsTrue_listenerStatus stands minted ran step
+  case listenerOptions minted _ ran => exact readsTrue_listenerOptions stands.program minted ran r step
   case udpStatus minted answer ran =>
     cases answer with
-    | Ok _ => exact readsTrue_udpStatus stands c.stood.with_.idle c.stood.sizes minted ran step
+    | Ok _ => exact readsTrue_udpStatus stands minted ran step
     | Err _ => exact readsTrue_udpStatus_refused stands.reached stands.program ran r step
 
 #print axioms readsRest

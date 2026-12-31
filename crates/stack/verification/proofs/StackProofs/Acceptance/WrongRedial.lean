@@ -57,7 +57,7 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
   obtain ⟨outward, d, k⟩ := known early before₀
   obtain ⟨one, outward⟩ := first d outward k.waiting (by rw [k.fresh.now]; decide)
   have w := one.waits
-  have tcpA := tellsA.1
+  have tcpA := tellsA.1.1
   rw [callA] at tcpA
   have nm : g₁.nm h = some d.nm := by rw [one.same.1]; exact k.nm
   cases gone with
@@ -86,7 +86,7 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
       have held := shownC.settings.addresses false
       rw [callC] at held
       exact held.trans held₂
-    have tcpC := tellsC.1
+    have tcpC := tellsC.1.1
     rw [callC] at tcpC
     obtain ⟨_, call, new, source, port, _, ⟨_, address, _, ports, addr, _⟩, _, ⟨_, is⟩, is₃, _⟩ := tcpC
     rw [ports] at is

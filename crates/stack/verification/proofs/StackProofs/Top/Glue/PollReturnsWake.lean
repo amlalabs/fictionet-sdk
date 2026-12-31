@@ -43,7 +43,7 @@ theorem PublicReached.sockets_wake_returns (reached : PublicReached p before m) 
     ∃ wake, sockets.upper.SocketSet.wake p.tcp p.udp before.sockets = ok wake := by
   obtain ⟨tcp, tcpRun⟩ : ∃ w, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host = ok w := by
-    obtain ⟨w, run, _⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.wake reached.tcp.1
+    obtain ⟨w, run, _⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).wake reached.tcp.1
     exact ⟨w, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
   obtain ⟨udp, udpRun⟩ := UdpLayerTop.udp_wake_returns p.storage.udpLayer.rows reached.udp.carrier.table.rowCount
   change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake

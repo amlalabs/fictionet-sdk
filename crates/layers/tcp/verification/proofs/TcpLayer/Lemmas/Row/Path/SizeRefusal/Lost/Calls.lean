@@ -93,7 +93,7 @@ variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 /-- `PathLimitOk` across the calls of a lost segment whose limit lowers the
 path limit under every reading of the log before it. -/
-theorem pathLimitOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem pathLimitOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     (h : PathLimitOk cfgOf secret tolPpm cfg log cookies)
     (lowered : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
@@ -126,7 +126,7 @@ theorem pathLimitOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → Loc
 
 /-- The last three rules of the form across the calls of a lost segment whose limit
 lowers the path limit. -/
-theorem lastRulesOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem lastRulesOk_append_sizeCallsLost {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     {settled : Nat → Nat → Prop}
     (h : LastRulesOk cfgOf secret tolPpm cfg log cookies settled)

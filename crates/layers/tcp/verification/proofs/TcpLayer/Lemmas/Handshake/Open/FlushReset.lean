@@ -61,24 +61,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on `Closed` row with `Reset.Owed` -/
 
-/-- A closed incarnation of a log met its ACK deadlines whenever that same log
-can still be finished from its own latest time. -/
-theorem closed_ack_of_recoverable_latest {rb : Usize} {key : Std.Array U8 32#usize}
-    {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
-    (hreop : Uniq.AllReopenClean (cs' nm)) (hls : Uniq.AllListenStartClean (cs' nm))
-    (hws : Uniq.SynsWsConsistent c.proto)
-    (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta → ta ≤ (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l')
-    (hrec' : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l'))
-    (hnm : nm ∈ names (toHostLog l')) (hc : c ∈ cs' nm) (hend : ended c.proto = true) :
-    AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
-  have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR' ht' hrec' hnm hreop hls hc hws
-  obtain ⟨net, -, -, htr⟩ := (hR'.1 nm hnm).2.2.2.2.2.2.2.2 c hc
-  exact ⟨hack, TcpLayerTopDataAlign.finishedAckOkCalls_of_ended_ackDeadlines htr.2.2.2.2.1 hend hack⟩
-
 /-- Every host event of `l ++ [.host he]` is no later than that log's latest
 time `t`, when the old ones are and `he` is at `t`. -/
-theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
+theorem host_time_le_latest_snoc {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {he : HostEv Msg} {t : Nat}
     (hold : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hhe : he.time = some t)
@@ -96,7 +81,7 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
@@ -313,6 +298,8 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               · simpa [List.append_assoc] using hfin_t
             obtain ⟨h1, h2⟩ := hack hrec_old
             exact ⟨ackDeadlinesOkCalls_append_left h1, finishedAckOkCalls_append_left h2⟩
+          ungiven_places := hrows.ungiven_places.of_slot (new := row_fl) hslot (.inl rfl)
+            (fun j r => (hslot_cases j r).mp)
           unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨-, hs1⟩
             · exact False.elim hft1
@@ -496,7 +483,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hdue.pending_reset_tracked j rj hsj hnr)
   have hOT : OnTime r l [ev_fl] t t :=
     TcpLayerTopRecoverable.onTime_of_rel_same_host hRel.clock_inv hRel'.clock_inv hRel'.host_queue
-      hreads hrows hrows' hthl
+      hreads hrows' hthl
       (by rw [hRel.clock_inv.clock_eq]; exact ht_ge)
       (by rw [hfl_clk, hclk_eq, hlat_eq])
       hRel'.kept.allowed.2.2.2.2.1

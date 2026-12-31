@@ -27,10 +27,10 @@ theorem limit_segment_small (self : conn.Conn B E) (cap : U32) (total header : U
   rw [eq, ite_eq_left small]
 
 /-- A limit below `fixedHeaderLen + leastDeviceMss` lowers no path limit. -/
-theorem lowersPath_small {Message : Type} (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+theorem lowersPath_small {Message : Type} (config : HostForm.NamedConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) (nm : Nat) (pair : Lookup.Pair AddressesRoutes.Address)
     (limit : Nat) (small : limit - 20 < 28) :
-    lowersPath lcfg cs pre nm pair limit = false := by
+    lowersPath config cs pre nm pair limit = false := by
   unfold lowersPath
   split
   · apply decide_eq_false

@@ -39,7 +39,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
   {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)} {inc' : Inc Msg}
 
@@ -75,7 +75,7 @@ the <ACK>'s reactions; record `nm`'s last log is the cookie open's `openInc`;
 `c'` meets its slot's clauses (`ProcRowOk`). -/
 theorem seated_notBefore
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)}
     {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {sx : Tx}
@@ -90,7 +90,7 @@ theorem seated_notBefore
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es))
     (wake : PersistWake s'.clock c') :
     NotBeforeInv deviceMtu mem laws s'
@@ -113,7 +113,7 @@ theorem seated_notBefore
 `seated_notBefore`. -/
 theorem seated_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)}
     {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {sx : Tx}
@@ -128,7 +128,7 @@ theorem seated_due
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation)
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es))
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed
       (entries (openInc inc p a r rm sx sm y ym es).log))

@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
   {cs : Nat → List (Inc Msg)} {nm : Nat} {token : U128}
 
@@ -25,7 +25,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 log. The LISTEN cuts are read in the supplied reading. -/
 theorem WaitersHeld.live_of_continuous (held : WaitersHeld mem s log)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s log h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog log) cs (tcpCookieTags cookieKey))
     {asked : Nat} {before after : List (CallsEv Msg)}
     (split : log = before ++ .resolution (.waiting asked (some nm)) :: after)
@@ -48,7 +48,7 @@ theorem WaitersHeld.live_of_continuous (held : WaitersHeld mem s log)
 /-- A connection that waits by the log and is open, in any reading of it, has a row with the mark. -/
 theorem WaitersHeld.row (held : WaitersHeld mem s log)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s log h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog log) cs (tcpCookieTags cookieKey)) (waits : LiveWait log nm token.val)
     (open_ : (recordAt cs (toHostLog log) nm).tcbs ≠ []) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
@@ -68,7 +68,7 @@ theorem WaitersHeld.row (held : WaitersHeld mem s log)
 /-- It is told of the failure, if its reports are on. -/
 theorem WaitersHeld.told (held : WaitersHeld mem s log)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s log h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs log) {names : List Nat}
     (told : ToldFrom mem s token names) (waits : LiveWait log nm token.val)

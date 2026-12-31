@@ -17,7 +17,7 @@ theorem rows_enough {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : TcpProt
       config.connections.val ≤ n.val := by
   obtain ⟨_, _, top, _⟩ := rel
   obtain ⟨_, _, rows, _, _⟩ := top.witness
-  exact rows.1.count_ok
+  exact rows.1.count_ok.imp fun _ found => ⟨found.1, found.2.1⟩
 
 #print axioms rows_enough
 

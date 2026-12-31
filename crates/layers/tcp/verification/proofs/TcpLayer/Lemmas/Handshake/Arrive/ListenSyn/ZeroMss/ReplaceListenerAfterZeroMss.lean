@@ -296,7 +296,7 @@ any `AtRow` step of the slot at the device MTU is the take's result. The
 segment is a <SYN>, which the confirm hook never seats (RFC 4987 §3.6), at any
 key. -/
 theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -521,7 +521,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/
 theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
@@ -539,7 +539,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
-    TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs log slot listener := by
+    TcpLayerTopCloseFrame.SlotWf laws (config.places (slotRecordId slot listener)) deviceMtu cs log slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -574,10 +574,10 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
-  · rw [shape, layout]; exact acceptedFacts.receiveCapacity
-  · rw [shape, layout]; exact acceptedFacts.sendCapacity
-  · rw [shape, layout]; exact acceptedFacts.earlyCapacity
-  · rw [shape, layout]; exact acceptedFacts.sackedCapacity
+  · rw [sameOwner, shape, layout]; exact acceptedFacts.receiveCapacity
+  · rw [sameOwner, shape, layout]; exact acceptedFacts.sendCapacity
+  · rw [sameOwner, shape, layout]; exact acceptedFacts.earlyCapacity
+  · rw [sameOwner, shape, layout]; exact acceptedFacts.sackedCapacity
   · rw [shape, layout]; exact acceptedFacts.sackBoard
   · rw [shape, layout]
     exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) accepted.early _ _ _ rfl
@@ -603,7 +603,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
 theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
@@ -622,9 +622,9 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
-    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs log host.clock
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId slot row)) key cookieKey deviceMtu cs log host.clock
       host.reports_owed host.advice_owed slot row) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs log host.clock
+    TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId slot listener)) key cookieKey deviceMtu cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -634,7 +634,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       accepted.state = .SynReceived ∧ accepted.generation = row.generation ∧
       accepted.reset = .None ∧ accepted.retrans.negative_advice_owed = false ∧
       tcpShiftFor ((bufLaw laws).view accepted.recv_buffer.storage).length =
-        tcpShiftFor config.receive_bytes.val ∧
+        tcpShiftFor (config.places (slotRecordId slot row)).receive_bytes.val ∧
       accepted.recv.edge.val - accepted.recv.next.val ≤ 1073741824 ∧
       AcceptedSynTimers accepted ∧ accepted.retrans.r2_syn_ms = conn.r2SynMs := by
     have facts := accept_syn_row_wf rows notBefore selected listening accepts
@@ -687,6 +687,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     rw [shape, layout]
     change accepted.next_rtt_config = ({ row with now := eff }).next_rtt_config
     exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_next_rtt_config bR bM eR eM accepts
+  rw [owner] at wf ⊢
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim

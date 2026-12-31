@@ -66,13 +66,13 @@ theorem waiter_host_open_passive (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn
     {x : fictionet_interface_streams.tcp.TcpHostAnswer}
     (run : Tcp.host_open_passive mem s at_ port bound = ok (x, s')) : WaiterKept mem s s' := by
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s at_ port bound x s').mp run with
-  | vacant | refused | busy => exact .refl s
-  | gone _ _ _ flush _ slot =>
+  | unfilled | refused | busy => exact .refl s
+  | gone _ _ _ _ flush _ slot =>
     exact (waiter_flush_row_reset laws flush).trans (.of_vacant laws slot rfl)
-  | opened _ _ _ flush _ slot _ opened =>
+  | opened _ _ _ _ flush _ slot _ opened =>
     exact (waiter_flush_row_reset laws flush).trans (.of_token laws slot rfl
       (.inr (congrArg (·.2.1) ((TcpEffect.open_passive_waiter opened).2 rfl))))
-  | failed _ _ _ flush _ slot _ failed _ =>
+  | failed _ _ _ _ flush _ slot _ failed _ =>
     obtain rfl := (TcpEffect.open_passive_waiter failed).1 _ rfl
     exact (waiter_flush_row_reset laws flush).trans (.of_token laws slot rfl (.inl ⟨rfl, rfl⟩))
 

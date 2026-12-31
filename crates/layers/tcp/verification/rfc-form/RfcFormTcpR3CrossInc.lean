@@ -107,7 +107,7 @@ private def r3m5NegTimeHostLog : List (HostEv Unit) :=
   (passiveClosedEvs 100 ++ [evOpenPassive 50]).map fun e => .conn 1 ⟨some p1, none, e⟩
 
 theorem r3m5_neg_host_decreasing_timestamps_not_allowed :
-    ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3m5NegTimeHostLog := by
+    ¬ (HostForm.form Unit (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg).Allowed r3m5NegTimeHostLog := by
   rintro ⟨_, -, hrules⟩
   have hpw := hrules.2.2.2.2.2.1
   simp only [r3m5NegTimeHostLog, passiveClosedEvs, List.cons_append, List.nil_append,

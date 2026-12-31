@@ -22,7 +22,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {c : Cfg} {s : Udp
 theorem queues_within (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (hs : Sim mem c s q ups n)
     (hT : ∀ j sk p, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sk.tx.payload = ok p → p.length ≤ T) :
-    QueuesWithin mem Usize.max T s := by
+    QueuesWithin mem (fun _ => Usize.max) T s := by
   intro i sock read
   have inside : i.val < n.val := by
     by_contra past
@@ -32,7 +32,7 @@ theorem queues_within (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
 
 /-- What the counted calls read of the send queues. -/
 theorem send_queues (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
-    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {places : Nat} (within : QueuesWithin mem places T s)
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {places : Usize → Nat} (within : QueuesWithin mem places T s)
     (hE : ∀ j sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) → sk.tx.len.val ≤ E) :
     fictionet_layer_udp.Counted.SendQueues mem s.rows T E := by
   have read : ∀ i sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
@@ -50,7 +50,7 @@ theorem send_queues (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem
 
 /-- After `retry_at` the rows, the address lists and the send queues are as many and as long. -/
 theorem retried_facts (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
-    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (hs : Sim mem c s q ups n) {places : Nat}
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (hs : Sim mem c s q ups n) {places : Usize → Nat}
     (within : QueuesWithin mem places T s)
     (hE : ∀ j sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) → sk.tx.len.val ≤ E) (now : U64) :
     ∀ s2 w, (fictionet_layer_udp.Counted.Udp.retry_at mem s now).run = ok (s2, w) →

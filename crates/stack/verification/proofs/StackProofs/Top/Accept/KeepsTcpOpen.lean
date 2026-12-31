@@ -27,8 +27,8 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, once, -, toldIs, runs⟩ := told_
-  exact stands.keeps_listening reached (by exact named) made shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
-    stands.reached.tcpLive minted ran named toldIs once runs
+  exact stands.keeps_listening reached (by exact named) made.grew shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
+    stands.tableFrom minted (early := []) rfl (List.forall_mem_nil _) (.refl (opens := fun _ => True) _) ran named toldIs once runs
 
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
@@ -44,7 +44,7 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
     stands.reached.lower.deviceMtu (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨-, -, -, -, epoch, slot, nm, source, drawn, port, es', pre, post, row, onRow, -, -, -, entries', length, here,
     others, split, first, given, -⟩ := public_tcp_connect_ok_entries p.storage.tcpEntries ran named entries
   obtain rfl := tcp_row_of_slot row
@@ -53,9 +53,10 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, _, _, once, -, -, -, toldIs, runs⟩ := told_
-  exact stands.keeps_opened (listens := none) reached (by exact named) made stands.reached.tcpLive made made.1.within shown tells clock rfl (.refl g)
+  exact stands.keeps_opened (listens := none) reached (by exact named) made.grew stands.tableFrom made made.1.within shown tells clock rfl (.refl g)
     stands.program.tcpTable (.refl _ _) split rfl onRow
-    (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) given
+    (fun c mem => TcpUnopened.onRow <| tcpUnopened_iff.mpr <|
+      (first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩)) given
     (written _ (here old was) rfl) toldIs once runs
 
 private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)

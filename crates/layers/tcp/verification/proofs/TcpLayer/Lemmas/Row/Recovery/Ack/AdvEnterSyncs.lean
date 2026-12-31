@@ -603,11 +603,11 @@ one open after the arrival. -/
 
 /-- The congestion records of a record's connection log, from the host reads
 (the log's endpoint trace). -/
-theorem congestionRecords_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem congestionRecords_of_hostReads {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) :
-    ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig.rto net inc.agreed
+    ∃ net, CongestionRecordsOk (tcpLocalConfigOf (rb nm) deviceMtu key) tcpEndpointConfig.rto net inc.agreed
       (entries inc.log) := by
   obtain ⟨net, -, -, htr⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
   exact ⟨net, htr.congestion_records⟩

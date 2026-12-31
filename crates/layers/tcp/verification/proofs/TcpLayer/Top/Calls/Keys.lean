@@ -17,7 +17,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem new_keys {config : memory.Config} {arenas : memory.Arenas M Bf Rn Rw Ow}
     {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     (made : Tcp.new mem config arenas key = ok (some s)) : s.key = key ∧ s.cookies = none := by
-  obtain ⟨-, -, -, -, -, ⟨_, -, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
+  obtain ⟨-, -, -, ⟨_, -, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   exact ⟨rfl, rfl⟩
 
 theorem set_cookie_key_keys {s t : Tcp M Bf Rn Rw Ow} {key : fictionet_core.entropy.CookieKey}

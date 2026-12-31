@@ -59,7 +59,7 @@ namespace TcpLayerTopHandshakeSynRecvEndNextRows
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
@@ -68,7 +68,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The row of a slot whose record's last log is `c` matches `c`, when the
 row is not CLOSED. -/
-theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
+theorem slotWf_match {config : RowPlaces} {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     {laws' : TcpStorageLaws mem'} {c : Inc Msg} {last : Option (Inc Msg)}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
     (h : SlotWf deviceMtu laws' config last l0 nm r) (hlast : last = some c) (hne : r.state ≠ .Closed) :
@@ -89,7 +89,7 @@ theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     rw [hlast] at hg; obtain rfl := Option.some.inj hg; exact hm
 
 /-- `SlotWf` holds against a longer host log when the row's match does. -/
-theorem slotWf_mono {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
+theorem slotWf_mono {config : RowPlaces} {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     {laws' : TcpStorageLaws mem'} {last : Option (Inc Msg)}
     {l0 l1 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
     (hmono : ∀ c, RowMatchesInc deviceMtu (bufLaw laws') (runsLaw laws') l0 nm r c →
@@ -247,7 +247,7 @@ theorem endNext_next_proto (H : EndNextStep mem laws config key cookieKey device
   exact empty
 
 theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (htimed : ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0, ended inc0.proto = true →
@@ -380,11 +380,16 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_,
+      ungiven_places := hRows.ungiven_places.of_slot H.slot (.inl H.generation)
+        (fun j r hs => (endNext_slot_rel H j r hs).imp_left (.imp .symm .symm))
+        (H.host_generation.ge),
+      unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact
+    · rw [hrec']
+      exact
         { cold_mask_sound := by
               exact H.cold
           live_no_reset := fun hne0 => by
@@ -428,14 +433,14 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨hi, hr⟩ | ⟨hne_i, hs⟩
     · rw [hi, hr]
-      show SlotWf deviceMtu laws config (cs2 (slotRecordId at_ row')).getLast? l' (slotRecordId at_ row') row'
+      show SlotWf deviceMtu laws (config.places (slotRecordId at_ row')) (cs2 (slotRecordId at_ row')).getLast? l' (slotRecordId at_ row') row'
       rw [hrec']
       have hg : (cs2 nm).getLast? = some d := by
         show (endCs cs nm init inc x m d nm).getLast? = some d
         rw [endCs_nm]; simp
       rw [hg]
       exact H.slot_wf
-    · show SlotWf deviceMtu laws config (cs2 (slotRecordId i r0)).getLast? l' (slotRecordId i r0) r0
+    · show SlotWf deviceMtu laws (config.places (slotRecordId i r0)) (cs2 (slotRecordId i r0)).getLast? l' (slotRecordId i r0) r0
       rw [hslot_cs i r0 hne_i]
       exact slotWf_mono (fun c hm => endNext_matchOther H i r0 c hne_i hm) (slotWf_of_rowsInv hRows hs)
   · -- closed_inc_ended
@@ -536,7 +541,7 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key cookieKey deviceM
 theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))

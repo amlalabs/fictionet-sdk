@@ -77,7 +77,7 @@ pub(crate) use conn::{
 pub(crate) use conn::{Ecn, Nagle, Settings};
 pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
-pub use memory::{Arenas, BufferSizes, Config, EARLY_RUNS, MAX_HALF, Memory, layout, runs_for};
+pub use memory::{Arenas, BufferSizes, Config, EARLY_RUNS, MAX_HALF, Memory, RowMemory, runs_for};
 #[cfg(test)]
 pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};
@@ -422,8 +422,6 @@ pub struct Tcp<M: Memory> {
     ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
     ///   (active OPEN) stay scans.
     pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
-    /// The configured sizes of each row's buffers.
-    sizes: BufferSizes,
 }
 
 impl<M: Memory> Clone for Tcp<M>
@@ -456,7 +454,6 @@ where
             text_untimed: self.text_untimed,
             clock: self.clock,
             flows: self.flows,
-            sizes: self.sizes,
         }
     }
 }
@@ -743,28 +740,22 @@ const fn be32(bytes: &[u8], at: usize) -> u32 {
 
 impl<M: Memory> Tcp<M> {
     /// A host for `config` on the arenas `arenas`, the key of its ISNs
-    /// `key`; `None` when an arena is smaller than `layout(config)` says,
-    /// a place below `arenas.rows.count()` holds no row, or the owed arena
-    /// has no place (a host that can hold no reset could take no segment).
+    /// `key`; `None` when an arena has fewer places than `config` says, a
+    /// place below `arenas.rows.count()` holds no row, or the owed arena has
+    /// no place (a host that can hold no reset could take no segment).
     ///
-    /// An arena can also be too large. `config.receive_bytes`,
-    /// `config.send_bytes` and the owed arena are each at most [`MAX_HALF`],
-    /// half of `usize::MAX`. The two buffers of every row have exactly the
-    /// configured lengths: a longer one is refused.
+    /// An arena can also be too large. Each buffer of a row and the owed
+    /// arena are at most [`MAX_HALF`], half of `usize::MAX`.
     #[must_use]
     pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
-        if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
-            return None;
-        }
-        let need = layout(config);
-        if arenas.rows.count() < need.rows {
+        if arenas.rows.count() < config.connections {
             return None;
         }
         let owed = arenas.owed.as_ref().len();
-        if (owed < need.owed) | (owed == 0) | (owed > MAX_HALF) {
+        if (owed < config.resets) | (owed == 0) | (owed > MAX_HALF) {
             return None;
         }
-        if !memory::buffers_fit(&arenas.rows, &need) {
+        if !memory::buffers_fit(&arenas.rows) {
             return None;
         }
         memory::reset_rows(&mut arenas.rows);
@@ -792,10 +783,6 @@ impl<M: Memory> Tcp<M> {
             text_untimed: false,
             clock: 0,
             flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
-            sizes: BufferSizes {
-                receive_bytes: config.receive_bytes,
-                send_bytes: config.send_bytes,
-            },
         })
     }
 
@@ -3033,6 +3020,20 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Whether the row at `at` has memory for a connection: an octet of a
+    /// buffer, or a place in its scoreboard.
+    #[must_use]
+    pub fn has_memory(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                (row.recv_buffer.capacity() > 0)
+                    | (row.send_buffer.capacity() > 0)
+                    | (row.sacked.capacity() > 0)
+            }
+            None => false,
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn host_open_active(
@@ -3051,7 +3052,7 @@ impl<M: Memory> Tcp<M> {
             local_port,
             remote_port,
         };
-        if self.rows.row(row).is_none() {
+        if !self.has_memory(row) {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         if self.ends_in_use(row, &ends) {
@@ -3098,7 +3099,7 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     fn host_open_passive(&mut self, row: usize, local_port: u16, bound: TcpBound) -> TcpHostAnswer {
         let b = bound_of(bound);
-        if self.rows.row(row).is_none() {
+        if !self.has_memory(row) {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         if let Some(conn) = self.rows.row(row)
@@ -3123,12 +3124,18 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The octets of each connection's receive and send buffers, as
-    /// configured, also for a host that holds no row.
+    /// The octets of the two buffers of the row at `at`, also while it has
+    /// no connection; `None` when no row is there.
     #[inline]
     #[must_use]
-    pub const fn buffer_sizes(&self) -> BufferSizes {
-        self.sizes
+    pub fn buffer_sizes(&self, at: usize) -> Option<BufferSizes> {
+        match self.rows.row(at) {
+            Some(row) => Some(BufferSizes {
+                receive_bytes: row.recv_buffer.capacity(),
+                send_bytes: row.send_buffer.capacity(),
+            }),
+            None => None,
+        }
     }
 
     /// The caller's memory the rows live in, for what else the caller
@@ -3198,6 +3205,29 @@ impl<M: Memory> Tcp<M> {
         }
         if let Some(row) = self.rows.row_mut(at) {
             row.reset_closed_in_place();
+        }
+        true
+    }
+
+    /// Settles the row at `at` as [`Self::settle`] does and puts `replacement`
+    /// in place of its memory, which is dropped. `false` when the row does not
+    /// settle, or when [`Self::new`] would refuse the buffers: the row then
+    /// keeps its memory, and `replacement` is dropped.
+    ///
+    /// With buffers and a scoreboard of no place at all, a row has no memory for
+    /// a connection: OPEN refuses it until it is given some.
+    #[cold]
+    #[inline(never)]
+    pub fn refit(&mut self, at: usize, replacement: RowMemory<M::Buffer, M::Runs>) -> bool {
+        if !memory::lengths_fit(
+            replacement.receive.as_ref().len(),
+            replacement.send.as_ref().len(),
+        ) || !self.settle(at)
+        {
+            return false;
+        }
+        if let Some(row) = self.rows.row_mut(at) {
+            row.set_memory(replacement);
         }
         true
     }

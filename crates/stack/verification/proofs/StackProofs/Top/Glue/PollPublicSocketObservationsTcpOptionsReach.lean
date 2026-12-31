@@ -2,7 +2,6 @@ import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
-import FictionetStack.Groups.sockets_Capacities
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Effect.Stack.SocketSetNew
 
@@ -289,12 +288,12 @@ theorem socketSet_new_tcp_settings_fit
     {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
-    {caps : sockets.Capacities} {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (entriesLaw : SliceLawful EntriesRef EntriesMut)
-    (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
+    (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) =
       ok (.Ok ss)) :
     TcpTableSettingsFit tcp ss.tcp := by
-  obtain ⟨_, _, tcpReady, _, _, _, _, _, made, madeU, tcpRan, _, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, tcpReady, _, _, _, _, _, made, madeU, tcpRan, _, _, _, _, _, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp constructed
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

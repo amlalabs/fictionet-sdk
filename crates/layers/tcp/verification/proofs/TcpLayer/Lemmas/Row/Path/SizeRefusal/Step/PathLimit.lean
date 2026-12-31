@@ -28,19 +28,19 @@ variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 /-- The limit lowers the path limit of the record's current log, under every
 reading of the host log. -/
-theorem size_lowersPath (rb : Usize) (key : Std.Array U8 32#usize)
+theorem size_lowersPath (rb : Nat → Usize) (key : Std.Array U8 32#usize)
     {L : List (HostEv Msg)} {cs cs₀ : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {cap : Nat}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs cookies)
-    (hR₀ : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs₀ cookies)
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs cookies)
+    (hR₀ : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig L cs₀ cookies)
     (named : nm ∈ names L) (selected : cs nm = init ++ [inc])
     (clean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (openFirst : Uniq.OpenFirst (subLog nm L))
     (live : ended inc.proto = false)
     (started : inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true)
     (lowers : fixedHeaderLen + leastDeviceMss ≤ cap ∧
-      cap < cfgPath deviceMtu rb key (pairVersion inc.pair) inc.proto) :
-    lowersPath (tcpLocalConfigOf rb deviceMtu key) cs₀ L nm inc.pair cap = true := by
+      cap < cfgPath deviceMtu (rb nm) key (pairVersion inc.pair) inc.proto) :
+    lowersPath (tcpNamedConfigOf rb deviceMtu key) cs₀ L nm inc.pair cap = true := by
   have last : (cs nm).getLast? = some inc := by rw [selected]; simp
   have passiveFirst : Uniq.PassiveFirst (subLog nm L) := Uniq.passiveFirst_of_hostRules hR.2 nm
   rw [← lowersPath_hostReads_eq_any hR hR₀ named clean listenClean openFirst passiveFirst last live
@@ -66,7 +66,7 @@ theorem sizeCalls_mem {nm : Nat} {pair : Lookup.Pair AddressesRoutes.Address} {t
     · subst same; exact Or.inr rfl
 
 /-- `PathLimitOk` across the calls of a lowering size refusal. -/
-theorem pathLimitOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem pathLimitOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     {nm : Nat} {pair : Lookup.Pair AddressesRoutes.Address} {t L : Nat} {tx : Tx}
     {more : SendMore} {current : Option CongestionVars}
@@ -100,7 +100,7 @@ theorem pathLimitOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalCo
     · exact sizeRefusalOk_of_quiet quiet
 
 /-- The last three rules of the form across the calls of a lowering size refusal. -/
-theorem lastRulesOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem lastRulesOk_append_sizeCalls {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Msg)}
     {nm : Nat} {pair : Lookup.Pair AddressesRoutes.Address} {t L : Nat} {tx : Tx}
     {more : SendMore} {current : Option CongestionVars} {settled : Nat → Nat → Prop}

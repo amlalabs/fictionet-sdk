@@ -26,7 +26,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
-  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -40,7 +40,7 @@ theorem seated_slotWfWith
       seatedRow sent)
     {matched : Prop}
     (hm : (TcpEffect.cookieSynAckSent seatedRow sent eff).generation.val > 0 → matched) :
-    RowSlotWfWith laws config matched (TcpEffect.cookieSynAckSent seatedRow sent eff) ∧
+    RowSlotWfWith laws (config.places (slotRecordId at_ row)) matched (TcpEffect.cookieSynAckSent seatedRow sent eff) ∧
       (TcpEffect.cookieSynAckSent seatedRow sent eff).generation.val > 0 := by
   obtain ⟨start, hstart, hsent, heq⟩ := run.closed
   rw [heq] at hm ⊢
@@ -80,7 +80,7 @@ theorem seated_slotWf
     {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm
       (TcpEffect.cookieSynAckSent seatedRow sent eff) inc') :
-    RowSlotWf deviceMtu laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent eff) :=
+    RowSlotWf deviceMtu laws (config.places (slotRecordId at_ row)) (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent eff) :=
   (seated_slotWfWith run fun gen => ⟨inc', rfl, hm, gen⟩).1
 
 #print axioms seated_slotWfWith

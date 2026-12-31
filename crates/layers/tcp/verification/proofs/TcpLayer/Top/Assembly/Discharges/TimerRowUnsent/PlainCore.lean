@@ -145,7 +145,7 @@ namespace TcpLayerTopAssemblyDischarges
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A row that probes has nothing in flight, so a refusal leaves its SND.NXT; the persist timer stays or stops. -/
 private theorem probePast_unsent {B E : Type} {at_ : U64} {sent : conn.Conn B E} {occ : Bool} (past : ProbePast at_ sent)
@@ -165,12 +165,12 @@ private theorem probePast_unsent {B E : Type} {at_ : U64} {sent : conn.Conn B E}
 
 /-- The invariants after the plain step, but the calls kept. -/
 structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : Aeneas.Std.U32) (s' s'' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (L : List (CallsEv Msg))
     (ev : CallsEv Msg) (t : Nat) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc inc2 : Inc Msg) (tx : Tx)
     (queueEv : CallsEv Msg := ev) : Prop where
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
     (toHostLog (L ++ [ev])) cs' (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (L ++ [ev])
   records : RecordsInv deviceMtu laws s'' cs'
@@ -205,9 +205,9 @@ theorem plain_unsent_core
       if j = at_ then ok (some x) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (turn' : Usize)
     (turnBound : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n →
-      0 < n.val → turn'.val < n.val)
+      turn' = 0#usize ∨ turn'.val < n.val)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog L) cs (tcpCookieTags cookieKey))
     (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs L)
     (hNB : NotBeforeInv deviceMtu mem laws s' cs L) (hDue : DueInv deviceMtu mem laws s' cs L)
@@ -278,10 +278,10 @@ theorem plain_unsent_core
     change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row')) j = _
     rw [backRow]; simp [hj]
   have hs''_turn : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
-      0 < n.val → s''.turn.val < n.val := by
-    intro n hn hpos
+      s''.turn = 0#usize ∨ s''.turn.val < n.val := by
+    intro n hn
     rw [hcnt_eq] at hn
-    exact turnBound n hn hpos
+    exact turnBound n hn
   have hcore : SentCorePreserved row row' :=
     TcpLayerTopTimersRowUnsentCond.sentCorePreserved_unsentAfterSent hcore_after
   set nm := slotRecordId at_ row
@@ -422,7 +422,7 @@ theorem plain_unsent_core
   have hent_time : ∀ y ∈ entries inc.log, y.time ≤ t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hci.host_time_le hrm0.in_names inc hinc_mem
   obtain ⟨htr_sent, _⟩ := endpointTraceUntimed_and_noPending_snoc_sent
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key (rowNet row.ends.network) 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key (rowNet row.ends.network) 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened tx more htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
     hstepP.valid_sent hstepP.sent_obl
@@ -434,7 +434,7 @@ theorem plain_unsent_core
       rw [hcs_nm] at read
       exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
         (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
-  have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc2_ok : inc2.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog L) cs nm inc)
       (hostHandedOff (toHostLog L) cs nm inc) := by
     refine ⟨rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
@@ -478,7 +478,7 @@ theorem plain_unsent_core
       rw [← tot]
       exact TcpLayerTopRecoverable.subLog_take_length_le nm _ i
     · simp [cs', TcpLayerTopTimersTickReads.csAppend, named]
-  have contextual : inc2.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have contextual : inc2.Ok (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog L ++ toHostLog [ev]) cs' nm inc2)
       (hostHandedOff (toHostLog L ++ toHostLog [ev]) cs' nm inc2) := by
     refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := sfx) hcs_nm updated
@@ -535,7 +535,7 @@ theorem plain_unsent_core
     unfold ReopenIsnOk
     rw [← floorEq, Option.some.inj newIss]
     exact above
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (L ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     change HostReads _ _ _ _ (toHostLog L ++ [.conn nm (emitSentTag inc.pair tx more)]) cs' (tcpCookieTags cookieKey)

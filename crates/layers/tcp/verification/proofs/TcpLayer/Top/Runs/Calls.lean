@@ -14,8 +14,9 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
-  {s next : Tcp M Bf Rn Rw Ow} {i : Usize} {k : Nat}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+  {places : RowPlaces} {s next : Tcp M Bf Rn Rw Ow} {nm : fictionet_interface_streams.tcp.TcpName} {k : Nat}
 
 /-- How many octets a call took from the place `i`: a RECEIVE says it. -/
 def takenBy (question : TcpSettleCall) (answer : TcpSettleAnswer) (i : Usize) : Nat :=
@@ -56,32 +57,34 @@ private theorem received_length {key cookieKey mtu log h} (rel : TcpRel mem laws
         exact (size.trans_le (Nat.min_le_right _ _)).trans_eq (owned_runs rel read owns runs).2.symm
     · cases other owns
 
-private theorem RunHolds.of_callRows {call answer} (holds : RunHolds mem config s i k)
-    (fits : k ≤ config.receive_bytes.val) (inside : RunHolds mem config next i 0)
-    (rows : CallRows mem s next call answer) : RunHolds mem config next i (k - takenAt call answer i) := by
+private theorem RunHolds.of_callRows {call answer} (holds : RunHolds mem places s nm k)
+    (fits : k ≤ places.receive_bytes.val) (inside : RunHolds mem places next nm 0)
+    (rows : CallRows mem s next call answer) : RunHolds mem places next nm (k - takenAt call answer nm.row) := by
   cases rows with
   | kept rows => exact holds.of_taken inside rows
   | opened _ _ others slot _ _ front =>
     exact (holds.of_but fits others fun row found => SlotSome.unique slot found ▸ front).mono (Nat.sub_le _ _)
   | @released who _ _ _ _ others prior _ slot holder =>
-    refine RunHolds.mono (fun row found open_ => ?_) (Nat.sub_le _ _)
-    by_cases here : i = who.row
-    · subst here
+    refine RunHolds.mono (fun row found own open_ => ?_) (Nat.sub_le _ _)
+    by_cases here : nm.row = who.row
+    · rw [here] at found
       obtain rfl := SlotSome.unique found slot
-      exact (Nat.add_le_add_right holder.2.front k).trans (holds _ prior fun spent =>
+      have named := (UScalar.eq_of_val_eq holder.2.generation.symm).trans own
+      exact (Nat.add_le_add_right holder.2.front k).trans (holds _ (here ▸ prior) named fun spent =>
         open_ ⟨holder.2.closed spent.1, fun owned => nomatch holder.1.symm.trans owned⟩)
-    · obtain ⟨old, before, same⟩ := others.back i row here found
-      exact (Nat.add_le_add_right same.front k).trans (holds old before (open_before same.toHeldAs open_))
+    · obtain ⟨old, before, same⟩ := others.back nm.row row here found
+      exact (Nat.add_le_add_right same.front k).trans
+        (holds old before (same.generation.symm.trans own) (open_before same.toHeldAs open_))
 
 /-- A call of the API takes from the run of ready octets what it answers that it took. -/
 theorem RunHolds.call (laws : TcpStorageLaws mem) {key cookieKey mtu log h}
-    (rel : TcpRel mem laws config key cookieKey mtu s log h) (holds : RunHolds mem config s i k)
-    (fits : k ≤ config.receive_bytes.val) (inside : RunHolds mem config next i 0)
+    (rel : TcpRel mem laws config key cookieKey mtu s log h) (holds : RunHolds mem places s nm k)
+    (fits : k ≤ places.receive_bytes.val) (inside : RunHolds mem places next nm 0)
     {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem mtu).call s now question = ok (answer, next)) :
-    RunHolds mem config next i (k - takenBy question answer i) := by
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call s now question = ok (answer, next)) :
+    RunHolds mem places next nm (k - takenBy question answer nm.row) := by
   match question with
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact holds.settle laws fits settle
@@ -110,8 +113,8 @@ theorem RunHolds.opened (laws : TcpStorageLaws mem) {mtu : U32}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {now : U64} {q : HostQ} {who : fictionet_interface_streams.tcp.TcpName} {out : List U8}
     (opens : opensCall q.1 = true)
-    (run : (tcpHostApiWithSettleOn mem mtu).call s now (.inl q) = ok (.inl (.Named who, out), next)) :
-    RunHolds mem config next who.row config.receive_bytes.val := fun row found _ => by
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call s now (.inl q) = ok (.inl (.Named who, out), next)) :
+    RunHolds mem places next who places.receive_bytes.val := fun row found _ _ => by
   obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj run
   obtain rfl := Sum.inl.inj said
@@ -126,7 +129,7 @@ theorem RunHolds.opened (laws : TcpStorageLaws mem) {mtu : U32}
 /-- A RECEIVE of no more octets than wait takes that many from the run at the row of its name. -/
 theorem takenBy_receive (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn}
     (ring : RingWf (bufLaw laws) row.recv_buffer) {count : Usize} (held : count.val ≤ row.recv_buffer.len.val)
-    (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) :
+    (i : Usize) (data : Slice U8) :
     takenBy (.inl (.ReceiveRead nm count, data))
       (.inl (.Received count, TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer)) i =
         if i = nm.row then count.val else 0 := by

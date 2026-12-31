@@ -92,7 +92,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
     (now : first.ifcAfter.now = loopbackZeroInstant)
     (unchanged : first.ifcAfter.changed = false)
     (synced : first.socketsAfter.config_gen = first.ifcAfter.stack.config_gen)
-    (udpErr : first.socketsAfter.udp.udp.send_error = none) (udpCount : first.socketsAfter.udp.count = 0#usize)
+    (udpErr : first.socketsAfter.udp.udp.send_error = none) (noUdp : NoUdpSocket first.socketsAfter.udp)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
     (fits : unread.val ≤ 8192 := by decide) (small : 8192 - unread.val < window.val + 1460 := by decide) :
     Nonempty (LoopbackTcpSecondClosePoll first.ifcAfter first.socketsAfter first.frame receiver first.sent extra window) := by
@@ -159,8 +159,8 @@ theorem bare_ip_loopback_tcp_second_close_poll
     unfold hostRx loopbackPeerFinHost
     rw [reportsBefore, serverReports, receivedReports]
     rfl
-  have pull := bare_ip_loopback_pull_phase_quiet first.ifcAfter received first.quiet reports udpErr udpCount
-  have finish := finish_egress_poll_no_pending beforeFinish rfl first.room first.pending
+  have pull := bare_ip_loopback_pull_phase_quiet first.ifcAfter received first.quiet reports udpErr noUdp
+  have finish := finish_egress_poll_no_pending beforeFinish rfl first.room first.pending noUdp.leaving
   obtain ⟨ip, frame, arp, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
     source, dest, _, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi first.ifcAfter pulled socketsAfter chosen hostAfter
@@ -178,7 +178,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
       (show ∀ s : AppVecSockets, s.udp_quiet = true → { s with udp_quiet := true } = s from
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked first.socketsAfter 0#u64) first.udpQuiet
     have h := bare_ip_loopback_pull_phase_quiet first.ifcAfter (tableClocked first.socketsAfter 0#u64) first.quiet
-      reportsBefore udpErr udpCount
+      reportsBefore udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced first.ifcAfter first.ifcAfter first.ifcAfter ifcAfter
     ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter _ received pulled socketsAfter

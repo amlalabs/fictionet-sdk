@@ -22,14 +22,14 @@ namespace TcpLayerTopTimersPlan
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool} {i : Usize}
   {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 theorem answered_of_plan
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (active : ActiveAt deviceMtu laws cs l i row inc)
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clk ro ao i row) (active : ActiveAt deviceMtu laws cs l i row inc)
     (records : HasFourTuple row.state → ∃ last,
       TcpLayerTopRowRecovery.RowRecovery row last ∧ TcpLayerTopRowReads.RowReads deviceMtu row last)
     {out : output.Planned} (run : TcpLayerTopTimersWake.planOf mem row = ok out) (quiet : ¬ Sends out) :

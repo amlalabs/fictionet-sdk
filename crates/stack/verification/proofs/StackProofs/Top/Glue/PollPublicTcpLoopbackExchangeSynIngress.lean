@@ -207,7 +207,7 @@ structure BareIpLoopbackPoll2SynAckOutcome
   ss2TcpPending : ss2.tcp.pending = false
   ss2TcpRoomGiven : ss2.tcp.room_given = false
   ss2TcpCount : ss2.tcp.count = 2#usize
-  ss2UdpCount : ss2.udp.count = 0#usize
+  ss2NoUdp : NoUdpSocket ss2.udp
   ss2UdpSendErr : ss2.udp.udp.send_error = none
   ss2UdpDeferredAt : ss2.udp.udp.deferred_at = core.num.U64.MAX
   ss2TcpSet : ss2.tcp.set = opened.ssConnect.tcp.set
@@ -295,7 +295,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       p1.synTx.afterReset (by simp) hSynSliceLen hSynSliceEnc
   have hPrePull := bare_ip_loopback_pull_phase_quiet p1.iface1 (tableClocked p1.ss1 0#u64) p1.quiet1
     (by rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostReportsOwed)
-    p1.ss1UdpSendErr p1.ss1UdpCount
+    p1.ss1UdpSendErr p1.ss1NoUdp
   have hRecv := bare_ip_loopback_receive_one_tcp_frame p1.iface1 { tableClocked p1.ss1 0#u64 with udp_quiet := true } p1.synFrame p1.ipDatagram
     (.Row 0#usize) hostRx p1.quiet1
     (by rw [p1.ss1TcpCount]; decide)
@@ -311,7 +311,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     change p1.synTx.hostAfter.reports_owed = false
     rw [p1.synTx.hostAfterEq]; exact opened.hostReportsOwed
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 { ssRx with udp_quiet := true } p1.quiet1
-    hHostRxRep p1.ss1UdpSendErr p1.ss1UdpCount
+    hHostRxRep p1.ss1UdpSendErr p1.ss1NoUdp
   obtain ⟨synAckTx, hServer, hAfterStorage⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_storage opened p1.synTx
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hReady
   have hEgress := bare_ip_loopback_egress_one_tcp_frame p1.iface1
@@ -320,7 +320,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
       (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)) true p1.quiet1
-    rfl p1.ss1TcpPending p1.ss1TcpRoomGiven
+    rfl p1.ss1TcpPending p1.ss1TcpRoomGiven p1.ss1NoUdp.leaving
     rfl rfl (by unfold loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synAckTx.prepareSynAck synAckTx.emitSynAck
@@ -373,7 +373,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     ss2TcpHost := rfl, ss2TcpDueAt := rfl,
     ss2TcpInput := rfl, ss2TcpTouched := rfl, ss2TcpCalled := rfl, ss2TcpReported := rfl,
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
-    ss2TcpCount := p1.ss1TcpCount, ss2UdpCount := p1.ss1UdpCount,
+    ss2TcpCount := p1.ss1TcpCount, ss2NoUdp := p1.ss1NoUdp,
     ss2UdpSendErr := p1.ss1UdpSendErr, ss2UdpDeferredAt := p1.ss1UdpDeferredAt,
     ss2TcpSet := p1.ss1TcpSet,
     ss2TcpEntries := p1.ss1TcpEntries,

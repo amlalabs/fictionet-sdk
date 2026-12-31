@@ -82,13 +82,14 @@ theorem read (at_ : ClosedRowAt table handle entry row other extra data) {out : 
     ∃ count shown buffer cold mask filled drained,
       sockets.tcp_data.TcpSockets.recv_slice Net.tcp table handle out = ok (.Ok count, drained, filled) ∧
       count.val = data.length ∧ filled.val = data ++ out.val.drop data.length ∧
+      buffer.storage = row.recv_buffer.storage ∧
       ClosedRowAt drained handle { entry with shown := shown } (closedRead row row.now buffer cold mask) other extra [] ∧
       drained.entries.val = table.entries.val.set 0 { entry with shown := shown } ∧
       TcpOnlyRows Net.tcp 0#usize table drained (loopbackTcpRowsOf (closedRead row row.now buffer cold mask) other extra) := by
   have pos : 0 < data.length := List.length_pos_iff.mpr some_
   have len := at_.length
   obtain ⟨back, place, put⟩ := loopbackTcpRowsOf_row_mut0 row other extra
-  obtain ⟨count, buffer, cold, mask, filled, drained, run, kept, counted, ring, left, bytes⟩ :=
+  obtain ⟨count, buffer, cold, mask, filled, drained, run, kept, counted, ring, left, stored, bytes⟩ :=
     tcpSockets_recv_slice_closed (tcp := Net.tcp) vecTcpStorageLaws vecTcpEntriesLawful at_.live (back := back)
       (out := out)
       (by rw [at_.rows]; exact place) at_.closed at_.received (by omega) (by omega)
@@ -101,7 +102,7 @@ theorem read (at_ : ClosedRowAt table handle entry row other extra data) {out : 
   rw [← same] at wrote
   have entryAt : drained.entries.val[0]? = some { entry with shown := shown } := by
     rw [wrote]; exact List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_.entryAt).1
-  refine ⟨count, shown, buffer, cold, mask, filled, drained, run, all, ?_, ?_, wrote, kept⟩
+  refine ⟨count, shown, buffer, cold, mask, filled, drained, run, all, ?_, stored, ?_, wrote, kept⟩
   · have octets : ringBytes (bufLaw vecTcpStorageLaws) row.recv_buffer = data := at_.octets
     exact bytes.trans (by erw [octets]; rw [all, List.take_length])
   · exact {

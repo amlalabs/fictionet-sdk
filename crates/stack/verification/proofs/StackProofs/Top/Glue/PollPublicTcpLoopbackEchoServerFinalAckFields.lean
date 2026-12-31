@@ -84,6 +84,7 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
     (serverPort clientPort : U16) (serverSeq endSeq clientNext : U64) : Prop
     extends LoopbackEchoFinalAckFields row serverPort clientPort serverSeq endSeq clientNext where
   reports : row.reports = conn.Reports.EMPTY
+  sendCapacity : row.send_buffer.storage.val.length = 8192
 
 /-- Row-local facts returned by the native advancing ACK after the echo. -/
 structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window : U64 := 8186#u64) : Prop where
@@ -117,6 +118,7 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window 
   warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
   cold : ColdMaskSound after
   sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
+  sendCapacity : after.send_buffer.storage.val.length = before.send_buffer.storage.val.length
   flight : RowFlightWf (runsLaw vecTcpStorageLaws) after
   sackedEmpty : after.sacked.len = 0#usize
   congestion : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic

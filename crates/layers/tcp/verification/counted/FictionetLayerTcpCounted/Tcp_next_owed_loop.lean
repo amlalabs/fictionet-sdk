@@ -28,8 +28,7 @@ def Tcp.next_owed_loop
     cookie.CookieCodec) × (Option Std.U64) × Std.U32 × Std.U64 × Std.Usize
     × Prepared × output.Built × Bool × Bool × (Option
     fictionet_interface_datagrams.TooBig) × Std.U32 × Std.U64 × Std.U8 ×
-    Std.U64 × Bool × Std.U64 × (Array (Array Std.U32 4#usize) 256#usize) ×
-    memory.BufferSizes)
+    Std.U64 × Bool × Std.U64 × (Array (Array Std.U32 4#usize) 256#usize))
   := counted_do
   let i ← Tcp.chosen_owed memoryMemoryInst self
   if i < self.owed_len
@@ -49,14 +48,14 @@ def Tcp.next_owed_loop
         self.cookie_ack_mtu, self.generation, self.turn, Prepared.Reset,
         self.built, self.reports_owed, self.advice_owed, self.too_big,
         self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-        self.text_untimed, self.clock, self.flows, self.sizes)
+        self.text_untimed, self.clock, self.flows)
   else
     _root_.Counted.C.pure (none, self.rows, self.owed, self.owed_start, self.owed_len,
       self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
       self.cookie_ack_mtu, self.generation, self.turn, Prepared.Nothing,
       self.built, self.reports_owed, self.advice_owed, self.too_big,
       self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-      self.text_untimed, self.clock, self.flows, self.sizes)
+      self.text_untimed, self.clock, self.flows)
 partial_fixpoint
 
 def Tcp.next_owed
@@ -69,7 +68,7 @@ def Tcp.next_owed
   := counted_do
   _root_.Counted.tick.{0}
   let (o, t, t1, i, i1, i2, a, o1, o2, i3, i4, i5, p, b, b1, b2, o3, i6, i7,
-    i8, i9, b3, i10, a1, bs) ←
+    i8, i9, b3, i10, a1) ←
     Tcp.next_owed_loop memoryMemoryInst self
   _root_.Counted.C.pure (o,
     {
@@ -95,8 +94,7 @@ def Tcp.next_owed
       deferred_at := i9,
       text_untimed := b3,
       clock := i10,
-      flows := a1,
-      sizes := bs
+      flows := a1
     })
 
 theorem Tcp.next_owed_loop.up

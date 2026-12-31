@@ -17,7 +17,7 @@ namespace TcpLayerTopCloseArriveHandoff
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Array U8 32#usize} {host final : Tcp M B E R O}
+  {config : TcpHostConfig} {key : Array U8 32#usize} {host final : Tcp M B E R O}
   {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
 
 theorem handoff_at {donor listener : Nat} {pair : Lookup.Pair AddressesRoutes.Address}
@@ -34,7 +34,7 @@ theorem handoff_kept (before : Kept (tcpHostForm config.receive_bytes deviceMtu 
     (rx : Rx) (more : RecvMore) (input : Bl)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more)))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ handoffEvents donor listener pair rx more)) cs (tcpCookieTags cookieKey))
     (timers : TimerRunsWhileKept cs (l ++ handoffEvents donor listener pair rx more))
     (clock : ClockInv mem laws config key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more)) :
@@ -64,7 +64,7 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
     (rx : Rx) (more : RecvMore) (input : Bl)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more)))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ handoffEvents donor listener pair rx more)) cs (tcpCookieTags cookieKey))
     (clock : ClockInv mem laws config key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more))
     (queue : HostQueueInv mem laws final (l ++ handoffEvents donor listener pair rx more))

@@ -5,7 +5,6 @@ use fictionet_stack::sockets::{
 };
 
 use self::private::Here;
-use crate::socket::tcp::State;
 
 pub(super) mod private {
     use fictionet_stack::sockets::{InvalidHandle, SocketSet, TcpMemory, UdpHandle, UdpMemory};
@@ -74,7 +73,7 @@ pub trait BoundUdp: Socket + private::Udp {}
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Clone, Debug)]
 pub struct TcpListener {
-    /// Its row, where it listens, and the settings each row takes.
+    /// Its rows, where they listen, and the buffers and settings of each.
     pub(super) listening: Listening,
 }
 
@@ -130,13 +129,7 @@ impl private::Sealed for TcpListener {
         _: Here,
         set: &mut SocketSet<TM, UM>,
     ) -> Result<(), InvalidHandle> {
-        match self.listening.row {
-            // A connection it was taking (in SYN-RECEIVED) closes as a
-            // stream does; a row only listening goes at once.
-            Some(h) if set.tcp().status(h)?.state == State::SynReceived => set.release_tcp(h),
-            Some(h) => set.remove_tcp(h),
-            None => Ok(()),
-        }
+        set.close_listener(&self.listening)
     }
 }
 
@@ -146,11 +139,7 @@ impl private::Reset for TcpListener {
         _: Here,
         set: &mut SocketSet<TM, UM>,
     ) -> Result<(), InvalidHandle> {
-        match self.listening.row {
-            // A connection it was taking (in SYN-RECEIVED) is reset.
-            Some(h) => set.remove_tcp(h),
-            None => Ok(()),
-        }
+        set.abort_listener(&self.listening)
     }
 }
 

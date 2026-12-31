@@ -26,7 +26,7 @@ namespace TcpLayerFlow
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- `TcpTopRel` moves to a host equal up to flows and row representation. -/
@@ -47,7 +47,7 @@ theorem tcpTopInvPlus_of_flowsObs {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable}
 theorem rowsWith_of_flowsObs {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {cs : Nat → List (Inc Msg)}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu b l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu b cs l) (hNB : NotBeforeInv deviceMtu mem laws b cs l)
     (hDue : DueInv deviceMtu mem laws b cs l) :
     RowsInv mem laws config key cookieKey deviceMtu a cs l ∧ NotBeforeInv deviceMtu mem laws a cs l ∧ DueInv deviceMtu mem laws a cs l := by

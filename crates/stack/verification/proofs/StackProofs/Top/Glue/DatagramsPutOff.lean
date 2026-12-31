@@ -1,7 +1,8 @@
 import StackProofs.Acceptance.PublicProfile
+import StackProofs.Effect.Sockets.UdpTableReused
+import StackProofs.Top.Glue.PollPublicReachedSettingsRows
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.SocketDispatch
 import StackProofs.Top.Glue.SocketSync
@@ -48,6 +49,17 @@ variable {us next : p.UdpTable}
 theorem weaker (put : DatagramsPutOff p t Q us)
     (weaker : ∀ source destination tos, Q source destination tos → Q' source destination tos) :
     DatagramsPutOff p t Q' us := PutOffOnly.weaker put fun _ _ _ => .imp_right (weaker _ _ _)
+
+/-- A row with a datagram put off is in use, so the set counts it. -/
+theorem of_table {n : Usize} (table : UdpSocketOccupiedTable p.udp us n) (put : PutOffOnly udpMem t Q us.udp) :
+    DatagramsPutOff p t Q us where
+  timed := put.timed
+  rows read on := by
+    obtain ⟨off, are, holds⟩ := put.rows read on
+    refine ⟨off, are, fun now_ m here => ⟨fun zero => ?_, holds now_ m here⟩⟩
+    have few := put.within read
+    rw [table.physically_empty_of_zero_count zero _ _ (udp_row_inside p.storage.udpLayer.rows table.rowCount read) read] at few
+    exact on (by scalar_tac)
 
 /-- A call that puts off nothing. -/
 theorem kept (put : DatagramsPutOff p t Q us) (count : next.count = us.count) (kept : SendsKept udpMem us.udp next.udp) :
@@ -150,9 +162,18 @@ theorem pull {now : U64} {Q : U64 → Address → Address → U8 → Prop} (put 
     have none_ : es.length = 0 := view.len.symm.trans (congrArg _ none_)
     omega
 
-theorem finish (put : DatagramsPutOff p t Q ss.udp) {swept : Bool}
+theorem finish (put : DatagramsPutOff p t Q ss.udp) {n : Usize} (table : UdpSocketOccupiedTable p.udp after.udp n) {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp ss = ok (swept, after)) : DatagramsPutOff p t Q after.udp := by
-  rwa [coldWildcard_finish_egress_poll_udp run]
+  obtain ⟨_, _, -, -, swept, rfl⟩ := StackEffect.socketSet_finish_egress_poll_ran run
+  have reused := StackEffect.UdpSwept.reused p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory swept
+  refine .of_table table (PutOffOnly.kept (PutOffOnly.weaker put fun _ _ _ => And.right) fun i new read on => ?_)
+  obtain ⟨old, was, one⟩ := (reused.back p.storage.udpLayer.rows read).resolve_right fun ⟨_, _, _, bare⟩ =>
+    on (congrArg (·.waiting) bare.unbound)
+  refine ⟨old, was, by rw [reused.layer], ?_⟩
+  cases one with
+  | same => exact .same on rfl rfl
+  | settled => exact absurd rfl on
+  | refit _ _ refit => exact absurd (congrArg (·.waiting) refit.is) on
 
 end DatagramsPutOff
 

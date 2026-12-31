@@ -48,7 +48,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     (turn : hostRx.turn = loopbackEchoAfterAckTurn clientAck extra) (prepared : hostRx.prepared = .Nothing)
     (now : ack.ifcAfter.now = loopbackZeroInstant) (unchanged : ack.ifcAfter.changed = false)
     (synced : ss.config_gen = ack.ifcAfter.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (serverWake : 0#u64 < server.incarnation.timers.wake) (serverOwes : server.owes = false)
     (clientWake : 0#u64 < client.incarnation.timers.wake) (clientOwes : client.owes = false)
@@ -80,14 +80,14 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have prePull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter (tableClocked ss 0#u64) ack.quiet reportsBefore
-    udpErr udpCount
+    udpErr noUdp
   have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { tableClocked ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
     ack.source ack.destination (ack_frame_answers_at_once ack.ipv4 ack.ihl (encoded_ack ack.payload)) take
   have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter { received with udp_quiet := true } ack.quiet reports
-    udpErr udpCount
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
+    udpErr noUdp
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl reports postQuiet finish
   have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter _
@@ -119,7 +119,7 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (prepared : hostRx.prepared = .Nothing)
     (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (serverWake : 0#u64 < serverAcked.incarnation.timers.wake) (serverOwes : serverAcked.owes = false)
     (clientWake : 0#u64 < receiver.incarnation.timers.wake)
@@ -134,7 +134,7 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (by rw [app.otherSockets]
         exact fourth.readback.socketConfig.trans (synced.trans fourth.readback.stackConfig.symm))
     (by rw [app.otherSockets, fourth.readback.udp]; exact udpErr)
-    (by rw [app.otherSockets, fourth.readback.udp]; exact udpCount)
+    (by rw [app.otherSockets, fourth.readback.udp]; exact noUdp)
     (by rw [app.count, fourth.readback.tcpCount]; exact tcpCount)
     (app.pending.trans (fourth.readback.pending.trans pending)) (app.room.trans fourth.readback.room)
     serverWake serverOwes clientWake rfl spareQuiet

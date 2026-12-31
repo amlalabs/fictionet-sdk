@@ -23,7 +23,7 @@ def IsReceive (q : HostQ) : Prop := ∃ nm count, q.1 = .ReceiveRead nm count
 
 /-- The RECEIVE of a host on the relation `Rel`, over the form with every name settled: what
 a call owes with its log steps, and that the host logs a refusal of its own only when no row holds the name. -/
-def ReceiveMeets (mem : memory.Memory M Bf Rn Rw Ow) (receiveBytes : Usize) (deviceMtu : U32)
+def ReceiveMeets (mem : memory.Memory M Bf Rn Rw Ow) (receiveBytes : Nat → Usize) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookies : Option Cookie.Tag)
     (Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop) : Prop :=
   let r := tcpHostForm receiveBytes deviceMtu key cookies

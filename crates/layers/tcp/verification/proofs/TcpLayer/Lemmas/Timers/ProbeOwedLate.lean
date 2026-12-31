@@ -42,13 +42,13 @@ private theorem time_of_probesSince {M : Type} {a : Agreed} {log : List (Entry M
     | _ => exact older went
 
 variable {deviceMtu : Aeneas.Std.U32} {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- A row that owes a probe has its clock past zero. -/
 private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (four : HasFourTuple row.state) (notTw : row.state ≠ .TimeWait)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey)) (member : inc ∈ cs nm)
     (waits : WindowWaits row inc.agreed (entries inc.log)) (rto : 1 ≤ row.rtt.rto.val)
     (times : ∀ e ∈ entries inc.log, e.time ≤ row.now.val) (owed : row.retrans.probe_owed = .Owed) :
@@ -86,7 +86,7 @@ private theorem probe_owed_late (matched : RowMatchesInc deviceMtu (bufLaw laws)
 /-- `probe_owed_late` of an open row whose clock is the host's. -/
 theorem probe_owed_late_of_slot {s : Tcp M Bf Rn Rw Ow} {i : Usize}
     (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i row)

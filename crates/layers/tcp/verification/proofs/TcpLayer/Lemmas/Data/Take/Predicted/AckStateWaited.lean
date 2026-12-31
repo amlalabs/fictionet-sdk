@@ -21,7 +21,7 @@ set_option autoImplicit false
 namespace TcpLayerTopDataTakePredictedStateAck
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row y w : conn.Conn Bf Rn} {now1 : U64} {seg : arrive.Seg}
   {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {st : arrive.Step} {ack : U64}
@@ -52,7 +52,7 @@ theorem ack_state_waited (rows : RowsInv mem laws config key cookieKey deviceMtu
       · rename_i ahead
         exact Nat.le_of_lt ahead
       · exact Nat.le_refl _
-    have wf := TcpLayerTopCloseFrame.slotWf_now laws config (rows.slot_wf at_ row slot) rfl later
+    have wf := TcpLayerTopCloseFrame.slotWf_now laws (config.places (slotRecordId at_ row)) (rows.slot_wf at_ row slot) rfl later
     obtain ⟨text, finGone⟩ := TcpLayerTopCloseArriveFinAcked.fin_acked_idle wf
       (rows.cold_mask_sound at_ row slot) rowState run lifted (.of_advancing issued past sent)
       (fin.symm.trans finSent) (by rw [una]; exact finPast)

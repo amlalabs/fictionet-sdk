@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The witness half of `tcpTopRel_of_rowsEquiv`: a row-equivalent host keeps
 `RowsInv`, `NotBeforeInv` and `DueInv` at the same witness `cs`. -/
 theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -113,7 +113,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
         (fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs))
 
 theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
@@ -177,7 +177,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `tcpTopRel_of_rowsEquiv` at a named witness: the relation, and `RowsInv`,
 `NotBeforeInv` and `DueInv` at the witness `cs` of `s`. -/
 theorem tcpTopRel_of_rowsEquiv_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
@@ -193,11 +193,11 @@ theorem tcpTopRel_of_rowsEquiv_with {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The path probe notice at a named witness: the host clock moves, the rows and
 the witness are kept. -/
 theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu
@@ -223,7 +223,7 @@ theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
 `hostRefused`. A refused RECEIVE is answered from its name's record, or owes
 `HostReceiveRefusedOk` (`TcpLayer.Lemmas.Close.Stale`). -/
 theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
@@ -263,7 +263,7 @@ theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `CallObl` for `TcpHostCall.Status` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
 theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -307,7 +307,7 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `CallObl` for `TcpHostCall.Set` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
 theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)

@@ -11,7 +11,7 @@ namespace TcpLayerSizeRefusal
 
 /-- `PathLimitOk` across one event that is a lawful size refusal under every
 reading of the log before it. -/
-theorem pathLimitOk_snoc_read {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem pathLimitOk_snoc_read {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {Message : Type} {L : List (CallsEv Message)} {x : CallsEv Message}
     {cookies : Option TcpProtoSpec.Cookie.Tag}
     (h : PathLimitOk cfgOf secret tolPpm cfg L cookies)

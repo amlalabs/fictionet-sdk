@@ -14,16 +14,17 @@ set_option autoImplicit false
 
 namespace TcpLayerAcceptance
 
-variable {M Bf Rn Rw Ow : Type} {c : TcpInit M Bf Rn Rw Ow} {l : List TcpSettleEv} {cs : Nat → List (Inc Msg)}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {c : TcpInit M Bf Rn Rw Ow} {l : List TcpSettleEv}
+  {cs : Nat → List (Inc Msg)}
 
-theorem Reads.tags (reads : Reads c l cs) :
-    HostReads (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig
+theorem Reads.tags (reads : Reads mem c l cs) :
+    HostReads (tcpNamedConfigOf ((c.host mem).after l).receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags c.cookieKey) := by
   rw [tcpCookieTags_eq_map]
   exact reads
 
 /-- The last log of an open connection in a reading. -/
-theorem Reads.open_last (reads : Reads c l cs) {nm : Nat}
+theorem Reads.open_last (reads : Reads mem c l cs) {nm : Nat}
     (named : nm ∈ HostForm.names (toHostLog (project l)))
     (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ []) :
     ∃ d, (cs nm).getLast? = some d ∧ lastLog (cs nm) = some d ∧ ended d.proto = false := by
@@ -39,7 +40,7 @@ theorem Reads.open_last (reads : Reads c l cs) {nm : Nat}
   unfold Uniq.tcbsOf
   exact ite_eq_left over
 
-theorem Reads.last_of_open (reads : Reads c l cs) {nm : Nat} {last : Inc Msg}
+theorem Reads.last_of_open (reads : Reads mem c l cs) {nm : Nat} {last : Inc Msg}
     (named : nm ∈ HostForm.names (toHostLog (project l))) (is : lastLog (cs nm) = some last)
     (open_ : (recordAt cs (toHostLog (project l)) nm).tcbs ≠ []) : (cs nm).getLast? = some last := by
   obtain ⟨d, found, isD, -⟩ := reads.open_last named open_

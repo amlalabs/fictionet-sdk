@@ -30,7 +30,7 @@ variable {M Bf Rn Rw Ow : Type}
 obligation**, from what the step reads of the datagram. -/
 theorem arriveObl_of_seated_after_tick {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s start clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow clock : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}

@@ -68,8 +68,9 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_release_plan
   have serverReady := bare_ip_loopback_third_echo_server_final_ack_fields p4 first received third
   have noError : p4.polled.ss4.udp.udp.send_error = none := by
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  have udpEmpty : p4.polled.ss4.udp.count = 0#usize := by
-    rw [p4.polled.udp, p3.ss3UdpCount]
+  have udpEmpty : NoUdpSocket p4.polled.ss4.udp := by
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   have tcpPresent : p4.polled.ss4.tcp.count ≠ 0#usize := by
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
@@ -122,7 +123,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_established_with_release_plan
   have plan := release.fixturePlan
     { a with settings := sockets.tcp.Settings.OPENED }
     { b with settings := sockets.tcp.Settings.OPENED } none
-    fifthEntries count fits actualTag serverId.row clientId.row clientNamed clientTag.symm rfl (by intro e impossible; cases impossible)
+    fifthEntries count fits actualTag
+    serverId.row clientId.row clientNamed clientTag.symm rfl (by intro e impossible; cases impossible)
   exact ⟨a, b, serverRun, clientRun, socket, first, received, second, app, hostRx, clientAcked, read,
     cookie, third, clientReady, echo, two, release, plan⟩
 
@@ -141,8 +143,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
@@ -193,10 +195,11 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     rw [continuity.native.udp]
     change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  have udpEmpty : after.sockets.udp.count = 0#usize := by
+  have udpEmpty : NoUdpSocket after.sockets.udp := by
     rw [continuity.native.udp]
-    change p4.polled.ss4.udp.count = 0#usize
-    rw [p4.polled.udp, p3.ss3UdpCount]
+    change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   have tcpPresent : after.sockets.tcp.count ≠ 0#usize := by
     rw [continuity.tcpCount]
     decide
@@ -229,7 +232,7 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
     rw [handshake.fixture.serverEq]
     exact tag_of_ne_zero handshake.fixture.tagEq (by decide)
   obtain ⟨release⟩ := two.releaseAccepted handshake.fixture.server tag owned named
-  obtain ⟨oldServer, oldClient, _, table⟩ := continuity.entries fresh accepted.1 accepted.2
+  obtain ⟨oldServer, oldClient, _, table, -⟩ := continuity.entries fresh accepted.1 accepted.2
   obtain ⟨_, _, serverId, clientId⟩ := continuity.entry_identity table
   obtain ⟨both, _, fits, tagOf, clientNamed, clientTag⟩ :=
     loopback_echo_options_pair_table after.sockets handshake.fixture.server handshake.fixture.client
@@ -255,7 +258,8 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_release_plan
   have plan := release.fixturePlan
     { a with settings := sockets.tcp.Settings.OPENED }
     { b with settings := sockets.tcp.Settings.OPENED } (some (loopbackRearmedListenerEntry fresh.tag serverPort))
-    fifthEntries count fits actualTag serverId.row clientId.row clientNamed clientTag.symm rfl (by
+    fifthEntries count fits actualTag
+    serverId.row clientId.row clientNamed clientTag.symm rfl (by
       intro e found
       have same := Option.some.inj found
       subst e

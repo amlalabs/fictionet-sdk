@@ -1,6 +1,5 @@
 import NetProofs.Acceptance.NewNetwork
 import NetProofs.Lemmas.Calls.Interface
-import NetProofs.Top.Calls.SetOf
 
 /-! # The conditions of the statement are the ones `Builder::build` checks -/
 
@@ -9,9 +8,6 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 set_option autoImplicit false
 
 namespace NetAccept
-
-theorem etherOf_eq (hardware : fictionet_net.address.HardwareAddress) : NetCalls.macOf hardware = etherOf hardware := by
-  cases hardware <;> rfl
 
 theorem station_iff (a : Std.Array U8 6#usize) : LinkEffect.StationAddress a ↔
     (∃ first, a.val[0]? = some first ∧ first.val % 2 = 0) ∧ ∃ octet ∈ a.val, octet ≠ 0#u8 := by
@@ -34,9 +30,5 @@ theorem serves_iff (caps : device.DeviceCapabilities) (hardware : fictionet_net.
       rfl
     · cases hardware <;> cases is
       rfl
-
-theorem numbered_iff (cfg : sockets.layout.SocketConfig) : NetCalls.Numbered cfg ↔ RowsNumbered cfg :=
-  ⟨fun ⟨resets, connections, sockets⟩ => ⟨connections, sockets, resets⟩,
-    fun ⟨connections, sockets, resets⟩ => ⟨resets, connections, sockets⟩⟩
 
 end NetAccept

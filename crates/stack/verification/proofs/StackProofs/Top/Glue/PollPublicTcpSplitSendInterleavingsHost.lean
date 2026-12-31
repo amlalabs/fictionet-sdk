@@ -7,7 +7,8 @@ import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Effect.Tcp.HostCall
-import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Top.Calls.RowMemory
+import TcpLayer.Top.Join.HostCallOthers
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.OweWithTs
 
@@ -17,6 +18,7 @@ Each call writes back at most the row it names. The calls that walk all rows, a 
 pulled, a failed IPv6 lookup and the end of a deferral, write fields SEND does not read. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
+open Machines.Storage (RowsAgree)
 open TcpLayerTopInv (TcpStorageLaws bufLaw)
 
 set_option autoImplicit false
@@ -53,6 +55,9 @@ theorem TcpRowSendKept.trans {slot : Usize} {a b c : Host} (first : TcpRowSendKe
 theorem TcpRowSendKept.any {slot : Usize} {a b : Host} (kept : TcpRowSendKept mem slot a b) :
     TcpRowSendKept mem slot a b dialed := fun row read =>
   (kept row read).imp fun _ ⟨now, same⟩ => ⟨now, { same with reset := fun _ => same.reset rfl }⟩
+
+theorem TcpRowSendKept.of_agree {slot : Usize} {host : Host} {rows : C} (same : RowsAgree RowsOps rows host.rows) :
+    TcpRowSendKept mem slot host { host with rows } dialed := fun row read => ⟨row, (same.row slot).trans read, .refl row⟩
 
 /-- Taking resets leaves the rows as they are to SEND. -/
 theorem TcpRowSendKept.of_taken {slot : Usize} {before after : Host}
@@ -130,19 +135,6 @@ theorem tcpFlushRowReset_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {h
     obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem owe
     exact .of_write laws select rfl (fun here => (other here).elim)
 
-theorem tcpHostOpenPassive_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {port : U16}
-    {bound : fictionet_interface_streams.tcp.TcpBound} {answer} (other : slot ≠ at_)
-    (run : Tcp.host_open_passive mem host at_ port bound = ok (answer, next)) :
-    TcpRowSendKept mem slot host next := by
-  cases (TcpLayerHostOpenPassive.host_open_passive_effect mem host at_ port bound answer next).mp run with
-  | vacant | refused | busy => exact .refl slot host
-  | gone _ _ _ flush _ select =>
-    exact (tcpFlushRowReset_other laws other flush).trans (.of_vacant laws select rfl)
-  | opened _ _ _ flush _ select _ _ =>
-    exact (tcpFlushRowReset_other laws other flush).trans (.of_write laws select rfl (fun here => (other here).elim))
-  | failed _ _ _ flush _ select _ _ _ =>
-    exact (tcpFlushRowReset_other laws other flush).trans (.of_write laws select rfl (fun here => (other here).elim))
-
 theorem tcpHostOpenActive_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {now : U64}
     {la ra : addresses.Address} {lp rp : U16} {mtu : U32} {answer} (other : slot ≠ at_)
     (run : Tcp.host_open_active mem host now at_ (la, lp) (ra, rp) mtu = ok (answer, next)) :
@@ -177,7 +169,7 @@ theorem tcpHostCall_other (laws : TcpStorageLaws mem) {slot : Usize} {host next 
   refine TcpRowSendKept.trans (.of_rows (tcpStepClock_rows clock)) ?_
   cases call <;> dsimp only at run
   case OpenActive => exact tcpHostOpenActive_other laws other run
-  case OpenPassive => exact tcpHostOpenPassive_other laws other run
+  case OpenPassive => exact fun row read => ⟨row, (TcpTop.open_passive_elsewhere laws run other).trans read, .refl row⟩
   case SendWritten =>
     rw [TcpEffect.Tcp.host_send_eq] at run
     repeat' (first
@@ -297,6 +289,7 @@ theorem tcpHostCall_set (laws : TcpStorageLaws mem) (slot : Usize) {host next : 
 theorem tcpHostCall_openPassive_sending {laws : TcpStorageLaws mem} {slot : Usize} {host next : Host} {now : U64}
     {row : conn.Conn B E} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound} {answer}
     (read : (RowsOps).row host.rows slot = ok (some row)) (sending : TcpTop.TakesSend (bufLaw laws) row)
+    (room : 0 < ((bufLaw laws).view row.send_buffer.storage).length)
     (run : Tcp.host_call mem host now (.OpenPassive slot port bound) = ok (answer, next)) :
     answer = .Refused .ConnectionAlreadyExists ∧ next.rows = host.rows := by
   rw [TcpEffect.Tcp.host_call_eq] at run
@@ -309,8 +302,8 @@ theorem tcpHostCall_openPassive_sending {laws : TcpStorageLaws mem} {slot : Usiz
     rcases sending.state with state | state | state | state <;> rw [state]
   unfold Tcp.host_open_passive at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  rw [rows, read, Std.bind_ok] at run
-  simp only [core.option.Option.is_none, refusal, Std.bind_ok] at run
+  have memory : Tcp.has_memory mem stepped slot = ok true := TcpTop.has_memory_of_send laws (rows ▸ read) room
+  simp only [memory, ↓reduceIte, rows, read, refusal, Std.bind_ok] at run
   obtain ⟨_, named, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   have value : tcp_error_of user.CallError.ConnectionAlreadyExists =

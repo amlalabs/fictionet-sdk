@@ -32,10 +32,6 @@ def net.error.Error.Insts.CoreConvertFromAcceptError.from
     ok net.error.Error.InvalidHandle
   | fictionet_stack.sockets.listener.AcceptError.InvalidState =>
     ok net.error.Error.InvalidState
-  | fictionet_stack.sockets.listener.AcceptError.Unaddressable =>
-    ok net.error.Error.Unaddressable
-  | fictionet_stack.sockets.listener.AcceptError.InvalidOption =>
-    ok net.error.Error.InvalidOption
 
 /-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_stack::sockets::listener::AcceptError> for fictionet_net::net::error::Error}]
     Source: 'crates/net/src/net/error.rs'; this code is generated from a macro invocation in: 'crates/net/src/net/error.rs' -/

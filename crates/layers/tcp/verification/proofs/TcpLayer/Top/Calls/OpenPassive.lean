@@ -29,7 +29,7 @@ theorem open_passive_listens (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
   rw [TcpEffect.Tcp.host_call_eq] at ran
   obtain ⟨⟨_, s1⟩, _, ran⟩ := Library.bind_ok_inv ran
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s1 slot port bound _ _).mp ran with
-  | opened _ _ _ _ _ slot1 _ run =>
+  | opened _ _ _ _ _ _ slot1 _ run =>
     cases (TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp run with
     | listening _ reset refresh again =>
       rw [TcpEffect.reset_settings_eq] at reset

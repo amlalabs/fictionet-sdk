@@ -56,7 +56,7 @@ theorem tcpNameId_mod (who : fictionet_interface_streams.tcp.TcpName) : tcpNameI
   omega
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
 
 theorem Counted.generation_le (counted : Counted l) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :

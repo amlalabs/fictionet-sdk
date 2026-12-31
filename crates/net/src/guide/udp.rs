@@ -8,12 +8,13 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::error::UdpRecvError;
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 //! # use fictionet_net::time::Instant;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
 //! # let address = ADDRESS;
-//! let server = net.bind_udp(9000)?;
-//! let client = net.bind_udp(LocalPort::Any)?;
+//! let server = net.bind_udp(9000, UdpBuffers::new(), UdpOptions::new())?;
+//! let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
 //! net.udp_mut(&client).send_to(b"time?", (address, 9000))?;
 //!
 //! let mut buffer = [0; 1500];

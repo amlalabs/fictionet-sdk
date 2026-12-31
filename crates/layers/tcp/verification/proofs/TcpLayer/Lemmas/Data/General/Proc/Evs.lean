@@ -212,7 +212,7 @@ theorem time_burst {nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
   · exact internalConnEv_time (hrest e he)
 
 /-- The burst adds nothing below, above, up or down after its `.received`. -/
-theorem iface_rest {receiveBytes : Usize} {key : Std.Array U8 32#usize} {nm t : Nat}
+theorem iface_rest {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {nm t : Nat}
     {rest : List (CallsEv Msg)} (hrest : ∀ e ∈ rest, IsInternalConnEv nm t e) :
     rest.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).below = [] ∧
     rest.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).above = [] ∧

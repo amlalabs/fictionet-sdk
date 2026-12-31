@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-theorem established_of_acked {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem established_of_acked {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     {nm : Nat} (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log) {c : Inc Message}
     (among : c ∈ cs nm) (acked : (sndState c.agreed c.proto).synAcked = true) : established c.agreed c.proto = true :=

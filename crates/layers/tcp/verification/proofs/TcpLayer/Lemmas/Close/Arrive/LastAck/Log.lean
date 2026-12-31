@@ -154,7 +154,7 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
 /-- Appending the reaction entries `rs` of record `nm`, each at time `t`, to
 its last connection log keeps the host reading, given that the extended log is
 a correct endpoint log under the host readings before the entries. -/
-theorem hostReads_reacts {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_reacts {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {nm : Nat} {pre : List (Inc M)} {t : Nat} :
     ∀ (rs : List (Entry M)) {L : List (HostEv M)} {cs : Nat → List (Inc M)} {c : Inc M},
     HostReads cfgOf secret tolPpm cfg L cs cookies → nm ∈ names L → cs nm = pre ++ [c] →
@@ -162,7 +162,7 @@ theorem hostReads_reacts {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : 
     (∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t) →
     (∀ e ∈ rs, IsAckReact e ∧ e.time = t) →
     TcpLayerTopFrameToListen.HandOffsComplete L →
-    (reactExtend c rs).Ok cfgOf secret tolPpm cfg
+    (reactExtend c rs).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) →
     HostReads cfgOf secret tolPpm cfg (L ++ rs.map (fun e => HostEv.conn nm (reactTag e)))
       (fun n => if n = nm then pre ++ [reactExtend c rs] else cs n) cookies := by

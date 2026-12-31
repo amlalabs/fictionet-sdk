@@ -429,7 +429,7 @@ theorem routes_of_routeFree {tr : List (Entry Msg)} (h : ∀ e ∈ tr, RouteFree
 /-- For a run that read its inputs through the TCP reading (`Kept.below`,
 `Kept.above`), every entry of every connection log of every record is route
 free (`RouteFreeEntry`). -/
-theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
@@ -451,7 +451,7 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [← hx0ev]
     exact tagged_routeFree_keyed below above hreads.2.cookieOpensOk
       (TcpLayerTopRecoverable.mem_subLog hx0) (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
-  refine linked_routeFree (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
+  refine linked_routeFree (cfgOf := ownConfig cfgOf nm) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
     (cs nm) none hlink hreop hok hown ?_
   intro c' r' heq
   rw [hcs] at heq
@@ -464,7 +464,7 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
 read its inputs through the TCP reading (`Kept.below`, `Kept.above`), every
 connection log of every record saves no return route and gives an active
 OPEN no route. -/
-theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
@@ -477,7 +477,7 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
 
 /-- **No connection log of the host has a wildcard active OPEN.** Every active
 OPEN the TCP reading reads names a local address. -/
-theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)

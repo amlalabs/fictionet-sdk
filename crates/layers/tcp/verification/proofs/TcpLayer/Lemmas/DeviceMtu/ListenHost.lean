@@ -92,7 +92,7 @@ private theorem incPriorLens_ne_nil_of_mem_local {M : Type} {L : List (Inc M)} {
 (`cs nm = init ++ [inc]`), binding the accepted incarnation's opening MTU
 `incMtu' nm init.length := acceptMtu` while preserving every earlier incarnation,
 every other record's `incMtu`, and every prior host event's `evMtu`. -/
-theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem mtuHostReads_snoc_listen_syn {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {incMtu : Nat → Nat → U32} {evMtu evMtu' : Nat → U32}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -112,18 +112,18 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).proto) = false)
     (hphase' : phase agreed' [.received rx] ≠ .start)
     (htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg))
-    (hok : Inc.Ok (tcpLocalConfigOf receiveBytes acceptMtu) key 0 tcpEndpointConfig
+    (hok : Inc.Ok (tcpLocalConfigOf (receiveBytes nm) acceptMtu) key 0 tcpEndpointConfig
       { inc with pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] })
     (handoffs : let inc' : Inc Msg := { inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
       let records := fun n => if n = nm then init ++ [inc'] else cs n
       HandOffsOk log records →
         HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩]) records)
-    (hev : EvOk (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsSAtOpen cs log
+    (hev : EvOk (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsSAtOpen cs log
       (.conn nm ⟨some pair', none, .entry (.received rx more)⟩)
-      (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).dropListenSynFin
+      (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsR⟩))
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩))
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     let inc' : Inc Msg := { inc with
@@ -247,8 +247,8 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
         rwa [hcs_nm, incAt_append_left init [inc] before]
       · rw [otherRec recipient equal] at readIss; exact readIss
   have hEv_pre (k : Nat) {m : U32} {e : HostEv Msg} {d : Bool} {ck : Option Cookie.Keyed} :
-      EvOk (tcpLocalConfigOf receiveBytes m key).mmsSAtOpen cs (log.take k) e d ck →
-      EvOk (tcpLocalConfigOf receiveBytes m key).mmsSAtOpen cs' (log.take k) e d ck :=
+      EvOk (tcpNamedConfigOf receiveBytes m key).host.mmsSAtOpen cs (log.take k) e d ck →
+      EvOk (tcpNamedConfigOf receiveBytes m key).host.mmsSAtOpen cs' (log.take k) e d ck :=
     TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (fun n => (hrec_pre k n).symm)
       (hts_pre k) (hhard_pre k) (hkept_pre k)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs frameHandoffs,
@@ -302,8 +302,8 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
           | cons hd tl => rfl
         have hm1 : incMtu' nm idx = incMtu nm idx := by simp [incMtu', hne_b]
         have hm2 : incMtu' nm (idx + 1) = incMtu nm (idx + 1) := by simp [incMtu', hne_c]
-        change ValidTraceUntimed (tcpLocalConfigOf receiveBytes (incMtu' nm idx)) _ _ _ _ _ ∧
-          ValidTraceUntimed (tcpLocalConfigOf receiveBytes (incMtu' nm (idx + 1))) _ _ _ _ _ ∧ _
+        change ValidTraceUntimed (tcpLocalConfigOf (receiveBytes nm) (incMtu' nm idx)) _ _ _ _ _ ∧
+          ValidTraceUntimed (tcpLocalConfigOf (receiveBytes nm) (incMtu' nm (idx + 1))) _ _ _ _ _ ∧ _
         rw [hm1, hm2, hdrop]
         exact hreop idx b c hb0 hc0 hreop_st net hnet
       · intro c hc
@@ -389,7 +389,7 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
         · rw [List.getElem?_append_left hlt] at hget
           have hne_i : idx ≠ init.length := Nat.ne_of_lt hlt
           have hm_i : incMtu' nm idx = incMtu nm idx := by simp [incMtu', hne_i]
-          change Inc.Ok (tcpLocalConfigOf receiveBytes (incMtu' nm idx)) _ _ _ _ _ _
+          change Inc.Ok (tcpLocalConfigOf (receiveBytes nm) (incMtu' nm idx)) _ _ _ _ _ _
           rw [hm_i]
           have hget0 : (init ++ [inc])[idx]? = some c := by rwa [List.getElem?_append_left hlt]
           have hold := hok_sub idx c hget0
@@ -459,7 +459,7 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
                 | cons _ _ => rw [hst_old] at h2; exact h2 _ (hst_old ▸ List.mem_map_of_mem hpr_old)
             · simpa [hdrop] using h2
           have hisn_new : IsnClockDrivenOkWith (hostHandedOff (log ++ [.conn nm x]) cs' nm c)
-              (c.own.any Ev.isRebuilt) net (tcpLocalConfigOf receiveBytes (incMtu nm idx) key)
+              (c.own.any Ev.isRebuilt) net (tcpLocalConfigOf (receiveBytes nm) (incMtu nm idx) key)
               c.agreed (entries c.log) c.start.isReopened := by
             intro hf
             have hold_false : hostHandedOff log cs nm c = false := by
@@ -515,7 +515,7 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
             rw [appended, boundary, List.take_left, hproto] at stale; cases stale
     · rcases List.mem_append.mp hn with hn_old | hn_new
       · have hfn : (fun idx => incMtu' n idx) = incMtu n := funext fun idx => by simp [incMtu', hne]
-        change MtuRecReads receiveBytes key (fun idx => incMtu' n idx) _ _ _ _
+        change MtuRecReads (receiveBytes n) key (fun idx => incMtu' n idx) _ _ _ _
         rw [hfn]
         exact mtuRecReads_append_same (hrecs n hn_old) (subLog_snoc_ne (Ne.symm hne) log x)
           (otherRec n hne) (fun i donor y t _ hy hc => donorFrame i donor y t hy hc) prefixFrame
@@ -532,11 +532,11 @@ theorem mtuHostReads_snoc_listen_syn {receiveBytes : Usize} {key : Std.Array U8 
       rw [List.getElem?_append_right (Nat.le_refl _)] at hi
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi; subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      have hev' : EvOk (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsSAtOpen cs
+      have hev' : EvOk (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsSAtOpen cs
           (log.take log.length) (.conn nm x)
-          (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).dropListenSynFin
+          (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
           ((tcpCookieTags cookieKey).map fun tag =>
-            ⟨tag, (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsR⟩) := by
+            ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩) := by
         rwa [List.take_length]
       simpa only [List.take_length] using hEv_pre log.length hev'
   · refine ⟨?_, ?_⟩

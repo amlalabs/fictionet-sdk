@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpPrepare
 import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
-import UdpLayer.Effect.Resolved
+import UdpLayer.Top.NamedSource
 import UdpLayer.Top.PutOffPulled
 
 /-! # What UDP offers in a reached state
@@ -43,12 +43,12 @@ theorem PublicUdpReached.offers (reached : PublicUdpReached p ss m) (timed : Tim
     exact absurd (none_ ▸ below) (Nat.not_lt_zero _)
   · split at sourced
     · exact sourced
-    · rw [named, UdpEffect.resolved_specified4 _ _ (by rwa [AddressOctets.u32_from_to])] at sourced
-      exact (Library.ok_inj sourced).symm.trans named.symm
+    · exact Library.ok_inj (sourced.symm.trans (named_source_kept
+        (by simpa [named, toAddress_v4_zero, AddressOctets.u32_from_to] using some_) _ _))
   · split at sourced
     · exact sourced
-    · rw [named, UdpEffect.resolved_specified6 _ _ (by rwa [AddressOctets.u128_from_to])] at sourced
-      exact (Library.ok_inj sourced).symm.trans named.symm
+    · exact Library.ok_inj (sourced.symm.trans (named_source_kept
+        (by simpa [named, toAddress_v6_zero, AddressOctets.u128_from_to] using some_) _ _))
 
 #print axioms PublicUdpReached.offers
 

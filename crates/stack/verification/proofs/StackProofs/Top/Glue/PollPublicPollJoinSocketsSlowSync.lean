@@ -39,7 +39,7 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : t = ss'.tcp.host :=
     congrArg (fun x : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr => x.first) (Library.ok_inj pair)
-  obtain ⟨host, again, after⟩ := (tcp_since_meets_rfc
+  obtain ⟨host, again, after⟩ := (tcp_since_meets_rfc (memoryOf := fun _ => none)
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
     (deviceMtu := s.cx.device_ip_mtu)).unblocked ⟨tcp, .refl, .refl tcp.1.1⟩
   obtain rfl : host = ss'.tcp.host := Library.ok_inj (again.symm.trans ran)

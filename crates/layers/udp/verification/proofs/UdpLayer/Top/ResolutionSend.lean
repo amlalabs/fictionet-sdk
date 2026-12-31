@@ -1,5 +1,5 @@
 import RfcFormUdp.ResolutionReportSlot
-import UdpLayer.Lemmas.Bridge
+import UdpLayer.Top.ResolutionCall
 import UdpLayer.Top.ResolutionSameSends
 import UdpLayer.Lemmas.Rfc.Ended
 import UdpLayer.Step.Send
@@ -16,22 +16,22 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
-theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
+theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (cfg : CfgOk c)
-    (sendFacts : facts.sendFacts = sendFactsOf c) (maxPorts : facts.maxPorts = some c.slotCount)
+    (rules : LayerFactsOf c facts)
     (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8) :
     ∃ x next after events nextTagged,
       Udp.call mem s now (.Send req) out = ok (x, next, out) ∧
-      ResolutionCallRel mem c facts n next (l ++ events)
+      ResolutionCallRel mem c ledger n next (l ++ events)
         (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))]) after nextTagged ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, rowView⟩ := related.row_witness
   obtain ⟨x, next, result⟩ :=
-    send_sim_from_rows mem metaLaw payload rows cfg related.sim now rowView req out facts sendFacts maxPorts
+    send_step mem rules metaLaw payload rows cfg related.sim now rowView req out
   obtain ⟨ev, udp, send, changed⟩ := result.after
   let xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) :=
     [.above (.call (.Send req, out)), .up (.answer (x, out))]
@@ -39,22 +39,8 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
     rw [ups_append]
     exact send.sim
   have extend {after : RunWithResolution} (step : ResolutionEvent.step facts q (.ordinary ev) after) :
-      Kept (formWithResolution Msg facts) udpResolutionReading (l ++ [.ordinary ev]) (h ++ xs) := by
-    refine extend_kept related.kept ⟨after, Rfc.Runs.snoc related.run step⟩ ?_ ?_ ?_ ?_
-    · change ev.below.map Sum.inl ++ [] = []
-      rw [send.below]
-      rfl
-    · change ev.above ++ [] = [.send (sendOf req)]
-      rw [send.above]
-      rfl
-    · change List.Forall₂ udpResolutionReading.up [.answer (x, out)] (ev.up ++ [])
-      rw [List.append_nil]
-      change List.Forall₂ udpReading.up ([(x, out)].map Told.answer) ev.up
-      rw [List.forall₂_map_left_iff]
-      exact send.up.imp (fun a u read => (udpReading_up_iff (.answer a) u).2 read)
-    · change List.Forall₂ udpResolutionReading.down [] (ev.down ++ [])
-      rw [send.down]
-      exact .nil
+      ledger.Holds (l ++ [.ordinary ev]) (h ++ xs) after :=
+    related.answered (ask := (.Send req, out)) rfl send step
   refine ⟨x, next, ?_⟩
   cases ev with
   | step cmd answer =>
@@ -68,11 +54,11 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
       ⟨related.agrees, related.agrees, send.factual, send.step, (pending_after_eq_self noEnd _).symm⟩
     exact ⟨q, [.ordinary (.step cmd answer)], tagged, result.returns,
       related.same_send_queues (SameSendQueues.of_row_eq rows reads)
-        (Rfc.Runs.snoc related.run step) (extend step) sim related.agrees rfl,
+        (extend step) sim related.agrees rfl,
       fun stable => stable.ordinary step (fun _ impossible => by cases impossible)⟩
-  | take f request source =>
-    obtain ⟨i, sock, tx, inside, oldRead, reads, waits, nextRows⟩ := changed
-    let packet : PendingSend := ⟨request, source, .ready, false⟩
+  | take f request source slot =>
+    obtain ⟨i, sock, tx, rfl, inside, oldRead, reads, waits, nextRows⟩ := changed
+    let packet : PendingSend := ⟨request, source, i.val, .ready, false⟩
     let tagged' := tagged ++ [(i, packet)]
     let after : RunWithResolution := { udp, pending := q.pending ++ [packet] }
     have advanced := (runStep_take_iff.mp send.step).sending
@@ -80,14 +66,14 @@ theorem ResolutionCallRel.send {c : Cfg} {facts : Facts} {n : Usize}
       change (q.pending ++ [packet]).map PendingSend.taken = udp.sending
       rw [List.map_append, related.agrees, advanced]
       rfl
-    have step : ResolutionEvent.step facts q (.ordinary (.take f request source)) after :=
+    have step : ResolutionEvent.step facts q (.ordinary (.take f request source i.val)) after :=
       ⟨related.agrees, agrees, send.factual, send.step, rfl⟩
     have queued (j : Usize) : pendingAtRow j tagged' =
         if j = i then pendingAtRow i tagged ++ [packet] else pendingAtRow j tagged := by
       rw [pendingAtRow_append, pendingAtRow_cons]
       split <;> simp only [*, pendingAtRow, List.filterMap_nil, List.append_nil]
-    refine ⟨after, [.ordinary (.take f request source)], tagged', result.returns,
-      .of_sends rows (Rfc.Runs.snoc related.run step) (extend step) sim agrees ?_ (by rw [ups_append]; exact nextRows)
+    refine ⟨after, [.ordinary (.take f request source i.val)], tagged', result.returns,
+      .of_sends rows (extend step) sim agrees ?_ (by rw [ups_append]; exact nextRows)
         (fun j _ => ?_) (fun entry member => ?_)
         (related.waits_at inside oldRead reads queued (waits _ packet rfl)),
       fun stable => stable.ordinary step (fun _ impossible => by cases impossible)⟩

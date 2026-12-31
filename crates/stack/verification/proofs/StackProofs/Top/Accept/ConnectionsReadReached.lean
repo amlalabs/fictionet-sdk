@@ -25,6 +25,6 @@ theorem connections_read_reached {p : PublicProfile} {state : p.State} {m : Publ
       ConnectionNow codeOffsets s r nm fun _ _ => True :=
   connections_read
     (by rw [config, mtu, key, cookieKey, records.tcpLog, records.tcpEvents]; exact reached.tcp.1)
-    (tcpHost_code s) (codeOffsets_cookie s) fun _ _ => rfl
+    (tcpHost_code s _) (codeOffsets_cookie s) fun _ _ => rfl
 
 end StackAccept

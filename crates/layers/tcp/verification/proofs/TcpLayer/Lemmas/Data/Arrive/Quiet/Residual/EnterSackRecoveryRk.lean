@@ -87,7 +87,7 @@ section DischargedSubObligations
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-! ### The flight coverage count (RFC 5681 section 4.3)
 

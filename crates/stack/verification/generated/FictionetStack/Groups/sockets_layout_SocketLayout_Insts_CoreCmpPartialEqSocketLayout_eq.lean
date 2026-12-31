@@ -26,29 +26,8 @@ def sockets.layout.SocketLayout.Insts.CoreCmpPartialEqSocketLayout.eq
   (self : sockets.layout.SocketLayout) (other : sockets.layout.SocketLayout) :
   Result Bool
   := do
-  if self.tcp_rows = other.tcp_rows
-  then
-    if self.tcp_entries = other.tcp_entries
-    then
-      if self.tcp_bytes = other.tcp_bytes
-      then
-        if self.tcp_runs = other.tcp_runs
-        then
-          if self.tcp_owed = other.tcp_owed
-          then
-            if self.udp_rows = other.udp_rows
-            then
-              if self.udp_entries = other.udp_entries
-              then
-                if self.udp_meta = other.udp_meta
-                then ok (self.udp_bytes = other.udp_bytes)
-                else ok false
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
+  if self.tcp = other.tcp
+  then ok (self.udp = other.udp)
   else ok false
 
 /-- Trait implementation: [fictionet_stack::sockets::layout::{impl core::cmp::PartialEq<fictionet_stack::sockets::layout::SocketLayout> for fictionet_stack::sockets::layout::SocketLayout}]

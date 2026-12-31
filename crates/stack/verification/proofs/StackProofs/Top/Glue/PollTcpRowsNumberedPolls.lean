@@ -11,6 +11,8 @@ open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
 open TcpLayerTopJoin (HeldAs ListensEmpty HoldersKept RowsHeldBut settle_held)
 
+open StackEffect.StorageSliceVec (TcpMemoryLaws)
+
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -123,30 +125,30 @@ include laws
 theorem tcpNamedRowsKept_frame {start : Nat} (one : TcpSocks) : TcpRowsFrame tcp start (TcpNamedRowsKept tcp one) where
   phase held _ entries kept := kept.trans (.of_meta tcpEntries held.holders entries)
   settled := by
-    rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
+    rintro _ _ _ ⟨_, ⟨_, _, _, _, settle⟩, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
     · exact kept.trans (.of_entries (fun i row slot _ => (settle_held laws settle).1 i row slot nofun) entries)
     · exact kept.trans (.write tcpEntries (settle_held laws settle).1 (fun _ asked => asked.2) lent wrote nofun)
 
 /-- What a poll does to the rows of the entries in use. -/
 theorem TcpTablePolled.named_rows {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) : TcpNamedRowsKept tcp one after.tcp :=
-  (tcpNamedRowsKept_frame tcpEntries laws one).polled laws tcpEntries moved
+    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (memory : TcpMemoryLaws tcp) : TcpNamedRowsKept tcp one after.tcp :=
+  (tcpNamedRowsKept_frame tcpEntries laws one).polled laws tcpEntries memory moved
     (.of_entries (HoldersKept.refl _).heldBut rfl)
 
 omit tcpEntries in
 private theorem listensEmpty_frame {start : Nat} : TcpRowsFrame tcp start fun ts : TcpSocks => ListensEmpty Mem ts.host where
   phase held _ _ empty := empty.of_holders held.holders
-  settled := fun ⟨_, settle, _⟩ empty _ _ slot => empty.of_settle laws
+  settled := fun ⟨_, ⟨_, _, _, _, settle⟩, _⟩ empty _ _ slot => empty.of_settle laws
     (slot.imp fun _ held => (TcpTop.settle_others laws settle).count.symm.trans held.1) settle _ _ slot
 
 /-- A poll keeps the rows of the entries. -/
 theorem TcpTablePolled.rows_numbered {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (numbered : TcpRowsNumbered tcp one)
+    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (memory : TcpMemoryLaws tcp) (numbered : TcpRowsNumbered tcp one)
     (entries : TcpOpenedKept tcp (fun _ => False) one after.tcp) : TcpRowsNumbered tcp after.tcp :=
-  ⟨(tcpFreeUnnamed_frame tcpEntries laws).polled laws tcpEntries moved numbered.free,
-    numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries,
-    (tcpSeated_frame tcpEntries laws).polled laws tcpEntries moved numbered.seated,
-    (listensEmpty_frame laws).polled laws tcpEntries moved numbered.listens⟩
+  ⟨(tcpFreeUnnamed_frame tcpEntries laws).polled laws tcpEntries memory moved numbered.free,
+    numbered.named.rows_kept (moved.named_rows tcpEntries laws memory) entries,
+    (tcpSeated_frame tcpEntries laws).polled laws tcpEntries memory moved numbered.seated,
+    (listensEmpty_frame laws).polled laws tcpEntries memory moved numbered.listens⟩
 
 end
 

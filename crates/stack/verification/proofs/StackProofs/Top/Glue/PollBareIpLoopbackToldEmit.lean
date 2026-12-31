@@ -45,6 +45,7 @@ structure LoopbackEmitted {im : IpMemory} (s : ifaceOn! lm im) (queued emitted :
     input := false, touched := false, called := false, reported := false }
   noError : emitted.udp.udp.send_error = none
   entries : emitted.udp.entries = queued.udp.entries
+  leaving : emitted.udp.leaving = 0#usize
   generation : emitted.config_gen = s.stack.config_gen
   rows : emitted.udp.udp.rows.slice.val = [sender, rowB]
   row : sender = { rowA with tx := sender.tx }
@@ -90,7 +91,7 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     tcpIdle.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare s.stack.last_now lone own sendable portA none .Want sent.entry sent.remote (by omega)
   obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip ready.medium size (by omega) prepare
-  obtain ⟨next, out, sender, frame, packet, step, rows, drained, row, entries, generation, udp, rfl, frameSize, framing,
+  obtain ⟨next, out, sender, frame, packet, step, rows, drained, row, entries, generation, leaving, udp, rfl, frameSize, framing,
     ihl, _, _, mf, offset, proto, src, dst, payload, _, wire, _⟩ :=
     bare_ip_loopback_udp_step_sent { s with local_turns := 0#u8 } set stamp rowA rowB m met pay size total ip plan sent.rows lone
         own portA
@@ -111,10 +112,11 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     (by change queued.tcp.pending = _; rw [sent.tcp]; exact sent.idle.tcpFacade.1)
     (by change queued.tcp.room_given = _; rw [sent.tcp]; exact sent.idle.tcpFacade.2)
     (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports) tcpIdle.deferred
+    (leaving.trans sent.leaving)
     (by change queued.tcp.due_at = _; rw [sent.tcp]) egress
   refine ⟨_, _, sender, frame, packet, Eq.trans ?_ finish, ?_, rfl, rfl, rfl, ?_,
     { tcp := rfl, noError := by change out.udp.udp.send_error = none; rw [udp]; exact noError
-      entries, generation := generation.trans sent.generation, rows, row, drained }⟩
+      entries, leaving := leaving.trans sent.leaving, generation := generation.trans sent.generation, rows, row, drained }⟩
   · rw [bare_ip_loopback_told_poll s queued stamp ready.now ready.unchanged ready.medium sent.generation]
     refine Eq.trans (congrArg (Std.bind · _) (pull queued.udp_quiet)) ?_
     simp only [Std.bind_ok, Std.uncurry_apply_pair]

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_SocketSet_remove_tcp
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_listener_SocketSet_abort_listener
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.net_handles_private_Here
 public import FictionetNet.Groups.net_handles_TcpListener
@@ -51,12 +51,9 @@ def net.handles.TcpListener.Insts.Fictionet_netNetHandlesPrivateReset.reset
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta
     Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses))
   := do
-  match self.listening.row with
-  | none => ok (core.result.Result.Ok (), set)
-  | some h1 =>
-    fictionet_stack.sockets.SocketSet.remove_tcp
-      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-      set h1
+  fictionet_stack.sockets.listener.SocketSet.abort_listener
+    fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst set
+    self.listening
 
 /-- Trait implementation: [fictionet_net::net::handles::{impl fictionet_net::net::handles::private::Reset for fictionet_net::net::handles::TcpListener}]
     Source: 'crates/net/src/net/handles.rs' -/

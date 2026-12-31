@@ -65,10 +65,11 @@ theorem UdpRoomGivenUp.effect {before after : UdpSocks} {capacity : Usize}
     subst is
     exact live.not_refused lookup
   | gone selected written rest =>
+    have named := selected.named table minted
     have wrote : UdpSlotWritten udp _ _ _ before after := ⟨written, fun _ _ => by rw [rest]⟩
-    exact .ended selected wrote (wrote.occupied table (by rw [rest]) (by rw [rest]) (by rw [rest])
-      (selected.named table minted) rfl rfl rfl) (by simp [udpEntryReserved, sockets.udp.Pending.NONE])
-      (fun _ is => is.symm) rfl
+    exact .ended selected wrote (wrote.occupied table (by rw [rest]) (by rw [rest]) (by rw [rest]) (by rw [rest])
+      named rfl rfl rfl) (by simp [udpEntryReserved, sockets.udp.Pending.NONE])
+      (fun _ is => is.symm) (wrote.bare named) rfl
 
 #print axioms udpSockets_give_up_room_call
 #print axioms UdpRoomGivenUp.effect

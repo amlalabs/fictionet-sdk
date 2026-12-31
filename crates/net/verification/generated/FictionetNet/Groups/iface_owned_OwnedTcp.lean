@@ -8,8 +8,9 @@ public import FictionetCore.Groups.layer_Places_Blanket_place
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetNet.Groups.core_marker_PhantomData
+public import FictionetNet.Groups.iface_heap_OnHeap
+public import FictionetNet.Groups.iface_heap_OnHeap_Insts_CoreConvertAsMutSlice_as_mut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,19 +32,21 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs'
     Visibility: public -/
 @[expose, reducible]
-def iface.owned.OwnedTcp (A : Type _) := core.marker.PhantomData A
+def iface.owned.OwnedTcp (A : Type _) (G : Type _) :=
+  core.marker.PhantomData (A × G)
 
-/-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_layer_tcp::memory::Memory<fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>, fictionet_block::block::Block<fictionet_layer_tcp::conn::Conn<fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>>, A>, fictionet_block::block::Block<fictionet_layer_tcp::Owed, A>> for fictionet_net::iface::owned::OwnedTcp<A>}]
+/-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_layer_tcp::memory::Memory<fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>, fictionet_net::iface::heap::OnHeap<fictionet_layer_tcp::conn::Conn<fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>>, A, G>, fictionet_block::block::Block<fictionet_layer_tcp::Owed, A>> for fictionet_net::iface::owned::OwnedTcp<A, G>}]
     Source: 'crates/net/src/iface/owned.rs' -/
 @[expose, reducible]
 def
-  iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryBlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-  (A : Type _) : fictionet_layer_tcp.memory.Memory (iface.owned.OwnedTcp A)
+  iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryBlockU8ABlockRunAOnHeapConnBlockU8ABlockRunAAGBlockOwedA
+  (A : Type _) (G : Type _) : fictionet_layer_tcp.memory.Memory
+  (iface.owned.OwnedTcp A G) (fictionet_block.block.Block Std.U8 A)
+  (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
+  (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
   (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-  fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
-  (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-  (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
-  (fictionet_block.block.Block fictionet_layer_tcp.Owed A) := {
+  fictionet_layer_tcp.assemble.Run A)) A G) (fictionet_block.block.Block
+  fictionet_layer_tcp.Owed A) := {
   coreconvertAsRefSelf_BufferSliceU8Inst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice Std.U8 A
   coreconvertAsMutSelf_BufferSliceU8Inst :=
@@ -56,41 +59,18 @@ def
     fictionet_layer_tcp.assemble.Run A
   fictionet_corelayerPlacesSelf_RowsConnInst :=
     fictionet_core.layer.Places.Blanket
-    (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
+    (iface.heap.OnHeap.Insts.CoreConvertAsRefSlice
     (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
-    (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A G)
+    (iface.heap.OnHeap.Insts.CoreConvertAsMutSlice
     (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A G)
   coreconvertAsRefSelf_OwedSliceOwedInst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
     fictionet_layer_tcp.Owed A
   coreconvertAsMutSelf_OwedSliceOwedInst :=
     fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
     fictionet_layer_tcp.Owed A
-}
-
-/-- Trait implementation: [fictionet_net::iface::owned::{impl fictionet_stack::sockets::TcpMemory<fictionet_block::block::Block<fictionet_stack::sockets::TcpEntry, A>, fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>, fictionet_block::block::Block<fictionet_layer_tcp::conn::Conn<fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_tcp::assemble::Run, A>>, A>, fictionet_block::block::Block<fictionet_layer_tcp::Owed, A>> for fictionet_net::iface::owned::OwnedTcp<A>}]
-    Source: 'crates/net/src/iface/owned.rs' -/
-@[expose, reducible]
-def
-  iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-  (A : Type _) : fictionet_stack.sockets.TcpMemory (iface.owned.OwnedTcp A)
-  (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
-  (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-  fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
-  (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-  (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A)
-  (fictionet_block.block.Block fictionet_layer_tcp.Owed A) := {
-  fictionet_layer_tcpmemoryMemoryInst :=
-    iface.owned.OwnedTcp.Insts.Fictionet_layer_tcpMemoryMemoryBlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-    A
-  coreconvertAsRefSelf_EntriesSliceTcpEntryInst :=
-    fictionet_block.block.Block.Insts.CoreConvertAsRefSlice
-    fictionet_stack.sockets.TcpEntry A
-  coreconvertAsMutSelf_EntriesSliceTcpEntryInst :=
-    fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
-    fictionet_stack.sockets.TcpEntry A
 }
 
 end fictionet_net

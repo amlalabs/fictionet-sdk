@@ -18,6 +18,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {nm : TcpName} {at_ : Usize} {row : conn.Conn Bf Rn}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 def RowOver (row : conn.Conn Bf Rn) : Prop := row.incarnation.state = .Closed ∧ row.reset = .None
 
@@ -44,7 +45,7 @@ theorem reports_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
 /-- The row of a connection that is over in a reading of the log, where the record owes no reset. -/
 theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (nothing : ¬ ∃ owed, owedState (project l) = some owed ∧ owed ≠ .empty) {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
     (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
     (over : ended (proj (entries log)) = true) (slot : SlotSome mem s nm.row row)
@@ -52,10 +53,11 @@ theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
   ⟨NameClosed.of_reading rel reads now over row slot same, reset_none rel nothing slot⟩
 
 /-- A settlement that keeps the row: the row has something left, or a report to pull. -/
-theorem settle_left (laws : TcpStorageLaws mem) (run : Tcp.settle mem s at_ = ok (false, after))
-    (slot : SlotSome mem s at_ row) : after = s ∧ (row.reports.pending = false → ¬ RowOver row) := by
+theorem settle_left (laws : TcpStorageLaws mem) (run : settleWith mem memoryOf s at_ sizes = ok (false, after))
+    (sized : SettleSized mem memoryOf sizes) (fits : LengthsFit sizes) (slot : SlotSome mem s at_ row) :
+    after = s ∧ (row.reports.pending = false → ¬ RowOver row) := by
   rcases settle_rows laws (slot.imp fun _ => And.left) run with ⟨-, rfl, left⟩ | ⟨done, -⟩
-  · exact ⟨rfl, fun told over => left ⟨row, slot.choose_spec.2.2, over.1, told, .inl over.2⟩⟩
+  · exact ⟨rfl, fun told over => left sized fits ⟨row, slot.choose_spec.2.2, over.1, told, .inl over.2⟩⟩
   · cases done
 
 #print axioms row_over

@@ -4,6 +4,7 @@ import TcpLayer.Top.Calls.DialSyn
 import TcpLayer.Top.Calls.OpenActiveRan
 import TcpLayer.Top.Calls.LeftEntry
 import TcpLayer.Top.Calls.LogSteps
+import TcpLayer.Top.Calls.MemoryAsked
 import TcpLayer.Top.Calls.OpenedEntry
 import TcpLayer.Top.Calls.SentEntry
 import TcpLayer.Top.Calls.SetRefused
@@ -54,11 +55,18 @@ structure CallsOnRecord (log : List TcpLayerTopJoin.TcpSettleEv) (calls : List (
     TcpTop.Stopped (TcpProtoSpec.HostForm.subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project (log ++ steps))))
   /-- The calls send nothing but the reset of an ABORT. -/
   sends : TcpLayerTopRowsInvPlus.OnlyAborts (TcpLayerTopJoin.project steps)
+  /-- The memory a place got on record came with a settlement that was done. -/
+  fitted : ∀ e ∈ steps, ∀ slot memory, e.fitted slot = some memory →
+    ∃ at_ : Usize, at_.val = slot ∧ (.inr (.inl (at_, some memory)), .inr (.inl true)) ∈ calls
+  /-- A settlement that was done and came with memory is on record. -/
+  fits : ∀ (at_ : Usize) memory, (.inr (.inl (at_, some memory)), .inr (.inl true)) ∈ calls →
+    ∃ e ∈ steps, e.fitted at_.val = some memory
 
 theorem CallsOnRecord.nil {log : List TcpLayerTopJoin.TcpSettleEv} : CallsOnRecord log [] [] :=
   ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl,
     fun _ _ _ _ _ _ _ _ here => (List.not_mem_nil here).elim,
-    fun pre _ _ _ _ _ _ is => (by cases pre <;> cases is), .nil⟩
+    fun pre _ _ _ _ _ _ is => (by cases pre <;> cases is), .nil,
+    fun _ here => (List.not_mem_nil here).elim, fun _ _ here => (List.not_mem_nil here).elim⟩
 
 /-- The SENDs on record are those that TCP took, in order. -/
 theorem CallsOnRecord.sent {log calls steps} (on : CallsOnRecord log calls steps) (nm : Nat) :
@@ -140,6 +148,16 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
         exact .inl (.inr (TcpProtoSpec.HostForm.mem_names_of_conn_mem entry))
       · exact .inr ⟨_, _, later⟩
   sends := by rw [TcpLayerTopJoin.project_append]; exact sends.append rest.sends
+  fitted e member slot memory gives := by
+    rcases List.mem_append.mp member with one | later
+    · obtain ⟨at_, is, rfl, rfl⟩ := TcpTop.fitted_entry live after one gives
+      exact ⟨at_, is, .head _⟩
+    · exact (rest.fitted e later slot memory gives).imp fun _ found => found.imp_right (.tail _)
+  fits at_ memory here := by
+    rcases List.mem_cons.mp here with is | later
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj is
+      exact (TcpTop.entry_fitted live after).imp fun _ found => found.imp_left (List.mem_append_left _)
+    · exact (rest.fits at_ memory later).imp fun _ found => found.imp_left (List.mem_append_right _)
 
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
 on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on record, and

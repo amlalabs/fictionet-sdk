@@ -204,15 +204,15 @@ def OpenAnswer (slot : Usize) (cause : TcpError → Prop) : TcpHostAnswer → Pr
   | _ => False
 
 /-- An active OPEN from port 0 is not named: it has a cause to be refused. -/
-theorem open_from_port_zero_refused {cs : Nat → List (Inc Msg)} {filled : Bool} {ring : Nat}
+theorem open_from_port_zero_refused {cs : Nat → List (Inc Msg)} {memory : RowPlaces} {ring : Nat}
     {l : List TcpSettleEv} {slot : Usize} {p : Lookup.Pair Address} {who} (none_ : p.localSocket.port = 0) :
-    ¬ OpenAnswer slot (ActiveCause cs filled ring l slot.val p) (.Named who) :=
+    ¬ OpenAnswer slot (ActiveCause cs memory ring l slot.val p) (.Named who) :=
   fun named => named.2 _ (.localPort none_)
 
 /-- From any other port the OPEN is not "illegal for this process". -/
-theorem open_from_a_port_legal {cs : Nat → List (Inc Msg)} {filled : Bool} {ring : Nat}
+theorem open_from_a_port_legal {cs : Nat → List (Inc Msg)} {memory : RowPlaces} {ring : Nat}
     {l : List TcpSettleEv} {slot : Usize} {p : Lookup.Pair Address} (some_ : p.localSocket.port ≠ 0) :
-    ¬ OpenAnswer slot (ActiveCause cs filled ring l slot.val p) (.Refused .ConnectionIllegal) :=
+    ¬ OpenAnswer slot (ActiveCause cs memory ring l slot.val p) (.Refused .ConnectionIllegal) :=
   fun cause => by cases cause; exact some_ ‹_›
 
 /-! ## The statement -/

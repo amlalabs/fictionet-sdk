@@ -55,7 +55,7 @@ section OpenCalls
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` lift for `TcpLayerTopHandshakeOpen.step_flush_row_reset_owed`
 (slot `at_` stays `.Closed`, `toHostLog` unchanged, `cs` unchanged). -/
@@ -180,7 +180,7 @@ theorem step_flush_row_reset_owed_plus
                 listener := fun h0 => by simp [row_fl] at h0
                 connected := fun h0 => False.elim h0
                 unconnected_empty := fun _ => hwf.unconnected_empty (by rw [hcl]; exact id) }
-          · exact TcpLayerTopCloseFrame.slotWf_now laws config (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
+          · exact TcpLayerTopCloseFrame.slotWf_now laws (config.places (slotRecordId j rj)) (hRows.slot_wf j rj hsj0) hsame (Nat.le_refl _)
         closed_inc_ended := fun nm0 hnm0 c0 hc0 hno => by
           rw [hsame] at hnm0
           obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm0 hnm0 c0 hc0 (fun ⟨j, r0, hs0, hst, hid, hm⟩ => by
@@ -192,6 +192,8 @@ theorem step_flush_row_reset_owed_plus
           exact ⟨he1, he2, fun hrec' =>
             let ⟨ha, hf⟩ := he3 (hrecBack hrec')
             ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩
+        ungiven_places := hRows.ungiven_places.of_slot (new := row_fl) hslot (.inl rfl)
+          (fun j r => (hslot_cases j r).mp)
         unique_tcb := fun j1 j2 r1 r2 hij hs1 hs2 hf1 hf2 => by
           rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩
           · exact False.elim hf1

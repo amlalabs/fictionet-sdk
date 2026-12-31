@@ -31,7 +31,7 @@ theorem tcp_report_pull_readback
       OnTime r log es (r.clock log now) (r.clock log now) := by
   intro r
   obtain ⟨p, s', es, run, after, timed, deadline, _⟩ :=
-    (tcp_meets_open_resolution_with_settle (laws := laws)).pull now related
+    pull_keeps_open_resolution now related
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans read)
   obtain ⟨below, above, up, down⟩ := Kept.step related.1 after.1
   refine ⟨es, after, ?_, ?_, up, ?_, timed, deadline⟩

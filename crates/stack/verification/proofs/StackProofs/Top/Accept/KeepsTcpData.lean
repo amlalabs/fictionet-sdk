@@ -56,7 +56,7 @@ section
 variable (stands : StandsWith codeOffsets s n before m g r) (saw : call.Saw m nx seen)
   (reached : PublicReached p (before.withTcp next) nx) (shown : StepOf call step)
   (read : UdpItemsOf (PublicObservation.udps seen) items)
-  (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+  (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step)
   (clock : TcpClock g step tcpNow) (made : call.TcpCallsOf calls)
   (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => False) before.sockets.tcp calls next)
   (minted : handle.tag ≠ 0#u64) (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
@@ -89,7 +89,7 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
       (r.and (recordsSeen seen items)) := by
   obtain ⟨steps, rfl, records⟩ := saw_tcp_records saw made read
   rw [records] at tells ⊢
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   obtain ⟨es', entries', length, others, wrote⟩ := left es entries
   have quiet : ∀ c ∈ calls, (∀ report, c.2 ≠ .inr (.inr (.Up (.Report report)))) ∧
       ∀ nm setting data, c.1 ≠ .inl (.Set nm setting, data) := by
@@ -110,7 +110,7 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
   have onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c := fun c mem =>
     ⟨fun nm setting data is => ((quiet c mem).2 nm setting data is).elim, receives c mem,
       (ran.1.within c mem).mono fun _ => False.elim⟩
-  refine stands.keeps_written reached made ran stands.reached.tcpLive ran onRow shown tells clock rfl
+  refine stands.keeps_written reached made ran.grew stands.tableFrom ran onRow shown tells clock rfl
     { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written
     { Program.SameOthers.refl handle g with
       room := fun k ne => (apart k ne).1
@@ -125,13 +125,13 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
             · exact (some_ none_).elim }⟩
       gone := fun not_ => (not_ ((stands.program.tcps handle).mpr ⟨_, written.was⟩)).elim
       unreported := fun _ _ => reportsOn_nil fun _ report mem => ((quiet _ mem).1 report rfl).elim
-      over := stands.over_after reached ran rfl rfl
+      over := stands.over_after reached ran.grew rfl rfl
       shown := ?_
       ahead := fun nm has => ?_
       runs := fun nm has => ?_ }
   · change ShownWaits codeOffsets s _ (g.nm handle) (shown' handle)
     rw [here]
-    exact stands.shown_after reached ran rfl rfl (fun nm _ => within nm) fun nm has => (gave nm has).1
+    exact stands.shown_after reached ran.grew rfl rfl (fun nm _ => within nm) fun nm has => (gave nm has).1
   · change RunAhead _ _ _ _ _ (shown' handle).length _
     rw [here]
     exact stands.ahead_received reached ran rfl rfl written.was has (gave nm has).1 (gave nm has).2 marks
@@ -228,7 +228,7 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
     cases answer with
     | Ok _ => exact ⟨_, told_.2.2.1⟩
     | Err _ => exact ⟨_, told_.2.1⟩
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   refine keeps_send stands saw reached shown read tells clock made went minted selected.selected
     (tcp_send_slice_left p.storage.tcpEntries selected entries ran).1
     (fun es read => (tcp_send_slice_left p.storage.tcpEntries selected read ran).2) ?_ is
@@ -270,7 +270,7 @@ theorem keepsProgram_tcpSendWritten (handle : sockets.TcpHandle) (minted : handl
     cases answer with
     | Ok _ => exact ⟨_, told_.2.2.1⟩
     | Err _ => exact ⟨_, told_.2.1⟩
-  obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
+  obtain ⟨es, _, entries, -⟩ := p.storage.tcpEntries before.sockets.tcp.entries
   refine keeps_send stands saw reached shown read tells clock made went minted selected.selected
     (tcp_send_written_left p.storage.tcpEntries selected entries ran).1
     (fun es read => (tcp_send_written_left p.storage.tcpEntries selected read ran).2) ?_ is (fun _ => .inr rfl)

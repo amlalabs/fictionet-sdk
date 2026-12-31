@@ -13,8 +13,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- Source and address fields that the native synchronization installs.
-The receive capacity and other fixed UDP settings come from the live relation. -/
+/-- Source and address fields that the native synchronization installs. The other settings stay. -/
 def nativeUdpSourceTarget {im : IpMemory} (st : stackOn! lm im) (live : Cfg) : Cfg :=
   let addresses := addressListsOf st.addresses
   { live with
@@ -22,17 +21,14 @@ def nativeUdpSourceTarget {im : IpMemory} (st : stackOn! lm im) (live : Cfg) : C
     s6 := st.sources.2
     addrs := addresses }
 
-/-- The native writeback supplies the new address validity, and the old relation
-supplies the unchanged receive capacity. -/
+/-- They are settings UDP can have. -/
 theorem StackUdpSourcesValid.targetCfgOk
     {im : IpMemory} {st : stackOn! lm im} (valid : StackUdpSourcesValid st)
-    {live : Cfg} (capacity : Udp.Host.minReceiveBuffer false ≤ live.cap) :
-    CfgOk (nativeUdpSourceTarget st live) := by
-  have primary := (valid.toCfgOk live.cap live.slotCount live.ephemeralKey live.boot capacity).1
+    {live : Cfg} : CfgOk (nativeUdpSourceTarget st live) := by
   unfold nativeUdpSourceTarget
   dsimp only
-  rw [primary]
-  exact ⟨capacity, valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
+  rw [valid.source4_eq]
+  exact ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
 
 #print axioms StackUdpSourcesValid.targetCfgOk
 

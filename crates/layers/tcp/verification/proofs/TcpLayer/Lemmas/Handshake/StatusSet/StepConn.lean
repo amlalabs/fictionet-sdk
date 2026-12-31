@@ -37,12 +37,12 @@ open StepConnInternal
 /-- Update a live slot when the user call appends one entry and keeps the
 incarnation's protocol history. -/
 theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row shape : conn.Conn Bf Rn) (uc : UserCall)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -94,11 +94,11 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false
       else .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
     r.At t [ev] ∧ TcpHostInv mem laws config key cookieKey deviceMtu s' (l ++ [ev]) ∧
-    (LastRulesOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
+    (LastRulesOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ [ev])
         (tcpCookieTags cookieKey) →
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧ OnTime r l [ev] t t) ∧
     (uc = .release → ∃ cs' : Nat → List (Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧ DueInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
       (∀ inc, (cs' (slotRecordId i row)).getLast? = some inc →
@@ -204,13 +204,13 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact (hrm.live_sync (by simp [HasFourTuple, hst])).1
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t uc
     htrace hrm.no_pending_obl hent_le huc hlive_uc
   obtain ⟨updatedReads, htot, hnot_act⟩ := hostReads_snoc_status_setting_or_release hreads
     huc hrm.in_names hcs_nm hrm.not_ended (fun e member time read => htime_host e member time t read rfl)
     hnet hev_ok htrace' hrows.handOffs_complete
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact updatedReads
@@ -454,6 +454,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         rows := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · have prior := (hrows.rows i row hslot).of_setting hpres hstep.retrans_r2_syn hstep.cold_mask_sound hts
+            rw [hslot_id_eq]
             exact prior.frame [] (by intro p _; cases p <;> rfl) (by intro f affected; simp [RowFld.Touched] at affected)
           · exact hrows.rows j rj hsj
         reopen_no_syn_data := hreopen_clean
@@ -475,10 +476,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
             have hwf_s : RingWf (bufLaw laws) row'.recv_buffer ∧ RingWf (bufLaw laws) row'.send_buffer := by
               rw [hpres.recv_buffer, hpres.send_buffer]; exact ⟨hwf_i.recv_ring, hwf_i.send_ring⟩
             refine ⟨hwf_s.1, hwf_s.2,
-              by rw [hpres.recv_buffer]; exact hwf_i.recv_storage,
-              by rw [hpres.send_buffer]; exact hwf_i.send_storage,
-              by rw [hpres.early]; exact hwf_i.early_rows,
-              by rw [hpres.sacked]; exact hwf_i.sacked_rows,
+              by rw [hslot_id_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
+              by rw [hslot_id_eq, hpres.send_buffer]; exact hwf_i.send_storage,
+              by rw [hslot_id_eq, hpres.early]; exact hwf_i.early_rows,
+              by rw [hslot_id_eq, hpres.sacked]; exact hwf_i.sacked_rows,
               by
                 change TcpLayerSackInv.SackBoardInv (runsLaw laws) shape
                 simpa only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send] using hwf_i.sack_board,
@@ -603,6 +604,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨he, hclosed, _⟩ := hrows.closed_inc_ended n hn c0 hc0_old hnot_own_old
           exact ⟨he, hclosed, TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv
             hclock' hreads' hreopen_clean hlisten_clean hn' hc0 he⟩
+        ungiven_places := hrows.ungiven_places.of_slot (new := row') hslot (.inl hpres.generation)
+          (fun j r => (hslot_cases j r).mp)
         unique_tcb := fun j1 j2 r1 r2 hne hs1 hs2 hft1 hft2 => by
           rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨h1, hs1⟩
           · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩

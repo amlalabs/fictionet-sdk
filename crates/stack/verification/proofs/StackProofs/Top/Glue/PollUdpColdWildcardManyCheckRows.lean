@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckRow
+import UdpLayer.Top.CheckedView
+import UdpLayer.Top.SocketSizes
 
 /-! # What native `Udp::check_sources` does to the whole socket table
 
@@ -32,6 +34,7 @@ structure UdpSocketChecked (mem : memory.Memory UM U P Rows Addr)
   fields : sock' = { sock with
     checked4 := sock'.checked4, checked6 := sock'.checked6
     tx := { sock.tx with «meta» := sock'.tx.meta } }
+  size : SameSizes mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx sock'.tx
   /-- Each entry keeps its place, addresses, port and octets, and its source
   check is the native recheck of the old one. -/
   entries : ∀ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -57,6 +60,13 @@ theorem UdpSocketChecked.same {mem : memory.Memory UM U P Rows Addr} {s4 : U32} 
     {a : UdpEffect.AddressLists} {sock sock' : Socket U P}
     (h : UdpSocketChecked mem s4 s6 a sock sock') : SameSocket sock' sock := by
   rw [h.fields]; exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- And its memory. -/
+theorem UdpSocketChecked.memory {mem : memory.Memory UM U P Rows Addr} {s4 : U32} {s6 : U128}
+    {a : UdpEffect.AddressLists} {sock sock' : Socket U P}
+    (h : UdpSocketChecked mem s4 s6 a sock sock') : SameMemory mem sock sock' where
+  rx := by rw [h.fields]; exact .refl _
+  tx := h.size
 
 /-- A socket in the checked table is an old one after its check. -/
 theorem UdpTableChecked.back {mem : memory.Memory UM U P Rows Addr}
@@ -91,7 +101,7 @@ theorem socketCheckSource_checked {mem : memory.Memory UM U P Rows Addr}
     (reads : UdpEffect.ReadsAs mem.AddressListInst ad a)
     (run : socketCheckSource mem sock s4 s6 ad = ok sock') :
     UdpSocketChecked mem s4 s6 a sock sock' := by
-  refine ⟨?_, fun es met pay view => socketCheckSource_entries hM view reads run⟩
+  refine ⟨?_, (SameMemory.checked hM run).tx, fun es met pay view => checked_view hM view reads run⟩
   have queued : ∀ q', Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst sock.tx s4 s6 ad = ok q' →

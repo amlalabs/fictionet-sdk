@@ -22,15 +22,8 @@ namespace fictionet_stack
     Source: 'crates/stack/src/sockets/layout.rs'
     Visibility: public -/
 structure sockets.layout.SocketLayout where
-  tcp_rows : Std.Usize
-  tcp_entries : Std.Usize
-  tcp_bytes : Std.Usize
-  tcp_runs : Std.Usize
-  tcp_owed : Std.Usize
-  udp_rows : Std.Usize
-  udp_entries : Std.Usize
-  udp_meta : Std.Usize
-  udp_bytes : Std.Usize
+  tcp : Std.Usize
+  udp : Std.Usize
 
 /-- [fictionet_stack::sockets::layout::{impl core::clone::Clone for fictionet_stack::sockets::layout::SocketLayout}::clone]:
     Source: 'crates/stack/src/sockets/layout.rs'

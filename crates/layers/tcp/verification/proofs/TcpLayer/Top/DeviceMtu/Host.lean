@@ -62,7 +62,7 @@ def effectiveMtu (initMtu : U32) : List TcpDynamicMtuEv → U32
 /-- Host-level events projected from one `TcpSettleEv`. -/
 def hostEvsOfSettle : TcpSettleEv → List (HostEv Msg)
   | .base e => toHostLog [e]
-  | .settleNoop _ | .settleClean _ | .settleFlush _ _ _ | .pullReport _ => []
+  | .settleNoop .. | .settleClean .. | .settleFlush .. | .pullReport _ => []
 
 private theorem toHostLog_append_local {Message : Type} (l₁ l₂ : List (CallsEv Message)) :
     toHostLog (l₁ ++ l₂) = toHostLog l₁ ++ toHostLog l₂ := by
@@ -240,14 +240,14 @@ theorem mtuRecReads_const_iff (receiveBytes : Usize) (key : Std.Array U8 32#usiz
 
 /-- Per-event MTU-indexed `HostRules`: `EvOk` at host index `i` reads `evMtu i`,
 while the seven non-MTU host rules match `HostRules` verbatim. -/
-def MtuHostRules (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+def MtuHostRules (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (evMtu : Nat → U32)
     (log : List (HostEv Msg)) (cs : Nat → List (Inc Msg)) : Prop :=
   (∀ i e, log[i]? = some e →
-    EvOk (tcpLocalConfigOf receiveBytes (evMtu i) key).mmsSAtOpen cs (log.take i) e
-      (tcpLocalConfigOf receiveBytes (evMtu i) key).dropListenSynFin
+    EvOk (tcpNamedConfigOf receiveBytes (evMtu i) key).host.mmsSAtOpen cs (log.take i) e
+      (tcpNamedConfigOf receiveBytes (evMtu i) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpLocalConfigOf receiveBytes (evMtu i) key).mmsR⟩)) ∧
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu i) key).host.mmsR⟩)) ∧
   IncHostOpenOk log cs ∧
   (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
     p ∈ (recordAt cs (log.take i) nm₁).tcbs →
@@ -262,37 +262,37 @@ def MtuHostRules (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   HandOffsOk log cs ∧
   CookieOpensOk ((tcpCookieTags cookieKey).map fun tag => tag) log cs
 
-theorem mtuHostRules_const_iff (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+theorem mtuHostRules_const_iff (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (m : U32)
     (log : List (HostEv Msg)) (cs : Nat → List (Inc Msg)) :
     MtuHostRules receiveBytes key cookieKey (fun _ => m) log cs ↔
-      HostRules (tcpLocalConfigOf receiveBytes m key).mmsSAtOpen log cs
-        (tcpLocalConfigOf receiveBytes m key).dropListenSynFin
+      HostRules (tcpNamedConfigOf receiveBytes m key).host.mmsSAtOpen log cs
+        (tcpNamedConfigOf receiveBytes m key).host.dropListenSynFin
         ((tcpCookieTags cookieKey).map fun tag =>
-          ⟨tag, (tcpLocalConfigOf receiveBytes m key).mmsR⟩) := by
+          ⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR⟩) := by
   unfold MtuHostRules HostRules
   have hck : ((tcpCookieTags cookieKey).map fun tag => tag) =
       ((tcpCookieTags cookieKey).map fun tag =>
-        (⟨tag, (tcpLocalConfigOf receiveBytes m key).mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag := by
+        (⟨tag, (tcpNamedConfigOf receiveBytes m key).host.mmsR⟩ : Cookie.Keyed)).map Cookie.Keyed.tag := by
     cases tcpCookieTags cookieKey <;> rfl
   rw [hck]
 
 /-- Per-incarnation and per-event MTU-indexed TCP host reading. -/
-def MtuHostReads (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+def MtuHostReads (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey)
     (incMtu : Nat → Nat → U32) (evMtu : Nat → U32)
     (log : List (HostEv Msg)) (cs : Nat → List (Inc Msg)) : Prop :=
-  (∀ nm ∈ names log, MtuRecReads receiveBytes key (incMtu nm) (subLog nm log) (cs nm)
+  (∀ nm ∈ names log, MtuRecReads (receiveBytes nm) key (incMtu nm) (subLog nm log) (cs nm)
     (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
   MtuHostRules receiveBytes key cookieKey evMtu log cs
 
 /-- Conservative-extension equivalence: at constant `incMtu` and `evMtu`,
 `MtuHostReads` is logically equivalent to standard fixed-MTU `HostReads`. -/
-theorem mtuHostReads_const_iff (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+theorem mtuHostReads_const_iff (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (m : U32)
     (log : List (HostEv Msg)) (cs : Nat → List (Inc Msg)) :
     MtuHostReads receiveBytes key cookieKey (fun _ _ => m) (fun _ => m) log cs ↔
-      HostReads (tcpLocalConfigOf receiveBytes m) key 0 tcpEndpointConfig log cs
+      HostReads (tcpNamedConfigOf receiveBytes m) key 0 tcpEndpointConfig log cs
         (tcpCookieTags cookieKey) := by
   unfold MtuHostReads HostReads
   rw [mtuHostRules_const_iff]
@@ -306,19 +306,19 @@ theorem mtuHostReads_const_iff (receiveBytes : Usize) (key : Std.Array U8 32#usi
 only on `.listen` and `.cookie` host events (where native `syn_would_owe_reset`
 and `cookie_overflow` actually read `self.device_mtu`). All other host events
 are invariant across `m₁` and `m₂`. -/
-theorem evOk_mtu_indep_non_listen_cookie (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+theorem evOk_mtu_indep_non_listen_cookie (receiveBytes : Nat → Usize) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (m₁ m₂ : U32)
     (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)) (e : HostEv Msg)
     (hNotListen : ∀ t nm a r, e ≠ .listen t nm a r)
     (hNotCookie : ∀ t a r, e ≠ .cookie t a r) :
-    EvOk (tcpLocalConfigOf receiveBytes m₁ key).mmsSAtOpen cs pre e
-      (tcpLocalConfigOf receiveBytes m₁ key).dropListenSynFin
-      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf receiveBytes m₁ key).mmsR⟩) ↔
-    EvOk (tcpLocalConfigOf receiveBytes m₂ key).mmsSAtOpen cs pre e
-      (tcpLocalConfigOf receiveBytes m₂ key).dropListenSynFin
-      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf receiveBytes m₂ key).mmsR⟩) := by
+    EvOk (tcpNamedConfigOf receiveBytes m₁ key).host.mmsSAtOpen cs pre e
+      (tcpNamedConfigOf receiveBytes m₁ key).host.dropListenSynFin
+      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf receiveBytes m₁ key).host.mmsR⟩) ↔
+    EvOk (tcpNamedConfigOf receiveBytes m₂ key).host.mmsSAtOpen cs pre e
+      (tcpNamedConfigOf receiveBytes m₂ key).host.dropListenSynFin
+      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf receiveBytes m₂ key).host.mmsR⟩) := by
   cases e with
-  | conn nm x => simp only [EvOk, tcpLocalConfigOf]
+  | conn nm x => simp only [EvOk, tcpNamedConfigOf, tcpLocalConfigOf]
   | closed t a reply => simp only [EvOk]
   | listen t nm a reply => exact absurd rfl (hNotListen t nm a reply)
   | ignored t a => simp only [EvOk]
@@ -386,7 +386,7 @@ theorem mtuRecReads_append_same {receiveBytes : Usize} {key : Std.Array U8 32#us
 
 /-- Append a fresh record `.conn nm x` at opening MTU `openMtu` to `MtuHostReads`,
 preserving every existing record's `incMtu` and every prior host event's `evMtu`. -/
-theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey}
     {incMtu : Nat → Nat → U32} {evMtu evMtu' : Nat → U32}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -397,12 +397,12 @@ theorem mtuHostReads_snoc_fresh_conn {receiveBytes : Usize} {key : Std.Array U8 
     (hstart : inc.start = .fresh) (hcar : inc.carried = []) (hown : inc.own = [x.ev])
     (hend_ns : ended inc.proto = true → nextStart inc.toConn = .fresh)
     (htag : TagOk inc.pair x)
-    (hok : Inc.Ok (tcpLocalConfigOf receiveBytes openMtu) key 0 tcpEndpointConfig inc)
-    (hev : EvOk (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsSAtOpen
+    (hok : Inc.Ok (tcpLocalConfigOf (receiveBytes nm) openMtu) key 0 tcpEndpointConfig inc)
+    (hev : EvOk (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsSAtOpen
       (fun n => if n = nm then [inc] else cs n) log (.conn nm x)
-      (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).dropListenSynFin
+      (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.dropListenSynFin
       ((tcpCookieTags cookieKey).map fun tag =>
-        ⟨tag, (tcpLocalConfigOf receiveBytes (evMtu' log.length) key).mmsR⟩))
+        ⟨tag, (tcpNamedConfigOf receiveBytes (evMtu' log.length) key).host.mmsR⟩))
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →

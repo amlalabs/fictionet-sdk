@@ -45,7 +45,7 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_record (saw : call.Saw m next s
 /-- **The step of the ledger for a call on the UDP table**, given its UDP part. -/
 theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : call.Saw m next seen)
     (shown : StepOf call step) (on : onUdpSocket (shownBy call) = true)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
     (noError : ∀ mtu slot, errorsOn mtu slot (passedIn items) = []) (same : Program.SameTcp g told)
     (table : UdpTableOf after.sockets told (r.and (recordsSeen seen items))) :
@@ -76,7 +76,7 @@ theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : cal
 records say nothing new of any slot. -/
 theorem StandsWith.keeps_udp_told_nothing (stands : StandsWith o s n before m g r) (saw : call.Saw m next seen)
     (shown : StepOf call step) (on : onUdpSocket (shownBy call) = true)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : TellsOne o s r (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
     (noError : ∀ mtu slot, errorsOn mtu slot (passedIn items) = []) (same : told = g)
     (entries : after.sockets.udp.entries = before.sockets.udp.entries)

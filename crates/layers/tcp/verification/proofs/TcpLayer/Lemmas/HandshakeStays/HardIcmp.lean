@@ -54,7 +54,7 @@ private theorem current_at : ∀ {zs : List (Inc M)} {k : Nat} {z : Inc M}, zs[k
     omega
 
 /-- The error quotes a segment in flight, and the user has not called CLOSE. -/
-theorem quoted_of_hardIcmp {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem quoted_of_hardIcmp {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log) {z : Inc M}
     (inside : z ∈ cs nm) {q : List Event} {t : Nat} (last : z.proto = q ++ [.closed t (.hardIcmp true)])

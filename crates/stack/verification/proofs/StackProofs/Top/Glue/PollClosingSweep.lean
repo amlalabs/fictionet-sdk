@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Top.Glue.PollTcpRoomsEnded
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Top.Glue.PollReach
@@ -9,8 +10,6 @@ open Machines Machines.Calls
 open StackDriven.Prepare (transportsTakes transportsLearns networkTakes networkTold)
 
 set_option autoImplicit false
-
-open Machines.Storage (RowsAgree)
 
 namespace StackGlue.Poll
 
@@ -27,7 +26,6 @@ local notation "rowOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_cor
 structure ClosingSweepBookkeeping
     (tcp : sockets.TcpMemory TM TE B G C O)
     (before : Sockets) (swept : Bool) (after : Sockets) : Prop where
-  udpKept : after.udp = before.udp
   countKept : after.tcp.count = before.tcp.count
   nowKept : after.tcp.now = before.tcp.now
   touchedFalse : after.tcp.touched = false
@@ -40,13 +38,11 @@ structure ClosingSweepBookkeeping
       StackEffect.SweepHasReport tcp before.tcp)
   arrivedCleared : after.arrived_changed = false
   pendingWake :
-    before.tcp.touched = true → before.tcp.pending = true →
-    after.tcp.host.reports_owed = false ∧
-    (after.tcp.pending = false →
+    before.tcp.touched = true → before.tcp.pending = true → after.tcp.pending = false →
       sockets.tcp.TcpSockets.any_leaving tcp after.tcp = ok false ∧
       (after.tcp.count = 0#usize →
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-          tcp.fictionet_layer_tcpmemoryMemoryInst after.tcp.host = ok core.num.U64.MAX))
+          tcp.fictionet_layer_tcpmemoryMemoryInst after.tcp.host = ok core.num.U64.MAX)
 
 /-- Unconditional bookkeeping and closing wake receipt for
 `sockets.upper.SocketSet.finish_egress_poll`. -/
@@ -55,12 +51,14 @@ theorem finish_egress_poll_bookkeeping
     {before after : Sockets} {swept : Bool}
     (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) :
     ClosingSweepBookkeeping tcp before swept after := by
-  unfold sockets.upper.SocketSet.finish_egress_poll at sweep
+  replace sweep := StackEffect.socketSet_finish_egress_poll_ran sweep
+  obtain ⟨_, _, sweep, -, -, rfl⟩ := sweep
+  unfold sockets.upper.SocketSet.finish_tcp_poll at sweep
   cases ht : before.tcp.touched with
   | false =>
     rw [ht, ite_eq_right Bool.false_ne_true] at sweep
     cases Library.ok_inj sweep
-    exact ⟨rfl, rfl, rfl, ht,
+    exact ⟨rfl, rfl, ht,
       (fun hc => by rw [ht] at hc; cases hc),
       (fun hc => by rw [ht] at hc; cases hc),
       ⟨false, by simp [ht], by simp [ht]⟩, rfl,
@@ -73,20 +71,16 @@ theorem finish_egress_poll_bookkeeping
     | false =>
       rw [hp, ite_eq_right Bool.false_ne_true] at sweep
       cases Library.ok_inj sweep
-      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), ⟨false, by simp [ht], by simp [hp]⟩, rfl,
+      exact ⟨rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), ⟨false, by simp [ht], by simp [hp]⟩, rfl,
         (fun _ hc => by rw [hp] at hc; cases hc)⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
       obtain ⟨⟨told, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       cases Library.ok_inj sweep
-      obtain ⟨_, _, _, _, _, _, _, _, _, hq2, hC, hN, hT, hCa, hR, hwake⟩ :=
-        tcp_settle_pending_rows rowsLaw (Machines.Storage.RowsAgree.refl rowOps _) hsettle
-      refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR),
+      obtain ⟨hC, hN, hT, hCa, hR, hwake⟩ := tcp_settle_pending_frame rowsLaw hsettle
+      refine ⟨hC, hN, hT, (fun _ => hCa), (fun _ => hR),
         ⟨told, by simp [ht, Bool.or_assoc], by
-          simpa [ht, hp, StackEffect.SweepHasReport] using StackEffect.tcpSockets_settle_pending_reported hsettle⟩, rfl, (fun _ _ => ⟨hq2, ?_⟩)⟩
-      intro hpf
-      obtain ⟨hany, h0⟩ := hwake hpf
-      exact ⟨hany, fun hc0 => (h0 hc0).1⟩
+          simpa [ht, hp, StackEffect.SweepHasReport] using StackEffect.tcpSockets_settle_pending_reported hsettle⟩, rfl, fun _ _ => hwake⟩
 
 #print axioms finish_egress_poll_bookkeeping
 

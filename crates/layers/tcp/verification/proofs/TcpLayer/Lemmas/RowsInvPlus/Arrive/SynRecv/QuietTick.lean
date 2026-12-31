@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- Every slot keeps the record and marker it had before the tick. -/
@@ -91,7 +91,7 @@ theorem quiet_arrive_after_tick {s after : Tcp M Bf Rn Rw Ow} {l events : List (
       ∃ actual, Tcp.arrive_ready mem s now b = ok (.Done, actual) ∧ TcpRowsEquiv mem actual final)
     (suffix : TakenQuietWaits mem laws config key cookieKey deviceMtu after (l ++ events) h clock b ∨
       (QuietArrive mem laws config key cookieKey deviceMtu after (l ++ events) h clock b ∧ OwesReply mem s now ∧
-        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record b)))) :
     QuietArrive mem laws config key cookieKey deviceMtu s l h now b := by
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)

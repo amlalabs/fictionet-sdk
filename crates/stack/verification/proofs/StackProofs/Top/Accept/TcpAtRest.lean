@@ -32,11 +32,11 @@ theorem reads_at_model (holds : HoldsSettings s m) (records : RecordsOf n m r) {
     {c : Inc fictionet_interface_datagrams.IcmpMessage}
     {log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)}
     (named : nm ∈ names (toHostLog (project r.tcpLog)))
-    (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
+    (reads : HostReads (tcpHost codeOffsets (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig (toHostLog (project r.tcpLog)) cs
       (s.cookieKey.map codeOffsets.cookie))
     (now_ : current (cs nm) (subLog nm (toHostLog (project r.tcpLog))).length = some (c, log)) :
     nm ∈ names (toHostLog (project m.tcpLog)) ∧
-      HostReads (tcpLocalConfigOf m.base.tcpCfg.receive_bytes m.base.mtu) m.base.tcpKey 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf (m.base.tcpCfg.after m.tcpLog).receive_bytes m.base.mtu) m.base.tcpKey 0 tcpEndpointConfig
         (toHostLog (project m.tcpLog)) cs (tcpCookieTags m.base.cookieKey) ∧
       current (cs nm) (subLog nm (toHostLog (project m.tcpLog))).length = some (c, log) := by
   rw [tcpHost_code, codeOffsets_cookie, holds.tcp, holds.mtu, holds.tcpKey, holds.cookieKey, records.tcpLog] at reads
@@ -72,7 +72,7 @@ theorem not_due_at_rest {g : Program} {t : Nat} {nm : fictionet_interface_stream
       (StackHeadlineJoin.tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.wake
         (tcpAtMtu state.sockets.tcp.host m.base.mtu) = ok w →
       tcpNameId nm ∈ names (toHostLog (project m.tcpLog)) →
-      HostReads (tcpLocalConfigOf m.base.tcpCfg.receive_bytes m.base.mtu) m.base.tcpKey 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf (m.base.tcpCfg.after m.tcpLog).receive_bytes m.base.mtu) m.base.tcpKey 0 tcpEndpointConfig
         (toHostLog (project m.tcpLog)) cs (tcpCookieTags m.base.cookieKey) →
       current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project m.tcpLog))).length = some (c, log) →
       Took codeOffsets c.agreed (proj (entries log)) → P c log → (w.val ≤ t ∧ w.val ≠ U64.max) ∨ X) : X := by

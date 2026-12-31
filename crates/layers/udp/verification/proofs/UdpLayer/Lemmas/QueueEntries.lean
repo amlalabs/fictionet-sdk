@@ -37,14 +37,26 @@ structure View
     (pay : Slice U8) : Prop where
   hmeta : refM.as_ref q.meta = ok met
   hpay : refP.as_ref q.payload = ok pay
-  entries : 0 < met.length
   len : q.len.val = es.length
   room : q.len.val ≤ met.length
-  start : q.start.val < met.length
+  start : 0 < met.length → q.start.val < met.length
   slots : ∀ k (hk : k < es.length), met.val[(q.start.val + k) % met.length]? = some es[k]
   layout : UdpRing.Layout pay.length q.tail.val (es.map run)
   fitsP : pay.length + pay.length ≤ Usize.max
   fitsM : met.length + met.length ≤ Usize.max
+
+variable {refM refP} in
+/-- A queue that holds an entry has places. -/
+theorem View.entries {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
+    (some_ : 0 < es.length) : 0 < met.length := by
+  have := v.len
+  have := v.room
+  omega
+
+variable {refM refP} in
+/-- Its oldest entry lies in one of them. -/
+theorem View.first {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
+    (some_ : 0 < es.length) : q.start.val < met.length := v.start (v.entries some_)
 
 theorem layout_tail {cap t : Nat} {rs : List (Nat × Nat)} (h : UdpRing.Layout cap t rs) :
     t ≤ cap := by
@@ -108,14 +120,15 @@ theorem pop_view
     {q : Queue M P} {e : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q (e :: es) met pay) :
     ∃ q', Queue.pop refM mutM refP mutP q = ok q' ∧ View refM refP q' es met pay := by
-  have hst := v.start
+  have entries := v.entries (by simp)
+  have hst := v.start entries
   have hlen := v.len
   have hne : q.len ≠ 0#usize := by
     intro h; rw [h] at hlen; simp at hlen
   obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.start) (y := 1#usize) (by
     have := v.fitsM; scalar_tac))
   obtain ⟨i1, hi1, hi1v⟩ := wrap_slot_spec i (Slice.len met)
-    (by rw [slice_len_val]; exact v.entries)
+    (by rw [slice_len_val]; exact entries)
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by
     simp at hlen ⊢; omega))
   have hi2v' : i2.val = es.length := by rw [hi2v.1, hlen]; simp
@@ -127,8 +140,8 @@ theorem pop_view
     subst hes
     refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
       (pop_effect refM mutM refP mutP _ _).mpr (.last hne hi2 h0), {
-        hmeta := v.hmeta, hpay := v.hpay, entries := v.entries,
-        len := hi2v', room := ?_, start := by simp; exact v.entries,
+        hmeta := v.hmeta, hpay := v.hpay,
+        len := hi2v', room := ?_, start := id,
         slots := fun k hk => by simp at hk, layout := by simp [UdpRing.Layout], fitsP := v.fitsP,
         fitsM := v.fitsM }⟩
     rw [h0]; simp
@@ -136,11 +149,11 @@ theorem pop_view
       intro he; apply h0; apply UScalar.eq_of_val_eq; rw [hi2v', he]; rfl
     refine ⟨{ q with start := i1, len := i2 },
       (pop_effect refM mutM refP mutP _ _).mpr (.next hne hi2 h0 v.hmeta hi hi1),
-      { hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := hi2v',
-        room := by have := v.room; simp only at *; omega, start := ?_, slots := ?_, layout := ?_,
+      { hmeta := v.hmeta, hpay := v.hpay, len := hi2v',
+        room := by have := v.room; simp only at *; omega, start := fun _ => ?_, slots := ?_, layout := ?_,
         fitsP := v.fitsP, fitsM := v.fitsM }⟩
     · show i1.val < met.length
-      rw [hi1v, slice_len_val]; exact Nat.mod_lt _ v.entries
+      rw [hi1v, slice_len_val]; exact Nat.mod_lt _ entries
     · intro k hk
       show met.val[(i1.val + k) % met.length]? = _
       rw [hi1v, slice_len_val, hiv, Nat.mod_add_mod]
@@ -160,9 +173,9 @@ theorem front_view
   have hlen := v.len
   have hne : q.len ≠ 0#usize := by
     intro h; rw [h] at hlen; simp at hlen
-  rw [front_spec refM mutM refP mutP q met v.hmeta hne v.start]
+  rw [front_spec refM mutM refP mutP q met v.hmeta hne (v.first (by simp))]
   have h0 := v.slots 0 (by simp)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt v.start, List.getElem?_eq_getElem v.start] at h0
+  rw [Nat.add_zero, Nat.mod_eq_of_lt (v.first (by simp)), List.getElem?_eq_getElem (v.first (by simp))] at h0
   simpa using h0
 
 /-- `front_run` reads the oldest entry's octets. -/
@@ -174,12 +187,12 @@ theorem front_run_view
   have hne : q.len ≠ 0#usize := by
     intro h; rw [h] at hlen; simp at hlen
   have h0 := v.slots 0 (by simp)
-  rw [Nat.add_zero, Nat.mod_eq_of_lt v.start, List.getElem?_eq_getElem v.start] at h0
-  have he : met.val[q.start.val]'v.start = e := by simpa using h0
+  rw [Nat.add_zero, Nat.mod_eq_of_lt (v.first (by simp)), List.getElem?_eq_getElem (v.first (by simp))] at h0
+  have he : met.val[q.start.val]'(v.first (by simp)) = e := by simpa using h0
   have hb : e.offset.val + e.len.val ≤ pay.length :=
     UdpRing.layout_bounds v.layout (run e) (List.mem_map.2 ⟨e, List.mem_cons_self, rfl⟩)
   unfold Queue.front_run
-  obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start v.start)
+  obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start (v.first (by simp)))
   have hme : m = e := by rw [← he]; exact hmeq
   subst hme
   have hfp := v.fitsP
@@ -200,8 +213,8 @@ theorem clear_view
     (v : View refM refP q es met pay) :
     Queue.clear refM mutM refP mutP q = ok (cleared q) ∧ View refM refP (cleared q) [] met pay :=
   ⟨clear_eq refM mutM refP mutP q, {
-    hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := rfl, room := by simp [cleared],
-    start := by simp [cleared]; exact v.entries, slots := fun k hk => by simp at hk,
+    hmeta := v.hmeta, hpay := v.hpay, len := rfl, room := by simp [cleared],
+    start := id, slots := fun k hk => by simp at hk,
     layout := by simp [cleared, UdpRing.Layout], fitsP := v.fitsP, fitsM := v.fitsM }⟩
 
 end UdpQueue

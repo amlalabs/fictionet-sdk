@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.UdpAddFirst
+import StackProofs.Lemmas.SampleUdpBuffers
 import StackProofs.Top.Glue.UdpSendChosen
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeColdStart
@@ -36,9 +38,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 private theorem cold_empty_queue_view :
     UdpQueue.View bMetaRead bPayRead concreteEmptyQueue []
       concreteEmptyQueue.meta concreteEmptyQueue.payload := by
-  refine ⟨rfl, rfl, by decide, rfl, by decide, ?_, ?_, rfl, ?_, ?_⟩
-  · change (0 : Nat) < (concreteMetaSlice Meta.EMPTY Meta.EMPTY).val.length
-    simp [concreteMetaSlice, mkSlice_val]
+  refine ⟨rfl, rfl, rfl, Nat.zero_le _, id, ?_, rfl, ?_, ?_⟩
   · intro k hk; simp at hk
   · have hP : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
     rw [hP]; scalar_tac
@@ -48,9 +48,19 @@ private theorem cold_empty_queue_view :
       simp [Slice.length, concreteMetaSlice, mkSlice_val]
     rw [hL]; scalar_tac
 
-private theorem cold_setup_rows_len : concreteUdpArenas.rows.len = 2#usize := by
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, concreteUdpArenas, mkSlice_val]
+private theorem cold_sizes : Queue.sizes bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptySocket.rx =
+    ok ⟨sampleUdpBuffers.datagrams, sampleUdpBuffers.bytes⟩ := by
+  have fits := concrete_udp_socket_fits
+  have metas : Slice.len concreteEmptyQueue.meta = sampleUdpBuffers.datagrams := 
+    UScalar.eq_of_val_eq ((UdpLayerRfc.slice_len_val _).trans fits.rx_entries)
+  have payload : Slice.len concreteEmptyQueue.payload = sampleUdpBuffers.bytes := 
+    UScalar.eq_of_val_eq ((UdpLayerRfc.slice_len_val _).trans fits.rx_bytes)
+  exact (UdpLayerSim.sizes_of_reads fits.rx_meta fits.rx_payload).trans (by rw [metas, payload])
+
+private theorem cold_unbound : UdpLayerSim.Unbound borrowUdpMem concreteEmptySocket := by
+  have none_ : memory.QueueSizes.none ⟨sampleUdpBuffers.datagrams, sampleUdpBuffers.bytes⟩ = ok false := rfl
+  simp only [UdpLayerSim.Unbound, Socket.unbound, cold_sizes, none_, Std.bind_ok]
+  rfl
 
 /-- The entry of a socket the set gave out under `tag`, before any send. -/
 abbrev borrowedEntry (tag : U64) : sockets.UdpEntry :=
@@ -62,8 +72,8 @@ abbrev borrowedBoundRow (port : U16) (checked4 : SourceCheck) : BorrowRow := { c
 /-- The set `ss` with two sockets added, `s₂`, and then bound, `s₄`. -/
 structure BorrowedBoundPair (ss s₁ s₂ s₃ s₄ : AppBorrowSockets) (a b : sockets.UdpHandle) (portA portB : U16) :
     Prop where
-  addA : sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss = ok (.Ok a, s₁)
-  addB : sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok b, s₂)
+  addA : sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss sampleUdpBuffers = ok (.Ok a, s₁)
+  addB : sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ sampleUdpBuffers = ok (.Ok b, s₂)
   bindA : borrowedUdpBind s₂ a portA = ok (.Ok (), s₃)
   bindB : borrowedUdpBind s₃ b portB = ok (.Ok (), s₄)
   mintedA : a.tag ≠ 0#u64
@@ -71,6 +81,7 @@ structure BorrowedBoundPair (ss s₁ s₂ s₃ s₄ : AppBorrowSockets) (a b : s
   distinct : a ≠ b
   rest : s₄ = { ss with udp := s₄.udp }
   count : s₄.udp.count = 2#usize
+  leaving : s₄.udp.leaving = 0#usize
   entries : s₄.udp.entries = mkSlice [borrowedEntry a.tag, borrowedEntry b.tag] (by simp)
   udp₂ : s₂.udp.udp = ss.udp.udp
   udp₃ : s₃.udp.udp = { ss.udp.udp with rows := mkSlice [borrowedBoundRow portA .Unchecked, concreteEmptySocket] (by simp) }
@@ -87,27 +98,27 @@ theorem standard_borrowed_cold_udp_pair_bind
     ∃ (s₁ s₂ s₃ s₄ : AppBorrowSockets) (a b : sockets.UdpHandle), BorrowedBoundPair ss s₁ s₂ s₃ s₄ a b portA portB := by
   obtain ⟨t1, ht1⟩ := tag_of_exists id 1#u32
   have hNz1 : t1 ≠ 0#u64 := tag_of_ne_zero ht1 (by decide)
-  have hRows2 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count ss.udp.udp.rows = ok 2#usize := by
-    rw [start.udpRows]
-    simp [borrowUdpMem, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.count,
-      core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-      Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-      cold_setup_rows_len]
   let hA : sockets.UdpHandle := { tag := t1, row := 0#u32 }
   let hB : sockets.UdpHandle := { tag := t1, row := 1#u32 }
-  let e1 : sockets.UdpEntry := { sockets.UdpEntry.EMPTY with tag := t1, generation := 1#u32, state := .Named }
+  let e1 := StackEffect.newUdpEntry 1#u32 t1
   let es1 : Slice sockets.UdpEntry := mkSlice [e1, sockets.UdpEntry.EMPTY] (by simp)
   let es2 : Slice sockets.UdpEntry := mkSlice [e1, e1] (by simp)
   let s₁ : AppBorrowSockets := { ss with udp := { ss.udp with entries := es1, count := 1#usize } }
   let s₂ : AppBorrowSockets := { ss with udp := { ss.udp with entries := es2, count := 2#usize } }
-  have hTag : sockets.tag_of ss.udp.set 1#u32 = ok t1 := by
-    rw [start.udpSet]
-    exact ht1
-  have adds :
-      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss = ok (.Ok hA, s₁) ∧
-      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ = ok (.Ok hB, s₂) :=
-    borrowed_udp_add_empty_pair ss t1 start.udpEntries start.udpCount hRows2 hTag
-  obtain ⟨hAdd1, hAdd2⟩ := adds
+  have sized (i : Usize) (inside : i.val < 2) : Udp.queue_sizes borrowUdpMem ss.udp.udp i =
+      ok (some ⟨sampleUdpBuffers.datagrams, sampleUdpBuffers.bytes⟩) :=
+    UdpLayerSim.queue_sizes_iff.mpr ⟨_, start.udpRows ▸ concrete_udp_row i inside, cold_sizes⟩
+  obtain ⟨hAdd1, hAdd2⟩ :
+      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem ss sampleUdpBuffers = ok (.Ok hA, s₁) ∧
+      sockets.SocketSet.add_udp borrowTcpSocketsMemory borrowUdpSockMem s₁ sampleUdpBuffers = ok (.Ok hB, s₂) := by
+    obtain ⟨e₁, e₂, one, two, first, second⟩ := StackEffect.add_udp_pair (tcp := borrowTcpSocketsMemory)
+      (udp := borrowUdpSockMem) (buffers := sampleUdpBuffers) (wrap := _root_.id) (borrowUdpStorageLaws .Off) rfl
+      (fun _ => rfl) (fun _ => rfl) sampleUdpBuffers_fit start.udpLeaving
+      (by rw [sockets.udp.UdpSockets.rows, start.udpRows]; exact concrete_udp_rows_count) sized
+      start.udpEntries (mkSlice_val _ _) start.udpCount (by rw [start.udpSet]; exact ht1)
+    obtain rfl : e₁ = es1 := Slice.ext _ _ (one.trans (mkSlice_val _ _).symm)
+    obtain rfl : e₂ = es2 := Slice.ext _ _ (two.trans (mkSlice_val _ _).symm)
+    exact ⟨first, second⟩
   have hRowOfA : ∀ (u : AppBorrowUdpState),
       sockets.udp.UdpSockets.row_of borrowUdpSockMem
         { ss.udp with udp := u, entries := es2, count := 2#usize } hA = ok (.Ok 0#usize) := by
@@ -183,7 +194,7 @@ theorem standard_borrowed_cold_udp_pair_bind
             (show concreteEmptySocket.port = 0#u16 from rfl) (Or.inr rfl)
             (port := portA))
       have bound := udpSockets_checked_wildcard_fixed_bind (udp := borrowUdpSockMem)
-        (hRowOfA ss.udp.udp) row0 rfl nonzeroA apart hM0 (hBindRow portA nonzeroA).1 hChk
+        (hRowOfA ss.udp.udp) row0 cold_unbound nonzeroA apart hM0 (hBindRow portA nonzeroA).1 hChk
       rw [hSetR0] at bound
       exact bound
     unfold borrowedUdpBind
@@ -221,13 +232,14 @@ theorem standard_borrowed_cold_udp_pair_bind
             (show concreteEmptySocket.port = 0#u16 from rfl) (Or.inl ⟨rfl, rfl⟩)
             (port := portB))
       have bound := udpSockets_checked_wildcard_fixed_bind (udp := borrowUdpSockMem)
-        (hRowOfB _) row1 rfl nonzeroB apart hM1 (hBindRow portB nonzeroB).1 hChk
+        (hRowOfB _) row1 cold_unbound nonzeroB apart hM1 (hBindRow portB nonzeroB).1 hChk
       rw [hSetR1] at bound
       exact bound
     unfold borrowedUdpBind
     exact thenOk (a := (s₃.udp, fun udp => { s₃ with udp })) rfl (thenOk hRun rfl)
   have hNe : hA ≠ hB := fun h => absurd (congrArg sockets.UdpHandle.row h) (by decide : (0#u32 : U32) ≠ 1#u32)
-  exact ⟨s₁, s₂, s₃, s₄, hA, hB, hAdd1, hAdd2, hBindA, hBindB, hNz1, hNz1, hNe, rfl, rfl, rfl, rfl, rfl, rfl, hRowOfA _,
+  exact ⟨s₁, s₂, s₃, s₄, hA, hB, hAdd1, hAdd2, hBindA, hBindB, hNz1, hNz1, hNe, rfl, rfl, start.udpLeaving, rfl, rfl, rfl, rfl,
+    hRowOfA _,
     hRowOfB _⟩
 
 /-- The first `send_slice` of a bound socket queues the octets, from the source the stack answers, since the send names
@@ -259,8 +271,9 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
     cold_empty_queue_view (.V4 src) (.V4 ip) portB outbound data
   have hPushTrue : okPush = true := by
     cases okPush
-    · rcases (hPushRun.refused rfl).2 with hImp | hTooLarge
+    · rcases (hPushRun.refused rfl).2 with hImp | hPlaces | hTooLarge
       · exact (hImp rfl).elim
+      · cases (hPlaces _ rfl).symm.trans concrete_udp_socket_fits.rx_entries
       · rw [hPayLen, UdpLayerRfc.slice_len_val] at hTooLarge; omega
     · rfl
   obtain ⟨_, _, met, pay, hQueued⟩ := hPushRun.joined hPushTrue

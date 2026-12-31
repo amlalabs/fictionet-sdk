@@ -1,40 +1,18 @@
+import CoreProofs.Lemmas.RowsGrown
 import UdpLayer.Inv.Sim
-import UdpLayer.Lemmas.Sim.Bind
-import UdpLayer.Top.RowsGrown
 
 /-! # What the ports are read from, over more unbound rows
 
-There is a place more for each row, and the same rows are bound. -/
+There is a socket without memory more for each row, and the same rows are bound. -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc Machines.Storage
 
 set_option autoImplicit false
 
 namespace UdpLayerSim
 
-/-- As many more places as rows were added. -/
-theorem udpSlotCount_grown {R S : Type} {rows : fictionet_core.layer.Rows R S} {t t' : R} {added : List S} {n : Usize}
-    (count : rows.count t = ok n) (grown : RowsGrown rows t t' added) :
-    Udp.Host.udpSlotCount rows t' = Udp.Host.udpSlotCount rows t + added.length := by
-  obtain ⟨n', count', more, reads⟩ := grown n count
-  have fits : ∀ i, i < n'.val → i < 2 ^ UScalarTy.Usize.numBits := fun i below => below.trans n'.hBounds
-  rw [udpSlotCount_eq rows t' n' count', udpSlotCount_eq rows t n count, more, List.range_add, List.filter_append,
-    List.length_append]
-  congr 1
-  · refine congrArg List.length (List.filter_congr fun i below => ?_)
-    have below := List.mem_range.mp below
-    simp only [decide_eq_decide]
-    exact exists_congr fun fit => by rw [reads, ite_eq_left (by simpa using below)]
-  · rw [List.filter_eq_self.mpr, List.length_map, List.length_range]
-    intro i mem
-    obtain ⟨k, below, rfl⟩ := List.mem_map.mp mem
-    have below := List.mem_range.mp below
-    refine @decide_eq_true _ (Classical.propDecidable _) ⟨fits _ (by omega), added[k], ?_⟩
-    rw [reads, ite_eq_right (by simp)]
-    simp [below]
-
 /-- Each row is one that was there, or a new one. -/
-theorem RowsGrown.which {R S : Type} {rows : fictionet_core.layer.Rows R S} {t t' : R} {added : List S} {n i : Usize}
+theorem _root_.Machines.Storage.RowsGrown.which {R S : Type} {rows : fictionet_core.layer.Rows R S} {t t' : R} {added : List S} {n i : Usize}
     {row : S} (grown : RowsGrown rows t t' added) (count : rows.count t = ok n) (read : rows.row t' i = ok (some row)) :
     i.val < n.val ∧ rows.row t i = ok (some row) ∨ n.val ≤ i.val ∧ row ∈ added := by
   obtain ⟨_, _, _, reads⟩ := grown n count
@@ -45,7 +23,7 @@ theorem RowsGrown.which {R S : Type} {rows : fictionet_core.layer.Rows R S} {t t
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {t t' : R} {added : List (Socket M P)} {n n' : Usize}
 
-theorem RowsGrown.boundAt (grown : RowsGrown mem.fictionet_corelayerRowsSelf_RowsSocketInst t t' added)
+theorem _root_.Machines.Storage.RowsGrown.boundAt (grown : RowsGrown mem.fictionet_corelayerRowsSelf_RowsSocketInst t t' added)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n)
     (count' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n')
     (off : ∀ row ∈ added, row.port = 0#u16 ∧ row.bootstrap = .Off) {i : Usize} {row : Socket M P} :
@@ -58,13 +36,31 @@ theorem RowsGrown.boundAt (grown : RowsGrown mem.fictionet_corelayerRowsSelf_Row
     have below := at_.lt
     exact ⟨by omega, by rw [reads, ite_eq_left below, at_.row], at_.bound⟩
 
+/-- The rows added all have the entry `added_`. -/
+theorem RowsAre.grown {α : Type} {Is : Socket M P → α → Prop} {list : List α} {added_ : α} (are : RowsAre mem Is t list)
+    (grown : RowsGrown mem.fictionet_corelayerRowsSelf_RowsSocketInst t t' added)
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n) (length : list.length = n.val)
+    (bare : ∀ row ∈ added, Is row added_) : RowsAre mem Is t' (list ++ .replicate added.length added_) := by
+  obtain ⟨_, _, _, reads⟩ := grown n count
+  refine ⟨fun {i row} read => ?_, fun {i} read => ?_⟩ <;> rw [reads] at read <;> split at read
+  · obtain ⟨entry, at_, is⟩ := are.socket read
+    exact ⟨entry, by rw [List.getElem?_append_left (by omega), at_], is⟩
+  · have there := Library.ok_inj read
+    have := (List.getElem?_eq_some_iff.mp there).1
+    exact ⟨_, by rw [List.getElem?_append_right (by omega), List.getElem?_replicate_of_lt (by omega)],
+      bare row (List.mem_of_getElem? there)⟩
+  · have := List.getElem?_eq_none_iff.mp (are.none read)
+    omega
+  · have := List.getElem?_eq_none_iff.mp (Library.ok_inj read)
+    exact List.getElem?_eq_none (by rw [List.length_append, List.length_replicate]; omega)
+
 /-- The same rows may send from 0.0.0.0. -/
-theorem BootOk.rows_grown {c : Cfg} {ports : List Udp.Host.ReceivePort} (h : BootOk mem c t ports n) {k : Nat}
+theorem BootOk.rows_grown {c : Cfg} {ports : List Udp.Host.ReceivePort} (h : BootOk mem c t ports n)
     (grown : RowsGrown mem.fictionet_corelayerRowsSelf_RowsSocketInst t t' added)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n)
     (count' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n')
-    (off : ∀ row ∈ added, row.port = 0#u16 ∧ row.bootstrap = .Off) : BootOk mem { c with slotCount := k } t' ports n' := by
-  have alike : ∀ i row, BootAt mem { c with slotCount := k } t' n' i row ↔ BootAt mem c t n i row := fun i row =>
+    (off : ∀ row ∈ added, row.port = 0#u16 ∧ row.bootstrap = .Off) : BootOk mem c t' ports n' := by
+  have alike : ∀ i row, BootAt mem c t' n' i row ↔ BootAt mem c t n i row := fun i row =>
     ⟨fun at_ => have was := (grown.boundAt count count' off).mp ⟨at_.lt, at_.row, at_.bound⟩
       ⟨was.lt, was.row, was.bound, at_.acquiring, at_.boot⟩,
       fun at_ => have now := (grown.boundAt count count' off).mpr ⟨at_.lt, at_.row, at_.bound⟩

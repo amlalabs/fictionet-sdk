@@ -161,14 +161,14 @@ open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The actual timeout preserves the row match given the previous episode's
 sequence-space bound and the congestion avoidance history. -/
 theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
-    (slot : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i r)
+    (slot : SlotInv laws (config.places nm) key cookieKey deviceMtu cs l clk ro ao i r)
     (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm r inc)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -579,7 +579,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r)
@@ -591,7 +591,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc r s.clock) :
+    (retry : BackoffRetry (tcpLocalConfigOf (config.receive_bytes (slotRecordId i r)) deviceMtu key) inc r s.clock) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
     TickBackoffOut laws config key cookieKey deviceMtu s s' cs l h i r row inc := by
   let nm := slotRecordId i r
@@ -622,7 +622,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
   have member : inc ∈ cs nm := by rw [last]; simp
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have valid : inc.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId i r)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
   have samples : RttSamplesOk inc.agreed (entries inc.log) := by
@@ -646,7 +646,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
       historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads reads rel.only_logged matched.in_names member)
-  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hostRead : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
@@ -698,7 +698,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     exact ⟨openCall, time⟩
   have framed : TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ evs) h ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu installed cs' (l ++ evs) ∧
         NotBeforeInv deviceMtu mem laws installed cs' (l ++ evs) ∧

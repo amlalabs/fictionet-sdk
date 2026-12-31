@@ -200,7 +200,7 @@ namespace TcpLayerTopRowsInvPlusArriveOpenData
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Carried due open-data arrival (`ArriveOblPlus`):**
 handles BOTH `hasFin = false` and `hasFin = true`, BOTH `ce = false` and `ce = true`
@@ -241,7 +241,7 @@ theorem openData_due_arrive_plus
         fictionet_proto_tcp.segment.decode_received net' bytes' = ok (.Ok decoded') →
         arrive.seg_of decoded' (Slice.len bytes') = ok seg' →
         ((seg'.flags &&& arrive.RST) != 0#u8) = false →
-        MayOweReset (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
+        MayOweReset (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (tcpCookieTags cookieKey) l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto' dg')))))
     (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
     (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
@@ -275,7 +275,7 @@ theorem openData_due_arrive_plus
       startFind, startSlot, sameOwedStart, startFrame, effEq, startAt, startOnTime, publicRun⟩ :
       ∃ (start : Tcp M Bf Rn Rw Ow) (startNow : U64),
         TcpTopRel mem laws config key cookieKey deviceMtu start (l ++ prelude) h ∧
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ prelude)) cs0 (tcpCookieTags cookieKey) ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu start cs0 (l ++ prelude) ∧
         NotBeforeInv deviceMtu mem laws start cs0 (l ++ prelude) ∧
@@ -400,7 +400,7 @@ theorem openData_due_arrive_plus
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now hrel0.clock_inv
   have keptPlus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after1 (l ++ fullEvents) h := by
     simpa only [fullEvents, List.append_assoc] using keptPlus
-  have keptReads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have keptReads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ fullEvents)) cs1 (tcpCookieTags cookieKey) := by
     simpa only [fullEvents, List.append_assoc] using keptReads
   have keptRowsPlus' : RowsInvPlus mem laws config key cookieKey deviceMtu after1 cs1 (l ++ fullEvents) := by

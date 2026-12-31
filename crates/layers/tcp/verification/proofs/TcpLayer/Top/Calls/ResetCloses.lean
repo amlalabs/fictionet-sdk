@@ -26,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem control_of_reset {src dst : Address} {x : SegmentIn}
     (control : (tcpForm config key cookieKey deviceMtu).controlOnly l (.host (.segment src dst x)))
     (rst : (parseHeader x.bytes).flags.rst = true) :
-    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    ∃ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (project l)) cs (tcpCookieTags cookieKey) ∧
       arrivedFor src dst x.bytes ∉ (held cs (toHostLog (project l))).tcbs := by
   have header {a : Arriving} (is : a.s = x) (accepted : a.Accepted) : a.seg.header = parseHeader x.bytes := by

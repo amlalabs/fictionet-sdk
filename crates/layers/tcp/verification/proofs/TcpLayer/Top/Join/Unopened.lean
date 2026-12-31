@@ -78,7 +78,7 @@ theorem unopened_of_inv {l : List (CallsEv Msg)} {h : List LayerEv} {waits : Nat
   · obtain ⟨_, read, _, slots, listed⟩ := inv.host_queue.pending_reports_match
     by_contra pending
     obtain ⟨r, member⟩ := List.exists_mem_of_ne_nil _ ((slots i row slot).mp (Bool.eq_true_of_not_eq_false pending))
-    exact absent (report_named read trace waited ((listed _ r).mpr ⟨i, row, slot, rfl, member⟩))
+    exact absent (report_named read trace waited (.inl ((listed _ r).mpr ⟨i, row, slot, rfl, member⟩)))
 
 theorem OpenResolutionRelOf.unopened {settled : Nat → Nat → Prop} {l : List (CallsEv Msg)} {h : List LayerEv}
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s l h) : RowsUnopened mem s := by

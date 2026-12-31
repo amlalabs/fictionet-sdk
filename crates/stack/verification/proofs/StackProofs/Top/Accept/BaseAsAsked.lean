@@ -44,12 +44,12 @@ theorem MadeAsAsked.base_mtu {o : Offsets} (asked : MadeAsAsked o start s) (init
   cases cm <;> cases given <;> first | (simp; done) | cases addressed rfl
 
 /-- UDP's facts are the base's once its configuration is, at the offsets of this code. -/
-theorem MadeAsAsked.base_udpFacts (asked : MadeAsAsked codeOffsets start s) (same : s.udpStart = m.base.udpCfg) :
+theorem MadeAsAsked.base_udpFacts (asked : MadeAsAsked codeOffsets start s) (initial : p.InitialModel start m)
+    (same : s.udpStart = m.base.udpCfg) :
     s.udpFacts = m.base.udpFacts := by
-  have ours : UdpFactsOf codeOffsets m.base.udpCfg m.base.udpFacts := startSettings_udpFacts start m 0 0
   have theirs := asked.udpFacts
   rw [same] at theirs
-  exact theirs.one ours
+  exact theirs.one (start_udpFacts initial)
 
 #print axioms MadeAsAsked.base_tcp
 #print axioms MadeAsAsked.base_mtu

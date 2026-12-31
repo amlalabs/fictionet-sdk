@@ -64,14 +64,14 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `Layer.prepare` returns on every related host: the run half of
 `MeetsRfc.prepare`. -/
 def PrepareTotal (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s')
 
 /-- A nonempty reset queue owes a prepared header. -/
 theorem prepare_owed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : TcpHostConfig} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (total : PrepareTotal mem laws config key cookieKey deviceMtu) (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
@@ -82,7 +82,7 @@ theorem prepare_owed
 /-- After the TIME-WAIT timeout of slot `i`, the second lookup selects a
 listener at another slot. -/
 def TimeWaitDueListener (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (i : Usize) : Prop :=
   ∃ rows after events index listener net sourcePort destinationPort,

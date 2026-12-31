@@ -25,6 +25,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s₀ s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle} {nm : TcpName}
   {old row : conn.Conn Bf Rn} {pair : Lookup.Pair Address} {x : Tagged Msg} {tx : Tx}
@@ -149,7 +150,7 @@ theorem held_of_new_syn (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   obtain ⟨_, reads', -⟩ := base'.witness
   obtain ⟨y, more, there, is⟩ := new.sent
   rw [project_append, toHostLog_append] at reads' rules
-  refine none_after_end reads reads' rules (mem_subLog_of_entry opened) dials (fun c => ?_) (mem_subLog_of_entry there)
+  refine none_after_end ((sameFor_after config l es deviceMtu).reads reads) reads' rules (mem_subLog_of_entry opened) dials (fun c => ?_) (mem_subLog_of_entry there)
     (.inl ⟨tx, more, is⟩)
   exact unheld_ended rows.rows (mem_names_of_conn_mem opened) fun row slot same =>
     by_contra fun open_ => none_ ⟨row, slot, same, open_⟩
@@ -269,7 +270,7 @@ theorem DialsStand.same (stand : DialsStand mem laws config key cookieKey device
 /-- Every call from a host of TCP's relation keeps `DialsStand`. -/
 theorem dials_stand_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop}
     (tcp : ∀ {s l h}, Rel s l h → TcpRel mem laws config key cookieKey deviceMtu s l h) :
-    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (tcpForm config key cookieKey deviceMtu)
+    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem memoryOf deviceMtu) (tcpForm config key cookieKey deviceMtu)
       tcpReadingWithSettle Rel (DialsStand mem laws config key cookieKey deviceMtu) :=
   have marks := dials_marked_keeps tcp
   { grows := fun _ _ _ _ quiet stand => stand.quiet quiet

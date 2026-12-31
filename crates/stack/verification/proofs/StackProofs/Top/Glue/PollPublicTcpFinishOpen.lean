@@ -28,7 +28,7 @@ theorem finish_open_entry
   obtain ⟨⟨t, _⟩, write, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
   refine ⟨(tcpSockets_give_changed_frame p.storage.tcpLayer slot run).row, fun entries' entry read there => ?_⟩
-  rw [(tcp_give_changed_keeps_entries run).entries] at read
+  rw [tcp_give_changed_keeps_entries run] at read
   obtain ⟨held, back', readHeld, lent', stored⟩ := p.storage.tcpEntries a.entries
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (lent'.symm.trans lent))
   cases here : held[slot]? with

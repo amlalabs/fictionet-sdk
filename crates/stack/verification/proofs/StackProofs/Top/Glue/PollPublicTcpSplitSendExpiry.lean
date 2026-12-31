@@ -1,3 +1,5 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
+import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
@@ -40,7 +42,9 @@ theorem socketSet_finish_egress_poll_rooms (law : SliceLawful EntriesRef Entries
     after.tcp.epoch = tcpEpochAfterPoll before.tcp ∧
       TcpEntriesRooms tcp (tcpRoomAfterPoll before.tcp) before.tcp after.tcp ∧
       (before.tcp.touched = true → after.tcp.room_given = false) := by
-  unfold sockets.upper.SocketSet.finish_egress_poll at ran
+  replace ran := StackEffect.socketSet_finish_egress_poll_ran ran
+  obtain ⟨_, _, ran, -, -, rfl⟩ := ran
+  unfold sockets.upper.SocketSet.finish_tcp_poll at ran
   cases touched : before.tcp.touched with
   | false =>
     simp only [touched, Bool.false_eq_true, ↓reduceIte] at ran
@@ -209,101 +213,20 @@ theorem tcpSockets_room_ended_by_open (law : SliceLawful EntriesRef EntriesMut) 
   have now := TcpEntryAt.of_entries (after := after) (by exact same) (written.selects selected rfl)
   exact tcpSockets_send_written_no_room law now positive rfl
 
-/-- The row that `add` names holds an empty entry with the new tag. -/
-private theorem add_loop_names (law : SliceLawful EntriesRef EntriesMut) (set : U32) (rows : Usize) :
-    ∀ (table : TE) (held slot : Usize) (out : core.result.Result sockets.TcpHandle sockets.Full × TE × Usize),
-      sockets.tcp.TcpSockets.add_loop tcp table held set rows slot = ok out →
-      ∀ handle, out.1 = .Ok handle → ∃ entries entry, (EntriesRef).as_ref out.2.1 = ok entries ∧
-        entries[(UScalar.cast .Usize handle.row : Usize)]? = some entry ∧ entry.tag = handle.tag ∧
-        entry.room = 0#usize := by
-  apply sockets.tcp.TcpSockets.add_loop.fixpoint_induct tcp set rows
-    (motive := fun loop => ∀ table held slot out, loop table held slot = ok out →
-      ∀ handle, out.1 = .Ok handle → ∃ entries entry, (EntriesRef).as_ref out.2.1 = ok entries ∧
-        entries[(UScalar.cast .Usize handle.row : Usize)]? = some entry ∧ entry.tag = handle.tag ∧
-        entry.room = 0#usize)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih table held slot out run handle named
-    dsimp only at run
-    split at run
-    · obtain ⟨entries, back, read, write, kept⟩ := law table
-      simp only [write, Std.bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut] at run
-      cases at_ : entries[slot]? with
-      | none =>
-        rw [at_] at run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        exact ih _ _ _ _ run handle named
-      | some entry =>
-        rw [at_] at run
-        obtain ⟨free, _, run⟩ := Library.bind_ok_inv run
-        have skip : ∀ {next : TE}, (do let at1 ← slot + 1#usize; loop next held at1) = ok out →
-            ∃ entries entry, (EntriesRef).as_ref out.2.1 = ok entries ∧
-              entries[(UScalar.cast .Usize handle.row : Usize)]? = some entry ∧ entry.tag = handle.tag ∧
-              entry.room = 0#usize :=
-          fun {next} run => by
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            exact ih next _ _ _ run handle named
-        cases free with
-        | false => exact skip run
-        | true =>
-          simp only [↓reduceIte] at run
-          split at run
-          · obtain ⟨generation, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨tag, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨row, place, run⟩ := Library.bind_ok_inv run
-            cases row with
-            | none =>
-              obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-              exact ih _ _ _ _ run handle named
-            | some row =>
-              obtain rfl := Library.ok_inj run
-              obtain rfl := core.result.Result.Ok.inj named
-              have inside := (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val entries slot).symm.trans at_)).1
-              have here : (UScalar.cast .Usize row : Usize) = slot := by
-                unfold sockets.row_u32 at place
-                simp only [lift, Std.bind_ok] at place
-                split at place
-                · cases Library.ok_inj place
-                · rename_i small
-                  obtain rfl := Option.some.inj (Library.ok_inj place)
-                  apply UScalar.eq_of_val_eq
-                  have top : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = core.num.U32.MAX.val :=
-                    u32_cast_usize_val _
-                  have small' : slot.val ≤ core.num.U32.MAX.val := by
-                    rw [← top]; exact Nat.not_lt.mp small
-                  have max : core.num.U32.MAX.val < 2 ^ 32 := core.num.U32.MAX.hBounds
-                  rw [u32_cast_usize_val, UScalar.cast_val_eq]
-                  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt small' max)
-              refine ⟨_, { sockets.TcpEntry.EMPTY with tag := tag, generation := generation, state := .Named },
-                kept _ (by simp [Slice.length]), ?_, rfl, ?_⟩
-              · change (entries.set_opt slot _)[(UScalar.cast .Usize row : Usize)]? = _
-                rw [here]
-                exact slice_set_opt_some_getElem?_self entries slot _ inside
-              · simp [sockets.TcpEntry.EMPTY]
-          · exact skip run
-    · obtain rfl := Library.ok_inj run
-      cases named
-
 /-- A row named again starts with no room, and an old handle of the row is refused. -/
 theorem tcpSockets_room_after_add (law : SliceLawful EntriesRef EntriesMut) {before after : TcpSocks}
     {handle old : sockets.TcpHandle} {count : Usize} (positive : count ≠ 0#usize)
-    (ran : sockets.tcp.TcpSockets.add tcp before = ok (.Ok handle, after)) :
+    {buffers} (ran : sockets.tcp.TcpSockets.add tcp before buffers = ok (.Ok handle, after)) :
     (∃ last, sockets.tcp_data.TcpSockets.send_written tcp after handle count = ok (.Err .InvalidCount, last)) ∧
     (old.row = handle.row → old.tag ≠ handle.tag →
       sockets.tcp_data.TcpSockets.send_written tcp after old count = ok (.Err .InvalidHandle, after)) := by
-  unfold sockets.tcp.TcpSockets.add at ran
-  obtain ⟨rows, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨answer, entries', held⟩, loop, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-  obtain ⟨entries, entry, read, at_, tag, room⟩ := add_loop_names law _ _ _ _ _ _ loop handle rfl
-  have selected : TcpEntryAt tcp { before with entries := entries', count := held } handle
-      (UScalar.cast .Usize handle.row) entry :=
-    ⟨tcpSockets_row_of_ok_iff.mpr ⟨entries, entry, read, rfl, at_, tag⟩, u32_cast_usize_val _,
-      ⟨entries, read, at_⟩, tag⟩
-  refine ⟨tcpSockets_send_written_no_room law selected positive room, fun row other => ?_⟩
+  obtain ⟨-, generation, entries, read, at_⟩ := StackEffect.tcpSockets_add_named law ran
+  have selected : TcpEntryAt tcp after handle (UScalar.cast .Usize handle.row) (StackEffect.newTcpEntry generation handle.tag) :=
+    ⟨tcpSockets_row_of_ok_iff.mpr ⟨entries, _, read, rfl, at_, rfl⟩, u32_cast_usize_val _, ⟨entries, read, at_⟩, rfl⟩
+  refine ⟨tcpSockets_send_written_no_room law selected positive (by simp [StackEffect.newTcpEntry, sockets.TcpEntry.EMPTY]), fun row other => ?_⟩
   refine tcpSockets_send_written_invalid_handle count (tcpSockets_row_of_err_of_ne read fun found here same => ?_)
   rw [row] at here
   obtain rfl := Option.some.inj (at_.symm.trans here)
-  exact other (same.symm.trans tag)
+  exact other same.symm
 
 end StackGlue.Poll

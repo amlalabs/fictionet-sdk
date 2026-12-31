@@ -457,7 +457,7 @@ theorem mod_add_ne {cap st k len : Nat} (hst : st < cap)
   split at heq <;> split at heq <;> omega
 
 theorem nonDecreasing_snoc {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {e : TcpProtoSpec.HostCalls.CallsEv Msg}
     {t : Nat}
@@ -483,7 +483,7 @@ private theorem forall₂_append {α β : Type} {R : α → β → Prop}
   | cons hab _ ih => exact .cons hab ih
 
 theorem kept_step {Secret : Type}
-    (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
+    (cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)
     {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
       TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down

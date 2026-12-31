@@ -220,7 +220,7 @@ record's log, as the reset traces take it (`SendRules`, RFC 7323 sections 3.2 an
 Timestamps in use, the RFC clock of the connection at `c`'s clock, with the timestamp clock
 bound of the log; otherwise 0 with no Timestamps in use on any log. -/
 theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {dp sp : UInt16} {t : Nat}
@@ -232,11 +232,11 @@ theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
     (hstate : c.state = row.state) (hstamps : c.agreed.stamps = row.agreed.stamps)
     (hoffset : c.send_cold.ts_offset = row.send_cold.ts_offset) (hclock : c.now.val = t) :
     (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val =
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net dp sp t ∨
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue net dp sp t ∨
       (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val = 0 ∧
         ∀ p, tsOkNow inc.agreed p = false)) ∧
     (UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c).val ≠ 0 →
-      TsClockOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).clock 0 (bytesSent inc.proto) mslMs) := by
+      TsClockOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).clock 0 (bytesSent inc.proto) mslMs) := by
   have hlive : c.state ≠ .Closed ∧ c.state ≠ .Listen := by
     rw [hstate]
     exact ⟨fun h0 => by rw [h0] at four; exact four, fun h0 => by rw [h0] at four; exact four⟩

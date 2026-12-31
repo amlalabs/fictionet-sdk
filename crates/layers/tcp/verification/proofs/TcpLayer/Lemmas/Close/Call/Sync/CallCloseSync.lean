@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Close.User.Rfc.EndpointSnocClosedAfterAbort
 import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
@@ -99,7 +100,7 @@ section main
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- What a CLOSE that queues the FIN of a synchronized row leaves of the host, its log and its rows. -/
 theorem close_sync_transition
@@ -107,7 +108,7 @@ theorem close_sync_transition
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (host : TcpHostInv mem laws config key cookieKey deviceMtu s l)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (reports : Bool)
@@ -130,7 +131,7 @@ theorem close_sync_transition
     let log := l ++ [.host (.conn (slotRecordId nm.row r) ⟨none, none, .entry (.user t .close)⟩)]
     TcpHostInv mem laws config key cookieKey deviceMtu after log ∧
       r1.state ≠ .Closed ∧ r1.generation = r.generation ∧
-      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      ∃ cs', HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu after cs' log ∧
         NotBeforeInv deviceMtu mem laws after cs' log ∧ DueInv deviceMtu mem laws after cs' log ∧
@@ -350,9 +351,9 @@ theorem close_sync_transition
       | _ => simp [Entry.event?] at heq
     rw [hteq]; exact htr_le en hen
   have hstate_r := hm.state_sync hft_r
-  have hvalid1 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
+  have hvalid1 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 inc.agreed
       (proj (entries inc.log) ++ [.closeRequested t]) :=
-    validTraceUntimed_snoc_closeRequested (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    validTraceUntimed_snoc_closeRequested (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0
       inc.agreed inc.proto t htr_inc.2.2.2.2.1 htr_ev_le hm.not_ended hm.not_awaiting_rst
       hm.not_pending_abort
       (fun ⟨hla, _⟩ => by
@@ -362,7 +363,7 @@ theorem close_sync_transition
         have h0 := hstate_r.1
         rcases hsync_st with hst | hst | hst <;> (rw [hst] at h0; rw [htw] at h0; cases h0))
   obtain ⟨htr1, hno1⟩ :=
-    endpoint_snoc_close_sync (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+    endpoint_snoc_close_sync (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened t
       htr_inc hm.no_pending_obl htr_le hvalid1 (hm.live_sync hft_r).1 hnoclose hph_ns.1 hph_ns.2
   set e1 : Ev Msg := .entry (.user t .close)
@@ -378,17 +379,17 @@ theorem close_sync_transition
     show proj (entries inc1.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [hinc1_ent, proj_snoc_close_user]
   have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
-  have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc1_ok : inc1.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
     ⟨net, hnet, hev1, by
       rw [hinc1_ent]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
-  have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc1]) :=
+  have hre1 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc1]) :=
     incReopens_extendLast_closeAbort (hrb := fun _ h => by dsimp [e1] at h; cases h)
       hreads hm.in_names hcs_eq hhost_le rfl
       (fun _ _ h => by dsimp [e1] at h; cases h)
       (fun _ h => by dsimp [e1] at h; cases h)
       (by rw [hinc1_proto, sndState_snoc_closeRequested]) hinc1_ok
-  have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR1 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hhost_eq]
     exact TcpLayerTopRecoverable.hostReads_snoc hreads hm.in_names hcs_eq x1 hhost_le rfl
@@ -447,10 +448,11 @@ theorem close_sync_transition
     simp [cs', TcpLayerTopRecoverable.csSnoc, inc1]
   have hrmi_r1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId nm.row r1) r1 inc1 :=
     close_sync_rowMatch now nm hrows r r1 now1 X tm1 ka1 ut1 hslI hm hX hr1_eq' htm_rto htm_ack hfin_none hsync_st (releaseRecorded inc hlast) hno1
-  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 :=
-    slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
-      (by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp)
-      hrmi_r1
+  have hwf_r1 : SlotWf laws (config.places (slotRecordId nm.row r1)) deviceMtu cs' (l ++ es) nm.row r1 := by
+    have place : slotRecordId nm.row r1 = nmId := TcpLayerTopCloseRowEnd.recordId_same hgen1
+    rw [place]
+    exact slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
+      (by rw [place, hcs'_nm]; simp) hrmi_r1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
@@ -776,7 +778,7 @@ theorem call_close_sync
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r : conn.Conn Bf Rn)

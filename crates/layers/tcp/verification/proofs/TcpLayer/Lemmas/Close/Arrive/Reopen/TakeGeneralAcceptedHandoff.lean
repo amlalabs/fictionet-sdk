@@ -402,13 +402,13 @@ theorem AcceptedHandoff.listener_ends
 matching listener in the host log and takes the listener's SYN receipt at
 that MTU. -/
 theorem accepted_handoff_of_selected
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     (unmapped : TcpEffect.mappedOf net = false) {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (timing : ClockInv mem laws config key cookieKey deviceMtu host l)
     (atClock : host.clock = clock)
     (network : network_of src dst = ok (some net))
@@ -514,13 +514,13 @@ private theorem listener_syn_reset_total {host : Tcp M B E R O} {listener : Usiz
 recipient is read by the ordinary listener scan, with the current listener's
 send-room check. -/
 theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} {host : Tcp M B E R O}
+    {config : TcpHostConfig} {key : Array U8 32#usize} {host : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
     ∃ offers recipient,
@@ -604,13 +604,13 @@ variable {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
   {cs after : Nat → List (Inc Msg)}
   {l lf : List (CallsEv Msg)}
 
 /-- The donor's normal close has the same slot facts as a TIME-WAIT
 expiry, with the report already owed by the host. -/
-theorem AcceptedHandoff.donor_slot_inv
+theorem AcceptedHandoff.donor_slot_inv {config : RowPlaces}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l
@@ -649,7 +649,7 @@ theorem AcceptedHandoff.donor_slot_inv
 
 /-- Inheriting the floor changes the cold mask and leaves the ordinary
 accepted listener's row clauses intact. -/
-theorem AcceptedHandoff.listener_clauses
+theorem AcceptedHandoff.listener_clauses {config : RowPlaces}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (ordinary : RowClauses laws config key prepared) :
@@ -663,7 +663,7 @@ theorem AcceptedHandoff.listener_clauses
 
 /-- The floor and cold-mask update preserves the ordinary listener's buffer,
 timer and connected-slot bounds and carries its record match. -/
-theorem AcceptedHandoff.listener_slot_wf
+theorem AcceptedHandoff.listener_slot_wf {config : RowPlaces}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     {last : Option (Inc Msg)} {nm : Nat}
@@ -780,7 +780,8 @@ theorem AcceptedHandoff.slot_wf_other
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
-    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf laws config deviceMtu after lf i row := by
+    (slot : SlotSome mem final i row) :
+    TcpLayerTopCloseFrame.SlotWf laws (config.places (slotRecordId i row)) deviceMtu after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
     TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=

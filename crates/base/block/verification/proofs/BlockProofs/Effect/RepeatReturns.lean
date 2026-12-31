@@ -22,49 +22,52 @@ private theorem push_one (self : Filling T A) (x : T)
   simp only [Filling.push, room.Room.push, lt, ite_true, pushed, bind_ok, uncurry_apply_pair]
   exact ⟨_, rfl, by simp [eq]⟩
 
-/-- The loop leaves at most one place for the original value. -/
-private theorem fill_loop (copy : ∃ x, cl.clone value = ok x)
-    (self : Filling T A) (left : Usize)
-    (count : self.written.len.val + left.val = self.size.val) :
-    ∃ next, Filling.repeat_loop cl self value left = ok next ∧
-      next.written.len.val ≤ next.size.val ∧ next.size.val ≤ next.written.len.val + 1 := by
+/-- The loop leaves one place, for the original value. -/
+private theorem fill_loop (copy : ∃ x, cl.clone value = ok x) (self : Filling T A) (last : Usize)
+    (few : self.written.len.val ≤ last.val) (size : self.size.val = last.val + 1) :
+    ∃ next, Filling.repeat_loop cl self value last = ok next ∧ next.size.val = next.written.len.val + 1 := by
   rw [Filling.repeat_loop]
+  simp only [Filling.len, room.Room.len, bind_ok]
   split
-  · rename_i more
-    obtain ⟨x, clone⟩ := copy
+  · obtain ⟨x, clone⟩ := copy
     obtain ⟨next, push, len⟩ := push_one self x (by scalar_tac)
-    obtain ⟨n, sub, eq⟩ := Library.ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize) (by scalar_tac))
-    simp only [clone, push, sub, bind_ok, uncurry_apply_pair]
-    apply fill_loop ⟨x, clone⟩ next n
-    rw [push_size push, len]
-    scalar_tac
-  · exact ⟨self, rfl, by omega, by scalar_tac⟩
-termination_by left.val
+    simp only [clone, push, bind_ok, uncurry_apply_pair]
+    exact fill_loop ⟨x, clone⟩ next last (by scalar_tac) (by rw [push_size push, size])
+  · exact ⟨self, rfl, by scalar_tac⟩
+termination_by last.val - self.written.len.val
 decreasing_by scalar_tac
+
+/-- With at most one place free, the last push leaves none, so the block closes. -/
+private theorem last_push (self : Filling T A) (few : self.written.len.val ≤ self.size.val)
+    (most : self.size.val ≤ self.written.len.val + 1) :
+    ∃ b, (do
+      let (_, full) ← Filling.push self value
+      let v ← room.Room.close full
+      ok v) = ok b := by
+  by_cases free : self.written.len.val < self.size.val
+  · obtain ⟨last, pushed, len⟩ := push_one self value free
+    have full : last.written.len = last.size := UScalar.eq_of_val_eq (by rw [len, push_size pushed]; scalar_tac)
+    simp only [pushed, bind_ok, uncurry_apply_pair, room.Room.close, full, ite_true]
+    exact ⟨_, rfl⟩
+  · have full : self.written.len = self.size := UScalar.eq_of_val_eq (by scalar_tac)
+    simp only [Filling.push, room.Room.push, room.Room.close, full, lt_irrefl, ite_true, ite_false, bind_ok,
+      uncurry_apply_pair]
+    exact ⟨_, rfl⟩
 
 private theorem fill (copy : ∃ x, cl.clone value = ok x) (n : Usize) :
     ∃ b, Filling.repeat cl (A := A) ⟨alloc.vec.Vec.new T, n⟩ value = ok b := by
-  let start : Filling T A := ⟨alloc.vec.Vec.new T, n⟩
-  have zero : start.written.len = 0#usize := rfl
-  obtain ⟨left, sub, eq⟩ := Library.ok_of_spec (Usize.sub_spec (x := n) (y := start.written.len)
-    (by rw [zero]; scalar_tac))
-  obtain ⟨next, loop, lo, hi⟩ := fill_loop copy start left (by
-    change _ = n.val
-    rw [zero] at eq ⊢
-    scalar_tac)
-  change ∃ b, Filling.repeat cl start value = ok b
-  have push : ∃ r last, Filling.push next value = ok (r, last) ∧ last.written.len = last.size := by
-    by_cases free : next.written.len < next.size
-    · obtain ⟨last, pushed, len⟩ := push_one next value free
-      refine ⟨_, _, pushed, UScalar.eq_of_val_eq ?_⟩
-      rw [len, push_size pushed]; scalar_tac
-    · exact ⟨.Err value, next, by simp [Filling.push, room.Room.push, free],
-        UScalar.eq_of_val_eq (by scalar_tac)⟩
-  obtain ⟨_, last, pushed, full⟩ := push
-  have places : room.Room.places start = ok n := rfl
-  simp only [Filling.repeat, places, Filling.len, room.Room.len, sub, loop, pushed, bind_ok,
-    uncurry_apply_pair, room.Room.close, full, ite_true]
-  exact ⟨_, rfl⟩
+  simp only [Filling.repeat, room.Room.places, lift, bind_ok]
+  have before := Usize.checked_sub_bv_spec n 1#usize
+  split
+  · rename_i none_
+    rw [none_] at before
+    exact last_push _ (by simp) (by simpa using before.le)
+  · rename_i last some_
+    rw [some_] at before
+    obtain ⟨next, loop, size⟩ := fill_loop copy (⟨alloc.vec.Vec.new T, n⟩ : Filling T A) last (by simp) (by
+      dsimp only; scalar_tac)
+    simp only [loop, bind_ok]
+    exact last_push next (by omega) size.le
 
 /-- One table in a sequence. On refusal the builder stops. On success
 the remaining requests, which get a table of the length asked for, determine

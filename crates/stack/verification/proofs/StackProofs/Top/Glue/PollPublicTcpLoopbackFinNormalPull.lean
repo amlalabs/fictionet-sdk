@@ -117,7 +117,7 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
     (report : LoopbackSoleNormalReport server)
     (quietClient : client.reports.pending = false)
     (quietExtra : ∀ row, extra = some row → row.reports.pending = false)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) :
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) :
     iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc ss =
       ok (true, ifc, loopbackNormalReportPulledSockets ss server client extra) := by
   have tcpPull := loopback_native_socket_drain_server_normal_report ss server client extra entry
@@ -132,7 +132,7 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
     rw [noLink]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
     have waits : sockets.udp.UdpSockets.waiting udpSockMem ss.udp = ok false := by
-      simp [sockets.udp.UdpSockets.waiting, udpCount]
+      simp [sockets.udp.UdpSockets.waiting, noUdp.count]
     rw [quiet.lastNow, show sockets.SocketSet.Insts.Fictionet_stackUpper.pull vecTcpSocketsMemory udpSockMem ss 0#u64 =
         ok out from StackEffect.socketSet_pull_transports_iff.mpr
           ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _, tcpPull, rfl⟩,
@@ -157,7 +157,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
     (quietClient : (loopbackPureAckSentRow receiver).reports.pending = false)
     (quietExtra : ∀ row, extra = some row → row.reports.pending = false)
     (udpErr : fourth.socketsAfter.udp.udp.send_error = none)
-    (udpCount : fourth.socketsAfter.udp.count = 0#usize)
+    (noUdp : NoUdpSocket fourth.socketsAfter.udp)
     (receive : let host : AppVecTcpHost := { fourth.socketsAfter.tcp.host with
         rows := loopbackTcpRowsOf closed (loopbackPureAckSentRow receiver) extra
         reports_owed := true
@@ -189,7 +189,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
   refine ⟨receive, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact bare_ip_loopback_pull_phase_server_normal_report fourth.ifcAfter _
     closed (loopbackPureAckSentRow receiver) extra entry entryAt fourth.quiet
-    rfl clock rfl report quietClient quietExtra udpErr udpCount
+    rfl clock rfl report quietClient quietExtra udpErr noUdp
 
 #print axioms loopback_native_socket_drain_server_normal_report
 #print axioms bare_ip_loopback_pull_phase_server_normal_report

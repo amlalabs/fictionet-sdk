@@ -40,7 +40,7 @@ private theorem setter_writes_none (shown : StepOf call step) {address : Option 
 theorem SynsFrom.kept (syns : SynsFrom s before g) (medium : s.medium = m.base.medium)
     (reached : PublicReached p before m) (low : call.LowerShown seen)
     (ordered : call.Ordered m next seen entries calls) (there : PublicReached p after next) (ran : RunStepOf call step)
-    (tells : Tells o s (r.and more) more g told step) (tcpNow : Nat) :
+    (tells : TellsOne o s r more g told step) (tcpNow : Nat) :
     SynsFrom s after (told.after o s step (r.and more) more tcpNow) := by
   intro ethernet x inside flow seq carries
   obtain ⟨-, went, -⟩ := tells.dials

@@ -71,12 +71,13 @@ variable {TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRow
   (tcpMemory : sockets.TcpMemory TM Entries Buffer RunRows Rows Owes)
   (udpMemory : sockets.UdpMemory UM UdpEntries Metas Payload UdpRows Addresses)
 
-theorem tcp_sockets_copies
+/-- A clone of the TCP sockets is these sockets on the clone of the layer. -/
+theorem tcp_sockets_clone
     {tcp : core.clone.Clone (fictionet_layer_tcp.Tcp TM Buffer RunRows Rows Owes)}
-    {entries : core.clone.Clone Entries} (ht : Copies tcp) (he : Copies entries) :
-    Copies (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory tcp entries) := by
-  intro x
-  have ht := ht x.host
+    {entries : core.clone.Clone Entries} (he : Copies entries)
+    {x : sockets.tcp.TcpSockets TM Entries Buffer RunRows Rows Owes} {copy}
+    (ht : tcp.clone x.host = ok copy) :
+    (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory tcp entries).clone x = ok { x with host := copy } := by
   have he := he x.entries
   simp [sockets.tcp.TcpSockets.Insts.CoreCloneClone.clone, ht, he]
 
@@ -90,15 +91,14 @@ theorem udp_sockets_clone
   have he := he x.entries
   simp [sockets.udp.UdpSockets.Insts.CoreCloneClone.clone, hu, he]
 
-/-- A clone of the socket set is the set on the clone of its UDP sockets. -/
+/-- A clone of the socket set is the set on the clones of its TCP and its UDP sockets. -/
 theorem set_clone
     {tcp : core.clone.Clone (sockets.tcp.TcpSockets TM Entries Buffer RunRows Rows Owes)}
     {udp : core.clone.Clone (sockets.udp.UdpSockets UM UdpEntries Metas Payload UdpRows Addresses)}
-    (ht : Copies tcp)
-    {x : sockets.SocketSet TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses} {copy}
-    (hu : udp.clone x.udp = ok copy) :
-    (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory tcp udp).clone x = ok { x with udp := copy } := by
-  have ht := ht x.tcp
+    {x : sockets.SocketSet TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows Addresses}
+    {tcpCopy udpCopy} (ht : tcp.clone x.tcp = ok tcpCopy) (hu : udp.clone x.udp = ok udpCopy) :
+    (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory tcp udp).clone x =
+      ok { x with tcp := tcpCopy, udp := udpCopy } := by
   simp [sockets.SocketSet.Insts.CoreCloneClone.clone, ht, hu]
 
 end StackClone

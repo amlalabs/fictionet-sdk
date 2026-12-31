@@ -88,7 +88,7 @@ section
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- The slot facts of a CLOSED row `row1` made from the live row `row0`. -/
 theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}

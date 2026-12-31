@@ -20,6 +20,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
+open TcpProtoSpec.HostCalls (tcpHostConfig)
 
 set_option autoImplicit false
 
@@ -80,7 +81,7 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (installed : InstallsCookieKey mem s₀ s₁ cookieKey)
     (s₂ : Tcp M Bf Rn Rw Ow) (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s₂ [] [] := by
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ (tcpHostConfig mem config arenas.rows) key cookieKey deviceMtu s₂ [] [] := by
   obtain ⟨H, -, noKey, noSent, -, settled⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
       cookieKey deviceMtu range

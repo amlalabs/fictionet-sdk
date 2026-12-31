@@ -44,7 +44,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {prepared : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -74,7 +74,7 @@ theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
   · exact Or.inr ⟨slot, c, chosen, ⟨n, hcnt1, below, read⟩, ready⟩
 
 theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -90,7 +90,7 @@ theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨bound, ready hd rfl⟩
 
 theorem prepare_some_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -106,7 +106,7 @@ theorem prepare_some_spec {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨burst_le_of_retryBurst_le mem bound, ready⟩
 
 theorem prepare_row_payload_bound {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {i : Usize}

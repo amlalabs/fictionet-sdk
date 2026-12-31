@@ -72,24 +72,28 @@ theorem receive_short {s : Socket M P} {hd : Usize} {out : Slice U8} {m : Meta}
   rw [front, bind_ok]
   simp only [longer, ↓reduceIte]
 
-/-- A receive writes the receive queue alone. -/
+/-- A receive writes the receive queue alone: it takes the oldest datagram, or leaves the queue. -/
 theorem receive_writes {s s' : Socket M P} {hd : Usize} {out out' : Slice U8} {answer}
-    (run : Socket.receive refM mutM refP mutP s hd out = ok (answer, s', out')) : ∃ rx, s' = { s with rx } := by
-  have writes {rx answer' out₁} (run : ok (answer', { s with rx }, out₁) = ok (answer, s', out')) : ∃ rx, s' = { s with rx } :=
-    ⟨rx, (Prod.mk.inj (Library.ok_pair_inj run).2).1.symm⟩
+    (run : Socket.receive refM mutM refP mutP s hd out = ok (answer, s', out')) :
+    ∃ rx, (rx = s.rx ∨ Queue.pop refM mutM refP mutP s.rx = ok rx) ∧ s' = { s with rx } := by
+  have writes {rx answer' out₁} (popped : rx = s.rx ∨ Queue.pop refM mutM refP mutP s.rx = ok rx)
+      (run : ok (answer', { s with rx }, out₁) = ok (answer, s', out')) :
+      ∃ rx, (rx = s.rx ∨ Queue.pop refM mutM refP mutP s.rx = ok rx) ∧ s' = { s with rx } :=
+    ⟨rx, popped, (Prod.mk.inj (Library.ok_pair_inj run).2).1.symm⟩
   unfold Socket.receive at run
   obtain ⟨oldest, _, run⟩ := Library.bind_ok_inv run
   cases oldest with
-  | none => exact writes run
+  | none => exact writes (.inl rfl) run
   | some m =>
     dsimp only at run
     split at run
-    · exact writes run
+    · exact writes (.inl rfl) run
     iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
-    · exact writes run
-    iterate 8 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    exact writes run
+    · exact writes (.inl rfl) run
+    iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, pop, run⟩ := Library.bind_ok_inv run
+    exact writes (.inr pop) run
 
 /-- What the record of the datagram `m`, whose run is in `pay`, says of it. -/
 structure HeldTells (hl : fictionet_interface_datagrams_with_ports.Held Usize) (pay : List U8) (m : Meta) : Prop where

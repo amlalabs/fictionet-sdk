@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type}
 (`.connectionClosing`), or it gives no octet. `traced` says that the RFC allows the entry. -/
 theorem receive_unchanged
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
     {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
@@ -58,7 +58,7 @@ theorem receive_unchanged
       TcpLayerTopRowsInvPlus.receiveSteps mem s nm (.ReceiveRead nm count, data)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (ans, out'))
     (traced : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
@@ -313,7 +313,7 @@ theorem receive_unchanged
 /-- A live row whose peer has closed and that has nothing unread refuses with "connection closing". -/
 theorem receive_closing
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
     {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
@@ -348,7 +348,7 @@ theorem receive_closing
 /-- A RECEIVE that gives no octet: none is unread and the data has not ended, or the caller has no room. -/
 theorem receive_none
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
     {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}

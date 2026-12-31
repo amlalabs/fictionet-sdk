@@ -23,7 +23,7 @@ namespace TcpLayerTopHandshakeArriveDispatch
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A listener that takes the pair drops a lone SYN from a mapped peer
 (`HostEv.dropped t a .mappedSyn`). The only changes are the host clock `eff`
@@ -64,11 +64,11 @@ theorem observe_listener_mapped_syn {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       form.At eff.val es ∧ OnTime form l es eff.val eff.val ∧
       (es = [.host (.dropped (form.clock l now) arr .mappedSyn)] ∧
         TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := eff } (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+        ∀ cs, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey deviceMtu s cs l →
-          EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l)
+          EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l)
             (.dropped (form.clock l now) arr .mappedSyn) true
-            ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩)) := by
+            ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩)) := by
   let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
@@ -80,10 +80,10 @@ theorem observe_listener_mapped_syn {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
-      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he true
-        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩) :=
+      EvOk (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen cs (toHostLog l) he true
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR⟩) :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]

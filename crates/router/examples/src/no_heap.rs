@@ -8,9 +8,15 @@ use fictionet_core::{Address, Cidr, PrefixTooLong};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
+
+const TCP: TcpBuffers = TcpBuffers::new()
+    .receive_bytes(1024)
+    .send_bytes(1024)
+    .early_runs(8);
 
 const TAP: usize = 0;
 const TUNNEL: usize = 1;
@@ -18,13 +24,7 @@ const TUNNEL: usize = 1;
 /// The network has the router for its device, which carries IP packets: it looks
 /// up no neighbours, and 3 places are the fewest there can be. So are 4 for answers
 /// to pings.
-const SOCKETS: Limits = Limits::new()
-    .tcp_sockets(2)
-    .tcp_receive_bytes(1024)
-    .tcp_send_bytes(1024)
-    .tcp_early_runs(8)
-    .neighbors(3)
-    .icmp_messages(4);
+const SOCKETS: Limits<'_> = Limits::new().tcp(&[(2, TCP)]).neighbors(3).icmp_messages(4);
 
 enum Side<T, U> {
     Tap(T),
@@ -131,11 +131,13 @@ where
 
     #[expect(clippy::large_stack_arrays, reason = "the memory of the whole network")]
     let mut memory = [MaybeUninit::uninit(); SOCKETS.memory_bytes()];
-    let mut net = Net::builder(HardwareAddress::Ip, secrets, SOCKETS)
+    let mut net = Net::builder_in(HardwareAddress::Ip, secrets, SOCKETS)
         .build_in(&mut memory, &mut router, now)
         .map_err(fictionet_net::Error::from)?;
     router.attach(&mut net)?;
-    let mut listener = net.listen(80).map_err(fictionet_net::Error::from)?;
+    let mut listener = net
+        .listen(80, 1, TCP, TcpOptions::new())
+        .map_err(fictionet_net::Error::from)?;
 
     loop {
         router.poll(now);

@@ -293,10 +293,10 @@ theorem incReopens_append_icmp_close {Secret M : Type}
 /-- Read the validated quote against the selected opening record. -/
 theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)
     (tuple : HasFourTuple row.state)
@@ -309,7 +309,7 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max) :
     icmpQuotedPair ie = some inc.pair ∧ ie.hard = true ∧ (ie.ipv6 = true ∨ ie.code ≠ 4) ∧
       ie.seqInFlight inc.agreed inc.proto = true ∧
-      ∀ t passive, IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+      ∀ t passive, IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed
         (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]) := by
   have matched := active.2.2.2
   have present : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? active.2.2.1

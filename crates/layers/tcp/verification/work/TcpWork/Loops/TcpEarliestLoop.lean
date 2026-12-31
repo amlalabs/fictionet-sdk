@@ -27,7 +27,7 @@ theorem Tcp.earliest_loop_rounds_le
     (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32) (i2 : Std.U64) (i3 : Std.Usize)
     (p : Prepared) (b : output.Built) (b1 b2 : Bool)
     (o2 : Option fictionet_interface_datagrams.TooBig) (cookieTick : Std.U32) (micros : Std.U64) (i4 : Std.U8) (i5 : Std.U64) (text_untimed : Bool) (i6 : Std.U64)
-    (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
+    (a1 : Array (Array Std.U32 4#usize) 256#usize)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
     (planWork : ∀ j row,
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →
@@ -39,7 +39,7 @@ theorem Tcp.earliest_loop_rounds_le
     (hcount : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       ok count) :
     Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 cm i2 i3 p b b1 b2 o2 cookieTick
-      micros i4 i5 text_untimed i6 a1 bs
+      micros i4 i5 text_untimed i6 a1
         count wake «at»)
       ((count.val - «at».val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
   generalize hk : count.val - «at».val = k
@@ -53,7 +53,7 @@ theorem Tcp.earliest_loop_rounds_le
     have hstep : (count.val - «at».val) * (2 + P) = (count.val - nxt.val) * (2 + P) + (2 + P) :=
       Counted.mul_step (2 + P) hnxtv (by scalar_tac)
     have IH : ∀ wake, Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 behind a o o1 cm i2 i3 p b b1 b2
-        o2 cookieTick micros i4 i5 text_untimed i6 a1 bs count wake nxt)
+        o2 cookieTick micros i4 i5 text_untimed i6 a1 count wake nxt)
         ((count.val - nxt.val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
       fun wake => ih _ (by scalar_tac) wake nxt rfl
     clear ih

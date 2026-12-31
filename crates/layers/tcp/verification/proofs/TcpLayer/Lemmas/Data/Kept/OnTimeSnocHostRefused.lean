@@ -57,7 +57,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop}
 
 /-! ## Clock, `latest`, `At`, and `NonDecreasing` helpers -/
 
-theorem latest_le_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_le_clock {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (now : U64) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
   Nat.le_max_right _ _
@@ -69,13 +69,13 @@ theorem latest_append_eq {E B U W D : Type} (r : Rfc E B U W D) (l es : List E) 
   | cons a t ih =>
     simp only [List.cons_append, Rfc.latest, ih, Nat.max_assoc]
 
-theorem time_le_latest_of_mem {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem time_le_latest_of_mem {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {e : CallsEv Msg} {te : Nat}
     (he : e ∈ l) (ht : e.time = some te) :
     te ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l :=
   HostCalls.latest_ge_of_mem he ht
 
-theorem time_le_clock_of_mem {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem time_le_clock_of_mem {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {e : CallsEv Msg} {te : Nat} (now : U64)
     (he : e ∈ l) (ht : e.time = some te) :
     te ≤ (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
@@ -94,7 +94,7 @@ theorem nonDecreasing_snoc {Message : Type} {l : List (CallsEv Message)} {ev : C
   rw [ht tb htb]
   exact hle a ha ta hta
 
-theorem nonDecreasing_append_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem nonDecreasing_append_at {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {t : Nat}
     (hnd : NonDecreasing l)
     (hle : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
@@ -116,7 +116,7 @@ theorem nonDecreasing_append_at {receiveBytes : Usize} {key : Std.Array U8 32#us
     rw [htb_eq]
     exact Nat.le_trans (time_le_latest_of_mem ha hta) hle
 
-theorem latest_snoc_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem latest_snoc_at {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
     (hle : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (ht : ev.time = some t) :
@@ -189,11 +189,11 @@ theorem kept_step {E B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
     rw [downs_append, Rfc.madeDown, List.flatMap_append]
     exact forall2_append hk.down hdown
 
-private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Usize}
+private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Nat → Usize}
     {key : Std.Array U8 32#usize} {l ext : List (CallsEv Msg)}
     (t : Nat) (ask : Above) (why : CallError)
-    (h : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (l ++ ext) (tcpCookieTags cookieKey)) :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
+    (h : UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (l ++ ext) (tcpCookieTags cookieKey)) :
+    UnmatchedIcmpOk (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.hostRefused t ask why] ++ ext) (tcpCookieTags cookieKey) := by
   intro i ti e he hp pair hpair cs hreads
   by_cases hleft : i < l.length
@@ -224,7 +224,7 @@ private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Usize}
       rw [htakes] at hreads ⊢
       exact h _ ti e he' hp pair hpair cs hreads
 
-theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_hostRefused {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (now : U64) (q : HostQ) (err : fictionet_interface_streams.tcp.TcpError)
@@ -275,7 +275,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
     simp only [tcpHostForm, HostCalls.form, CallsEv.time, ev, Option.some.injEq] at ht
     exact ht.symm
 
-theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_call_refused {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (q : HostQ) (nm : Nat) (call : UserCall)
@@ -307,7 +307,7 @@ theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usi
       Entry.time, ev, Option.some.injEq] at ht
     exact ht.symm
 
-theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_call_send {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (urgent : Bool)
@@ -337,7 +337,7 @@ theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
       Entry.time, ev, Option.some.injEq] at ht
     exact ht.symm
 
-theorem kept_snoc_call_receive {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_call_receive {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
@@ -367,7 +367,7 @@ theorem kept_snoc_call_receive {receiveBytes : Usize} {key : Std.Array U8 32#usi
       Entry.time, ev, Option.some.injEq] at ht
     exact ht.symm
 
-theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem kept_snoc_arrive_burst {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l burst : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (b : Bl) (nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
@@ -405,7 +405,7 @@ theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
 
 /-- The last three rules hold with a refusal the host makes by itself put inside the log, when
 a RECEIVE it refuses is told that the connection does not exist. -/
-private theorem lastRulesOk_insert_refused {Secret : Type} {cfgOf : Secret → LocalConfig}
+private theorem lastRulesOk_insert_refused {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
     {l m : List (CallsEv Msg)} {t : Nat} {ask : Above} {why : CallError}
     (h : LastRulesOk cfgOf secret tolPpm cfg (l ++ m) cookies)
@@ -425,7 +425,7 @@ private theorem lastRulesOk_insert_refused {Secret : Type} {cfgOf : Secret → L
     exact given nm rfl
   · exact old (List.mem_append_right _ after)
 
-theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem onTime_snoc_hostRefused {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} (now : U64) (ask : Above) (why : CallError)
     (given : ∀ nm, ask = .call nm .receive → why = .connectionDoesNotExist) :
     let r := tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)

@@ -13,11 +13,11 @@ namespace TcpProtoSpec.HostCalls.UnsentKept
 
 open HostForm
 
-variable {Message : Type} (lcfg : LocalConfig) (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat)
+variable {Message : Type} (config : HostForm.NamedConfig) (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat)
   (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
 
 /-- It may be kept for want of a route, and TCP's log does not say that it went. -/
-theorem kept_is_not_sent : sizeRefusalOk lcfg cs pre (.unsentSeg nm pair tx more (.refused .noRoute) false) ∧
+theorem kept_is_not_sent : sizeRefusalOk config cs pre (.unsentSeg nm pair tx more (.refused .noRoute) false) ∧
     toHostLog (Message := Message) [.unsentSeg nm pair tx more (.refused .noRoute) false] = [] :=
   ⟨.inl rfl, rfl⟩
 
@@ -34,7 +34,7 @@ theorem probe_starts_timer : ((probed empty).inits.drop 6).map (retryRuns agreed
   decide +kernel
 
 /-- A host that keeps a SYN, and no timer runs in any reading, is refused: its dial could stay open for ever. -/
-theorem no_timer_refuted {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+theorem no_timer_refuted {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop} {log : List (CallsEv Message)} (some_ : tx.seg.segLen ≠ 0)
     (reason : IpRefusal)
     (idle : ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies → timerRuns cs (toHostLog log) nm = false) :
@@ -48,7 +48,7 @@ theorem no_timer_refuted {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
   cases now
 
 /-- A host that keeps a segment of a connection its log does not name is refused. -/
-theorem no_connection_refuted {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem no_connection_refuted {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {settled : Nat → Nat → Prop} {log : List (CallsEv Message)}
     (reason : IpRefusal) (none_ : nm ∉ names (toHostLog log)) :
     ¬ (form Message cfgOf secret tolPpm cfg cookies settled).Allowed (log ++ [.unsentSeg nm pair tx more reason false]) := by
@@ -58,11 +58,11 @@ theorem no_connection_refuted {Secret : Type} {cfgOf : Secret → LocalConfig} {
   exact none_ named
 
 /-- A host that keeps a segment that is too large is refused. -/
-theorem too_large_refuted (limit : Nat) : ¬ sizeRefusalOk lcfg cs pre (.unsentSeg nm pair tx more (.tooLarge limit) false) :=
+theorem too_large_refuted (limit : Nat) : ¬ sizeRefusalOk config cs pre (.unsentSeg nm pair tx more (.tooLarge limit) false) :=
   fun ok => by cases ok.1
 
 /-- So is one that keeps a segment whose next hop did not answer. -/
-theorem no_answer_refuted : ¬ sizeRefusalOk lcfg cs pre (.unsentSeg nm pair tx more (.refused .localNetwork) false) := by
+theorem no_answer_refuted : ¬ sizeRefusalOk config cs pre (.unsentSeg nm pair tx more (.refused .localNetwork) false) := by
   rintro (no | no) <;> cases no
 
 end TcpProtoSpec.HostCalls.UnsentKept

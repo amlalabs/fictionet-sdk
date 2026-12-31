@@ -4,10 +4,12 @@
 //! nothing here. For [`Builder::build_in`](crate::Builder::build_in) it
 //! needs an array of [`Limits::memory_bytes`](crate::Limits::memory_bytes)
 //! octets. The rest is what code over any network's memory names
-//! ([`TcpMemory`], [`UdpMemory`], [`LinkMemory`], [`IpMemory`]).
+//! ([`TcpMemory`], [`UdpMemory`], [`LinkMemory`], [`IpMemory`]), and [`Capacity`], a
+//! part of the type of a [`Builder`](crate::Builder).
 
 pub use crate::iface::heap::NoHeap;
 pub use crate::iface::owned::{OwnedTcp, OwnedUdp};
+pub use crate::net::Capacity;
 /// In place of an allocator, in the type of a network on memory you lend.
 pub use fictionet_block::Borrowed;
 #[doc(no_inline)]

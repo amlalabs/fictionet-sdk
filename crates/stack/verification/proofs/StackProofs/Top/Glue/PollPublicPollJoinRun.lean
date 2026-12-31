@@ -138,7 +138,6 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
     P after.ifaceState.stack.last_now after.ifaceState.stack.link
   table : UdpSocketOccupiedTable p.udp after.sockets.udp m.udpRows
   rooms : UdpRoomsMade p.udp after.sockets.udp
-  queues : UdpSizesKept before.sockets.udp after.sockets.udp
   synced : PublicSynced p after m
 
 /-- What a step at the time `T` leaves of Link: its log grew by `es` while `h` passed. -/
@@ -299,7 +298,7 @@ theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ s
     | up t => exact List.eq_nil_iff_forall_not_mem.mp tcpUps t (List.mem_filterMap.mpr ⟨_, here, rfl⟩)
     | _ => exact tells
   · rw [publicStepSeen_udps dev] at here
-    exact List.eq_nil_iff_forall_not_mem.mp udpUps t (List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩)
+    exact absurd (List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩ : t ∈ ups udp) (List.eq_nil_iff_forall_not_mem.mp udpUps t)
 
 /-- What the four layers did in one step: what each of them logged and passed, and what the transports passed together. -/
 structure PublicStepDone (p : PublicProfile) where
@@ -393,7 +392,7 @@ theorem Stands.ran {before after : p.State} {m : PublicModel p}
     udpAnswered, merged,
     lower, upper, answered, one⟩ := stands
   obtain ⟨-, nextLog, quiet, crossing, ledger, owes, read_, logged, st, aligned, ledgerKept, noUdpCall⟩ := since
-  obtain ⟨tcpReports, udpErrors⟩ := written.merged merged
+  obtain ⟨tcpReports, udpErrors⟩ := written.merged merged tcpCalls
   have linkKept := m.base.link.m₁.kept left.related.choose_spec
   obtain ⟨crossedBefore, Hbefore, wasCrossing, wasRead, wasLinked, wasMerged, wasAnswered⟩ := at_.crossed.upper
   refine ⟨done.next m after.ifaceState.stack.ip, done.seen shown, publicStepSeen_follows dev ordinary nextLog ledgerKept,
@@ -420,7 +419,7 @@ theorem Stands.ran {before after : p.State} {m : PublicModel p}
     · show TcpLeftRel _ _ _ _ _ _ (tcpAtMtu after.sockets.tcp.host m.base.mtu) _ _
       rw [frame.synced.tcp_at_mtu]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
-        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms, frame.queues.queues at_.udp.queues,
+        ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms,
         ledgerKept.order at_.udp.order⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked lower⟩, ipRel.1.kept,
         tcpRel.1.1, st.kept.toKept, inside at_.crossed.inside,

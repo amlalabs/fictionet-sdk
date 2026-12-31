@@ -44,7 +44,7 @@ the retry and keeps SND.UNA, SND.MAX, the sent FIN and the state; the log
 grows by the backoff entries, none a segment of ours. -/
 theorem retry_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

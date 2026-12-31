@@ -62,7 +62,7 @@ CWR bits clear: `plan_noHigh` walks `output.Conn.plan` (every planner sets only 
 and ACK) and `plan_flags_noHigh` carries it to the prepared plan. -/
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
@@ -187,7 +187,7 @@ include C
 theorem mss_of_ctx :
     ∀ v ∈ (emitTx s' row inc hd out' seg).seg.mssValues,
       (emitTx s' row inc hd out' seg).seg.header.flags.syn = true ∧
-        v + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
+        v + 20 ≤ (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).mmsR := by
   dsimp only [emitTx]
   intro v hv
   obtain ⟨hmss, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
@@ -198,7 +198,7 @@ theorem mss_of_ctx :
   | true =>
     rw [hs] at hv; simp only [↓reduceIte, List.mem_singleton] at hv; subst hv
     refine ⟨C.hsyn.trans hs, ?_⟩
-    have ok : row.agreed.receive_mss.val + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
+    have ok : row.agreed.receive_mss.val + 20 ≤ (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).mmsR := by
       rw [C.hrm0.receive_mss_ok C.hft, TcpLayerDeviceMms.deviceMss_add_twenty]
       obtain ⟨_, hrel⟩ := C.hrelE
       have small : deviceMtu.val ≤ 65555 := by
@@ -209,7 +209,7 @@ theorem mss_of_ctx :
       cases TcpLayerDeviceMms.nativeVersion row.ends.network
       · exact Nat.le_refl _
       · exact TcpLayerDeviceMms.v6_le_v4 _ small
-    have hm : (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR ≤ 65515 :=
+    have hm : (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).mmsR ≤ 65515 :=
       TcpLayerDeviceMms.v4_le _
     have hlt : row.agreed.receive_mss.val < 65536 := by omega
     have hcast : (UScalar.cast UScalarTy.U16 row.incarnation.agreed.receive_mss).val =

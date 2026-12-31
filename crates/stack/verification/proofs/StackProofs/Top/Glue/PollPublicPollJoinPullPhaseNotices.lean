@@ -143,7 +143,6 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       context := rfl
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
-      queues := table.sizes
       synced := synced }
   have whole (native' : Stack.drain_link_up p.link.mem p.ip.mem (socketUpper p.tcp p.udp) start.stack before.sockets =
       ok (unlimitedStack drained, heard)) :

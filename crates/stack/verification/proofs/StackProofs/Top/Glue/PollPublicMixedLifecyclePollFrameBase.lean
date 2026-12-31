@@ -13,7 +13,7 @@ Lifts `UdpSocketsPollFrame` across every phase of `InterfaceOf.poll`:
 - `UdpSockets.pull_all`, `udp_step`, `tcp_step`, `turn`, and `close_sweeps`.
 
 Packages the result in `PollSocketPredPreserved`, supporting arbitrary
-`UdpCountInvariant` predicates and `UdpSocketTableInv udp ss.udp`. -/
+`UdpCountInvariant` predicates. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open _root_.Ip.Calls (IpMemory)

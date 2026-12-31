@@ -9,18 +9,19 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::time::Instant;
 use fictionet_net::{
     AcquiringOwnedNet, Builder, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Limits as RustLimits,
-    PollResult, Route, Secrets,
+    Net as RustNet, PollResult, Route, Secrets,
 };
 
 use crate::allocator::CAllocator;
 use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;
 use crate::error::{Code, code};
-use crate::memory::{self, Own, split};
+use crate::memory::{Own, Wanted, split};
 use crate::network::Network;
-use crate::state::{Net, Placed, Records, State, enter, run};
+use crate::state::{Net, Placed, Records, State, enter, run, tcp_records};
 use crate::types::{
-    Allocator as Functions, Cidr, Config, Device as CDevice, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits,
+    Allocator as Functions, Capacity, Cidr, Config, Device as CDevice, FAMILY_IPV4, FAMILY_IPV6,
+    Ip, Limits,
 };
 
 /// The secrets of `c`.
@@ -35,14 +36,17 @@ const fn secrets(c: &Config) -> Secrets {
     }
 }
 
-/// The settings of a network on `device`, for either memory.
-fn builder(config: &Config, limits: RustLimits, device: &Device) -> Builder<true> {
-    let hardware = if device.ethernet() {
+/// The hardware address of a network on `device`.
+fn hardware(config: &Config, device: &Device) -> HardwareAddress {
+    if device.ethernet() {
         HardwareAddress::Ethernet(EthernetAddress(config.mac))
     } else {
         HardwareAddress::Ip
-    };
-    let mut builder = fictionet_net::Net::builder(hardware, secrets(config), limits);
+    }
+}
+
+/// `builder` with the settings that either memory has.
+fn set<M>(mut builder: Builder<false, M>, config: &Config) -> Builder<true, M> {
     if config.has_cookie_key != 0 {
         builder = builder.syn_cookies(config.cookie_key);
     }
@@ -54,27 +58,29 @@ fn builder(config: &Config, limits: RustLimits, device: &Device) -> Builder<true
 ///
 /// # Safety
 ///
-/// Each pointer is null or valid for its type (the crate's rules).
+/// Each pointer, those in `*limits` too, is null or valid for its type and
+/// length (the crate's rules).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fnet_layout(limits: *const Limits, size: *mut usize) -> i32 {
     // SAFETY: the caller's contract.
-    let (limits, size) = unsafe { (value(limits), Put::new(size)) };
+    let (limits, size) = unsafe { (Wanted::read(limits), Put::new(size)) };
     code((|| {
         let size = size?;
-        size.put(memory::size(&limits?)?);
+        size.put(limits?.size()?);
         Ok(())
     })())
 }
 
 /// Makes a network on the `size` octets at `memory`, with the settings
-/// `*config` and the sockets `*limits` allows, on `*device`, at `now_us`.
+/// `*config` and the sockets of `*limits`, on `*device`, at `now_us`.
 /// Writes the network in `*net`. Nothing is allocated, now or later.
 ///
 /// # Safety
 ///
-/// Each pointer is null or valid for its type; `memory` is valid for
-/// writes of `size` octets, and the program neither moves nor touches them
-/// until `fnet_destroy`. Every callback of `*device` keeps its contract.
+/// `limits` is as for `fnet_layout`. Each other pointer is null or valid for
+/// its type; `memory` is valid for writes of `size` octets, and the program
+/// neither moves nor touches them until `fnet_destroy`. Every callback of
+/// `*device` keeps its contract.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fnet_new(
     memory: *mut u8,
@@ -86,8 +92,14 @@ pub unsafe extern "C" fn fnet_new(
     net: *mut *mut Net,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (config, limits, device, out) =
-        unsafe { (value(config), value(limits), value(device), Put::new(net)) };
+    let (config, limits, device, out) = unsafe {
+        (
+            value(config),
+            Wanted::read(limits),
+            value(device),
+            Put::new(net),
+        )
+    };
     code((|| {
         let (config, limits, device, out) = (config?, limits?, device?, out?);
         if memory.is_null() {
@@ -97,12 +109,22 @@ pub unsafe extern "C" fn fnet_new(
         let mut device = unsafe { Device::new(&device) }?;
         // SAFETY: the caller's contract for `memory`.
         let (own, sockets) = unsafe { split(memory, size, &limits) };
-        let rust = builder(&config, limits.rust(), &device).build_in(
-            sockets,
-            &mut device,
-            Instant::from_micros(now_us),
-        )?;
-        let Own { place, tcp, udp } = Own::cut(own, &limits)?;
+        let own = Own::cut(own, &limits);
+        // With no memory for the groups there is none for the sockets either:
+        // the network without any tells what else is wrong first.
+        let rust = own
+            .as_ref()
+            .map_or(RustLimits::new(), |own| own.limits(&limits));
+        let builder = RustNet::builder_in(hardware(&config, &device), secrets(&config), rust);
+        let rust = set(builder, &config)
+            .build_in(sockets, &mut device, Instant::from_micros(now_us))
+            .map_err(|e| match Code::from(e) {
+                Code::Memory => limits.size().err().unwrap_or(Code::Memory),
+                code => code,
+            })?;
+        let Own {
+            place, tcp, udp, ..
+        } = own?;
         // SAFETY: `place` is aligned, inside the caller's memory, and nothing
         // else is cut from its octets.
         out.put(unsafe { Placed::put(place, rust, tcp, udp, None) });
@@ -111,11 +133,12 @@ pub unsafe extern "C" fn fnet_new(
 }
 
 /// Makes a network on memory from `*allocator`, with the settings `*config`
-/// and the sockets `*limits` allows, on `*device`, at `now_us`. Writes the
-/// network in `*net`.
+/// and places for the sockets of `*capacity` (null: none yet), on `*device`,
+/// at `now_us`. Writes the network in `*net`.
 ///
-/// The blocks for `*limits` are asked for in this call. `FNET_ERR_ALLOCATION` when the
-/// allocator refuses one: the others have gone back to it then.
+/// More places are made when they are needed, and a socket takes its buffers
+/// when it opens. `FNET_ERR_ALLOCATION` when the allocator refuses a block of
+/// this call: the others have gone back to it then.
 ///
 /// # Safety
 ///
@@ -127,33 +150,49 @@ pub unsafe extern "C" fn fnet_new(
 pub unsafe extern "C" fn fnet_create(
     allocator: *const Functions,
     config: *const Config,
-    limits: *const Limits,
+    capacity: *const Capacity,
     device: *const CDevice,
     now_us: i64,
     net: *mut *mut Net,
 ) -> i32 {
     // SAFETY: the caller's contract.
-    let (allocator, config, limits, device, out) = unsafe {
+    let (allocator, config, capacity, device, out) = unsafe {
         (
             value(allocator),
             value(config),
-            value(limits),
+            optional(capacity),
             value(device),
             Put::new(net),
         )
     };
     code((|| {
-        let (functions, config, limits, device, out) =
-            (allocator?, config?, limits?, device?, out?);
+        let (functions, config, device, out) = (allocator?, config?, device?, out?);
+        let capacity = capacity.unwrap_or_default();
         // SAFETY: the caller's contract for `allocator`.
         let allocator = unsafe { CAllocator::new(&functions) }?;
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
-        let rust = builder(&config, limits.rust(), &device)
+        let mut builder = RustNet::builder(hardware(&config, &device), secrets(&config))
+            .tcp_capacity(capacity.tcp_sockets)
+            .udp_capacity(capacity.udp_sockets);
+        if capacity.tcp_resets > 0 {
+            builder = builder.tcp_resets(capacity.tcp_resets);
+        }
+        if capacity.neighbors > 0 {
+            builder = builder.neighbors(capacity.neighbors);
+        }
+        if capacity.packet_bytes > 0 {
+            builder = builder.packet_bytes(capacity.packet_bytes);
+        }
+        if capacity.icmp_messages > 0 {
+            builder = builder.icmp_messages(capacity.icmp_messages);
+        }
+        let rust = set(builder, &config)
             .allocator(allocator)
             .build(&mut device, Instant::from_micros(now_us))?;
-        let tcp = Records::from_allocator(limits.tcp_records()?, allocator)?;
-        let udp = Records::from_allocator(limits.udp_sockets, allocator)?;
+        let records = tcp_records(capacity.tcp_sockets).ok_or(Code::Layout)?;
+        let tcp = Records::from_allocator(records, allocator)?;
+        let udp = Records::from_allocator(capacity.udp_sockets, allocator)?;
         let place = allocator
             .allocate(Layout::new::<Placed<AcquiringOwnedNet<CAllocator>>>())
             .map_err(|_| Code::Allocation)?

@@ -4,11 +4,10 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.memory_QueueSizes
 public import FictionetNet.Groups.iface_build_unbound
 public import FictionetNet.Groups.iface_heap_Heap
-public import FictionetNet.Groups.iface_heap_with
-public import FictionetNet.Groups.iface_owned_queue
+public import FictionetNet.Groups.iface_owned_udp_memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,21 +29,15 @@ namespace fictionet_net
     Source: 'crates/net/src/iface/owned.rs' -/
 def iface.owned.udp_row
   {A : Type _} {H : Type _} (heapHeapInst : iface.heap.Heap H A) (heap : H)
-  (cfg : fictionet_layer_udp.memory.Config) :
+  (sizes : fictionet_layer_udp.memory.QueueSizes) :
   Result ((Option (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A))) × H)
   := do
-  let (o, heap1) ← iface.owned.queue heapHeapInst heap cfg
+  let (o, heap1) ← iface.owned.udp_memory heapHeapInst heap sizes
   match o with
   | none => ok (none, heap1)
-  | some rx =>
-    let (tx, heap2) ← iface.owned.queue heapHeapInst heap1 cfg
-    let (o1, heap3) ← iface.heap.with heapHeapInst heap2 rx tx
-    match o1 with
-    | none => ok (none, heap3)
-    | some p =>
-      let (rx1, tx1) := p
-      let s ← iface.build.unbound rx1 tx1
-      ok (some s, heap3)
+  | some memory =>
+    let s ← iface.build.unbound memory.rx memory.tx
+    ok (some s, heap1)
 
 end fictionet_net

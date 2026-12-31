@@ -593,7 +593,7 @@ theorem QuietUnput.of_prepare_none (rel : TcpRel mem laws config key cookieKey d
     (prepare_none_inv mem laws.rows s _ now count counted far quiet)
   obtain ⟨-, -, putOff, -, -⟩ := none_ rfl
   obtain ⟨_, _, _, again, after, _⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf
-    laws.runs laws.rows laws.owed config key).prepare now base.1
+    laws.runs laws.rows laws.owed (config.after l) key).prepare now base.1
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (quiet.symm.trans again)
   have hClock := prepare_clock_le quiet
   have time := max_lt far (TcpLayerStepClock.callTime_lt_far now)

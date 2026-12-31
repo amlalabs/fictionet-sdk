@@ -86,12 +86,12 @@ open TcpLayerTopTimersTickReads (tickTag) in
 /-- A positive abandoned SEND report is carried through the slot written back
 after the arrival. -/
 theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
     {row after : conn.Conn B E} {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (oldSlot : SlotSome mem s slot row) (state : row.state = .SynReceived)
@@ -126,11 +126,11 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       let nm := slotRecordId slot row
       let report := Report.abandoned after.reports.abandoned.val
       let es := [endEv nm inc.pair x m, .queueReport nm x.t report]
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       (∀ n, n ≠ nm → cs' n = cs n) ∧
       (∀ c ∈ cs' nm, c ∈ (cs nm).dropLast ∨ c = endedInc ∨ c = nextInc) ∧
       IncFacts endedInc ∧ IncFacts nextInc ∧
-      SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
+      SlotInv laws (config.places (slotRecordId slot row)) key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
       ClosedIncOk config key cookieKey deviceMtu (l ++ es) nm endedInc ∧
       (after.state ≠ .Closed → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm after nextInc) ∧
       (after.state = .Closed → ClosedIncOk config key cookieKey deviceMtu (l ++ es) nm nextInc))
@@ -188,7 +188,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     intro empty
     rw [empty] at member
     cases member
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+  have unmatched : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e present t feedback impossible
     change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
@@ -349,7 +349,7 @@ open TcpLayerTopHandshakeSynRecvToListen (listenNext) in
 /-- The returned listener preserves all native slot reads with its report
 already set on the row. -/
 theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E W O}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {clock eff : U64} {ro ao newAdvice : Bool} {row : conn.Conn B E}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
@@ -375,13 +375,13 @@ open TcpLayerTopTimersTickReturnReads (endIncWith) in
 open TcpLayerTopTimersTickLogParts (ClosedIncOk) in
 /-- A validated report leaves the ended reset record's protocol and timer
 obligations closed. The timed checks read the actual post-arrival host log. -/
-theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem passive_reset_closed_record {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l))
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)
     (reopenClean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
@@ -447,13 +447,13 @@ variable {M Bf Rn Rw Ow : Type}
 the slot's row's, its records from the SYN-RECEIVED row's against its last log (`hnew`,
 `endNext_rowsInvPlus`). -/
 theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
     (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hDue : DueInv deviceMtu mem laws s cs l)

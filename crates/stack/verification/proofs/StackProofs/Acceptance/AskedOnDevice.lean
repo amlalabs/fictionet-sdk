@@ -31,7 +31,7 @@ theorem Replay.went {o : Offsets} {s : Settings} {steps : List Step} {g : Progra
     have split : framesPassed (r.linkEvents ++ more.linkEvents) = framesPassed r.linkEvents ++ framesPassed more.linkEvents :=
       List.filterMap_append
     have sent : (told.sent ++ step.wrote.map (step.now, ·)).map Prod.snd = g.sent.map Prod.snd ++ step.wrote := by
-      rw [tells.sent, List.map_append, List.map_map]; simp [Function.comp_def]
+      rw [tells.1.sent, List.map_append, List.map_map]; simp [Function.comp_def]
     constructor
     · show (framesPassed (r.linkEvents ++ more.linkEvents)).filterMap wentOf = (told.sent ++ step.wrote.map (step.now, ·)).map Prod.snd
       rw [split, shown.frames, sent, List.filterMap_append, ih.1, List.filterMap_append, List.filterMap_map, List.filterMap_map]

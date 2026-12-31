@@ -48,11 +48,11 @@ theorem DatagramsWait.later (stands : WaitsStand (DatagramsWait p) before.ifaceS
 
 /-- **Every public call.** -/
 theorem DatagramsWait.step (call : PublicCall p before after) (reached : PublicReached p before m)
-    (there : PublicReached p after next) (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) :
+    (stands : WaitsStand (DatagramsWait p) before.ifaceState.stack before.sockets) :
     WaitsStand (DatagramsWait p) after.ifaceState.stack after.sockets :=
-  (DatagramsWait.kept p).public_call call reached stands
-    (DatagramsWait.later stands)
-    (fun alone => stands.waits.public_call call alone reached.udp there.udp)
+  have ⟨_, _, _, there⟩ := public_call_steps call reached
+  (DatagramsWait.kept p).public_call call reached stands (DatagramsWait.later stands)
+    fun alone => stands.waits.public_call call alone reached.udp there.udp
 
 /-- **Any sequence of public calls.** -/
 theorem DatagramsWait.trace (calls : PublicTrace p before after) (reached : PublicReached p before m)
@@ -62,7 +62,7 @@ theorem DatagramsWait.trace (calls : PublicTrace p before after) (reached : Publ
   | nil => exact stands
   | cons call _ ih =>
     obtain ⟨_, _, _, next⟩ := public_call_steps call reached
-    exact ih next (DatagramsWait.step call reached next stands)
+    exact ih next (DatagramsWait.step call reached stands)
 
 #print axioms DatagramsWait.start
 #print axioms DatagramsWait.step

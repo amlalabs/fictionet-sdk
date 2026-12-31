@@ -49,9 +49,11 @@ structure TcpRowWritten (set set' : p.Sockets) (h : sockets.TcpHandle)
   generation : new.generation = old.generation
   others : ∀ row e, row ≠ h.row → (TcpEntryAt set' row e ↔
     ∃ e₀, TcpEntryAt set row e₀ ∧ e = tcpEntryAfterCalls (UScalar.cast .Usize row) e₀ calls)
-  length : ∃ es es', p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es ∧
-    p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es' ∧ es'.length = es.length
   epoch : set'.tcp.epoch = set.tcp.epoch
+
+/-- Nothing was written. -/
+theorem TcpRowWritten.refl (named : TcpNamed set h e) : TcpRowWritten set set h [] e e :=
+  ⟨named, named.2.1, rfl, fun _ _ _ => ⟨fun at_ => ⟨_, at_, rfl⟩, fun ⟨_, at_, is⟩ => is ▸ at_⟩, rfl⟩
 
 private theorem slot_apart {row other : U32} (ne : row ≠ other) :
     (UScalar.cast .Usize row : Usize) ≠ UScalar.cast .Usize other := fun same =>
@@ -106,7 +108,7 @@ theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry
   cases Library.ok_inj (read.symm.trans again)
   refine ⟨old, here, fun new here' generation => ⟨⟨minted, (tcpEntryAt_iff read).2 here, tag⟩,
     (tcpEntryAt_iff read').2 here', generation, fun row e ne =>
-      tcpEntryAt_after read read' length fun e => others _ e (slot_apart ne), ⟨es, es', read, read', length⟩, epoch⟩⟩
+      tcpEntryAt_after read read' length fun e => others _ e (slot_apart ne), epoch⟩⟩
 
 /-- The reports that TCP handed up, written in the entry of a socket and in the ledger. -/
 theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoch = set.tcp.epoch)
@@ -121,7 +123,8 @@ theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoc
       abandoned := ?_
       options := by rw [kept]; exact is.options
       room := by rw [kept, epoch]; exact is.room
-      dated := by rw [kept, epoch]; exact is.dated }
+      dated := by rw [kept, epoch]; exact is.dated
+      follows := by rw [kept]; exact is.follows }
   all_goals
     have nm := is.nm
     cases has : e.opened with
@@ -159,7 +162,7 @@ structure TcpHandleHeld (o : Offsets) (s : Settings) (set : p.Sockets) (g : Prog
 theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWritten set set' h calls old new)
     (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (· = UScalar.cast .Usize h.row) set.tcp.host
       set'.tcp.host)
-    (places : TcpPlaces s set'.tcp) (same : Program.SameOthers h g g') (rows : g'.tcpRows = g.tcpRows)
+    (same : Program.SameOthers h g g') (rows : g'.tcpRows = g.tcpRows)
     (once : g'.tcps.Nodup) (here : TcpHandleHeld o s set' g' r' h calls new)
     (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = UScalar.cast .Usize h.row)
@@ -187,7 +190,6 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     { tcps := fun k => ?_
       tcpOnce := once
       unheld := fun k not_ => ?_
-      tcpPlaces := places
       tcp := fun k e named => ?_
       leaving := fun row e at_ left => ?_
       tcpRows := fun row e at_ => ?_
@@ -243,7 +245,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     · obtain ⟨rfl, -, rfl⟩ := on_row named row
       exact here.ahead nm has
     · obtain ⟨e₀, was, rfl⟩ := (off_row row).1 named
-      rw [(keeps _ _).2.2.2.2.2.2.2.2]
+      rw [(keeps _ _).2.2.2.2.2.2.2.2.1]
       exact ahead k e₀ nm (fun is => row (is ▸ rfl)) was has
 
 /-- `set_options` that is taken writes the settings of the options asked for, and makes no host call but SETs on the

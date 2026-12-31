@@ -55,7 +55,7 @@ namespace TcpLayerTopAssemblyDischarges
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A refusal that puts nothing off keeps `TcpTopInvPlus`, a wait that it ends is told, and the loss was due. -/
 private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -73,7 +73,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   have rel := H.toRel
   have due : f ≠ .NoRoute ∧ f ≠ .Arguments :=
     ⟨fun is => waits ⟨⟨at_, selected⟩, .inr is⟩, fun is => waits ⟨⟨at_, selected⟩, .inl is⟩⟩
@@ -98,13 +98,13 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     rw [h1]; omega
   obtain ⟨next, hnext, _⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) fits)
   have turnBound : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n →
-      0 < n.val → (if next < cnt then next else 0#usize).val < n.val := by
-    intro n hn pos
+      (if next < cnt then next else 0#usize) = 0#usize ∨ (if next < cnt then next else 0#usize).val < n.val := by
+    intro n hn
     rw [hcnt] at hn
     obtain rfl := ok_inj hn
     split
-    · rename_i lt; exact lt
-    · exact pos
+    · exact .inr ‹_›
+    · exact .inl rfl
   -- a row table that reads as the prepare's, but for the chosen row with its
   -- path MSS set to `pm`: the table `unsent_chosen` writes back, and its run
   have table : ∀ (pm : U64) (t_ref : Rw),
@@ -147,9 +147,9 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           cfgPath deviceMtu rb key v inc2.proto = cfgPath deviceMtu rb key v inc.proto) →
         RowPathCong deviceMtu (TcpLayerSentFrame.setPath pm r) inc2) →
       (∀ (cs₀ : Nat → List (Inc Msg)) (tx : Tx) (more : SendMore),
-        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-        sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
+        sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true)) →
       ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
@@ -160,7 +160,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
         SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
     obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told, lost, skips⟩ :=
@@ -224,12 +224,12 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       simp only [hmut₀, bind_ok, uncurry_apply_pair, keptRun, lowered, ↓reduceIte]
     -- whether the limit lowers the log's path limit, under every reading
     have named := hrm0.in_names
-    have lowersRead : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+    have lowersRead : ∀ cs₀, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
         tcpEndpointConfig (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-        lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
+        lowersPath (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
           (slotRecordId at_ row) inc.pair limit.val =
           decide (fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
-            limit.val < cfgPath deviceMtu config.receive_bytes key (pairVersion inc.pair) inc.proto) :=
+            limit.val < cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (pairVersion inc.pair) inc.proto) :=
       fun cs₀ hr₀ => TcpLayerSizeRefusal.lowersPath_last config.receive_bytes key hR hr₀ named
         hcs_nm (hRows.reopen_no_syn_data _ named) (hRows.listen_start_clean _ named)
         (H'.opened.first _) hrm0.not_ended
@@ -238,14 +238,14 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       rw [← hrm0.pair_eq four]
       unfold endsToPair pairVersion rowIpVersion
       cases row.ends.network <;> rfl
-    by_cases lowersLimit : limit.val < cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto
+    by_cases lowersLimit : limit.val < cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (rowIpVersion row) inc.proto
     · -- the limit lowers the path limit: logged `pathLimited … true`
       obtain ⟨back, hmut, backCount, backRow⟩ := table pm _ tCount tRow
       have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
           fixedHeaderLen + leastDeviceMss ≤ limit.val ∧
             limit.val < cfgPath deviceMtu rb key' (rowIpVersion row) inc.proto := by
         intro rb key'
-        rw [TcpLayerSizeRefusal.cfgPath_indep rb config.receive_bytes key' key]
+        rw [TcpLayerSizeRefusal.cfgPath_indep rb (config.receive_bytes (slotRecordId at_ row)) key' key]
         refine ⟨?_, lowersLimit⟩
         unfold fixedHeaderLen leastDeviceMss
         omega
@@ -254,7 +254,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
           turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pmVal atLeast sendFits lowersAll
           (fun cs₀ hr₀ => by
             rw [lowersRead cs₀ hr₀, versionRead]
-            exact decide_eq_true (lowersAll config.receive_bytes key))
+            exact decide_eq_true (lowersAll (config.receive_bytes (slotRecordId at_ row)) key))
       refine ⟨_, es', ?_, hPlus, hAt, hOn, ⟨row, hslot, .inr told⟩, lost, skips⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
@@ -265,12 +265,12 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
         (fun r inc2 hpath hfour hends hagreed _ hpm hpl =>
           TcpLayerSizeRefusal.setPath_pathCong_kept atLeast limit.hBounds pmVal sendFits
             (fun rb key' => by
-              rw [TcpLayerSizeRefusal.cfgPath_indep rb config.receive_bytes key' key]
+              rw [TcpLayerSizeRefusal.cfgPath_indep rb (config.receive_bytes (slotRecordId at_ row)) key' key]
               omega)
             hpath hfour hends hagreed hpm hpl)
         (fun cs₀ tx more hr₀ => by
           refine ⟨rfl, ?_⟩
-          show lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
+          show lowersPath (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
             (slotRecordId at_ row) inc.pair limit.val = false
           rw [lowersRead cs₀ hr₀, versionRead]
           exact decide_eq_false (fun lowers => lowersLimit lowers.2))
@@ -398,7 +398,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       fun _ here => by
         obtain rfl := List.mem_singleton.mp here
         exact ⟨by simp only [reason]; split <;> simp, fun _ is => (by simp only [reason] at is; split at is <;> cases is), plain.plain⟩,
-      .of_slot step hR plain.reads rows' plain.skips⟩
+      .of_slot step hR plain.reads hRows rows' plain.skips⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,
@@ -455,7 +455,7 @@ theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       SegmentTold mem at_ s' s'' es' ∧ LossesDue es' ∧
-      SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   by_cases waits : TcpEffect.PutsOff s' f
   · obtain ⟨_, slot, -⟩ := prepare_row_origin_spec now hd at_ H.toRel prep selected H'.toRel
     exact put_off_step now hd at_ H prep selected H' waits slot

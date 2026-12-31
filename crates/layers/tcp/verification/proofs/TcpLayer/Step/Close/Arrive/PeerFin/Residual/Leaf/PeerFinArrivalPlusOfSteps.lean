@@ -181,7 +181,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
       (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process
             (arv.ce && rxInWin c arv.segment && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m]) := by
       simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
@@ -191,7 +191,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
     -- `adv_reaction_ok_pinned_any` (our FIN is unsent, so the log is not LAST-ACK)
     have hs0 : (¬ c.send.una.val < ack.val ∧ pinCong c c2 c' ack = none ∧
         pinCwndRed c c2 ack sg = false) ∨
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+        AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (sampOf (runsLaw laws) c sg.stamps ack tv)) m (rttOf (runsLaw laws) c sg.stamps ack tv) none (pinCong c c2 c' ack)
           (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
@@ -265,7 +265,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
       (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+        smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
             [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m]) := by
       simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
@@ -455,7 +455,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
           (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet
           hsyn
         have hsmssCap : c.congestion.mss.val ≤
-            smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
+            smssCap (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed
               (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process
                 (arv.ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m]) := by
           simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
@@ -474,7 +474,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey device
         -- `adv_reaction_ok_pinned_any` (we closed first, so the log is not LAST-ACK)
         have h0 : (¬ c.send.una.val < ack.val ∧ pinCong c c2 c' ack = none ∧
             pinCwndRed c c2 ack sg = false) ∨
-            AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
+            AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
               (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf (runsLaw laws) c sg.stamps ack tv)) m
               (rttOf (runsLaw laws) c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
           by_cases hadv : c.send.una.val < ack.val
@@ -533,7 +533,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Quiet peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
 theorem peerFin_arrival_quiet_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -548,7 +548,7 @@ theorem peerFin_arrival_quiet_plus_of_steps
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
 theorem peerFin_arrival_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.TcpOpened
 import StackProofs.Top.Accept.TellsCalls
+import StackProofs.Top.Glue.PollTcpBareRow
 import StackProofs.Top.Glue.PollTcpListenHeld
 import TcpLayer.Top.Calls.StillOpen
 
@@ -7,6 +8,7 @@ import TcpLayer.Top.Calls.StillOpen
 
 * `StandsWith.around_of_refused`: its calls, for `listen`, `connect` and `accept`.
 * `noRoomForReset_of_held`, `noRoomForResets_of_held`: the queue of resets has no place.
+* `StandsWith.has_memory`: want of memory is no reason, since each socket has some.
 * `StandsWith.listen_refused`: why the host refused the passive OPEN of `listen` (RFC 9293 3.10.1). No name is left; or
   the reset of the last connection has no place; or the socket has a connection that is not over. -/
 
@@ -89,10 +91,36 @@ theorem noRoomForResets_of_held {next : p.TcpTable} {slot : Usize} {row : fictio
   · exact absurd (rel.unopened slot late there (same.trans unopened.generation)).reset owes
   · exact ⟨_, has, named⟩
 
-theorem StandsWith.listen_refused {endpoint : sockets.ListenEndpoint} {next : p.TcpTable} {more : Records}
+/-- The row of a socket has memory after calls that brought it none: it had some before them. -/
+theorem StandsWith.has_memory {opens : Usize → Prop} {next : p.TcpTable} {slot : Usize}
+    {row : fictionet_layer_tcp.conn.Conn p.B p.G} (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
+    (at_ : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
+    (owner : g.nm handle = none ∧ TcpEffect.Unopened row ∨
+      g.nm handle = some ⟨slot, row.generation⟩ ∧ row.generation ≠ 0#u64 ∧ row.orphaned = false)
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (none_ : BringNone calls) :
+    ¬ TcpTop.Bare p.tcp.fictionet_layer_tcpmemoryMemoryInst next.host ⟨slot, row.generation⟩ := by
+  intro bare
+  have without := (ran_at stands.holds made).bare_before (tcpRel_of_reached stands.reached stands.records stands.holds)
+    none_ bare
+  obtain ⟨_, _, -, -, held, -⟩ := stands.program.tcp_row minted at_
+  refine absurd (stands.places.has handle held) ?_
+  rw [← stands.memory_known handle held, Program.memory]
+  rcases owner with ⟨unnamed, unopened⟩ | ⟨has, -⟩
+  · obtain rfl := tcp_row_of_slot at_
+    rw [unopened.generation, TcpProtoSpec.HostCalls.tcpNameId, u32_cast_usize_val] at without
+    rw [unnamed]
+    simp only [UScalar.ofNatCore_val_eq, Nat.add_zero] at without
+    exact without
+  · rw [has]
+    exact without
+
+theorem StandsWith.listen_refused {opens : Usize → Prop} {endpoint : sockets.ListenEndpoint} {next : p.TcpTable} {more : Records}
     (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
     (run : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint =
       ok (.Err .InvalidState, next))
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls next)
+    (named : tcpListenCalls p.tcp before.sockets.tcp handle endpoint = ok calls)
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu next.host s.mtu) (r.and more).tcpLog (r.and more).tcpEvents) :
     NamesUsed (r.and more) ∨ NoRoomForReset s (r.and more) g handle ∨
@@ -107,7 +135,8 @@ theorem StandsWith.listen_refused {endpoint : sockets.ListenEndpoint} {next : p.
   have seat := TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer (related_counted rel₀) read
   have owned : row.orphaned = false := owner.elim (·.2.owned) (·.2.2)
   have found := tcp_listen_refused (nm := ⟨slot, row.generation⟩) rel₀ at_ ⟨rfl, row, seat, rfl, owned, rfl⟩ run
-  rw [or_assoc] at found
+  rw [or_assoc, or_assoc] at found
+  have found := found.resolve_left (stands.has_memory minted at_ owner made (tcp_listen_bring_none p.storage.tcpEntries run named))
   refine found.imp (fun last => (stands.counted.used stands.reached stands.records last).and _) fun found => ?_
   rcases found with held | ⟨open_, -, late, there, same, -, is⟩
   · exact .inl (noRoomForReset_of_held rel owner held)

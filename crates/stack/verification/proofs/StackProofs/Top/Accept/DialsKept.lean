@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.Tells
+import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Accept.UserCalls
 
 /-! # The dials of the ledger, tied to the records and to the frames
@@ -142,31 +142,16 @@ theorem DialsKept.dial {s : Settings} {g : Program} {r : Records} (kept : DialsK
     simp only [List.map_cons, List.map_nil, List.mem_singleton] at there
     exact there ▸ other d dialled
 
-theorem Relisted.dialsKept {calls : List UserCall} {g t : Program} {s : Settings} {r r' : Records}
-    {row : sockets.TcpHandle} {listener : sockets.listener.Listening} (kept : DialsKept s g r')
-    (a : Relisted calls g t r row listener) : DialsKept s t r' := by
-  obtain ⟨_, n, -, -, rfl, -⟩ := a
-  exact kept.opened row n _
-
-theorem NextRow.dialsKept {calls : List UserCall} {g t : Program} {s : Settings} {r r' : Records}
-    {listener rest : sockets.listener.Listening} (kept : DialsKept s g r') (a : NextRow calls g t s r listener rest) :
-    DialsKept s t r' := by
-  rcases a with ⟨-, -, rfl, -⟩ | ⟨row, -, -, -, rel⟩
-  · exact kept
-  · obtain ⟨_, n, -, -, rfl, -⟩ := rel
-    refine DialsKept.opened ?_ row n _
-    exact kept.same rfl
-
 /-- **What a call told keeps the dials**, on the records with what came in the call. -/
-theorem Tells.dialsKept {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (tells : Tells o s (r.and more) more g told step) (kept : DialsKept s g (r.and more)) :
+theorem TellsOne.dialsKept {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
+    (tells : TellsOne o s r more g told step) (kept : DialsKept s g (r.and more)) :
     DialsKept s told (r.and more) := by
   obtain ⟨tt, tu, ti⟩ := tells
   generalize step.call = call at tt tu ti
   cases call <;> (try exact (ti rfl) ▸ kept)
   case tcpAdd answer =>
     rcases answer with h | e
-    · obtain ⟨-, -, -, -, rfl⟩ := tt
+    · obtain ⟨-, -, -, -, _, -, rfl⟩ := tt
       exact (kept.withoutTcp h).same rfl
     · exact tt.2.1 ▸ kept
   case tcpListen h at_ answer =>
@@ -179,19 +164,6 @@ theorem Tells.dialsKept {o : Offsets} {s : Settings} {r more : Records} {g told 
     · obtain ⟨-, c, n, source, port, ⟨before, after, calls, -⟩, -, -, ⟨row, rfl⟩, rfl, -⟩ := tt
       exact kept.dial h n ⟨source, port, remote⟩ step.now
         ⟨row, userCalls_of_more (by rw [calls]; simp) r.tcpEvents⟩
-    · exact tt.2.1 ▸ kept
-  case tcpAccept listener answer rest =>
-    rcases answer with (_ | h) | e
-    · obtain ⟨-, -, ma⟩ := tt
-      generalize listener.row = held at ma
-      cases held with
-      | none => exact NextRow.dialsKept kept ma
-      | some h =>
-        obtain ⟨-, x⟩ := ma
-        rcases x with ⟨-, rfl, -⟩ | rel
-        · exact kept
-        · exact rel.dialsKept kept
-    · exact NextRow.dialsKept kept tt.2.2.2.1
     · exact tt.2.1 ▸ kept
   case tcpClose h answer =>
     cases answer <;> obtain ⟨-, rfl, -⟩ := tt <;> exact kept.ending h _
@@ -275,7 +247,7 @@ theorem DialsKept.after {s : Settings} {g : Program} {r : Records} (kept : Dials
 
 /-- **Every call keeps the dials.** -/
 theorem DialsKept.step {o : Offsets} {s : Settings} {r more : Records} {g told : Program} {step : Step}
-    (kept : DialsKept s g r) (tells : Tells o s (r.and more) more g told step) (tcpNow : Nat) :
+    (kept : DialsKept s g r) (tells : TellsOne o s r more g told step) (tcpNow : Nat) :
     DialsKept s (told.after o s step (r.and more) more tcpNow) (r.and more) :=
   (tells.dialsKept (kept.and more)).after o step (r.and more) more tcpNow
 

@@ -16,7 +16,7 @@ namespace TcpLayerTopHandshakeHostSpecs
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- An event of the host in a log of its own events has the time of one of them. -/
-theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
+theorem mem_toHostLog_of_own_time {recvCap : Nat → Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}
     (hown : ∀ e ∈ tail, (tcpHostForm recvCap deviceMtu key (tcpCookieTags cookieKey)).Own e)
     {b : HostEv Msg} (hb : b ∈ toHostLog tail) {tb : Nat} (htb : b.time = some tb) :

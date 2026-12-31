@@ -21,6 +21,8 @@ call keeps it (`TcpDueKept.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
+open TcpLayerTopJoin (SettleSized settleWith)
+
 set_option autoImplicit false
 
 namespace StackAccept
@@ -48,20 +50,20 @@ theorem TcpDueKept.start (start : PublicNetStart p after) (reached : PublicReach
 private theorem covers_kept {ss next : p.Sockets} {clock : U64}
     (kept : ∀ {I : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → Prop},
       (∀ {a next up time}, I a → TcpTop.pull p.tcp.fictionet_layer_tcpmemoryMemoryInst a time = ok (up, next) → I next) →
-      (∀ {a next at_ did}, I a →
-        fictionet_layer_tcp.Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst a at_ = ok (did, next) → I next) →
+      (∀ {a next at_ did memoryOf sizes}, I a → SettleSized p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf sizes →
+        settleWith p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf a at_ sizes = ok (did, next) → I next) →
       I ss.tcp.host → I next.tcp.host ∧ next.tcp.due_at = ss.tcp.due_at)
     (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock := by
   unfold TcpDueCovers at *
-  rw [(kept (I := fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial) trivial).2]
+  rw [(kept (I := fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) trivial).2]
   exact covers.imp_right fun idle => (kept (I := (TcpTop.IdleUntil _ · ss.tcp.due_at))
-    (fun idle pull => idle.pull p.storage.tcpLayer pull) (fun idle settle => idle.settle p.storage.tcpLayer settle) idle).1
+    (fun idle pull => idle.pull p.storage.tcpLayer pull) (fun idle _ settle => idle.settle p.storage.tcpLayer settle) idle).1
 
 private theorem finish_covers {ss next : p.Sockets} {swept : Bool} {now clock : U64}
     (run : sockets.upper.SocketSet.finish_poll p.tcp p.udp ss now = ok (swept, next))
     (covers : TcpDueCovers p ss.tcp clock) : TcpDueCovers p next.tcp clock :=
   let ⟨_, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
-  covers_kept (fun pull settle held => let ⟨held, due, _⟩ := finish_egress_poll_keeps pull settle sweep held; ⟨held, due⟩)
+  covers_kept (fun pull settle held => let ⟨held, due, _⟩ := finish_egress_poll_keeps p.storage.tcpMemory pull settle sweep held; ⟨held, due⟩)
     (covers.imp_right fun idle => idle.held_text_waits p.storage.tcpLayer waits)
 
 /-- The loop of a sending poll and its sweep. -/
@@ -74,7 +76,7 @@ private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : time
     TcpDueCovers p next.tcp mid.ifaceState.stack.last_now :=
   let ⟨_, answered, _⟩ := egress_loop_answered loop
   covers_kept (fun pull settle held =>
-      let ⟨held, due, _⟩ := end_egress_poll_keeps (fun _ => pull) settle sweep held; ⟨held, due⟩)
+      let ⟨held, due, _⟩ := end_egress_poll_keeps p.storage.tcpMemory (fun _ => pull) settle sweep held; ⟨held, due⟩)
     (egress_loop_tcp_covers (public_poll_step_laws p) answered here covers)
 
 /-- No call takes the clock of the stack back: it goes with that of the interface. -/
@@ -192,7 +194,7 @@ private theorem TcpDueKept.unclocked (kept : TcpDueKept before) (reached : Publi
   · have covers := kept.covers
     unfold TcpDueCovers at *
     rw [due]
-    exact covers.imp_right (idle p.storage.tcpLayer _)
+    exact covers.imp_right (idle p.storage.tcpLayer p.storage.tcpMemory _)
 
 /-- **Every public call** keeps the deadline. -/
 theorem TcpDueKept.step (kept : TcpDueKept before) (reached : PublicReached p before m)

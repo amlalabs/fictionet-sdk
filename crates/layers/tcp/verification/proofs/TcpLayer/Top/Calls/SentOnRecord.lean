@@ -26,7 +26,7 @@ theorem entry_on_record (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     (opened : .conn nm ⟨pair, some (.active port remote), .entry (.user t (.openActive here b route))⟩ ∈
       toHostLog (project l))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     {c : Inc Msg} (member : c ∈ cs nm) {e : Entry Msg} (inside : e ∈ entries c.log) (own : ∀ y m, e ≠ .received y m)
     (whole : ∀ t bytes o, e ≠ .optionReset t bytes o) : ∃ x ∈ subLog nm (toHostLog (project l)), x.ev = .entry e := by
@@ -41,7 +41,7 @@ theorem entry_on_record (rel : TcpRel mem laws config key cookieKey deviceMtu s 
   · exact (whole t bytes o is).elim
 
 /-- A segment that a log sent is an entry of it. -/
-theorem sent_in_log {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem sent_in_log {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
     {nm : Nat} (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log) {c : Inc Message}
     (member : c ∈ cs nm) {tx : Tx} (sent : tx ∈ txs c.proto) : ∃ more, .sent tx more ∈ entries c.log := by

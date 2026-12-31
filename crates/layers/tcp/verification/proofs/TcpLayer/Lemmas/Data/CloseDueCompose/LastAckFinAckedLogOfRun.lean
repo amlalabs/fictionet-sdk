@@ -113,7 +113,7 @@ section LastAckClosed
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-! ## Section 3: `lastAckFinAckedLog` discharge (due and quiet `LAST-ACK`) -/
 
@@ -129,7 +129,7 @@ theorem lastAck_finAckedLog_of_run
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .LastAck)
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (late : row.retrans.probe_owed = .Owed → 0 < row.now.val)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -147,7 +147,7 @@ theorem lastAck_finAckedLog_of_run
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
       x.d.action = .process ∧
-      FinAckedLog deviceMtu config.receive_bytes key net dst inc x rsE
+      FinAckedLog deviceMtu (config.receive_bytes (slotRecordId i row)) key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
   let now1 : U64 := arrivalClock s now
@@ -231,7 +231,7 @@ theorem lastAck_finAckedLog_of_run
   have hst6 : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck :=
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr state))))
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu) key
       (netSwap (TcpSegmentRfc.netOf net0)) 0 inc.agreed inc.proto := hev_inc.2.2.2.2.1
   have hsyns_ne : ourSyns inc.proto ≠ [] :=
     TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hrmi.not_ended hph
@@ -269,8 +269,8 @@ theorem lastAck_finAckedLog_of_run
   obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hrun_fin
   have hreset := hRows0.live_no_reset i row hslot (by rw [state]; exact conn.State.noConfusion)
-  have hwf_now : TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs0 l i row0 :=
-    TcpLayerTopCloseFrame.slotWf_now laws config hwf0 rfl hle
+  have hwf_now : TcpLayerTopCloseFrame.SlotWf laws (config.places (slotRecordId i row)) deviceMtu cs0 l i row0 :=
+    TcpLayerTopCloseFrame.slotWf_now laws (config.places _) hwf0 rfl hle
   have inactive0 : row0.state ≠ .SynReceived := by rw [state]; exact conn.State.noConfusion
   have hunsent0 := TcpLayerArrive.syn_ack_unsent_false
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -282,7 +282,7 @@ theorem lastAck_finAckedLog_of_run
     row0 sg0 bytes0 _ _ _ reply final row0 hrun hrst hunsent0 hchecks
     (TcpLayerTopDataGeneralOpenBranch.post_syn_of_no_syn _ _ _ _ row0 sg0 hsyn) hack_flag
   obtain ⟨hdrop, -, -, hclose0⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
-    laws config hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩
+    laws (config.places (slotRecordId i row)) hwf_now env0 state hreset (now1 := now1) (le_refl _) hack hlift ⟨hin.low, hin.high⟩
     (TcpLayerTopCloseArriveFinAckRfc.lastAck_unacked (row := row) reads0 hRows0 hslot state) hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
   obtain ⟨-, hframe⟩ := hstop hnotgo
@@ -308,7 +308,7 @@ theorem lastAck_finAckedLog_of_run
     TcpLayerTopCloseArriveLastAckFinish.lastAck_closed_action
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key (netSwap (TcpSegmentRfc.netOf net0))
+      (config.receive_bytes (slotRecordId i row)) key (netSwap (TcpSegmentRfc.netOf net0))
       (bufLaw laws) (runsLaw laws) env0 bts arv hseg_rel hrecv hdisc hce'
       state hfinal_closed hrst hrun
       (by have := TcpLayerStepClock.callTime_lt_far now; have := rel.clock_inv.clock_lt_far; show now1.val < seq.FAR.val; omega)
@@ -318,8 +318,8 @@ theorem lastAck_finAckedLog_of_run
     · rfl
     · intro y hy; cases hy
   have hrecvx : RecvOk (netSwap (TcpSegmentRfc.netOf net0))
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
-    TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed inc.proto x :=
+    TcpLayerTopDataGeneralGoTextRecv.recvOk_go (config.receive_bytes (slotRecordId i row)) key
       (netSwap (TcpSegmentRfc.netOf net0)) env0 row0.now.val bts arv
       hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
       (fun h0 => (hrmi0.ecn_sync h4t).2.2.1 h0 env0.peer_syn) [] none (hact_ok _ _ _) hrq (fun _ h0 => by cases h0)
@@ -366,10 +366,10 @@ theorem lastAck_finAckedLog_of_run
     change (dgArrival dg0 net0 segSpec).returnRoute.isSome = true at hrr
     unfold dgArrival at hrr
     cases hrr
-  obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk config.receive_bytes key net0 dst0
+  obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk (config.receive_bytes (slotRecordId i row)) key net0 dst0
     env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) (span_of_room hflight) hev_inc hrecvx rfl
     hsyn_a hnew hports htime hlocal hret
-    (TcpLayerPacedLog.challenge_process env0.invalid_ack_sync env0.clock_far rfl config.receive_bytes key)
+    (TcpLayerPacedLog.challenge_process env0.invalid_ack_sync env0.clock_far rfl (config.receive_bytes (slotRecordId i row)) key)
   exact ⟨x, rsE, rfl, rfl, rfl, rfl, hlog⟩
 
 end LastAckClosed
@@ -379,7 +379,7 @@ section DataStillDue
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 private theorem arrive_open_sync_total_est_ack
     (c : conn.Conn Bf Rn) (seg : arrive.Seg) (bytes : Slice U8)
@@ -692,7 +692,7 @@ private theorem arrive_open_sync_total_est_ack
 /-- **Totality of `arrive.Conn.arrive_open`** on any open data row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`), including both
 header-predicted branches (`PredData` and `PredAck`). -/
-theorem arrive_open_sync_total
+theorem arrive_open_sync_total {config : RowPlaces}
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     (c : conn.Conn Bf Rn) (seg : arrive.Seg) (bytes : Slice U8)
     (hopen : IsOpenDataState c.state)
@@ -734,7 +734,7 @@ theorem arrive_open_sync_total
 /-- On any open data row, `arrive_open_with` completes with `.None` and agrees
 with `arrive_open_general_with` using `(runSack, runSackLen, if sackUsed then ce else false)`
 — covering both SACK/CE and plain/header-predicted segments uniformly. -/
-theorem arrive_open_with_sync_total_general
+theorem arrive_open_with_sync_total_general {config : RowPlaces}
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (c : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded)

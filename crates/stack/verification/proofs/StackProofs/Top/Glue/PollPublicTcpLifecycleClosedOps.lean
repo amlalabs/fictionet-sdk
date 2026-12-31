@@ -42,7 +42,7 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 /-- `SocketSet.add_tcp` leaves the UDP socket table completely unchanged. -/
 theorem socketSet_add_tcp_keeps_udp
     {ss ss' : Socks} {res : core.result.Result sockets.TcpHandle sockets.Full}
-    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (res, ss')) :
+    {buffers} (run : sockets.SocketSet.add_tcp tcp udp ss buffers = ok (res, ss')) :
     ss'.udp = ss.udp := by
   unfold sockets.SocketSet.add_tcp at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run

@@ -117,7 +117,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- An ESTABLISHED row of the host has its SYN acknowledged: SND.UNA ≠ ISS
 (`RowsInv.syn_una_iss_sync`). -/
 theorem syn_acked_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c) :

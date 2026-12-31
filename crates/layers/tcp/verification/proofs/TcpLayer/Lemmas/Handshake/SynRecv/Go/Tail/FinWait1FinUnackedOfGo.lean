@@ -477,7 +477,7 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 receiving side and leaves ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2. -/
 theorem synRecv_ack_row {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)

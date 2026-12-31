@@ -676,12 +676,12 @@ theorem fresh_same {Mg : Type} {log : List (CallsEv Mg)} {nm : Nat} {a a' : Agre
 
 /-- The host reads `AgreedOk` of the record's `Agreed` at every prefix of its
 last log (the log's endpoint trace). -/
-theorem agreedOk_prefixes_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem agreedOk_prefixes_of_hostReads {rb : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
-    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) (hnet : network inc.pair = some net) :
     ∀ pe ∈ withPrefix inc.proto,
-      AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2]) inc.agreed := by
+      AgreedOk net.version (tcpLocalConfigOf (rb nm) deviceMtu key).rcvShiftWanted (pe.1 ++ [pe.2]) inc.agreed := by
   obtain ⟨net0, hnet0, -, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc
   rw [hnet] at hnet0
   obtain rfl := Option.some.inj hnet0

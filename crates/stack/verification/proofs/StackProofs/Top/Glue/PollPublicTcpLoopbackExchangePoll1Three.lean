@@ -75,7 +75,7 @@ structure BareIpLoopbackThreePoll1Outcome
   ss1TcpPending : ss1.tcp.pending = false
   ss1TcpRoomGiven : ss1.tcp.room_given = false
   ss1TcpCount : ss1.tcp.count = 2#usize
-  ss1UdpCount : ss1.udp.count = 0#usize
+  ss1NoUdp : NoUdpSocket ss1.udp
   ss1UdpSendErr : ss1.udp.udp.send_error = none
   ss1UdpDeferredAt : ss1.udp.udp.deferred_at = core.num.U64.MAX
   ss1UdpQuiet : ss1.udp_quiet = true
@@ -134,7 +134,7 @@ theorem bare_ip_loopback_three_tcp_poll1
       f.ifaceNew f.ifaceSetIpAddrs f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len
       loopback_zero_instant_ms
   have hGenNe0 : f.iface1.stack.config_gen ≠ 0#u64 := hQuiet0.configGenNz
-  obtain ⟨udpSynced, hSyncCall, hSyncedUdpCnt, hSyncedUdpErr, hSyncedUdpDef⟩ :=
+  obtain ⟨udpSynced, hSyncCall, hSyncedNoUdp, hSyncedUdpErr, hSyncedUdpDef⟩ :=
     bare_ip_loopback_sync_sockets_slow_empty_udp f.iface1 opened.ssConnect hQuiet0
       f.deviceMtu opened.hostDeviceMtu opened.hostDeferredMask
       (by rw [opened.configGenEq]; decide)
@@ -146,13 +146,13 @@ theorem bare_ip_loopback_three_tcp_poll1
       tcp := { opened.ssConnect.tcp with due_at := 0#u64, input := true, touched := true },
       udp := udpSynced,
       config_gen := f.iface1.stack.config_gen }
-  have hUdpCnt0 : ssSynced.udp.count = 0#usize := by
-    change udpSynced.count = 0#usize; rw [hSyncedUdpCnt, opened.udpEq]; exact f.udpCount
+  have hNoUdp0 : NoUdpSocket ssSynced.udp := by
+    exact hSyncedNoUdp (by rw [opened.udpEq]; exact f.noUdp)
   have hPull := bare_ip_loopback_pull_phase_quiet f.iface1 ssSynced hQuiet0
-    opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
+    opened.hostReportsOwed hSyncedUdpErr hNoUdp0
   let ssEgress : AppVecSockets := { ssSynced with udp_quiet := true }
   have hPull2 := bare_ip_loopback_pull_phase_quiet f.iface1 ssEgress hQuiet0
-    opened.hostReportsOwed hSyncedUdpErr hUdpCnt0
+    opened.hostReportsOwed hSyncedUdpErr hNoUdp0
   let ssSent : AppVecSockets :=
     { ssEgress with
       tcp := { ssEgress.tcp with host := synTx.hostAfter, now := 0#u64, input := false, touched := true } }
@@ -162,7 +162,8 @@ theorem bare_ip_loopback_three_tcp_poll1
       arrived_changed := false }
   have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
       ok (true, ss1) := by
-    unfold sockets.upper.SocketSet.finish_egress_poll
+    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := ssSent) hNoUdp0.leaving]
+    unfold sockets.upper.SocketSet.finish_tcp_poll
     rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
     apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
       (by rw [show ssSent.tcp.room_given = false from opened.tcpRoomGiven,
@@ -222,7 +223,7 @@ theorem bare_ip_loopback_three_tcp_poll1
     ss1TcpPending := opened.tcpPending,
     ss1TcpRoomGiven := opened.tcpRoomGiven,
     ss1TcpCount := opened.tcpCount,
-    ss1UdpCount := hUdpCnt0, ss1UdpSendErr := hSyncedUdpErr, ss1UdpDeferredAt := hSyncedUdpDef,
+    ss1NoUdp := hNoUdp0, ss1UdpSendErr := hSyncedUdpErr, ss1UdpDeferredAt := hSyncedUdpDef,
     ss1UdpQuiet := rfl,
     ss1TcpSet := rfl,
     ss1TcpEntries := rfl,

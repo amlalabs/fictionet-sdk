@@ -1,5 +1,7 @@
+import NetProofs.Lemmas.Calls.Live
+import NetProofs.Lemmas.Calls.RowsPassed
 import NetProofs.Top.Calls.Connect
-import StackProofs.Effect.AddTcpUsed
+import StackProofs.Effect.AddTcp
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Effect.Sockets.TcpGiveUp
@@ -21,35 +23,38 @@ namespace NetAccept
 
 variable {p : PublicProfile} {n left : NetOf p}
 
+/-- `add_tcp` leaves a row in use as it was. -/
+private theorem add_keeps {ss added : p.Sockets} {answer} {buffers} {entries : Slice sockets.TcpEntry} {i : Usize} {e : sockets.TcpEntry}
+    (sized : TcpTableSized p.tcp ss.tcp) (add : sockets.SocketSet.add_tcp p.tcp p.udp ss buffers = ok (answer, added))
+    (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok entries)
+    (here : entries[i]? = some e) (used : e.state ≠ .Free) : TcpSlotFrame p.tcp i ss.tcp added.tcp :=
+  socketSet_add_tcp_frame p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries sized
+    (fun _ again => ⟨e, Library.ok_inj (read.symm.trans again) ▸ here, used⟩) add
+
 /-- A row was added, only calls that leave the other rows alone followed (`others`), and the row was given back. -/
-private theorem given_back {ss added last : p.Sockets} {h : sockets.TcpHandle} {tried : p.TcpTable} {removed}
-    (add : sockets.SocketSet.add_tcp p.tcp p.udp ss = ok (.Ok h, added)) (clock : Kept.TableKept p.tcp added.tcp tried)
+private theorem given_back {ss added last : p.Sockets} {h : sockets.TcpHandle} {tried : p.TcpTable} {removed} {buffers}
+    (sized : TcpTableSized p.tcp ss.tcp)
+    (add : sockets.SocketSet.add_tcp p.tcp p.udp ss buffers = ok (.Ok h, added)) (clock : Kept.TableKept p.tcp added.tcp tried)
     (others : ∀ i, i ≠ UScalar.cast .Usize h.row → TcpSlotFrame p.tcp i added.tcp tried)
     (remove : sockets.SocketSet.remove_tcp p.tcp p.udp { added with tcp := tried } h = ok (removed, last)) :
     last = { ss with tcp := last.tcp } ∧ last.tcp.now = ss.tcp.now ∧ InUseKept ss.tcp last.tcp := by
-  obtain ⟨same, host⟩ := add_tcp_keeps_host add
-  obtain ⟨_, _, _, _, row⟩ := add_tcp_taken p.storage.tcpEntries add
   have now := ((Kept.remove_tcp_leaves clock).of_run remove).clock.trans ((Kept.add_tcp_leaves (.refl _)).of_run add).clock
   have away : last = { added with tcp := last.tcp } ∧
       ∀ i, i ≠ UScalar.cast .Usize h.row → TcpSlotFrame p.tcp i tried last.tcp := by
     rcases socketSet_remove_tcp_iff.mp remove with ⟨-, -, rfl⟩ | ⟨_, _, found, gone, -, rfl⟩
     · exact ⟨rfl, fun _ _ => .refl _ _⟩
     · obtain ⟨_, _, -, rfl, -⟩ := tcpSockets_row_of_ok_iff.mp found
-      exact ⟨rfl, fun _ other => tcpSockets_remove_other p.storage.tcpLayer p.storage.tcpEntries other gone⟩
-  refine ⟨by rw [away.1, same], now, fun {entries i e} read here used => ?_⟩
+      exact ⟨rfl, fun _ other => tcpSockets_remove_other p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries other gone⟩
+  refine ⟨by rw [away.1, (add_tcp_iff.mp add).2], now, fun {entries i e} read here used => ?_⟩
   have other : i ≠ UScalar.cast .Usize h.row := by
     rintro rfl
-    cases Library.ok_inj (row.read.symm.trans read)
-    cases row.was.symm.trans here
-    exact used row.free
-  have kept := (others i other).trans (away.2 i other)
-  obtain ⟨_, read, here⟩ := add_tcp_keeps_used p.storage.tcpEntries used add read here
-  obtain ⟨_, _, read, here, -, -, tag, opened⟩ := kept.entry _ _ read here
-  exact ⟨⟨_, _, read, here, tag, opened⟩, by rw [← host]; exact kept.row⟩
+    exact used ((add_tcp_free p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries sized add).free read here)
+  exact in_use_kept ((add_keeps sized add read here used).trans ((others i other).trans (away.2 i other))) read here
 
-private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalEnd} {options : TcpOptions} {e : ConnectError}
-    {calls : PublicTrace p (stateOf n dev) (stateOf left dev)}
-    (made : ConnectCalls to_ named options (stateOf n dev) calls (.Err e)) : RowTried n left := by
+private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalEnd} {buffers : TcpBuffers} {options : TcpOptions}
+    {e : ConnectError}
+    {calls : PublicTrace p (stateOf n dev) (stateOf left dev)} (sized : TcpTableSized p.tcp n.sockets.tcp)
+    (made : ConnectCalls to_ named buffers options (stateOf n dev) calls (.Err e)) : RowsTried n left := by
   have core : left.iface.core = (stateOf left dev).ifaceState := rfl
   have sockets_ : left.sockets = (stateOf left dev).sockets := rfl
   have optioned {ts after : p.TcpTable} {h : sockets.TcpHandle} {answer}
@@ -67,30 +72,29 @@ private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalE
   generalize stateOf left dev = last at calls made ⊢
   cases made with
   | full next added =>
-    obtain ⟨same, host⟩ := add_tcp_keeps_host added
-    refine ⟨rfl, same, ((Kept.add_tcp_leaves (.refl _)).of_run added).clock, fun read here used => ?_⟩
-    obtain ⟨_, read, here⟩ := add_tcp_keeps_used p.storage.tcpEntries used added read here
-    exact ⟨⟨_, _, read, here, rfl, rfl⟩, fun old there => ⟨old, host ▸ there, .refl old⟩⟩
+    exact ⟨rfl, (add_tcp_iff.mp added).2, ((Kept.add_tcp_leaves (.refl _)).of_run added).clock, fun read here used =>
+      in_use_kept (add_keeps sized added read here used) read here⟩
   | refusedOptions _ _ _ added _ _ changed _ _ remove =>
-    exact ⟨rfl, given_back added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
+    exact ⟨rfl, given_back sized added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
   | noPort _ _ _ added _ changed _ _ _ remove =>
-    exact ⟨rfl, given_back added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
+    exact ⟨rfl, given_back sized added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
   | refused _ _ _ added _ changed _ _ _ _ _ tried _ _ remove =>
     rw [tcp_view_connect] at tried
-    refine ⟨tcpSockets_connect_frame tried, given_back added ((Kept.connect_leaves (optioned changed).1).of_run tried)
-      (fun i other => ((optioned changed).2 i).trans (tcpSockets_connect_other p.storage.tcpLayer p.storage.tcpEntries
+    refine ⟨tcpSockets_connect_frame tried, given_back sized added ((Kept.connect_leaves (optioned changed).1).of_run tried)
+      (fun i other => ((optioned changed).2 i).trans (tcpSockets_connect_other p.storage.tcpLayer p.storage.tcpMemory p.storage.tcpEntries
         (fun _ found => ?_) tried)) remove⟩
     obtain ⟨_, _, -, rfl, -⟩ := tcpSockets_row_of_ok_iff.mp found
     exact other
 
-theorem connect_with_leaves {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
-    {to_ : T} {from_ : S} {options : TcpOptions} {e : ConnectError} (reached : Reached n)
-    (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left)) :
-    RowTried n left := by
-  obtain ⟨dev, _⟩ := reached
-  obtain ⟨_, _, -, -, _, made⟩ := connect_with (dev := dev) ran
-  exact row_tried made
-
-#print axioms connect_with_leaves
+theorem connect_leaves {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
+    {to_ : T} {from_ : S} {buffers : TcpBuffers} {options : TcpOptions} {e : ConnectError} (reached : Reached n)
+    (ran : nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left)) :
+    RowsTried n left := by
+  obtain ⟨dev, _⟩ := id reached
+  obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
+  split at made
+  · rw [made.2]
+    exact ⟨rfl, rfl, rfl, fun read here _ => in_use_kept (.refl _ _) read here⟩
+  · exact row_tried reached.tcp_sized made.choose_spec
 
 end NetAccept

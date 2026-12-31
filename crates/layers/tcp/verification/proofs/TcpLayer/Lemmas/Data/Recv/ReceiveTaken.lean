@@ -57,7 +57,7 @@ ready (or not yet closed by the peer) hands over `n = min count len` octets,
 consumes them from the receive ring, and logs the user receive. -/
 theorem receive_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
     {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
@@ -165,7 +165,7 @@ theorem receive_taken
     exact consumed.trans (by omega)
   -- Prove `EndpointTraceUntimed` on `entries last.log ++ [ent]`
   have htr_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by

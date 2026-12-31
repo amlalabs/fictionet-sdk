@@ -76,7 +76,9 @@ theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} 
         unreachable := fun _ _ _ eq => by cases eq
         step := hostStep
         sending := (Udp.Host.sending_after_eq_self (fun _ eq _ => by cases eq) _).symm
+        not_bound := nofun
         errors := rfl
+        sockets := rfl
         ephemeral_binds := rfl }
   have resStep : Udp.Host.ResolutionEvent.step (Message := Msg) (effectiveConfigFacts facts₀ c₀ q.live) q.res
       (.ordinary event) { q.res with udp := udp' } :=
@@ -129,7 +131,7 @@ theorem PublicSourceState.datagram_taken {mem : memory.Memory UM U P Rows Addr} 
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have error : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at := by
     rw [fields]; exact ⟨rfl, rfl⟩
-  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl error,
+  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep fun _ eq => by simp [event] at eq,
     fun empty => st.lookupSound (error.1.symm.trans empty), fun i sock now => ?_⟩
   by_cases here : i = slot
@@ -189,7 +191,7 @@ theorem PublicSourceHistory.OnRows.received {udp : sockets.UdpMemory UM UE U P R
     UdpRing.layout_bounds head.view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
   have size : m.len.val ≤ run.length := by
     change _ ≤ run.val.length
-    rw [octets, octetsOf, List.length_take, List.length_drop]
+    rw [octets, UdpQueue.octetsOf, List.length_take, List.length_drop]
     simp only [Slice.length] at room
     omega
   obtain ⟨copied, rx₁, run', received⟩ := receive_spec _

@@ -104,7 +104,7 @@ theorem LoopbackTcpEchoFourthFifth.firstTwoClose
       (by rw [first.count]; exact echo.finalCount)
       first.turn first.reports (by rw [ack.reports]; exact frame.reportsPending)
       first.now first.changed first.config (by rw [first.udp]; exact echo.finalUdpErr)
-      (by rw [first.udp]; exact echo.finalUdpCount) echo.spareQuiet
+      (by rw [first.udp]; exact echo.finalNoUdp) echo.spareQuiet
   have rto := ack.rtoPositive frame.defaultRttConfig frame.initialRtoRange.1 frame.initialRtoRange.2
   have noReports : receiver.reports.pending = false := by
     rw [received.reports, ack.reports]

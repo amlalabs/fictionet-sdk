@@ -13,7 +13,7 @@ public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
 public import FictionetLayerUdp.Groups.Udp_queue_arrival

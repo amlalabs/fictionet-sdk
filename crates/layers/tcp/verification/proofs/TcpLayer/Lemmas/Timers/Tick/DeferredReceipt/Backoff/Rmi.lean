@@ -86,7 +86,7 @@ namespace TcpLayerTopTimersTickDeferredReceipt
 
 section UnifiedBranches
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {l : List (CallsEv Msg)} {nm : Nat} {p}

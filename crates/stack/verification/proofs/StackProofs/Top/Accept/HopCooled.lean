@@ -53,8 +53,8 @@ private theorem ends_keeps {a v u} (ends : n.Ends c a v n') (old : u ∈ n.owedU
 local grind_pattern ends_keeps => n.Ends c a v n', u ∈ n'.owedUp
 
 private theorem accepts_keeps {t ip icmp body os declined selected u}
-    (accepts : Accepts c n t ip icmp body os n' declined selected) (old : u ∈ n.owedUp) : u ∈ n'.owedUp := by
-  unfold Accepts NdState.WithObservation at accepts
+    (accepts : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined selected) (old : u ∈ n.owedUp) : u ∈ n'.owedUp := by
+  unfold _root_.Link.Calls.Accepts NdState.WithObservation at accepts
   cases body with
   | ns | na =>
     dsimp only at accepts

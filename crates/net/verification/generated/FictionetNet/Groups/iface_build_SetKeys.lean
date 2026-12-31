@@ -6,14 +6,15 @@ public import FictionetCore.Groups.entropy_IsnKey
 public import FictionetCore.Groups.entropy_IsnKey_into_key
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_UdpPortSource_into_key
-public import FictionetLayerTcp.Groups.Tcp_new
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
+public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_new_loop
 public import FictionetLayerUdp.Groups.memory_HostConfig_ZERO
-public import FictionetStack.Groups.sockets_Capacities
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_SocketSet_new
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_SocketConfig
+public import FictionetStack.Groups.sockets_layout_SocketLayout
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.iface_build_SetMemory
 public section
@@ -57,6 +58,7 @@ def iface.build.set_of
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   (cfg : fictionet_stack.sockets.layout.SocketConfig)
+  (need : fictionet_stack.sockets.layout.SocketLayout)
   (memory : iface.build.SetMemory TM UM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
@@ -71,40 +73,53 @@ def iface.build.set_of
   let o ←
     fictionet_layer_tcp.Tcp.new
       fictionet_stacksocketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
-      cfg.tcp { rows := memory.tcp_rows, owed := memory.tcp_owed } a
+      { connections := need.tcp, resets := cfg.resets }
+      { rows := memory.tcp_rows, owed := memory.tcp_owed } a
   match o with
   | none => ok none
   | some tcp =>
-    let tcp1 ←
-      match keys.cookie with
-      | none => ok tcp
-      | some k =>
+    match keys.cookie with
+    | none =>
+      let a1 ← fictionet_core.entropy.UdpPortSource.into_key keys.udp_ports
+      let o1 ←
+        fictionet_layer_udp.Udp.new
+          fictionet_stacksocketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
+          { sockets := need.udp }
+          { fictionet_layer_udp.memory.HostConfig.ZERO with ephemeral_key := a1
+          } { rows := memory.udp_rows, addresses := memory.udp_addresses }
+      match o1 with
+      | none => ok none
+      | some udp =>
+        let r ←
+          fictionet_stack.sockets.SocketSet.new
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst cfg.id (tcp,
+            memory.tcp_entries) (udp, memory.udp_entries)
+        match r with
+        | core.result.Result.Ok set => ok (some set)
+        | core.result.Result.Err _ => ok none
+    | some k =>
+      let tcp1 ←
         fictionet_layer_tcp.Tcp.set_cookie_key
           fictionet_stacksocketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
           tcp k
-    let a1 ← fictionet_core.entropy.UdpPortSource.into_key keys.udp_ports
-    let o1 ←
-      fictionet_layer_udp.Udp.new
-        fictionet_stacksocketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
-        cfg.udp
-        { fictionet_layer_udp.memory.HostConfig.ZERO with ephemeral_key := a1 }
-        { rows := memory.udp_rows, addresses := memory.udp_addresses }
-    match o1 with
-    | none => ok none
-    | some udp =>
-      let r ←
-        fictionet_stack.sockets.SocketSet.new
-          fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst cfg.id (tcp1, memory.tcp_entries)
-          (udp, memory.udp_entries)
-          {
-            tcp_receive := cfg.tcp.receive_bytes,
-            tcp_send := cfg.tcp.send_bytes,
-            udp_entries := cfg.udp.entries,
-            udp_payload := cfg.udp.payload_bytes
-          }
-      match r with
-      | core.result.Result.Ok set => ok (some set)
-      | core.result.Result.Err _ => ok none
+      let a1 ← fictionet_core.entropy.UdpPortSource.into_key keys.udp_ports
+      let o1 ←
+        fictionet_layer_udp.Udp.new
+          fictionet_stacksocketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
+          { sockets := need.udp }
+          { fictionet_layer_udp.memory.HostConfig.ZERO with ephemeral_key := a1
+          } { rows := memory.udp_rows, addresses := memory.udp_addresses }
+      match o1 with
+      | none => ok none
+      | some udp =>
+        let r ←
+          fictionet_stack.sockets.SocketSet.new
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst cfg.id (tcp1,
+            memory.tcp_entries) (udp, memory.udp_entries)
+        match r with
+        | core.result.Result.Ok set => ok (some set)
+        | core.result.Result.Err _ => ok none
 
 end fictionet_net

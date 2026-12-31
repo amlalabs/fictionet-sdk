@@ -99,7 +99,7 @@ section InOrderTimers
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **Timer, clock, `ColdMaskSound` and `from_tw_clear` bundle for a peer FIN taken in order**
 (other_fin case (A), `TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step`), with or

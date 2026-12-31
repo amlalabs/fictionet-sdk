@@ -53,8 +53,8 @@ theorem checkOf_held {c : Cfg} {a : addresses.Address} (held : toAddress a ∈ h
 for, by the settings of the run `q` just before the event that made it. `sent_units_as_asked` gives
 that event for every unit. -/
 theorem sent_units_source_held {A N Q Ur : Type} {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
-    {rd : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (Sum (Udp.Host.Up Msg) Bool)
-      (Sum Udp.Host.Call Unit) Udp.Host.ToIp (Took Bl N) (Told Ab A N) (Asked layer.NoUnit Ur Q)
+    {rd : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (Sum (Udp.Host.Up Msg) UdpSaid)
+      (Sum Udp.Host.Call UdpAsk) Udp.Host.ToIp (Took Bl N) (Told Ab A N) (Asked layer.NoUnit Ur Q)
       (Item Rd Rf)}
     {l : List RetainedUdpEvent} {h : List (Calls.Ev Bl Ab layer.NoUnit Ur Rd Rf Q A N)}
     {earlier later : List (Item Rd Rf)} {unit : Rd} {wire : List U8}

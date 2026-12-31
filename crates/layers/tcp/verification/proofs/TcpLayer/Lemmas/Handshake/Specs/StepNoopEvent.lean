@@ -49,7 +49,7 @@ timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingRepor
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
 theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -59,14 +59,14 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
     (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig (l ++ [ev]) (tcpCookieTags cookieKey))
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (quiet : ev.receiveQuiet = true := by rfl) (sized : ev.sizeQuiet = true := by rfl) :
@@ -75,7 +75,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey deviceMtu { s with clock := eff } cs (l ++ [ev]) ∧
     NotBeforeInv deviceMtu mem laws { s with clock := eff } cs (l ++ [ev]) ∧
@@ -222,7 +222,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       advice_owed_sound := hRel.host_queue.advice_owed_sound
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
   have hwit' :
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ [ev]) ∧
       NotBeforeInv deviceMtu mem laws s' cs (l ++ [ev]) ∧
       DueInv deviceMtu mem laws s' cs (l ++ [ev]) := by
@@ -310,7 +310,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `step_noop_event_with` at the relation's own witness. -/
 theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -320,7 +320,7 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
     (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+    (icmp : UnmatchedIcmpOk (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0
       tcpEndpointConfig (l ++ [ev]) (tcpCookieTags cookieKey))
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)

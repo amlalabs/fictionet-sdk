@@ -1,7 +1,7 @@
+import UdpLayer.Effect.BindWrites
 import UdpLayer.Effect.Send
 import UdpLayer.Effect.SocketClose
 import UdpLayer.Effect.SocketReceive
-import UdpLayer.Step.Bind
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Top.PutOffCalls
 
@@ -21,29 +21,18 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {s s' : Udp X M P 
   {c : Cfg} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
   (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
   (payloads : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
-  (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (sim : Sim mem c s q ups n)
-include metas laws sim
+  (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+include metas laws
 
 theorem bind_kept {req answer} (run : Udp.bind mem s req = ok (answer, s')) : SendsKept mem s s' := by
-  have runs := bind_runs mem metas laws sim req
-  generalize called : Udp.bind mem s req = result at runs
-  cases runs with
-  | port_zero | not_local | mismatch =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj (called.symm.trans run)
-    exact .of_rows rfl rfl
-  | ephemeral =>
-    obtain rfl | rfl | ⟨_, _, _, write⟩ := bind_ephemeral_run mem (called.symm.trans run)
-    · exact .of_rows rfl rfl
-    · exact .of_rows rfl rfl
-    · exact .trans (s' := drewPort s) (.of_rows rfl rfl) (bind_row_kept metas laws write)
-  | explicit _ _ scan =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj (called.symm.trans run)
-    cases scan with
-    | clash _ clash => cases clash.refused; exact .of_rows rfl rfl
-    | full _ _ refused => cases refused; exact .of_rows rfl rfl
-    | binds _ _ _ binds => cases binds.result; exact bind_row_kept metas laws (.wrote binds.row binds.bind binds.check)
+  obtain rfl | rfl | ⟨_, _, _, _, rfl | rfl, write⟩ := bind_writes run
+  · exact .of_rows rfl rfl
+  · exact .of_rows rfl rfl
+  · exact bind_row_kept metas laws write
+  · exact .trans (s' := drewPort s) (.of_rows rfl rfl) (bind_row_kept metas laws write)
 
-include payloads
+variable (sim : Sim mem c s q ups n)
+include payloads sim
 
 theorem send_kept {req answer} (run : Udp.send mem s req = ok (answer, s')) : SendsKept mem s s' := by
   cases (send_effect mem s s' req answer).1 run with
@@ -73,7 +62,7 @@ theorem call_kept {now request out answer out'} (run : Udp.call mem s now reques
   | Bind =>
     obtain ⟨⟨_, _⟩, bind, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    exact bind_kept metas laws sim bind
+    exact bind_kept metas laws bind
   | Send =>
     obtain ⟨⟨_, _⟩, send, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
@@ -97,7 +86,7 @@ theorem call_kept {now request out answer out'} (run : Udp.call mem s now reques
     | some sock =>
       obtain ⟨⟨_, _, _⟩, receive, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
-      obtain ⟨_, rfl⟩ := receive_writes _ _ _ _ receive
+      obtain ⟨_, _, rfl⟩ := receive_writes _ _ _ _ receive
       exact .write laws.law row rfl rfl (.same rfl rfl)
   | PermitBootstrap =>
     obtain ⟨⟨permitted, _⟩, permit, run⟩ := Library.bind_ok_inv run

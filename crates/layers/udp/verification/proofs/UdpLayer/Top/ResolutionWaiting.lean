@@ -15,9 +15,9 @@ set_option autoImplicit false
 namespace UdpLayerTop
 
 theorem ResolutionCallRel.waiting {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {n : Usize}
+    {mem : memory.Memory X M P R AD} {c : Cfg} {facts : Facts} {ledger : Ledger facts} {n : Usize}
     {s : Udp X M P R AD} {l h q tagged}
-    (related : ResolutionCallRel mem c facts n s l h q tagged)
+    (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (metaLaw : UdpLayerRfc.Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {sock : Socket M P}
@@ -26,7 +26,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     (ipv6 : packet.request.destination.isV4 = false) (token : U128) :
     ∃ next after tagged',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
-      ResolutionCallRel mem c facts n next (l ++ [.notice (.waiting token.val)])
+      ResolutionCallRel mem c ledger n next (l ++ [.notice (.waiting token.val)])
         (h ++ [.waiting token.val]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
   obtain ⟨g, canonical, view⟩ := related.row_witness
@@ -43,14 +43,13 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
       .waiting (.wait (earlier.map Prod.snd) (later.map Prod.snd) packet ipv6)
   have committed : ResolutionEvent.step (Message := Msg) facts q (.notice (.waiting token.val)) after :=
     ⟨related.agrees, step.keeps_taken.trans related.agrees, rfl, step⟩
-  have log := Rfc.Runs.snoc related.run committed
   have sameUp : ups (h ++ [.waiting token.val]) = ups h := by
     rw [ups_append]
     exact List.append_nil _
   have queues (j : Usize) := pendingAtRow_modified (i := s.chosen) (earlier := earlier) (later := later) packet mark j
   rw [place] at queues
   refine ⟨next, after, tagged', run,
-    .of_sends rows log (extend_kept related.kept (xs := [.waiting token.val]) ⟨after, log⟩ rfl rfl .nil .nil)
+    .of_sends rows (ledger.extend [.waiting token.val] related.held (runs_one committed) rfl rfl .nil .nil)
       (by rw [sameUp]; exact kept.sim) committed.2.1 rfl (by rw [sameUp]; exact kept.sends)
       (fun j _ => (canonical j).trans ?_) (fun entry member => ?_)
       (related.waits_at kept.within kept.read kept.rows queues (kept.waits _)),

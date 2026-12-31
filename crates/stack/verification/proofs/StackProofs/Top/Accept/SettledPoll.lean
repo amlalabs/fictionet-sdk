@@ -75,17 +75,17 @@ private theorem udp_wake_after_sending_poll {call : PublicCall p before after} {
   | poll _ _ _ ran =>
     obtain ⟨_, _, _, _, _, clear, entry, loop, answered, sweep, same⟩ := answered_loop_after_poll run
     obtain rfl := clear.mp took
-    have swept := udpEndEgress_same sweep
     rw [← congrArg (·.ifaceState) same] at left ⊢
     exact egress_loop_udp_later laws loop answered left (kept.at_loop reached there ran entry loop same).1
-      (poll_before_egress_leaves_udp_out entry) (swept ▸ poll_told ran) (by simpa only [udpLayerWake, swept] using udpRun)
+      (poll_before_egress_leaves_udp_out entry) (udpEndEgress_swept sweep)
+      (poll_told p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory ran) udpRun
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress run
     obtain rfl := clear.mp took
-    have swept := udpEndEgress_same egress.sweep
     rw [congrArg (·.ifaceState) egress.final] at left ⊢
     exact egress_loop_udp_later laws egress.loop answered left (kept.at_egress_loop reached there egress).1 nofun
-      (swept ▸ poll_egress_told ran) (by simpa only [udpLayerWake, swept] using udpRun)
+      (udpEndEgress_swept egress.sweep)
+      (poll_egress_told p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory ran) udpRun
   | _ => cases sending
 
 /-- **`ProgramOf.settled` after `poll` and `poll_egress`.** -/

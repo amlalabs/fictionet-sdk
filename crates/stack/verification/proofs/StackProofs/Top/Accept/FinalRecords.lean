@@ -12,10 +12,9 @@ import StackProofs.Top.Accept.DatagramsRead
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Accept.TcpLeft
 
-/-! # The last join: `RecordsHold` after one call
+/-! # The last join: `RecordsHold`
 
-The records after one call of a program meet the rules of the four layers, from what stands before the
-call. -/
+The records of a program meet the rules of the four layers, between two calls and after one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -25,31 +24,42 @@ namespace StackAccept
 
 open StackGlue.Poll StackAcceptJoin
 
+/-- The records of a state that is reached, with the settings it was made with, meet the rules. -/
+private theorem records_hold {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {r : Records}
+    (there : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m)
+    (starts : StartsWithTicks n state.ifaceState.stack.last_now m) {now : Nat} (times : IpTimes s r.ipLog now) :
+    RecordsHold codeOffsets s r where
+  crossed :=
+    { lower := LowerKept.of_left_out there holds starts records
+      inside := by
+        obtain ⟨_, _, _, _, _, _, at_⟩ := StackAcceptJoin.reached_ip there
+        unfold ipStart
+        rw [holds.ip, holds.medium, records.ipLog]
+        exact ⟨⟨.none, at_.control.crossed.turned, nofun⟩, there.crossed.inside⟩
+      tcp := crossed_tcp there records (tcpRules_code s) holds.tcp holds.mtu holds.tcpKey holds.cookieKey
+      udp := crossed_udp there records holds.udpFacts holds.udpStart
+      datagrams := datagrams_read_reached there records
+      upper := crossed_upper there records
+      answered := crossed_answered there records
+      segments := crossed_segments there records (tcpRules_code s) holds.tcp holds.mtu holds.tcpKey holds.cookieKey }
+  read := connections_read_reached there records holds.tcp holds.mtu holds.tcpKey holds.cookieKey
+  control := ip_controlled there records holds
+  linkLeft := LinkLeft.of_reached there holds starts records
+  ipLeft := ip_left there records holds times
+  tcpLeft := tcp_left there records holds.tcp holds.mtu holds.tcpKey holds.cookieKey
+  udpLeft := udpLeft_reached there records
+
+theorem Stands.recordsHold {p : PublicProfile} {s : Settings} {n : Nat} {iface : p.Iface} {sockets : p.Sockets} {g : Program}
+    {r : Records} (stands : Stands codeOffsets s n iface sockets g r) : RecordsHold codeOffsets s r :=
+  let ⟨_, _, stood⟩ := stands
+  records_hold stood.with_.reached stood.with_.records stood.with_.holds stood.starts stood.with_.ipTimes
+
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
 theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    RecordsHold codeOffsets s (r.and (recordsSeen seen items)) where
-  crossed :=
-    { lower := LowerKept.of_left_out c.there c.holds c.starts c.records
-      inside := by
-        obtain ⟨_, _, _, _, _, _, at_⟩ := StackAcceptJoin.reached_ip c.there
-        unfold ipStart
-        rw [c.holds.ip, c.holds.medium, c.records.ipLog]
-        exact ⟨⟨.none, at_.control.crossed.turned, nofun⟩, c.there.crossed.inside⟩
-      tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
-      udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
-      datagrams := datagrams_read_reached c.there c.records
-      upper := crossed_upper c.there c.records
-      answered := crossed_answered c.there c.records
-      segments := crossed_segments c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey
-        c.holds.cookieKey }
-  read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
-  control := ip_controlled c.there c.records c.holds
-  linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
-  ipLeft := ip_left c.there c.records c.holds c.ipTimesAfter
-  tcpLeft := tcp_left c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
-  udpLeft := udpLeft_reached c.there c.records
+    RecordsHold codeOffsets s (r.and (recordsSeen seen items)) :=
+  records_hold c.there c.records c.holds c.starts c.ipTimesAfter
 
 end StackAccept

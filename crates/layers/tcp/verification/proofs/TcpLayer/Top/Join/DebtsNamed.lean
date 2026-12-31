@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Frame.ToListen
 
 /-! # Every debt of the log is that of a connection of the log
 
-A reset still held by a row (`OwedState.aborts`) and a report still to pull (`pendingReports`)
+A reset still held by a row (`OwedState.aborts`) and a report still to pull (`pendingReports`) or pulled
 name a connection of the log: the event that made the debt is an event of the connection. The reports of a
 failed lookup are of connections that waited for it (`ResolutionTrace`). -/
 
@@ -109,6 +109,21 @@ private theorem mem_of_removed {nm : Nat} {r : Report} {p : Nat × Report} :
     · obtain ⟨left, found, rfl⟩ := Option.map_eq_some_iff.mp run
       exact (List.mem_cons.mp member).elim (· ▸ List.mem_cons_self) fun late => List.mem_cons_of_mem _ (ih found late)
 
+private theorem mem_of_pulled {nm : Nat} {r : Report} :
+    ∀ {pending after : List (Nat × Report)}, removeReport nm r pending = some after → (nm, r) ∈ pending := by
+  intro pending
+  induction pending with
+  | nil => exact nofun
+  | cons first rest ih =>
+    intro after run
+    unfold removeReport at run
+    split at run
+    · rename_i same
+      simp only [Bool.and_eq_true, beq_iff_eq] at same
+      exact List.mem_cons.mpr (.inl (Prod.ext same.1.symm same.2.symm))
+    · obtain ⟨_, found, -⟩ := Option.map_eq_some_iff.mp run
+      exact List.mem_cons_of_mem _ (ih found)
+
 private theorem reports_step {before after : List (Nat × Report)} {e : CallsEv Message}
     (step : reportsStep before e = some after) {p : Nat × Report} (member : p ∈ after) :
     p ∈ before ∨ p.1 ∈ names (toHostLog [e]) ∨ ∃ token told, e = .resolution (.failed token told) ∧ p.1 ∈ told := by
@@ -124,17 +139,22 @@ private theorem reports_step {before after : List (Nat × Report)} {e : CallsEv 
   · cases step; exact .inl member
 
 private theorem reports_from {log : List (CallsEv Message)} : ∀ {before after : List (Nat × Report)},
-    pendingReportsFrom before log = some after → ∀ {p : Nat × Report}, p ∈ after →
+    pendingReportsFrom before log = some after → ∀ {p : Nat × Report}, (p ∈ after ∨ ∃ t, .pullReport t p.1 p.2 ∈ log) →
       p ∈ before ∨ p.1 ∈ names (toHostLog log) ∨
         ∃ token told, .resolution (.failed token told) ∈ log ∧ p.1 ∈ told := by
   induction log with
-  | nil => intro _ _ run _ member; cases run; exact .inl member
+  | nil => intro _ _ run _ owed; cases run; exact .inl (owed.resolve_right nofun)
   | cons e rest ih =>
-    intro before after run p member
+    intro before after run p owed
     unfold pendingReportsFrom at run
     split at run
     · rename_i mid step
-      rcases ih run member with early | late | ⟨token, told, listed, inside⟩
+      by_cases here : ∃ t, e = .pullReport t p.1 p.2
+      · obtain ⟨_, rfl⟩ := here
+        exact .inl (mem_of_pulled step)
+      have owed : p ∈ after ∨ ∃ t, .pullReport t p.1 p.2 ∈ rest := owed.imp_right fun ⟨t, listed⟩ =>
+        ⟨t, (List.mem_cons.mp listed).resolve_left fun is => here ⟨t, is.symm⟩⟩
+      rcases ih run owed with early | late | ⟨token, told, listed, inside⟩
       · rcases reports_step step early with old | here | ⟨token, told, rfl, inside⟩
         · exact .inl old
         · exact .inr (.inl (named_cons.mpr (.inl here)))
@@ -156,11 +176,11 @@ theorem failure_waited {history : List ResolutionEvent} {waits : Nat → Option 
     · obtain rfl := List.mem_singleton.mp last
       exact prior.failure_reports_waited valid inside
 
-/-- A report still to pull is that of a connection of the log, when all that waited for a lookup are. -/
+/-- A report still to pull, or pulled, is that of a connection of the log, when all that waited for a lookup are. -/
 theorem report_named {log : List (CallsEv Message)} {pending : List (Nat × Report)} {waits : Nat → Option Nat}
     (read : pendingReports log = some pending) (trace : ResolutionTrace (resolutions log) waits)
     (waited : ∀ nm token, .resolution (.waiting token (some nm)) ∈ log → nm ∈ names (toHostLog log))
-    {nm : Nat} {r : Report} (owed : (nm, r) ∈ pending) : nm ∈ names (toHostLog log) := by
+    {nm : Nat} {r : Report} (owed : (nm, r) ∈ pending ∨ ∃ t, .pullReport t nm r ∈ log) : nm ∈ names (toHostLog log) := by
   rcases reports_from read owed with none_ | here | ⟨token, told, listed, inside⟩
   · cases none_
   · exact here

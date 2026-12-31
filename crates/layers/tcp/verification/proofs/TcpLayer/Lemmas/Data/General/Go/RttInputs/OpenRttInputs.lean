@@ -70,12 +70,12 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The old log's entries are no later than the row's clock (the host's times, `clock_inv`). -/
 theorem entries_time_le_now {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hnow : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :
@@ -258,7 +258,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The row's TSval offset is the one the RFC clock gives its connection
 (`RowsInv.ts_offset_sync`), read at the pair's network and ports. -/
 theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network} {dp sp : UInt16}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
@@ -313,7 +313,7 @@ theorem open_ack_le {B E : Type}
 and LAST-ACK for `CloseGoInputs`) of the decision's sample `sampOf`, from the run's ACK
 check (`arrive_ack_with` answers `Go`). -/
 theorem open_ts_sample {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {arv : Arrival} {sg : arrive.Seg}
@@ -341,11 +341,11 @@ theorem open_ts_sample {mem : memory.Memory M Bf Rn Rw Ow}
       acksNew inc.agreed inc.proto (openRx c c.now.val bytes arv .process ceHon queued
         (sampOf (runsLaw laws) c sg.stamps ack tv)) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2 := by
   have four : HasFourTuple c.state := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
-  exact ts_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
+  exact ts_inputs_core (config.receive_bytes (slotRecordId at_ c)) key net hmatch0 four env.iss_lo env.iss_le_una
     env.una_le_max env.max_lim env.flight_le env.ts_now hseg
     (fun x same _ => (HandshakeKept.of_no_syn (by
       rw [show x.seg = arv.segment from congrArg (·.segment) same]; exact hsyn)).stamps) hrst hack
@@ -389,7 +389,7 @@ theorem open_rtt_witness {mem : memory.Memory M Bf Rn Rw Ow}
 rttOf c sg.stamps ack tv` for `c := { row with now := eff }`, the ACK in
 range as `SynRecvGoInputs`' ACK premise states it. -/
 theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {arv : Arrival} {sg : arrive.Seg} {ack : U64} {tv : U32}
@@ -418,7 +418,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ sample, sampOf (runsLaw laws) c sg.stamps ack tv = some sample →
         tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
         ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-          sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
+          sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key).tsValue net
             arv.segment.header.dstPort arv.segment.header.srcPort eff.val - v.2) ∧
       (∀ r, rttOf (runsLaw laws) c sg.stamps ack tv = some r →
         ReceiveRttWitness inc.agreed (entries inc.log) x r) := by
@@ -432,7 +432,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
   intro x same taken clock ticks
   have unaMax := Nat.le_trans env.send_una_nxt env.send_nxt_max
-  exact ⟨ts_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una unaMax
+  exact ⟨ts_inputs_core (config.receive_bytes (slotRecordId at_ row)) key net hm1 four env.send_cycle env.send_iss_una unaMax
       env.send_max_lim env.send_span env.ts_now hseg kept hrst hack offset hlift (fun _ => hle) htv x
       same taken,
     rtt_witness_core hm1 four (hRows.slot_wf at_ row hslot).planning.bounds

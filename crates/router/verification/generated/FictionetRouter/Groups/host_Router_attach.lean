@@ -8,8 +8,8 @@ public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_Net_set_ip_addrs
 public import FictionetNet.Groups.net_Net_set_routes
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.host_ROUTES
 public import FictionetRouter.Groups.Error

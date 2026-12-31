@@ -65,7 +65,7 @@ structure Knows (g : Program) (held : List (Nat × Nat)) (routes : List GivenRou
 
 /-- The calls of this program: on no socket, or on a UDP socket, and taken. -/
 def OfUdp (call : ProgramCall) : Prop :=
-  onInterface call = true ∨ (∃ h, call = .udpAdd (.Ok h)) ∨ (∃ h at_, call = .udpBind h at_ (.Ok ())) ∨
+  onInterface call = true ∨ (∃ buffers h, call = .udpAdd buffers (.Ok h)) ∨ (∃ h at_, call = .udpBind h at_ (.Ok ())) ∨
     ∃ h data to_, call = .udpSend h data to_ (.Ok ())
 
 theorem knows_next {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {held : List (Nat × Nat)}
@@ -79,17 +79,17 @@ theorem knows_next {o : Offsets} {s : Settings} {steps : List Step} {step : Step
   obtain ⟨g₀, r₀, more, told, n, replay₀, rfl, rfl, _, shown, tells, _⟩ := Replay.last replay
   have k := before g₀ r₀ replay₀
   have same : told.routes = g₀.routes ∧ told.named = g₀.named ∧ told.got = g₀.got := by
-    rcases call with on | ⟨h, is⟩ | ⟨h, at_, is⟩ | ⟨h, data, to_, is⟩
-    · rw [tells.2.2 on]; exact ⟨rfl, rfl, rfl⟩
-    · have udp := tells.2.1
+    rcases call with on | ⟨buffers, h, is⟩ | ⟨h, at_, is⟩ | ⟨h, data, to_, is⟩
+    · rw [tells.1.2.2 on]; exact ⟨rfl, rfl, rfl⟩
+    · have udp := tells.1.2.1
       rw [is] at udp
-      obtain ⟨_, _, _, _, _, rfl⟩ := udp
+      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := udp
       exact ⟨rfl, rfl, rfl⟩
-    · have udp := tells.2.1
+    · have udp := tells.1.2.1
       rw [is] at udp
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := udp
       exact ⟨rfl, rfl, rfl⟩
-    · have udp := tells.2.1
+    · have udp := tells.1.2.1
       rw [is] at udp
       obtain ⟨_, rfl, _⟩ := udp
       exact ⟨rfl, rfl, rfl⟩
@@ -189,7 +189,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   let calls₁ : PublicTrace (PeerNet ethernet silent) (atNet (withReceiveLimit fresh 1514#usize) dev ss) _ :=
-    .cons (.addUdp (p := PeerNet ethernet silent) (.Ok run.handleA) run.added₁ run.addA) (.nil _)
+    .cons (.addUdp (p := PeerNet ethernet silent) _ (.Ok run.handleA) run.added₁ run.addA) (.nil _)
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start calls₁ (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
   let calls₂ := join calls₁ (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _))
   obtain ⟨routed, set₃, ranRoutes⟩ := public_net_calls_return start calls₂ (.setRoutes (Slice.from [byRouter] (by scalar_tac))) trivial
@@ -239,7 +239,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   have cZ := call isZ.said
   have k₀ : ∀ g r, Replay o s [] g r → Knows g [] [] [] := fun g r none_ => by
     obtain ⟨rfl, _⟩ := replay_nil none_; exact ⟨rfl, rfl, rfl, rfl⟩
-  have k₁ := knows_next k₀ (step := wrongHop q₁) (by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1) (.inr (.inl ⟨_, c₁⟩))
+  have k₁ := knows_next k₀ (step := wrongHop q₁) (by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1) (.inr (.inl ⟨_, _, c₁⟩))
   have k₂ := knows_next k₁ (step := wrongHop q₂) (by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.1) (.inl (by rw [c₂]; rfl))
   have k₃ := knows_next k₂ (step := wrongHop q₃) (by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.1) (.inl (by rw [c₃]; rfl))
   have k₄ := knows_next k₃ (step := wrongHop q₄) (by obtain ⟨_, _, _, device⟩ := is₄.device; exact device.1) (.inl (by rw [c₄]; rfl))

@@ -172,7 +172,7 @@ section Step
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- A protocol event of the entries `E` is the event of one of them. -/
@@ -190,7 +190,7 @@ theorem mem_proj_entries_map {E : List (Entry Message)} {ev : Event}
 
 /-- The quiet entries of a log that meets the endpoint rules send and
 receive no segment: `ShapeOk` keeps `.wire` free of them. -/
-theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
+theorem nonTxRx_of_quiet {cfgOf : Secret → LocalConfig} {c : Inc Message} {E : List (Entry Message)}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg offer handed)
     (hEq : ∀ e ∈ E, QuietEntry e) :
@@ -253,7 +253,7 @@ theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
     (extendMany c es).own = c.own ++ es := rfl
 
 /-- An entry batch without a receive or donor close retains its host trace readings. -/
-theorem incOk_extendMany_tickTags_no_receive
+theorem incOk_extendMany_tickTags_no_receive {cfgOf : Secret → LocalConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {pre : List (Inc Message)} {c : Inc Message} {E : List (Entry Message)}
     (reads : RecReads cfgOf secret tolPpm cfg (subLog nm L) (cs nm)
@@ -312,9 +312,9 @@ theorem hostReads_append_tick {cookies : Option TcpProtoSpec.Cookie.Tag} {L : Li
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendMany c (E.map Ev.entry)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
+    (hre : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   subst hp
@@ -400,11 +400,11 @@ section Step
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- **The reopen rules of the extended logs.** -/
-theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es : List (Ev Message)}
+theorem incReopens_extendMany {cfgOf : Secret → LocalConfig} {pre : List (Inc Message)} {c : Inc Message} {es : List (Ev Message)}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
@@ -500,12 +500,12 @@ theorem hostReads_append_tick_reopens {cookies : Option TcpProtoSpec.Cookie.Tag}
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendMany c (E.map Ev.entry)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
-  have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
+  have hre_orig : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
     rw [← hcs]; exact hrec_nm.2.1
@@ -560,7 +560,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
   obtain ⟨net, network, own, valid⟩ := (reads.1 nm named).incOk c member
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
-      cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
+      (ownConfig cfgOf nm) secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
       t position syn valid (by exact_flag done) logged
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
@@ -569,7 +569,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     change proj (entries (extendMany c [.entry entry]).log) = proj (entries c.log)
     rw [history]
     exact proj_snoc_lowerDeferred _ _ _ _
-  have validAfter : (extendMany c [.entry entry]).Ok cfgOf secret tolPpm cfg
+  have validAfter : (extendMany c [.entry entry]).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
     refine ⟨net, network, ?_, ?_⟩
     · intro e h
@@ -579,7 +579,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
       · rw [List.mem_singleton] at new
         subst e
         trivial
-    · change EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
+    · change EndpointTraceUntimed (ownConfig cfgOf nm) secret net tolPpm cfg c.agreed
         (entries (extendMany c [.entry entry]).log) c.start.isReopened
         (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)
         ((extendMany c [.entry entry]).own.any Ev.isRebuilt)
@@ -614,13 +614,13 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
 
 /-- A segment put off extends the kept endpoint history without changing the
 layer projections or either host queue. -/
-theorem kept_append_firstDeferred {receiveBytes : Usize}
+theorem kept_append_firstDeferred {receiveBytes : Nat → Usize}
     {key : Array U8 32#usize}
     {l : List (CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
     {c : Inc TcpLayerTopInv.Msg}
     (kept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
-    (reads : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (calls : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -633,7 +633,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
     Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
-    HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
+    HostReads (tcpNamedConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by

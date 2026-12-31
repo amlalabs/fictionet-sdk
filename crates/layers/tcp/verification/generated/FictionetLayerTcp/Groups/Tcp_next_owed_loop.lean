@@ -5,7 +5,6 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.cookie_CookieCodec
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Owed_wire_len
 public import FictionetLayerTcp.Groups.Tcp_owed_at
@@ -41,8 +40,7 @@ def Tcp.next_owed_loop
     cookie.CookieCodec) × (Option Std.U64) × Std.U32 × Std.U64 × Std.Usize
     × Prepared × output.Built × Bool × Bool × (Option
     fictionet_interface_datagrams.TooBig) × Std.U32 × Std.U64 × Std.U8 ×
-    Std.U64 × Bool × Std.U64 × (Array (Array Std.U32 4#usize) 256#usize) ×
-    memory.BufferSizes)
+    Std.U64 × Bool × Std.U64 × (Array (Array Std.U32 4#usize) 256#usize))
   := do
   let i ← Tcp.chosen_owed memoryMemoryInst self
   if i < self.owed_len
@@ -61,14 +59,14 @@ def Tcp.next_owed_loop
         self.cookie_ack_mtu, self.generation, self.turn, Prepared.Reset,
         self.built, self.reports_owed, self.advice_owed, self.too_big,
         self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-        self.text_untimed, self.clock, self.flows, self.sizes)
+        self.text_untimed, self.clock, self.flows)
   else
     ok (none, self.rows, self.owed, self.owed_start, self.owed_len,
       self.owed_behind, self.key, self.cookies, self.cookie_sent_at,
       self.cookie_ack_mtu, self.generation, self.turn, Prepared.Nothing,
       self.built, self.reports_owed, self.advice_owed, self.too_big,
       self.device_mtu, self.micros, self.deferred_mask, self.deferred_at,
-      self.text_untimed, self.clock, self.flows, self.sizes)
+      self.text_untimed, self.clock, self.flows)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::next_owed]:
@@ -82,7 +80,7 @@ def Tcp.next_owed
     Clause0_Owed))
   := do
   let (o, t, t1, i, i1, i2, a, o1, o2, i3, i4, i5, p, b, b1, b2, o3, i6, i7,
-    i8, i9, b3, i10, a1, bs) ←
+    i8, i9, b3, i10, a1) ←
     Tcp.next_owed_loop memoryMemoryInst self
   ok (o,
     {
@@ -108,8 +106,7 @@ def Tcp.next_owed
       deferred_at := i9,
       text_untimed := b3,
       clock := i10,
-      flows := a1,
-      sizes := bs
+      flows := a1
     })
 
 end fictionet_layer_tcp

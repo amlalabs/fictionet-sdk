@@ -37,7 +37,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The probe's protocol log meets the event rules.** -/
 theorem probe_valid {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {deviceMtu : Aeneas.Std.U32}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
     {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
@@ -61,7 +61,7 @@ theorem probe_valid {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     (_noRoute : si.facts.returnRoute = none) (unicast : si.facts.broadcastDestination = false)
     (srcValid : si.facts.sourceValid = true) (srcSpec : si.facts.sourceUnspecified = false)
     (localGroup : net.localGroup = false) :
-    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 (seatAgreed peerMss.val)
+    ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 (seatAgreed peerMss.val)
       [.received (synRx eff.val net si x (UInt32.ofBitVec peerIsn.bv) peerMss.val),
        .sent (synAckTx eff.val net x (UInt32.ofBitVec peerIsn.bv)
          (TcpEffect.cookieSynAckSent seatedRow sent eff).incarnation.agreed.receive_mss.val),
@@ -71,14 +71,14 @@ theorem probe_valid {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
   have hpm : peerMss.val < 65536 := by have := peerMss.hBounds; simpa using this
   have hmss := TcpLayerCookieValid.sendMss_synRx net.version eff.val net si x (UInt32.ofBitVec peerIsn.bv)
     peerMss.val hpm
-  refine TcpLayerCookieHost.cookie_open_valid config.receive_bytes key net _ sh rfl rfl rfl rfl rfl rfl rfl
+  refine TcpLayerCookieHost.cookie_open_valid (config.receive_bytes nm) key net _ sh rfl rfl rfl rfl rfl rfl rfl
     (TcpLayerCookieValid.received_synRx _ _ _ _ _ _)
     (TcpLayerCookieValid.discardsSyn_synRx _ _ _ _ _ _ unicast srcValid srcSpec) localGroup hmss rfl
     rfl (fun cap h => by simp [tcpLocalConfigOf] at h) (Nat.le_refl _) (fun h => by cases h)
     ⟨TcpLayerTopTimersRowEmitResidual.isnClockOk_tcp _ _,
       TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp _⟩
     (TcpLayerCookieValid.agreedOk_rs net.version _ _ sh hmss rfl rfl rfl rfl)
-    (TcpLayerCookieValid.sendOk_synAck config.receive_bytes key net _ sh rfl rfl (by rw [sh.r_data]; decide)
+    (TcpLayerCookieValid.sendOk_synAck (config.receive_bytes nm) key net _ sh rfl rfl (by rw [sh.r_data]; decide)
       (TcpLayerCookieValid.synAckTx_ack _ _ _ _ _ _ _) ctx.run.range
       (by
         intro v hv

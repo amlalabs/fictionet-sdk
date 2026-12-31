@@ -44,9 +44,9 @@ theorem borrow_advance_time_same {im : IpMemory} (self : ifaceOn! lm im) :
   simp only [StackTime.total_micros_eq]
   simp
 
-private theorem borrow_tcp_count0 (h : AppBorrowTcpHost) (hRows : h.rows = Slice.new _) :
-    borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count h.rows = ok 0#usize := by
-  rw [hRows]
+/-- A borrowed table without rows. -/
+theorem borrow_tcp_count0 :
+    borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (Slice.new _) = ok 0#usize := by
   simp only [borrowTcpMemory, layer.Places.Blanket, layer.Rows.Blanket, layer.Rows.Blanket.count,
     core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
     Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref, Std.bind_ok]
@@ -58,7 +58,7 @@ theorem borrow_tcp_prepare_empty (h : AppBorrowTcpHost) (now : U64)
     (hDef : h.deferred_mask = 0#u8) (hPrep : h.prepared = .Nothing) :
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       borrowTcpMemory h now = ok (none, h) := by
-  have hCount0 := borrow_tcp_count0 h hRows
+  have hCount0 := hRows ▸ borrow_tcp_count0
   have hChoose : fictionet_layer_tcp.Tcp.choose_len borrowTcpMemory h now = ok (none, h) := by
     obtain ⟨farM1, hFarM1, _⟩ := Library.ok_of_spec
       (U64.sub_spec (x := fictionet_layer_tcp.seq.FAR) (y := 1#u64) (by
@@ -86,7 +86,7 @@ theorem borrow_tcp_wake_empty (h : AppBorrowTcpHost)
     (hDef : h.deferred_mask = 0#u8) :
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       borrowTcpMemory h = ok core.num.U64.MAX :=
-  tcp_wake_max_of_all_closed borrowTcpMemory borrowTcpStorageLaws.rows (borrow_tcp_count0 h hRows) hOwed hDef
+  tcp_wake_max_of_all_closed borrowTcpMemory borrowTcpStorageLaws.rows (hRows ▸ borrow_tcp_count0) hOwed hDef
     fun _ _ inside => absurd inside (Nat.not_lt_zero _)
 
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`

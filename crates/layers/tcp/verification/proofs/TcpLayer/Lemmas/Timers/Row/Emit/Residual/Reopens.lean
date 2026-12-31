@@ -77,7 +77,7 @@ theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {s
 `[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
 OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`, isolating ONLY
 `ReopenIsnOk` when `inc.start = .reopened ∧ tx.seg.isSyn = true ∧ (sndState inc.agreed inc.proto).iss = none`. -/
-theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem reopens_ok_after_emit {config : RowPlaces} {key : Std.Array U8 32#usize}
     {init : List (Inc Msg)} {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc]))
     (hlinked : Linked none ((init ++ [inc]).map Inc.toConn))

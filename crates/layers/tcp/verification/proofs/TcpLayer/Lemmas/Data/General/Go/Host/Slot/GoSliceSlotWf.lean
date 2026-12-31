@@ -97,8 +97,8 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The slot invariants fixed by the ACK stage and preserved by the receive tail. -/
 abbrev SlotSenderGeometry {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (c' : conn.Conn Bf Rn) : Prop :=
-    config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (c' : conn.Conn Bf Rn) : Prop :=
+    ((runsLaw laws).view c'.sacked.rows).length = config.runs.val ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       c'.ack_delay_ms.val ≤ 200 ∧
       c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
@@ -120,7 +120,7 @@ abbrev SlotSenderGeometry {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Read the send-side slot invariants from the selected ACK and its unchanged sender view. -/
 theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg}
@@ -134,7 +134,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (_hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg)
     (hv : ackView c' = ackView c2) (rowRtt : c'.rtt = c2.rtt)
     (isnView : c'.incarnation.isn = c2.incarnation.isn) :
-    SlotSenderGeometry laws config c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
+    SlotSenderGeometry laws (config.places (slotRecordId at_ c)) c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   have issFloor := (hwf.connected hft).iss_min
@@ -231,7 +231,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [(hw2 (by omega)).1]; exact w_wn
   have r_mw : c'.send.max_window.val ≤ 1073725440 := by
     rw [e_send, mw2]; exact Nat.max_le.mpr ⟨w_mw, hsegw⟩
-  have r_sk : config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length := by
+  have r_sk : ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val := by
     rw [e_sk, skl2]; exact hwf.sacked_rows
   have r_sb : TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
     show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
@@ -332,7 +332,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     (by simpa only [textStart] using sendSpace)⟩
 
 theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -355,7 +355,7 @@ theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    SlotSenderGeometry laws config c' := by
+    SlotSenderGeometry laws (config.places (slotRecordId at_ c)) c' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   have hle := (hwf.connected hft).next_le_edge
@@ -386,7 +386,7 @@ open TcpLayerTopDataRunsMem (boardSeqs) in
 `owes` for a pending FIN or buffered text beyond the final send cursor.
 The final sender coordinates come from the actual ACK result. -/
 theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -424,7 +424,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state ∧ c'.agreed = c.agreed ∧
@@ -554,7 +554,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A row that keeps no FIN keeps none after the receive tail (`go_slice_keeps_no_fin` on the
 slot's row): `keptPeerFin` of the processed row is `none`, so the decision's queue holds no FIN. -/
 theorem slot_keeps_no_fin {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -599,7 +599,7 @@ send buffer and sequence bounds and the RTT state come from the actual
 ACK result in `go_slice_slot_rest`, including the local FIN relation after
 actual send-buffer removal. -/
 theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -637,7 +637,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c')) deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (inc' : Inc Msg) :
     c'.recv.fin = false ∧
@@ -647,10 +647,10 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = config.receive_bytes.val ∧
-      ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
-      config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
-      config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
+      ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c')).send_bytes.val ∧
+      ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c')).early_runs.val ∧
+      ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c')).runs.val ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
         (min c'.recv.edge.val
@@ -729,8 +729,8 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := h5st.trans_eq b_st
-  obtain ⟨ao, at_, ow, hc'⟩ : ∃ ao at_ ow, c' = { c6 with
-      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } := by
+  obtain ⟨ao, unasked, ow, hc'⟩ : ∃ ao unasked ow, c' = { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := unasked, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by
       rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -752,6 +752,8 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨by rw [e_recv, b_fin, h5recv]; exact hrfin, ?_, settings, fun hm' => ?_⟩
   · rw [e_recv, e_early]
     exact b_above
+  have place : slotRecordId at_ c' = slotRecordId at_ c := by rw [slotRecordId, slotRecordId, e_gen]
+  rw [place]
   refine ⟨by rw [e_buffer]; exact b_wf, ring,
     by rw [e_buffer, b_slen]; exact w_rb, capacity,
     by rw [e_early, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv, e_early, e_buffer]; exact b_runs, r_ad, r_ch,
@@ -764,7 +766,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     by rw [e_recv]; exact b_nle, by rw [e_recv]; omega,
     by rw [e_recv, e_agr]; exact Nat.le_trans (by omega) w_esh,
     by rw [e_recv, hev]; exact hedge, rttConfig, rttBound,
-    r_tx, r_cg, finGeometry, by rw [e_recv, e_buffer]; exact b_room, hm', by rw [e_gen]; exact w_gpos⟩
+    r_tx, r_cg, finGeometry, by rw [e_recv, e_buffer]; exact b_room, by rw [← place]; exact hm', by rw [e_gen]; exact w_gpos⟩
 
 #print axioms go_slice_slot_wf
 

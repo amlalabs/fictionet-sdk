@@ -58,7 +58,8 @@ theorem tcp_settle_closed_row_host (law : RowsLawful rowOps) {host : Tcp M B G C
     (closed : row.incarnation.state = .Closed) (reports : row.reports.pending = false)
     (reset : row.reset = .None) (prepared : host.prepared = .Nothing) :
     ∃ clean, Tcp.settle mem host at_ = ok (true, { host with rows := back (some clean) }) ∧
-      clean.incarnation.state = .Closed ∧ clean.recv_buffer.len = 0#usize ∧ clean.send_buffer.len = 0#usize := by
+      clean.incarnation.state = .Closed ∧ clean.recv_buffer.len = 0#usize ∧ clean.send_buffer.len = 0#usize ∧
+      clean.recv_buffer.storage = row.recv_buffer.storage ∧ clean.send_buffer.storage = row.send_buffer.storage := by
   have iw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     rw [conn.DEFAULT_MSS_V4_eq]; unfold congestion.initial_window
     rw [ite_eq_right (by scalar_tac), ite_eq_right (by scalar_tac)]; rfl
@@ -70,10 +71,11 @@ theorem tcp_settle_closed_row_host (law : RowsLawful rowOps) {host : Tcp M B G C
   obtain ⟨clean, run, facts⟩ : ∃ clean, conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok clean ∧ clean.incarnation.state = .Closed ∧
-      clean.recv_buffer.len = 0#usize ∧ clean.send_buffer.len = 0#usize := by
+      clean.recv_buffer.len = 0#usize ∧ clean.send_buffer.len = 0#usize ∧
+      clean.recv_buffer.storage = row.recv_buffer.storage ∧ clean.send_buffer.storage = row.send_buffer.storage := by
     simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, cc, rtt, Std.bind_ok,
       TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
-    exact ⟨_, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨clean, ?_, facts⟩
   rw [TcpEffect.Tcp.settle_eq, rowsLawful_row_of_row_mut law place, Std.bind_ok]
   simp only [closed, reports, reset, prepared, Bool.or_false, decide_eq_true_eq, not_true_eq_false,

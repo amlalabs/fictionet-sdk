@@ -1,7 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceUdpFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -18,15 +17,13 @@ theorem PublicCall.takeUdpError_steps {p : PublicProfile} {before : p.State} {mo
     (PublicCall.takeUdpError (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withUdp next)).StepsSaw model := by
   rw [StackEffect.udp_view_take_error] at ran
+  have table := reached.udp.carrier.table
+  have kept := (udpSockets_take_error_steady p.storage.udpEntries table minted ran).occupied table p.storage.udpLayer.rows
   obtain ⟨taken, fields⟩ := udp_take_error_of_run p.storage.udpEntries ran
-  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_ (by rw [fields]; exact ⟨rfl, rfl⟩))
-  · have table := reached.udp.carrier.table
-    cases taken with
-    | stale _ same => rw [same]; exact table
-    | taken _ _ _ _ written => exact table.settings fields written rfl rfl rfl rfl (.inr rfl)
-  · cases taken with
-    | stale _ same => rw [same]; exact reached.udp.rooms
-    | taken _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl
+  refine .quiet rfl (reached.udpFacade (by rw [fields]) kept ?_)
+  cases taken with
+  | stale _ same => rw [same]; exact reached.udp.rooms
+  | taken _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl
 
 #print axioms PublicCall.takeUdpError_steps
 

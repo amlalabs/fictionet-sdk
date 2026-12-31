@@ -89,12 +89,12 @@ section PrepareStepPlusAndPhase4TimersPlus
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` form of the `prepare` clause of `MeetsRfc`: preserves `TcpTopInvPlus`
 across `Layer.prepare` and its `emit`, `unsent`, `deferred`, and `none` continuations. -/
 def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64),
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
     let m := tcpTakes mem
@@ -125,34 +125,36 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
 
-/-- The `progress` clause of `MeetsRfc`, over `TcpTopInvPlus`. -/
+/-- The `progress` clause of `MeetsRfc`, over `TcpTopInvPlus`. The two measures read the host alone, not its
+configuration. -/
 abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   let m := tcpTakes mem
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
-  ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
-    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
-    (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rk s' ≤ rk s) ∧
-    (∀ {s l h} (now : U64) s' s'' (w : U64),
-      Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
-      m.pull s' now = ok (.Nothing, s'') →
-      m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
-      r.clock l now < w.val ∧
-        ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
-          (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
-            (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-              m.pull s3 w = ok (.Nothing, s4)) ∨
-            rk s3 < rk s')) ∧
-    (∀ {s l h} (now : U64) hd s' out s'' out',
-      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-      out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
-      bs s'' < bs s) ∧
-    (∀ {s l h} (now : U64) hd s' f s'',
-      Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-      m.LayerInst.unsent s' now f = ok s'' →
-      bs s'' < bs s)
+  let rk := TcpLayerTopTimersProgress.rank
+  let bs := TcpLayerNoHangs.nhWork mem 0#u64
+  (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
+  (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
+  (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rk s' ≤ rk s) ∧
+  (∀ {s l h} (now : U64) s' s'' (w : U64),
+    Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+    m.pull s' now = ok (.Nothing, s'') →
+    m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+    r.clock l now < w.val ∧
+      ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+        (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+          (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+            m.pull s3 w = ok (.Nothing, s4)) ∨
+          rk s3 < rk s')) ∧
+  (∀ {s l h} (now : U64) hd s' out s'' out',
+    Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+    out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
+    bs s'' < bs s) ∧
+  (∀ {s l h} (now : U64) hd s' f s'',
+    Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+    m.LayerInst.unsent s' now f = ok s'' →
+    bs s'' < bs s)
 
 /-- Assemble `TimerProgressPlus` from `TcpTopInvPlus` preservation across `Layer.prepare`. -/
 theorem progress_step_of_prepare_step_plus
@@ -161,7 +163,7 @@ theorem progress_step_of_prepare_step_plus
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
     TimerProgressPlus mem laws config key cookieKey deviceMtu := by
-  refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerNoHangs.nhWork mem 0#u64,
+  refine ⟨
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
     fun now _ H hprep => TcpLayerTopTimersProgress.progress_clause3 now H.toRel hprep,
@@ -196,7 +198,7 @@ theorem progress_step_of_prepare_step_plus
 /-- `TcpTopInvPlus` analogue of `MeetsRfc`: complete Phase 4 interface
 over `Rel := TcpTopInvPlus mem laws config key`. -/
 structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   prepare_step : PrepareStepPlus mem laws config key cookieKey deviceMtu
   unblocked_step : ∀ {s l h},
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →

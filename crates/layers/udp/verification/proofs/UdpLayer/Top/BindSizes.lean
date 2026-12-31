@@ -35,9 +35,12 @@ theorem bind_at_sized {X M P R AD : Type} {mem : memory.Memory X M P R AD} {u ne
     | none => cases Library.ok_inj run; rfl
     | some _ =>
       dsimp only at run ⊢
-      split at run <;> rename_i used
-      · rw [ite_eq_left used]; cases Library.ok_inj run; rfl
-      · rw [ite_eq_right used]
+      obtain ⟨free, unbound, run⟩ := Library.bind_ok_inv run
+      simp only [unbound, Std.bind_ok]
+      cases free with
+      | false => cases Library.ok_inj run; rfl
+      | true =>
+        simp only [ite_true] at run ⊢
         obtain ⟨taken, found, run⟩ := Library.bind_ok_inv run
         simp only [found, Std.bind_ok]
         cases taken with

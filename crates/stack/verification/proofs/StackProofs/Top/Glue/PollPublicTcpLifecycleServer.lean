@@ -31,74 +31,6 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- Negative check: when all `rows` slots in `entries` are occupied (`state ≠ Free`),
-`SocketSet.add_tcp` returns `Full` (`Err ()`) and leaves `ss` unchanged. -/
-theorem tcp_add_full_table_rejected
-    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {ss : Socks} {es : Slice sockets.TcpEntry} {rows : Usize}
-    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
-    (hRows : sockets.tcp.TcpSockets.rows tcp ss.tcp = ok rows)
-    (hAllBusy : ∀ i : Usize, i.val < rows.val →
-      ∃ e, es[i]? = some e ∧ e.state ≠ sockets.Use.Free)
-    (hMutId : ∀ s back,
-      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ss.tcp.entries = ok (s, back) →
-      back s = ss.tcp.entries) :
-    sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss) := by
-  have hLoop : ∀ (k : Nat) (at_ : Usize), rows.val - at_.val = k →
-      sockets.tcp.TcpSockets.add_loop tcp ss.tcp.entries ss.tcp.count ss.tcp.set rows at_ =
-        ok (.Err (), ss.tcp.entries, ss.tcp.count) := by
-    intro k
-    induction k with
-    | zero =>
-      intro at_ hk
-      rw [sockets.tcp.TcpSockets.add_loop.eq_def]
-      have hNotLt : ¬ (at_ < rows) := by
-        intro h; change at_.val < rows.val at h; omega
-      rw [ite_eq_right hNotLt]
-    | succ k ih =>
-      intro at_ hk
-      rw [sockets.tcp.TcpSockets.add_loop.eq_def]
-      have hLt : at_ < rows := by show at_.val < rows.val; omega
-      rw [ite_eq_left hLt]
-      obtain ⟨s, back, hR, hM, _⟩ := entriesLaw ss.tcp.entries
-      have hsEq : s = es := Library.ok_inj (hR.symm.trans hRef)
-      subst hsEq
-      rw [hM, Std.bind_ok, Std.uncurry_apply_pair]
-      simp only [core.slice.Slice.get_mut, Std.bind_ok, Std.uncurry_apply_pair]
-      obtain ⟨e, hIdx, hBusy⟩ := hAllBusy at_ (by omega)
-      rw [hIdx]
-      dsimp only
-      obtain ⟨at1, hat1, hat1v⟩ := Library.ok_of_spec
-        (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      have hSetSame : s.set_opt at_ (some e) = s := by
-        apply Slice.ext
-        rw [Slice.set_opt_val_eq, list_set_opt_some_srv2]
-        have hLtLen : at_.val < s.val.length := by
-          by_contra hGe
-          have hN : s[at_]? = none := by
-            have h1 : s[at_]? = s.val[at_.val]? := by simp
-            rw [h1, List.getElem?_eq_none (by omega)]
-          rw [hIdx] at hN; cases hN
-        have hGet : s.val[at_.val] = e := by
-          have : s.val[at_.val]? = some e := by simpa using hIdx
-          simpa [List.getElem?_eq_getElem hLtLen] using this
-        rw [← hGet, List.set_getElem_self]
-      have hTail : (do
-          let at1 ← at_ + 1#usize
-          sockets.tcp.TcpSockets.add_loop tcp (back (s.set_opt at_ (some e)))
-            ss.tcp.count ss.tcp.set rows at1) =
-          ok (.Err (), ss.tcp.entries, ss.tcp.count) := by
-        rw [hat1, Std.bind_ok, hSetSame, hMutId s back hM]
-        exact ih at1 (by scalar_tac)
-      cases hst : e.state with
-      | Free => exact (hBusy hst).elim
-      | Named => dsimp only; rw [Std.bind_ok, ite_eq_right (by decide)]; exact hTail
-      | Leaving => dsimp only; rw [Std.bind_ok, ite_eq_right (by decide)]; exact hTail
-  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add
-  rw [hRows, Std.bind_ok, hLoop rows.val 0#usize (by simp), Std.bind_ok, Std.uncurry_apply_pair]
-  simp only [Std.bind_ok, Std.uncurry_apply_pair]
-
 /-- Negative check: an unopened socket (`opened = none`, before `listen` or
 `connect`) is rejected with `InvalidState` by `consume` and `send_room`. -/
 theorem tcp_wrong_state_rejected
@@ -150,7 +82,6 @@ theorem tcp_invalid_count_rejected
 
 end NegativeChecks
 
-#print axioms tcp_add_full_table_rejected
 #print axioms tcp_wrong_state_rejected
 #print axioms tcp_invalid_count_rejected
 

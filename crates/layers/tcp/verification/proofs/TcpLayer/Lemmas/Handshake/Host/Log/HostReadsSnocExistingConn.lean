@@ -97,7 +97,7 @@ theorem hardIcmpKey_current_snoc_own_extend_le {M : Type}
 /-! ## `hostReads_snoc_existing_conn`: extend current live incarnation of `nm ∈ names log` -/
 
 theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x : Tagged M) (init : List (Inc M)) (inc : Inc M)
@@ -105,7 +105,7 @@ theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} 
     (hcs_nm : cs nm = init ++ [inc])
     (hend_ns : ended (({ inc with own := inc.own ++ [x.ev] } : Inc M).proto) = true →
       nextStart ({ inc with own := inc.own ++ [x.ev] } : Inc M).toConn = .fresh)
-    (hreop : IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [x.ev] }]))
+    (hreop : IncReopens (ownConfig cfgOf nm) secret tolPpm (init ++ [{ inc with own := inc.own ++ [x.ev] }]))
     (htag : TagOk inc.pair x)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (handoffTail : ∀ t, x.ev = .entry (.wire (.closed t .handOff)) →
@@ -114,9 +114,9 @@ theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} 
       { inc with own := inc.own ++ [x.ev] })
     (hok : let extended : Inc M := { inc with own := inc.own ++ [x.ev] }
       let records := fun n => if n = nm then init ++ [extended] else cs n
-      extended.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm x]) records nm extended)
+      extended.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm x]) records nm extended)
         (hostHandedOff (log ++ [.conn nm x]) records nm extended))
-    (hev : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hev : EvOk (cfgOf secret).host.mmsSAtOpen cs log (.conn nm x) (cfgOf secret).host.dropListenSynFin)
     (hnot_pass : ∀ t la, x.ev ≠ .entry (.user t (.openPassive la)))
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →

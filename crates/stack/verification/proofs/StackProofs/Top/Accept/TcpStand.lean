@@ -27,7 +27,7 @@ theorem TcpStand.start : TcpStand o s { limit := s.receiveLimit, now := s.starte
 
 /-- One call keeps it. -/
 theorem TcpStand.step (stand : TcpStand o s g r) {told : Program} {more : Records} {step : Step} {tcpNow : Nat}
-    (shown : CallShows o s g r more step tcpNow) (tells : Tells o s (r.and more) more g told step) :
+    (shown : CallShows o s g told r more step tcpNow) (tells : TellsOne o s r more g told step) :
     TcpStand o s (told.after o s step (r.and more) more tcpNow) (r.and more) :=
   ⟨stand.inTime.step shown, stand.dials.step tells tcpNow⟩
 

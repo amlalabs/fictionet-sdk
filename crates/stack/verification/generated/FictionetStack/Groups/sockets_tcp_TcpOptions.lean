@@ -3,12 +3,14 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_tcp_Algorithm
+public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_changed
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_settings_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_user_timeout_us
 public import FictionetStack.Groups.sockets_tcp_millis_or_far

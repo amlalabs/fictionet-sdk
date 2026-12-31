@@ -81,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Named clauses of `close_go_row_clauses` for the processed CLOSING, LAST-ACK or CLOSE-WAIT row. -/
 structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize)
     (s' : Tcp M Bf Rn Rw Ow) (c c' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
   state_ok : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait
   owes_of_ne_closeWait : c.state ≠ .CloseWait → c'.owes = true
@@ -144,7 +144,7 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **The row clauses of the processed CLOSING or LAST-ACK row** (see the
 module comment). -/
 theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -170,7 +170,7 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
-    CloseGoRowClauses laws config key s' c c' inc' := by
+    CloseGoRowClauses laws (config.places (slotRecordId at_ c)) key s' c c' inc' := by
   obtain ⟨-, hst2, k_st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -, -, -, hsound', -, -,
     howes', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin

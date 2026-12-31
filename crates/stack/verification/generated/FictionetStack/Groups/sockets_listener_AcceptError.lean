@@ -25,8 +25,6 @@ namespace fictionet_stack
 inductive sockets.listener.AcceptError where
 | InvalidHandle : sockets.listener.AcceptError
 | InvalidState : sockets.listener.AcceptError
-| Unaddressable : sockets.listener.AcceptError
-| InvalidOption : sockets.listener.AcceptError
 
 /-- [fictionet_stack::sockets::listener::{impl core::clone::Clone for fictionet_stack::sockets::listener::AcceptError}::clone]:
     Source: 'crates/stack/src/sockets/listener.rs'

@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.Tcp_host_open_passive
 import all FictionetLayerTcp.Groups.Tcp_host_open_passive
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
+public import FictionetLayerTcpCounted.Tcp_has_memory
 public import FictionetLayerTcpCounted.Tcp_row_reusable
 public import FictionetLayerTcpCounted.bound_of
 public import FictionetLayerTcpCounted.tcp_error_of
@@ -32,15 +33,12 @@ def Tcp.host_open_passive
   := counted_do
   _root_.Counted.tick.{0}
   let b ← bound_of bound
-  let o ←
-    _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-      self.rows row)
-  let b1 := core.option.Option.is_none o
+  let b1 ← Tcp.has_memory memoryMemoryInst self row
   if b1
   then
-    _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-      fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
-  else
+    let o ←
+      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows row)
     match o with
     | none =>
       let b2 ← Tcp.row_reusable memoryMemoryInst self row
@@ -121,6 +119,9 @@ def Tcp.host_open_passive
       | some e =>
         let te ← tcp_error_of e
         _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, self)
+  else
+    _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+      fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
 
 theorem Tcp.host_open_passive.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -131,6 +132,7 @@ theorem Tcp.host_open_passive.up
   (bound : fictionet_interface_streams.tcp.TcpBound)  :
     Up (fictionet_layer_tcp.Tcp.host_open_passive memoryMemoryInst self row local_port bound) (Tcp.host_open_passive memoryMemoryInst self row local_port bound) := by
   have := @fictionet_layer_tcp.Counted.bound_of.up
+  have := @fictionet_layer_tcp.Counted.Tcp.has_memory.up
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.up
   have := @fictionet_layer_tcp.Counted.Tcp.flush_row_reset.up
   have := @fictionet_layer_tcp.Counted.user.Conn.open_passive.up
@@ -148,6 +150,7 @@ theorem Tcp.host_open_passive.down
   (bound : fictionet_interface_streams.tcp.TcpBound)  :
     Down (fictionet_layer_tcp.Tcp.host_open_passive memoryMemoryInst self row local_port bound) (Tcp.host_open_passive memoryMemoryInst self row local_port bound) := by
   have := @fictionet_layer_tcp.Counted.bound_of.down
+  have := @fictionet_layer_tcp.Counted.Tcp.has_memory.down
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.down
   have := @fictionet_layer_tcp.Counted.Tcp.flush_row_reset.down
   have := @fictionet_layer_tcp.Counted.user.Conn.open_passive.down

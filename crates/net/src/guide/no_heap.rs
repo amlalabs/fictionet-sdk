@@ -19,27 +19,28 @@
 //! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::phy::{FixedLoopback, Medium};
 //! use fictionet_net::socket::LocalPort;
+//! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 //! use fictionet_net::time::Instant;
 //! use fictionet_net::address::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
-//! /// The most sockets and the largest buffers this program uses.
-//! const MAX: Limits = Limits::new()
-//!     .tcp_sockets(3)
-//!     .tcp_receive_bytes(2048)
-//!     .tcp_send_bytes(2048)
-//!     .tcp_early_runs(8);
+//! const SMALL: TcpBuffers = TcpBuffers::new()
+//!     .receive_bytes(2048)
+//!     .send_bytes(2048)
+//!     .early_runs(8);
+//! /// Three TCP sockets: one waits for a client, and two are the ends of a connection.
+//! const MAX: Limits = Limits::new().tcp(&[(3, SMALL)]);
 //!
 //! fn main() -> Result<(), Error> {
 //!     let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
 //!     let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
-//!     let mut net = Net::builder(HardwareAddress::Ip, secrets(), MAX)
+//!     let mut net = Net::builder_in(HardwareAddress::Ip, secrets(), MAX)
 //!         .build_in(&mut memory, &mut device, Instant::ZERO)?;
 //!
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
-//!     let mut listener = net.listen(80)?;
-//!     let client = net.connect((address, 80), LocalPort::Any)?;
+//!     let mut listener = net.listen(80, 1, SMALL, TcpOptions::new())?;
+//!     let client = net.connect((address, 80), LocalPort::Any, SMALL, TcpOptions::new())?;
 //!     net.tcp_mut(&client).send(b"hello")?;
 //!
 //!     let mut server = None;
@@ -70,7 +71,9 @@
 //! }
 //! ```
 //!
-//! All other calls are the same as with a heap. The type of the network is
+//! All other calls are the same as with a heap. A socket opened there takes one of the
+//! sockets of [`Limits`](crate::Limits): of those that are free and large enough, the one
+//! with the smallest buffers. The type of the network is
 //! [`BorrowedNet`](crate::BorrowedNet), and `MaybeUninit` says that the array needs no
 //! values at first.
 //!
@@ -83,14 +86,14 @@
 //! | Limits | Bytes of the array |
 //! |---|---|
 //! | One TCP socket with the defaults | about 262,000 |
-//! | Each TCP socket of the program above | about 10,500 |
+//! | Each TCP socket of the program above | about 10,100 |
 //! | One UDP socket with the defaults | about 136,000 |
-//! | One UDP socket with 2 datagrams and 1500 bytes | about 4,300 |
+//! | One UDP socket with 2 datagrams and 1500 bytes | about 3,900 |
 //! | 64 [`neighbors`](crate::Limits::neighbors), the default when there are few sockets | about 16,600 |
 //! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default | about 25,100 |
 //! | Packets of up to 1500 [`packet_bytes`](crate::Limits::packet_bytes), the default, to put back together | about 7,200 |
 //!
-//! The network value itself takes about 14,600 bytes more, wherever you keep it. These
+//! The network value itself takes about 14,500 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
 //!
 //! The ICMP messages are answers to `ping`, for example, that wait to be sent. While all
@@ -104,7 +107,7 @@
 //! ```
 //!
 //! Making the network needs more stack for a moment, because the value is copied on its way
-//! to you: up to 70,000 bytes in a release build, depending on the compiler's flags. Give
+//! to you: up to 140,000 bytes in a release build, depending on the compiler's flags. Give
 //! the thread that makes it as much.
 //!
 //! # In a `static`
@@ -119,10 +122,11 @@
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_net::socket::udp::UdpBuffers;
 //! use fictionet_net::{BorrowedNet, Limits, Net};
 //! use static_cell::{ConstStaticCell, StaticCell};
 //!
-//! const MAX: Limits = Limits::new().udp_sockets(1).udp_datagrams(2).udp_queue_bytes(1500);
+//! const MAX: Limits = Limits::new().udp(&[(1, UdpBuffers::new().datagrams(2).bytes(1500))]);
 //!
 //! static MEMORY: ConstStaticCell<[MaybeUninit<u8>; MAX.memory_bytes()]> =
 //!     ConstStaticCell::new([MaybeUninit::uninit(); MAX.memory_bytes()]);
@@ -131,7 +135,7 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let net = NET.init(
-//!     Net::builder(HardwareAddress::Ip, secrets()?, MAX)
+//!     Net::builder_in(HardwareAddress::Ip, secrets()?, MAX)
 //!         .build_in(MEMORY.take(), &mut device, Instant::ZERO)?,
 //! );
 //! net.poll(Instant::ZERO, &mut device);
@@ -155,15 +159,17 @@
 //! # use fictionet_net::address::HardwareAddress;
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::error::BuildError;
+//! use fictionet_net::socket::tcp::TcpBuffers;
 //! use fictionet_net::{Limits, Net};
 //!
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
-//! let small = Limits::new().tcp_receive_bytes(2048).tcp_send_bytes(2048).tcp_early_runs(8);
+//! let small = TcpBuffers::new().receive_bytes(2048).send_bytes(2048).early_runs(8);
 //! let mut memory = [MaybeUninit::uninit(); 92_000];
 //!
 //! for sockets in [4, 8] {
-//!     let made = Net::builder(HardwareAddress::Ip, secrets()?, small.tcp_sockets(sockets))
+//!     let groups = [(sockets, small)];
+//!     let made = Net::builder_in(HardwareAddress::Ip, secrets()?, Limits::new().tcp(&groups))
 //!         .build_in(&mut memory, &mut device, Instant::ZERO);
 //!     match made {
 //!         Ok(_net) => println!("{sockets} sockets fit"),
@@ -171,8 +177,8 @@
 //!         Err(e) => return Err(e.into()),
 //!     }
 //! }
-//! # assert!(small.tcp_sockets(4).try_memory_bytes()? <= 92_000);
-//! # assert!(small.tcp_sockets(8).try_memory_bytes()? > 92_000);
+//! # assert!(Limits::new().tcp(&[(4, small)]).try_memory_bytes()? <= 92_000);
+//! # assert!(Limits::new().tcp(&[(8, small)]).try_memory_bytes()? > 92_000);
 //! # Ok(())
 //! # }
 //! ```

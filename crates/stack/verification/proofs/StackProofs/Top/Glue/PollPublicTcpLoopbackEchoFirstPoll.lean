@@ -162,7 +162,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
         ok (some { plan := plan, header := 20#usize, window := window }))
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
@@ -270,9 +270,9 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked queued 0#u64) quiet reports udpErr udpCount
-  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr udpCount
-  have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending
+  have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked queued 0#u64) quiet reports udpErr noUdp
+  have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr noUdp
+  have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending noUdp.leaving
   obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter server sent extra
@@ -302,8 +302,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     sent := sent
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fine⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fine⟩
     rows := rfl
     hostOwed := owed
     hostDeferred := deferred
@@ -357,7 +356,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (owned : client.orphaned = false)
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
@@ -380,7 +379,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
     (loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen fields.sent.recvEdge
       fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm) quiet now
-    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock fine tcpNow turn mtu origin
+    unchanged synced udpErr noUdp pending room rows lookup owed deferred reports clock fine tcpNow turn mtu origin
     empty capacity issEarlier timeWait idle rto serverWake serverOwes spareQuiet
 
 #print axioms bare_ip_loopback_tcp_echo_send_poll

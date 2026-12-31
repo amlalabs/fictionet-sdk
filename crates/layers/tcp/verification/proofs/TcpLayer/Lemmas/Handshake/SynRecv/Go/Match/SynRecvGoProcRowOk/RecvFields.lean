@@ -41,7 +41,7 @@ row: the old row keeps none (`hnoKept`) and the text stage of a FIN-free segment
 holds none (`arrive_text_nofin_open_bytes_with_fin_frame`). -/
 theorem synRecv_go_kept_none {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -123,7 +123,7 @@ the text and FIN stage is `TcpLayerTopDataGeneralGoTextFin.text_fin_accept` (or 
 the zero-window allowance). -/
 theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -319,7 +319,7 @@ entries leave them (`receive_obs_cwnd`). Also the decision's queue
 (`ReceiveQueueOk`). `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_recv_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -514,7 +514,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
 clears the runs, and a FIN kept for later is backed by a run ending at it. -/
 theorem synRecv_go_early_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm' : Nat} {l' : List (CallsEv Msg)}
+    {config : RowPlaces} {nm' : Nat} {l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

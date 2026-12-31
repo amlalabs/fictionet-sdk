@@ -3,7 +3,7 @@
 
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Bootstrap, HostConfig, Queue, Socket as UdpSocketRow, SourceCheck, Udp};
-use fictionet_stack::sockets::{Capacities, SocketConfig, SocketSet, TcpMemory, UdpMemory};
+use fictionet_stack::sockets::{SocketConfig, SocketLayout, SocketSet, TcpMemory, UdpMemory};
 
 use fictionet_core::{CookieKey, IsnKey, UdpPortSource};
 
@@ -33,10 +33,11 @@ pub struct SetKeys {
     pub udp_ports: UdpPortSource,
 }
 
-/// The socket set for `cfg` on `memory`, `None` when a layer or the set
+/// The socket set for `cfg` on `memory`, `need` its layout; `None` when a layer or the set
 /// refuses its memory.
 pub fn set_of<TM: TcpMemory, UM: UdpMemory>(
-    cfg: &SocketConfig,
+    cfg: &SocketConfig<'_>,
+    need: &SocketLayout,
     memory: SetMemory<TM, UM>,
     keys: SetKeys,
 ) -> Option<SocketSet<TM, UM>> {
@@ -44,7 +45,11 @@ pub fn set_of<TM: TcpMemory, UM: UdpMemory>(
         rows: memory.tcp_rows,
         owed: memory.tcp_owed,
     };
-    let Some(mut tcp) = Tcp::new(&cfg.tcp, arenas, keys.isn.into_key()) else {
+    let config = fictionet_layer_tcp::Config {
+        connections: need.tcp,
+        resets: cfg.resets,
+    };
+    let Some(mut tcp) = Tcp::new(&config, arenas, keys.isn.into_key()) else {
         return None;
     };
     if let Some(k) = keys.cookie {
@@ -58,17 +63,12 @@ pub fn set_of<TM: TcpMemory, UM: UdpMemory>(
         rows: memory.udp_rows,
         addresses: memory.udp_addresses,
     };
-    let Some(udp) = Udp::new(&cfg.udp, &host, arenas) else {
+    let config = fictionet_layer_udp::Config { sockets: need.udp };
+    let Some(udp) = Udp::new(&config, &host, arenas) else {
         return None;
     };
-    let capacities = Capacities {
-        tcp_receive: cfg.tcp.receive_bytes,
-        tcp_send: cfg.tcp.send_bytes,
-        udp_entries: cfg.udp.entries,
-        udp_payload: cfg.udp.payload_bytes,
-    };
     let (tcp, udp) = ((tcp, memory.tcp_entries), (udp, memory.udp_entries));
-    match SocketSet::new(cfg.id, tcp, udp, capacities) {
+    match SocketSet::new(cfg.id, tcp, udp) {
         Ok(set) => Some(set),
         Err(_) => None,
     }

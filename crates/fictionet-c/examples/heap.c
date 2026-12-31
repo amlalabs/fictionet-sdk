@@ -95,10 +95,12 @@ int main(void) {
     struct wire wire = {.rx = &ring, .tx = &ring};
     fnet_device_t device = wire_device(&wire);
     fnet_config_t config = example_config(1);
-    fnet_limits_t limits = {.tcp_sockets = 3, .tcp_receive_bytes = 2048, .tcp_send_bytes = 2048};
+    fnet_capacity_t capacity = {.tcp_sockets = 3};
+    fnet_tcp_buffers_t buffers = {.receive_bytes = 2048, .send_bytes = 2048};
 
     fnet_net_t *net;
-    CHECK(fnet_create(&allocator, &config, &limits, &device, 0, &net));
+    CHECK(fnet_create(&allocator, &config, &capacity, &device, 0, &net));
+    size_t requests = SIZE_MAX - heap.left;
     fnet_cidr_t address = {.addr = ipv4(10, 0, 0, 1), .prefix_len = 24};
     CHECK(fnet_set_addresses(net, &address, 1));
 
@@ -106,8 +108,8 @@ int main(void) {
     fnet_endpoint_t server = {.addr = address.addr, .port = 7};
     fnet_tcp_listener_t listener;
     fnet_tcp_stream_t client, conn = {0};
-    CHECK(fnet_listen(net, &port7, NULL, &listener));
-    CHECK(fnet_connect(net, &server, NULL, NULL, &client));
+    CHECK(fnet_listen(net, &port7, 1, &buffers, NULL, &listener));
+    CHECK(fnet_connect(net, &server, NULL, &buffers, NULL, &client));
 
     char got[16] = {0};
     size_t n, sent = 0;
@@ -125,13 +127,12 @@ int main(void) {
     }
     printf("received: %s\n", got);
 
-    size_t requests = SIZE_MAX - heap.left;
     CHECK(fnet_destroy(&net));
 
-    /* Every request refused once: an error each time, and nothing kept. */
+    /* Every request of fnet_create refused once: an error each time, and nothing kept. */
     for (size_t granted = 0; granted < requests && heap.blocks == 0; granted++) {
         heap.left = granted;
-        if (fnet_create(&allocator, &config, &limits, &device, 0, &net) != FNET_ERR_ALLOCATION) {
+        if (fnet_create(&allocator, &config, &capacity, &device, 0, &net) != FNET_ERR_ALLOCATION) {
             fprintf(stderr, "no error after %zu requests\n", granted);
             return 1;
         }

@@ -128,7 +128,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (unmapped : TcpEffect.mappedOf net = false)

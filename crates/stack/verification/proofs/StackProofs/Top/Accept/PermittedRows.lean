@@ -30,14 +30,14 @@ private def endedBy : ProgramCall → Option sockets.UdpHandle
   | _ => none
 
 /-- A socket that has the permission after a call had it before, or this call gave it. The call did not end it. -/
-private theorem Tells.permitted_back (tells : Tells o s r more g told one) {h : sockets.UdpHandle} (mine : h ∈ told.udps)
+private theorem TellsOne.permitted_back (tells : TellsOne o s r more g told one) {h : sockets.UdpHandle} (mine : h ∈ told.udps)
     (has : told.permitted h = true) : h ∈ g.udps ∧ (g.permitted h = true ∨ one.call = .udpPermission h true true) ∧
       ∀ k, endedBy one.call = some k → k ∈ g.udps ∧ h ≠ k := by
   have udp := tells.2.1
   cases renamed : renames one.call with
   | true =>
-    rcases renames_cases renamed with ⟨k, is⟩ | ⟨_, _, is⟩ | ⟨k, is⟩ <;> rw [is] at udp ⊢
-    · obtain ⟨-, -, -, -, -, rfl⟩ := udp
+    rcases renames_cases renamed with ⟨_, k, is⟩ | ⟨_, _, is⟩ | ⟨k, is⟩ <;> rw [is] at udp ⊢
+    · obtain ⟨-, -, -, -, -, _, -, rfl⟩ := udp
       have other : h ≠ k := by rintro rfl; simp [Program.withoutUdp, put] at has
       exact ⟨(List.mem_cons.mp mine).resolve_left other, .inl (by simpa [Program.withoutUdp, put, other] using has), nofun⟩
     · obtain ⟨-, -, -, _, _, -, -, -, -, -, rfl⟩ := udp
@@ -71,15 +71,15 @@ private theorem close_keeps (reached : PublicReached p before m) {handle : socke
     (ran : sockets.udp_calls.UdpSockets.close p.udp before.sockets.udp handle = ok (answer, table)) {slot : Usize}
     (apart : answer = .Ok () → ∀ {i : Usize}, i.val = handle.row.val → slot ≠ i) :
     (udpRowsOf p.udp).row table.udp.rows slot = (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot := by
-  cases (udpSockets_close_written p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table minted ran).1 with
+  cases (udpSockets_close_written p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory reached.udp.carrier.table minted ran).1 with
   | refused _ same => rw [same]
   | closed selected wrote => exact wrote.rows slot (apart rfl selected.row)
 
 /-- **After every public call.** -/
 theorem PermittedRows.step (held : PermittedRows before g) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (valid : call.Valid p m next seen) (saw : call.Saw m next seen)
-    (there : PublicReached p after next) (shown : StepOf call one) (tells : Tells o s r' more g told one) :
-    PermittedRows after (told.after o s one r' more tcpNow) := by
+    (there : PublicReached p after next) (shown : StepOf call one) (tells : TellsOne o s r more g told one) :
+    PermittedRows after (told.after o s one (r.and more) more tcpNow) := by
   intro h mine has slot row
   have storage := p.storage.udpLayer
   obtain ⟨mine, was, other⟩ := tells.permitted_back mine has

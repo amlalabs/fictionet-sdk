@@ -38,12 +38,12 @@ theorem connection_of_pair {Message : Type} {cs : List (Inc Message)} {k : Nat}
         exact ⟨(List.mem_singleton.mp holds).symm, .inl (by simpa using begun)⟩
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
 
 /-- The record of a row past LISTEN holds the pair of the row, in every reading. -/
 theorem record_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMtu s log h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog log) cs (tcpCookieTags cookieKey))
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     slotRecordId i row ∈ names (toHostLog log) ∧

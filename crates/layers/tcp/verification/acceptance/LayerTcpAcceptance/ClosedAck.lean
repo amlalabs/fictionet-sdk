@@ -22,7 +22,7 @@ def closedAckBelow : TcpProtoSpec.HostCalls.CallsBelow fictionet_interface_datag
                    more := false, ce := false, returnRoute := none, sourceUnspecified := false },
         ip := { localAddress := .v4 0xC6336402#32, ipOptions := [] } })
 
-theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec.LocalConfig}
+theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig}
     {settled : Nat → Nat → Prop}
     (l : List (TcpProtoSpec.HostCalls.CallsEv fictionet_interface_datagrams.IcmpMessage))

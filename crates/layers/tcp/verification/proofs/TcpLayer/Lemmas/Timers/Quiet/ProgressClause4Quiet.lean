@@ -288,7 +288,7 @@ when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every row in 
 owed ring behind the deferred head. Of a row that is not deferred, or whose user timeout is reached
 (so that a tick is due),
 `timers.wake > max s.clock now` (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
-theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -530,7 +530,7 @@ theorem prepare_none_quiet_of_tick {laws : TcpStorageLaws mem} {config : memory.
       omega
 
 /-- `prepare_none_quiet_of_tick` of a row that is not deferred. -/
-theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -552,7 +552,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Discharges `hquiet` of `progress_clause4_advance` completely from `prepare_none_quiet`. -/
 theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)

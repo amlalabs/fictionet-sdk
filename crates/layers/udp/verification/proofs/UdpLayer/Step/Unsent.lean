@@ -55,12 +55,12 @@ theorem unsent_sim_from_rows
     (now : U64) (f : Nr)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2, Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f) s2
-      (∃ request source packet at_ old new q2,
+      (∃ request source slot packet at_ old new q2,
         UnsentSteps mem facts q f hd c s2 ups n
           [.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet,
             .takeError (ipSendRefusalOf f)] q2 ∧
-        ConsumedSend mem c s1 s2 q q2 ups n g ⟨request, source, false⟩ at_ old.waiting.val old new) := by
-  obtain ⟨sock, _, _, _, m, req, rep, _, _, A, _, next, _, _, out⟩ := hready.sends hs rowView
+        ConsumedSend mem c s1 s2 q q2 ups n g ⟨request, source, slot, false⟩ at_ old.waiting.val old new) := by
+  obtain ⟨sock, _, _, _, m, req, rep, slot, _, _, A, _, next, _, _, out⟩ := hready.sends hs rowView
   obtain ⟨turn, after, _⟩ := ok_of_spec (Usize.add_spec (x := s1.chosen) (y := 1#usize) (by
     have := next.within
     have := n.hBounds
@@ -72,14 +72,15 @@ theorem unsent_sim_from_rows
   have errors : q.errors = [] := by rw [hs.errs, hready.1]
   let sent : Udp.Host.Run := { q with host := { q.host with sent := q.host.sent + 1 }, sending := earlier ++ later }
   let refused : Udp.Host.Run := { sent with errors := [ipSendRefusalOf f] }
-  refine ⟨_, ?_, req, rep, packet, s1.chosen, sock, _, refused, {
+  refine ⟨_, ?_, req, rep, slot, packet, s1.chosen, sock, _, refused, {
     steps := .cons (q1 := sent)
       (by show _ = facts.sendFacts _ _ _; rw [hsendFacts])
       (Udp.Host.runStep_send_iff.mpr
-        { held := ⟨earlier, later, split, rfl⟩, step := ⟨allowed, rfl⟩, errors := rfl, ephemeral_binds := rfl })
+        { held := ⟨earlier, slot, later, split, rfl⟩, step := ⟨allowed, rfl⟩, errors := rfl, ephemeral_binds := rfl
+          sockets := rfl })
       (.cons (q1 := refused) trivial (Udp.Host.runStep_takeError_iff.mpr
         { room := by simp [sent, errors], host := rfl, sending := rfl, errors := by simp [sent, refused, errors]
-          ephemeral_binds := rfl }) .nil)
+          ephemeral_binds := rfl, sockets := rfl }) .nil)
     below := rfl, above := rfl, up := rfl, down := .cons down .nil, sim, shrinks := by simp [refused, sent, split], error := rfl },
     consumed⟩
   have dropped := (refuse_effect mem { s1 with chosen := core.num.Usize.MAX } s1.chosen _).2 (.dropped write drop)
@@ -100,7 +101,7 @@ theorem unsent_sim
   obtain ⟨g, view⟩ := hs.rows
   obtain ⟨next, result⟩ :=
     unsent_sim_from_rows mem hM hP hRows hs hready view now f facts hsendFacts
-  obtain ⟨request, source, packet, _, _, _, after, unsent, _⟩ := result.after
+  obtain ⟨request, source, _, packet, _, _, _, after, unsent, _⟩ := result.after
   exact ⟨next, result.returns, [.send _ request source packet, .takeError (ipSendRefusalOf f)], after, unsent⟩
 
 end UdpLayerSim

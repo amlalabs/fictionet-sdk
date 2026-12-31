@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressKept
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFrameLift
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationReceiveBody
 import UdpLayer.Step.Close
+import UdpLayer.Top.Form.Sizes
 
 /-! # The layer's `Close` on the public source history
 
@@ -70,7 +71,7 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
     simp only [Udp.call, access.row_mut, Std.bind_ok, uncurry_apply_pair, UdpQueue.close_eq]
   obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj (native.returns.symm.trans called))
   let event : Udp.Host.Ev Msg := .step (.close (udpRowPort row)) .closed
-  let udp' : Udp.Host.Run := { q.res.udp with host := host }
+  let udp' : Udp.Host.Run := { q.res.udp with host := host, sockets := q.res.udp.sockets.close (handlePort (publicUdpPortHistory h) slot) }
   have hostStep := effect.step
   rw [named] at hostStep
   have ordinary : Udp.Host.RunStep (Message := Msg) q.res.udp event udp' :=
@@ -79,7 +80,9 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
         unreachable := fun _ _ _ eq => by cases eq
         step := hostStep
         sending := (Udp.Host.sending_after_eq_self (fun _ eq _ => by cases eq) _).symm
+        not_bound := nofun
         errors := rfl
+        sockets := congrArg q.res.udp.sockets.close named
         ephemeral_binds := rfl }
   have resStep : Udp.Host.ResolutionEvent.step (Message := Msg) (effectiveConfigFacts facts₀ c₀ q.live) q.res
       (.ordinary event) { q.res with udp := udp' } :=
@@ -129,7 +132,7 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
     cases refusal <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have error : s'.send_error = s.send_error ∧ s'.send_error_at = s.send_error_at := by
     rw [fields]; exact ⟨rfl, rfl⟩
-  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl error,
+  refine ⟨_, runs', kept', body.with_nonTx table (w.sameTx rows rfl) rfl (octets_of_base (after := { q.res with udp := udp' }) resStep) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep fun _ eq => by simp [event] at eq,
     fun empty => st.lookupSound (error.1.symm.trans empty), fun i sock now => ?_⟩
   by_cases here : i = slot

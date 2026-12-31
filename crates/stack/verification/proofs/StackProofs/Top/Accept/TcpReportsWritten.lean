@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.ProgramOfTcpFrame
 import StackProofs.Top.Accept.NamedLookup
-import StackProofs.Top.Accept.TcpPlacesWritten
+import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 
 /-! # `ProgramOf` over one TCP entry written with its reports changed
 
@@ -75,7 +75,6 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
   have clock : next.now = before.sockets.tcp.now := congrArg (fun t => t.now) written.frame
   refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl le_rfl)
     (.of_rows (congrArg (·.host.rows) written.frame))
-    (program.tcpPlaces.written written)
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     ?_ limit anyIp now addrs given (by rw [tcpNow]; exact congrArg (·.val) clock.symm)
@@ -102,6 +101,7 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
           listens := by rw [same.listens]; exact was.listens
           icmp := by rw [same.icmp]; simp [put]
           abandoned := by rw [same.abandoned]; simpa [put] using left
+          follows := by rw [same.follows]; exact was.follows
           options := by rw [same.options]; exact was.options
           room := by
             show (g''.room h).length = if entry.room_epoch = next.epoch then entry.room.val else 0
@@ -117,6 +117,7 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
         listens := by rw [same.listens]; exact was.listens
         icmp := by rw [same.icmp]; simpa [put, ne] using was.icmp
         abandoned := by rw [same.abandoned]; simpa [put, ne] using was.abandoned
+        follows := by rw [same.follows]; exact was.follows
         options := by rw [same.options]; exact was.options
         room := by
           show (g''.room h).length = if e'.room_epoch = next.epoch then e'.room.val else 0

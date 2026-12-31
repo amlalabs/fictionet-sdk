@@ -1,6 +1,7 @@
 import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Top.Join.HoldersSteps
+import TcpLayer.Top.Join.SettleWith
 import TcpLayer.Top.Wake.TextTimed
 import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LowerLesson
@@ -11,6 +12,7 @@ None of them sends, takes text or moves a timer that text waits for. So they kee
 every host. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerLate
 
 set_option autoImplicit false
@@ -20,6 +22,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h h' : List LayerEvSettle} {nm since : Nat}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces}
 
 /-- A step that keeps who holds each row, and the time of each row. -/
 theorem TextSince.of_same (from_ : TextSince mem s nm since) (holders : RunsKept mem s s')
@@ -136,8 +139,11 @@ theorem TextSince.of_pull (laws : TcpStorageLaws mem) (from_ : TextSince mem s n
 theorem pull_keeps_timed {now : U64} {up} (run : (tcpTakes mem).pull s now = ok (up, s')) :
     s'.text_untimed = s.text_untimed := congrArg Prod.snd (TcpEffect.PathLesson.pull_keeps_aside mem run)
 
-theorem settle_keeps_timed {at_ : Usize} {done : Bool} (run : Tcp.settle mem s at_ = ok (done, s')) :
-    s'.text_untimed = s.text_untimed := congrArg Prod.snd (TcpEffect.PathLesson.settle_keeps_aside mem run)
+theorem settle_keeps_timed (laws : TcpStorageLaws mem) {at_ : Usize} {done : Bool}
+    (run : settleWith mem memoryOf s at_ sizes = ok (done, s')) : s'.text_untimed = s.text_untimed := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩
+  · rfl
+  all_goals exact congrArg Prod.snd (TcpEffect.PathLesson.settle_keeps_aside mem settle)
 
 theorem TextTimed.of_pull (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {now : U64} {up} (run : (tcpTakes mem).pull s now = ok (up, s'))

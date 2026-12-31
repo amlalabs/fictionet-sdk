@@ -289,6 +289,13 @@ theorem receives_iff {M P : Type} (ctx : Udp.RecvCtx) (s : Socket M P)
     · right
       rw [hpa, ha]
 
+/-- They are the pair that `rfc/udp` reads. -/
+theorem SameIp.ipAddrs {src dst : fictionet_core.addresses.Address} {A : Udp.IpAddrs} (h : SameIp src dst A) :
+    Udp.Host.ipAddrs (toAddress src) (toAddress dst) = some A := by
+  match src, dst, A, h with
+  | .V4 _, .V4 _, .v4 _ _ _ _, ⟨rfl, rfl⟩ => rfl
+  | .V6 _, .V6 _, .v6 _ _ _ _, ⟨rfl, rfl⟩ => rfl
+
 theorem srcOf_eq {src dst : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
     (h : SameIp src dst A) : Udp.Host.srcOf A = toAddress src ∧ Udp.Host.dstOf A = toAddress dst := by
   match src, dst, A, h with

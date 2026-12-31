@@ -36,7 +36,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_synSent_unsent_crossing_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -320,17 +320,17 @@ theorem arrive_synSent_unsent_crossing_taken
   let a' : Agreed := TcpLayerTopHandshakeSynSentCrossingArrive.crossingAgreed
     decoded.options.mss net'.version after
   have specSyn : spec.isSyn = true := specSynOn
-  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
+  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key).rcvShiftWanted
       (inc.proto ++ [.received x]) a' :=
     crossing_agreedOk_unsent net'.version _ after decoded.options.mss noProc noSyns rfl specSyn mssChoice
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key) tcpEndpointConfig
       a' (entries inc.log) x := by
     simp [ChallengeArrivalOk, x, TcpLayerTopHandshakeSynSentCrossingArrive.crossingRx]
   have admitted : (discardsSyn x.arrival || (x.seg.header.flags.syn && net'.localGroup)) = false := by
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicastSyn : (x.seg.header.flags.syn && net'.localGroup) = false := localAdmitted
     rw [kept, unicastSyn]; rfl
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) a' inc.proto x :=
+  have receive : RecvOk net' (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu key) a' inc.proto x :=
     TcpLayerTopHandshakeSynSentCrossingRecv.recvOk_crossingSyn_of_peerSyn_none net' _ a' inc.proto x
       noProc noPeer rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOff received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
@@ -446,8 +446,8 @@ theorem arrive_synSent_unsent_crossing_taken
       simp [hla, hra] at hn
     · subst hn; rfl
     · subst hn; rfl
-  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf config.receive_bytes deviceMtu) key a' _ rfl fresh0.bytes_zero)
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
+  obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu) key a' _ rfl fresh0.bytes_zero)
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ rowSeat)) deviceMtu) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m traceOld matchedSeat.no_pending_obl noPeer
     (Or.inr actOpening) matchedSeat.not_ended matchedSeat.not_awaiting_rst
     matchedSeat.not_pending_abort matchedSeat.no_abort_call flightBound entryTimes rfl rfl rfl
@@ -791,7 +791,7 @@ theorem arrive_synSent_unsent_crossing_taken
       rows := rowsFinal
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu afterHost
+  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ rowSeat)) key cookieKey deviceMtu afterHost
       ((l ++ prelude) ++ es) at_ after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq

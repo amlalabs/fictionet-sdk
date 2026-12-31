@@ -21,12 +21,12 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {
   {tcpKey udpKey : Std.Array U8 32#usize} {serverPort clientPort : U16}
 
 private theorem accepts_alike {before one two_ : AppVecState .owned .owned BareIpLoopbackState}
-    {server fresh₁ fresh₂ : sockets.TcpHandle} {listener : sockets.listener.Listening}
+    {server : sockets.TcpHandle} {listener kept₁ kept₂ : sockets.listener.Listening}
     (first : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets listener =
-      ok (.Ok (some server), one.sockets, { listener with row := some fresh₁ }))
+      ok (.Ok (some server), one.sockets, kept₁))
     (_firstSame : one.ifaceState = before.ifaceState ∧ one.dev = before.dev)
     (second : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets listener =
-      ok (.Ok (some server), two_.sockets, { listener with row := some fresh₂ }))
+      ok (.Ok (some server), two_.sockets, kept₂))
     (_secondSame : two_.ifaceState = before.ifaceState ∧ two_.dev = before.dev) : one.sockets = two_.sockets :=
   (Library.ok_triple_inj (first.symm.trans second)).2.1
 
@@ -35,7 +35,7 @@ theorem rearmed_options (h : BareIpLoopbackThreeHandshake arenas ipArenas source
     (serverNonzero : serverPort ≠ 0#u16) {after : AppVecState .owned .owned BareIpLoopbackState}
     {fresh : sockets.TcpHandle} {listening : LoopbackTcpRow} {serverEntry : sockets.TcpEntry}
     (accept : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) h.state.sockets
-      h.listener = ok (.Ok (some h.fixture.server), after.sockets, { h.listener with row := some fresh }))
+      (h.listener h.fixture.server) = ok (.Ok (some h.fixture.server), after.sockets, h.listener fresh))
     (same : after.ifaceState = h.state.ifaceState ∧ after.dev = h.state.dev)
     (continuity : LoopbackReachedListenerContinuity h after listening)
     (one : sockets.tcp.TcpSockets.set_options Net.tcp after.sockets.tcp h.fixture.server loopbackEchoTcpOptions =
@@ -55,7 +55,7 @@ theorem rearmed_options (h : BareIpLoopbackThreeHandshake arenas ipArenas source
         ok (.Ok (), optionsSet after.sockets { h.established.server with settings.ack_delay_ms := 0#u64 }
           h.third.ackTx.clientQuiet { h.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 } (some listening)
           oldServer oldClient) := by
-  obtain ⟨oldServer, oldClient, _, table⟩ := continuity.entries fresh accept same
+  obtain ⟨oldServer, oldClient, _, table, -⟩ := continuity.entries fresh accept same
   obtain ⟨_, _, serverId, clientId⟩ := continuity.entry_identity table
   obtain ⟨after', _, listening', _, _, _, ⟨accept', same'⟩, _, _, _, _, rows, _⟩ :=
     bare_ip_loopback_three_tcp_rearm_with_continuity h serverNonzero

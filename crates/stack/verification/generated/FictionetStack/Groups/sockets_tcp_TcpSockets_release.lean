@@ -5,7 +5,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpHostCall
 public import FictionetLayerTcp.Groups.Tcp_host_call
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
-public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_remove

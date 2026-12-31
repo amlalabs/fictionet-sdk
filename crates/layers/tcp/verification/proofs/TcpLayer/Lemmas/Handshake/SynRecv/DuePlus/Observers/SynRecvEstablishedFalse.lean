@@ -138,7 +138,7 @@ theorem synRecv_crossingOffers_of_match {Bf Rn : Type}
 and `crossing ≠ .Awaited`) on a `SYN-RECEIVED` slot from `RowsInvPlus`. -/
 theorem synRecv_crossingTaken_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -154,7 +154,7 @@ theorem synRecv_crossingTaken_of_rowsInvPlus
 from `RowsInvPlus` and `RowMatchesInc`. -/
 theorem synRecv_challenge_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -165,16 +165,16 @@ theorem synRecv_challenge_of_rowsInvPlus
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
+      (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed (entries inc.log)
       row.incarnation.challenge.window_ms.val :=
-  TcpLayerTopChallengeWire.challengeTriple_of_rowReads config.receive_bytes key hm
+  TcpLayerTopChallengeWire.challengeTriple_of_rowReads (config.receive_bytes (slotRecordId slot row)) key hm
     (rowsPlus.reads hslot hlast) (by rw [hsr]; trivial)
 
 /-- Discharge `unsent_route`'s `hfresh` (`RCV.WND ≤ 65535` and `crossing ≠ .Awaited`)
 from `RowsInvPlus` on any unsent `SYN-RECEIVED` slot. -/
 theorem synRecv_unsent_fresh_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)

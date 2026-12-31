@@ -97,7 +97,7 @@ section HeldFutureCore
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- **An ECN timer-hold release while the first segment still waits keeps the records.**
 Slot `at_` holds `row`; `row1` is the row the release and the tail leave (`HeldReleased`).
@@ -107,7 +107,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
@@ -127,7 +127,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
     (∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws after cs' (l ++ es) ∧ DueInv deviceMtu mem laws after cs' (l ++ es) ∧
@@ -219,7 +219,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact ⟨rfl, rfl⟩
   let recordStep (cs' : Nat → List (Inc Msg)) : Prop :=
     (TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ [e0]) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [e0])) cs' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ [e0]) →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l [e0] now.val now.val) ∧
@@ -307,7 +307,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
         have clockInv := hRel.clock_inv
         have oldRecord := hR.1 nm hnm
-        have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hok : inc.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
           oldRecord.2.2.2.2.2.2.2.2 inc hinc_mem
         have timeOrder : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val := by
@@ -335,7 +335,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         have newLast : newCs nm = pre ++ [inc'] := by simp [newCs, csSnoc, inc']
         have keepOther : ∀ n, n ≠ nm → newCs n = cs n :=
           fun n ne => by unfold newCs csSnoc; exact ite_eq_right ne
-        have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        have hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (l ++ [e0])) newCs (tcpCookieTags cookieKey) := by
           rw [toHostLog_append]
           exact TcpLayerTopTimersTickShared.hostReads_snoc_timer_entry hR hnm hcs (t := now.val) (some p)
@@ -376,7 +376,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
         have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
           (tick_ack_cases hack_s) (hpers.imp_right .inl) hwt
-        have hT1 : SlotInv laws config key cookieKey deviceMtu newCs (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ row1 := by
+        have hT1 : SlotInv laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu newCs (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ row1 := by
           rw [hrow1]
           exact hT
         refine ⟨newCs, inc', hR', keepOther, ?_, hRows.reopen_no_syn_data nm hnm inc hinc_mem,

@@ -2,13 +2,8 @@
 // Included in `ours`, after `host.rs`; its device is `Queue`, in
 // `device_ours.rs`.
 //
-// The network is made once, on memory it owns, for limits fixed when it is
-// made: as many TCP rows as the host's config names, every one with
-// buffers of one size. The host makes its network for the sizes its config
-// names (DST names its scenario's, which are per host) and makes it again,
-// before its first poll and still without sockets, for the sizes of the
-// first TCP socket when they differ. Every TCP socket of a host after the
-// first takes the same sizes (each scenario's do).
+// The network is made once, with places for as many TCP sockets as the
+// host's config names. Each socket opens with the buffers its options name.
 //
 // The harness opens a TCP socket, then listens or connects on it, and a
 // listening socket becomes its one connection, as smoltcp's does. On a
@@ -22,6 +17,7 @@
 // (`connection_setup.rs`) make them in SYN-RECEIVED.
 
 use fictionet_net::error::{BindError, RecvError};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_core::{Address, Cidr, Endpoint};
 use net::Route;
 use net::address::{EthernetAddress, HardwareAddress};
@@ -35,13 +31,11 @@ fn from_net(address: Address) -> IpAddr {
     }
 }
 
-/// The UDP rows of a host's network: the scenario's sockets, the DHCP
-/// client's and the resolver's, one per query and source address.
+/// Places for a host's UDP sockets: the scenario's, the DHCP client's and the
+/// resolver's, one per query and source address.
 const UDP_SOCKETS: usize = 16;
-/// The datagrams each UDP queue holds.
-const UDP_ENTRIES: usize = 64;
-/// The octets of each UDP queue.
-const UDP_BYTES: usize = 262_144;
+/// The queues of each UDP socket.
+const UDP: UdpBuffers = UdpBuffers::new().datagrams(64).bytes(262_144);
 
 trait ServiceTiming {
     fn poll(&mut self, net: &mut HostNet, now: Instant, ports: &[u16]) -> bool;
@@ -57,6 +51,13 @@ struct Opening {
 }
 
 impl Opening {
+    /// The buffers the socket opens with.
+    const fn buffers(&self) -> tcp::TcpBuffers {
+        tcp::TcpBuffers::new()
+            .receive_bytes(self.options.rx_bytes)
+            .send_bytes(self.options.tx_bytes)
+    }
+
     /// These settings as the stack takes them.
     fn value(&self) -> tcp::TcpOptions {
         let new = tcp::TcpOptions::new();
@@ -89,7 +90,12 @@ enum Socket {
     /// Made, neither listening nor connected (CLOSED): what it opens with.
     Unopened(Opening),
     /// Listening for its one connection.
-    Listening { listener: TcpListener, early: Early },
+    Listening {
+        listener: TcpListener,
+        /// How large its send buffer is.
+        send_bytes: usize,
+        early: Early,
+    },
     /// A connection.
     Stream(TcpStream),
     /// A listener closed or a connection aborted: CLOSED.
@@ -101,14 +107,6 @@ enum Socket {
 /// A network, its device and its sockets.
 pub struct Host {
     net: Box<HostNet>,
-    /// The config the network was made from, to make it again.
-    config: HostConfig,
-    /// The network's TCP rows: the most sockets the host opens.
-    tcp_sockets: usize,
-    /// The receive and send buffer sizes of the network's TCP rows.
-    tcp_bytes: (usize, usize),
-    /// Whether the network was polled: it is made again only before.
-    polled: bool,
     /// The time of the last poll (or of the start).
     now: Instant,
     device: Queue,
@@ -122,8 +120,7 @@ pub struct Host {
 /// The stack of the thread that builds a network, in octets.
 const BUILD_STACK: usize = 16 << 20;
 
-/// A network on `device` for `config` at `now`, of `rows` TCP rows of
-/// `tcp_bytes` buffers.
+/// A network on `device` for `config` at `now`.
 ///
 /// # Panics
 ///
@@ -133,18 +130,15 @@ fn network(
     config: &HostConfig,
     device: &mut Queue,
     now: Instant,
-    rows: usize,
-    tcp_bytes: (usize, usize),
 ) -> Box<HostNet> {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(config.mac));
-    let (rx, tx) = tcp_bytes;
-    let limits = net::Limits::new().tcp_sockets(rows).tcp_receive_bytes(rx).tcp_send_bytes(tx)
-        .udp_sockets(UDP_SOCKETS).udp_datagrams(UDP_ENTRIES).udp_queue_bytes(UDP_BYTES)
-        // The largest device MTU a scenario draws.
-        .packet_bytes(9000);
     let build = || -> Box<HostNet> {
         Box::new(
-            net::Net::builder(hardware, secrets_of(config.seed), limits)
+            net::Net::builder(hardware, secrets_of(config.seed))
+                .tcp_capacity(config.tcp_sockets)
+                .udp_capacity(UDP_SOCKETS)
+                // The largest device MTU a scenario draws.
+                .packet_bytes(9000)
                 .acquiring()
                 .build(device, now)
                 .expect("the device and the host's socket limits"),
@@ -179,15 +173,9 @@ impl Host {
     pub fn new(config: &HostConfig, now_us: i64) -> Self {
         let mut device = Queue::new(config.mtu);
         let now = Instant::from_micros(now_us);
-        let tcp_sockets = config.tcp_sockets;
-        let tcp_bytes = (config.tcp.rx_bytes, config.tcp.tx_bytes);
-        let net = network(config, &mut device, now, tcp_sockets, tcp_bytes);
+        let net = network(config, &mut device, now);
         Self {
             net,
-            config: config.clone(),
-            tcp_sockets,
-            tcp_bytes,
-            polled: false,
             now,
             device,
             handles: Vec::new(),
@@ -226,48 +214,13 @@ impl Host {
         self.handles.len() - 1
     }
 
-    /// Whether the network holds no socket of the harness's and none of
-    /// the services'.
-    fn is_empty(&self) -> bool {
-        self.handles.is_empty() && self.services.is_empty()
-    }
-
-    /// Makes the network's TCP rows `rx` and `tx` octets: makes the
-    /// network again while it holds no socket and was never polled.
-    ///
-    /// # Panics
-    ///
-    /// When the network holds a socket, or was polled, and its rows are
-    /// another size.
-    fn size_tcp(&mut self, tcp_bytes: (usize, usize)) {
-        if tcp_bytes == self.tcp_bytes {
-            return;
-        }
-        assert!(
-            self.is_empty(),
-            "a host's TCP sockets share one buffer size: the network has {:?}, a socket asks {tcp_bytes:?}",
-            self.tcp_bytes
-        );
-        assert!(
-            !self.polled,
-            "a host's first TCP socket of {tcp_bytes:?} came after its first poll, on a network of {:?}",
-            self.tcp_bytes
-        );
-        self.net = network(
-            &self.config,
-            &mut self.device,
-            self.now,
-            self.tcp_sockets,
-            tcp_bytes,
-        );
-        self.tcp_bytes = tcp_bytes;
-    }
-
     /// Takes each listener's connection once its handshake is done: the
     /// harness's socket becomes the connection, and the listener closes.
     fn accept(&mut self) {
         for at in 0..self.handles.len() {
-            let Socket::Listening { listener, early } = &mut self.handles[at] else {
+            let Socket::Listening {
+                listener, early, ..
+            } = &mut self.handles[at] else {
                 continue;
             };
             let status = self
@@ -302,6 +255,7 @@ impl Host {
             let Socket::Listening {
                 mut listener,
                 early,
+                ..
             } = core::mem::replace(&mut self.handles[at], Socket::Gone)
             else {
                 unreachable!()
@@ -387,7 +341,6 @@ impl Stack for Host {
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
         let now = Instant::from_micros(now_us);
         self.now = now;
-        self.polled = true;
         let _ = self.net.poll(now, &mut self.device);
         let ports = self.udp_ports();
         if self.services.poll(&mut self.net, now, &ports) {
@@ -411,7 +364,6 @@ impl Stack for Host {
     }
 
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
-        self.size_tcp((options.rx_bytes, options.tx_bytes));
         self.add(Socket::Unopened(Opening {
             options: *options,
             settings: Vec::new(),
@@ -425,10 +377,11 @@ impl Stack for Host {
         let opening = opening.clone();
         let listener = self
             .net
-            .listen_with(port, opening.value())
+            .listen(port, 1, opening.buffers(), opening.value())
             .map_err(|e| format!("{e:?}"))?;
         self.handles[socket] = Socket::Listening {
             listener,
+            send_bytes: opening.options.tx_bytes,
             early: Early::default(),
         };
         Ok(())
@@ -446,7 +399,7 @@ impl Stack for Host {
         let remote = Endpoint::new(Address::from(remote.ip()), remote.port());
         let stream = self
             .net
-            .connect_with(remote, local_port, opening.value())
+            .connect(remote, local_port, opening.buffers(), opening.value())
             .map_err(|e| format!("{e:?}"))?;
         self.handles[socket] = Socket::Stream(stream);
         Ok(())
@@ -455,7 +408,11 @@ impl Stack for Host {
     fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize {
         match &mut self.handles[socket] {
             Socket::Stream(s) => self.net.tcp_mut(s).send(data).unwrap_or(0),
-            Socket::Listening { listener, early } => {
+            Socket::Listening {
+                listener,
+                send_bytes,
+                early,
+            } => {
                 let status = self
                     .net
                     .listener(listener)
@@ -464,7 +421,7 @@ impl Stack for Host {
                 match status {
                     Some(s) if s.state == tcp::State::SynReceived && !early.closed => {
                         early.remote = s.remote;
-                        let room = self.tcp_bytes.1 - early.data.len();
+                        let room = *send_bytes - early.data.len();
                         let n = data.len().min(room);
                         early.data.extend_from_slice(&data[..n]);
                         n
@@ -500,6 +457,7 @@ impl Stack for Host {
             }
             Socket::Listening {
                 listener,
+                send_bytes,
                 mut early,
             } => {
                 let status = self
@@ -513,7 +471,11 @@ impl Stack for Host {
                     Some(s) if s.state == tcp::State::SynReceived => {
                         early.remote = s.remote;
                         early.closed = true;
-                        self.handles[socket] = Socket::Listening { listener, early };
+                        self.handles[socket] = Socket::Listening {
+                listener,
+                send_bytes,
+                early,
+            };
                     }
                     _ => {
                         let _ = self.net.close(listener);
@@ -551,13 +513,18 @@ impl Stack for Host {
             }
             Socket::Listening {
                 mut listener,
+                send_bytes,
                 early,
             } => {
                 let mut view = self.net.listener_mut(&mut listener);
                 let o = view.options().expect("the harness's listener is live");
                 view.set_options(set(o, setting))
                     .expect("the harness's options are valid");
-                self.handles[socket] = Socket::Listening { listener, early };
+                self.handles[socket] = Socket::Listening {
+                listener,
+                send_bytes,
+                early,
+            };
             }
             Socket::Stream(s) => {
                 let mut view = self.net.tcp_mut(&s);
@@ -594,9 +561,9 @@ impl Stack for Host {
     }
 
     fn udp_socket(&mut self, port: u16) -> usize {
-        let socket = match self.net.bind_udp(port) {
+        let socket = match self.net.bind_udp(port, UDP, UdpOptions::new()) {
             Ok(s) => Some(s),
-            Err(BindError::Full) => panic!("the host's network has a free UDP row"),
+            Err(BindError::Full) => panic!("the host's network has memory for a UDP socket"),
             Err(_) => None,
         };
         self.add(Socket::Udp(socket))

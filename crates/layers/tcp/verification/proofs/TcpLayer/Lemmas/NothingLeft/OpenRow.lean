@@ -18,15 +18,15 @@ set_option autoImplicit false
 namespace TcpLayerNothingLeft
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {own cs : Nat → List (Inc Msg)}
 
 theorem row_of_open (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (holds : Uniq.tcbsOf inc ≠ []) :
@@ -85,10 +85,10 @@ theorem holds_tcb {inc : Inc Msg} (live : ended inc.proto = false)
 
 /-- Two readings of a live connection past the start of its log have the same pair. -/
 theorem same_pair (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc₀ inc : Inc Msg} (last₀ : (own nm).getLast? = some inc₀)
     (last : (cs nm).getLast? = some inc) (live₀ : ended inc₀.proto = false) (live : ended inc.proto = false)
@@ -103,7 +103,7 @@ theorem same_pair (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
 
 /-- The row of a connection that sent no SYN yet owes it: the SYN of a dial, or the SYN,ACK. SND.NXT is ISS. -/
 theorem first_syn_owed
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l) (due : DueInv deviceMtu mem laws s own l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}

@@ -218,13 +218,16 @@ whatever it answered before
 ([Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean)).
 When everything is granted, the network owns every block. When a request is
 refused, the answer is `BuildError::Allocation`, and every block has gone back.
-The network keeps the allocator, for its table of UDP sockets, which grows when a
-socket is opened and there is no place for it. That heap too may refuse any
-request, and the table then holds what it held. `bind_udp` answers
-`BindError::Full` only when that heap refused it, when the table has
-4,294,967,295 sockets, or when a socket's queue is to be longer than half of what
-a `usize` counts
-([BindGrows.lean](../crates/net/verification/proofs/NetProofs/Acceptance/BindGrows.lean)).
+The network keeps the allocator, for its tables of TCP and UDP sockets. A table
+grows when a socket is opened and there is no place for it. That heap too may refuse
+any request, and the table then holds what it held. A socket takes the memory for
+its buffers when it is opened, and gives it back when its place is free again.
+`listen`, `connect` and `bind_udp` answer `Full` only when that heap refused them or
+when the table has 4,294,967,296 places, and `listen` also when TCP has given out its
+2^64 - 1 names for connections. In lent memory nothing is asked for later: `Full`
+means there that too few free places had buffers of the sizes asked for
+([ConnectionsGrow.lean](../crates/net/verification/proofs/NetProofs/Acceptance/ConnectionsGrow.lean),
+[BindGrows.lean](../crates/net/verification/proofs/NetProofs/Acceptance/BindGrows.lean)).
 
 A `clone` of a network is proved to be that network, on the clone of its allocator:
 the same connections, datagrams, free places, timers and random streams
@@ -258,6 +261,7 @@ table grows, and by how much, is translated and proved.
 | As many octets as `octets_for` says are always enough, wherever they begin, and no more are used | `room/borrowed.rs`, a number Lean knows nothing of: [OctetsFor.lean](../crates/base/block/verification/proofs/BlockModels/OctetsFor.lean) | the same Kani proofs; a test at every offset from 0 to 16 |
 | What is written through `Room::get_mut` or `Values::get_mut` is what `get` reads then; `Room::close` takes a full room only, and `Values::open` gives it back full | `room.rs`, assumed as in the same file | Kani: `a_change_stays_and_a_closed_room_opens_full`, `a_room_with_an_empty_place_stays_open`; Miri |
 | `Table::grow`: the values stay; when it is granted, there are the places asked for; when it is refused, the table has the places it had | `crates/base/block/src/table.rs`, safe code over `Room::grow`, assumed as `Grows.grow` in [Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean) | tests, under Miri: `a_table_grows_and_keeps_what_is_in_it`; `a_table_has_the_places_it_was_granted`; `a_table_that_is_refused_room_is_as_it_was`, `a_refused_table_keeps_its_places_too` |
+| A request for no places is granted, and asks the allocator for nothing | `room.rs`, so written by hand in Lean, as `onAllocator` in [Heap.lean](../crates/net/verification/proofs/NetProofs/Acceptance/Heap.lean), which is proved to be a heap that tables grow from ([HeapOfAllocator.lean](../crates/net/verification/proofs/NetProofs/Acceptance/HeapOfAllocator.lean)) | Kani: `one_octet_in_any_length`; tests, under Miri: `no_octets_ask_the_allocator_nothing` |
 | `Block::clone` and `Table::clone`: the same values and as many places | `block.rs`, `table.rs`, safe code, assumed as `CloneallocvecVec` and `tableClone` in [CloneOwned.lean](../crates/net/verification/proofs/NetProofs/Acceptance/CloneOwned.lean) | Kani: `a_cloned_block_is_its_own`, `a_cloned_table_is_its_own`; tests, under Miri: `a_clone_has_memory_of_its_own`, `a_clone_of_a_table_has_the_same_room` |
 | The `clone` that Rust derives for `OnHeap` and `HeapOf`: the clone of the table and of the allocator | `crates/net/src/iface/heap.rs`, assumed as `onHeapClone` in `CloneOwned.lean` | tests on a network: `a_copy_and_its_original_grow_apart`, `every_block_comes_from_the_allocator_and_goes_back` |
 | A `clone` of a network that is refused memory ends the program | `block.rs`, `table.rs` | a test that refuses each request in turn: `a_copy_that_is_refused_ends_the_program` |

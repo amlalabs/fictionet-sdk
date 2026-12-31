@@ -63,10 +63,12 @@ impl<T, A: Allocator> Filling<T, A> {
     where
         T: Clone,
     {
-        let mut left = self.0.places() - self.len();
-        while left > 1 {
-            _ = self.push(value.clone());
-            left -= 1;
+        if let Some(last) = self.0.places().checked_sub(1) {
+            // The compiler sees that no push is refused, and writes many places
+            // at a time.
+            while self.len() < last {
+                _ = self.push(value.clone());
+            }
         }
         // The last place takes `value` itself. Without a place it is dropped.
         _ = self.push(value);

@@ -127,7 +127,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (fields : LoopbackTcpEchoAckFields receiver window)
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) (tcpCount : ss.tcp.count ≠ 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) (tcpCount : ss.tcp.count ≠ 0#usize)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (rows : hostRx.rows = loopbackEchoAckRows clientAck receiver peer extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
@@ -212,13 +212,13 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     { beforeFinish with
       tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have prePull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr udpCount
+  have prePull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr noUdp
   have receive := bare_ip_loopback_receive_one_tcp_frame ifc { tableClocked ss 0#u64 with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
     (by rw [incoming.length]; decide) (by rw [incoming.length]; decide) incoming.encoding incoming.ihl
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
     incoming.source incoming.destination (ack_frame_answers_at_once incoming.encoding incoming.ihl incoming.ack) take
-  have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr udpCount
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
+  have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr noUdp
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
   obtain ⟨ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
     bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter serverAfter clientAfter extra

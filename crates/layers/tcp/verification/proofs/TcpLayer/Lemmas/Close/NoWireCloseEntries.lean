@@ -33,7 +33,7 @@ variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Every connection log of a named record holds no CLOSE in the wire form. -/
-theorem no_wire_close_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem no_wire_close_of_hostReads {Secret : Type} {cfgOf : Secret → NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
@@ -50,9 +50,9 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The incarnation a row is matched against holds no CLOSE in the wire form. -/
 theorem _root_.TcpLayerTopInv.TcpTopRel.no_wire_close_entries
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cs : Nat → List (Inc Msg)}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

@@ -16,14 +16,17 @@ settlement leave theirs not released, and no other call changes that.
 (`HeldAs`). `NumbersKept` says less: it has the generation it had, or 0. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 open TcpLayerTopInv
 
 set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {before after : Tcp M Bf Rn Rw Ow}
   {opens : Usize → Prop}
+  {sizes : Option RowPlaces}
 
 def NumbersKept (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (before after : Tcp M Bf Rn Rw Ow) :
     Prop :=
@@ -71,7 +74,7 @@ theorem NumbersKept.zero (step : NumbersKept mem opens before after) {i : Usize}
 /-- A settlement leaves every other place, and its own where it let nothing go. A place it settled has
 generation 0. -/
 theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem before at_ = ok (did, after)) :
+    (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
     RowsHeldBut mem (fun i => did = true ∧ i = at_) before after ∧
       (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
   -- Where the table has no count, no place holds a row after the step.
@@ -92,7 +95,7 @@ theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
 
 /-- What `settle_held` says of the generations, where the settled place may be any. -/
 theorem settle_numbers (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem before at_ = ok (did, after)) :
+    (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
     NumbersKept mem opens before after ∧
       (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
   obtain ⟨others, zero⟩ := settle_held laws run
@@ -179,13 +182,13 @@ private theorem sent_holds (laws : TcpStorageLaws mem) {now : U64} {who count ur
 theorem RowsHeldBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now question = ok (answer, after))
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now question = ok (answer, after))
     (within : NumbersWithin opens question answer) : RowsHeldBut mem opens before after := by
   match question with
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact fun i row slot other => (settle_held laws settle).1 i row slot fun here => other (here.2 ▸ within)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact fun i row slot other => (settle_held laws settle).1 i row slot fun ⟨did, is⟩ => other (by subst did is; exact within)
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -245,11 +248,11 @@ def GivesNoNumber : TcpSettleAnswer → Prop
 theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now question = ok (answer, after))
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now question = ok (answer, after))
     (none_ : GivesNoNumber answer) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem after i row) :
     ∃ old, SlotSome mem before i old ∧ row.generation = old.generation := by
   match question with
-  | .inr (.inl at_) =>
+  | .inr (.inl (_, _)) =>
     obtain ⟨⟨did, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     cases did with

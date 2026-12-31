@@ -18,7 +18,7 @@ namespace TcpLayerTopDataUserClosed
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
 
 /-- What a RECEIVE writes on a CLOSED row. -/
 def closedRead (row : conn.Conn Bf Rn) (now : U64) (buffer : ring.Ring Bf)

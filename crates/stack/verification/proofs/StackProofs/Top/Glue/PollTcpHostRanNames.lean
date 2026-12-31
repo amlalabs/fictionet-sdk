@@ -35,9 +35,9 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
 /-- The relation after a call the run made. -/
 theorem related_call {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) {now : U64} {question answer}
-    {next : fictionet_layer_tcp.Tcp TM B G C O}
-    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).admits host question)
-    (ran : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next)) :
+    {next : fictionet_layer_tcp.Tcp TM B G C O} {memoryOf}
+    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu).admits host question)
+    (ran : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu).call host now question = ok (answer, next)) :
     ∃ es more, TcpTop.TcpRel mem laws config key cookieKey deviceMtu next (log ++ es) (events ++ more) := by
   obtain ⟨_, _, es, native, after, _, _⟩ :=
     (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)

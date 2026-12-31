@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.stream_Tcp_names_left
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
+public import FictionetStack.Groups.sockets_layout_TcpBuffers
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
 public import FictionetStack.Groups.sockets_SocketSet_add_tcp
 public section
@@ -43,7 +44,7 @@ def sockets.listener.SocketSet.listen_fresh
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
   Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  («local» : sockets.ListenEndpoint) (options : sockets.tcp.TcpOptions) :
+  (listener : sockets.listener.Listening) :
   Result ((Option sockets.TcpHandle) × (sockets.SocketSet TM UM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
@@ -57,12 +58,14 @@ def sockets.listener.SocketSet.listen_fresh
   then
     let (r, self1) ←
       sockets.SocketSet.add_tcp TcpMemoryInst UdpMemoryInst self
+        listener.buffers
     match r with
     | core.result.Result.Ok h =>
       let (_, ts) ←
-        sockets.tcp.TcpSockets.set_options TcpMemoryInst self1.tcp h options
+        sockets.tcp.TcpSockets.set_options TcpMemoryInst self1.tcp h
+          listener.options
       let (_, ts1) ←
-        sockets.tcp_calls.TcpSockets.listen TcpMemoryInst ts h «local»
+        sockets.tcp_calls.TcpSockets.listen TcpMemoryInst ts h listener.local
       ok (some h, { self1 with tcp := ts1 })
     | core.result.Result.Err _ => ok (none, self1)
   else ok (none, self)

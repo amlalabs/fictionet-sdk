@@ -10,14 +10,14 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s next : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {now : U64} {b : Bl}
 
 /-- The carried arrival also explains every retired wait in its log suffix. -/
 abbrev ArriveWithWaits (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ArriveOblOver mem config key cookieKey deviceMtu
@@ -27,7 +27,7 @@ abbrev ArriveWithWaits (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 
 /-- An arrival that took its input and explains every wait it retired. -/
 abbrev TakenWithWaits (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : TcpHostConfig) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   TakenOver mem config key cookieKey deviceMtu
@@ -99,7 +99,7 @@ theorem RetiresWaits.of_synchronized_slot {at_ : Usize} {selected : conn.Conn Bf
 theorem arrive_with_waits_of_records
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
@@ -117,7 +117,7 @@ theorem arrive_with_waits_of_records
 theorem arrive_with_waits_of_rows_same
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →

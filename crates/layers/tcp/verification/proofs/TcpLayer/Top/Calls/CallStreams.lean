@@ -37,13 +37,13 @@ theorem receivedStream_events {Message : Type} : ∀ (record : List (Tagged Mess
       | user t call => exact (whole t call List.mem_cons_self).elim
       | _ => exact ih
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
   {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
   {cs cs' : Nat → List (Inc Msg)} {before after : List (HostEv Msg)} {nm : Nat}
   {l es : List TcpSettleEv} {done xs : List LayerEvSettle} {k : Nat} {z : Inc Msg}
 
 local notation "settleForm" =>
-  formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled
+  formWithSettle fun l => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies (SettledBefore l)
 
 variable (reads : HostReads cfgOf secret tolPpm cfg (before ++ toHostLog (project es) ++ after) cs cookies)
   (named : nm ∈ names (before ++ toHostLog (project es) ++ after)) (at_ : (cs nm)[k]? = some z)
@@ -93,8 +93,8 @@ theorem received_without (none_ : (takesOf (subLog nm (toHostLog (project es))))
 
 open Classical in
 /-- **The octets of the SENDs and RECEIVEs of one call are on the log of the connection that was in place before it.** `now` is a reading
-of the record right after the call. -/
-theorem streams_of_call (now : HostReads cfgOf secret tolPpm cfg (before ++ toHostLog (project es)) cs' cookies)
+of the record right after the call, with the memory that the connections had then. -/
+theorem streams_of_call {then_ : Secret → NamedConfig} (now : HostReads then_ secret tolPpm cfg (before ++ toHostLog (project es)) cs' cookies)
     (answered : CallsAnswered xs) (below : (project es).flatMap CallsEv.below = [])
     (above : es.flatMap (settleForm).above = tookAbove tcpReadingWithSettle done xs)
     (up : List.Forall₂ tcpReadingWithSettle.up (ups xs) (es.flatMap (settleForm).up))
@@ -106,7 +106,7 @@ theorem streams_of_call (now : HostReads cfgOf secret tolPpm cfg (before ++ toHo
       receivedStream (logTo (cs nm) k z (subLog nm (before ++ toHostLog (project es))).length) =
         receivedStream (logTo (cs nm) k z (subLog nm before).length) ++
           (if InPlace (cs nm) k z (subLog nm before).length then ((callsIn xs).flatMap (octetsTaken nm)).flatten else []) := by
-  have still := still_in_call now below above noOpen nm
+  have still := still_in_call (sackRuns := sackRuns) now below above noOpen nm
   obtain ⟨sent, taken⟩ := octets_in_order answered above up nm
   rw [← sent, ← taken, ← (streams_added reads).1, ← (streams_added reads).2]
   split

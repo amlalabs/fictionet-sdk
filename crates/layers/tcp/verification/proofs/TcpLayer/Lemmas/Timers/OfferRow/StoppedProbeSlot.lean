@@ -29,7 +29,7 @@ namespace TcpLayerTopTimersOfferRow
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {clock wake : U64} {reports advice : Bool}
   {plan : output.Plan}
 
@@ -46,7 +46,7 @@ theorem probePast_denied (past : ProbePast clock row) :
   · exact past.frame rfl (TcpEffect.probing_frame rfl rfl).symm.trans rfl rfl rfl (.inl rfl)
 
 /-- What `plan_row` holds to R2 below SND.MAX repairs a flight, or is a window probe that is due. -/
-theorem flight_or_probe (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+theorem flight_or_probe {config : RowPlaces} (slot : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
     (four : HasFourTuple row.state) (run : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan))
     (held : (((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) || TcpEffect.probing row) = true)
     (below : plan.seq.val < row.send.max.val) :
@@ -67,10 +67,10 @@ theorem flight_or_probe (slot : SlotInv laws config key cookieKey deviceMtu cs l
 
 /-- **A pull that finds the window probe stopped by R2 keeps the slot.** -/
 theorem slotInv_stopped_probe
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (here : SlotSome mem s i row)
-    (h : SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (h : SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i row)
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ clock.val)
     (noReset : row.reset = .None) (atTime : row.now = clock) (past : ProbePast clock row)
     (records : HasFourTuple row.state → ∃ last,
@@ -91,7 +91,7 @@ theorem slotInv_stopped_probe
             persist := if row.timers.persist.val ≤ clock.val ∧ row.timers.persist.val < seq.FAR.val then seq.FAR
               else row.timers.persist
             wake := wake } } inc) :
-    SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i
+    SlotInv laws (config.places (slotRecordId i row)) key cookieKey deviceMtu cs l clock reports advice i
       { row with
         owes := false
         incarnation.timers := { row.timers with

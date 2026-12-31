@@ -43,14 +43,14 @@ host supplied. A stale SYN is dropped by RFC 6191 section 2; a fresh SYN without
 Timestamps on a connection that negotiated them is dropped by RFC 7323 section 3.2. -/
 theorem time_wait_discard_observation
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {segSpec : TcpProtoSpec.Segment} {now : U64} {offers : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (inTimeWait : row.state = .TimeWait)
     (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
@@ -65,7 +65,7 @@ theorem time_wait_discard_observation
       x.t = now.val ∧ x.bytes = tcpOcts bytes.val ∧ x.seg = segSpec ∧
       x.arrival = dgArrival dg net segSpec ∧ x.d.action = .dropSilent ∧
       x.d.timestampOffer = offers ∧
-      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+      ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) tcpEndpointConfig
         inc.agreed (entries inc.log) x ∧
       (x.d.queued = [] ∧ x.d.ceHonored = false ∧ x.d.throttled = false ∧ x.d.hostThrottled = false) ∧
       (segSpec.header.flags.syn = true ∧ segSpec.header.flags.ack = false ∧
@@ -73,7 +73,7 @@ theorem time_wait_discard_observation
       (∀ (rb : Usize) (k : Std.Array U8 32#usize),
         TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto x = false) ∧
       RecvOk (netSwap (TcpSegmentRfc.netOf net))
-        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        (tcpLocalConfigOf (config.receive_bytes (slotRecordId i row)) deviceMtu key) inc.agreed inc.proto x := by
   have matched := active.2.2.2
   have four : HasFourTuple row.state := by rw [inTimeWait]; trivial
   have noSynSent : row.state ≠ .SynSent := by rw [inTimeWait]; exact conn.State.noConfusion

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_FEWEST_NEIGHBORS
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,7 +21,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::too_few_neighbors]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits<'a>}::too_few_neighbors]:
     Source: 'crates/net/src/net/limits.rs' -/
 def net.limits.Limits.too_few_neighbors
   (self : net.limits.Limits) : Result Bool := do

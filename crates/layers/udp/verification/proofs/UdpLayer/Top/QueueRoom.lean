@@ -33,10 +33,10 @@ theorem place_none {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Sl
     | nil => exact absurd (UScalar.eq_of_val_eq (by simpa using held)) some_
     | cons first rest =>
       have at_ := view.slots 0 (by simp)
-      rw [Nat.add_zero, Nat.mod_eq_of_lt view.start] at at_
-      obtain ⟨_, again, is_⟩ := ok_of_spec (Slice.index_usize_spec met q.start view.start)
+      rw [Nat.add_zero, Nat.mod_eq_of_lt (view.first (by simp))] at at_
+      obtain ⟨_, again, is_⟩ := ok_of_spec (Slice.index_usize_spec met q.start (view.first (by simp)))
       obtain rfl := Library.ok_inj (head.symm.trans again)
-      rw [List.getElem?_eq_getElem view.start, Option.some.injEq] at at_
+      rw [List.getElem?_eq_getElem (view.first (by simp)), Option.some.injEq] at at_
       obtain rfl := is_.trans at_
       refine .inr (.inr ⟨by simp, ?_⟩)
       have room := UdpRing.packed_room (len := len.val) view.layout packed (by

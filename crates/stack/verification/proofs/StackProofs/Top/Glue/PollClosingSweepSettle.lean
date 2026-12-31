@@ -1,9 +1,7 @@
 import StackProofs.Top.Glue.PollTcpReportRows
 import TcpLayer.Effect.Tcp.FlushRowReset
-import FictionetLayerTcp.Groups.Tcp_settle
 
-/-! Row-agreement congruence for `Tcp.flush_row_reset` and `Tcp.settle`, plus
-step-trace predicates for TCP report pulls and active settles. -/
+/-! Row-agreement congruence for `Tcp.flush_row_reset`, and the steps that pull TCP's reports. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
 
@@ -126,94 +124,6 @@ theorem tcp_flush_row_reset_rows
       rw [hrows]
       exact back row'
 
-/-- `Tcp.settle` returns the same `settled` flag and non-row fields across
-row-agreeing tables, preserves `RowsAgree` and `reports_owed`, and leaves
-both tables unchanged when `settled = false`. -/
-theorem tcp_settle_rows
-    (law : Machines.Storage.RowsLawful rowOps)
-    {host next : Tcp M B G C O} {other : C} {at_ : Usize} {settled : Bool}
-    (same : RowsAgree rowOps host.rows other)
-    (run : Tcp.settle tcpMem host at_ = ok (settled, next)) :
-    ∃ out,
-      Tcp.settle tcpMem { host with rows := other } at_ =
-        ok (settled, { next with rows := out }) ∧
-      RowsAgree rowOps next.rows out ∧
-      next.reports_owed = host.reports_owed ∧
-      (settled = false → next = host ∧ out = other) := by
-  unfold Tcp.settle at run ⊢
-  obtain ⟨o, hread, run⟩ := Library.bind_ok_inv run
-  have hread' : (rowOps).row other at_ = ok o := (same.row at_).symm.trans hread
-  rw [hread', Std.bind_ok]
-  cases o with
-  | none =>
-    dsimp only at run ⊢
-    cases Library.ok_inj run
-    exact ⟨other, rfl, same, rfl, fun _ => ⟨rfl, rfl⟩⟩
-  | some row =>
-    dsimp only at run ⊢
-    obtain ⟨b, hb, run⟩ := Library.bind_ok_inv run
-    rw [hb, Std.bind_ok]
-    by_cases hskip : (decide (¬b = true) || row.reports.pending) = true
-    · rw [ite_eq_left hskip] at run ⊢
-      cases Library.ok_inj run
-      exact ⟨other, rfl, same, rfl, fun _ => ⟨rfl, rfl⟩⟩
-    · rw [ite_eq_right hskip] at run ⊢
-      obtain ⟨b1, hb1, run⟩ := Library.bind_ok_inv run
-      rw [hb1, Std.bind_ok]
-      cases b1 with
-      | true =>
-        rw [ite_eq_left rfl] at run ⊢
-        obtain ⟨⟨p, b2⟩, hp, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        obtain ⟨p1, hp1, run⟩ := Library.bind_ok_inv run
-        rw [hp, Std.bind_ok]
-        simp only [Std.uncurry_apply_pair]
-        rw [hp1, Std.bind_ok]
-        obtain ⟨v, putL, putR, borL, borR, back⟩ := same.borrow law at_
-        simp only [borL, Std.bind_ok, Std.uncurry_apply_pair] at run
-        simp only [borR, Std.bind_ok, Std.uncurry_apply_pair]
-        cases v with
-        | none =>
-          dsimp only at run ⊢
-          cases Library.ok_inj run
-          exact ⟨putR none, rfl, back, rfl, fun hc => by cases hc⟩
-        | some row1 =>
-          dsimp only at run ⊢
-          obtain ⟨row2, hres, run⟩ := Library.bind_ok_inv run
-          cases Library.ok_inj run
-          exact ⟨putR (some row2), by simp only [hres, Std.bind_ok], back row2, rfl, fun hc => by cases hc⟩
-      | false =>
-        rw [ite_eq_right Bool.false_ne_true] at run ⊢
-        obtain ⟨s, hs, run⟩ := Library.bind_ok_inv run
-        rw [hs, Std.bind_ok]
-        by_cases hfull : host.owed_len >= Slice.len s
-        · rw [ite_eq_left hfull] at run ⊢
-          cases Library.ok_inj run
-          exact ⟨other, rfl, same, rfl, fun _ => ⟨rfl, rfl⟩⟩
-        · rw [ite_eq_right hfull] at run ⊢
-          obtain ⟨s1, hfl, run⟩ := Library.bind_ok_inv run
-          obtain ⟨midRows, hfl', midSame, midRep⟩ := tcp_flush_row_reset_rows law same hfl
-          rw [hfl', Std.bind_ok]
-          obtain ⟨⟨p, b2⟩, hp, run⟩ := Library.bind_ok_inv run
-          simp only [Std.uncurry_apply_pair] at run
-          obtain ⟨p1, hp1, run⟩ := Library.bind_ok_inv run
-          rw [hp, Std.bind_ok]
-          simp only [Std.uncurry_apply_pair]
-          rw [hp1, Std.bind_ok]
-          obtain ⟨v, putL, putR, borL, borR, back⟩ := midSame.borrow law at_
-          simp only [borL, Std.bind_ok, Std.uncurry_apply_pair] at run
-          simp only [borR, Std.bind_ok, Std.uncurry_apply_pair]
-          cases v with
-          | none =>
-            dsimp only at run ⊢
-            cases Library.ok_inj run
-            exact ⟨putR none, rfl, back, midRep, fun hc => by cases hc⟩
-          | some row1 =>
-            dsimp only at run ⊢
-            obtain ⟨row2, hres, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact ⟨putR (some row2), by simp only [hres, Std.bind_ok], back row2, midRep, fun hc => by cases hc⟩
-
 /-- Finite sequence of `(tcpTakesOf tcpMem).pull` steps on a TCP host state. -/
 inductive TcpPullSteps (tcpMem : memory.Memory M B G C O) (now : U64) :
     Tcp M B G C O → List PulledReport → Tcp M B G C O → Prop where
@@ -223,17 +133,7 @@ inductive TcpPullSteps (tcpMem : memory.Memory M B G C O) (now : U64) :
       (tail : TcpPullSteps tcpMem now mid rest out) :
       TcpPullSteps tcpMem now s (report :: rest) out
 
-/-- Finite sequence of active (`settled = true`) `Tcp.settle` steps on a TCP host state. -/
-inductive TcpSettleSteps (tcpMem : memory.Memory M B G C O) :
-    Tcp M B G C O → List Usize → Tcp M B G C O → Prop where
-  | nil (s : Tcp M B G C O) : TcpSettleSteps tcpMem s [] s
-  | cons {s mid out : Tcp M B G C O} {at_ : Usize} {rest : List Usize}
-      (step : Tcp.settle tcpMem s at_ = ok (true, mid))
-      (tail : TcpSettleSteps tcpMem mid rest out) :
-      TcpSettleSteps tcpMem s (at_ :: rest) out
-
 #print axioms tcp_flush_row_reset_rows
-#print axioms tcp_settle_rows
 
 end TcpRows
 

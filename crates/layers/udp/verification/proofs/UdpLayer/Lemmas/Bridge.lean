@@ -18,8 +18,6 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerTop
 
-variable {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
-
 private theorem udpAddrOcts_eq (a : fictionet_core.addresses.Address) :
     Udp.Host.udpAddrOcts a = addrOcts a := by cases a <;> rfl
 
@@ -170,7 +168,7 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
     · cases x with
       | Bound o h =>
         cases o with
-        | Bound p => simp only [Udp.Host.udpReading, upRel, answerUp, outcomeOf, udpPortOfRec_eq]
+        | Bound p => cases h <;> simp only [Udp.Host.udpReading, upRel, answerUp, outcomeOf, udpPortOfRec_eq]
         | Refused r => cases r <;> simp [Udp.Host.udpReading, upRel, answerUp, outcomeOf, Udp.Host.udpBindRefusalOf]
       | Closed _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | Sent so =>
@@ -178,7 +176,7 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
         | Sent o rep =>
           simp only [Udp.Host.udpReading, upRel, answerUp]
           rw [show Udp.Host.udpToAddress = toAddress from funext udpToAddress_eq]
-          exact exists_congr fun req => (sentUp_fields ..).symm
+          exact exists_congr fun req => exists_congr fun slot => (sentUp_fields ..).symm
         | Refused r => simp only [Udp.Host.udpReading, upRel, answerUp, udpSendRefusalOf_eq]
       | Reply r =>
         cases r with
@@ -221,10 +219,10 @@ theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
     | _ => simp [Udp.Host.udpReading, downRel]
 
 /-- Extend the same call history for the ordinary and resolution-aware UDP readings. -/
-theorem extend_kept {E B U W D : Type} {r : Rfc E B U W D}
-    {rd : Reading B U W D (Took Bl Nr) (Told Ab An Nr)
-      (Asked fictionet_core.layer.NoUnit Ur Qy) (Item Rd Rf)}
-    {l es : List E} {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
+theorem extend_kept {E B U W D Q A : Type} {r : Rfc E B U W D}
+    {rd : Reading B U W D (Took Bl Nr) (Told Ab A Nr)
+      (Asked fictionet_core.layer.NoUnit Ur Q) (Item Rd Rf)}
+    {l es : List E} {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Q A Nr)}
     (kept : Kept r rd l h) (allowed : r.Allowed (l ++ es))
     (below : es.flatMap r.below = tookBelow rd h xs)
     (above : es.flatMap r.above = tookAbove rd h xs)
@@ -241,10 +239,13 @@ theorem extend_kept {E B U W D : Type} {r : Rfc E B U W D}
     simp only [downs_append, Rfc.madeDown, List.flatMap_append]
     exact forall₂_append kept.down down
 
+/-- What crossed the calls of UDP's user. -/
+abbrev UdpHistory := List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)
+
 theorem kept_step {facts : Udp.Host.Facts}
     {l es : List (Udp.Host.Ev Msg)} {q q' : Udp.Host.Run}
     {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
-    (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
       (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
     (k : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h)
     (hsteps : RunSteps facts q es q')
@@ -255,22 +256,20 @@ theorem kept_step {facts : Udp.Host.Facts}
     Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ es) (h ++ xs) :=
   extend_kept k ⟨q', runs_of_runSteps hr hsteps⟩ hb ha hu hd
 
-theorem udpLayerFacts_eq {X AD : Type}
-    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
+theorem udpLayerFacts_eq
+    (host : memory.HostConfig) (sockets : Udp.Host.Sockets)
     (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) (off : ad.any_ip = false) :
     let c : Cfg :=
       { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-        cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,
-        slotCount := Udp.Host.udpSlotCount rowsI arenas.rows, addrs := ad, boot := b }
+        ephemeralKey := host.ephemeral_key, addrs := ad, boot := b }
     let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
-      config.payload_bytes host.ephemeral_key (Udp.Host.udpSlotCount rowsI arenas.rows)
-      ephemeral_draw
+      host.ephemeral_key sockets ephemeral_draw
     LayerFactsOf c facts := by
   obtain ⟨v4, v6, any⟩ := ad
   subst off
   refine {
-    settings := rfl, send_buffer := rfl, max_send_options := rfl, max_ports := rfl,
+    settings := rfl, max_send_options := rfl,
     host_addresses := rfl, send_tunnel_ports := rfl, local_fragmentation := rfl, send_facts := rfl,
     host := rfl, ephemeral := rfl, ephemeral_draw := ?_ }
   funext k ports req

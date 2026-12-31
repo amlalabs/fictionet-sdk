@@ -52,6 +52,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     (hv6 : TcpEffect.V6Device net (effectiveMtu initMtu dynLog))
     (hpos : 0 < (TcpEffect.deviceMss net (effectiveMtu initMtu dynLog)).val)
     (hslot : SlotSome mem s at_ row)
+    (memory : Tcp.has_memory mem s at_ = ok true)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
@@ -79,9 +80,9 @@ theorem TcpEventMtuOpenRel.step_open_active
         (h ++ [.above (.call (.inl (.OpenActive at_ la lp ra rp, data))),
                .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) ∧
       (∀ cs0 incMtu0,
-        MtuHostReads config.receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog)
+        MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog)
           (toHostLog (project (projectDynamicMtu dynLog))) cs0 →
-        MtuRowsInv mem laws config key incMtu0 s cs0 (project (projectDynamicMtu dynLog)) →
+        MtuRowsInv mem laws (config.along dynLog) key incMtu0 s cs0 (project (projectDynamicMtu dynLog)) →
         MtuRecordsInv incMtu0 laws s cs0 →
         MtuNotBeforeInv incMtu0 mem laws s cs0 (project (projectDynamicMtu dynLog)) →
         MtuDueInv incMtu0 mem laws s cs0 (project (projectDynamicMtu dynLog)) →
@@ -92,9 +93,9 @@ theorem TcpEventMtuOpenRel.step_open_active
             if n = nm then [inc']
             else if n ∈ names (toHostLog (project (projectDynamicMtu dynLog))) then cs0 n else []
           let incMtu' : Nat → Nat → U32 := fun n k => if n = nm then curMtu else incMtu0 n k
-          MtuHostReads config.receive_bytes key cookieKey incMtu'
+          MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu'
             (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)])) (toHostLog l') cs' ∧
-          MtuRowsInv mem laws config key incMtu' s' cs' l' ∧
+          MtuRowsInv mem laws (config.along dynLog) key incMtu' s' cs' l' ∧
           MtuRecordsInv incMtu' laws s' cs' ∧
           MtuNotBeforeInv incMtu' mem laws s' cs' l' ∧
           MtuDueInv incMtu' mem laws s' cs' l' ∧
@@ -104,7 +105,7 @@ theorem TcpEventMtuOpenRel.step_open_active
   let curMtu := effectiveMtu initMtu dynLog
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let l := project (projectDynamicMtu dynLog)
-  let r := tcpHostForm config.receive_bytes 0#u32 key (tcpCookieTags cookieKey)
+  let r := tcpHostForm (config.along dynLog).receive_bytes 0#u32 key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   have hnext_def : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT := by
@@ -117,6 +118,7 @@ theorem TcpEventMtuOpenRel.step_open_active
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have free1 : Tcp.ends_in_use mem s1 at_ ends = ok false := free
   have none1 : Tcp.resets_first mem s1 at_ ends = ok 0#usize := none_
+  have memory1 : Tcp.has_memory mem s1 at_ = ok true := memory
   have hreus1 : Tcp.row_reusable mem s1 at_ = ok true := by
     simpa [TcpEffect.Tcp.row_reusable_eq, s1] using hreus
   have hzero : TcpEffect.deviceMss net curMtu ≠ 0#u64 := fun hz => by
@@ -194,9 +196,10 @@ theorem TcpEventMtuOpenRel.step_open_active
     have hs1_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := hrow_s
     simp only [TcpEffect.Tcp.host_open_active_eq]
     rw [hnet, bind_ok]; dsimp only
-    rw [show ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends from rfl, hs1_row, bind_ok]
-    dsimp only; simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+    rw [show ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends from rfl, memory1, bind_ok]
+    simp only [↓reduceIte]
     rw [free1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hs1_row, bind_ok]; dsimp only
     rw [show row.incarnation.state = .Closed from hcl]
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [hc_cl_eq, href, bind_ok]; dsimp only
@@ -238,7 +241,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     have hrow_nil : rowPendingReports row = [] := by
       by_contra hne; have ht := (h2 at_ row hslot).mpr hne; rw [hrep0] at ht; cases ht
     exact hr'_rep.trans hrow_nil.symm
-  have hclk' : DynamicClockInv mem laws config key cookieKey
+  have hclk' : DynamicClockInv mem laws (config.along dynLog) key cookieKey
       (effectiveMtu initMtu (dynLog ++ [.settle (.base ev)])) s'
       (project (projectDynamicMtu (dynLog ++ [.settle (.base ev)]))) := by
     rw [effectiveMtu_append, hdyn_proj]
@@ -280,9 +283,9 @@ theorem TcpEventMtuOpenRel.step_open_active
       (inc := inc) (mtu := curMtu) hpos hcl hnext_def href hoa rfl rfl rfl).1
   obtain ⟨hp_loc, hp_rem, hp_net, hnet_la⟩ := TcpLayerTopHandshakeOpen.network_of_facts lp rp hnet
   obtain ⟨-, -, hrem_valid⟩ := TcpLayerTopHandshakeTrace.open_active_refusal_none_facts row ends href
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes curMtu) key 0 tcpEndpointConfig :=
+  have hinc_ok : inc.Ok (tcpLocalConfigOf ((config.along dynLog).receive_bytes (slotRecordId at_ row')) curMtu) key 0 tcpEndpointConfig :=
     ⟨TcpLayerTopHandshakeArriveBase.netOf net, hp_net, (fun e he0 => by simp [inc] at he0; subst he0; trivial),
-      TcpLayerTopHandshakeTrace.endpointTraceUntimed_openActive_singleton config.receive_bytes key
+      TcpLayerTopHandshakeTrace.endpointTraceUntimed_openActive_singleton ((config.along dynLog).receive_bytes (slotRecordId at_ row')) key
         (TcpLayerTopHandshakeArriveBase.netOf net) TcpLayerTopHandshakeOpen.defaultAgreed t
         (tcpToAddr la) hnet_la hrem_valid⟩
   have hht_le : ∀ a ∈ toHostLog l, ∀ ta tb, a.time = some ta → tg.ev.time = some tb → ta ≤ tb := by
@@ -293,25 +296,27 @@ theorem TcpEventMtuOpenRel.step_open_active
   obtain ⟨bc_c, hbc_c, hbc_c_iff⟩ := TcpLayerTopHandshakeSpecs.connect_conflicts_spec laws.rows s n_cnt hcnt_s at_ ends
   rw [(TcpLayerTier1.no_conflict_of_free free)] at hbc_c; obtain rfl := ok_inj hbc_c
   have hstepWitness : ∀ cs0 incMtu0,
-      MtuHostReads config.receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog) (toHostLog l) cs0 →
-      MtuRowsInv mem laws config key incMtu0 s cs0 l →
+      MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu0 (eventMtuAt initMtu dynLog) (toHostLog l) cs0 →
+      MtuRowsInv mem laws (config.along dynLog) key incMtu0 s cs0 l →
       MtuRecordsInv incMtu0 laws s cs0 →
       MtuNotBeforeInv incMtu0 mem laws s cs0 l →
       MtuDueInv incMtu0 mem laws s cs0 l →
       let cs' : Nat → List (Inc Msg) := fun n =>
         if n = nm then [inc] else if n ∈ names (toHostLog l) then cs0 n else []
       let incMtu' : Nat → Nat → U32 := fun n k => if n = nm then curMtu else incMtu0 n k
-      MtuHostReads config.receive_bytes key cookieKey incMtu'
+      MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu'
         (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)])) (toHostLog (l ++ [ev])) cs' ∧
-      MtuRowsInv mem laws config key incMtu' s' cs' (l ++ [ev]) ∧
+      MtuRowsInv mem laws (config.along dynLog) key incMtu' s' cs' (l ++ [ev]) ∧
       MtuRecordsInv incMtu' laws s' cs' ∧
       MtuNotBeforeInv incMtu' mem laws s' cs' (l ++ [ev]) ∧
       MtuDueInv incMtu' mem laws s' cs' (l ++ [ev]) := by
     intro cs0 incMtu0 hreads0 hrows0 hrecs0 hnb0 hdue0
+    have memoryKept : (config.along dynLog).places (slotRecordId at_ row') = (config.along dynLog).places (slotRecordId at_ row) :=
+      hrows0.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
     have hfresh : nm ∉ names (toHostLog l) := fun hmem => by
       have := hrows0.gen_mono at_ row'.generation hmem; omega
     let cs : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs0 n else []
-    have hreads : MtuHostReads config.receive_bytes key cookieKey incMtu0
+    have hreads : MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu0
         (eventMtuAt initMtu dynLog) (toHostLog l) cs := mtuHostReads_clean hreads0
     have hno_tcb_ends : ∀ nm', nm' ≠ nm → endsToPair ends ∉ (recordAt cs (toHostLog l) nm').tcbs := by
       intro nm' _ hmem_tcb
@@ -382,7 +387,7 @@ theorem TcpEventMtuOpenRel.step_open_active
     have hevSame : ∀ i < (toHostLog l).length,
         eventMtuAt initMtu (dynLog ++ [.settle (.base ev)]) i = eventMtuAt initMtu dynLog i := fun _ hi =>
       eventMtuAt_append_left initMtu dynLog [.settle (.base ev)] (by simpa [hostEvsOfSettle, l] using hi)
-    have hreads' : MtuHostReads config.receive_bytes key cookieKey incMtu'
+    have hreads' : MtuHostReads (config.along dynLog).receive_bytes key cookieKey incMtu'
         (eventMtuAt initMtu (dynLog ++ [.settle (.base ev)])) (toHostLog (l ++ [ev])) cs' := by
       rw [hthl]
       refine mtuHostReads_snoc_fresh_conn hreads nm tg inc curMtu hevSame hfresh rfl rfl rfl
@@ -443,7 +448,7 @@ theorem TcpEventMtuOpenRel.step_open_active
         rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
         · exact Or.inl ⟨rfl, hr'_ftw⟩
         · exact Or.inr oldActive)
-    have hrows' : MtuRowsInv mem laws config key incMtu' s' cs' (l ++ [ev]) :=
+    have hrows' : MtuRowsInv mem laws (config.along dynLog) key incMtu' s' cs' (l ++ [ev]) :=
       { count_ok := by obtain ⟨n, h1, h2⟩ := hrows0.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
         handOffs_complete := complete, handoff_recipient := recipient, handoff_isn_floor := floor
         gen_mono := fun j g' hmem => by
@@ -456,7 +461,8 @@ theorem TcpEventMtuOpenRel.step_open_active
             omega
         rows := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · refine (hrows0.rows at_ row hslot).frame
+          · rw [memoryKept]
+            refine (hrows0.rows at_ row hslot).frame
               [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendUna, .sendIss,
                 .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
                 .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps] ?_ ?_
@@ -514,7 +520,7 @@ theorem TcpEventMtuOpenRel.step_open_active
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
           · have hwf := hrows0.slot_wf at_ row hslot
             have sending := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
-            rw [show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
+            rw [memoryKept, show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
             refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
               (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
               ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
@@ -579,6 +585,9 @@ theorem TcpEventMtuOpenRel.step_open_active
           · have hn_old := hn.resolve_right hnn
             simp only [cs', hnn, ↓reduceIte, cs, hn_old] at hc0
             exact hrows0.closed_inc_ended n hn_old c0 hc0 (fun ho => hna (hown_mpr n c0 ho))
+        ungiven_places := hrows0.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+          (fun j r => (hslot_cases j r).mp)
+          ((Nat.le_succ _).trans_eq hg_val.symm)
         unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
           rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨h1a, hs1⟩
           · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨h2a, hs2⟩
@@ -628,7 +637,7 @@ theorem TcpEventMtuOpenRel.step_open_active
       · rcases List.mem_append.mp hm with hm0 | hm1
         · exact rel.kept.allowed.2.1 mtu hm0
         · simp at hm1
-      · rw [hdyn_proj]; exact ⟨_, _, hw'.1⟩
+      · rw [along_settle_base, hdyn_proj]; exact ⟨_, _, hw'.1⟩
       · rw [hdyn_proj, howed_eq]; exact rel.kept.allowed.2.2.2.1
       · rw [hdyn_proj, hrep_eq]; exact rel.kept.allowed.2.2.2.2.1
       · exact hclk'.non_decreasing
@@ -664,8 +673,8 @@ theorem TcpEventMtuOpenRel.step_open_active
       (dynLog ++ [.settle (.base ev)])
       (h ++ [.above (.call (.inl (.OpenActive at_ la lp ra rp, data))),
              .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) :=
-    { kept := hkept', clock_inv := hclk', host_queue := hhq',
-      witness := by rw [hdyn_proj]; exact ⟨_, _, hw'.1, hw'.2.1, hw'.2.2.1, hw'.2.2.2.1, hw'.2.2.2.2⟩,
+    { kept := hkept', clock_inv := by rw [along_settle_base]; exact hclk', host_queue := hhq',
+      witness := by rw [along_settle_base, hdyn_proj]; exact ⟨_, _, hw'.1, hw'.2.1, hw'.2.2.1, hw'.2.2.2.1, hw'.2.2.2.2⟩,
       opened := by rw [hdyn_proj, hthl]; exact rel.opened.fresh hfresh_w,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨g, row', s', ev, hcall, hi_dev.trans rel.clock_inv.device_mtu_eq,

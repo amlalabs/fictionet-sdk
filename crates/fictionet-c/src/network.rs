@@ -3,11 +3,15 @@
 //! `fnet_new` and `fnet_create` make networks of different types. A call
 //! reaches either through [`Network`], so a program links the code of the
 //! ones it makes and no other.
+#![expect(
+    clippy::result_large_err,
+    reason = "a refused close hands the listener back to its record"
+)]
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
-use fictionet_net::socket::tcp::{TcpOptions, TcpStatus};
-use fictionet_net::socket::udp::{UdpError, UdpStatus};
+use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions, TcpStatus};
+use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions, UdpStatus};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
@@ -55,8 +59,10 @@ network! {
     fn join(net, group: Address) -> bool { net.join_multicast_group(group).is_ok() }
     fn leave(net, group: Address) -> bool { net.leave_multicast_group(group).is_ok() }
 
-    fn listen(net, local: ListenEndpoint, options: TcpOptions) -> Result<TcpListener, Code> {
-        Ok(net.listen_with(local, options)?)
+    fn listen(
+        net, local: ListenEndpoint, backlog: usize, buffers: TcpBuffers, options: TcpOptions
+    ) -> Result<TcpListener, Code> {
+        Ok(net.listen(local, backlog, buffers, options)?)
     }
     fn accept(net, listener: &mut TcpListener) -> Result<Option<TcpStream>, Code> {
         Ok(net.accept(listener)?)
@@ -69,9 +75,9 @@ network! {
     }
 
     fn connect(
-        net, remote: Endpoint, local: LocalEndpoint, options: TcpOptions
+        net, remote: Endpoint, local: LocalEndpoint, buffers: TcpBuffers, options: TcpOptions
     ) -> Result<TcpStream, Code> {
-        Ok(net.connect_with(remote, local, options)?)
+        Ok(net.connect(remote, local, buffers, options)?)
     }
     fn tcp_send(net, stream: &TcpStream, data: &[u8]) -> Result<usize, Code> {
         Ok(net.tcp_mut(stream).send(data)?)
@@ -120,7 +126,11 @@ network! {
         Ok(net.tcp_mut(stream).consume(n)?)
     }
 
-    fn bind_udp(net, local: LocalEndpoint) -> Result<UdpSocket, Code> { Ok(net.bind_udp(local)?) }
+    fn bind_udp(
+        net, local: LocalEndpoint, buffers: UdpBuffers, options: UdpOptions
+    ) -> Result<UdpSocket, Code> {
+        Ok(net.bind_udp(local, buffers, options)?)
+    }
     fn udp_send_to(net, socket: &UdpSocket, data: &[u8], to: Endpoint) -> Result<(), Code> {
         send_to(net, socket, data, to)
     }

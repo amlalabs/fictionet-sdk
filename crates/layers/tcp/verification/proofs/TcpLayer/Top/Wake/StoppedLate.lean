@@ -12,7 +12,7 @@ namespace TcpTop
 
 /-- **When R2 stops a segment, a millisecond over three minutes passed since a segment of the log**, unless a call set
 another R2. -/
-theorem stopped_late {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem stopped_late {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
     (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (named : nm ∈ names log) {c : Inc Message}
     (member : c ∈ cs nm) (calls : ∀ e ∈ entries c.log, ∀ t r2, e ≠ .user t (.setR2 r2)) {y : UInt32} {t : Nat}

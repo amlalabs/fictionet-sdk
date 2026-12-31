@@ -83,13 +83,13 @@ the ACK of our SYN included: the log with the receive appended has it
 acknowledged, `close_go_snd_sync_syn`); an ACK that acknowledges nothing new
 keeps SND.UP, its flag and the acknowledged offset. -/
 theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)

@@ -9,7 +9,7 @@ public import FictionetStack.Groups.sockets_layout_add
 public import FictionetStack.Groups.sockets_layout_mul
 public import FictionetStack.Groups.sockets_layout_socket_layout
 public import FictionetNet.Groups.net_limits_Layout
-public import FictionetNet.Groups.net_limits_Neighbors
+public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_limits_Limits_config
 public import FictionetNet.Groups.net_limits_NEIGHBORS
 public import FictionetNet.Groups.net_limits_Limits_too_few_neighbors
@@ -32,7 +32,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits}::layout]:
+/-- [fictionet_net::net::limits::{fictionet_net::net::limits::Limits<'a>}::layout]:
     Source: 'crates/net/src/net/limits.rs' -/
 def net.limits.Limits.layout
   (self : net.limits.Limits) :
@@ -59,7 +59,7 @@ def net.limits.Limits.layout
         let r ← fictionet_stack.sockets.layout.socket_layout sc
         match r with
         | core.result.Result.Ok sockets =>
-          let o ← net.limits.Limits.neighbor_places self
+          let o ← net.limits.Limits.neighbor_places self sockets
           match o with
           | none =>
             ok (core.result.Result.Err

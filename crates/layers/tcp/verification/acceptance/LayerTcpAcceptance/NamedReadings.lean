@@ -2,7 +2,7 @@ import LayerTcpAcceptance.GivenUpRow
 import LayerTcpAcceptance.NamedOwn
 import LayerTcpAcceptance.NamedSame
 import LayerTcpAcceptance.ReadsTags
-import LayerTcpAcceptance.SendBuffers
+import LayerTcpAcceptance.PlaceMemory
 import RfcFormTcpEndedReadings
 import RfcFormTcpHeldCalls
 import TcpLayer.Inv.TopInv.ActiveOfOpen
@@ -33,16 +33,16 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Open
 
-variable {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+variable {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
   {cs ds : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- What an answer reads of the last log of an open connection is the same in every reading. -/
 theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       ds (tcpCookieTags cookieKey))
     (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) :
     ∃ d, lastLog (ds (slotRecordId i row)) = some d ∧
@@ -97,18 +97,18 @@ theorem not_held_refused
   exact closed_refused rows.rows bounds due present closed owned asked run fun _ => empty
 
 /-- A call on a name the application holds, under every reading of the log. -/
-theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
+theorem held_answered (given : GivesOf mem laws c s l h) (reads : Reads mem c l ds)
     (asked : calledName call = some who)
     (run : inPlaceCall mem s now (call, octets) = ok ((answer, read), s'))
     (held : NameHeld l (tcpNameId who)) :
-    ∃ last buffer, lastLog (ds (tcpNameId who)) = some last ∧ SendBuffer mem c who.row buffer ∧
-      NamedAnswer buffer last.agreed (entries last.log) (Reached l now)
+    ∃ last, lastLog (ds (tcpNameId who)) = some last ∧
+      NamedAnswer (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log) (Reached l now)
         (standsOf (recordAt ds (toHostLog (project l)) (tcpNameId who))) octets.val.length answer call := by
   have reads := reads.tags
-  have rel := given.1.1
+  have rel := given.1
   obtain ⟨i, row, present, is, numbered, owned⟩ := row_of_nameHeld rel held
   obtain rfl : (⟨i, row.generation⟩ : TcpName) = who := tcpNameId_inj is
-  have buffer := given.sendBuffer present
+  rw [show sendOctets mem c l (tcpNameId ⟨i, row.generation⟩) = _ from given.send_octets present]
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, own, rows, bounds, due⟩ := base.witness
   have inNames := mem_names_of_nameGiven held.1
@@ -118,7 +118,7 @@ theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
   · obtain ⟨inc, active, -⟩ := active_of_open rows.rows present closed
     obtain ⟨d, last, same_, sends, octets, closes, -⟩ :=
       active_every_reading base.toRel own rows.rows reads active
-    refine ⟨d, sendSize laws row, last, buffer, ?_⟩
+    refine ⟨d, last, ?_⟩
     have stand := stands_of_active own rows.rows present closed
     change standsOf (recordAt cs (toHostLog (project l)) (tcpNameId ⟨i, row.generation⟩)) = _ at stand
     rw [same]
@@ -155,7 +155,7 @@ theorem held_answered (given : SizedRel mem laws c s l h) (reads : Reads c l ds)
         | receive d => exact .inr (.inr ⟨t, d, e, rfl⟩)
         | _ => cases this
       | _ => cases this
-  refine ⟨d, sendSize laws row, lastD, buffer, ?_⟩
+  refine ⟨d, lastD, ?_⟩
   rw [same, stands_of_ended own rows.rows inNames last over]
   by_cases receives : ∃ count, call = .ReceiveRead ⟨i, row.generation⟩ count
   · obtain ⟨count, rfl⟩ := receives

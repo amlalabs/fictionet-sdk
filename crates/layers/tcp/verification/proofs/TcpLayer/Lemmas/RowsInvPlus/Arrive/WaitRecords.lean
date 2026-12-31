@@ -10,12 +10,12 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
 /-- The records step and the explanation of any wait retired by that step. -/
 abbrev WaitRecords (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (before : Tcp M Bf Rn Rw Ow) (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)) (log : List (CallsEv Msg))
     (after : Tcp M Bf Rn Rw Ow) (grown : List (CallsEv Msg)) (crossed : List LayerEv) : Prop :=
   (TcpTopRel mem laws config key cookieKey deviceMtu after grown crossed ∧

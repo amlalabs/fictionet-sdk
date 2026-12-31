@@ -24,6 +24,7 @@ SEG.ACK-1 (`seat_iss`) and marks the <SYN,ACK> sent (`cookieSynAckSent`).
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (TcpHostConfig)
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -45,7 +46,7 @@ row `row` in LISTEN at slot `at_` of the host `s`, read as the go lemmas need
 it: the host's row invariant, the accepted row, the seat and the <SYN,ACK>
 marked sent. -/
 structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg))
     (l : List (TcpProtoSpec.HostCalls.CallsEv Msg)) (at_ : Usize) (row : conn.Conn Bf Rn) (eff : U64)
     (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (peerIsn : U32) (accepted : conn.Conn Bf Rn)
@@ -67,7 +68,7 @@ structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)
 
 section
-variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
   {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
@@ -78,7 +79,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem Run.rowFacts
     (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
       seatedRow sent) :
-    TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row accepted ends eff :=
+    TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws (config.places (slotRecordId at_ row)) row accepted ends eff :=
   TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf (cookieKey := cookieKey) (deviceMtu := deviceMtu) run.rows
     run.notBefore run.slot run.listening run.accept
 

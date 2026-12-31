@@ -42,7 +42,7 @@ namespace TcpLayerTopTimersTickShared
 
 /-- Clean wrapper around `TcpLayerTopRecoverable.hostReads_snoc` for any non-OPEN, non-TxRx
 timer/aux/close entry `e` (excluding `.toListenTimeout`, which uses `hostReads_snoc_reincarnate`). -/
-theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
@@ -64,7 +64,7 @@ theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {S
       nextStart (extendLast c (.entry e)).toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, e ≠ .wire (.closed u .handOff))
-    (hok : (extendLast c (.entry e)).Ok cfgOf secret tolPpm cfg
+    (hok : (extendLast c (.entry e)).Ok (ownConfig cfgOf nm) secret tolPpm cfg
       (hostStaleOffer (L ++ [.conn nm ⟨optPair, none, .entry e⟩])
         (csSnoc cs nm pre c (.entry e)) nm (extendLast c (.entry e)))
       (hostHandedOff (L ++ [.conn nm ⟨optPair, none, .entry e⟩])
@@ -73,13 +73,13 @@ theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {S
       (L ++ [HostEv.conn nm ⟨optPair, none, .entry e⟩])
       (csSnoc cs nm pre c (.entry e)) cookies := by
   have hrec_nm := hR.1 nm hnm
-  have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
+  have hre_orig : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
     rw [← hcs]; exact hrec_nm.2.1
   have hpl_orig : PairsLinked (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.1
-  have hre' : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (.entry e)]) :=
+  have hre' : IncReopens (ownConfig cfgOf nm) secret tolPpm (pre ++ [extendLast c (.entry e)]) :=
     incReopens_extendLast hre_orig hlk_orig hpl_orig he_nt he_not_toListen
       (fun net hnet => by
         obtain ⟨net', hnet', _, htr'⟩ := hok
@@ -89,7 +89,7 @@ theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {S
     ⟨hpair_opt, (fun h => by dsimp only at h; rw [he_naddr] at h; cases h),
      (fun _ _ _ h => by dsimp only at h; rw [he_nends] at h; cases h),
      (by dsimp only; rw [he_ncall]; trivial)⟩
-  have hevok : ∀ cs0 P, EvOk (cfgOf secret).mmsSAtOpen cs0 P (.conn nm ⟨optPair, none, .entry e⟩) (cfgOf secret).dropListenSynFin := by
+  have hevok : ∀ cs0 P, EvOk (cfgOf secret).host.mmsSAtOpen cs0 P (.conn nm ⟨optPair, none, .entry e⟩) (cfgOf secret).host.dropListenSynFin := by
     intro cs0 P
     unfold EvOk
     cases he : e with

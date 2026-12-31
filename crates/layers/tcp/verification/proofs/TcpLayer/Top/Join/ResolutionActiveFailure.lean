@@ -18,7 +18,6 @@ import LayerOnTime
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopRowsInvPlus
 open Machines Machines.Calls
-open TcpLayerSackInv (rowRuns_of_places tablePlaces)
 open TcpLayerTopTimersRowUnsentCond (LossDue LossesDue)
 
 set_option autoImplicit false
@@ -112,7 +111,7 @@ theorem resolutions_of_ordinary
 variable {settled : Nat → Nat → Prop}
 
 /-- A delivered failure is a local TCP input. Reports are pulled separately. -/
-theorem kept_resolution_failed {Secret : Type} {cfgOf : Secret → TcpProtoSpec.LocalConfig}
+theorem kept_resolution_failed {Secret : Type} {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig}
     {cookies : Option TcpProtoSpec.Cookie.Tag} {log : List (CallsEv Msg)} {h : List LayerEv}
     {token : Nat} {names : List Nat}
@@ -271,8 +270,7 @@ theorem failed_v6_keeps_open
 it gave (`NamesOk`), each native resolution marker beside a local RFC trace that authorizes
 reports for those markers, the marker of every connection that waits by the log
 (`WaitersHeld`), what each lost segment was refused for (`LossesDue`), and that no text that the
-peer reported was sent again (`SkipsReported`), where each row has the places for runs that the
-host was made with. -/
+peer reported was sent again (`SkipsReported`). -/
 def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (settled : Nat → Nat → Prop)
@@ -280,7 +278,7 @@ def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
   TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧ NamesOk mem settled s log ∧
     ∃ waits, ResolutionTrace (resolutions log) waits ∧ ResolutionHistoryAgrees (resolutions log) h ∧
       WaitersAccounted (mem := mem) s waits ∧ WaitersHeld mem s log ∧ LossesDue log ∧
-      SkipsReported config.rowRuns config key cookieKey deviceMtu log ∧ rowRuns mem s.rows = config.rowRuns
+      SkipsReported config key cookieKey deviceMtu log
 
 /-- The open TCP relation of a host that no row settled of: no name is settled. -/
 abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -291,8 +289,8 @@ abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
 noncomputable def openResolutionForm (config : TcpHostConfig) (deviceMtu : U32)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (settled : Nat → Nat → Prop := fun _ _ => False) :=
-  formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-    config.rowRuns (tcpCookieTags cookieKey) settled
+  formWithResolution Msg (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    config.runs (tcpCookieTags cookieKey) settled
 
 section
 
@@ -308,7 +306,7 @@ theorem OpenResolutionRelOf.named
 theorem open_resolution_kept
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
     Kept (openResolutionForm config deviceMtu key cookieKey settled) tcpReading log h := by
-  obtain ⟨base, named, waits, trace, _, _, _, _, skips, _⟩ := related
+  obtain ⟨base, named, waits, trace, _, _, _, _, skips⟩ := related
   have kept := kept_strict base.kept named.refused
   exact ⟨⟨kept.allowed, ⟨waits, trace⟩, skips⟩, kept.below, kept.above, kept.up, kept.down⟩
 
@@ -321,31 +319,29 @@ theorem OpenResolutionRelOf.of_ordinary
       WaitersAccounted (mem := mem) next waits)
     (waiting : WaitersHeld mem s log → (∀ token nm, .resolution (.waiting token (some nm)) ∉ es) →
       WaitersHeld mem next (log ++ es))
-    (due : LossesDue es) (skips : SkipsReported config.rowRuns config key cookieKey deviceMtu (log ++ es))
-    (places : tablePlaces mem next.rows = tablePlaces mem s.rows) :
+    (due : LossesDue es) (skips : SkipsReported config key cookieKey deviceMtu (log ++ es)) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) := by
-  obtain ⟨base, _, waits, trace, _, accounted, held, lost, _, runs⟩ := before
+  obtain ⟨base, _, waits, trace, _, accounted, held, lost, _⟩ := before
   have noResolution := resolutions_of_ordinary base after.1 quiet
   refine ⟨after.1, after.2, waits, ?_, ResolutionHistoryAgrees.of_kept after.1, preserves accounted,
-    waiting held (unwaiting_of_resolutions noResolution), lost.append due, skips,
-    (rowRuns_of_places laws places).trans runs⟩
+    waiting held (unwaiting_of_resolutions noResolution), lost.append due, skips⟩
   simpa only [resolutions_append, noResolution, List.append_nil] using trace
 
 theorem OpenResolutionRelOf.skips_of_silent
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
     (silent : downs crossed = [] := by rfl) :
-    SkipsReported config.rowRuns config key cookieKey deviceMtu (log ++ es) := by
-  obtain ⟨base, _, _, _, _, _, _, _, skips, _⟩ := before
+    SkipsReported config key cookieKey deviceMtu (log ++ es) := by
+  obtain ⟨base, _, _, _, _, _, _, _, skips⟩ := before
   exact skips.of_silent base after (by rw [downs_append, silent, List.append_nil])
 
-/-- What a step of the host sends, with the places that its rows have. -/
+/-- What a step of the host sends. -/
 theorem OpenResolutionRelOf.skips_of_kept
     (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
-    (kept : SkipsKept (rowRuns mem s.rows) config key cookieKey deviceMtu log es) :
-    SkipsReported config.rowRuns config key cookieKey deviceMtu (log ++ es) := by
-  obtain ⟨_, _, _, _, _, _, _, _, skips, runs⟩ := before
-  exact (runs ▸ kept) skips
+    (kept : SkipsKept config key cookieKey deviceMtu log es) :
+    SkipsReported config key cookieKey deviceMtu (log ++ es) := by
+  obtain ⟨_, _, _, _, _, _, _, _, skips⟩ := before
+  exact kept skips
 
 /-- An ordinary step that keeps the rows and takes no refusal from IP. -/
 theorem OpenResolutionRelOf.of_retired
@@ -354,11 +350,10 @@ theorem OpenResolutionRelOf.of_retired
       (log ++ es) (h ++ crossed))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
     (retired : RetiresWaits mem s next es)
-    (places : tablePlaces mem next.rows = tablePlaces mem s.rows)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
   before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_retired · rows retired)
-    (.of_crossed rfl before.1.kept after.1.kept whole) (before.skips_of_silent after.1 silent) places
+    (.of_crossed rfl before.1.kept after.1.kept whole) (before.skips_of_silent after.1 silent)
 
 /-- An ordinary step that keeps the rows and takes no refusal from IP. -/
 theorem OpenResolutionRelOf.of_rowsKept
@@ -367,10 +362,9 @@ theorem OpenResolutionRelOf.of_rowsKept
       (log ++ es) (h ++ crossed))
     (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next)
     (cleared : ClearsWaits mem s next es)
-    (places : tablePlaces mem next.rows = tablePlaces mem s.rows)
     (whole : ∀ why, .unsent why ∉ crossed := by simp) (silent : downs crossed = [] := by rfl) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
-  before.of_retired after quiet rows cleared.toRetiresWaits places whole silent
+  before.of_retired after quiet rows cleared.toRetiresWaits whole silent
 
 /-- What can be finished in the strict form can be finished in the open one. -/
 theorem recoverable_open {t : Nat} (base : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
@@ -401,7 +395,7 @@ theorem OpenResolutionRelOf.failed
     ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token names ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
         (log ++ [.resolution (.failed token.val names)]) (h ++ [.failed token.val]) := by
-  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips, runs⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held, lost, skips⟩ := related
   obtain ⟨next, names, run, told, kept, afterTrace, crossing, written⟩ :=
     failed_v6_keeps_open now token nonzero base trace agrees accounted
   obtain ⟨_, _, rows, _⟩ := base.witness
@@ -409,8 +403,7 @@ theorem OpenResolutionRelOf.failed
   have rows := RowsRel.of_failed laws counted run
   refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ same => same.1.toHeldAs) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_,
-    lost.append (by simp [LossesDue, LossDue]), skips.resolution,
-    (rowRuns_of_places laws (TcpLayerNoHangs.HostKept.of_failed (scope := .any) laws (.refl s) run).table.runs).trans runs⟩
+    lost.append (by simp [LossesDue, LossDue]), skips.resolution⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token

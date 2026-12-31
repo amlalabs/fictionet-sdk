@@ -8,6 +8,7 @@ import TcpLayer.Top.Calls.OpenKeeps
 "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). With no
 report waiting for its user, the cause is one of these:
 
+* the row has no memory (`Tcp.has_memory`), or
 * the host has issued its last name, or
 * the row owes the reset of its last connection and the ring of resets is full (`ResetHeld`), or
 * the ring has no room for the resets that leave before the SYN of an active OPEN (`ResetsHeld`).
@@ -87,7 +88,8 @@ theorem RowStands.of_abort (laws : TcpStorageLaws mem) {now : U64} {answer} (sta
     (fun _ other => SlotSome.unique slot other ▸ owned) abort
   obtain ⟨later, there, held⟩ := (rowsKept_host_abort laws abort).1.forth _ row slot
   have same := held.generation.trans named
-  exact ⟨(TcpLayerGeneration.host_abort_generation abort).trans last, later, there, same, held.orphaned.trans owned,
+  obtain ⟨_, _, rfl⟩ := TcpLayerGeneration.host_abort_only abort
+  exact ⟨last, later, there, same, held.orphaned.trans owned,
     closed later there same⟩
 
 theorem ResetHeld.on_record (held : ResetHeld laws s nm)
@@ -174,12 +176,12 @@ theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceM
     {bound : TcpBound} {e : TcpError} (closed : RowStands mem s issued nm .Closed)
     (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenPassive nm.row port bound) = ok (.Refused e, s')) :
-    issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
+    Tcp.has_memory mem s nm.row = ok false ∨ issued = core.num.U64.MAX ∨ ResetHeld laws s nm := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨-, row, slot, named, -, state⟩ := id closed
   have read := slot.choose_spec.2.2
   cases (call_open_passive_says base.toRel run).1 with
-  | vacant vacant => cases Library.ok_inj (vacant.symm.trans read)
+  | unfilled memory => exact .inl memory
   | listens read' listens =>
     cases Library.ok_inj (read'.symm.trans read)
     cases listens.symm.trans state
@@ -188,10 +190,10 @@ theorem open_passive_refused (rel : TcpRel mem laws config key cookieKey deviceM
     change HasFourTuple row.incarnation.state at four
     rw [state] at four
     exact four.elim
-  | busy read' no => exact .inl (last_of_busy closed (none_ rfl) read' no)
+  | busy read' no => exact .inr (.inl (last_of_busy closed (none_ rfl) read' no))
   | stuck read' owes full =>
     cases Library.ok_inj (read'.symm.trans read)
-    exact .inr ⟨row, slot, named, owes, full⟩
+    exact .inr (.inr ⟨row, slot, named, owes, full⟩)
 
 /-- `valid`: the remote end is one a connection may go to. -/
 theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {now : U64}
@@ -201,7 +203,8 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     (closed : RowStands mem s issued nm .Closed) (none_ : e = .InsufficientResources → NoReports mem s)
     (run : Tcp.host_call mem s now (.OpenActive nm.row la lp ra rp) = ok (.Refused e, s')) :
     e = .ConnectionAlreadyExists ∧ EndsInUse laws s nm.row ⟨net, lp, rp⟩ ∨
-      e = .InsufficientResources ∧ (issued = core.num.U64.MAX ∨ ResetsHeld laws s nm ⟨net, lp, rp⟩) ∨
+      e = .InsufficientResources ∧ (Tcp.has_memory mem s nm.row = ok false ∨ issued = core.num.U64.MAX ∨
+        ResetsHeld laws s nm ⟨net, lp, rp⟩) ∨
       e = .ConnectionIllegal ∧ lp = 0#u16 := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨-, row, slot, named, -, state⟩ := id closed
@@ -209,7 +212,7 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
   cases (call_open_active_says base.toRel run).1 with
   | localPort zero => exact .inr (.inr ⟨rfl, zero⟩)
   | versions mixed => cases Library.ok_inj (mixed.symm.trans one)
-  | vacant vacant => cases Library.ok_inj (vacant.symm.trans read)
+  | unfilled memory => exact .inr (.inl ⟨rfl, .inl memory⟩)
   | taken one' elsewhere =>
     cases Library.ok_inj (one'.symm.trans one)
     exact .inl ⟨rfl, .inl elsewhere⟩
@@ -221,10 +224,10 @@ theorem open_active_refused (rel : TcpRel mem laws config key cookieKey deviceMt
     cases Library.ok_inj (read'.symm.trans read)
     obtain ⟨port, unspecified, invalid⟩ := valid
     simp [TcpEffect.openActiveRefusal, state, port, unspecified, invalid] at refusal
-  | busy read' no => exact .inr (.inl ⟨rfl, .inl (last_of_busy closed (none_ rfl) read' no)⟩)
+  | busy read' no => exact .inr (.inl ⟨rfl, .inr (.inl (last_of_busy closed (none_ rfl) read' no))⟩)
   | full one' no =>
     cases Library.ok_inj (one'.symm.trans one)
-    exact .inr (.inl ⟨rfl, .inr ⟨⟨row, slot, named⟩, no⟩⟩)
+    exact .inr (.inl ⟨rfl, .inr (.inr ⟨⟨row, slot, named⟩, no⟩)⟩)
   | cookie one' queued =>
     cases Library.ok_inj (one'.symm.trans one)
     exact .inl ⟨rfl, .inr queued⟩

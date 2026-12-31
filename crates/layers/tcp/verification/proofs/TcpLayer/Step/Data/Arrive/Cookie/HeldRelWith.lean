@@ -33,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A held cookie confirmation: the clocked host keeps the
 row table of `B` and the witness (`RowsSameAt`). -/
 theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {B : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -78,7 +78,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hover : cookie.Tcp.cookie_overflow mem { B with clock := eff } net decoded sg eff deviceMtu =
       ok (some .Dropped, s2))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu B cs L)
     (hnb : NotBeforeInv deviceMtu mem laws B cs L) (hdue : DueInv deviceMtu mem laws B cs L) :
@@ -183,7 +183,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
     simp [TcpProtoSpec.Lookup.discardsIngress, group, hdisc_syn]
   -- No TCB and no record in LISTEN takes the pair, at the relation's reading.
   have hno_match : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
         (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu B cs L →
       arr.pair ∉ (held cs (toHostLog L)).tcbs ∧
@@ -221,7 +221,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
           hnet (by dsimp only [arr]; rw [hseg_hdr, her]) (by dsimp only [arr]; rw [hseg_hdr, hel])
           (by dsimp only [arr]; rw [hseg_hdr, gseq]) (by dsimp only [arr]; rw [hseg_hdr, gack])
           (by dsimp only [arr]; rw [hseg_hdr, gfl]) hloc_eq hacc hdisc hnt hnl true
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
+          (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR
         subst keyIs
         exact okEv
       · have hev : ev = .dropped t arr .mappedSyn := by dsimp only [ev]; rw [ite_eq_left syn]
@@ -232,7 +232,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
         have okEv := cookieMapped_evOk hreads hrows net decoded.fields.source_port
           decoded.fields.destination_port ends sg codec hends slotB syn arr t hpair
           (by dsimp only [arr]; rw [hseg_hdr, gfl]) hmapped hloc_eq hacc hdisc hnt hnl true
-          (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
+          (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR
         subst keyIs
         exact okEv)
     (fun _ _ _ hc => by dsimp only [ev] at hc; split at hc <;> cases hc)

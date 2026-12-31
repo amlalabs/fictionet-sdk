@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace TcpProtoSpec.HostCalls
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+variable {Message Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret}
   {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {sackRuns : Nat → Nat}
 
 @[simp] theorem resolutions_append (l extra : List (CallsEv Message)) :

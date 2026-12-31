@@ -46,7 +46,7 @@ theorem still_asked6 (stood : Stood o s n state m g r) (rest : LowerAtRest state
   rcases waits with ⟨e, cached, reach⟩ | ⟨uncached, unlisted, others, nodup, most, kept⟩
   · exact .inl ⟨q, runs, .inr ⟨_, e, ip6Of_toList hop, cached, reach⟩⟩
   · refine .inr (.inr ⟨stood.medium ▸ ethernet, q, runs,
-      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, stood.sizes.neighbours6.ge.trans most, fun b other => ?_⟩⟩)
+      .inl ⟨_, ip6Of_toList hop, uncached, unlisted, others, nodup, stood.with_.sizes.neighbours6.ge.trans most, fun b other => ?_⟩⟩)
     obtain ⟨e, cached, warm, listed | ⟨reach, place⟩⟩ := kept b other
     · exact ⟨e, cached, .inl listed⟩
     · exact ⟨e, cached, .inr (.inl

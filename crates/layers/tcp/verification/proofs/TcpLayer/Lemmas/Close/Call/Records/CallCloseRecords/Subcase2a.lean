@@ -76,7 +76,7 @@ section main
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 
 theorem call_close_early_subcase2a
@@ -84,7 +84,7 @@ theorem call_close_early_subcase2a
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 X : U64) (t_rows : Rw) (b : Bool)
@@ -107,7 +107,7 @@ theorem call_close_early_subcase2a
     (hok_ans : res = .Ok () → ans = .Taken)
     (hfin_none : r.send.fin = conn.Fin.None)
     (hrep_cl : r.state = conn.State.SynSent ∧ 0 < r.send_buffer.len.val)
-    (hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR2 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       ((toHostLog l ++ [HostEv.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close) }]) ++
         [HostEv.conn (slotRecordId nm.row r) { pair := none, opens := none, ev := .entry (.wire (.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .userClose)) }])
       (TcpLayerTopRecoverable.csSnoc
@@ -119,7 +119,7 @@ theorem call_close_early_subcase2a
     {net : Network}
     (hnet_eq : network inc.pair = some net)
     (h3_pos : 0 < queued inc.agreed (entries inc.log) →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
+      EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (((entries inc.log ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close]) ++
           [.wire (.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .userClose)]) ++
           [.report ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .closing])
@@ -251,7 +251,7 @@ theorem call_close_early_subcase2a
   have hend3 : ended inc3.proto = true := by
     rw [hinc3_proto]; exact ended_snoc_closed _ t .userClose
   have hev3 : ∀ x ∈ inc3.own, x.Ok net := hev_snoc hev2 trivial
-  have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hinc3_ok : inc3.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId nm.row r)) deviceMtu) key 0 tcpEndpointConfig
     (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
     ⟨net, hnet, hev3, by rw [hinc3_ent]; exact_flag htr3⟩
   have hhost_le2 : ∀ e ∈ (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2],
@@ -261,7 +261,7 @@ theorem call_close_early_subcase2a
     rcases he with h0 | rfl
     · exact hhost_le1 e h0 ta hta
     · simp [x2, e2, HostEv.time, Ev.time, Entry.time, Event.time] at hta; omega
-  have hre3 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (pre ++ [inc3]) :=
+  have hre3 : IncReopens (tcpLocalConfigOf (config.receive_bytes nmId) deviceMtu) key 0 (pre ++ [inc3]) :=
     incReopens_extendLast_closeAbort hR2
       (by rw [TcpLayerTopRecoverable.names_append, TcpLayerTopRecoverable.names_append]
           exact List.mem_append_left _ (List.mem_append_left _ hm.in_names))
@@ -269,7 +269,7 @@ theorem call_close_early_subcase2a
       (fun _ _ h => by dsimp [e3] at h; cases h)
       (fun _ h => by dsimp [e3] at h; cases h)
       (by rw [hinc3_proto, hinc2_proto]) hinc3_ok
-  have context3 : inc3.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have context3 : inc3.Ok (ownConfig (tcpNamedConfigOf config.receive_bytes deviceMtu) nmId) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId pre inc2 e3) nmId inc3)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId pre inc2 e3) nmId inc3) := by
     refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := [e1, e2, e3]) hcs_eq (by simp [TcpLayerTopRecoverable.csSnoc, inc3])
@@ -298,7 +298,7 @@ theorem call_close_early_subcase2a
       · simp [TcpLayerTopRecoverable.csSnoc, selected]
   have complete2 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
     (nm := nmId) (x := x2) complete1 (fun _ same => by cases same)
-  have hR3_raw : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR3_raw : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]) ++ [HostEv.conn nmId x3]) cs' (tcpCookieTags cookieKey) :=
     TcpLayerTopRecoverable.hostReads_snoc hR2
       (by rw [TcpLayerTopRecoverable.names_append, TcpLayerTopRecoverable.names_append]
@@ -314,7 +314,7 @@ theorem call_close_early_subcase2a
       complete2 (fun _ same => by cases same)
       (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc3_proto, hinc2_proto]; rfl))
       (by simpa [List.append_assoc] using context3) hre3
-  have hR3 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR3 : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rwa [hhost_eq, show toHostLog l ++ [x1, x2, x3].map (HostEv.conn nmId) =
       ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]) ++ [HostEv.conn nmId x3] by simp]
@@ -431,7 +431,7 @@ theorem call_close_early_subcase2a
       · exact Or.inr h
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
-  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
+  have hwf_r1 : SlotWf laws (config.places (slotRecordId nm.row r1)) deviceMtu cs' (l ++ es) nm.row r1 := by
     rw [hr1_eq']
     exact hwfI.ended hwfI.recv_ring (ringWf_clear hwfI.send_ring) rfl hwfI.sack_board hwfI.early_runs
       (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
@@ -725,6 +725,8 @@ theorem call_close_early_subcase2a
         exact ⟨hend0, hpack, fun hrec' =>
           closed_inc_ack_of_recoverable hR3 (hreop' n hn) (hls' n hn)
             (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
+    ungiven_places := hrows.ungiven_places.of_slot hslI (.inl hgen1)
+      (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
     unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
       rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
       · rw [hst1] at hf1; cases hf1

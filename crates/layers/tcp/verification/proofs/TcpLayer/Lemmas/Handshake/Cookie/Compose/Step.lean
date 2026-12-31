@@ -176,7 +176,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   set es := TcpLayerCookieHost2.cookieEs y.t optUrg cv with hes
   set rest := cookieRest nm y.t optUrg cv with hrest
   set evs := openEvs nm p r rm s sm y ym ++ rest with hevs
-  have op : Opening deviceMtu laws config key L nm row inc clock sg ends peerMss peerIsn net
+  have op : Opening deviceMtu laws (config.places (slotRecordId at_ row)) key L nm row inc clock sg ends peerMss peerIsn net
       (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s sm y :=
     { matched := hrm_old
       clean := hclean
@@ -214,7 +214,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     TcpLayerCookieReplyPaced.rxReplyPaced_never
       (by
         have sync := (TcpLayerCookieSeatedPremises.seated_synRecvEnv run op.toSeating).invalid_ack_sync
-          config.receive_bytes key
+          (config.receive_bytes (slotRecordId at_ row)) key
         rw [TcpLayerCookieSeatedPremises.invalidAckAt_rs] at sync
         exact sync)
       (by rw [(TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -232,7 +232,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   obtain ⟨srcValid, srcSpec⟩ := admitted_source r.seg (by rw [sh.r_flags]; rfl) F.net_of F.syns_eq
     admitted.1 F.srcv_eq unspec
   -- The open's protocol log meets the event rules.
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 a
       [.received r, .sent s, .received y] :=
     valid ctx (by
         rw [F.bytes_eq]
@@ -241,13 +241,13 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   -- The seated log's endpoint trace.
   obtain ⟨oldNet, -, -, checked⟩ := hrec_nm.incOk inc hmem
   rw [notReopened] at checked
-  have htr0 := TcpLayerCookieTrace.cookie_seat_trace_of_listen (tcpLocalConfigOf config.receive_bytes deviceMtu)
-    key (tcpLocalConfigOf config.receive_bytes deviceMtu) key oldNet net inc.agreed a tcpEndpointConfig row.bound
+  have htr0 := TcpLayerCookieTrace.cookie_seat_trace_of_listen (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu)
+    key (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key oldNet net inc.agreed a tcpEndpointConfig row.bound
     (entries inc.log) (TcpLayerCookieTag.tcpCookieTag codec.key) peerMss.val localMss r rm s sm y
     checked hclean.2.2.1 awaiting before (TcpLayerCookieHost.validNil_of_valid hvalid) rfl
     (localBound_of_takes F.takes) hconf rfl rfl rfl rfl hvalid rfl rfl rfl noRoute
     (F.loc_eq.trans localNet.symm) rfl rfl ⟨rfl, rfl⟩
-  have htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
       (seatInc inc p a r rm s sm).start.isReopened (fun _ => []) false true := by
     rw [seatInc_entries]
@@ -297,7 +297,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       awaitsAt nm (toHostLog (seatCalls L nm p r rm s sm)) :=
     TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any nm nm _ p y ym y.t none optUrg
       (some cv) false [] (fun _ h0 => nomatch h0)
-  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey deviceMtu final
+  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu final
       (L ++ evs) at_ c' (openInc inc p a r rm s sm y ym es) :=
     TcpLayerCookieFinal.seated_final_procRowOk run op rfl localPort htr bits hfit hrun hdata rfl rfl rfl
       rfl rfl rfl rfl (cookieEs_ackObs y.t optUrg cv)
@@ -374,7 +374,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       (F.loc_eq.trans localNet.symm) rfl (F.loc_eq.trans localNet.symm) rfl ⟨rfl, rfl⟩ ⟨rfl, notPaced⟩
       (TcpLayerCookieFinal.seated_urgent run op localPort bits hfit hrun rfl)
       (TcpLayerCookieFinal.seated_record run op bits hfit hrun noRoute
-        (by simp [hy, ackRx, openRx, ackArrival, noRoute]) config.receive_bytes ym optUrg)
+        (by simp [hy, ackRx, openRx, ackArrival, noRoute]) (config.receive_bytes (slotRecordId at_ row)) ym optUrg)
       (toHostLog_cookieRest nm y.t optUrg cv) (cookieRest_internal nm y.t optUrg cv)
       F.below_eq hclk' hq' hs2_cnt hs2_at hs2_ne hgen (by rw [show c'.state = .Established from hest]; trivial)
   -- `RowsInv` after.

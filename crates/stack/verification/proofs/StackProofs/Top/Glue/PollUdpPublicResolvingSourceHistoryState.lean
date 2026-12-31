@@ -30,7 +30,6 @@ structure PublicSourceTxQueue (mem : memory.Memory UM U P Rows Addr) (c : Cfg)
     (q : Queue U P) (pending : List Udp.Host.PendingSend) (es : List Meta) (met : Slice Meta)
     (pay : Slice U8) : Prop where
   view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay
-  cap : c.cap ≤ pay.length
   tracked : ∀ e ∈ entries, e.slot = i → ∃ m, es[e.pos]? = some m ∧ e.Match pay.val m
   ordinary : List.Forall₂ (RetainedSendOf c ports boots pay.val) (publicOrdinaryFrom entries i 0 es) pending
   /-- No ordinary packet stands for an entry from 0.0.0.0: each of those is one of `entries`. -/
@@ -43,8 +42,17 @@ structure PublicSourceRow (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (q : 
     (pending : List Udp.Host.PendingSend) : Prop where
   handle : handlePort ups i = if sock.port = 0#u16 then nullPort else portOfSock sock
   rx : ∃ es met pay, RxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q.host.held sock es met pay
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst q.host.held sock es met pay
   tx : ∃ es met pay, PublicSourceTxQueue mem c q.host.ports q.host.bootstrap entries i sock.tx pending es met pay
+
+/-- A row for which the layer stands with no send is one on which nothing is queued. -/
+theorem PublicSourceRow.of_empty {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {q : Udp.Host.Run}
+    {ups : List Up'} {entries : List PublicSourceEntry} {i : Usize} {sock : Socket U P}
+    (row : Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i sock [])
+    (free : ∀ e ∈ entries, e.slot ≠ i) : PublicSourceRow mem c q ups entries i sock [] := by
+  obtain ⟨es, met, pay, tx⟩ := row.tx
+  obtain rfl := List.forall₂_nil_right_iff.mp tx.sends
+  exact ⟨row.handle, row.rx, [], met, pay, tx.view, fun e mem here => (free e mem here).elim, .nil, nofun, trivial⟩
 
 /-- The report the host owes: an ordinary one, or the refusal of an entry outside
 the ordinary run that left its queue. -/
@@ -65,7 +73,9 @@ structure PublicSourceBody (mem : memory.Memory UM U P Rows Addr)
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsPs mem).count s.rows = ok n
-  slots : Udp.Host.udpSlotCount (uRowsPs mem) s.rows = c.slotCount
+  sockets : SocketsAre mem s.rows q.udp.sockets
+  /-- Every row is there. -/
+  all : q.udp.sockets.length = n.val
   ports : ∀ p, p ∈ q.udp.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
   nodup : q.udp.host.ports.Nodup
   apart : ∀ i j s' s'', i.val < n.val → j.val < n.val →

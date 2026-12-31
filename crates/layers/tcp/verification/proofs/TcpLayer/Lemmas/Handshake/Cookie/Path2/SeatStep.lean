@@ -76,7 +76,7 @@ it listens on the segment's port and binding, and no row of `after` holds the
 segment's connection), and what the arrival reads of the datagram (as
 `ListenFront` reads it). -/
 structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (after : Tcp M Bf Rn Rw Ow) (l events : List (CallsEv Msg)) (h : List LayerEv)
     (start clocked : Tcp M Bf Rn Rw Ow) (startNow clock : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -165,7 +165,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
 events `suffix` after `l ++ events`, the events are at the take's clock and on
 time, and the host's records follow from the witness `cs` of `after`. -/
 def SeatOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l events : List (CallsEv Msg))
     (h : List LayerEv) (start : Tcp M Bf Rn Rw Ow) (startNow clock : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -189,7 +189,7 @@ general path at the device MTU meets
 `SeatOut` at every witness `cs` of `after`. -/
 def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {start clocked : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -200,7 +200,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
     {cs : Nat → List (Inc Msg)},
     SeatFront mem laws config key cookieKey deviceMtu after l events h start clocked startNow clock proto dg
       srcA dstA net bytes syns segIn decoded seg sg at_ row →
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events) →
     NotBeforeInv deviceMtu mem laws after cs (l ++ events) →

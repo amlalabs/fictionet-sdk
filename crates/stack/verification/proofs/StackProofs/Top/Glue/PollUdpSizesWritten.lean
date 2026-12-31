@@ -16,10 +16,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A call of the program leaves UDP's report slot, its payload sizes and the sizes of the sockets' queues. -/
+/-- A call of the program leaves UDP's report slot and its payload sizes. -/
 abbrev UdpCallKept {UM UE U P Rows Addr : Type} (before after : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
   after.udp.send_error = before.udp.send_error ∧ after.udp.send_error_at = before.udp.send_error_at ∧
-    udpSizes after.udp = udpSizes before.udp ∧ UdpSizesKept before after
+    udpSizes after.udp = udpSizes before.udp
 
 /-- The payload sizes an event of UDP's run writes. -/
 def writtenSizes : RetainedUdpEvent → Option (Usize × Usize)
@@ -56,11 +56,14 @@ theorem sizes_of_runs {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {log : List Retai
   | nil start => rw [start.2]; rfl
   | @snoc _ q q' e _ step ih =>
     cases e with
-    | refresh live => rw [step.2]; simp [writtenSizes, cfgWithLive]
+    | refresh live => rw [show q' = _ from step]; simp [writtenSizes, cfgWithLive]
     | configured e =>
       cases e with
-      | configure live => rw [step.2]; simp [writtenSizes, cfgWithLive]
+      | configure live => rw [show q' = _ from step]; simp [writtenSizes, cfgWithLive]
       | grow => rw [show q' = _ from step]; exact ih.trans (by simp [writtenSizes])
+      | refit =>
+        obtain ⟨_, _, rfl⟩ := step
+        exact ih.trans (by simp [writtenSizes])
       | pull e =>
         cases e with
         | base e => rw [step.1]; simpa [writtenSizes] using ih

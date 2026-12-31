@@ -107,6 +107,8 @@ structure TcpSocketOf (set : p.Sockets) (g : Program) (h : sockets.TcpHandle) (e
   room : (g.room h).length = if e.room_epoch = set.tcp.epoch then e.room.val else 0
   /-- No room is of a later poll count: where the count starts again at zero, the rooms are ended. -/
   dated : e.room ≠ 0#usize → e.room_epoch.val ≤ set.tcp.epoch.val
+  /-- The socket behind it at its listener. -/
+  follows : e.next = g.follows h
 
 /-- The entry `e` of the handle `h` holds what the program knows of its UDP socket. -/
 structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop where
@@ -151,14 +153,6 @@ structure GivenOf {im : IpMemory} (face : ifaceOn! lm im) (g : Program) : Prop w
   asked : ∃ list, iface.InterfaceOf.ip_addrs lm.mem im.mem face = ok list ∧ list.val = g.asked
   routes : ∃ list, iface.InterfaceOf.routes lm.mem im.mem face = ok list ∧ list.val = g.routes
 
-/-- The TCP table has as many places as the settings say: TCP's own rows, and the entries. A handle
-can name each of them (`SocketSet::new` refuses more rows than a `u32` counts). -/
-def TcpPlaces (s : Settings) (table : p.TcpTable) : Prop :=
-  (∃ n, sockets.tcp.TcpSockets.rows p.tcp table = ok n ∧ n.val = s.tcpPlaces) ∧
-    (∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref table.entries = ok es ∧
-      es.length = s.tcpPlaces) ∧
-    s.tcpPlaces ≤ U32.max
-
 /-- The row a socket left still holds the connection the socket had. -/
 def LeftRow (table : p.TcpTable) (x : U32 × TcpName) : Prop :=
   x.2.row = UScalar.cast .Usize x.1 ∧ ∀ row,
@@ -182,7 +176,6 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   tcpOnce : g.tcps.Nodup
   /-- A handle the program does not hold has no connection. -/
   unheld : ∀ h, h ∉ g.tcps → g.nm h = none
-  tcpPlaces : TcpPlaces s state.sockets.tcp
   tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
   /-- A row left by its socket is one the program knows of, with its connection. The other way is false:
   `free_if_settled` frees a row that owes nothing in the call that left it, and the ledger drops it at the next poll. -/

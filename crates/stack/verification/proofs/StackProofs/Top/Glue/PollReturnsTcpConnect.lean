@@ -172,7 +172,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
   cases found with
   | Err _ => exact ⟨_, rfl⟩
   | Ok slot =>
-    obtain ⟨state, states⟩ := tcp_state_at_returns before.sockets.tcp slot
+    obtain ⟨state, states⟩ := tcp_state_at_returns p.storage.tcpLayer.rows before.sockets.tcp slot
     obtain ⟨ends, chosen, drawnOnly⟩ := active_ends_returns reached remote endpoint
     obtain ⟨aborted, aborts, live1⟩ := reached.tcpLive.abort_before_open slot
     -- What `connect` does once the ends, the port and the table are chosen.
@@ -185,7 +185,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
           ∀ nm listen, ∃ next, sockets.tcp.TcpSockets.finish_open p.tcp opened.2 slot nm listen = ok next := by
       intro table cx source port drawn live set v6
       have told : TcpTableLive p m { table with host := { table.host with device_mtu := cx.device_ip_mtu } } :=
-        live.ran ⟨⟨[], .nil _⟩, .inr set, rfl⟩
+        live.ran (opens := fun _ => False) ⟨⟨[], .nil _⟩, .inr set, rfl⟩
       obtain ⟨answer, next, run, after⟩ := told.open_active_any set slot
         { «local» := { address := source, port }, remote } drawn v6
       exact ⟨(answer, next), run, fun nm listen => after.finish_open slot nm listen⟩

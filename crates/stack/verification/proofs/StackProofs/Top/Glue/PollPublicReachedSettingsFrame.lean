@@ -32,18 +32,6 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- `b` has the entries of `a`, and tells the same buffer sizes. -/
-structure TcpEntriesSame (b a : TcpSocks) : Prop where
-  entries : b.entries = a.entries
-  receive : b.receive_bytes = a.receive_bytes
-  send : b.send_bytes = a.send_bytes
-
-@[refl] theorem TcpEntriesSame.refl (a : TcpSocks) : TcpEntriesSame a a := ⟨rfl, rfl, rfl⟩
-
-theorem TcpEntriesSame.trans {a b c : TcpSocks} (last : TcpEntriesSame c b) (first : TcpEntriesSame b a) :
-    TcpEntriesSame c a :=
-  ⟨last.entries.trans first.entries, last.receive.trans first.receive, last.send.trans first.send⟩
-
 local notation "tcpLearned" => fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLearnsTooBig.learned
 local notation "tcpFailedV6" =>
   fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
@@ -51,9 +39,9 @@ local notation "tcpFailedV6" =>
 /-- `I` is kept by every write to the TCP table before egress. The writes that change what the host owes
 also mark the table due. -/
 structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.host = a.host → b.due_at = a.due_at → I b
+  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → b.host = a.host → b.due_at = a.due_at → I b
   clocked : ∀ {a : TcpSocks} (now micros : U64), I a → I { a with now, host := { a.host with micros } }
-  marked : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → b.due_at = 0#u64 → I b
+  marked : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → b.due_at = 0#u64 → I b
   learned : ∀ {a : TcpSocks} {lesson host}, I a →
     tcpLearned tcp.fictionet_layer_tcpmemoryMemoryInst a.host = ok (lesson, host) → I { a with host }
   failed : ∀ {a : TcpSocks} {now : U64} {hop : U128} {host}, I a →
@@ -68,7 +56,7 @@ variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 theorem socket_arrive_tcp {ss after : Socks} {tick : U64} {record answer}
     (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) :
     after.tcp = ss.tcp ∨ (∃ took, (tcpTakesOf tcp.fictionet_layer_tcpmemoryMemoryInst).arrive ss.tcp.host tick record =
-      ok (took, after.tcp.host)) ∧ TcpEntriesSame after.tcp ss.tcp ∧ after.tcp.due_at = 0#u64 ∧
+      ok (took, after.tcp.host)) ∧ after.tcp.entries = ss.tcp.entries ∧ after.tcp.due_at = 0#u64 ∧
       fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_tcp.PROTOCOL := by
   have cold : ∀ {u1 : Socks} {rec1 ans1},
       sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick rec1 = ok (ans1, u1) → u1.tcp = ss.tcp := by
@@ -91,7 +79,7 @@ theorem socket_arrive_tcp {ss after : Socks} {tick : U64} {record answer}
     rw [Std.bind_ok] at run
     pop run
     obtain ⟨⟨a, _⟩, took, run⟩ := Library.bind_ok_inv run
-    cases a <;> (cases (Library.ok_pair_inj run).2; exact .inr ⟨⟨_, took⟩, ⟨rfl, rfl, rfl⟩, rfl, is ▸ named⟩)
+    cases a <;> (cases (Library.ok_pair_inj run).2; exact .inr ⟨⟨_, took⟩, rfl, rfl, is ▸ named⟩)
   · split at run
     · cases record with
       | ProbeDue => exact .inl (cold run)
@@ -112,12 +100,12 @@ namespace TcpPhaseFrame
 
 private theorem unblocked_cold_marks {ss after : Socks}
     (run : sockets.upper.SocketSet.unblocked_cold tcp udp ss = ok after) :
-    TcpEntriesSame after.tcp ss.tcp ∧ after.tcp.due_at = 0#u64 := by
+    after.tcp.entries = ss.tcp.entries ∧ after.tcp.due_at = 0#u64 := by
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
   pop run; pop run
   cases Library.ok_inj run
-  exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+  exact ⟨rfl, rfl⟩
 
 theorem unblocked_cold (frame : TcpPhaseFrame tcp I) {ss after : Socks}
     (run : sockets.upper.SocketSet.unblocked_cold tcp udp ss = ok after) (start : I ss.tcp) : I after.tcp :=
@@ -127,7 +115,7 @@ theorem sync_sockets_slow (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm im} {ss
     (run : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
   obtain ⟨_, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
   obtain ⟨entries, due⟩ := unblocked_cold_marks sync.unblocked
-  exact frame.marked start ⟨entries.entries, entries.receive, entries.send⟩ due
+  exact frame.marked start entries due
 
 theorem sync_sockets (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm im} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
@@ -200,7 +188,7 @@ theorem failed_v6_host {ss after : Socks} {now : U64} {hop : U128}
   pop run
   obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
   have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   exact ⟨host, failed, shape⟩
 
@@ -356,10 +344,10 @@ theorem deliver_frame_eth (frame : TcpPhaseFrame tcp I) {st st' : stackOn! lm im
 theorem pull_transports_of {ss after : Socks} {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp)
     (reports : ∀ {a b more}, sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b)
-    (same : ∀ {a b}, I a → TcpEntriesSame b a → b.host = a.host → b.due_at = a.due_at → I b) : I after.tcp := by
+    (same : ∀ {a b}, I a → b.entries = a.entries → b.host = a.host → b.due_at = a.due_at → I b) : I after.tcp := by
   obtain ⟨_, first, rest⟩ := StackEffect.socketSet_pull_transports_iff.mp run
   obtain ⟨_, _, pull, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp first
-  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact same (reports pull start) ⟨rfl, rfl, rfl⟩ rfl rfl
+  rcases rest with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact same (reports pull start) rfl rfl rfl
 
 theorem pull_transports (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64}
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) (start : I ss.tcp) : I after.tcp :=

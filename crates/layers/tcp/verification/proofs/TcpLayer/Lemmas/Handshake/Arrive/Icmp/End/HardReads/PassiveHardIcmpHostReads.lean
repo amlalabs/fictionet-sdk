@@ -101,10 +101,10 @@ open TcpLayerTopTimersTickReturnReads (csEnd endIncWith hostReads_append_reincar
 /-- Append the hard quote, close and any report to an actively opened record:
 no listener record follows. -/
 theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memory M B E W O}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
@@ -116,13 +116,13 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
-    (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (mtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))])) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := openingHardIcmpEntries t ie false reported
     let cE := extendMany inc (es.map Ev.entry)
-    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm)) (csEnd cs nm init cE []) (tcpCookieTags cookieKey) := by
   intro nm reported es cE
   obtain ⟨_, _, _, matched⟩ := active
@@ -152,11 +152,11 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     unfold nextStart
     rw [show cE.toConn.proto = cE.proto from rfl, tailRead, List.getLast?_concat]
     rfl
-  have endTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0
+  have endTrace : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt) := by
     obtain ⟨after, _, _, _, _⟩ :=
-      opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes deviceMtu) key net t ie false
+      opening_hard_icmp_trace (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key net t ie false
         matched opening endpoint entryTime hard flight mtu
     cases setting : row.settings.reports <;>
       simpa [es, reported, setting, openingHardIcmpEntries] using after
@@ -164,7 +164,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     show proj (entries cE.log) = _
     rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
       TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-  have endHistory : cE.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have endHistory : cE.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, network, ?_, ?_⟩
     · intro event present
@@ -181,7 +181,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
   let endedRow : Inc Msg := extendMany inc
     [.entry (.icmp t ie), .entry (.wire (.closed t (.hardIcmp false)))]
-  have endedHistory : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
+  have endedHistory : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key 0
       (init ++ [endedRow]) := by
     apply incReopens_append_icmp_close init inc t ie (.hardIcmp false) (by simp) network
     · rw [← oldRecords]
@@ -199,7 +199,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
       obtain ⟨e, he, projection⟩ := List.mem_filterMap.mp member
       rw [TcpLayerTopTimersTickShared.entry_event?_time projection]
       exact limits e he
-  have newReopens : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [cE]) := by
+  have newReopens : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key 0 (init ++ [cE]) := by
     cases setting : row.settings.reports
     · simpa [cE, es, reported, setting, openingHardIcmpEntries, endedRow] using endedHistory
     · have withReport := incReopens_append_quiet init endedRow (.report t (.icmp ie.ipv6 ie.type ie.code))
@@ -215,8 +215,8 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
   have finalRecord : final nm = (init ++ [cE]) ++ [] := by
     simp [final, TcpLayerTopTimersTickReads.csAppend, tagsEv, cE]
   have readEvents := opening_hard_icmp_batch_entry_ok
-    (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen)
-    (dropSynFin := (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin) final (toHostLog l) nm t
+    (mmsS := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen)
+    (dropSynFin := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin) final (toHostLog l) nm t
     init [] inc ie false reported count finalRecord matched.not_ended phaseOpen
     tcp quote hard notTooBig flight role
   have ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ es := by
@@ -298,10 +298,10 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
 /-- The selected passive hard error appends its validated quote, typed close
 and any queued report; a LISTEN incarnation follows. -/
 theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B E W O}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
@@ -312,7 +312,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
-    (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (mtu : IcmpPathMtuOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
@@ -320,7 +320,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     let cE := extendMany inc (es.map Ev.entry)
     ∃ init,
       cs nm = init ++ [inc] ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
         (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) (tcpCookieTags cookieKey) := by
   intro nm reported es cE
@@ -355,7 +355,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     unfold nextStart
     rw [show cE.toConn.proto = cE.proto from rfl, tailRead, List.getLast?_concat]
     rfl
-  have endHistory : cE.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have endHistory : cE.Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, network, ?_, ?_⟩
     · intro event present
@@ -367,12 +367,12 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
           inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      refine (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf config.receive_bytes deviceMtu) key net
+      refine (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key net
         t ie matched state sendMax endpoint entryTime hard flight mtu).1.cookie_eq ?_
       show inc.own.any Ev.isRebuilt = (inc.own ++ es.map Ev.entry).any Ev.isRebuilt
       exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
-  have oldReopens : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc]) := by
+  have oldReopens : IncReopens (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key 0 (init ++ [inc]) := by
     rw [← oldRecords]
     exact hrec.2.2.2.1
   let facts := passive_hard_icmp_entries_quiet t ie reported (passiveHardIcmpAbandon row) inc.pair
@@ -392,8 +392,8 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
   let final := csEnd cs nm init cE [d]
   have recordFinal : final nm = (init ++ [cE]) ++ [d] := by simp [final, csEnd]
   have readEvents := passive_hard_icmp_batch_entry_ok
-    (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen)
-    (dropSynFin := (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin) final (toHostLog l) nm t
+    (mmsS := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsSAtOpen)
+    (dropSynFin := (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.dropListenSynFin) final (toHostLog l) nm t
     init [d] inc ie reported (passiveHardIcmpAbandon row) count recordFinal matched.not_ended
     (Or.inr phaseOpen) tcp quote hard notTooBig flight role
   have newValid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
@@ -402,7 +402,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     net (entries inc.log) (List.Sublist.refl _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
   have dOk := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net matched state opened network rfl
+    (tcpLocalConfigOf (config.receive_bytes (slotRecordId slot row)) deviceMtu) key net matched state opened network rfl
     newValid localAddress
   have dProj : d.proto = [] := by
     change proj (entries (listenCarried inc.agreed inc.log ++ [])) = []

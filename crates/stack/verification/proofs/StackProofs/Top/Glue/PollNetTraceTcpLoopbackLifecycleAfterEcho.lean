@@ -215,6 +215,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
     server := RowBetween.server_echoed ready more read echo.serverUna echo.serverNext echo.serverMax echo.serverSentEmpty
       echo.serverRecvBuffer echo.serverRecv echo.serverOwes echo.serverWake owned
     serverFin := ⟨read.fin.trans ready.sendFin, by rw [echo.serverRecv]; exact more.recvFin⟩
+    serverSends := read.sendCapacity.trans ready.sendCapacity
     serverReports := read.reports.trans ready.reports
     serverWaits := read.timeWait
     serverWake := read.wakeFar armed
@@ -245,7 +246,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
       rw [echo.app.otherSockets]
       exact echo.fourth.readback.socketConfig.trans (echo.inputConfig.trans echo.fourth.readback.stackConfig.symm))
     udpError := echo.finalUdpErr
-    udpCount := echo.finalUdpCount
+    noUdp := echo.finalNoUdp
     rows := echo.fifth.rows
     entries := named.entries
     count := named.count

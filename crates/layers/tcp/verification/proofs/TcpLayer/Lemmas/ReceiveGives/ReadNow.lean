@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace TcpLayerReceiveGives
 
-variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret M : Type} {cfgOf then_ : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
 /-- An octet is given only behind a segment that was processed. -/
 private theorem gists_of_given {a : Agreed} {front more after : List (Entry M)} (shape : ShapeOk (front ++ more ++ after))
@@ -42,11 +42,11 @@ private theorem gists_of_given {a : Agreed} {front more after : List (Entry M)} 
 variable {cookies cookies' : Option Cookie.Tag} {log log' : List (HostEv M)} {cs cs' : Nat → List (Inc M)} {nm : Nat} {k : Nat} {z : Inc M}
   {before more after : List (Ev M)}
 
-/-- **The connection in place gives the octets of the next call.** -/
+/-- **The connection in place gives the octets of the next call**, whatever memory the connections of the other record have. -/
 theorem read_now (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log) (at_ : (cs nm)[k]? = some z)
     (events : (subLog nm log).map Tagged.ev = before ++ after)
     (opens : ∀ k e, ((subLog nm log).map Tagged.ev)[k]? = some e → e.isOpen = true → k = 0) (place : InPlace (cs nm) k z before.length)
-    (now : HostReads cfgOf secret tolPpm cfg log' cs' cookies') (named' : nm ∈ names log')
+    (now : HostReads then_ secret tolPpm cfg log' cs' cookies') (named' : nm ∈ names log')
     (events' : (subLog nm log').map Tagged.ev = before ++ more) (still : ∀ e ∈ more, Still e) (given : receivedStream (entries more) ≠ []) :
     ∃ j y new, (cs' nm)[j]? = some y ∧ (∀ m ≤ before.length, gists (logTo (cs' nm) j y m) = gists (logTo (cs nm) k z m)) ∧
       logTo (cs' nm) j y (before.length + more.length) = logTo (cs' nm) j y before.length ++ new ∧ Unbegun new ∧

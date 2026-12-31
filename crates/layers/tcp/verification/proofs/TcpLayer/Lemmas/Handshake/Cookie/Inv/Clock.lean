@@ -35,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The host form's `latest` over a nonempty run of events all at `t`, after a
 log whose `latest` is at most `t`, is `t`. -/
-theorem latest_append_at {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat} :
+theorem latest_append_at {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize} {t : Nat} :
     ∀ (es L : List (CallsEv Msg)),
       (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest L ≤ t →
       (∀ e ∈ es, e.time = some t) → es ≠ [] →
@@ -59,7 +59,7 @@ and the final row `c'` in slot `at_`; the log grows by the rebuilt <SYN> `r`,
 the rebuilt <SYN,ACK> `sx`, the <ACK> `y` and its reaction events `rest`, all
 at the call's clock. -/
 theorem seated_clockInv
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {at_ : Usize} {c' : conn.Conn Bf Rn}
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}

@@ -120,7 +120,7 @@ fields (`TextHostFrame`) and the receiving side, its cold mask sound. It
 reads no FIN and no verdict. -/
 theorem synRecv_ack_go {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -254,7 +254,7 @@ closing `reset` does not run. The processed row is therefore neither CLOSED
 nor LISTEN. -/
 theorem synRecv_go_host {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config}
+    {config : RowPlaces}
     {c c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
@@ -417,7 +417,7 @@ holds and the FIN it keeps meets `ReceiveQueueOk`, with or without <FIN>.
 `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_queue {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
+    {config : RowPlaces} {nm : Nat} {l : List (CallsEv Msg)}
     {c c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)

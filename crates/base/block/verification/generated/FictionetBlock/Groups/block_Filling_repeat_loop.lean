@@ -29,15 +29,15 @@ namespace fictionet_block
 @[rust_loop]
 def block.Filling.repeat_loop
   {T : Type _} {A : Type _} (corecloneCloneInst : core.clone.Clone T)
-  (self : block.Filling T A) (value : T) (left : Std.Usize) :
+  (self : block.Filling T A) (value : T) (last : Std.Usize) :
   Result (block.Filling T A)
   := do
-  if left > 1#usize
+  let i ← block.Filling.len self
+  if i < last
   then
     let t ← corecloneCloneInst.clone value
     let (_, self1) ← block.Filling.push self t
-    let left1 ← left - 1#usize
-    block.Filling.repeat_loop corecloneCloneInst self1 value left1
+    block.Filling.repeat_loop corecloneCloneInst self1 value last
   else ok self
 partial_fixpoint
 
@@ -50,11 +50,16 @@ def block.Filling.repeat
   Result (block.Block T A)
   := do
   let i ← room.Room.places self
-  let i1 ← block.Filling.len self
-  let left ← i - i1
-  let self1 ← block.Filling.repeat_loop corecloneCloneInst self value left
-  let (_, self2) ← block.Filling.push self1 value
-  let v ← room.Room.close self2
-  ok v
+  let o ← lift (Usize.checked_sub i 1#usize)
+  match o with
+  | none =>
+    let (_, self1) ← block.Filling.push self value
+    let v ← room.Room.close self1
+    ok v
+  | some last =>
+    let self1 ← block.Filling.repeat_loop corecloneCloneInst self value last
+    let (_, self2) ← block.Filling.push self1 value
+    let v ← room.Room.close self2
+    ok v
 
 end fictionet_block

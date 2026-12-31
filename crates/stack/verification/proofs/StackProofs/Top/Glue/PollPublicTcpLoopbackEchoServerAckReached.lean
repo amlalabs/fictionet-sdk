@@ -81,14 +81,14 @@ theorem loopback_echo_second_poll_after_server_receive
       (loopbackEchoReceivedRow server received.rx received.next received.line))
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare →
       0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
       (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent extra) :=
   bare_ip_loopback_tcp_echo_second_poll_from_ack_fields first received.rx received.next received.line
-    fields received.flows received.seg received.payload received.take now changed synced udpErr udpCount
+    fields received.flows received.seg received.payload received.take now changed synced udpErr noUdp
     tcpCount pending spareQuiet
 
 /-- Native second public echo poll on the original full two-slot fixture. -/
@@ -129,8 +129,9 @@ theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
       p4.polled.tcpPending (by intro spare impossible; cases impossible)⟩
   · change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  · change p4.polled.ss4.udp.count = 0#usize
-    rw [p4.polled.udp, p3.ss3UdpCount]
+  · change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   · change p4.polled.ss4.tcp.count ≠ 0#usize
     rw [p4.polled.tcpCount, p3.ss3TcpCount]
     decide
@@ -148,8 +149,8 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     ∃ (after : AppVecState .owned .owned BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
       (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
-          handshake.listener =
-          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (handshake.listener handshake.fixture.server) =
+          ok (.Ok (some handshake.fixture.server), after.sockets, handshake.listener fresh) ∧
         (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
@@ -188,10 +189,11 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     rw [continuity.native.udp]
     change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
-  · change after.sockets.udp.count = 0#usize
+  · change NoUdpSocket after.sockets.udp
     rw [continuity.native.udp]
-    change p4.polled.ss4.udp.count = 0#usize
-    rw [p4.polled.udp, p3.ss3UdpCount]
+    change NoUdpSocket p4.polled.ss4.udp
+    rw [p4.polled.udp]
+    exact p3.ss3NoUdp
   · change after.sockets.tcp.count ≠ 0#usize
     rw [continuity.tcpCount]
     decide

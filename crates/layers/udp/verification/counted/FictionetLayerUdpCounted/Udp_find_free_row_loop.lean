@@ -2,6 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 import all FictionetLayerUdp.Groups.Udp_find_free_row_loop
+public import FictionetLayerUdpCounted.Socket_unbound
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,7 +32,12 @@ def Udp.find_free_row_loop
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Udp.find_free_row_loop memoryMemoryInst t count at1
     | some s =>
-      if s.port = 0#u16
+      let b ←
+        Socket.unbound memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+          memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
+      if b
       then _root_.Counted.C.pure (some «at»)
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
@@ -57,6 +63,7 @@ theorem Udp.find_free_row_loop.up
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.find_free_row_loop memoryMemoryInst t count «at») (Udp.find_free_row_loop memoryMemoryInst t count «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.up
   apply (up_iff_okThen _ _).mpr
   revert «at»
   apply fictionet_layer_udp.Udp.find_free_row_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
@@ -77,6 +84,7 @@ theorem Udp.find_free_row_loop.down
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.find_free_row_loop memoryMemoryInst t count «at») (Udp.find_free_row_loop memoryMemoryInst t count «at») := by
+  have := @fictionet_layer_udp.Counted.Socket.unbound.down
   apply (down_iff_okThen _ _).mpr
   revert «at»
   apply Udp.find_free_row_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,

@@ -55,7 +55,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerSizeRefusal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey}
 
 /-- A size refusal of the chosen row whose limit lowers its send MSS keeps
@@ -83,7 +83,7 @@ theorem size_refusal_send_lowered_step
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
       (∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6) ∧
       TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
-      TcpLayerTopRowsInvPlus.SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+      TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   intro m r
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
@@ -218,7 +218,7 @@ theorem size_refusal_send_lowered_step
   set next := sizeNext inc t limit.val current with hnext
   set cs' := Function.update cs nm (init ++ [next]) with hcs'
   set es' := sizeCalls nm inc.pair t limit.val tx more current with hes'
-  have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have hR'' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ es')) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, hes', sizeCalls_hostLog]
     exact hR'
@@ -324,8 +324,8 @@ theorem size_refusal_send_lowered_step
             simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta <;>
             exact Nat.le_of_eq hta.symm
       case turn_bound =>
-        intro n hn hpos
-        exact hci.turn_bound n (by rw [← step.count]; exact hn) hpos
+        intro n hn
+        exact hci.turn_bound n (by rw [← step.count]; exact hn)
       case row_now_le =>
         intro j r0 hs0
         rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
@@ -454,9 +454,9 @@ theorem size_refusal_send_lowered_step
     rw [← hpair_eq]
     unfold endsToPair pairVersion rowIpVersion
     cases row.ends.network <;> rfl
-  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have lowered₀ : ∀ cs₀, HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
+      lowersPath (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es)) nm
         inc.pair limit.val = true := by
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm

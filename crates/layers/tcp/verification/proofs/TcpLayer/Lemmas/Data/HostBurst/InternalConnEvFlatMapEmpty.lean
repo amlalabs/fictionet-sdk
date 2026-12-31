@@ -154,7 +154,7 @@ theorem internalConnEvs_no_active_open {nm t : Nat} {es : List (CallsEv Msg)}
     exact (internalConnEv_no_active_open (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
 
-theorem internalConnEv_iface_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem internalConnEv_iface_empty {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).below e = [] ∧
     (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).above e = [] ∧
@@ -174,7 +174,7 @@ theorem internalConnEv_owedStep {nm t : Nat} {e : CallsEv Msg} (st : OwedState)
     owedStep st e = some st := by
   rcases he with ⟨en, rfl, _, _⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩ <;> rfl
 
-theorem internalConnEv_flatMap_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+theorem internalConnEv_flatMap_empty {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {es : List (CallsEv Msg)}
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e) :
     es.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).below = [] ∧

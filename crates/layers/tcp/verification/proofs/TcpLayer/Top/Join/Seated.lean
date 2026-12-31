@@ -21,12 +21,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 def Seated (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) : Prop :=
   ∀ nm, NameGiven log nm → ∃ i row, SlotSome mem s i row ∧ i.val = nameRow nm
 
-/-- Every place that has a row keeps one. -/
-def SeatsKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row
+/-- Every place that has a row keeps one, and the table has as many places as before. -/
+structure SeatsKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop where
+  row : ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row
+  count : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows = ok n
 
 theorem HoldersKept.seats (kept : HoldersKept mem before after) : SeatsKept mem before after :=
-  fun i old slot => (kept.forth i old slot).imp fun _ found => found.1
+  ⟨fun i old slot => (kept.forth i old slot).imp fun _ found => found.1, fun _ counted => kept.count.trans counted⟩
 
 theorem Seated.nil : Seated mem before [] := fun _ given => (not_nameGiven_nil given).elim
 
@@ -35,7 +37,7 @@ theorem Seated.step (seated : Seated mem before log) (kept : SeatsKept mem befor
     (added : Seated mem after es) : Seated mem after (log ++ es) := fun nm given => by
   rcases nameGiven_append.mp given with old | new
   · obtain ⟨i, row, slot, at_⟩ := seated nm old
-    obtain ⟨next, there⟩ := kept i row slot
+    obtain ⟨next, there⟩ := kept.row i row slot
     exact ⟨i, next, there, at_⟩
   · exact added nm new
 
@@ -43,7 +45,8 @@ theorem Seated.step (seated : Seated mem before log) (kept : SeatsKept mem befor
 theorem CallRows.seats {call answer} (rows : CallRows mem before after call answer) :
     SeatsKept mem before after := by
   have others {place : Usize} {row} (rest : RowsKeptBut mem place before after)
-      (slot : SlotSome mem after place row) : SeatsKept mem before after := fun i old prior => by
+      (slot : SlotSome mem after place row) : SeatsKept mem before after := by
+    refine ⟨fun i old prior => ?_, fun _ counted => rest.count.trans counted⟩
     by_cases here : i = place
     · exact ⟨row, here ▸ slot⟩
     · exact (rest.forth i old here prior).imp fun _ found => found.1

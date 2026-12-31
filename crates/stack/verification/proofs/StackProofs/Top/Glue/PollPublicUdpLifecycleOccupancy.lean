@@ -10,11 +10,16 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A closing row occupies its entry until the native allocation scan reclaims it. -/
+/-- A closing row occupies its entry until its last datagram has gone. -/
 def udpEntryOccupied (entry : sockets.UdpEntry) : Bool :=
   match entry.state with
   | .Free => false
   | .Named | .Leaving => true
+
+def udpEntryLeaving (entry : sockets.UdpEntry) : Bool :=
+  match entry.state with
+  | .Leaving => true
+  | .Free | .Named => false
 
 def udpOccupiedCount (entries : List sockets.UdpEntry) : Nat :=
   entries.countP udpEntryOccupied
@@ -28,17 +33,6 @@ theorem udpOccupiedCount_eq_zero (entries : List sockets.UdpEntry) :
     cases state : e.state <;> simp_all [udpEntryOccupied]
   · intro allFree e member
     simp [udpEntryOccupied, allFree e member]
-
-theorem udpOccupiedCount_eq_named_of_no_leaving (entries : List sockets.UdpEntry)
-    (noLeaving : ∀ e ∈ entries, e.state ≠ .Leaving) :
-    udpOccupiedCount entries = udpNamedCount entries := by
-  induction entries with
-  | nil => rfl
-  | cons entry rest ih =>
-      have tail := ih (fun e member => noLeaving e (List.mem_cons_of_mem _ member))
-      have head := noLeaving entry List.mem_cons_self
-      unfold udpOccupiedCount at tail
-      cases state : entry.state <;> simp_all [udpOccupiedCount, udpEntryOccupied, udpNamedCount, Nat.add_comm]
 
 theorem udpOccupiedCount_set (entries : List sockets.UdpEntry) (i : Nat) (entry : sockets.UdpEntry)
     (inside : i < entries.length) :
@@ -66,6 +60,14 @@ structure UdpSocketOccupiedTable (udp : sockets.UdpMemory UM UE U P Rows Addr)
       | .Free => entry.tag = 0#u64 ∧
           ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.tx.len = 0#usize
       | .Leaving => entry.tag = 0#u64 ∧ entry.error = none ∧ entry.pending = sockets.udp.Pending.NONE
+  /-- A handle can name every row. -/
+  few : capacity.val ≤ 2 ^ 32
+  leaving : ∀ entries, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok entries →
+    us.leaving.val = entries.val.countP udpEntryLeaving
+  /-- Only a row that a handle names is bound. -/
+  unbound : ∀ entries, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok entries →
+    ∀ (i : Usize) entry, entries[i]? = some entry → entry.state ≠ .Named →
+      ∀ sock, (udpRowsOf udp).row us.udp.rows i = ok (some sock) → sock.port = 0#u16
 
 theorem UdpSocketOccupiedTable.physically_empty_of_zero_count
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {capacity : Usize}

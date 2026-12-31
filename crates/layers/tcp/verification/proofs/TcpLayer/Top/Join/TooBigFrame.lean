@@ -17,7 +17,7 @@ namespace TcpLayerTopRowsInvPlus
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- Replacing `s.too_big` leaves `TcpTopInvPlus` unchanged. -/
 theorem TcpTopInvPlus.with_too_big {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

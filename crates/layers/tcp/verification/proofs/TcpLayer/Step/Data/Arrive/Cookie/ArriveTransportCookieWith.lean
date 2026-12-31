@@ -52,7 +52,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `arrive_transport_cookie_with` on the general path at the device MTU, from a host `s0`
 whose rows read as the clocked host's: the take there and the relation. -/
 theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -100,7 +100,7 @@ theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
       ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some .Cookie, s2))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
@@ -167,7 +167,7 @@ theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
     simp [HostForm.Arriving.pair, arr, hseg_hdr]
   have hno_match : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
       ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair := by
@@ -205,7 +205,7 @@ theorem arrive_transport_cookie_general {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A segment answered with a cookie <SYN,ACK>: the take's host keeps the
 row table of `s` and the witness (`RowsSameAt`). -/
 theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -254,7 +254,7 @@ theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
       ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some .Cookie, s2))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
@@ -289,7 +289,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `arrive_transport_cookie_held_with` on the general path at the device MTU, from a host `s0`
 whose rows read as the clocked host's: the take there and the relation. -/
 theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s0 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -336,7 +336,7 @@ theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
       ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some .Dropped, s2))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
@@ -397,7 +397,7 @@ theorem arrive_transport_cookie_held_general {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A held cookie confirmation: the take's host keeps
 the row table of `s` and the witness (`RowsSameAt`). -/
 theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -445,7 +445,7 @@ theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
       ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff deviceMtu = ok (some .Dropped, s2))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :

@@ -16,7 +16,7 @@ namespace TcpLayerTopDataRfcHostRx
 variable {Message : Type}
 
 theorem hostReads_snoc_conn_received {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
@@ -30,7 +30,7 @@ theorem hostReads_snoc_conn_received {cookies : Option TcpProtoSpec.Cookie.Tag} 
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
     (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
-    (hreopen : IncReopens cfgOf secret tolPpm
+    (hreopen : IncReopens (ownConfig cfgOf nm) secret tolPpm
       (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }]))
     (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
@@ -38,7 +38,7 @@ theorem hostReads_snoc_conn_received {cookies : Option TcpProtoSpec.Cookie.Tag} 
       let ev := HostEv.conn nm (⟨some last.pair, none, .entry (.received x m)⟩ : Tagged Message)
       let extended := TcpLayerTopRecoverable.extendLast last (.entry (.received x m))
       let records := fun n => if n = nm then init ++ [extended] else cs n
-      extended.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
+      extended.Ok (ownConfig cfgOf nm) secret tolPpm cfg (hostStaleOffer (log ++ [ev]) records nm extended)
         (hostHandedOff (log ++ [ev]) records nm extended)) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
     let cs' : Nat → List (Inc Message) := fun n =>

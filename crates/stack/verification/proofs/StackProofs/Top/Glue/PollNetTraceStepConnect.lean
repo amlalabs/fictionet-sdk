@@ -30,7 +30,8 @@ theorem PublicCall.connect_steps {p : PublicProfile} {before : p.State} {model :
       (reached.lower.held.same_link (congrArg (·.stack.link) frame) (congrArg (liveAddrs4 ·.stack.ip) frame)
         (congrArg (liveGateway4 ·.stack.ip) frame) cx (congrArg (·.changed) frame)
         (congrArg (ipConfiguredCidrs6 ·.stack.ip) frame))).lower
-  exact .tcpRanOn (call := .connect handle minted remote endpoint answer next nextIface ran) lower rfl reached named done
+  exact .tcpRanOn (call := .connect handle minted remote endpoint answer next nextIface ran) lower rfl reached named
+    (.same p.storage.tcpLayer.rows _) done
 
 #print axioms PublicCall.connect_steps
 

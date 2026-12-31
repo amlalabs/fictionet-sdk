@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 import all FictionetLayerTcp.Groups.memory_buffers_fit_loop
-public import FictionetLayerTcpCounted.memory_Layout
+public import FictionetLayerTcpCounted.memory_row_fits
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,8 +21,8 @@ def memory.buffers_fit_loop
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize) :
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize) :
   C Bool
   := counted_do
   if «at» < count
@@ -35,14 +35,14 @@ def memory.buffers_fit_loop
       let b ←
         memory.row_fits coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row layout
+          coreconvertAsMutESliceRunInst row
       if b
       then
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
-          layout count at1
+          count at1
       else _root_.Counted.C.pure false
   else _root_.Counted.C.pure true
 partial_fixpoint
@@ -53,16 +53,15 @@ def memory.buffers_fit
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) :
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
   let count ← _root_.Counted.storage (fictionet_corelayerRowsRConnInst.count rows)
   memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout
-    count 0#usize
+    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count
+    0#usize
 
 theorem memory.buffers_fit_loop.up
   {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
@@ -70,14 +69,14 @@ theorem memory.buffers_fit_loop.up
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») := by
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») := by
   have := @fictionet_layer_tcp.Counted.memory.row_fits.up
   apply (up_iff_okThen _ _).mpr
   revert «at»
   apply fictionet_layer_tcp.memory.buffers_fit_loop.fixpoint_induct (motive := fun countedF => ∀ «at»,
-    OkThen (countedF «at») (fun countedR => ∃ countedC, (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at»).run = ok (countedR, countedC)))
+    OkThen (countedF «at») (fun countedR => ∃ countedC, (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at»).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -94,14 +93,14 @@ theorem memory.buffers_fit_loop.down
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») := by
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») := by
   have := @fictionet_layer_tcp.Counted.memory.row_fits.down
   apply (down_iff_okThen _ _).mpr
   revert «at»
   apply memory.buffers_fit_loop.fixpoint_induct (motive := fun countedG => ∀ «at»,
-    OkThen (countedG «at»).run (fun countedP => fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at» = ok countedP.1))
+    OkThen (countedG «at»).run (fun countedP => fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at» = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -118,10 +117,10 @@ theorem memory.buffers_fit_loop.erase
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») :=
-  Erases.of (memory.buffers_fit_loop.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at») (memory.buffers_fit_loop.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout count «at»)
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») :=
+  Erases.of (memory.buffers_fit_loop.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at») (memory.buffers_fit_loop.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows count «at»)
 
 theorem memory.buffers_fit.up
   {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
@@ -129,9 +128,8 @@ theorem memory.buffers_fit.up
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout)  :
-    Up (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) := by
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)  :
+    Up (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) := by
   have := @fictionet_layer_tcp.Counted.memory.buffers_fit_loop.up
   unfold fictionet_layer_tcp.memory.buffers_fit memory.buffers_fit
   count_walk
@@ -142,9 +140,8 @@ theorem memory.buffers_fit.down
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout)  :
-    Down (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) := by
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)  :
+    Down (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) := by
   have := @fictionet_layer_tcp.Counted.memory.buffers_fit_loop.down
   unfold fictionet_layer_tcp.memory.buffers_fit memory.buffers_fit
   count_walk
@@ -155,9 +152,8 @@ theorem memory.buffers_fit.erase
   core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
   core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
   core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
-  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-  (layout : memory.Layout)  :
-    Erases (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) :=
-  Erases.of (memory.buffers_fit.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout) (memory.buffers_fit.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout)
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)  :
+    Erases (fictionet_layer_tcp.memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) :=
+  Erases.of (memory.buffers_fit.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows) (memory.buffers_fit.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows)
 
 end fictionet_layer_tcp.Counted

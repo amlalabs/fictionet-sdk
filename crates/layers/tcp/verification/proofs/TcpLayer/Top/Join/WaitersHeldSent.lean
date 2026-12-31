@@ -36,11 +36,11 @@ theorem WaitersHeld.of_done {before after : Tcp M Bf Rn Rw Ow} {log es : List (C
         exact .kept mark
       · exact .sent (by rwa [same.id_eq i])
 
-variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {settled : Nat → Nat → Prop}
 
 /-- The step of a refused segment over the strict form: `next` after it, `es` its events. -/
-def RefusedStep (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
+def RefusedStep (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (settled : Nat → Nat → Prop) (prepared : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -76,7 +76,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
     ∃ next es', RefusedStep mem laws config key cookieKey deviceMtu settled prepared (log ++ es) h
         now hd why next es' ∧
       (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧ LossesDue es' ∧
-      SkipsKept (rowRuns mem prepared.rows) config key cookieKey deviceMtu (log ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (log ++ es) es' := by
   obtain ⟨next, es', ⟨run, after, atTime, onTime⟩, told⟩ :
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∃ next es', ((tcpTakes mem).LayerInst.unsent prepared now why = ok next ∧
@@ -85,7 +85,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
           r.At (r.clock (log ++ es) now) es' ∧
           OnTime r (log ++ es) es' (r.clock (log ++ es) now) (r.clock (log ++ es) now)) ∧
         (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧ LossesDue es' ∧
-      SkipsKept (rowRuns mem prepared.rows) config key cookieKey deviceMtu (log ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (log ++ es) es' := by
     obtain ⟨_, chosen | ⟨at_, _, chosen, -⟩⟩ :=
       TcpLayerTopTimersBurstHost.prepare_some_spec now hd before.toRel read
     · obtain ⟨-, -, unsent, -⟩ :=
@@ -117,7 +117,7 @@ theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
       form.At (form.clock (log ++ es) now) es' ∧
       OnTime form (log ++ es) es' (form.clock (log ++ es) now) (form.clock (log ++ es) now) ∧
       (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧
-      SkipsKept (rowRuns mem prepared.rows) config key cookieKey deviceMtu (log ++ es) es' := by
+      SkipsKept config key cookieKey deviceMtu (log ++ es) es' := by
   obtain ⟨next, out', es', run, sameLen, after, atTime, onTime, told⟩ :
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       ∃ next out' es', (tcpTakes mem).LayerInst.emit prepared now out = ok (next, out') ∧
@@ -127,7 +127,7 @@ theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
         r.At (r.clock (log ++ es) now) es' ∧
         OnTime r (log ++ es) es' (r.clock (log ++ es) now) (r.clock (log ++ es) now) ∧
         (∀ at_, prepared.prepared = .Row at_ → SegmentTold mem at_ prepared next es') ∧
-        SkipsKept (rowRuns mem prepared.rows) config key cookieKey deviceMtu (log ++ es) es' := by
+        SkipsKept config key cookieKey deviceMtu (log ++ es) es' := by
     obtain ⟨_, chosen | ⟨at_, _, chosen, -⟩⟩ :=
       TcpLayerTopTimersBurstHost.prepare_some_spec now hd before.toRel read
     · obtain ⟨-, emit, -, -⟩ :=

@@ -29,19 +29,21 @@ theorem consume_nonempty_closed (law : PoolProofs.Lawful bR bM) {row : conn.Conn
     (closed : row.incarnation.state = .Closed) (wf : RingWf law row.recv_buffer) :
     ∃ buffer cold mask, user.Conn.consume_nonempty bR bM eR eM row count =
         ok (closedRead row row.now buffer cold mask) ∧ RingWf law buffer ∧
-      buffer.len.val = row.recv_buffer.len.val - min count.val row.recv_buffer.len.val := by
-  obtain ⟨buffer, trim, ring, len⟩ : ∃ buffer, (if (decide (count ≥ row.recv_buffer.len) &&
+      buffer.len.val = row.recv_buffer.len.val - min count.val row.recv_buffer.len.val ∧
+      buffer.storage = row.recv_buffer.storage := by
+  obtain ⟨buffer, trim, ring, len, stored⟩ : ∃ buffer, (if (decide (count ≥ row.recv_buffer.len) &&
         decide (row.early.len = 0#usize)) = true then ring.Ring.clear bR bM row.recv_buffer
       else ring.Ring.consume bR bM row.recv_buffer count) = ok buffer ∧ RingWf law buffer ∧
-      buffer.len.val = row.recv_buffer.len.val - min count.val row.recv_buffer.len.val := by
+      buffer.len.val = row.recv_buffer.len.val - min count.val row.recv_buffer.len.val ∧
+      buffer.storage = row.recv_buffer.storage := by
     split
     · rename_i all
       simp only [Bool.and_eq_true, decide_eq_true_eq] at all
       have over : row.recv_buffer.len.val ≤ count.val := all.1
-      obtain ⟨buffer, run, _, _, zero, ring, _⟩ := TcpLayerTopDataRing.ring_clear_spec law row.recv_buffer wf
-      exact ⟨buffer, run, ring, by rw [zero, Nat.min_eq_right over, Nat.sub_self]; rfl⟩
-    · obtain ⟨buffer, run, _, ring, len, _⟩ := TcpLayerTopDataRing.ring_consume_spec law row.recv_buffer count wf
-      exact ⟨buffer, run, ring, len⟩
+      obtain ⟨buffer, run, stored, _, zero, ring, _⟩ := TcpLayerTopDataRing.ring_clear_spec law row.recv_buffer wf
+      exact ⟨buffer, run, ring, by rw [zero, Nat.min_eq_right over, Nat.sub_self]; rfl, stored⟩
+    · obtain ⟨buffer, run, stored, ring, len, _⟩ := TcpLayerTopDataRing.ring_consume_spec law row.recv_buffer count wf
+      exact ⟨buffer, run, ring, len, stored⟩
   have small : buffer.len.val ≤ Usize.max / 2 := by
     have := wf.1
     have := wf.2.1
@@ -51,12 +53,12 @@ theorem consume_nonempty_closed (law : PoolProofs.Lawful bR bM) {row : conn.Conn
   rw [trim, Std.bind_ok, show lift (row.incarnation.cold_mask &&& conn.COLD_RX) = ok _ from rfl, Std.bind_ok]
   split
   · rw [cold, Std.bind_ok, show next.incarnation.state = .Closed by rw [shape]; exact closed]
-    refine ⟨buffer, next.incarnation.recv_cold, next.incarnation.cold_mask, ?_, ring, len⟩
+    refine ⟨buffer, next.incarnation.recv_cold, next.incarnation.cold_mask, ?_, ring, len, stored⟩
     simp only [Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [shape, ← closed]
     rfl
   · rw [Std.bind_ok, closed]
-    refine ⟨buffer, row.incarnation.recv_cold, row.incarnation.cold_mask, ?_, ring, len⟩
+    refine ⟨buffer, row.incarnation.recv_cold, row.incarnation.cold_mask, ?_, ring, len, stored⟩
     simp only [Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [← closed]
     rfl
@@ -82,17 +84,17 @@ theorem tcp_read_recv_at_closed
             clock := TcpLayerStepClock.effNow host now
             rows := back (some (closedRead row row.now buffer cold mask)) }, written) ∧
       count.val = min out.length row.recv_buffer.len.val ∧ RingWf buffers buffer ∧
-      buffer.len.val = row.recv_buffer.len.val - count.val ∧
+      buffer.len.val = row.recv_buffer.len.val - count.val ∧ buffer.storage = row.recv_buffer.storage ∧
       written.val = (ringBytes buffers row.recv_buffer).take count.val ++ out.val.drop count.val := by
   obtain ⟨first, second, count, written, ready, counted, bytes, reads⟩ :=
     TcpTop.read_recv_at_ready buffers place owned wf unread room
   obtain ⟨_, _, front, octets⟩ := ring_front_spec buffers row.recv_buffer wf
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((show _ = ok _ from front).symm.trans ready)
   have held : count.val ≤ row.recv_buffer.len.val := by omega
-  obtain ⟨buffer, cold, mask, native, ring, len⟩ := consume_nonempty_closed
+  obtain ⟨buffer, cold, mask, native, ring, len, stored⟩ := consume_nonempty_closed
     (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst) (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
     buffers (count := count) closed wf
-  refine ⟨count, buffer, cold, mask, written, ?_, counted, ring, by rw [len, Nat.min_eq_left held], by rw [bytes, octets]⟩
+  refine ⟨count, buffer, cold, mask, written, ?_, counted, ring, by rw [len, Nat.min_eq_left held], stored, by rw [bytes, octets]⟩
   rw [reads, native, Std.bind_ok]
   rfl
 

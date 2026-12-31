@@ -112,7 +112,7 @@ theorem TcpTableLive.close_at (live : TcpTableLive p m one) (at_ : Usize) :
   obtain ⟨answer, next, ran⟩ := tcp_close_at_returns (at_ := at_) p.storage.tcpLayer.rows fun generation =>
     let ⟨_, _, ran⟩ := live.host_call one.now (.Close ⟨at_, generation⟩) nofun nofun
     ⟨_, ran⟩
-  exact ⟨answer, next, ran, live.ran (.of_close_at p.storage.tcpLayer.rows ran)⟩
+  exact ⟨answer, next, ran, live.ran (opens := fun _ => True) (.of_close_at p.storage.tcpLayer.rows ran)⟩
 
 theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ answer next, stream.Tcp.abort_at p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host one.now at_ = ok (answer, next) ∧
@@ -120,7 +120,7 @@ theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (at_ : Usize) :
   obtain ⟨answer, next, ran⟩ := tcp_abort_at_returns (at_ := at_) p.storage.tcpLayer.rows fun generation =>
     let ⟨_, _, ran⟩ := live.host_call one.now (.Abort ⟨at_, generation⟩) nofun nofun
     ⟨_, ran⟩
-  exact ⟨answer, next, ran, live.ran (.of_abort_at p.storage.tcpLayer.rows ran)⟩
+  exact ⟨answer, next, ran, live.ran (opens := fun _ => True) (.of_abort_at p.storage.tcpLayer.rows ran)⟩
 
 #print axioms TcpTableLive.close_at
 #print axioms TcpTableLive.abort_at

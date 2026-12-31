@@ -1,7 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceUdpFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -19,15 +18,13 @@ theorem PublicCall.setUdpOptions_steps {p : PublicProfile} {before : p.State} {m
     (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran : PublicCall p
       before (before.withUdp next)).StepsSaw model := by
   rw [StackEffect.udp_view_set_options] at ran
+  have table := reached.udp.carrier.table
+  have kept := (udpSockets_set_options_steady p.storage.udpEntries table minted ran).occupied table p.storage.udpLayer.rows
   obtain ⟨set, fields⟩ := udp_set_options_of_run p.storage.udpEntries ran
-  refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_ (by rw [fields]; exact ⟨rfl, rfl⟩))
-  · have table := reached.udp.carrier.table
-    cases set with
-    | stale _ same | zeroHop _ _ _ same => rw [same]; exact table
-    | set _ _ _ _ _ written => exact table.settings fields written rfl rfl rfl rfl (.inl rfl)
-  · cases set with
-    | stale _ same | zeroHop _ _ _ same => rw [same]; exact reached.udp.rooms
-    | set _ _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl
+  refine .quiet rfl (reached.udpFacade (by rw [fields]) kept ?_)
+  cases set with
+  | stale _ same | zeroHop _ _ _ same => rw [same]; exact reached.udp.rooms
+  | set _ _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl
 
 #print axioms PublicCall.setUdpOptions_steps
 

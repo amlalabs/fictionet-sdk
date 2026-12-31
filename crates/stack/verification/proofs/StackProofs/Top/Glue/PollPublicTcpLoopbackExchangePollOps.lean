@@ -71,7 +71,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
           tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true },
           udp := udpSynced,
           config_gen := ifc.stack.config_gen } ∧
-      udpSynced.count = ss.udp.count ∧
+      (NoUdpSocket ss.udp → NoUdpSocket udpSynced) ∧
       udpSynced.udp.send_error = none ∧
       udpSynced.udp.deferred_at = core.num.U64.MAX := by
   obtain ⟨r0, r1, rows, addr0, addr1, tx0, tx1⟩ : ∃ r0 r1 : UdpRow, ss.udp.udp.rows.slice.val = [r0, r1] ∧
@@ -84,7 +84,7 @@ theorem bare_ip_loopback_sync_sockets_slow_empty_udp
   obtain rfl := Library.ok_inj ((tcp_loopback_aux_gen_set_false_of_clear _ hQuiet.configGenNoAux).symm.trans genCall)
   have host : { ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu } = ss.tcp.host := by rw [hMtu, ← hTcpMtu]
   rw [loopbackTold, host] at run
-  exact ⟨_, run, rfl, hUdpErr, hUdpDef⟩
+  exact ⟨_, run, fun ⟨count, leaving⟩ => ⟨count, leaving⟩, hUdpErr, hUdpDef⟩
 
 /-- Quiet `pull_phase` on a quiet bare-IP loopback interface with zero TCP
 reports and zero UDP sockets. -/
@@ -93,7 +93,7 @@ theorem bare_ip_loopback_pull_phase_quiet
     (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
     (hTcpReports : ss.tcp.host.reports_owed = false)
     (hUdpErr : ss.udp.udp.send_error = none)
-    (hUdpCount : ss.udp.count = 0#usize) :
+    (noUdp : NoUdpSocket ss.udp) :
     iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc ss =
       ok (true, ifc, { ss with udp_quiet := true }) := by
   have hPullStack : Stack.pull lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
@@ -105,7 +105,7 @@ theorem bare_ip_loopback_pull_phase_quiet
     rw [hNoLink]
     simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
     have waits : sockets.udp.UdpSockets.waiting udpSockMem ss.udp = ok false := by
-      simp [sockets.udp.UdpSockets.waiting, hUdpCount]
+      simp [sockets.udp.UdpSockets.waiting, noUdp.count]
     rw [show sockets.SocketSet.Insts.Fictionet_stackUpper.pull vecTcpSocketsMemory udpSockMem ss ifc.stack.last_now =
         ok { ss with udp_quiet := true } from StackEffect.socketSet_pull_transports_iff.mpr
           ⟨_, StackEffect.socketSet_pull_tcp_iff.mpr ⟨_, _,

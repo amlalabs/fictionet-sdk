@@ -93,7 +93,7 @@ def RowFld.reads : RowFld → List RowPart
   | .sendMaxLeBuf => [.state, .sendMax, .sendUna, .sendIss, .sendLen, .sendFin]
 
 variable {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+  (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize)
 
 /-- Clause `f` of `RowClauses` for row `row`, word for word. -/
 def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
@@ -147,7 +147,7 @@ def RowFld.Touched (f : RowFld) (changed : List RowPart) : Bool :=
 
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : RowPlaces} {key : Std.Array U8 32#usize}
   {row row' : conn.Conn Bf Rn}
 
 theorem RowClauses.field (h : RowClauses laws config key row) :

@@ -97,7 +97,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
         rw [UScalar.val_or, UScalar.val_or, conn.COLD_TX_val, conn.COLD_IW_val, conn.COLD_LIMITED_val]
         decide]
       exact plain)) rare)
-    build t.quiet t.ifaceNow t.unchanged t.config t.udpError t.udpCount t.pending t.room t.rows lookup t.owed t.deferred
+    build t.quiet t.ifaceNow t.unchanged t.config t.udpError t.noUdp t.pending t.room t.rows lookup t.owed t.deferred
     t.reportsOwed t.clock t.micros t.tableNow t.turn t.mtu e.again.sendStart e.client.sendEmpty
     ((loopback_ring_view_length e.clientRow.send_buffer).symm.trans e.again.sendCapacity)
     (by
@@ -132,7 +132,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     false hostRx receiver first.sent extra first.dataFrame takeData owing first.quiet
     (first.readback.now.trans t.ifaceNow) (first.readback.changed.trans t.unchanged)
     (first.readback.socketConfig.trans (t.config.trans first.readback.stackConfig.symm))
-    (by rw [first.readback.udp]; exact t.udpError) (by rw [first.readback.udp]; exact t.udpCount)
+    (by rw [first.readback.udp]; exact t.udpError) (by rw [first.readback.udp]; exact t.noUdp)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans t.pending) first.readback.room
     rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
     first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu
@@ -180,7 +180,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     (second.readback.changed.trans (first.readback.changed.trans t.unchanged))
     (second.readback.socketConfig.trans (first.readback.socketConfig.trans
       (t.config.trans (second.readback.stackConfig.trans first.readback.stackConfig).symm)))
-    (by rw [udp]; exact t.udpError) (by rw [udp]; exact t.udpCount)
+    (by rw [udp]; exact t.udpError) (by rw [udp]; exact t.noUdp)
     (by rwa [second.readback.tcpCount, first.readback.tcpCount])
     (second.readback.pending.trans (first.readback.pending.trans t.pending)) second.readback.room
     holding.wake holding.owes wake owes spareQuiet
@@ -202,6 +202,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     serverBound := e.serverBound, clientBound := by rw [first.sentEnd]; exact e.clientBound
     server := nextEnd ▸ holding
     serverFin := e.serverFin, serverReports := e.serverReports, serverWaits := e.serverWaits
+    serverSends := e.serverSends
     holds := ⟨start, length, ring, octets⟩
     client := again
     clientFin := ⟨read.fin.trans (first.sentPreserved.sendFin.trans e.clientFin.1),
@@ -217,7 +218,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     config := third.readback.socketConfig.trans (second.readback.socketConfig.trans (first.readback.socketConfig.trans
       (t.config.trans (second.readback.stackConfig.trans first.readback.stackConfig).symm)))
     udpError := by rw [udp₃]; exact t.udpError
-    udpCount := by rw [udp₃]; exact t.udpCount
+    noUdp := by rw [udp₃]; exact t.noUdp
     rows := third.rows
     entries := by rw [entries]; exact t.entries
     count := by rw [third.readback.tcpCount, second.readback.tcpCount, first.readback.tcpCount]; exact t.count

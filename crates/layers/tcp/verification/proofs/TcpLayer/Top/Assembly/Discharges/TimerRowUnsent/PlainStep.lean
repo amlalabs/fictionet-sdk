@@ -33,7 +33,7 @@ namespace TcpLayerTopAssemblyDischarges
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The plain step of `Layer.unsent` on a chosen row keeps `TcpTopInvPlus`,
 with its events at the call, for any row table that reads as the prepare's
@@ -54,9 +54,9 @@ theorem plain_unsent_step
       if j = at_ then ok (some x) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j)
     (turn' : Usize)
     (turnBound : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n →
-      0 < n.val → turn'.val < n.val)
+      turn' = 0#usize ∨ turn'.val < n.val)
     (cs : Nat → List (Inc Msg))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs (l ++ es))
     (hNB : NotBeforeInv deviceMtu mem laws s' cs (l ++ es)) (hDue : DueInv deviceMtu mem laws s' cs (l ++ es))
@@ -71,9 +71,9 @@ theorem plain_unsent_step
         TcpLayerTopRowPath.cfgPath deviceMtu rb key v inc2.proto = TcpLayerTopRowPath.cfgPath deviceMtu rb key v inc.proto) →
       TcpLayerTopRowPath.RowPathCong deviceMtu (TcpLayerSentFrame.setPath pm r) inc2)
     (sized : ∀ (cs₀ : Nat → List (Inc Msg)) (tx : Tx) (more : SendMore),
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
+      sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs₀ (toHostLog (l ++ es))
         (.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpRefusalOf f) true)) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ after : conn.Conn Bf Rn,
@@ -93,7 +93,7 @@ theorem plain_unsent_step
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         TcpLayerTopTimersRowUnsentCond.SentIn (slotRecordId at_ row) es' ∧
         TcpLayerTopTimersRowUnsentCond.LossesDue es' ∧
-        TcpLayerTopRowsInvPlus.SkipsKept (rowRuns mem s'.rows) config key cookieKey deviceMtu (l ++ es) es' := by
+        TcpLayerTopRowsInvPlus.SkipsKept config key cookieKey deviceMtu (l ++ es) es' := by
   intro r
   have hRows := hRowsP.1
   have rel' := H'.toRel
@@ -167,6 +167,6 @@ theorem plain_unsent_step
     have kept := sized cs tx more hR
     rw [is] at kept
     exact fits_of_kept hR ((names_after P.step _).mp P.matched.in_names) hcs_nm kept.2 P.fits,
-    .of_slot P.step hR P.reads P.rows P.skips⟩
+    .of_slot P.step hR P.reads hRows P.rows P.skips⟩
 
 end TcpLayerTopAssemblyDischarges

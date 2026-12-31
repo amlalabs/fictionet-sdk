@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace TcpLayerTopTimersProgressWrap
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {row : conn.Conn Bf Rn} {i : Usize} {now eff : U64}
 
 /-- The queue is empty, the row `i` is `row`, and the time of the call is `eff`. -/

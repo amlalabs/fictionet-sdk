@@ -122,7 +122,7 @@ inductive UdpArrivalFate (mem : memory.Memory UM U P Rows Addr) (s : UdpState) :
       (datagram : DatagramAt m specific checksum (Slice.len options)) :
       UdpArrivalFate mem s (.Upward (.Transport proto d)) .Done
         { s with rows := back (some { sock with rx := rx' }) } (some (.of slot pay'.val m))
-  /-- The row was found and its queue refused the datagram. -/
+  /-- The row was found and its queue refused the datagram: it is too long, others are queued, or the row has no memory. -/
   | full {proto : U8} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
       {source destination : addresses.Address} {whole options : Slice U8} {port to_ : U16}
       {specific : Option addresses.Address} {checksum : Checksummed}
@@ -133,7 +133,7 @@ inductive UdpArrivalFate (mem : memory.Memory UM U P Rows Addr) (s : UdpState) :
       (access : (rowsAf mem).row_mut s.rows slot = ok (some sock, back))
       (queue : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         sock.rx es met pay)
-      (room : es ≠ [] ∨ pay.length < options.length + (whole.length - HEADER.val)) :
+      (room : es ≠ [] ∨ met.length = 0 ∨ pay.length < options.length + (whole.length - HEADER.val)) :
       UdpArrivalFate mem s (.Upward (.Transport proto d)) .Done { s with rows := back (some sock) } none
   | bad {proto : U8} {d : fictionet_interface_datagrams.Datagram (Slice U8)} (why : UdpRecordBad d) :
       UdpArrivalFate mem s (.Upward (.Transport proto d)) .Done s none
@@ -144,27 +144,6 @@ inductive UdpArrivalFate (mem : memory.Memory UM U P Rows Addr) (s : UdpState) :
       {lesson : Option fictionet_interface_datagrams.TooBig}
       (other : ∀ proto d, record ≠ .Upward (.Transport proto d)) :
       UdpArrivalFate mem s record answer { s with too_big := lesson } none
-
-/-- A valid datagram is not a bad one: UDP drops it only when no row takes it or
-the row's queue is full. -/
-theorem UdpRecordBad.not_valid {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {source destination : addresses.Address} {bytes whole : Slice U8} {d1 : fictionet_proto_udp.datagram.Datagram}
-    (valid : UdpEffect.TakeValid d source destination bytes d1 whole) : ¬ UdpRecordBad d := by
-  have same_ : ∀ {a b x r}, UdpEffect.TakeDecode d a b x r → a = source ∧ b = destination ∧ x = bytes ∧ r = .Ok d1 := by
-    intro a b x r decode
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (decode.addrs.symm.trans valid.decode.addrs)
-    obtain rfl := Library.ok_inj (decode.datagram.symm.trans valid.decode.datagram)
-    exact ⟨rfl, rfl, rfl, Library.ok_inj (decode.read.symm.trans valid.decode.read)⟩
-  rintro (decode | ⟨decode, trim, wrong⟩ | ⟨decode, invalid⟩)
-  · cases (same_ decode).2.2.2
-  · obtain ⟨rfl, rfl, rfl, eq⟩ := same_ decode
-    cases eq
-    obtain rfl := Library.ok_inj (trim.symm.trans valid.trim)
-    cases Library.ok_inj ((UdpEffect.checksum_ok_of_run wrong).symm.trans
-      (UdpEffect.checksum_ok_of_run valid.checksum_run))
-  · obtain ⟨rfl, rfl, rfl, _⟩ := same_ decode
-    cases Library.ok_inj ((UdpEffect.source_invalid_of_run invalid).symm.trans
-      (UdpEffect.source_invalid_of_run valid.source_run))
 
 /-- A row a search found holds a socket. -/
 private theorem UdpRowSearch.live {mem : memory.Memory UM U P Rows Addr} {s : UdpState}
@@ -231,7 +210,7 @@ private theorem queue_arrival_fate {mem : memory.Memory UM U P Rows Addr} (stora
         obtain ⟨rfl, why⟩ := out.full rfl
         have size : payload.length = whole.length - HEADER.val := by
           simp only [Slice.length, tail, List.length_drop]
-        exact ⟨none, .full record search row view (by rw [← size]; exact why)⟩
+        exact ⟨none, .full record search row view (by rw [← size]; exact why.imp_right (·.imp_left (· _ view.hmeta)))⟩
       | true =>
         obtain ⟨place, done⟩ := out.queued rfl
         have gain := congrArg (UdpRxGain.mk slot source destination port
@@ -279,7 +258,6 @@ theorem udp_arrival_fate_of_run {mem : memory.Memory UM U P Rows Addr} (storage 
     | matched plain valid lookup write =>
       exact queue_arrival_fate storage reads valid lookup.ports lookup.spec_run (.bound plain lookup.find_run) write
 
-#print axioms UdpRecordBad.not_valid
 #print axioms udp_arrival_fate_of_run
 
 end StackGlue.Poll

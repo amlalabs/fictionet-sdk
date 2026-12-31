@@ -125,7 +125,7 @@ theorem InPoll.found (here : InPoll before m seen k at_ next) (synced : PublicSy
   have rel := tcp_synced here.reached synced
   refine first.keeps ⟨rel, .refl _⟩ fun heard => ?_
   obtain ⟨_, _, ran, -, rfl⟩ := StackEffect.socket_unblocked_ran heard
-  obtain ⟨_, again, after⟩ := TcpLayerTopJoin.tcp_meets_open_resolution_with_settle.unblocked rel
+  obtain ⟨_, again, after⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).unblocked rel
   obtain rfl := Library.ok_inj (again.symm.trans ran)
   exact ⟨after, .of_unblocked p.storage.tcpLayer ran⟩
 

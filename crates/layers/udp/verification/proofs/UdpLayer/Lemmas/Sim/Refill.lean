@@ -60,7 +60,8 @@ theorem deliver_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
   have delivered : Udp.Host.RunStep (Message := Msg) q
       (.deliverError (ipSendRefusalOf reason)) cleared :=
     Udp.Host.runStep_deliverError_iff.mpr
-      { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl }
+      { held := ⟨[], [], errors, rfl⟩, step := ⟨sent, rfl, rfl⟩, sending := rfl, ephemeral_binds := rfl
+        sockets := rfl }
   have after : Sim mem c { s with send_error := none } cleared (ups ++ [.record report]) n := by
     obtain ⟨queues, someRow, emptyRow, perm⟩ := sim.rows
     refine sim_frame sim [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_

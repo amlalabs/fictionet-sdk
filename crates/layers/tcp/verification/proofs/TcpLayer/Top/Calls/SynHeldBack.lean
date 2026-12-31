@@ -38,7 +38,7 @@ theorem dial_ended (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) 
     (opened : .conn nm ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈
       toHostLog (project l))
     {cs : Nat → List (Inc Msg)} {c : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) cs (tcpCookieTags cookieKey))
     (last : (cs nm).getLast? = some c) {tx : Tx} (sent : tx ∈ txs c.proto) {x : Tagged Msg}
     (there : .conn nm x ∈ toHostLog (project l)) {t' : Nat} {cause : CloseCause}

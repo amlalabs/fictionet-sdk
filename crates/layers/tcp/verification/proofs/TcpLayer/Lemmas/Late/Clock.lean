@@ -19,8 +19,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem clock_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (now : U64) :
     (tcpForm config key cookieKey deviceMtu).clock l now = max s.clock.val (callTime now) := by
   obtain ⟨kept, _, inv, -⟩ := rel
-  rw [tcpForm, settle_clock_eq kept.allowed.2]
-  refine ((resolution_clock _ _).trans (strict_clock _ _)).trans ?_
-  rw [Rfc.clock, inv.toRel.clock_inv.clock_eq, max_comm]
+  rw [tcpForm, settle_clock_host kept.allowed.2, Rfc.clock, inv.toRel.clock_inv.clock_eq, max_comm]
 
 end TcpTop

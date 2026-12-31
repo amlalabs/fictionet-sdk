@@ -1,7 +1,6 @@
 import FictionetLayerTcpCounted.memory_Config
 import TcpWork.Calls.MemoryBuffersFit
 import TcpWork.Calls.MemoryResetRows
-import FictionetLayerTcpCounted.Tcp_new
 
 /-! # The work of `Tcp.new`
 

@@ -30,7 +30,7 @@ theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call
 /-- The UDP part reads the UDP table alone. -/
 theorem PublicUdpReached.withTcp {sockets : p.Sockets} (udp : PublicUdpReached p sockets model) (tcp : p.TcpTable) :
     PublicUdpReached p { sockets with tcp } model :=
-  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms, udp.queues, udp.order⟩
+  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms, udp.order⟩
 
 /-- A call on the TCP table that leaves the TCP layer as it was. -/
 theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next : p.TcpTable}
@@ -46,13 +46,12 @@ theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next :
 entries with it. -/
 theorem PublicReached.udpFacade (reached : PublicReached p before model) {next : p.UdpTable}
     (layer : next.udp = before.sockets.udp.udp)
-    (table : UdpSocketOccupiedTable p.udp next model.udpRows) (rooms : UdpRoomsMade p.udp next)
-    (sizes : UdpSizesKept before.sockets.udp next) : PublicReached p (before.withUdp next) model where
+    (table : UdpSocketOccupiedTable p.udp next model.udpRows) (rooms : UdpRoomsMade p.udp next) : PublicReached p (before.withUdp next) model where
   lower := reached.lower
   tcp := reached.tcp
   udp := by
-    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _, queues, order⟩ := reached.udp
-    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms, sizes.queues queues, order⟩
+    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _, order⟩ := reached.udp
+    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms, order⟩
     · simpa only [layer] using st
     · simpa only [layer] using eligible
     · simpa only [layer] using sends

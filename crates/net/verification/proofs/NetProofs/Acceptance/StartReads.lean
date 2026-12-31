@@ -50,10 +50,9 @@ theorem udp_key_shown : state.sockets.udp.udp.ephemeral_key = start.udpHost.ephe
   rw [(host_shown start).2]
   exact (UdpLayerTop.udp_new_made _ _ _ _ _ start.udpNew).layerEphemeralKey
 
-/-- The set has its number, and the sizes of the buffers it tells. -/
-theorem set_shown : state.sockets.tcp.set = start.id ∧ state.sockets.tcp.receive_bytes = start.caps.tcp_receive ∧
-    state.sockets.tcp.send_bytes = start.caps.tcp_send := by
-  obtain ⟨_, _, _, _, _, _, _, _, made, _, matched, _, _, _, _, _, _, _, _, same⟩ :=
+/-- The set has its number. -/
+theorem set_shown : state.sockets.tcp.set = start.id := by
+  obtain ⟨_, _, _, _, _, _, _, _, made, _, matched, _, _, _, _, _, _, _, _, _, same⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   rw [same]
   cases Library.ok_inj made
@@ -65,6 +64,6 @@ theorem set_shown : state.sockets.tcp.set = start.id ∧ state.sockets.tcp.recei
   · cases (Prod.mk.inj (Library.ok_inj matched)).1
   · obtain ⟨_, -, matched⟩ := Library.bind_ok_inv matched
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj matched)
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
 
 end NetAccept

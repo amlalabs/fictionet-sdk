@@ -5,7 +5,7 @@
 //! The interface, to change (`Net::iface_mut`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -18,16 +18,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let _ = net.iface_mut();
 //! ```
 //!
 //! The interface, to read (`Net::iface`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -40,16 +39,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let _ = net.iface();
 //! ```
 //!
 //! The interface and the socket set (`Net::split`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -62,16 +60,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let (_iface, _sockets) = net.split();
 //! ```
 //!
 //! Another network's interface in this one's place:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -84,16 +81,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! core::mem::swap(net.iface_mut(), other.iface_mut());
 //! ```
 //!
 //! Another network's sockets in this one's place:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -106,16 +102,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! core::mem::swap(net.split().1, other.split().1);
 //! ```
 //!
 //! The stack's interface under the interface:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -128,16 +123,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let _ = net.iface().core();
 //! ```
 //!
 //! The stack's interface under the interface, to change:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -150,16 +144,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let _ = net.iface_mut().core_mut();
 //! ```
 //!
 //! A poll of this network's interface over another's sockets:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -172,16 +165,15 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
 //! let _ = net.iface_mut().poll(Instant::ZERO, &mut device, other.split().1);
 //! ```
 //!
 //! A call on a socket found by its row:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Limits, Net, Secrets};
+//! # use fictionet_net::{Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::address::HardwareAddress;
@@ -194,10 +186,10 @@
 //! #     neighbor_times: [5; 32],
 //! #     duplicate_address_nonces: [6; 32],
 //! # };
-//! # let limits = Limits::new().tcp_sockets(2).udp_sockets(2);
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1), limits).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2), limits).build(&mut device, Instant::ZERO).unwrap();
-//! let _listener = net.listen(80).unwrap();
+//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
+//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! let _listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let (_, sockets) = net.split();
 //! let h = sockets.tcp_at(0).unwrap();
 //! sockets.remove_tcp(h).unwrap();
@@ -336,7 +328,7 @@
 //! A network's limits as a socket set's:
 //!
 //! ```compile_fail,E0624
-//! let _ = fictionet_net::Limits::new().config(0);
+//! let _ = fictionet_net::Limits::new().config();
 //! ```
 //!
 //! A raw TCP handle:
@@ -391,11 +383,11 @@
 //! }
 //! ```
 //!
-//! A listener's row changed:
+//! A listener's rows changed:
 //!
 //! ```compile_fail,E0616
-//! fn forge(l: &mut fictionet_net::TcpListener, h: fictionet_stack::sockets::TcpHandle) {
-//!     l.row = Some(h);
+//! fn forge(a: &mut fictionet_net::TcpListener, b: &fictionet_net::TcpListener) {
+//!     a.listening = b.listening;
 //! }
 //! ```
 //!

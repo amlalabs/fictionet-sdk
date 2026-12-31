@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsHost
 import TcpLayer.Effect.Output.TextUntimed
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Effect.User.TextHeld
+import TcpLayer.Top.Join.SettleWith
 
 /-! # The row calls by place: which rows they leave alone -/
 
@@ -195,5 +196,12 @@ theorem tcpSettle_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host nex
             obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
             obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
             exact .of_write laws select rfl (fun here => (other here).elim)
+
+theorem tcpRefit_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {replacement} {answer}
+    (other : slot ≠ at_) (run : Tcp.refit mem host at_ replacement = ok (answer, next)) :
+    TcpRowSendKept mem slot host next := by
+  rcases TcpLayerTopJoin.refit_elsewhere laws run with rfl | ⟨_, settle, same⟩
+  · exact .refl _ _
+  · exact (tcpSettle_other laws other settle).trans fun row read => ⟨row, (same slot other).trans read, .refl row⟩
 
 end StackGlue.Poll

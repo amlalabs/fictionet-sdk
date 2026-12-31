@@ -56,7 +56,7 @@ theorem unsent_closed (ring : OwedRing lw s) (chosen : ChosenReply lw s o)
   rw [TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [prepared])]
   exact unsent_chosen_closed ring chosen prepared settled
 
-variable {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {cfgOf : Secret → TcpProtoSpec.HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : TcpProtoSpec.EndpointConfig}
   {cap : Nat} {n : Usize} {s₀ : Tcp M Bf Rn Rw Ow} {rowsOk : Rw → Prop}
   {q : List QueuedReply} {l : List (CallsEv Msg)}

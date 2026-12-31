@@ -223,11 +223,11 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `EndNextStep`'s facts about the ended log: the SYN-RECEIVED log of a row
 opened passively or reopened from TIME-WAIT, with the `toListen` arrival. -/
 theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hclk : ClockInv mem laws config key cookieKey deviceMtu s l)
     (hslot : SlotSome mem s at_ row)
@@ -240,11 +240,11 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
-      RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x) :
-    (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed inc.proto x) :
+    (endInc inc x m).Ok (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -298,7 +298,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     intro y hy
     exact Nat.le_trans (inc_entries_time_le_of_host_le hR hclk.host_time_le hm.in_names inc hinc_mem y hy)
       hnow_le_t
-  have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed inc.proto :=
+  have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 inc.agreed inc.proto :=
     htr0.valid_trace
   have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
     intro last0 hl0
@@ -342,7 +342,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hss.2.2.1, hss.2.2.2, hst]; simp
   have agreement := TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ hne hnc
     (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid0)
-  have eventOk : EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+  have eventOk : EventOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu key) inc.agreed
       (inc.proto, .received x) :=
     ⟨agreement, hm.not_ended,
       (fun h => by rw [hm.not_awaiting_rst] at h; cases h),
@@ -359,7 +359,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       simp [hla, hra] at hnet
     · subst hnet; rfl
     · subst hnet; rfl
-  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ row)) deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt) :=

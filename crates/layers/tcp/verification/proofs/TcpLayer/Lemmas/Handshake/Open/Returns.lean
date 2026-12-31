@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Start.RowPlaces
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.FullSpec
@@ -62,19 +63,21 @@ theorem host_open_active_returns (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw
   | none => exact ⟨_, rfl⟩
   | some net =>
   dsimp only
-  obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
-  rw [ho, bind_ok]
-  cases o with
-  | none => exact ⟨_, rfl⟩
-  | some c =>
-  simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨filled, memory⟩ := TcpEffect.Tcp.has_memory_returns laws s row
+  rw [memory, bind_ok]
+  cases filled with
+  | false => exact ⟨_, rfl⟩
+  | true =>
+  obtain ⟨_, _, ho, -⟩ := laws.rows.1 s.rows row
+  obtain ⟨c, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory ho
+  simp only [↓reduceIte]
   obtain ⟨used, taken, -⟩ := TcpLayerTier1.ends_in_use_spec laws hcnt hcap_ok hstart hlen row
     { network := net, local_port := lp, remote_port := rp }
   rw [taken, bind_ok]
   cases used with
   | true => exact ⟨_, rfl⟩
   | false =>
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  simp only [Bool.false_eq_true, ↓reduceIte, ho, bind_ok]
   -- Past the state's match: the refusal, then the row reusable, a positive
   -- device MSS and room for the resets that leave first; it queues them, takes
   -- the next generation and opens the row.

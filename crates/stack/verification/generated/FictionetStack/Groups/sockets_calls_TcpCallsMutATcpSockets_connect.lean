@@ -5,10 +5,11 @@ public import FictionetCore.Groups.addresses_Endpoint
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.sockets_calls_TcpCalls
-public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 public section

@@ -117,7 +117,7 @@ theorem TickReturnLogged.of_stayed {mem : memory.Memory M Bf Rn Rw Ow} {after : 
 /-- The conclusion of `tick_row_rel_step` for the arrival tick of the row `row` in slot
 `at_` at the host clock `now`, which answered `(closed, s')`. -/
 def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (config : TcpHostConfig) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) (closed : Bool)
     (s' : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -136,7 +136,7 @@ def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
             tag.ev = .entry (.wire (.closed now.val .toListenTimeout))))
 
 theorem TickReturnLogged.of_closed {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {before after : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool} {es : List (CallsEv Msg)} {nm : Nat}
@@ -181,7 +181,7 @@ theorem stateClosed_iff (st : conn.State) : stateClosed st = true ↔ st = .Clos
   cases st <;> simp [stateClosed]
 
 variable {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- A due tick that keeps the state or closes the row writes it back directly. -/
 theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

@@ -38,7 +38,7 @@ theorem LinkSent.step {before after : p.State} {call : PublicCall p before after
     (reached : PublicReached p before m) (ordered : call.Ordered m next seen entries calls)
     (there : PublicReached p after next) (limit : g.limit = before.ifaceState.stack.link.receive_limit)
     (ran : RunStepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) (tcpNow : Nat) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) (tcpNow : Nat) :
     LinkSent (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) where
   sent := by

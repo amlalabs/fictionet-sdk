@@ -25,13 +25,13 @@ noncomputable abbrev unreadOf (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn
   tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer)
 
 variable {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {w : List LayerEv} {cs : Nat → List (Inc Msg)}
   {i : Usize} {row : conn.Conn Bf Rn}
 
 /-- An open row, and the log of its connection. No log that starts afresh after another has a connection. -/
 theorem unread_of_open
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (open_ : row.incarnation.state ≠ .Closed) :
@@ -57,7 +57,7 @@ theorem ended_of_closed (rows : RowsInvPlus mem laws config key cookieKey device
 
 /-- A CLOSED row that the application still holds, and the log of the connection that ended. -/
 theorem unread_of_closed
-    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
     (slot : SlotSome mem s i row) (closed : row.incarnation.state = .Closed) (numbered : row.generation ≠ 0#u64)

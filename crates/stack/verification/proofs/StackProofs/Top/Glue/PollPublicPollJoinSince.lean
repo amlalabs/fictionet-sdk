@@ -78,7 +78,7 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
     m.udpRows u next.ordinary next.log.model q tagged next.entries next.refusal
   aligned : PublicUdpOrdinalAlignment accepted next tagged
   ledgerKept : UdpLedgerKept m.accepted accepted
-  noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent item
+  noUdpCall : ∀ item ∈ log.model, ¬ UdpUserEvent p.udp item
 
 def PublicUdpOn (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
     (h : List PublicUdpHistoryItem) : Prop :=

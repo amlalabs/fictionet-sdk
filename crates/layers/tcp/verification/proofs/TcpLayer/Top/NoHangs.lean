@@ -119,7 +119,7 @@ theorem tcp_no_hangs
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostFormStrict (tcpHostConfig mem config arenas.rows).receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
@@ -131,13 +131,14 @@ theorem tcp_no_hangs
           mem)
         (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₂) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+  let places := tcpHostConfig mem config arenas.rows
   have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-    mem hBuf hRuns hRows hOwed config key
+    mem hBuf hRuns hRows hOwed places key
   let Named := TcpLayerTopJoin.WithNames mem (fun _ _ => False)
-    (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+    (TcpTopInvPlus mem laws places key cookieKey deviceMtu)
   have strict := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_strict (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) laws config key (settled := fun _ _ => False) fun _ _ _ _ still => still
-  have hm := strict.restrict (P := Fixed mem s₂) (((keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂).admitting
+    (deviceMtu := deviceMtu) laws places key (settled := fun _ _ => False) fun _ _ _ _ still => still
+  have hm := strict.restrict (P := Fixed mem s₂) (((keeps_fixed (laws := laws) (config := places) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂).admitting
     (fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q)).of_sub
       fun ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩)
   refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
@@ -147,13 +148,13 @@ theorem tcp_no_hangs
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
       (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
-      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
+      ∃ l h, TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h :=
     fun ⟨l, h, rel, _⟩ => ⟨l, h, rel.1⟩
   -- The related state `prepare` leaves.
   have next : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-      {o}, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
+      {o}, TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h →
       (tcpTakes mem).LayerInst.prepare s now = ok (o, s') →
-      ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h := by
+      ∃ es, TcpTopInvPlus mem laws places key cookieKey deviceMtu s' (l ++ es) h := by
     intro s s' l h now o rel e
     obtain ⟨o', s'', es, e', rel', _⟩ := hm0.prepare now rel
     rw [e] at e'
@@ -184,7 +185,7 @@ theorem tcp_no_hangs
   have defMove : ∀ {now : U64} {s s₁' s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       {h : List LayerEv}
       {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)},
-      now.val < U64.max / 2 → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
+      now.val < U64.max / 2 → TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h →
       (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁') →
       (tcpTakes mem).LayerInst.deferred s₁' now = ok s' →
       nhSilentMss mem now s' < nhSilentMss mem now s := by

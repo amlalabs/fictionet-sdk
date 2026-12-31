@@ -38,10 +38,11 @@ private theorem place_returns {q : Queue M P} {es : List Meta} {met : Slice Meta
   have first : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length := by
     intro some_
-    refine ⟨view.start, fun m at_ => ?_⟩
     have held : 0 < es.length := by have := view.len; omega
+    have start := view.start (view.entries held)
+    refine ⟨start, fun m at_ => ?_⟩
     have slot := view.slots 0 held
-    rw [Nat.add_zero, Nat.mod_eq_of_lt view.start, Option.mem_def] at *
+    rw [Nat.add_zero, Nat.mod_eq_of_lt start, Option.mem_def] at *
     rw [at_, Option.some.injEq] at slot
     have := UdpRing.layout_bounds view.layout (UdpQueue.run es[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
     subst slot

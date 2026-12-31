@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseHelpers
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32}
 
 /-- `cs'` is `cs` with the last log of `n` grown, by events of which one is a protocol event: the CLOSE
@@ -39,12 +39,12 @@ protocol events of its last log, keeps every deadline. -/
 theorem onTime_of_closeRequested {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat} {i : Usize} {r r' : conn.Conn Bf Rn}
     (clock : ClockInv mem laws config key cookieKey deviceMtu s l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (clock' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ es))
     (queue' : HostQueueInv mem laws s' (l ++ es))
-    (reads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
     (rows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (before : s.clock.val ≤ t) (after : s'.clock.val ≤ t)
@@ -55,7 +55,7 @@ theorem onTime_of_closeRequested {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsE
     (about : ∀ n ∈ names (toHostLog es), n = slotRecordId i r)
     (noIcmp : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
     (sized : ∀ e ∈ es, ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)),
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok)
+      sizeRefusalOk (tcpNamedConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok)
     (quiet : ∀ e ∈ es, e.callQuiet = true := by call_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   obtain ⟨⟨pre, inc, inc', logs, logs', agreed, proto⟩, others⟩ := adds

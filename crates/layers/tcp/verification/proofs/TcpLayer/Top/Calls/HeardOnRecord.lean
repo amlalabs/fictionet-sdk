@@ -84,7 +84,7 @@ theorem heard_le_took {nm : Nat} {log : List (CallsEv Message)}
 
 section Reading
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
 /-- An entry that a segment made names the two ends. -/
 theorem named_of_heard {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag}
@@ -100,7 +100,7 @@ theorem named_of_heard {log : List (HostEv Message)} {cs : Nat → List (Inc Mes
   rw [ends addressed]; rfl
 
 /-- A record that heard nothing has nothing heard in any of its logs. -/
-theorem unheard_log {record : List (Tagged Message)} {logs : List (Inc Message)}
+theorem unheard_log {cfgOf : Secret → LocalConfig} {record : List (Tagged Message)} {logs : List (Inc Message)}
     {stale : Inc Message → Nat → List (Option Bool)} {handed : Inc Message → Bool}
     (reads : RecReads cfgOf secret tolPpm cfg record logs stale handed) (unheard : ∀ x ∈ record, ¬ Heard x.ev)
     {k : Nat} {c : Inc Message} (at_ : logs[k]? = some c) : ∀ e ∈ c.log, ¬ Heard e := by

@@ -1,13 +1,14 @@
 import NetProofs.Lemmas.Calls.OwnedOn
-import TcpLayer.Top.Limits
+import StackProofs.Lemmas.SliceWalk
 
 /-! # How many octets a network needs
 
-The one place the bodies of `iface::borrowed::octets` and of `and` are opened. -/
+The one place the bodies of `iface::borrowed::octets`, of its loops and of `and` are opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open NetCalls
 open SameVec (thenOk)
+open SliceWalk (at_end at_next)
 open fictionet_block.region (Borrowed)
 
 set_option autoImplicit false
@@ -100,34 +101,136 @@ private theorem and_then {T Out : Type} {sum : Option Usize} {times places : Usi
   rw [run, bind_ok]
   exact rest more sums
 
+/-- The order of the blocks does not matter. -/
+private theorem EnoughForAll.perm {a b : List (Usize × Type × Usize)} (same : a.Perm b) :
+    ∀ {total}, EnoughForAll a total → EnoughForAll b total := by
+  induction same with
+  | nil => exact id
+  | cons _ _ ih => exact fun ⟨one, more, enough, all, is⟩ => ⟨one, more, enough, ih all, is⟩
+  | swap =>
+    rintro _ ⟨one, _, enough, ⟨two, more, enough', all, rfl⟩, rfl⟩
+    exact ⟨two, _, enough', ⟨one, more, enough, all, rfl⟩, by ring⟩
+  | trans _ _ first second => exact second ∘ first
+
+/-! ## The blocks of the groups -/
+
+/-- The loop of `udp_octets` adds the blocks of the groups `left`. -/
+private theorem udp_octets_adds {groups : Slice (Usize × UdpSizes)} {left : List (Usize × UdpSizes)} :
+    ∀ {blocks sum i}, Sums blocks sum → groups.val.drop i.val = left →
+      ∃ more, fictionet_net.iface.borrowed.udp_octets_loop Borrowed sum groups i = ok more ∧
+        Sums (blocks ++ left.flatMap udpBlocks) more := by
+  induction left with
+  | nil =>
+    intro blocks sum i sums left
+    exact ⟨sum, by rw [fictionet_net.iface.borrowed.udp_octets_loop]; exact ite_eq_right (at_end left), by simpa using sums⟩
+  | cons group rest ih =>
+    intro blocks sum i sums left
+    obtain ⟨more, read, next, step, left⟩ := at_next left
+    rw [fictionet_net.iface.borrowed.udp_octets_loop, ite_eq_left more, read, bind_ok]
+    simp only [sockets.layout.queue_sizes, bind_ok, step]
+    iterate 4 (refine and_then (good := fun run => ∃ more, run = ok more ∧
+      Sums (blocks ++ (group :: rest).flatMap udpBlocks) more) sums ?_; clear sums; intro _ sums)
+    simpa [udpBlocks] using ih sums left
+
+/-- And that of `tcp_octets`, with the places `placed` for each socket. -/
+private theorem tcp_octets_adds {placed : TcpSizes → sockets.layout.TcpPlaces}
+    (ran : ∀ asked, sockets.layout.TcpPlaces.of asked = ok (placed asked)) {groups : Slice (Usize × TcpSizes)}
+    {left : List (Usize × TcpSizes)} : ∀ {blocks sum i}, Sums blocks sum → groups.val.drop i.val = left →
+      ∃ more, fictionet_net.iface.borrowed.tcp_octets_loop Borrowed sum groups i = ok more ∧
+        Sums (blocks ++ left.flatMap fun group => tcpBlocks group (placed group.2)) more := by
+  induction left with
+  | nil =>
+    intro blocks sum i sums left
+    exact ⟨sum, by rw [fictionet_net.iface.borrowed.tcp_octets_loop]; exact ite_eq_right (at_end left), by simpa using sums⟩
+  | cons group rest ih =>
+    intro blocks sum i sums left
+    obtain ⟨more, read, next, step, left⟩ := at_next left
+    rw [fictionet_net.iface.borrowed.tcp_octets_loop, ite_eq_left more, read, bind_ok]
+    simp only [ran, bind_ok, step]
+    iterate 5 (refine and_then (good := fun run => ∃ more, run = ok more ∧
+      Sums (blocks ++ (group :: rest).flatMap fun group => tcpBlocks group (placed group.2)) more) sums ?_; clear sums; intro _ sums)
+    simpa [tcpBlocks] using ih sums left
+
+/-! ## All the blocks -/
+
+/-- The blocks of a network on `limits`, when `need` has its lengths and `placed` the places of each TCP socket. -/
+private def blocksOf (limits : NetLimits) (need : fictionet_net.net.limits.Layout)
+    (placed : TcpSizes → sockets.layout.TcpPlaces) : List (Usize × Type × Usize) :=
+  [(1#usize, fictionet_layer_link.Neighbour, need.neighbors),
+    (1#usize, fictionet_layer_link.nd.Neighbour6, need.neighbors),
+    (1#usize, fictionet_layer_link.OwedUp, need.link_notices),
+    (1#usize, U8, need.reassembly),
+    (1#usize, fictionet_layer_ip.icmp.Message, need.messages),
+    (1#usize, U8, need.message_bytes),
+    (1#usize, HeapTcpRow, need.sockets.tcp),
+    (1#usize, fictionet_layer_tcp.Owed, limits.resets),
+    (1#usize, sockets.TcpEntry, need.sockets.tcp),
+    (1#usize, HeapUdpRow, need.sockets.udp),
+    (1#usize, sockets.UdpEntry, need.sockets.udp)] ++
+    limits.tcp.val.flatMap (fun group => tcpBlocks group (placed group.2)) ++ limits.udp.val.flatMap udpBlocks
+
 /-- The numbers `Needs` counts with are one of each. -/
 private theorem one_number {a b : Usize} {n : Nat} (first : a.val = n) (second : b.val = n) : a = b :=
   UScalar.eq_of_val_eq (first.trans second.symm)
 
-/-- **The number is what the blocks of the network need together.** -/
-private theorem octets_sizes {limits : NetLimits} {need : fictionet_net.net.limits.Layout} (laid : Laid limits (.Ok need)) :
-    ∃ sized, fictionet_net.iface.borrowed.octets Borrowed (sizesOf limits) need = ok sized ∧ Sizes limits sized := by
-  obtain ⟨taken, fits, -, neighbours, notices, reassembly, messages, bytes⟩ := laid
-  obtain ⟨flights, counted, count⟩ := TcpTop.flight_runs_for_val limits.tcp.send_bytes
-  unfold fictionet_net.iface.borrowed.octets
-  rw [messages]
-  have sums : Sums [] (some 0#usize) := rfl
-  iterate 11 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
-  rw [counted, bind_ok]
-  iterate 9 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
-  simp only [List.nil_append, List.cons_append] at sums
-  rename_i sum
-  cases sum with
-  | some octets => exact ⟨_, rfl, taken, fits, flights, _, _, _, _, count, neighbours, notices, reassembly, bytes, sums⟩
-  | none =>
-    refine ⟨_, rfl, taken, fun _ octets needs => ?_⟩
-    obtain ⟨_, _, _, _, _, count', neighbours', notices', reassembly', bytes', all⟩ := needs
-    obtain rfl := one_number count' count
+/-- The places `Needs` counts with are one list. -/
+private theorem places_one {placed : TcpSizes → sockets.layout.TcpPlaces} (each : ∀ asked, PlacesFor asked (placed asked))
+    {groups : List (Usize × TcpSizes)} {places} (all : List.Forall₂ (fun group row => PlacesFor group.2 row) groups places) :
+    (groups.zip places).flatMap (fun (group, row) => tcpBlocks group row) =
+      groups.flatMap fun group => tcpBlocks group (placed group.2) := by
+  induction all with
+  | nil => rfl
+  | cons one _ ih => simp only [List.zip_cons_cons, List.flatMap_cons, ih, one.one (each _)]
+
+/-- So `Needs` says what these blocks need. -/
+private theorem needs_iff {limits : NetLimits} {need : fictionet_net.net.limits.Layout} (lengths : Lengths limits need)
+    {placed : TcpSizes → sockets.layout.TcpPlaces} (each : ∀ asked, PlacesFor asked (placed asked)) {octets : Nat} :
+    Needs limits octets ↔ EnoughForAll (blocksOf limits need placed) octets := by
+  obtain ⟨tcp, udp, neighbours, notices, reassembly, messages, bytes⟩ := lengths
+  rw [blocksOf, messages]
+  constructor
+  · rintro ⟨_, _, _, _, _, _, _, places, tcp', udp', neighbours', notices', reassembly', bytes', all⟩
+    obtain rfl := one_number tcp' tcp
+    obtain rfl := one_number udp' udp
     obtain rfl := one_number neighbours' neighbours
     obtain rfl := one_number notices' notices
     obtain rfl := one_number reassembly' reassembly
     obtain rfl := one_number bytes' bytes
-    exact sums octets all
+    rwa [places_one each places] at all
+  · intro all
+    have places : List.Forall₂ (fun (group : Usize × TcpSizes) row => PlacesFor group.2 row) limits.tcp.val
+        (limits.tcp.val.map fun group => placed group.2) :=
+      List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun _ _ => each _)
+    exact ⟨_, _, _, _, _, _, _, places, tcp, udp, neighbours, notices, reassembly, bytes, by rwa [places_one each places]⟩
+
+/-- `octets` counts the entries of the UDP sockets after the groups, and `Needs` before them. -/
+private theorem Sums.entries_first {first tcp udp : List (Usize × Type × Usize)} {last} {sum : Option Usize}
+    (sums : Sums (first ++ tcp ++ udp ++ [last]) sum) : Sums (first ++ [last] ++ tcp ++ udp) sum := by
+  have order : (first ++ tcp ++ udp ++ [last]).Perm (first ++ [last] ++ tcp ++ udp) := by
+    simp only [List.append_assoc]
+    exact .append_left _ (by rw [← List.append_assoc]; exact List.perm_append_comm)
+  cases sum with
+  | some _ => exact EnoughForAll.perm order sums
+  | none => exact fun total all => sums total (all.perm order.symm)
+
+/-- **The number is what the blocks of the network need together.** -/
+private theorem octets_sizes {limits : NetLimits} {need : fictionet_net.net.limits.Layout} (laid : Laid limits (.Ok need)) :
+    ∃ sized, fictionet_net.iface.borrowed.octets Borrowed (sizesOf limits) need = ok sized ∧ Sizes limits sized := by
+  choose placed ran each using places_of
+  unfold fictionet_net.iface.borrowed.octets
+  have sums : Sums [] (some 0#usize) := rfl
+  iterate 10 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
+  obtain ⟨_, tcpRun, sums⟩ := tcp_octets_adds ran (groups := limits.tcp) (i := 0#usize) sums rfl
+  obtain ⟨_, udpRun, sums⟩ := udp_octets_adds (groups := limits.udp) (i := 0#usize) sums rfl
+  simp only [fictionet_net.iface.borrowed.tcp_octets, fictionet_net.iface.borrowed.udp_octets, tcpRun, udpRun, bind_ok]
+  refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums fun sum sums => ?_
+  replace sums := sums.entries_first
+  change Sums (blocksOf limits need placed) sum at sums
+  have ⟨taken, fits, lengths⟩ := laid
+  cases sum with
+  | some octets => exact ⟨_, rfl, taken, fits, (needs_iff lengths each).mpr sums⟩
+  | none =>
+    exact ⟨_, rfl, fun _ => ⟨taken, fun octets needs => sums octets ((needs_iff lengths each).mp needs)⟩⟩
 
 /-- And what `Limits::try_memory_bytes` answers. -/
 theorem limits_sizes (limits : NetLimits) :
@@ -143,7 +246,7 @@ theorem limits_sizes (limits : NetLimits) :
     refine ⟨_, rfl, ?_⟩
     cases why with
     | InvalidConfig => exact laid
-    | Overflow => exact ⟨laid.1, fun fits => absurd fits laid.2⟩
+    | Overflow => exact fun fits => absurd fits laid
 
 /-- `Limits::memory_bytes` gives the number `try_memory_bytes` does, or panics. -/
 theorem memory_bytes_iff (limits : NetLimits) (octets : Usize) :
@@ -154,20 +257,33 @@ theorem memory_bytes_iff (limits : NetLimits) (octets : Usize) :
   rw [run, bind_ok]
   rcases sized with _ | (_ | _) <;> simp
 
+/-- What the blocks of the groups cost, one socket after the other. -/
+private theorem groups_cost {B : Type} {groups : Slice (Usize × B)} {blocks : Usize × B → List (Usize × Type × Usize)}
+    {each : B → ℕ∞} (one : ∀ group, ((blocks group).map fun block => block.1.val • costOf block.2.1 Borrowed block.2.2).sum =
+      group.1.val • each group.2) :
+    ((groups.val.flatMap blocks).map fun block => block.1.val • costOf block.2.1 Borrowed block.2.2).sum =
+      ((eachOf groups).map each).sum := by
+  unfold eachOf
+  induction groups.val with
+  | nil => rfl
+  | cons group rest ih => simp only [List.flatMap_cons, List.map_append, List.sum_append, ih, one, List.map_replicate, List.sum_replicate]
+
 /-- It is what making the network takes of the heap. -/
 theorem Needs.cost {limits : NetLimits} {octets : Nat} {cost : ℕ∞} (needs : Needs limits octets)
-    (is : NetworkCost Borrowed limits cost) : cost = octets := by
-  obtain ⟨_, _, _, _, _, count, neighbours, notices, reassembly, bytes, all⟩ := needs
-  obtain ⟨_, _, _, _, _, count', neighbours', notices', reassembly', bytes', rfl⟩ := is
-  obtain rfl := one_number count count'
-  obtain rfl := one_number neighbours neighbours'
-  obtain rfl := one_number notices notices'
-  obtain rfl := one_number reassembly reassembly'
-  obtain rfl := one_number bytes bytes'
+    (is : NetworkCost (noHeap Unit) limits cost) : cost = octets := by
+  obtain ⟨_, placed, queued, lengths, places, queues, rfl⟩ := is
+  have never : (noHeap Unit).LATER ≠ ok true := fun later => nomatch Library.ok_inj ((noHeap_later _).symm.trans later)
+  have each asked : PlacesFor asked (placed asked) := (places asked).elim (absurd ·.1 never) (·.2)
+  have sized asked : queued asked = ⟨asked.datagrams, asked.bytes⟩ :=
+    (queues asked).elim (absurd ·.1 never) (·.2)
+  rw [← cost_all ((needs_iff lengths each).mp needs), blocksOf, List.map_append, List.map_append, List.sum_append,
+    List.sum_append, groups_cost (each := fun asked => tcpRowCost Borrowed (placed asked)) fun group => by
+      simp only [tcpBlocks, tcpRowCost, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, nsmul_add]; abel,
+    groups_cost (each := fun asked => queueCost Borrowed (queued asked) + queueCost Borrowed (queued asked)) fun group => by
+      simp only [udpBlocks, queueCost, sized, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, nsmul_add]; abel]
   have one : (1#usize : Usize).val = 1 := rfl
-  rw [← cost_all all]
-  simp only [linkCost, ipCost, memoryCost, tcpRowsCost, udpRowsCost, rowsCost, tcpRowCost, queueCost, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, one, one_nsmul, nsmul_add]
+  have ⟨_, _, _, _, _, messages, _⟩ := lengths
+  simp only [messages, linkCost, ipCost, memoryCost, rowsCost, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one, one_nsmul]
   abel
 
 end NetAccept

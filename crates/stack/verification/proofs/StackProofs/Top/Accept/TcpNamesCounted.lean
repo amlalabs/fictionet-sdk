@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.TcpCallsBridge
+import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Glue.PollNetTraceSaw
 import TcpLayer.Top.Calls.NamesOnRecord
 import TcpLayer.Top.Calls.OpenedNames
@@ -75,7 +76,7 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
     (records : RecordsOf n m r) (saw : call.Saw m next seen) (follows : m.Follows seen next)
     (reached' : PublicReached p after next) (records' : RecordsOf n next (r.and (recordsSeen seen items)))
     (shown : StepOf call step)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    (tells : TellsOne o s r (recordsSeen seen items) g told step) :
     NamesCounted (r.and (recordsSeen seen items)) := by
   have quiet (none_ : userCalls (recordsSeen seen items).tcpEvents = []) :
       NamesCounted (r.and (recordsSeen seen items)) := by
@@ -97,7 +98,7 @@ theorem NamesCounted.step {step : Step} (counted : NamesCounted r) (reached : Pu
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => exact quiet rfl
-  | tcp _ calls _ steps _ _ _ _ ran =>
+  | tcp _ calls _ steps _ _ _ _ _ ran =>
     have is : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls :=
       congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)
     unfold NamesCounted

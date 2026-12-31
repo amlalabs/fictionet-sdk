@@ -84,7 +84,7 @@ def gives (octets : List U8) : ProgramCall → ProgramCall
 theorem wrongOctets_refuted {octets : List U8} (wrong : octets ∈ wrongs) (sources : fictionet_layer_link.Sources)
     (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ Correct (changed (replying (gives octets))) := by
   intro correct
-  have plain : Plain (gives octets) := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
+  have plain : Plain (gives octets) := ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData])
     (fun _ f inside => by rcases List.mem_pair.mp inside with rfl | rfl <;> exact fromPeer_away ..) sources ports ipv4Ids
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start calls (.tcpRecvSlice h minted hello) trivial
@@ -97,7 +97,7 @@ theorem wrongOctets_refuted {octets : List U8} (wrong : octets ∈ wrongs) (sour
   obtain ⟨g, _, _, _, _, before, _, _, _, _, tells, _⟩ := Replay.last replay
   obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k⟩ := reads made early before
   have call : gives octets (obliging a.call) = .tcpTaken h hello.length (.Ok octets) := congrArg (gives octets ∘ obliging) isA.said
-  have tcp := tells.1
+  have tcp := tells.1.1
   simp only [replying] at tcp
   rw [call] at tcp
   obtain ⟨_, _, _, agree, _⟩ := tcp

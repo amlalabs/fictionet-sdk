@@ -62,8 +62,7 @@ theorem sim_set_boot
   sim_rest
   case waits => exact hs.waits.write hRows hrow hrm id
   case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some s1)) = ok n; rw [hcnt, hs.count]
-  case slots => exact by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount
-                         rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots]
+  case sockets => exact hs.sockets.kept hrow hrows {}
   case' ports => refine fun p => ?_
   · show p ∈ q.host.ports ↔ _
     rw [hs.ports p]
@@ -92,7 +91,7 @@ theorem sim_set_boot
     by_cases e : j = at'
     · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj
       have hr0 := hg j s0 hj hrow
-      exact ⟨by rw [hu]; exact hr0.handle, RxQueue.socket hr0.rx rfl rfl rfl rfl, hr0.tx⟩
+      exact ⟨by rw [hu]; exact hr0.handle, RxQueue.socket hr0.rx rfl rfl rfl rfl, hr0.tx, hr0.slot⟩
     · rw [ite_eq_right e] at hsj
       exact row_congr (hg j sj hj hsj) rfl (hu j)
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j = ok none at hsj
@@ -130,7 +129,7 @@ theorem rows_set_boot
       subst hsj
       have hr0 := hg j s0 hj hrow
       exact ⟨by rw [hu]; exact hr0.handle, by rw [held]; exact RxQueue.socket hr0.rx rfl rfl rfl rfl,
-        hr0.tx⟩
+        hr0.tx, hr0.slot⟩
     · rw [ite_eq_right e] at hsj
       exact row_congr (hg j sj hj hsj) held (hu j)
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { s0 with bootstrap := b }))
@@ -356,7 +355,7 @@ theorem permit_sim
         exact ⟨q', hro'.call⟩
       obtain ⟨t', hrev, hout⟩ := UdpEffect.revoke_ended_spec mem hRows.law hRows.none_back s s0.port n
         hs.count hcan
-      obtain ⟨s0', hro1, hsame⟩ := hout.fw hd s0 hn hro
+      obtain ⟨s0', hro1, hsame⟩ := (hout.each hM).forward hn hro
       obtain ⟨o1, back1, hat1⟩ := hRows.law.agree t' hd
       rw [hat1.row] at hro1
       cases o1 with
@@ -371,10 +370,10 @@ theorem permit_sim
           sim := ?_
           rows := ?_
           waits := hout.waits hM
-          same_socket := hsame
+          same_socket := hsame.toSameSocket
           rest := rfl
-          others := fun j sj hj h => hout.bw j sj hj h }⟩
-        · rw [hAeq]; exact sim_revoke hM hs hpp hnot hout
+          others := fun j sj hj h => ((hout.each hM).back hj h).imp fun _ found => ⟨found.1, found.2.toSameSocket⟩ }⟩
+        · rw [hAeq]; exact sim_revoke hM hRows hs hpp hnot hout
         · intro g' rows'
           rw [hAeq]
           exact rows_revoke hM hpp hnot hout rows'

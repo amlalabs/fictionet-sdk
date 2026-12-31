@@ -33,12 +33,13 @@ theorem Stopped.append {l : List TcpSettleEv} {id : Nat} (stopped : Stopped (sub
   rw [project_append, subLog_hostLog_append]
   exact stopped.imp fun _ there => ⟨List.mem_append_left _ there.1, there.2⟩
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
 
 /-- The record of a connection that is over and heard nothing has its end. -/
-theorem closes_of_over {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+theorem closes_of_over {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {id : Nat}
     (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies) (named : id ∈ names log)
     (unheard : ∀ x ∈ subLog id log, ¬ Heard x.ev) {c : Inc Message} (member : c ∈ cs id)
@@ -57,7 +58,7 @@ theorem closes_of_over {Message Secret : Type} {cfgOf : Secret → LocalConfig} 
 /-- A connection that refused a SET, and that the program did not release, is over. -/
 theorem closed_of_set_refused (laws : TcpStorageLaws mem) {now : U64} {mtu : U32} {setting : TcpSetting} {data : Slice U8}
     {why : fictionet_interface_streams.tcp.TcpError} {out : List U8}
-    (run : (tcpHostApiWithSettleOn mem mtu).call s now (.inl (.Set nm setting, data)) =
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call s now (.inl (.Set nm setting, data)) =
       ok (.inl (.Refused why, out), s')) {row : conn.Conn Bf Rn} (slot : SlotSome mem s nm.row row)
     (same : row.generation = nm.generation) (owned : row.orphaned = false) : row.incarnation.state = .Closed := by
   obtain ⟨⟨⟨_, _⟩, _⟩, inner, run⟩ := Library.bind_ok_inv run
@@ -71,7 +72,7 @@ theorem closed_of_set_refused (laws : TcpStorageLaws mem) {now : U64} {mtu : U32
 theorem set_refused (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (named : tcpNameId nm ∈ names (toHostLog (project l))) {now : U64} {mtu : U32} {setting : TcpSetting}
     {data : Slice U8} {why : fictionet_interface_streams.tcp.TcpError} {out : List U8}
-    (run : (tcpHostApiWithSettleOn mem mtu).call s now (.inl (.Set nm setting, data)) =
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call s now (.inl (.Set nm setting, data)) =
       ok (.inl (.Refused why, out), s')) : Stopped (subLog (tcpNameId nm) (toHostLog (project l))) := by
   by_cases gone : ∃ row, SlotSome mem s nm.row row ∧ row.generation = nm.generation ∧ row.orphaned = true
   · obtain ⟨row, slot, same, owner⟩ := gone

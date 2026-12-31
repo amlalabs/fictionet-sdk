@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.UdpPullAll
@@ -146,8 +147,10 @@ theorem pull_transports_keeps_config_gen {now : U64}
 theorem finish_egress_poll_keeps_config_gen {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) :
     after.config_gen = ss.config_gen := by
+  replace run := StackEffect.socketSet_finish_egress_poll_ran run
+  obtain ⟨_, _, run, -, -, rfl⟩ := run
   refine Answers.of_run (Q := fun r => r.2.config_gen = _) ?_ run
-  unfold sockets.upper.SocketSet.finish_egress_poll
+  unfold sockets.upper.SocketSet.finish_tcp_poll
   each_answer
 
 variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}

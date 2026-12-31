@@ -86,7 +86,7 @@ theorem RowsPlanningFlightWf.write_row_mut {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A slot's well-formedness keeps every clause but `matched`, which it maps. -/
 theorem RowSlotWfWith.map_matched {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {matched matched' : Prop}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {matched matched' : Prop}
     {row : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
     (f : matched → matched') : RowSlotWfWith laws config matched' row :=
   { h with
@@ -95,7 +95,7 @@ theorem RowSlotWfWith.map_matched {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `RowSlotWf` across a change of call log that keeps the row's match. -/
 theorem rowSlotWf_of_match {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
+    {laws : TcpStorageLaws mem} {config : RowPlaces} {last : Option (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     (h : RowSlotWf deviceMtu laws config last l nm row)
     (rmi : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc →
@@ -109,7 +109,7 @@ keeps every row match (`rmi`), every active row (`act`) and every record an
 active row owns (`own`). The step states the ACK clauses of the closed records
 under the new call log (`ack`). -/
 theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
@@ -148,6 +148,7 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨h1, h2, h3⟩ :=
           hRows.closed_inc_ended nm (names_back nm hnm) inc hinc (fun h => hno (own nm inc h))
         exact ⟨h1, h2, ack nm hnm inc hinc h1 h3⟩
+      ungiven_places := hRows.ungiven_places.of_slots fun i r hs => ⟨r, slot i r hs, .inl rfl⟩
       unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
         hRows.unique_tcb i j r1 r2 hij (slot i r1 hs1) (slot j r2 hs2)
       reopen_saved_sync := fun i r inc ha => hRows.reopen_saved_sync i r inc (act i r inc ha) }

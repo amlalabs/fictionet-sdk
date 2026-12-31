@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_synSent_unsent_quiet_taken_of_room
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)

@@ -20,7 +20,7 @@ Every field is proved with nothing assumed:
   `Link::new` was given and the reachable time the one it drew.
 * `tcpPlaces`: `TcpTop.new_rows_count`.
 * the UDP fields: `UdpLayerTop.UdpNewMade`, which the start theorem gives for the model's configuration.
-* `udpRows`: `Udp::new` takes only storage whose every place holds a socket (`udp_new_rows_populated`).
+* `udpQueues`: `Udp::new` takes only storage whose every place holds a socket (`start_queues`).
 * `udpFacts`: UDP's facts of the model's configuration, at the port draw of this code.
 
 `startSettings` reads the settings off the model `public_net_constructed_reached` gives and off the
@@ -38,18 +38,23 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State}
 
 /-- The settings of a fresh network: those of its model, the UDP sizes it was given, and the receive
-limit and the clock of the native state. `tcpPlaces` and `udpPlaces` are the rows of the two tables. -/
-def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces udpPlaces : Nat) : Settings where
+limit and the clock of the native state. `tcpPlaces` and `udpPlaces` are the rows of the two tables, and
+`queues` the sizes of UDP's. -/
+noncomputable def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) : Settings where
   mtu := m.base.mtu
   medium := m.base.medium
   link := m.base.linkCfg
   ip := m.base.ipCfg
   tcp := m.base.tcpCfg
+  tcpAtOpen := p.storage.tcpMemory.atOpen.choose
   tcpPlaces
   tcpKey := m.base.tcpKey
   cookieKey := m.base.cookieKey
   udp := start.udpCfg
   udpPlaces
+  udpAtOpen := p.storage.udpMemory.atOpen.choose
+  udpQueues := queues
   udpStart := m.base.udpCfg
   udpFacts := m.base.udpFacts
   receiveLimit := state.ifaceState.stack.link.receive_limit
@@ -60,15 +65,16 @@ def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlace
 /-- Seven fields of `MadeAsAsked` for the settings of a fresh network: the IP MTU is the device's, TCP's
 settings and keys and UDP's sizes are the ones given, and so are the receive limit and the clock. -/
 theorem startSettings_asked (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m)
-    (tcpPlaces udpPlaces : Nat) :
-    (startSettings start m tcpPlaces udpPlaces).ip.mtu.val = (startSettings start m tcpPlaces udpPlaces).mtu.val ∧
-      (startSettings start m tcpPlaces udpPlaces).tcp =
+    (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) :
+    (startSettings start m tcpPlaces udpPlaces queues).ip.mtu.val = (startSettings start m tcpPlaces udpPlaces queues).mtu.val ∧
+      (startSettings start m tcpPlaces udpPlaces queues).tcp =
         TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows ∧
-      (startSettings start m tcpPlaces udpPlaces).tcpKey = start.tcpKey ∧
-      (startSettings start m tcpPlaces udpPlaces).cookieKey = start.cookieKey ∧
-      (startSettings start m tcpPlaces udpPlaces).udp = start.udpCfg ∧
-      (startSettings start m tcpPlaces udpPlaces).receiveLimit = start.receiveLimit ∧
-      (startSettings start m tcpPlaces udpPlaces).started = start.now.micros.val :=
+      (startSettings start m tcpPlaces udpPlaces queues).tcpKey = start.tcpKey ∧
+      (startSettings start m tcpPlaces udpPlaces queues).cookieKey = start.cookieKey ∧
+      (startSettings start m tcpPlaces udpPlaces queues).udp = start.udpCfg ∧
+      (startSettings start m tcpPlaces udpPlaces queues).receiveLimit = start.receiveLimit ∧
+      (startSettings start m tcpPlaces udpPlaces queues).started = start.now.micros.val :=
   ⟨m.base.ipMtu, initial.tcpCfg, initial.tcpKey, initial.cookieKey, rfl, initial.receiveLimit, by
     change (state.ifaceState.now.micros.val : Int) = _
     rw [initial.now]⟩
@@ -96,19 +102,20 @@ private theorem link_picks_medium (caps : device.DeviceCapabilities) (address : 
 
 /-- The device, the MTU, IP's settings and the ten minutes of a fresh network (`device` and `expiry`). -/
 theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p}
-    (initial : p.InitialModel start m) (tcpPlaces udpPlaces : Nat) :
+    (initial : p.InitialModel start m) (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) :
     (∃ caps, p.driver.capabilities start.device = ok caps ∧
-      (startSettings start m tcpPlaces udpPlaces).medium =
+      (startSettings start m tcpPlaces udpPlaces queues).medium =
         (match caps.medium, start.address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
-      (startSettings start m tcpPlaces udpPlaces).mtu.val = min (caps.max_transmission_unit.val -
-        match (startSettings start m tcpPlaces udpPlaces).medium with | .Ethernet => 14 | .Ip => 0)
+      (startSettings start m tcpPlaces udpPlaces queues).mtu.val = min (caps.max_transmission_unit.val -
+        match (startSettings start m tcpPlaces udpPlaces queues).medium with | .Ethernet => 14 | .Ip => 0)
         (min start.packetBytes.val 65535) ∧
-      (startSettings start m tcpPlaces udpPlaces).ip = {
+      (startSettings start m tcpPlaces udpPlaces queues).ip = {
         gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8
-        mtu := (startSettings start m tcpPlaces udpPlaces).ip.mtu
-        path_mtu_expiry_ms := (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms
+        mtu := (startSettings start m tcpPlaces udpPlaces queues).ip.mtu
+        path_mtu_expiry_ms := (startSettings start m tcpPlaces udpPlaces queues).ip.path_mtu_expiry_ms
         reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := caps.loopback, ipv4_id_key := start.ipv4Ids.seed }) ∧
-      (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
+      (startSettings start m tcpPlaces udpPlaces queues).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
   obtain ⟨caps, mac, _, capable, linked, _⟩ := initial.linkCfg
   have medium := link_picks_medium caps start.address m.base.medium ⟨_, _, linked⟩
   obtain ⟨caps', capable', used⟩ := initial.usedMtu
@@ -124,7 +131,7 @@ theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p
     have addressed := link_of_addressed linked
     generalize caps.medium = cm, start.address = given at addressed ⊢
     cases cm <;> cases given <;> first | rfl | cases addressed rfl
-  · have held : (startSettings start m tcpPlaces udpPlaces).ip = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed := ip
+  · have held : (startSettings start m tcpPlaces udpPlaces queues).ip = initStackIpConfig mtu caps.loopback start.ipv4Ids.seed := ip
     rw [held]
     rfl
   · change m.base.ipCfg.path_mtu_expiry_ms = _
@@ -199,57 +206,74 @@ theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initi
   refine cfg.trans (Eq.trans eta ?_)
   cases m.base.medium <;> rfl
 
-/-- UDP starts with as many ports as its table has rows: `Udp::new` takes only storage whose every place
-holds a socket. -/
-private theorem udpRows_every_place_holds_a_socket (start : PublicNetStart p state) {n : Usize}
+/-- Every row that UDP starts with has a queue of some size: `Udp::new` takes only storage whose every place holds a
+socket. -/
+private theorem start_queues (start : PublicNetStart p state) {n : Usize}
     (counted : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
       start.udpArenas.rows = ok n) :
-    Udp.Host.udpSlotCount p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-      start.udpArenas.rows = n.val :=
-  (UdpLayerTop.udp_new_slotCount_eq_count _ _ counted).mpr
-    (UdpLayerSim.udp_new_rows_populated start.udpNew counted)
+    ∃ queues : Nat → fictionet_layer_udp.memory.QueueSizes, ∀ row : Usize, row.val < n.val → ∃ socket,
+      p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row start.udpArenas.rows row =
+        ok (some socket) ∧
+      fictionet_layer_udp.Queue.sizes p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+        p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+        p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+        p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst socket.rx =
+        ok (queues row.val) := by
+  choose metas _ readMetas _ using p.storage.udpLayer.metas
+  choose octets _ readOctets _ using p.storage.udpLayer.payload
+  choose rows _ readRow _ using p.storage.udpLayer.rows.1 start.udpArenas.rows
+  refine ⟨fun k => (rows ⟨BitVec.ofNat _ k⟩).elim .NONE fun socket =>
+    ⟨(metas socket.rx.meta).len, (octets socket.rx.payload).len⟩, fun row inside => ?_⟩
+  obtain ⟨socket, read⟩ := UdpLayerSim.udp_new_rows_populated start.udpNew counted row inside
+  have here : (⟨BitVec.ofNat _ row.val⟩ : Usize) = row := UScalar.eq_of_val_eq (Nat.mod_eq_of_lt row.hBounds)
+  refine ⟨socket, read, ?_⟩
+  dsimp only
+  rw [here, Library.ok_inj ((readRow row).symm.trans read)]
+  exact sizes_of_reads (readMetas _) (readOctets _)
 
 /-- UDP's facts of a fresh network are the ones `rfc/udp` asks of its settings, with the port draw of
 this code (`codeOffsets`). Nothing is assumed; the settings are those of the start model. -/
-theorem startSettings_udpFacts (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces udpPlaces : Nat) :
-    UdpFactsOf codeOffsets (startSettings start m tcpPlaces udpPlaces).udpStart
-      (startSettings start m tcpPlaces udpPlaces).udpFacts :=
+theorem start_udpFacts {start : PublicNetStart p state} {m : PublicModel p} (initial : p.InitialModel start m) :
+    UdpFactsOf codeOffsets m.base.udpCfg
+      (UdpLayerTop.socketsMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpArenas.rows) m.base.udpFacts :=
   let layer := m.base.udpLayer
-  { settings := layer.settings, sendBuffer := layer.send_buffer, noOptions := layer.max_send_options
-    ports := layer.max_ports, addresses := layer.host_addresses, noTunnels := layer.send_tunnel_ports
+  { sockets := by rw [initial.udpMade.factsEq]; rfl
+    settings := layer.settings, noOptions := layer.max_send_options
+    addresses := layer.host_addresses, noTunnels := layer.send_tunnel_ports
     noFragments := layer.local_fragmentation, sends := layer.send_facts, host := layer.host
     range := layer.ephemeral
     draw := by
-      change m.base.udpFacts.ephemeralDraw = _
       rw [layer.ephemeral_draw]
       rfl }
 
 /-- The settings of a fresh network are as asked and as run. -/
 theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m) :
-    ∃ tcpPlaces udpPlaces, MadeAsRun codeOffsets start (startSettings start m tcpPlaces udpPlaces) := by
+    ∃ tcpPlaces udpPlaces queues, MadeAsRun codeOffsets start (startSettings start m tcpPlaces udpPlaces queues) := by
   obtain ⟨tcpRows, tcpCounted, tcpEnough⟩ := TcpTop.new_rows_count start.tcpNew
   have made := initial.udpMade
   obtain ⟨udpRows, udpCounted, udpEnough⟩ := made.places
+  obtain ⟨queues, udpQueues⟩ := start_queues start udpCounted
   obtain ⟨ipMtu, tcp, tcpKey, cookieKey, udp, limit, started⟩ :=
-    startSettings_asked start initial tcpRows.val udpRows.val
-  obtain ⟨device, expiry⟩ := startSettings_device start initial tcpRows.val udpRows.val
+    startSettings_asked start initial tcpRows.val udpRows.val queues
+  obtain ⟨device, expiry⟩ := startSettings_device start initial tcpRows.val udpRows.val queues
   obtain ⟨link, low, high, ether⟩ := link_as_made start initial
-  exact ⟨tcpRows.val, udpRows.val,
+  exact ⟨tcpRows.val, udpRows.val, queues,
     { asked :=
         { device, ipMtu, expiry
           link := ⟨_, _, link, low, high, ether⟩
           neighbours := rfl
           neighbours6 := rfl
           tcp, tcpKey, cookieKey, udp
+          tcpAtOpen := p.storage.tcpMemory.atOpen.choose_spec
           tcpPlaces := ⟨tcpRows, tcpCounted, rfl, tcpEnough⟩
           udpPlaces := ⟨udpRows, udpCounted, rfl, udpEnough⟩
           udpAddresses := ⟨made.addrs, made.anyIp, made.s6, made.s4⟩
           udpSizes := made.sizes
           udpBootstrap := made.boot
-          udpBuffer := made.cap
-          udpRows := made.slotCount.trans (udpRows_every_place_holds_a_socket start udpCounted)
+          udpAtOpen := p.storage.udpMemory.atOpen.choose_spec
+          udpQueues
           udpKey := made.ephemeralKey
-          udpFacts := startSettings_udpFacts start m tcpRows.val udpRows.val
+          udpFacts := start_udpFacts initial
           receiveLimit := limit
           started }
       link }⟩
@@ -258,7 +282,7 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
 that are as asked, at the offsets of this code, with the address and the reachable time of the run. -/
 theorem made_as_run (start : PublicNetStart p state) : ∃ s, MadeAsRun codeOffsets start s :=
   let ⟨_, initial, _⟩ := public_net_constructed_reached start
-  let ⟨_, _, run⟩ := startSettings_made start initial
+  let ⟨_, _, _, run⟩ := startSettings_made start initial
   ⟨_, run⟩
 
 theorem made_as_asked (start : PublicNetStart p state) : ∃ s, MadeAsAsked codeOffsets start s :=
@@ -268,7 +292,6 @@ theorem made_as_asked (start : PublicNetStart p state) : ∃ s, MadeAsAsked code
 #print axioms startSettings_asked
 #print axioms startSettings_device
 #print axioms link_as_made
-#print axioms startSettings_udpFacts
 #print axioms made_as_run
 #print axioms made_as_asked
 

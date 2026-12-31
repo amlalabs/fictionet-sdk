@@ -24,7 +24,7 @@ theorem udpSockets_checked_wildcard_fixed_bind
     {port : U16} {back : Option (Socket U P) → Rows} {answer : ReceivePort}
     (lookup : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
     (read : (checkedRows udp).row before.udp.rows slot = ok (some row))
-    (free : row.port = 0#u16) (fixed : port ≠ 0#u16)
+    (free : UdpLayerSim.Unbound (checkedMem udp) row) (fixed : port ≠ 0#u16)
     (apart : Udp.port_overlaps (checkedMem udp) before.udp ⟨none, port, none⟩ = ok false)
     (write : (checkedRows udp).row_mut before.udp.rows slot = ok (some row, back))
     (bind : Socket.bind (checkedMem udp).coreconvertAsRefSelf_MetaSliceMetaInst
@@ -41,7 +41,7 @@ theorem udpSockets_checked_wildcard_fixed_bind
   have run := (UdpLayerSim.bind_at_effect (checkedMem udp) before.udp _ slot
     ⟨none, port, none⟩ (.Bound answer)).mpr
     (.named rfl read free fixed apart (.wrote write bind check))
-  exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) lookup read free run
+  exact udpSockets_checked_bind_of_layer_run (endpoint := ⟨none, port⟩) lookup read free.port run
 
 #print axioms udpSockets_checked_wildcard_fixed_bind
 

@@ -1,5 +1,6 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 import StackProofs.Effect.Sockets.TcpPullReports
+import StackProofs.Effect.Sockets.TcpSettle
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
@@ -17,7 +18,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- The walk over the places from `i` on. At each entry that is leaving the layer's `settle` is asked;
+/-- The walk over the places from `i` on. At each entry that is leaving the row is settled;
 the entry is made free where it answers that the row is over. -/
 inductive Swept (tcp : sockets.TcpMemory TM TE B G C O) (rows : Usize) : Usize → TcpSocks → TcpSocks → Prop
   | over {i} {s : TcpSocks} (done : ¬ i < rows) : Swept tcp rows i s s
@@ -26,11 +27,11 @@ inductive Swept (tcp : sockets.TcpMemory TM TE B G C O) (rows : Usize) : Usize �
       (rest : Swept tcp rows next s b) : Swept tcp rows i s b
   | owes {i next host} {s b : TcpSocks} (inside : i < rows) (add : i + 1#usize = ok next)
       (leaving : sockets.tcp.TcpSockets.leaving tcp s i = ok true)
-      (settle : fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst s.host i = ok (false, host))
+      (settle : TcpSettled tcp s.host i false host)
       (rest : Swept tcp rows next { s with host } b) : Swept tcp rows i s b
   | frees {i next host es back} {s b : TcpSocks} (inside : i < rows) (add : i + 1#usize = ok next)
       (leaving : sockets.tcp.TcpSockets.leaving tcp s i = ok true)
-      (settle : fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst s.host i = ok (true, host))
+      (settle : TcpSettled tcp s.host i true host)
       (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut s.entries = ok (es, back))
       (rest : Swept tcp rows next
         { s with host, entries := back (es.set_opt i (es[i]?.map fun e => { e with state := .Free })) } b) :
@@ -61,23 +62,21 @@ private theorem sweep_loop_iff {rows i : Usize} :
           exact .stays inside add leaving rest
         | true =>
           simp only [↓reduceIte] at swept
-          obtain ⟨⟨done, host⟩, settle, swept⟩ := Library.bind_ok_inv swept
+          obtain ⟨⟨done, _⟩, settle, swept⟩ := Library.bind_ok_inv swept
+          obtain ⟨host, settled, rfl⟩ := tcpSockets_settle_iff.mp settle
           simp only [uncurry_apply_pair] at swept
-          obtain ⟨⟨_, _⟩, wrote, swept⟩ := Library.bind_ok_inv swept
-          obtain rfl := Library.ok_inj swept
           cases done with
           | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at wrote
-            obtain ⟨rfl, rfl⟩ := wrote
-            exact .owes inside add leaving settle rest
+            simp only [Bool.false_eq_true, ↓reduceIte] at swept
+            obtain rfl := Library.ok_inj swept
+            exact .owes inside add leaving settled rest
           | true =>
-            simp only [↓reduceIte] at wrote
-            obtain ⟨⟨es, back⟩, lent, wrote⟩ := Library.bind_ok_inv wrote
-            simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at wrote
-            obtain ⟨_, write, wrote⟩ := Library.bind_ok_inv wrote
-            simp only [ok.injEq, Prod.mk.injEq] at wrote
-            obtain ⟨rfl, rfl⟩ := wrote
-            refine .frees inside add leaving settle lent ?_
+            simp only [↓reduceIte] at swept
+            obtain ⟨⟨es, back⟩, lent, swept⟩ := Library.bind_ok_inv swept
+            simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at swept
+            obtain ⟨_, write, swept⟩ := Library.bind_ok_inv swept
+            obtain rfl := Library.ok_inj swept
+            refine .frees inside add leaving settled lent ?_
             cases here : es[i]? <;> (rw [here] at write; cases Library.ok_inj write; exact rest)
       · rename_i done
         cases Library.ok_inj run
@@ -88,10 +87,12 @@ private theorem sweep_loop_iff {rows i : Usize} :
     | stays inside add leaving _ ih =>
       rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def, ite_eq_left inside]
       simp only [leaving, add, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ih]
-    | owes inside add leaving settle _ ih =>
+    | owes inside add leaving settled _ ih =>
+      have settle := tcpSockets_settle_iff.mpr ⟨_, settled, rfl⟩
       rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def, ite_eq_left inside]
       simp only [leaving, settle, add, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, ih]
-    | @frees i _ _ es _ _ _ inside add leaving settle lent _ ih =>
+    | @frees i _ _ es _ _ _ inside add leaving settled lent _ ih =>
+      have settle := tcpSockets_settle_iff.mpr ⟨_, settled, rfl⟩
       rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def, ite_eq_left inside]
       cases here : es[i]? <;>
         simp_all only [Std.bind_ok, ↓reduceIte, uncurry_apply_pair, core.slice.Slice.get_mut, Option.map_none,

@@ -733,15 +733,15 @@ variable {M Bf Rn Rw Ow : Type}
 form, including its existing deferred ACK credit. -/
 theorem onTime_backoff_of_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {before after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc next : Inc Msg} {reduced : Bool}
     (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (post : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
-    (postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (postReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
     (postRows : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l es s.clock.val i before after init inc next)

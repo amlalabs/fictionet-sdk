@@ -528,7 +528,7 @@ theorem prepare_selected_row
 /-- A chosen length is enough for the public header: of the chosen owed reply, or of the
 chosen row's segment. -/
 theorem prepare_some_of_choose_len
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s chosen : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (len : Usize) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (choice : Tcp.choose_len mem s now = ok (some len, chosen)) :
@@ -553,7 +553,7 @@ theorem prepare_some_of_choose_len
 queue after any deferred-row clear. When no offer is selected, prepare clears the
 prepared slot and returns no header. -/
 theorem prepare_of_row_offers_when_empty
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -583,7 +583,7 @@ theorem prepare_of_row_offers_when_empty
 #print axioms prepare_of_row_offers_when_empty
 
 theorem cold_scan_of_full_queue_on_quiet_rows
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))

@@ -48,7 +48,7 @@ private theorem mod_add_ne {cap st k len : Nat} (hst : st < cap) (hk : k < len) 
 /-- `cookie_queued_step` at a named witness `cs`: the queued host keeps the row
 table of `s` and the witness (`RowsSameAt`). -/
 theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s after s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network)
@@ -78,7 +78,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     -- No TCB and no record in LISTEN takes the pair: what the lookup finding
     -- nothing reads as.
     (hno : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
@@ -92,7 +92,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hdown : ∀ t r bs,
       List.Forall₂ tcpReading.down (downs xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
@@ -162,7 +162,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hadv_le, -⟩ := TcpLayerCookieAdvertised.advertised_device net deviceMtu
     hRel.clock_inv.device_mtu_range hdev
   have hok : Cookie.SynAckOk (tcpCookieTag k) (TcpSegmentRfc.netOf ends.network)
-      (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR (form.clock l now) arr.seg r := by
+      (tcpNamedConfigOf config.receive_bytes deviceMtu key).host.mmsR (form.clock l now) arr.seg r := by
     rw [hclock_eq]
     exact cookie_synAckOk { key := k } ends sg (peerMssOf net decoded) adv eff sequence arr.seg _
       hsyn hfl hseq (by rw [hsrc, hremp]) (by rw [hdst, hlocp]) hpeer hissue hadv
@@ -222,7 +222,7 @@ first lookup found and the relation holds at the host `s` the tick left
 (log `l ++ events`): the second lookup found nothing on `s`, and
 `cookie_overflow` queued a cookie there. -/
 theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network)
@@ -251,7 +251,7 @@ theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
     -- No TCB and no record in LISTEN takes the pair: what the lookup finding
     -- nothing reads as.
     (hno : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+      HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
@@ -265,7 +265,7 @@ theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hdown : ∀ t r bs,
       List.Forall₂ tcpReading.down (downs xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :

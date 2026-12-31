@@ -56,7 +56,7 @@ private theorem udpPull_at {facts : Udp.Host.Facts} (time : Nat) (events : List 
 
 private theorem udpPull_own_base {facts : Udp.Host.Facts} {event : Udp.Host.ResolutionEvent Msg} :
     (udpPullForm facts).Own (.base event) ↔ (BaseForm facts).Own event := by
-  change (event.below = [] ∧ event.above.map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit) = []) ↔
+  change (event.below = [] ∧ event.above.map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call UdpAsk) = []) ↔
     (event.below = [] ∧ event.above = [])
   simp
 
@@ -176,7 +176,7 @@ private theorem udpPull_held
     refine ⟨?_, udpPull_at _ _, ?_⟩
     · have after := udpPull_append_base base before (events := es ++ extra) (step := [.below b] ++ step)
         (by simpa only [List.append_assoc] using related)
-      simpa only [List.map_append, List.map_cons, List.map_nil, liftUdpHistory, List.append_assoc] using after
+      simpa only [List.map_append, List.map_cons, List.map_nil, liftUdpHistory_below, List.append_assoc] using after
     · rw [udpPull_clock]
       apply udpPull_onTime (udpPullLog_map_base extra)
       simpa only [udpPullLog_append, udpPullLog_map_base] using onTime
@@ -216,7 +216,7 @@ theorem udp_meets_rfc_with_report_pull
       ⟨es, after, _, onTime, held, refused⟩ | ⟨_, _, control, _⟩
     · refine ⟨es.map .base, fun hn => ?_, udpPull_at _ _, ?_, fun isHeld => ?_,
         fun x isUp why holds => ?_⟩
-      · simpa only [List.map_cons, liftUdpHistory, udpPull_answer_lift] using
+      · simpa only [List.map_cons, liftUdpHistory_below, udpPull_answer_lift] using
           udpPull_append_base base before (after hn)
       · rw [udpPull_clock]
         exact udpPull_onTime (udpPullLog_map_base es) onTime
@@ -251,16 +251,16 @@ theorem udp_meets_rfc_with_report_pull
       rw [run, bind_ok]
       rfl
     | inr marker =>
-      cases marker
+      obtain rfl : marker = .report := admitted
       obtain ⟨report, next, es, run, after, _, onTime, _⟩ := base.pull now before.2
       obtain ⟨below, above, made, down⟩ := Kept.step (base.kept before.2) (base.kept after)
       have kept := kept_append_udp_addressed_pull before.1 (base.kept after).allowed
         (by cases report <;> exact below) (by cases report <;> exact above) made
         (List.length_eq_zero_iff.mp (down.length_eq.symm.trans (by cases report <;> rfl)))
-      refine ⟨.inr report, next, udpAddressedPullEvents report es, ?_, ⟨kept, ?_⟩, udpPull_at _ _, ?_⟩
+      refine ⟨.inr (.pulled report), next, udpAddressedPullEvents report es, ?_, ⟨kept, ?_⟩, udpPull_at _ _, ?_⟩
       · change (do
           let (x, next) ← (UdpTakes).pull s now
-          ok (Sum.inr x, next)) = ok (.inr report, next)
+          ok (Sum.inr (UdpAskAnswer.pulled x), next)) = ok (.inr (.pulled report), next)
         rw [run, bind_ok]
         rfl
       · simpa only [udpPullLog_append, udpPullLog_addressed_pull, projectUdpHistory_append,

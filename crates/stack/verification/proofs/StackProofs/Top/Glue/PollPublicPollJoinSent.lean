@@ -17,7 +17,7 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
   lower := at_.lower
   tcp := by have := at_.tcp; unfold PublicTcpReached at this ⊢; rw [← host] at this; exact this
   udp := ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible, at_.udp.carrier.aligned⟩,
-    at_.udp.aligned, at_.udp.ledger, at_.udp.rooms, at_.udp.queues, at_.udp.order⟩
+    at_.udp.aligned, at_.udp.ledger, at_.udp.rooms, at_.udp.order⟩
   crossed := at_.crossed
   synced := at_.synced.imp_left (·.withTcp (congrArg (·.device_mtu) host))
   linkLeft := at_.linkLeft

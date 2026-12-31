@@ -33,6 +33,16 @@ structure PlacesFor (asked : sockets.layout.TcpBuffers) (places : sockets.layout
   scoreboard : places.scoreboard.val = asked.send_bytes.val / 1072 + 1
   flights : places.flights.val = 2 * (asked.send_bytes.val / 17 + 2)
 
+/-- A socket's memory is of one size. -/
+theorem PlacesFor.one {asked : sockets.layout.TcpBuffers} {places places' : sockets.layout.TcpPlaces}
+    (first : PlacesFor asked places) (second : PlacesFor asked places') : places = places' := by
+  cases places; cases places'
+  obtain ⟨rfl, rfl, rfl, runs, flights⟩ := first
+  obtain ⟨rfl, rfl, rfl, runs', flights'⟩ := second
+  cases UScalar.eq_of_val_eq (runs.trans runs'.symm)
+  cases UScalar.eq_of_val_eq (flights.trans flights'.symm)
+  rfl
+
 /-- Each socket of the groups, the first group's first, with its sizes. -/
 def eachOf {B : Type} (groups : Slice (Usize × B)) : List B :=
   groups.val.flatMap fun group => List.replicate group.1.val group.2

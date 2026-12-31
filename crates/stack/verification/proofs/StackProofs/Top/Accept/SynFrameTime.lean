@@ -48,7 +48,7 @@ theorem CallRan.went_at (c : CallRan codeOffsets s n call m next seen entries ca
 
 /-- Adding a call records its frames in order and dates its transmitted segments. -/
 theorem CallRan.frameClocksAfter (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    {told : Program} (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step) :
+    {told : Program} (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) :
     DialFrameClocks s.medium
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
       (r.and (recordsSeen seen items)) := by

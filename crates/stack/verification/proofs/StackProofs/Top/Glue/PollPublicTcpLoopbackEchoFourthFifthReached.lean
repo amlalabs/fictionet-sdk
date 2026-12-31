@@ -44,7 +44,7 @@ structure LoopbackTcpEchoFourthFifth
   inputChanged : ifc.changed = false
   inputConfig : ss.config_gen = ifc.stack.config_gen
   inputUdpErr : ss.udp.udp.send_error = none
-  inputUdpCount : ss.udp.count = 0#usize
+  inputNoUdp : NoUdpSocket ss.udp
   spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false
   fourth : LoopbackTcpEchoAckPoll ifc ss packet true receiver serverSent extra
   app : LoopbackTcpEchoClientApplication fourth.socketsAfter clientHandle
@@ -68,7 +68,7 @@ structure LoopbackTcpEchoFourthFifth
   finalCookie : fifth.socketsAfter.tcp.host.cookie_sent_at = none
   finalCount : fifth.socketsAfter.tcp.count ≠ 0#usize
   finalUdpErr : fifth.socketsAfter.udp.udp.send_error = none
-  finalUdpCount : fifth.socketsAfter.udp.count = 0#usize
+  finalNoUdp : NoUdpSocket fifth.socketsAfter.udp
   serverPeer : serverAcked.incarnation.ends =
     { network := loopbackFinalAckNet
       local_port := receiver.incarnation.ends.remote_port
@@ -96,7 +96,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     (cookie : previousRx.cookie_sent_at = none)
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoFourthFifth third.ifcAfter third.socketsAfter third.frame
@@ -159,7 +159,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
       clientReceive.txMaxLen⟩
     now := clientReceive.now }
   obtain ⟨fourth⟩ := bare_ip_loopback_tcp_echo_fourth_poll_from_take third receiver receiverFields
-    flows segment segmentVal take now changed synced udpErr udpCount tcpCount pending spareQuiet
+    flows segment segmentVal take now changed synced udpErr noUdp tcpCount pending spareQuiet
   have clientLookup := row_of_of_same_entries third.readback.tcpEntries lookup
   obtain ⟨app⟩ := bare_ip_loopback_tcp_echo_client_application_after_ack fourth clientHandle out outFits
     clientLookup (fresh.of_same third.readback.tcpEntries) receiverFields clientReady.owned rxStart rxCap rxWf rxBytes
@@ -214,7 +214,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     (by change app.read.tcp.host.micros = _; rw [app.host]; exact fourth.readback.hostMicros) tr prepared (third.readback.now.trans now)
     (third.readback.changed.trans changed)
     (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
-    (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
+    (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact noUdp)
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending)
     wake owes clientWake spareQuiet
   have peerSendNext : receiver.incarnation.send.next = serverAcked.incarnation.recv.next := by
@@ -264,13 +264,13 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     inputNow := third.readback.now.trans now, inputChanged := third.readback.changed.trans changed
     inputConfig := third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm)
     inputUdpErr := by rw [third.readback.udp]; exact udpErr
-    inputUdpCount := by rw [third.readback.udp]; exact udpCount
+    inputNoUdp := by rw [third.readback.udp]; exact noUdp
     spareQuiet, fourth, app, serverAcked, hostRx, hostExact := rfl, fifth
     serverUna := una, serverNext, serverMax := max, serverSentEmpty := empty
     serverRecvBuffer := buffer, serverRecv := recv, serverOwes := owes, serverWake := wake
     serverReadback, finalCookie := fifth.readback.hostCookie.trans appCookie
     finalCount, finalUdpErr := by rw [finalUdp]; exact udpErr
-    finalUdpCount := by rw [finalUdp]; exact udpCount
+    finalNoUdp := by rw [finalUdp]; exact noUdp
     serverPeer, peerSendNext, peerRecvNext }⟩
 
 /-- Keep the state and the original owned client handle from the earlier
@@ -303,7 +303,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
     (cookie : host.cookie_sent_at = none)
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
     (synced : ss.config_gen = ifc.stack.config_gen)
-    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoFourthFifth third.ifcAfter third.socketsAfter third.frame
@@ -322,8 +322,8 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
     (second.readback.changed.trans (first.readback.changed.trans changed)) config
     (by rw [app.consumedState]; change second.socketsAfter.udp.udp.send_error = none
         rw [second.readback.udp, first.readback.udp]; exact udpErr)
-    (by rw [app.consumedState]; change second.socketsAfter.udp.count = 0#usize
-        rw [second.readback.udp, first.readback.udp]; exact udpCount)
+    (by rw [app.consumedState]; change NoUdpSocket second.socketsAfter.udp
+        rw [second.readback.udp, first.readback.udp]; exact noUdp)
     (by rw [app.consumedState]; change second.socketsAfter.tcp.count ≠ 0#usize
         rw [second.readback.tcpCount, first.readback.tcpCount]; exact tcpCount)
     (by
@@ -351,7 +351,7 @@ theorem LoopbackTcpEchoFourthFifth.firstClose
     (by rw [result.receiverTimeWait]; exact positive)
     (by rw [result.receiverIdleTimer]; exact positive) result.receiverRto result.serverWake
     result.serverOwes result.spareQuiet result.inputPending result.inputNow result.inputChanged
-    result.inputConfig result.inputUdpErr result.inputUdpCount
+    result.inputConfig result.inputUdpErr result.inputNoUdp
 
 #print axioms bare_ip_loopback_tcp_echo_fourth_fifth_after_third
 #print axioms bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application

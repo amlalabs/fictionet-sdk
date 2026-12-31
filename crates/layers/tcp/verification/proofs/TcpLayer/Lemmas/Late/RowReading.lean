@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace TcpLayerLate
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {own cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {h : List LayerEv}
 
@@ -39,10 +39,10 @@ theorem fronts_view {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
 /-- The last logs of two readings have the same events. They end with one tail, after fronts that start no timer and
 show the sender the same. -/
 theorem fronts_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc₀ inc : Inc Msg} (last₀ : (own nm).getLast? = some inc₀)
     (last : (cs nm).getLast? = some inc) (tcb₀ : Uniq.tcbsOf inc₀ ≠ []) (tcb : Uniq.tcbsOf inc ≠ []) :
@@ -67,10 +67,10 @@ theorem fronts_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s 
 /-- The connection has a row. The row's log has the events of `inc`'s, the same text sent and the same CLOSE called, and
 both shift the window alike. -/
 theorem row_same_events (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ [])
@@ -101,10 +101,10 @@ theorem row_same_events (rel : TcpTopRel mem laws config key cookieKey deviceMtu
 /-- The log of the connection's row and `inc`'s end with one tail, and both show the sender the same after as much of
 it. -/
 theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ [])
@@ -126,10 +126,10 @@ theorem log_alike_of_row (rel : TcpTopRel mem laws config key cookieKey deviceMt
 
 /-- The connection has a row, and `log_alike_of_row` holds of it. -/
 theorem row_log_alike (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
-    (reads₀ : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads₀ : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) own (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s own l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) (tcb : Uniq.tcbsOf inc ≠ [])

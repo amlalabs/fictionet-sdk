@@ -77,19 +77,17 @@ private theorem through_meets : ReadsThroughMeet nativeReads where
     simp only [nativeReads, udp_lent, lent, Std.bind_ok, Std.uncurry, reads, same, udp_peek_slice_eq n out names,
       showing]
   waiting _ n listener none := by
-    refine ⟨?_, ?_, ?_⟩
-    · simp only [listener_through (listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl), none, Std.bind_ok]
-    · simp only [listener_through (listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl), none, Std.bind_ok]
-    · simp only [listener_through (listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl), none, Std.bind_ok]
-  listenerStatus _ n listener _ row := by
-    simp only [listener_through (listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl), row, showing,
-      Std.bind_assoc, Std.bind_ok, lentBy]
-  isListening _ n listener _ row := by
-    simp only [listener_through (listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl), row, showing,
-      Std.bind_assoc, Std.bind_ok, lentBy]
-  listenerOptions _ n listener _ row := by
-    simp only [listener_through (listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl), row, showing,
-      Std.bind_assoc, Std.bind_ok, lentBy]
+    simp only [listener_through (listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl),
+      listener_through (listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl),
+      listener_through (listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl), sockets.listener.TcpSockets.listener_status,
+      sockets.listener.TcpSockets.listener_options, none, showing, told, Option.any_none, Std.bind_ok, and_self]
+  listenerStatus _ n listener := by
+    simp only [listener_through (listener_view_status_eq (sharedRef _) (sharedRef _) rfl rfl), showing]
+  isListening _ n listener := by
+    simp only [listener_through (listener_view_is_listening_eq (sharedRef _) (sharedRef _) rfl rfl), showing, Std.bind_assoc,
+      Std.bind_ok]
+  listenerOptions _ n listener := by
+    simp only [listener_through (listener_view_options_eq (sharedRef _) (sharedRef _) rfl rfl), showing]
 
 /-- A program that reads a socket through `tcp_mut`, `udp_mut` or `listener_mut` gets what the stack's call
 gives, and the network and the listener stay as they were. -/

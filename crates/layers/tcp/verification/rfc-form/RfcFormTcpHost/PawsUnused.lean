@@ -650,7 +650,7 @@ theorem recReads : RecReads exWireCfgOf 0 0 ecfg (events used) (reading used 1) 
     exact connection_ok used
 
 /-- The log meets the host's rules as well: a reading without PAWS is one of `HostReads`. -/
-theorem hostReads : HostReads exWireCfgOf 0 0 ecfg (hostLog used) (reading used) := by
+theorem hostReads : HostReads (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg (hostLog used) (reading used) := by
   refine ⟨fun nm named => ?_, ?_⟩
   · obtain rfl := hostLog_names used named
     rw [host_subLog]
@@ -717,7 +717,7 @@ theorem hostReads : HostReads exWireCfgOf 0 0 ecfg (hostLog used) (reading used)
 /-- A log of a connection with Timestamps, read as one that does not use PAWS, meets today's
 rules, and the segment older than TS.Recent has the verdict of the window. -/
 theorem reads_without_paws :
-    HostReads exWireCfgOf 0 0 ecfg (hostLog false) (reading false) ∧
+    HostReads (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg (hostLog false) (reading false) ∧
       (∀ c ∈ reading false 1, c.agreed.tsOk = true ∧ c.agreed.pawsEnabled = false) ∧
       (old false).d.verdict = .outsideWindow ∧ (old false).d.tsVal = some 99 ∧
       (tsState (agreedStamps false) ((segments false).take 3)).any (fun c =>

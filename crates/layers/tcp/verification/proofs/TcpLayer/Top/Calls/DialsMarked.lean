@@ -27,6 +27,7 @@ set_option autoImplicit false
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s₀ s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {now : U64}
 
@@ -131,7 +132,7 @@ private theorem dial_or_offer_rows (laws : TcpStorageLaws mem) {call answer} (wh
   refine (RowsRel.of_rows (R := fun _ old row => row = old) (fun _ _ => rfl) (step_clock_rows clock).1).comp
     (S := fun _ => DialKept s'.text_untimed) ?_ fun _ _ _ _ same kept => same ▸ kept
   rcases which with ⟨_, rfl⟩ | dials
-  · exact .of_host_set laws .refl (fun _ _ applied =>
+  · exact .of_host_set laws (fun _ => .refl) (fun _ _ applied =>
       have kept := DialKept.of_offer applied; ⟨kept, kept.listens, kept.dial⟩) run
   · cases call <;> first
       | exact dials.elim
@@ -140,8 +141,8 @@ private theorem dial_or_offer_rows (laws : TcpStorageLaws mem) {call answer} (wh
 /-- A call of the application. -/
 theorem DialsMarked.of_host_call (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall} {a : TcpSettleAnswer}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) : DialsMarked mem s' := by
-  refine marked.of_rows (call_keeps_mark run) ?_
+    (run : (tcpHostApiWithSettleOn mem memoryOf deviceMtu).call s now q = ok (a, s')) : DialsMarked mem s' := by
+  refine marked.of_rows (call_keeps_mark laws run) ?_
   by_cases which : ∃ call, q = .inl call ∧ (OffersEcn call.1 ∨ Dials call.1)
   · obtain ⟨⟨call, _⟩, rfl, which⟩ := which
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
@@ -154,8 +155,9 @@ theorem DialsMarked.of_host_call (marked : DialsMarked mem s)
          exact (rows host).back)
       | simp [OffersEcn, Dials] at which
   · obtain ⟨-, _, inv, -⟩ := rel
-    exact kept_back <| settle_call_kept inv run (fun call is offers => which ⟨call, is, .inl offers⟩)
-      fun call is dials => which ⟨call, is, .inr dials⟩
+    have rows := (settle_call_rows (scope := ⟨0, False, False, True⟩) inv run
+      (fun call is offers => which ⟨call, is, .inl offers⟩) fun call is dials => which ⟨call, is, .inr dials⟩).2
+    exact fun i row slot => (rows i row slot).imp fun _ => .imp_right fun ⟨mark, number⟩ => .of_kept number mark id id
 
 /-- The row that `prepare` chose has its number. -/
 theorem prepared_numbered (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
@@ -258,7 +260,7 @@ theorem DialsMarked.of_waiting (marked : DialsMarked mem s)
 /-- Every call from a host of TCP's relation keeps `DialsMarked`. -/
 theorem dials_marked_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop}
     (tcp : ∀ {s l h}, Rel s l h → TcpRel mem laws config key cookieKey deviceMtu s l h) :
-    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (tcpForm config key cookieKey deviceMtu)
+    KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem memoryOf deviceMtu) (tcpForm config key cookieKey deviceMtu)
       tcpReadingWithSettle Rel fun s _ _ => DialsMarked mem s where
   grows _ _ _ _ _ marked := marked
   arrive _ _ _ marked run _ _ _ :=

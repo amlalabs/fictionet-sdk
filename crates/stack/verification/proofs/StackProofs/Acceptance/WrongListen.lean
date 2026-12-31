@@ -78,17 +78,17 @@ theorem refusesListen_refuted (sources : fictionet_layer_link.Sources) (ports : 
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports ipv4Ids
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.listen h minted ⟨none, 80#u16⟩) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, _, tellsY⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, callX, callY, _, tells, _, tellsY⟩ :=
     two_calls meets start add (.listen h minted ⟨none, 80#u16⟩ answer next ran)
   rw [is] at callX
   obtain ⟨has, none_, _⟩ := added_knows tells callX
-  have tcp := tellsY.1
+  have tcp := tellsY.1.1
   rw [show _ = ProgramCall.tcpListen h ⟨none, 80#u16⟩ (.Err .InvalidState) from callY] at tcp
   cases tcp.2.1 with
   | busy has => obtain ⟨_, named, _⟩ := has; cases named.symm.trans none_
   | reset full => obtain ⟨_, _, named, _⟩ := full; cases named.symm.trans none_
   | names used =>
-    have quiet := tells.1
+    have quiet := tells.1.1
     rw [callX] at quiet
     refine names_no_reason (fun c mem => ?_) used
     have around := tcp.1 c (userCalls_append quiet.1 ▸ mem)

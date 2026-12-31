@@ -1,11 +1,12 @@
 import LayerRfc.Restrict
 import UdpLayer.Effect.Refused
+import UdpLayer.Lemmas.NoHangs.Measure
 import UdpLayer.Top.NewRowsUnbound
 import UdpLayer.Top.PutOffRequests
 
-/-! # Every send queue keeps the size it was configured with
+/-! # Every send queue keeps the size it was made with
 
-`queues_within_new`: a new host's send queues have the places and the octets its configuration gives them.
+`queues_within_new`: a new host's send queues have the places of the queues it was made with.
 `queues_within_kept`: every call of the layer keeps that. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
@@ -15,22 +16,22 @@ set_option autoImplicit false
 
 namespace UdpLayerTop
 
-variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cfg} {n : Usize} {E T : Nat}
+variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cfg} {n : Usize} {E : Usize → Nat} {T : Nat}
 
 theorem queues_within_new (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {config : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD} {s : Udp X M P R AD}
     (new : Udp.new mem config host arenas = ok (some s)) {q : Udp.Host.Run} {ups : List Up'} (sim : Sim mem c s q ups n) :
-    QueuesWithin mem config.entries.val config.payload_bytes.val s := by
+    QueuesWithin mem (fun i => UdpLayerNoHangs.rowSize mem (UdpLayerNoHangs.places mem) n arenas.rows i.val) Usize.max s := by
   intro i sock read
   have inside : i.val < n.val := by
     by_contra past
     cases Library.ok_inj ((rows.2.2.1 _ n i sim.count (Nat.le_of_not_lt past)).symm.trans read)
-  obtain ⟨_, _, _, tx⟩ := (sim.rows.choose_spec.1 i sock inside read).tx
-  obtain ⟨_, metas, places⟩ := udp_new_rows_places mem rows new read
-  obtain ⟨_, payload, octets⟩ := udp_new_rows_octets mem rows new read
-  obtain rfl := Library.ok_inj (metas.symm.trans tx.view.hmeta)
-  obtain rfl := Library.ok_inj (payload.symm.trans tx.view.hpay)
-  exact ⟨_, _, _, tx.view, places.le, octets.le⟩
+  obtain ⟨_, _, payload, tx⟩ := (sim.rows.choose_spec.1 i sock inside read).tx
+  obtain ⟨old, was, metas, _⟩ := udp_new_rows_memory mem rows new read
+  refine ⟨_, _, _, tx.view, le_of_eq ?_, payload.property⟩
+  dsimp only
+  rw [UdpLayerNoHangs.rowSize_of inside was]
+  rw [Option.elim_some, UdpLayerNoHangs.places, ← metas, Udp.Host.readOr_ok _ tx.view.hmeta]
 
 /-- One more datagram waits: the queue is the same. -/
 private theorem deferred_within (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s s' : Udp X M P R AD} {now : U64}

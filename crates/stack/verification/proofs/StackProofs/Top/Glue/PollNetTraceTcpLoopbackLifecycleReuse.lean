@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRefused
+import StackProofs.Effect.Sockets.TcpAddFirst
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 
 /-! # The row of an old handle, given out again
@@ -9,6 +10,7 @@ the new handle names it. This holds for any sockets and any row, so for both end
 connection. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackEffect.StorageSliceVec (vecTcpStorageLaws)
 
 set_option autoImplicit false
 
@@ -30,7 +32,7 @@ structure RowAgain {old client : sockets.TcpHandle} {data out : Slice U8} {ss : 
 
 theorem Reuse.rowAgain {old client : sockets.TcpHandle} {data out : Slice U8} {ss : Net.Sockets}
     (r : Reuse old client data out ss) {before : sockets.TcpEntry}
-    (rows : ∀ count, sockets.tcp.TcpSockets.rows Net.tcp ss.tcp = ok count → count.val ≤ U32.max)
+    {rows : Usize} (counted : sockets.tcp.TcpSockets.rows Net.tcp ss.tcp = ok rows)
     (entry : ss.tcp.entries.val[old.row.val]? = some before)
     (given : sockets.tag_of ss.tcp.set before.generation = ok old.tag) (unnamed : before.tag ≠ old.tag)
     (row : r.handle.row = old.row) : RowAgain r := by
@@ -46,16 +48,17 @@ theorem Reuse.rowAgain {old client : sockets.TcpHandle} {data out : Slice U8} {s
     refine tcpSockets_row_of_err_of_ne (read ss) fun e here => ?_
     cases Option.some.inj (entry_.symm.trans here)
     exact unnamed
-  obtain ⟨tag, handle, names, notAfter, _⟩ :=
-    socketSet_add_tcp_same_slot_reuse_fresh Net.storage.tcpEntries (read ss) rows given
-      (fun e here => by cases Option.some.inj (entry_.symm.trans here); rfl) r.add row
-  obtain ⟨_, _, _, _, _, _, _, slot, entries, was, now, _, slotCast, atWas, atNow, _, _, _, nowTag, nowGeneration,
-    _, readAfter, _⟩ := socketSet_add_tcp_ok_spec Net.storage.tcpEntries (read ss) rows r.add
-  obtain rfl := Library.ok_inj ((read r.reused).symm.trans readAfter)
-  rw [row] at slotCast names
-  subst slotCast
-  exact ⟨refused_of_names r.stale.minted notBefore, refused_of_names r.stale.minted notAfter, row, names, tag, handle,
-    was, now, (at_ _).symm.trans atWas, (at_ _).symm.trans atNow, nowGeneration, nowTag⟩
+  obtain ⟨is, _, _, _, _, taken⟩ := StackEffect.add_tcp_took vecTcpStorageLaws Net.storage.tcpEntries rfl counted r.add
+  obtain ⟨tag, names, notAfter, _⟩ := taken.fresh (old := old) (by
+    cases Library.ok_inj ((read ss).symm.trans taken.read)
+    cases Option.some.inj (entry_.symm.trans (row ▸ taken.was))
+    rw [is]; exact given) row
+  cases Library.ok_inj ((read ss).symm.trans taken.read)
+  cases Option.some.inj (entry_.symm.trans (row ▸ taken.was))
+  have now := taken.now
+  rw [← Library.ok_inj ((read r.reused).symm.trans taken.left), row] at now
+  exact ⟨refused_of_names r.stale.minted notBefore, refused_of_names r.stale.minted notAfter, row, row ▸ names, tag,
+    fun same => tag (congrArg (·.tag) same), _, _, entry, (at_ _).symm.trans now, taken.grown, rfl⟩
 
 #print axioms Reuse.rowAgain
 

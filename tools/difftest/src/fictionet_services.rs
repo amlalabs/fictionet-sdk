@@ -22,13 +22,6 @@ impl Services {
     }
 }
 
-impl Services {
-    /// Whether the services hold no socket.
-    fn is_empty(&self) -> bool {
-        self.dhcp.is_empty() && self.dns.iter().all(|r| r.bindings.is_empty())
-    }
-}
-
 impl ServiceTiming for Services {
     fn poll(&mut self, net: &mut HostNet, now: Instant, ports: &[u16]) -> bool {
         let mut sent = false;
@@ -95,7 +88,7 @@ impl Host {
 
     fn service_dhcp_socket(&mut self) -> usize {
         let net = &mut self.net;
-        let socket = net.bind_udp(68).expect("the host's network binds port 68");
+        let socket = net.bind_udp(68, UDP, UdpOptions::new()).expect("the host's network binds port 68");
         let socket = match net.start_bootstrap(socket) {
             Ok(boot) => DhcpSocket::Acquiring(boot),
             Err(refused) => DhcpSocket::Plain(refused.into_socket()),
@@ -523,7 +516,7 @@ impl Resolver {
             return at;
         }
         let socket = net
-            .bind_udp(local)
+            .bind_udp(local, UDP, UdpOptions::new())
             .expect("the resolver chose a bound source port");
         self.bindings.push((handle, socket, local));
         self.bindings.len() - 1

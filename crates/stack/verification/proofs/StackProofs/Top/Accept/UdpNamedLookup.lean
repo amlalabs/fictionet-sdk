@@ -38,6 +38,27 @@ theorem udp_selected_named {handle : sockets.UdpHandle} (minted : handle.tag ≠
   obtain ⟨place, entries, entry, read, here, tag⟩ := udp_selected selected
   exact ⟨entries, entry, read, here, place, minted, ⟨entries, read, by rw [← place]; exact here⟩, tag⟩
 
+/-- A handle that names an entry is not refused by the lookup. -/
+theorem udp_named_not_refused {table : p.UdpTable} {handle : sockets.UdpHandle} {es : Slice sockets.UdpEntry}
+    {e : sockets.UdpEntry} (read : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok es)
+    (here : es.val[handle.row.val]? = some e) (tag : e.tag = handle.tag)
+    (refused : sockets.udp.UdpSockets.row_of p.udp table handle = ok (.Err ())) : False := by
+  obtain ⟨entries, read', found⟩ := udpSockets_lookup p.storage.udpEntries table handle
+  cases Library.ok_inj (read.symm.trans read')
+  rcases found with ⟨-, other⟩ | ⟨slot, entry, selected, -⟩
+  · exact other e here tag
+  · cases Library.ok_inj (refused.symm.trans selected)
+
+/-- The handle of a socket the program holds selects its row. -/
+theorem UdpNamed.selects {handle : sockets.UdpHandle} {entry : sockets.UdpEntry} (named : UdpNamed before.sockets handle entry)
+    {slot : Usize} (place : slot.val = handle.row.val) : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry := by
+  obtain ⟨-, ⟨entries, read, here⟩, tag⟩ := named
+  obtain ⟨_, again, found⟩ := udpSockets_lookup p.storage.udpEntries before.sockets.udp handle
+  rcases found with ⟨refused, -⟩ | ⟨slot', _, selected, place', -⟩
+  · exact (udp_named_not_refused read here tag refused).elim
+  · obtain rfl : slot' = slot := UScalar.eq_of_val_eq (place'.trans place.symm)
+    exact ⟨selected, place, ⟨entries, read, by rw [place]; exact here⟩, tag⟩
+
 #print axioms udp_selected_named
 
 end StackAccept

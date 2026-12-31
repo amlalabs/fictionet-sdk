@@ -47,10 +47,16 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | hasGroup6 (group : U128)
   | udpMaxSizes (source : fictionet_core.addresses.Address) (remote : fictionet_core.addresses.Address) (tos :
     U8)
-  | addTcp
+  | addTcp (buffers : sockets.layout.TcpBuffers)
   | removeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | releaseTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-  | accept (listener : sockets.listener.Listening) (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
+  | openListener («local» : sockets.ListenEndpoint) (backlog : Usize) (buffers : sockets.layout.TcpBuffers)
+    (options : sockets.tcp.TcpOptions)
+  | accept (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+  | closeListener (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+  | abortListener (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+  | setListenerOptions (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (options : sockets.tcp.TcpOptions)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
   | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : addresses.Endpoint) (endpoint :
     sockets.ListenEndpoint)
@@ -66,9 +72,11 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
   | tcpStatus (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | tcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+  | listenerStatus (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+  | listenerOptions (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
   | tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (max : Usize)
   | tcpPeekSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (out : Slice U8)
-  | addUdp
+  | addUdp (buffers : sockets.layout.UdpBuffers)
   | removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
@@ -168,15 +176,34 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : Bool), iface.settings.InterfaceOf.has_group6 p.link.mem p.ip.mem before.ifaceState group = ok answer
   | .udpMaxSizes source remote tos =>
     ∃ (answer : Usize × Usize), iface.settings.InterfaceOf.udp_max_sizes p.link.mem p.ip.mem before.ifaceState source remote tos = ok answer
-  | .addTcp =>
+  | .addTcp buffers =>
     ∃ (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets),
-      sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)
+      sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)
   | .removeTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets), sockets.SocketSet.remove_tcp
       p.tcp p.udp before.sockets handle = ok (answer, next)
   | .releaseTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets),
       sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)
+  | .openListener «local» backlog buffers options =>
+    ∃ (answer : core.result.Result sockets.listener.Listening sockets.listener.OpenError) (next : p.Sockets),
+      sockets.listener.SocketSet.listen p.tcp p.udp before.sockets «local» backlog buffers options = ok (answer, next)
+  | .closeListener listener _ =>
+    ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets),
+      sockets.listener.SocketSet.close_listener p.tcp p.udp before.sockets listener = ok (answer, next)
+  | .abortListener listener _ =>
+    ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets),
+      sockets.listener.SocketSet.abort_listener p.tcp p.udp before.sockets listener = ok (answer, next)
+  | .setListenerOptions listener _ options =>
+    ∃ (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable)
+      (kept : sockets.listener.Listening), sockets.calls.TcpCallsMutATcpSockets.set_listener_options p.tcp
+      before.sockets.tcp listener options = ok (answer, next, kept)
+  | .listenerStatus listener _ =>
+    ∃ (answer : core.result.Result (Option sockets.tcp.TcpStatus) sockets.InvalidHandle),
+      sockets.listener.TcpSockets.listener_status p.tcp before.sockets.tcp listener = ok answer
+  | .listenerOptions listener _ =>
+    ∃ (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle),
+      sockets.listener.TcpSockets.listener_options p.tcp before.sockets.tcp listener = ok answer
   | .accept listener _ =>
     ∃ (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) (next : p.Sockets)
       (kept : sockets.listener.Listening),
@@ -232,9 +259,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .tcpPeekSlice handle _ out =>
     ∃ (answer : core.result.Result Usize sockets.tcp.RecvError) (next : p.TcpTable) (filled : Slice U8),
       sockets.calls.TcpCallsMutATcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)
-  | .addUdp =>
+  | .addUdp buffers =>
     ∃ (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets),
-      sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)
+      sockets.SocketSet.add_udp p.tcp p.udp before.sockets buffers = ok (answer, next)
   | .removeUdp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets), sockets.SocketSet.remove_udp
       p.tcp p.udp before.sockets handle = ok (answer, next)

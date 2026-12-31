@@ -170,11 +170,14 @@ def borrowTcpSocketsMemory :
       (Slice fictionet_layer_tcp.assemble.Run)
       (Slice (fictionet_layer_tcp.conn.Conn (Slice U8) (Slice fictionet_layer_tcp.assemble.Run)))
       (Slice fictionet_layer_tcp.Owed) where
+  AT_OPEN := ok false
   fictionet_layer_tcpmemoryMemoryInst := borrowTcpMemory
   coreconvertAsRefSelf_EntriesSliceTcpEntryInst :=
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_EntriesSliceTcpEntryInst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
+  row_memory rows _ := ok (none, rows)
+  grow rows entries := ok (false, rows, entries)
 
 /-- Borrowed `&mut [T]` `sockets.UdpMemory` matching `BorrowUdp<'a, ACQUIRE>`. -/
 def borrowUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
@@ -184,12 +187,14 @@ def borrowUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
       (Slice U8)
       (Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8)))
       UdpAddresses where
+  AT_OPEN := ok false
   fictionet_layer_udpmemoryMemoryInst := borrowUdpMemory boot
   coreconvertAsRefSelf_EntriesSliceUdpEntryInst :=
     core.convert.AsRefMut (Slice.Insts.CoreConvertAsRefSlice _)
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst :=
     core.convert.AsMutMut (Slice.Insts.CoreConvertAsMutSlice _)
-  grow rows entries _ := ok (false, rows, entries)
+  row_memory rows _ := ok (none, rows)
+  grow rows entries := ok (false, rows, entries)
   set_addresses _ next := ok next
 
 theorem borrowIpStorageLaws : IpStorageLaws borrowIpMemory where
@@ -333,9 +338,12 @@ def vecTcpSocketsMemory :
       (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
         (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)))
       (alloc.vec.Vec fictionet_layer_tcp.Owed) where
+  AT_OPEN := ok false
   fictionet_layer_tcpmemoryMemoryInst := vecTcpMemory
   coreconvertAsRefSelf_EntriesSliceTcpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_EntriesSliceTcpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
+  row_memory rows _ := ok (none, rows)
+  grow rows entries := ok (false, rows, entries)
 
 /-- Owned `Vec<T>` `sockets.UdpMemory` matching `OwnedUdp<ACQUIRE>`. -/
 def vecUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
@@ -346,10 +354,12 @@ def vecUdpSocketsMemory (boot : fictionet_layer_udp.Bootstrap) :
       (alloc.vec.Vec (fictionet_layer_udp.Socket (alloc.vec.Vec fictionet_layer_udp.Meta)
         (alloc.vec.Vec U8)))
       UdpAddresses where
+  AT_OPEN := ok false
   fictionet_layer_udpmemoryMemoryInst := vecUdpMemory boot
   coreconvertAsRefSelf_EntriesSliceUdpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsRefSlice _
   coreconvertAsMutSelf_EntriesSliceUdpEntryInst := alloc.vec.Vec.Insts.CoreConvertAsMutSlice _
-  grow rows entries _ := ok (false, rows, entries)
+  row_memory rows _ := ok (none, rows)
+  grow rows entries := ok (false, rows, entries)
   set_addresses _ next := ok next
 
 theorem vecIpStorageLaws : IpStorageLaws vecIpMemory where

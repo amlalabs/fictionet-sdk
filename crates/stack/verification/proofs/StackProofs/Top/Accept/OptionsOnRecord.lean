@@ -114,13 +114,13 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.madeCalls (saw : call.Saw m next se
   | nothing | receiveLimit => exact none_ rfl rfl
   | poll _ polls => exact nomatch still.symm.trans (PublicCall.handsUp_of_poll polls)
   | taken => cases still
-  | tcp _ made named steps _ _ onRecord _ ran =>
+  | tcp _ made named steps _ _ onRecord _ grown ran =>
     have last := named.sets_last kept
     refine ⟨made, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps made), by rwa [tcpRanSeen_tcpSteps], last, ?_⟩
     intro nm setting data why out there
     obtain ⟨row, slot, held⟩ := reached.set_held kept named there
     obtain ⟨pre, post, rfl⟩ := List.append_of_mem there
-    exact ran.1.closed_after_refused_set reached.tcp.1
+    exact ran.1.closed_after_refused_set (reached.tcp.grown grown).1
       (fun c later => (List.pairwise_cons.mp (List.pairwise_append.mp last).2.1).1 c later ⟨_, _, _, rfl⟩) slot
       held.generation held.owned
   | udp _ _ _ named | made _ _ _ _ named =>

@@ -206,9 +206,10 @@ theorem storedReads_along (o : Offsets) {s : Settings} {n : Nat} {before after :
 
 /-- **The reads of the hardware address and of the reassembly timeout, for the running stack.** A network
 the public constructor made and any trace of public calls from it. `StoredReadsTrue` asks `RecordsHold`. -/
-theorem stored_reads_run (o : Offsets) (tcpPlaces udpPlaces : Nat) {initial final : p.State}
+theorem stored_reads_run (o : Offsets) (tcpPlaces udpPlaces : Nat)
+    (queues : Nat → fictionet_layer_udp.memory.QueueSizes) {initial final : p.State}
     (start : PublicNetStart p initial) (calls : PublicTrace p initial final) : ∃ m, p.InitialModel start m ∧ PublicReached p initial m ∧
-      StoredReadsAlong o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length calls m := by
+      StoredReadsAlong o (startSettings start m tcpPlaces udpPlaces queues) m.linkLog.length calls m := by
   obtain ⟨m, made, reached⟩ := public_net_constructed_reached start
   exact ⟨m, made, reached, storedReads_along o calls reached rfl rfl rfl (starts_at_station start made reached)⟩
 

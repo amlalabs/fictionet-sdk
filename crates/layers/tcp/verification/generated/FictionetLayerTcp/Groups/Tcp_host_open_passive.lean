@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 public import FictionetLayerTcp.Groups.user_Conn_open_passive
 public import FictionetLayerTcp.Groups.bound_of
+public import FictionetLayerTcp.Groups.Tcp_has_memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,15 +43,12 @@ def Tcp.host_open_passive
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let b ← bound_of bound
-  let o ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-      self.rows row
-  let b1 := core.option.Option.is_none o
+  let b1 ← Tcp.has_memory memoryMemoryInst self row
   if b1
   then
-    ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-      fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
-  else
+    let o ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows row
     match o with
     | none =>
       let b2 ← Tcp.row_reusable memoryMemoryInst self row
@@ -131,5 +129,8 @@ def Tcp.host_open_passive
       | some e =>
         let te ← tcp_error_of e
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te, self)
+  else
+    ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+      fictionet_interface_streams.tcp.TcpError.InsufficientResources, self)
 
 end fictionet_layer_tcp

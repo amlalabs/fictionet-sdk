@@ -77,7 +77,7 @@ namespace TcpLayerTopDataArriveOtherGoKeptFinWait
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- The FIN-WAIT-1 / FIN-WAIT-2 step whose in-order text reaches a retained FIN, without its ACK
 class and its URG bit: a retained FIN (`KeptFin`), an acceptable segment whose in-order text reaches

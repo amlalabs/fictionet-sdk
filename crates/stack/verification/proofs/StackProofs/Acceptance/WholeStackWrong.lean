@@ -1,5 +1,7 @@
+import StackProofs.Acceptance.FixedMemory
 import StackProofs.Acceptance.WrongRuns
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Lemmas.VecTcpRows
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 
 /-! # Wrong answers
@@ -38,10 +40,13 @@ def refusesEvery : ProgramCall → ProgramCall
   | .group change _ => .group change false
   | .reassemblyTimeout asked _ => .reassemblyTimeout asked false
   | .hardware address _ => .hardware address false
-  | .tcpAdd _ => .tcpAdd (.Err ())
+  | .tcpAdd buffers _ => .tcpAdd buffers (.Err ())
   | .tcpListen h at_ _ => .tcpListen h at_ (.Err .InvalidState)
   | .tcpConnect h remote from_ _ => .tcpConnect h remote from_ (.Err .InvalidState)
   | .tcpAccept listener _ _ => .tcpAccept listener (.Err .InvalidHandle) listener
+  | .listenerOpen at_ backlog buffers options _ => .listenerOpen at_ backlog buffers options (.Err .Full)
+  | .listenerClose gently listener _ => .listenerClose gently listener (.Err ())
+  | .listenerOptions listener options _ _ => .listenerOptions listener options (.Err .InvalidHandle) listener
   | .tcpClose h _ => .tcpClose h .unknownHandle
   | .tcpAbort h _ => .tcpAbort h (.Err ())
   | .tcpRelease h _ => .tcpRelease h (.Err ())
@@ -55,7 +60,7 @@ def refusesEvery : ProgramCall → ProgramCall
   | .tcpConsume h count _ => .tcpConsume h count (.Err .InvalidCount)
   | .tcpError h _ => .tcpError h (.Err ())
   | .tcpAbandoned h _ => .tcpAbandoned h (.Err ())
-  | .udpAdd _ => .udpAdd (.Err ())
+  | .udpAdd buffers _ => .udpAdd buffers (.Err ())
   | .udpBind h at_ _ => .udpBind h at_ (.Err .InUse)
   | .udpClose h _ => .udpClose h (.Err ())
   | .udpOptions h options _ => .udpOptions h options (.Err .InvalidHandle)
@@ -122,32 +127,35 @@ private theorem some_start (sources : fictionet_layer_link.Sources) (ports : ent
 
 /-- What the only call of a run told the program, when it knew nothing before. -/
 private theorem told_first {o : Offsets} {s : Settings} {step : Step} (allowed : Allowed o s [step]) :
-    ∃ (r more : Records) (told : Program),
-      Tells o s r more { limit := s.receiveLimit, now := s.started } told step := by
+    ∃ (more : Records) (told : Program),
+      Tells o s {} more { limit := s.receiveLimit, now := s.started } told step := by
   obtain ⟨_, _, replay⟩ := allowed
   obtain ⟨_, _, _, _, _, before, _, _, _, _, tells, _⟩ := Replay.last (steps := []) replay
   obtain ⟨rfl, rfl⟩ := replay_nil before
-  exact ⟨_, _, _, tells⟩
+  exact ⟨_, _, tells⟩
 
 /-- What a stack that answers as `say` must have on record after one call of a new network. -/
 private theorem first_call {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying say)) {state next : Net.State}
     (start : PublicNetStart Net state) (call : PublicCall Net state next) {told_ : ProgramCall}
     (gives : say (shownBy call) = told_) :
-    ∃ (o : Offsets) (s : Settings) (step : Step) (r more : Records) (told : Program), MadeAsAsked o start s ∧
-      TellsTcp o s r step (userCalls more.tcpEvents) { limit := s.receiveLimit, now := s.started } told told_ ∧
-      TellsUdp s r step.addressing (msOf step.now) (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog))
-        { limit := s.receiveLimit, now := s.started } told told_ := by
+    ∃ (o : Offsets) (s : Settings) (step : Step) (more : Records) (told : Program), MadeAsAsked o start s ∧
+      TellsUser o s (Records.and {} more) step {} (userCalls more.tcpEvents) { limit := s.receiveLimit, now := s.started } told
+        told_ ∧
+      TellsUdp s (Records.and {} more) step.addressing (msOf step.now) step.denied (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog))
+        { limit := s.receiveLimit, now := s.started } told told_ ∧
+      TellsMemory s more.tcpLog { limit := s.receiveLimit, now := s.started } told told_ := by
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, allowed⟩ := meets Net start (.cons call (.nil _))
   obtain ⟨step, more, rfl, ⟨real, is, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
-  obtain ⟨r, more, told, tells⟩ := told_first allowed
+  obtain ⟨more, told, tells⟩ := told_first allowed
   have as_ : say real.call = told_ := (congrArg say is.said).trans gives
-  have tcp := tells.1
-  have udp := tells.2.1
-  dsimp only at tcp udp
-  rw [as_] at tcp udp
-  exact ⟨o, s, _, r, more, told, made, tcp, udp⟩
+  have tcp := tells.1.1
+  have udp := tells.1.2.1
+  have memory := tells.2.1
+  dsimp only at tcp udp memory
+  rw [as_] at tcp udp memory
+  exact ⟨o, s, _, more, told, made, tcp, udp, memory⟩
 
 /-! ## Wrong answers on a new network -/
 
@@ -156,15 +164,28 @@ theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : e
     ¬ MeetsRfc (saying refusesEvery) := by
   intro meets
   obtain ⟨_, _, start, _, _, _, _, _, began, _⟩ := loopback_run sources ports ipv4Ids
-  obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) .addTcp trivial
-  obtain ⟨_, _, _, _, _, _, made, tcp, _⟩ := first_call meets start (.addTcp answer next ran)
-    (told_ := .tcpAdd (.Err ())) rfl
-  obtain ⟨_, _, taken⟩ := tcp
-  obtain ⟨_, _, places, enough⟩ := made.tcpPlaces
-  rcases taken 0#u32 (by rw [places]; rw [began.rows] at enough; exact Nat.lt_of_lt_of_le (by decide) enough) with ⟨_, has, _⟩ | ⟨_, has, _⟩ | many
-  · cases has
-  · cases has
-  · simp at many; scalar_tac
+  obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) (.addTcp loopbackTcpBuffers) trivial
+  obtain ⟨_, s, _, more, _, made, tcp, _, quiet⟩ := first_call meets start (.addTcp _ answer next ran)
+    (told_ := .tcpAdd loopbackTcpBuffers (.Err ())) rfl
+  obtain ⟨_, _, no⟩ := tcp
+  obtain ⟨n, counted, places, enough⟩ := made.tcpPlaces
+  rw [began.rows] at enough
+  have made_ : start.tcpHost = start.tcpFresh := by
+    have installed := start.installed
+    rw [began.cookieKey] at installed
+    exact installed
+  have some_ : 0 < n.val := Nat.lt_of_lt_of_le (by decide) enough
+  obtain ⟨i, row, read, receive, send⟩ := SameVec.rows_buffers start.tcpNew counted some_
+  have room := began.room i row (made_ ▸ read)
+  rcases made.no_place rfl (r := .and {} more) (quiet.none_fitted (made.keeps_memory rfl)) no with all | long
+  · rcases all 0#u32 (some_.trans_eq places.symm) with (⟨_, has, _⟩ | ⟨_, has, _⟩ | many) | less | less
+    · cases has
+    · cases has
+    · simp at many; scalar_tac
+    · exact absurd less (receive.trans room.receive).ge.not_gt
+    · exact absurd less (send.trans room.send).ge.not_gt
+  · simp only [TcpMisfit, loopbackTcpBuffers] at long
+    scalar_tac
 
 section Count
 
@@ -191,16 +212,16 @@ theorem readsNone_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   intro meets
   obtain ⟨_, _, start, run, _⟩ := loopback_run sources ports ipv4Ids
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start (.nil _) (.tcpRecvSlice run.server run.mintedServer hello) trivial
-  obtain ⟨_, _, _, _, _, _, _, tcp, _⟩ := first_call meets start (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) rfl
-  exact read_none (by decide) tcp
+  obtain ⟨_, _, step, _, _, _, tcp, _⟩ := first_call meets start (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) rfl
+  exact read_none (step := step) (by decide) tcp
 
 theorem tookNone_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying tookNone) := by
   intro meets
   obtain ⟨_, _, start, run, _⟩ := loopback_run sources ports ipv4Ids
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) (.tcpSendSlice run.server run.mintedServer hello) trivial
-  obtain ⟨_, _, _, _, _, _, _, tcp, _⟩ := first_call meets start (.tcpSendSlice run.server run.mintedServer hello answer next ran) rfl
-  exact took_none (by decide) tcp
+  obtain ⟨_, _, step, _, _, _, tcp, _⟩ := first_call meets start (.tcpSendSlice run.server run.mintedServer hello answer next ran) rfl
+  exact took_none (step := step) (by decide) tcp
 
 theorem hello_fits : hello.val.length ≤ Usize.max := by scalar_tac
 
@@ -232,11 +253,11 @@ theorem owes_no_reset : ¬ OwesReset {} := by
 def answering (say : ProgramCall → ProgramCall) : Step → Step := fun step => { step with call := say (obliging step.call) }
 
 theorem answering_obliges {say : ProgramCall → ProgramCall} (addresses : ∀ asked, say (.addresses asked true) = .addresses asked true)
-    (add : ∀ answer, say (.tcpAdd answer) = .tcpAdd answer)
+    (add : ∀ buffers answer, say (.tcpAdd buffers answer) = .tcpAdd buffers answer)
     (connect : ∀ h remote from_, say (.tcpConnect h remote from_ (.Ok ())) = .tcpConnect h remote from_ (.Ok ())) :
     Obliges (answering say) where
   addresses is := by simp only [answering]; rw [is]; exact addresses _
-  add is := by simp only [answering]; rw [is]; exact add _
+  add is := by simp only [answering]; rw [is]; exact add _ _
   connect is := by simp only [answering]; rw [is]; exact connect _ _ _
   still _ still_ := still_
 
@@ -260,15 +281,15 @@ theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   rw [List.append_cons] at replay
-  obtain ⟨_, _, known⟩ := reads (answering_obliges (say := tookEverything) (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) made
+  obtain ⟨_, _, known⟩ := reads (answering_obliges (say := tookEverything) (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) made
   obtain ⟨g₁, _, _, _, _, before, _, _, _, _, tellsB, _⟩ := Replay.last replay
   obtain ⟨g₀, _, _, told, _, before₀, _, rfl, _, _, tellsA, _⟩ := Replay.last before
   have callA : tookEverything (obliging a.call) = .tcpAbort h gone := congrArg (tookEverything ∘ obliging) isA.said
   obtain ⟨n, took⟩ := took_all (h := h) (answer := sent)
   have callB : tookEverything (obliging b.call) = .tcpSend h hello.val (.Ok n) :=
     (congrArg (tookEverything ∘ obliging) isB.said).trans took
-  have tcpA := tellsA.1
-  have tcpB := tellsB.1
+  have tcpA := tellsA.1.1
+  have tcpB := tellsB.1.1
   simp only [answering] at tcpA tcpB
   rw [callA] at tcpA
   rw [callB] at tcpB
@@ -297,14 +318,14 @@ theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   rw [List.append_cons] at replay
-  obtain ⟨_, _, known⟩ := reads (answering_obliges (say := closesEvery) (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) made
+  obtain ⟨_, _, known⟩ := reads (answering_obliges (say := closesEvery) (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) made
   obtain ⟨g₁, _, _, _, _, before, _, _, _, _, tellsB, _⟩ := Replay.last replay
   obtain ⟨g₀, _, _, told, _, before₀, _, rfl, _, _, tellsA, _⟩ := Replay.last before
   obtain ⟨-, d, k⟩ := known early before₀
   have callA : closesEvery (obliging a.call) = .tcpAbort h gone := congrArg (closesEvery ∘ obliging) isA.said
   have callB : closesEvery (obliging b.call) = .tcpClose h .closed := congrArg (closesEvery ∘ obliging) isB.said
-  have tcpA := tellsA.1
-  have tcpB := tellsB.1
+  have tcpA := tellsA.1.1
+  have tcpB := tellsB.1.1
   simp only [answering] at tcpA tcpB
   rw [callA] at tcpA
   rw [callB] at tcpB
@@ -331,7 +352,7 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
   obtain ⟨_, _, _, _, _, _, _, _, _, _, tells, _⟩ := Replay.last replay
-  have udp := tells.2.1
+  have udp := tells.1.2.1
   dsimp only at udp
   rw [show queuedEvery a.call = .udpSend e.handleA hello.val ⟨ended 0#u16, none⟩ (.Ok ()) from congrArg queuedEvery isA.said] at udp
   obtain ⟨_, _, _, _, queued⟩ := udp
@@ -385,12 +406,12 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
 theorem alwaysNow_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering alwaysNow)) :=
   soon_refuted (soon := ⟨0#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
-    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
+    (answering_obliges (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
 theorem aMicroLater_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering aMicroLater)) :=
   soon_refuted (soon := ⟨core.num.I64.wrapping_add 0#i64 1#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
-    (answering_obliges (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
+    (answering_obliges (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
 /-! ## A stack that lies on an open connection -/
 
@@ -430,8 +451,8 @@ theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     (congrArg readsZeros isA.said).trans (congrArg (ProgramCall.tcpShown _ _ <| .Ok ·) six)
   have callB : readsZeros b.call = .tcpTaken run.server hello.length (.Ok (List.replicate hello.length 0#u8)) :=
     congrArg readsZeros isB.said
-  have tcp₁ := tells₁.1
-  have tcp₂ := tells₂.1
+  have tcp₁ := tells₁.1.1
+  have tcp₂ := tells₂.1.1
   dsimp only at tcp₁ tcp₂
   rw [callA] at tcp₁
   rw [callB] at tcp₂
