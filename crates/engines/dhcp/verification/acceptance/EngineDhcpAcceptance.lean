@@ -505,7 +505,7 @@ breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 16636628055605495122)
+  (pin := 5570332628990123213)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -521,7 +521,7 @@ that the milliseconds fit before `LIMIT` panics on the server
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 12734154527499262875)
+  (pin := 7959121422493379677)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -538,7 +538,7 @@ statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 4630121378783351680)
+  (pin := 1815368894370501296)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -559,7 +559,7 @@ statement on the one-call run from the server `Builder::build_in` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 3697605964996519327)
+  (pin := 5058977125557233000)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -577,7 +577,7 @@ one-call run from the server `Builder::build_in` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 9872387664676414056)
+  (pin := 3954356069271887485)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -595,7 +595,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 16879245763928897116)
+  (pin := 1057269825807638005)
 
 /-! ## 4b. Every run of the client
 
