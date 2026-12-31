@@ -4,6 +4,7 @@ import FictionetEngineSsh.Groups.step_Server_take_below
 import FictionetEngineSsh.Groups.step_Server_give_below
 import FictionetEngineSsh.Groups.step_Server_take_above
 import FictionetEngineSsh.Groups.step_Server_give_above
+import FictionetEngineSsh.Groups.step_Server_recv
 import FictionetEngineSsh.Groups.step_Server_step
 import FictionetEngineSsh.Groups.step_Server_process_all_loop
 import FictionetEngineSsh.Groups.step_Server_room_below
@@ -71,6 +72,9 @@ inductive Calls (buf : world.Bytes B) (w : world.World W B N M) (a : world.Accou
       Calls buf w a (identifiedOffer w s chosen cmd answer) next ins outs
   | giveAbove {chosen s ins outs notice next} (run : Calls buf w a chosen s ins outs)
       (call : step.Server.give_above buf w a s = ok (notice, next)) :
+      Calls buf w a chosen next ins outs
+  | recv {chosen s ins outs id out answer next back} (run : Calls buf w a chosen s ins outs)
+      (call : step.Server.recv buf w a s id out = ok (answer, next, back)) :
       Calls buf w a chosen next ins outs
   | advance {chosen s ins outs now progress next} (run : Calls buf w a chosen s ins outs)
       (call : step.Server.step buf w a s now = ok (progress, next)) :
