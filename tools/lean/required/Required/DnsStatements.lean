@@ -4,6 +4,7 @@ import DnsEngine.Top.Loaded.Given
 import DnsEngine.Top.Loaded.Loads
 import DnsEngine.Top.Loaded.OutOfRoom
 import DnsEngine.Top.Loaded.Refused
+import DnsEngine.Top.Loaded.Refuses
 import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.ServesAnswers
@@ -13,7 +14,7 @@ import DnsEngine.Top.Loaded.TruncatedLength
 import DnsName.Top.FromText
 import StatementPin
 
-/-! The pins of the eleven statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
+/-! The pins of the statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
 file that has a part of their text, the hash of the definitions they rest on there, outside the translation of the Rust. A change to one of
 them fails this file, and the new pin goes in with the commit that changes the text. -/
 
@@ -188,6 +189,29 @@ DnsEngine.Top.Loaded.Refused 11284034057860421364
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.RefusedForAReason
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 17172402653293737531
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 15605390033911518284
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Errors 4425475962608144835
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.Refuses 16824207736553364250
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.RefusesWhatItDoesNotGive
 
 /--
 info: Dns.Spec.ProtoSpec 15824472854934379051
