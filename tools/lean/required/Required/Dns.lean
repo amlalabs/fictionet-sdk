@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Top.Loaded.BuildReturns
+import DnsEngine.Top.Loaded.EngineErrors
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
 import DnsEngine.Top.Loaded.Explains
@@ -12,6 +13,7 @@ import DnsEngine.Top.Loaded.Truncates
 import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Loaded.WrongAnswer
 import DnsEngine.Top.Loaded.WrongCut
+import DnsEngine.Top.Loaded.WrongErrors
 import DnsEngine.Top.Loaded.WrongGiven
 import DnsEngine.Top.Loaded.WrongLoads
 import DnsEngine.Top.Loaded.WrongRefused
@@ -25,7 +27,7 @@ import DnsName.Top.WrongRefusals
 import RestsOnFoundations
 
 /-! The release theorems about a DNS server that a program has loaded, with a program that the server passes, and the wrong servers that
-the seven statements refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
+the statements refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `engine_loads` asks two things of the memory that a program gives the server: that it is lawful (`MemoryLawful`), and that its table of records
 is one that Rust can hold (`engineInRust`).
@@ -34,11 +36,14 @@ is one that Rust can hold (`engineInRust`).
 tried every TYPE that the server holds.
 
 `nothing_owed` is about the rules for a reply, and `well_kept` about every server that a program has loaded: no answer is owed to a query that leads
-into a loop. -/
+into a loop. `engine_errs` says that a reply is an error only for a reason. `engine_errs_for_loop_or_room` says more of the reason, and refuses
+a server that always fails. -/
 
 #rests_on_foundations
   DnsLoaded.engine_answers
   DnsLoaded.engine_answers_from_loaded
+  DnsLoaded.engine_errs
+  DnsLoaded.engine_errs_for_loop_or_room
   DnsLoaded.engine_keeps
   DnsLoaded.engine_refuses_for_a_reason
   DnsLoaded.engine_replies
@@ -61,6 +66,9 @@ into a loop. -/
   DnsLoaded.WrongAnswer.failure_refuted
   DnsLoaded.WrongAnswer.no_name_refuted
   DnsLoaded.WrongCut.cut_refuted
+  DnsLoaded.WrongErrors.refusing_refuted
+  DnsLoaded.WrongErrors.refusing_refuted_for_room
+  DnsLoaded.WrongErrors.failing_refuted
   DnsLoaded.WrongGiven.lost_refuted
   DnsLoaded.WrongGiven.mixed_refuted
   DnsLoaded.WrongGiven.half_refused_refuted
