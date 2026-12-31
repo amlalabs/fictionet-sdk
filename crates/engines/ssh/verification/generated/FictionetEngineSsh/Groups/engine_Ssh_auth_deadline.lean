@@ -7,7 +7,6 @@ public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_active_is_none
-public import FictionetEngineSsh.Groups.engine_deadline
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,8 +40,11 @@ def engine.Ssh.auth_deadline
   then
     let o ← lift (U64.checked_mul self.settings.auth_timeout 1000#u64)
     match o with
-    | none => ok none
-    | some micros => engine.deadline self.started micros
+    | none => ok (some core.num.U64.MAX)
+    | some micros =>
+      let i := self.started
+      let i1 ← lift (core.num.U64.saturating_add i micros)
+      ok (some i1)
   else ok none
 
 end fictionet_engine_ssh

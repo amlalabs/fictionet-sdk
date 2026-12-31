@@ -74,7 +74,8 @@ pub enum ExtInfo {
 /// The engine's numeric configuration: the spec `Config`'s numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
-    /// Milliseconds allowed for authentication from the opening time.
+    /// Milliseconds allowed for authentication from the opening time. If
+    /// the clock cannot name the moment they end, its last one is the end.
     pub auth_timeout: u64,
     /// How many login requests may fail. The last of them ends the
     /// connection, and so does the first when this is 0.
@@ -1013,9 +1014,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return None;
         }
         let Some(micros) = self.settings.auth_timeout.checked_mul(1000) else {
-            return None;
+            return Some(Time(u64::MAX));
         };
-        deadline(self.started, micros)
+        Some(Time(self.started.0.saturating_add(micros)))
     }
 
     /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.maySendService`).
