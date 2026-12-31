@@ -575,3 +575,27 @@ fn a_refused_receive_leaves_the_buffer() {
     });
     assert_eq!((buf, len, from), ([0xa5; 4], 23, TO_B));
 }
+
+#[test]
+fn a_reservation_refuses_input_before_borrowing_it() {
+    let t = two();
+    let net = t.a.net;
+    let mut room = ptr::null_mut();
+    let mut sent = 0;
+    let len = size_of::<types::Cidr>();
+    // SAFETY: the reservation stays out across all refused calls.
+    unsafe {
+        assert_eq!(fnet_udp_reserve(net, t.ua, len, &TO_B, &raw mut room), OK);
+        room.write_bytes(0, len);
+        let busy = c(Code::Busy);
+        assert_eq!(fnet_udp_send_to(net, t.ua, room, len, &TO_B), busy);
+        assert_eq!(
+            fnet_tcp_send(net, types::TcpStream::default(), room, len, &raw mut sent),
+            busy
+        );
+        assert_eq!(fnet_set_addresses(net, room.cast(), 1), busy);
+        room.write(42);
+        assert_eq!(fnet_cancel(net), OK);
+        assert_eq!(fnet_udp_commit(net, t.ua), c(Code::InvalidCount));
+    }
+}

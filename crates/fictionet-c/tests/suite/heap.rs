@@ -10,13 +10,27 @@ use fictionet_c::types::{Capacity, TcpListener, UdpSocket};
 use fictionet_c::*;
 
 #[test]
+fn destroy_clears_the_handle_before_returning_any_memory() {
+    let ledger = Ledger::new(usize::MAX);
+    let (wire, _q) = loopback();
+    let mut h = Host::create(wire, 1, &capacity(), &ledger.functions()).expect("a network");
+    let place = &raw mut h.net;
+    ledger.destroying.set(place);
+    // SAFETY: the handle and the ledger are alive until the call returns.
+    assert_eq!(unsafe { fnet_destroy(place) }, OK);
+    ledger.destroying.set(ptr::null());
+    assert_eq!(ledger.live(), 0);
+    assert!(!ledger.saw_live.get());
+}
+
+#[test]
 fn sockets_work_and_every_block_goes_back() {
     let ledger = Ledger::new(usize::MAX);
     let (wire, _q) = loopback();
     let mut h = Host::create(wire, 1, &capacity(), &ledger.functions()).expect("a network");
     let (_, client, conn, at) = connected(&mut h);
     let mut socket = UdpSocket::default();
-    let (mut n, mut buf) = (0, [0; 8]);
+    let (mut n, mut buf) = (0, [0xff; 8]);
     let taken;
     let to = endpoint(ipv4(10, 0, 0, 1), 9);
     // SAFETY (each call in this file): the pointers are to live locals,
@@ -42,11 +56,14 @@ fn sockets_work_and_every_block_goes_back() {
         r == OK
     });
     assert_eq!(&buf[..n], b"tcp");
+    assert_eq!(&buf[n..], &[0; 5]);
+    buf.fill(0xff);
     let from = ptr::null_mut();
     until(&mut h, at, |h| {
         OK == unsafe { fnet_udp_recv_from(h.net, socket, buf.as_mut_ptr(), 8, &raw mut n, from) }
     });
     assert_eq!(&buf[..n], b"udp");
+    assert_eq!(&buf[n..], &[0; 5]);
 
     assert_eq!(
         ledger.granted.get(),

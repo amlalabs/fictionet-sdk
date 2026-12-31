@@ -13,6 +13,9 @@ use fictionet_c::types::Allocator as Functions;
 /// every block to the size and alignment it was made with.
 pub struct Ledger {
     pub room: Cell<usize>,
+    /// Observe the caller's handle during destruction.
+    pub destroying: Cell<*const *mut fictionet_c::Net>,
+    pub saw_live: Cell<bool>,
     pub granted: Cell<usize>,
     pub moved: Cell<usize>,
     /// Refuse one request, after as many more as this.
@@ -24,6 +27,8 @@ impl Ledger {
     pub const fn new(room: usize) -> Self {
         Self {
             room: Cell::new(room),
+            destroying: Cell::new(std::ptr::null()),
+            saw_live: Cell::new(false),
             granted: Cell::new(0),
             moved: Cell::new(0),
             before_refusal: Cell::new(None),
@@ -102,7 +107,13 @@ unsafe extern "C" fn ledger_realloc(
 
 unsafe extern "C" fn ledger_free(user: *mut c_void, block: *mut c_void, size: usize, align: usize) {
     // SAFETY: `user` is the test's ledger.
-    let layout = unsafe { &*user.cast::<Ledger>() }.take(block, size, align);
+    let ledger = unsafe { &*user.cast::<Ledger>() };
+    let place = ledger.destroying.get();
+    // SAFETY: when set, this is the live local passed to the destroy call.
+    if !place.is_null() && !unsafe { place.read() }.is_null() {
+        ledger.saw_live.set(true);
+    }
+    let layout = ledger.take(block, size, align);
     // SAFETY: `block` was live, and of this layout.
     unsafe { dealloc(block.cast(), layout) };
 }

@@ -433,3 +433,93 @@ fn a_loopback_gateway_is_refused_through_the_c_api() {
         );
     }
 }
+
+#[test]
+fn accept_checks_the_listener_even_without_a_free_record() {
+    let (wire, _q) = loopback();
+    let h = Host::new(wire, 1, &Limits::default());
+    let mut stream = types::TcpStream::default();
+    // SAFETY: the network and output are live.
+    let code = unsafe { fnet_accept(h.net, types::TcpListener::default(), &raw mut stream) };
+    assert_eq!(code, c(Code::InvalidHandle));
+}
+
+#[test]
+fn receive_rejects_an_impossible_capacity_before_looking_up_the_socket() {
+    let (wire, _q) = loopback();
+    let h = Host::new(wire, 1, &Limits::default());
+    let mut byte = 0xa5;
+    let mut n = 7;
+    // SAFETY: a capacity past the slice limit is refused without opening the buffer.
+    let code = unsafe {
+        fnet_tcp_recv(
+            h.net,
+            types::TcpStream::default(),
+            &raw mut byte,
+            usize::MAX,
+            &raw mut n,
+        )
+    };
+    assert_eq!(code, c(Code::InvalidCount));
+    assert_eq!((byte, n), (0xa5, 7));
+}
+
+#[test]
+fn impossible_arrays_are_refused_before_the_first_element() {
+    let (dev, wire, _q) = device();
+    let h = Host::new(wire, 1, &Limits::default());
+    let mut byte = 0;
+    let mut other = ptr::null_mut();
+    let cidr = Cidr {
+        addr: ipv4(10, 0, 0, 2),
+        prefix_len: 24,
+    };
+    let count = isize::MAX as usize / std::mem::size_of::<Cidr>() + 1;
+    // SAFETY: neither count fits a slice, so neither pointer is used.
+    unsafe {
+        let r = fnet_new(
+            &raw mut byte,
+            usize::MAX,
+            &config(1),
+            &Limits::default(),
+            &dev,
+            0,
+            &raw mut other,
+        );
+        assert_eq!(r, c(Code::InvalidCount));
+        assert!(other.is_null());
+        assert_eq!(
+            fnet_set_addresses(h.net, &raw const cidr, count),
+            c(Code::InvalidCount)
+        );
+    }
+}
+
+#[test]
+fn an_unaligned_network_is_refused_before_reading_it() {
+    let (wire, _q) = loopback();
+    let h = Host::new(wire, 1, &Limits::default());
+    let unaligned = h.net.wrapping_byte_add(1);
+    // SAFETY: the check uses the address alone.
+    assert_eq!(unsafe { fnet_cancel(unaligned) }, c(Code::Argument));
+}
+
+#[test]
+fn a_frame_too_long_for_a_slice_is_given_back_unread() {
+    use std::ffi::c_void;
+    unsafe extern "C" fn receive(_: *mut c_void, _: i64, len: *mut usize) -> *const u8 {
+        // SAFETY: the call supplies a place for the length.
+        unsafe { len.write(usize::MAX) };
+        b"".as_ptr()
+    }
+    unsafe extern "C" fn release(user: *mut c_void) {
+        // SAFETY: this device belongs to the test's wire.
+        unsafe { (*user.cast::<Wire>()).reentered.push(1) };
+    }
+    let (wire, _q) = loopback();
+    let mut h = Host::new(wire, 1, &Limits::default());
+    h.device.receive = Some(receive);
+    h.device.release = Some(release);
+    assert_eq!(h.poll(0), OK);
+    assert_eq!(h.wire.reentered, [1]);
+}
