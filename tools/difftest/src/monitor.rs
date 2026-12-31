@@ -1549,7 +1549,9 @@ impl Monitor {
                 if over_octets.is_none() && octets > max_octets + limited * hi {
                     over_octets = Some((*at, octets));
                 }
-                if over_peer.is_none() && (count > iw_segments(hi) || octets > initial_window(hi)) {
+                let is_over_peer =
+                    count > iw_segments(hi) + limited || octets > initial_window(hi) + limited * hi;
+                if over_peer.is_none() && is_over_peer {
                     over_peer = Some((*at, count, octets));
                 }
             }
