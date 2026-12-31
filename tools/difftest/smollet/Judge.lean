@@ -172,8 +172,8 @@ def add (rs : List Reading) (r : Reading) : List Reading :=
   | [] => [r]
   | s :: rest =>
     if s.finAt == r.finAt && s.tsRecent == r.tsRecent && s.saysTime == r.saysTime &&
-        s.lastAck == r.lastAck && s.owesAck == r.owesAck && s.pacedAt == r.pacedAt &&
-        s.since == r.since && s.asked == r.asked && s.askedAt == r.askedAt &&
+        s.lastAck == r.lastAck && s.owesAck == r.owesAck && s.drawnAt == r.drawnAt &&
+        s.pacedAt == r.pacedAt && s.since == r.since && s.asked == r.asked && s.askedAt == r.askedAt &&
         s.heardAt == r.heardAt &&
         s.tcb.rcvNxt == r.tcb.rcvNxt && s.tcb.held.length == r.tcb.held.length && s.tcb == r.tcb then
       let kept := if r.used.length < s.used.length then r else s

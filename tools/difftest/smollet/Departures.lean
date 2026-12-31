@@ -46,7 +46,9 @@ structure Reading where
   /-- Whether a segment that R1 of RFC 7323 5.3 drops still waits for its
   ACK. -/
   owesAck : Bool := false
-  /-- When the last ACK was drawn that the host paces (`pacedAnswer`). -/
+  /-- When a segment last drew an ACK that the host paces (`pacedAnswer`). -/
+  drawnAt : Option Instant := none
+  /-- When such an ACK last went. -/
   pacedAt : Option Instant := none
   options : Options := {}
   /-- Since when the peer has not answered: when the first segment went that
@@ -136,19 +138,22 @@ def Reading.took (r : Reading) (l : Step) (p : Packet) (t : Tcb) : Reading :=
   { r with
     tsRecent
     finAt := (earlyFin r.tcb p).or r.finAt
-    pacedAt := if r.drawsPaced l p && !r.isPaced l.now then some l.now else r.pacedAt
+    drawnAt := if r.drawsPaced l p && !r.isPaced l.now then some l.now else r.drawnAt
     heardAt := if isTaken || isMoved then l.now else r.heardAt
     since := if !isAnswer then r.since
       else if isMoved && t.sndUna != t.sndNxt then some l.now else none
     asked := if isAnswer then 0 else r.asked }
 
-/-- `r` after the segment `p` went. -/
+/-- `r` after the segment `p` went. The ACK that a segment draws goes in the same
+run of the stack, so any ACK then may be it. -/
 def Reading.sent (r : Reading) (l : Step) (p : Packet) : Reading :=
   let asks := p.seg.seq.add 1 == r.tcb.sndUna || p.seg.seq == r.tcb.sndUna && p.seg.len != 0
+  let isAck := p.seg.ack.isSome && !p.seg.rst
   { r with
     lastAck := p.seg.ack.getD r.lastAck
     saysTime := if p.seg.syn then l.tsval.isSome else r.saysTime
-    owesAck := r.owesAck && (p.seg.ack.isNone || p.seg.rst)
+    owesAck := r.owesAck && !isAck
+    pacedAt := if isAck && r.drawnAt == some l.now then r.drawnAt else r.pacedAt
     since := if asks || p.seg.len != 0 then r.since.or (some l.now) else r.since
     asked := if asks then r.asked + 1 else r.asked
     askedAt := if asks then l.now else r.askedAt }
@@ -164,7 +169,8 @@ def Reading.to (r : Reading) (l : Step) (t : Tcb) : Reading :=
   | .closed => { r with owesAck := false }
   | .listen | .synSent =>
     { r with
-      gotFin := false, finAt := none, tsRecent := none, pacedAt := none, owesAck := false }
+      gotFin := false, finAt := none, tsRecent := none, drawnAt := none, pacedAt := none,
+      owesAck := false }
   | s => { r with gotFin := s.finReceived }
 
 /-- One entry of `rfc/tcp/DEVIATIONS.md`. -/
