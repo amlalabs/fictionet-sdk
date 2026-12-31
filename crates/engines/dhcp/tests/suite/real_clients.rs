@@ -9,24 +9,13 @@
 //! The two exchanges in which no server answered are left out.
 
 use std::net::Ipv4Addr;
+use std::time::Duration;
 
 use crate::support::captures::{EXCHANGES, Exchange, Message};
-use fictionet_engine_dhcp::server::{
-    Arenas, Authority, Binding, Config, Declined, LeaseRequests, Limits, Memory, Offer, Outcome,
-    Place, Pool, REPLY_BYTES_MAX, Restored, Server, Unicast, VendorItems, layout,
-};
-use fictionet_engine_dhcp::{Codes, Duration, HostContext};
+use fictionet_core::{Address, Cidr, Time};
+use fictionet_engine_dhcp::LeaseTime;
+use fictionet_engine_dhcp::server::{Authority, Limits, Outcome, Pool, REPLY_BYTES_MAX, Server};
 use fictionet_proto_dhcp::dhcp::{self, MessageType};
-
-struct Vectors;
-
-impl Memory for Vectors {
-    type Bindings = Vec<Binding>;
-    type Offers = Vec<Offer>;
-    type Declined = Vec<Declined>;
-    type Places = Vec<Place>;
-    type Joined = Vec<u8>;
-}
 
 fn octets(message: &Message) -> Vec<u8> {
     (0..message.hex.len())
@@ -81,59 +70,26 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
         .find(|a| *a != 0)
         .unwrap_or(address + 99);
     let pools = [Pool {
-        network: address & 0xffff_ff00,
-        mask: 0xffff_ff00,
-        server_address: address,
-        first: given_there,
-        last: given_there,
+        network: Cidr::new(Address::v4(address), 24).unwrap(),
+        server_address: address.into(),
+        first: given_there.into(),
+        last: given_there.into(),
         authority: Authority::Extends,
         renewal_time: None,
         rebinding_time: None,
     }];
-    let config = Config {
-        pools: &pools,
-        values: &[],
-        explicit: &[],
-        clients: &[],
-        classes: &[],
-        subnets: &[],
-        recognized: Codes::NONE,
-        host: HostContext::STANDARD,
-        default_lease: Duration::Seconds(120),
-        maximum_lease: Duration::Seconds(120),
-        lease_requests: LeaseRequests::Honored,
-        offer_hold_ms: 60_000,
-        decline_probation_s: None,
-        unicast: Unicast::Impossible,
-        boot_server: 0,
-        server_name: b"",
-        boot_file: b"",
-        client_id_bytes_max: 64,
-        vendor_items: VendorItems::One,
-        hardware_clients_max: 1,
-    };
     let limits = Limits {
         leases: 1,
         offers: 1,
         declined: 0,
     };
-    let l = layout(&limits, &pools).unwrap();
-    let undeclined = Declined {
-        address: Ipv4Addr::UNSPECIFIED,
-        at_s: 0,
-    };
-    let arenas = Arenas::<Vectors> {
-        bindings: vec![Binding::EMPTY; l.bindings],
-        offers: vec![Offer::EMPTY; l.offers],
-        declined: vec![undeclined; l.declined],
-        places: vec![Place::EMPTY; l.places],
-        joined: vec![0; l.joined],
-    };
-    let nothing = Restored {
-        bindings: 0,
-        declined: 0,
-    };
-    let mut server = Server::new(config, arenas, 0, nothing).unwrap();
+    let lease = LeaseTime::Ends(Duration::from_secs(120));
+    let mut server = Server::builder(limits, &pools)
+        .default_lease(lease)
+        .maximum_lease(lease)
+        .clients_per_hardware(1)
+        .build(Time(0))
+        .unwrap();
     let mut now_ms = seen[0].at / 1000;
     let mut out = [0; REPLY_BYTES_MAX];
     for (i, message) in seen.iter().enumerate() {

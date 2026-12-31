@@ -112,66 +112,6 @@ impl dhcp::Entropy for Draw {
 
 type Client = dhcp::Client<Vec<u8>, dhcp::Owned>;
 
-struct ServerMemory;
-
-impl server::Memory for ServerMemory {
-    type Bindings = Vec<server::Binding>;
-    type Offers = Vec<server::Offer>;
-    type Declined = Vec<server::Declined>;
-    type Places = Vec<server::Place>;
-    type Joined = Vec<u8>;
-}
-
-/// A server that leases from `pools`.
-fn server_engine(
-    pools: &[server::Pool],
-) -> Result<server::Server<'_, ServerMemory>, Box<dyn Error>> {
-    let config = server::Config {
-        pools,
-        values: &[],
-        explicit: &[],
-        clients: &[],
-        classes: &[],
-        subnets: &[],
-        recognized: dhcp::Codes::NONE,
-        host: dhcp::HostContext::STANDARD,
-        default_lease: dhcp::Duration::Seconds(3600),
-        maximum_lease: dhcp::Duration::Seconds(7200),
-        lease_requests: server::LeaseRequests::Honored,
-        offer_hold_ms: 60_000,
-        decline_probation_s: None,
-        unicast: server::Unicast::Possible,
-        boot_server: 0,
-        server_name: b"",
-        boot_file: b"",
-        client_id_bytes_max: 64,
-        hardware_clients_max: 4,
-        vendor_items: server::VendorItems::One,
-    };
-    let limits = server::Limits {
-        leases: 8,
-        offers: 8,
-        declined: 2,
-    };
-    let size = server::layout(&limits, pools).ok_or("limits too large")?;
-    let declined = server::Declined {
-        address: Ipv4Address::UNSPECIFIED,
-        at_s: 0,
-    };
-    let arenas = server::Arenas {
-        bindings: vec![server::Binding::EMPTY; size.bindings],
-        offers: vec![server::Offer::EMPTY; size.offers],
-        declined: vec![declined; size.declined],
-        places: vec![server::Place::EMPTY; size.places],
-        joined: vec![0; size.joined],
-    };
-    let restored = server::Restored {
-        bindings: 0,
-        declined: 0,
-    };
-    Ok(server::Server::new(config, arenas, 0, restored).ok_or("bad server configuration")?)
-}
-
 /// Does what the client engine asks, until it has nothing more.
 fn drive_client(
     client: &mut Client,
@@ -222,7 +162,7 @@ fn drive_client(
 
 /// Hands one waiting datagram to the server engine and sends its reply.
 fn drive_server(
-    server: &mut server::Server<'_, ServerMemory>,
+    server: &mut server::Server<server::Owned>,
     net: &mut AcquiringOwnedNet,
     socket: &UdpSocket,
 ) -> Result<(), Box<dyn Error>> {
@@ -264,16 +204,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     let client_socket = client_net.start_bootstrap(client_socket)?;
 
     let pools = [server::Pool {
-        network: Ipv4Address::new(192, 0, 2, 0).to_bits(),
-        mask: 0xffff_ff00,
-        server_address: SERVER_IP.to_bits(),
-        first: Ipv4Address::new(192, 0, 2, 10).to_bits(),
-        last: Ipv4Address::new(192, 0, 2, 20).to_bits(),
+        network: Cidr::new(Address::from(SERVER_IP), 24)?,
+        server_address: SERVER_IP,
+        first: Ipv4Address::new(192, 0, 2, 10),
+        last: Ipv4Address::new(192, 0, 2, 20),
         authority: server::Authority::Extends,
         renewal_time: None,
         rebinding_time: None,
     }];
-    let mut server = server_engine(&pools)?;
+    let limits = server::Limits {
+        leases: 11,
+        offers: 11,
+        declined: 2,
+    };
+    let mut server = server::Server::builder(limits, &pools)
+        .unicasts_unconfigured(true)
+        .build(fictionet_core::Time(0))?;
     let limits = dhcp::Limits {
         offers: 2,
         outputs: 8,

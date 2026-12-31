@@ -10,7 +10,6 @@ use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
-use super::support::dhcp_fixture;
 use super::support::fixed_pipe::FixedPipe;
 
 const UDP: UdpBuffers = super::memory::udp_of(3, 4096);
@@ -74,7 +73,7 @@ fn dhcp_client() -> dhcp::Client<Vec<u8>, dhcp::Owned> {
 
 #[test]
 fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
-    use dhcp::server::{Authority, Link, Outcome, Pool, REPLY_BYTES_MAX};
+    use dhcp::server::{Authority, Limits, Link, Outcome, Pool, REPLY_BYTES_MAX, Server};
 
     let (mut client_device, mut server_device) = FixedPipe::pair();
     let mut client_net = network(&mut client_device, CLIENT_MAC, 1, None);
@@ -84,16 +83,23 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     let client_handle = client_net.start_bootstrap(client_handle).unwrap();
 
     let pools = [Pool {
-        network: Ipv4Address::new(192, 0, 2, 0).to_bits(),
-        mask: 0xffff_ff00,
-        server_address: SERVER_IP.to_bits(),
-        first: OFFERED_IP.to_bits(),
-        last: OFFERED_IP.to_bits(),
+        network: Cidr::new(Address::from(SERVER_IP), 24).unwrap(),
+        server_address: SERVER_IP,
+        first: OFFERED_IP,
+        last: OFFERED_IP,
         authority: Authority::Extends,
         renewal_time: None,
         rebinding_time: None,
     }];
-    let mut server = dhcp_fixture::server_engine(dhcp_fixture::server_config(&pools, &[], &[]));
+    let limits = Limits {
+        leases: 1,
+        offers: 1,
+        declined: 0,
+    };
+    let mut server = Server::builder(limits, &pools)
+        .unicasts_unconfigured(true)
+        .build(fictionet_core::Time(0))
+        .unwrap();
     let mut client = dhcp_client();
     assert_eq!(
         client.take_above(

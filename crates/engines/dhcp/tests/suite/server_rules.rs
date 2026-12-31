@@ -5,13 +5,15 @@
 use std::cell::Cell;
 use std::net::Ipv4Addr;
 use std::rc::Rc;
+use std::time::Duration;
 
+use fictionet_core::{Address, Cidr, Time};
+use fictionet_engine_dhcp::LeaseTime;
 use fictionet_engine_dhcp::server::{
-    Arenas, Authority, Binding, Config, Declined, KeyKind, LeaseRequests, LeaseState, Limits, Link,
-    Memory, Offer, Outcome, Place, Pool, REPLY_BYTES_MAX, Restored, Server, Unicast, VendorItems,
-    layout,
+    Arenas, Authority, Binding, BindingError, BuildError, Builder, ClassParamRow, ClientParamRow,
+    Declined, KeyKind, LeaseState, Limits, Link, Memory, Offer, Outcome, Owned, ParamRow, Place,
+    Pool, PoolError, PoolRow, REPLY_BYTES_MAX, Server, SubnetParamRow,
 };
-use fictionet_engine_dhcp::{Codes, Duration, HostContext};
 use fictionet_proto_dhcp::dhcp;
 
 const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
@@ -25,83 +27,51 @@ const FIRST: u32 = ip(192, 0, 2, 10);
 const LAST: u32 = ip(192, 0, 2, 20);
 const RELAY: u32 = ip(198, 51, 100, 1);
 
-struct Mem;
+const fn limits(leases: usize) -> Limits {
+    Limits {
+        leases,
+        offers: 8,
+        declined: 4,
+    }
+}
 
-impl Memory for Mem {
-    type Bindings = Vec<Binding>;
-    type Offers = Vec<Offer>;
-    type Declined = Vec<Declined>;
-    type Places = Vec<Place>;
-    type Joined = Vec<u8>;
+const fn seconds(n: u64) -> LeaseTime {
+    LeaseTime::Ends(Duration::from_secs(n))
+}
+
+fn subnet(address: u32, length: u8) -> Cidr {
+    Cidr::new(Address::v4(address), length).expect("a prefix")
 }
 
 fn pool(first: u32, last: u32, authority: Authority) -> Pool {
     Pool {
-        network: NETWORK,
-        mask: MASK,
-        server_address: SERVER,
-        first,
-        last,
+        network: subnet(NETWORK, 24),
+        server_address: SERVER.into(),
+        first: first.into(),
+        last: last.into(),
         authority,
         renewal_time: None,
         rebinding_time: None,
     }
 }
 
-fn config(pools: &[Pool]) -> Config<'_> {
-    Config {
-        pools,
-        values: &[],
-        explicit: &[],
-        clients: &[],
-        classes: &[],
-        subnets: &[],
-        recognized: Codes::NONE,
-        host: HostContext::STANDARD,
-        default_lease: Duration::Seconds(3600),
-        maximum_lease: Duration::Seconds(7200),
-        lease_requests: LeaseRequests::Honored,
-        offer_hold_ms: 60_000,
-        decline_probation_s: None,
-        unicast: Unicast::Impossible,
-        boot_server: 0,
-        server_name: b"",
-        boot_file: b"",
-        client_id_bytes_max: 64,
-        hardware_clients_max: HARDWARE_CLIENTS,
-        vendor_items: VendorItems::One,
-    }
+/// A server on `pools`: leases of one hour, two at most.
+fn config(pools: &[Pool]) -> Builder<'_> {
+    config_of(8, pools)
 }
 
-fn arenas(leases: usize, pools: &[Pool]) -> Arenas<Mem> {
-    let limits = Limits {
-        leases,
-        offers: 8,
-        declined: 4,
-    };
-    let l = layout(&limits, pools).expect("the declined rows fit");
-    Arenas {
-        bindings: vec![Binding::EMPTY; l.bindings],
-        offers: vec![Offer::EMPTY; l.offers],
-        declined: vec![
-            Declined {
-                address: Ipv4Addr::UNSPECIFIED,
-                at_s: 0
-            };
-            l.declined
-        ],
-        places: vec![Place::EMPTY; l.places],
-        joined: vec![0; l.joined],
-    }
+/// [`config`] with room for so many leases.
+fn config_of(leases: usize, pools: &[Pool]) -> Builder<'_> {
+    Server::builder(limits(leases), pools)
+        .default_lease(seconds(3600))
+        .maximum_lease(seconds(7200))
+        .offer_hold(Duration::from_secs(60))
+        .decline_probation(None)
+        .clients_per_hardware(HARDWARE_CLIENTS)
 }
 
-const NOTHING: Restored = Restored {
-    bindings: 0,
-    declined: 0,
-};
-
-fn server<'c>(cfg: Config<'c>, leases: usize) -> Server<'c, Mem> {
-    Server::new(cfg, arenas(leases, cfg.pools), 0, NOTHING).expect("a sound configuration")
+fn server(settings: Builder<'_>) -> Server<Owned> {
+    settings.build(Time(0)).expect("sound settings")
 }
 
 /// One client's message: its identity, its fields and its options.
@@ -215,7 +185,7 @@ impl Reply {
     }
 }
 
-fn send_on(s: &mut Server<'_, impl Memory>, m: &Msg, interface: u32) -> Reply {
+fn send_on(s: &mut Server<impl Memory>, m: &Msg, interface: u32) -> Reply {
     let mut out = vec![0u8; REPLY_BYTES_MAX];
     let o = s.receive(&m.bytes(), Ipv4Addr::from_bits(interface), &mut out);
     let (length, dest) = match o {
@@ -251,41 +221,41 @@ fn send_on(s: &mut Server<'_, impl Memory>, m: &Msg, interface: u32) -> Reply {
     }
 }
 
-fn send(s: &mut Server<'_, Mem>, m: &Msg) -> Got {
+fn send(s: &mut Server<Owned>, m: &Msg) -> Got {
     send_on(s, m, SERVER).got
 }
 
-fn discover(s: &mut Server<'_, Mem>, n: u8, xid: u32) -> Got {
+fn discover(s: &mut Server<Owned>, n: u8, xid: u32) -> Got {
     send(s, &msg(1, n, xid))
 }
 
-fn select(s: &mut Server<'_, Mem>, n: u8, xid: u32, a: u32) -> Got {
+fn select(s: &mut Server<Owned>, n: u8, xid: u32, a: u32) -> Got {
     let mut m = msg(3, n, xid);
     m.requested = Some(a);
     m.server_id = Some(SERVER);
     send(s, &m)
 }
 
-fn renew(s: &mut Server<'_, Mem>, n: u8, xid: u32, ciaddr: u32) -> Got {
+fn renew(s: &mut Server<Owned>, n: u8, xid: u32, ciaddr: u32) -> Got {
     let mut m = msg(3, n, xid);
     m.ciaddr = ciaddr;
     send(s, &m)
 }
 
-fn reboot(s: &mut Server<'_, Mem>, n: u8, xid: u32, a: u32) -> Got {
+fn reboot(s: &mut Server<Owned>, n: u8, xid: u32, a: u32) -> Got {
     let mut m = msg(3, n, xid);
     m.requested = Some(a);
     send(s, &m)
 }
 
-fn decline(s: &mut Server<'_, Mem>, n: u8, xid: u32, a: u32) -> Got {
+fn decline(s: &mut Server<Owned>, n: u8, xid: u32, a: u32) -> Got {
     let mut m = msg(4, n, xid);
     m.requested = Some(a);
     m.server_id = Some(SERVER);
     send(s, &m)
 }
 
-fn release(s: &mut Server<'_, Mem>, n: u8, xid: u32, ciaddr: u32) -> Got {
+fn release(s: &mut Server<Owned>, n: u8, xid: u32, ciaddr: u32) -> Got {
     let mut m = msg(7, n, xid);
     m.server_id = Some(SERVER);
     m.ciaddr = ciaddr;
@@ -293,7 +263,7 @@ fn release(s: &mut Server<'_, Mem>, n: u8, xid: u32, ciaddr: u32) -> Got {
 }
 
 /// DISCOVER, OFFER, REQUEST, ACK: the address client `n` is bound to.
-fn dora(s: &mut Server<'_, Mem>, n: u8, xid: u32) -> u32 {
+fn dora(s: &mut Server<Owned>, n: u8, xid: u32) -> u32 {
     let Got::Offer(a) = discover(s, n, xid) else {
         panic!("no offer")
     };
@@ -323,7 +293,7 @@ fn a_decline_names_only_the_clients_own_address() {
     // to in any DHCP messages". A DHCPDECLINE of another client's lease
     // declines nothing of the sender's.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(decline(&mut s, 2, 0x200, a), Got::Silent);
     assert!(s.declined().is_empty());
@@ -345,7 +315,7 @@ fn never_used_addresses_go_before_expired_ones() {
     // address each time the client requests an address", and reuses
     // "addresses whose lease has expired" when addresses run out.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert!(s.tick(3_700_000));
     let Got::Offer(b) = discover(&mut s, 2, 0x200) else {
@@ -359,7 +329,7 @@ fn never_used_addresses_go_before_expired_ones() {
 #[test]
 fn a_released_address_is_kept_for_its_client() {
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
     assert!(s.tick(61_000));
@@ -377,7 +347,7 @@ fn a_released_address_is_offered_at_once_to_another_client() {
     // goes with the lease: in a one-address pool another client is
     // offered the address at once.
     let pools = [pool(FIRST, FIRST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
     assert_eq!(discover(&mut s, 2, 0x200), Got::Offer(a));
@@ -389,7 +359,7 @@ fn a_duplicate_request_after_a_release_does_not_take_the_address_back() {
     // arriving after its DHCPRELEASE answers no held offer, so it gets no
     // DHCPACK and the address stays not allocated.
     let pools = [pool(FIRST, FIRST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
     assert_ne!(select(&mut s, 1, 0x100, a), Got::Ack(a));
@@ -401,7 +371,7 @@ fn a_release_keeps_the_offers_held_for_other_clients() {
     // Only the releasing client's offer goes: another client's outstanding
     // offer is still answered.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     let Got::Offer(b) = discover(&mut s, 2, 0x200) else {
         panic!("no offer")
@@ -415,7 +385,7 @@ fn an_expired_address_is_reused_when_no_other_is_free() {
     // Section 2.2: "In such environments, the allocation mechanism will
     // reuse addresses whose lease has expired."
     let pools = [pool(FIRST, FIRST + 1, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     let b = dora(&mut s, 2, 0x200);
     assert!(s.tick(3_700_000));
@@ -428,7 +398,7 @@ fn with_every_binding_row_live_there_is_no_offer_and_a_request_gets_a_nak() {
     // satisfy the DHCPREQUEST message (e.g., the requested network address
     // has been allocated), the server SHOULD respond with a DHCPNAK".
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 1);
+    let mut s = server(config_of(1, &pools));
     dora(&mut s, 1, 0x100);
     assert_eq!(discover(&mut s, 2, 0x200), Got::Silent);
     assert_eq!(select(&mut s, 2, 0x200, FIRST + 1), Got::Nak);
@@ -440,7 +410,11 @@ fn a_pool_may_not_lease_the_servers_own_address() {
     // will not be in use by more than one DHCP client at a time"; the
     // server's own address is always in use.
     let pools = [pool(SERVER, LAST, Authority::Extends)];
-    assert!(Server::new(config(&pools), arenas(8, &pools), 0, NOTHING).is_none());
+    let error = PoolError::LeasesServerAddress { pool: 0 };
+    assert_eq!(
+        config(&pools).build(Time(0)).err(),
+        Some(BuildError::Pool { pool: 0, error })
+    );
 }
 
 #[test]
@@ -451,24 +425,25 @@ fn every_address_of_a_pool_wider_than_its_class_is_offered() {
     // "parameters with non-default values on the client's subnet", and the
     // subnet's mask is one.
     let pools = [Pool {
-        network: ip(192, 168, 0, 0),
-        mask: 0xffff_fe00,
-        server_address: ip(192, 168, 0, 1),
-        first: ip(192, 168, 0, 254),
-        last: ip(192, 168, 1, 1),
+        network: subnet(ip(192, 168, 0, 0), 23),
+        server_address: Ipv4Addr::new(192, 168, 0, 1),
+        first: Ipv4Addr::new(192, 168, 0, 254),
+        last: Ipv4Addr::new(192, 168, 1, 1),
         authority: Authority::Extends,
         renewal_time: None,
         rebinding_time: None,
     }];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let offers: Vec<Reply> = (0..4u8)
-        .map(|n| send_on(&mut s, &msg(1, n, 1), pools[0].server_address))
+        .map(|n| send_on(&mut s, &msg(1, n, 1), ip(192, 168, 0, 1)))
         .collect();
     let got: Vec<Got> = offers.iter().map(|o| o.got).collect();
-    let expected: Vec<Got> = (0..4).map(|n| Got::Offer(pools[0].first + n)).collect();
+    let expected: Vec<Got> = (0..4)
+        .map(|n| Got::Offer(ip(192, 168, 0, 254) + n))
+        .collect();
     assert_eq!(got, expected);
     for offer in &offers {
-        assert_eq!(offer.word(1), Some(pools[0].mask));
+        assert_eq!(offer.word(1), Some(0xffff_fe00));
     }
 }
 
@@ -477,7 +452,7 @@ fn a_requested_subnet_mask_is_the_pools() {
     // RFC 2132 section 3.3, "The subnet mask option specifies the client's
     // subnet mask"; RFC 2131 section 4.3.1.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let mut m = msg(1, 1, 1);
     m.prl = Some(vec![1, 3]);
     let reply = send_on(&mut s, &m, SERVER);
@@ -490,17 +465,15 @@ fn a_broadcast_address_is_judged_under_the_masks_of_its_own_pool() {
     // RFC 2132 section 5.3: 192.0.2.127 is the broadcast address of
     // 192.0.2.0/25 and no broadcast address of a /24.
     let mut half = pool(FIRST, LAST, Authority::Extends);
-    half.mask = 0xffff_ff80;
+    half.network = subnet(NETWORK, 25);
     let mut whole = pool(
         ip(198, 51, 100, 10),
         ip(198, 51, 100, 20),
         Authority::Extends,
     );
-    whole.network = ip(198, 51, 100, 0);
+    whole.network = subnet(ip(198, 51, 100, 0), 24);
     let pools = [half, whole];
-    let mut cfg = config(&pools);
-    cfg.recognized = Codes([1 << 28, 0, 0, 0]);
-    let mut s = server(cfg, 8);
+    let mut s = server(config(&pools).recognized(&[28]));
     let mut m = msg(1, 1, 1);
     m.prl = Some(vec![1, 28]);
     let near = send_on(&mut s, &m, SERVER);
@@ -519,12 +492,9 @@ fn a_subnet_of_two_addresses_has_the_limited_broadcast_address() {
     // assigned to it." The other address of the subnet is a host.
     let other = SERVER ^ 1;
     let mut link = pool(other, other, Authority::Extends);
-    link.network = SERVER & 0xffff_fffe;
-    link.mask = 0xffff_fffe;
+    link.network = subnet(SERVER, 31);
     let pools = [link];
-    let mut cfg = config(&pools);
-    cfg.recognized = Codes([1 << 28, 0, 0, 0]);
-    let mut s = server(cfg, 1);
+    let mut s = server(config_of(1, &pools).recognized(&[28]));
     let mut m = msg(1, 1, 1);
     m.prl = Some(vec![1, 28]);
     let offer = send_on(&mut s, &m, SERVER);
@@ -543,13 +513,13 @@ fn a_relayed_subnet_names_the_servers_own_address() {
     let pools = [
         pool(FIRST, LAST, Authority::Extends),
         Pool {
-            network: ip(198, 51, 100, 0),
-            first: ip(198, 51, 100, 10),
-            last: ip(198, 51, 100, 20),
+            network: subnet(ip(198, 51, 100, 0), 24),
+            first: Ipv4Addr::new(198, 51, 100, 10),
+            last: Ipv4Addr::new(198, 51, 100, 20),
             ..pool(FIRST, LAST, Authority::Extends)
         },
     ];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let mut d = msg(1, 1, 0x100);
     d.giaddr = RELAY;
     let offer = send_on(&mut s, &d, SERVER);
@@ -580,7 +550,7 @@ fn a_second_discover_keeps_the_lease_expiry() {
     // explicitly request a specific lease to extend the expiration time on
     // a previously assigned address)".
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     dora(&mut s, 1, 0x100);
     let before = s.bindings()[0].expires_s;
     assert!(s.tick(1_000_000));
@@ -601,7 +571,7 @@ fn a_client_that_starts_over_gets_the_address_it_is_offered() {
     // (section 4.4.5), so they differ between the offer and the DHCPACK a
     // second later; that is no conflict between the two.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, FIRST), Got::Released(FIRST));
     let mut shorter = msg(1, 1, 0x102);
@@ -621,7 +591,7 @@ fn a_longer_lease_gets_its_own_timers() {
     // a client that renews a minute's lease for an hour gets the timers of
     // the hour.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let mut minute = msg(1, 1, 0x100);
     minute.lease = Some(60);
     assert_eq!(send(&mut s, &minute), Got::Offer(FIRST));
@@ -641,18 +611,14 @@ fn a_store_with_one_address_leased_twice_is_refused() {
     // RFC 2131 section 1.6, as above: no restored store may lease one
     // address to two clients.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut ar = arenas(8, &pools);
-    ar.bindings[0] = restored(1, FIRST);
-    ar.bindings[1] = restored(2, FIRST);
-    let two = Restored {
-        bindings: 2,
-        declined: 0,
-    };
-    assert!(Server::new(config(&pools), ar, 0, two).is_none());
-    let mut ar = arenas(8, &pools);
-    ar.bindings[0] = restored(1, FIRST);
-    ar.bindings[1] = restored(2, FIRST + 1);
-    assert!(Server::new(config(&pools), ar, 0, two).is_some());
+    let twice = [restored(1, FIRST), restored(2, FIRST)];
+    let error = BindingError::SameAddress { row: 0 };
+    assert_eq!(
+        config(&pools).bindings(&twice).build(Time(0)).err(),
+        Some(BuildError::Binding { row: 1, error })
+    );
+    let apart = [restored(1, FIRST), restored(2, FIRST + 1)];
+    assert!(config(&pools).bindings(&apart).build(Time(0)).is_ok());
 }
 
 #[test]
@@ -662,7 +628,7 @@ fn init_reboot_for_another_clients_lease_gets_a_nak() {
     // correct. If not, then the server SHOULD send a DHCPNAK message to the
     // client."
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert!(s.tick(3_700_000));
     let mut d = msg(1, 2, 0x200);
@@ -679,11 +645,11 @@ fn init_reboot_on_a_deferring_pool() {
     // with a DHCPNAK"; a released binding is the server's own record, and
     // a wrong address gets a DHCPNAK (section 4.3.2).
     let pools = [pool(FIRST, LAST, Authority::Defers)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
     assert_eq!(reboot(&mut s, 1, 0x102, a + 1), Got::Nak);
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert!(s.tick(3_700_000));
     assert_eq!(reboot(&mut s, 1, 0x101, a + 3), Got::Silent);
@@ -695,7 +661,7 @@ fn init_reboot_does_not_extend_a_lease_without_authority() {
     // RFC 2131 section 4.3.2: "A DHCP server MAY extend a client's lease
     // only if it has local administrative authority to do so."
     let pools = [pool(FIRST, LAST, Authority::Defers)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     let expiry = s.bindings()[0].expires_s;
     assert!(s.tick(3_000_000));
@@ -711,13 +677,7 @@ fn a_live_binding_outside_the_pool_is_acknowledged() {
     // after the pool was narrowed holds 192.0.2.50, outside 10 to 20.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
     let outside = ip(192, 0, 2, 50);
-    let mut ar = arenas(8, &pools);
-    ar.bindings[0] = restored(1, outside);
-    let one = Restored {
-        bindings: 1,
-        declined: 0,
-    };
-    let mut s = Server::new(config(&pools), ar, 0, one).expect("sound");
+    let mut s = server(config(&pools).bindings(&[restored(1, outside)]));
     assert_eq!(discover(&mut s, 1, 0x100), Got::Offer(outside));
     assert_eq!(select(&mut s, 1, 0x100, outside), Got::Ack(outside));
     // Once its lease is over, the address is not the client's: an
@@ -733,7 +693,7 @@ fn clients_with_no_identity_are_not_answered() {
     // field to identify the client". With 'hlen' 0 that is no octets,
     // which every such client would share.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let mut d = msg(1, 1, 0x100);
     d.hlen = 0;
     assert_eq!(send(&mut s, &d), Got::Silent);
@@ -751,9 +711,7 @@ fn an_empty_hardware_address_gets_a_broadcast() {
     // "If unicasting is not possible, the message MAY be sent as an IP
     // broadcast". With 'hlen' 0 there is no hardware address.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut cfg = config(&pools);
-    cfg.unicast = Unicast::Possible;
-    let mut s = server(cfg, 8);
+    let mut s = server(config(&pools).unicasts_unconfigured(true));
     let mut d = msg(1, 1, 0x100);
     d.hlen = 0;
     d.broadcast = false;
@@ -788,7 +746,7 @@ fn one_hardware_address_holds_at_most_its_quota_of_offers() {
     // the server "may refuse to allocate an address to a particular client
     // even though free addresses are available").
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
+    let mut s = server(config(&pools));
     let mut offers = 0;
     for n in 0..8u8 {
         let mut d = msg(1, 1, 0x100 + u32::from(n));
@@ -812,7 +770,7 @@ fn one_hardware_address_holds_at_most_its_quota_of_leases() {
     // lease on its own authority commits a lease with no offer (RFC 2131
     // section 4.3.2); one 'chaddr' still gets no more than its quota.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 11);
+    let mut s = server(config_of(11, &pools));
     let mut leases = 0;
     for n in 0..8u8 {
         let mut r = msg(3, 1, 0x100 + u32::from(n));
@@ -835,7 +793,7 @@ fn empty_hardware_address_shares_one_quota_bucket() {
     // Requests with 'hlen' 0 share the all-zero normalized hardware bucket
     // rather than bypassing the per-hardware quota.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 11);
+    let mut s = server(config_of(11, &pools));
     let mut offers = 0;
     for n in 0..8u8 {
         let mut d = msg(1, 1, 0x100 + u32::from(n));
@@ -847,7 +805,7 @@ fn empty_hardware_address_shares_one_quota_bucket() {
     }
     assert_eq!(offers, HARDWARE_CLIENTS);
 
-    let mut s = server(config(&pools), 11);
+    let mut s = server(config_of(11, &pools));
     let mut leases = 0;
     for n in 0..8u8 {
         let mut r = msg(3, 1, 0x200 + u32::from(n));
@@ -866,7 +824,7 @@ fn varying_hlen_and_htype_on_same_chaddr_share_one_quota_bucket() {
     // Changing 'hlen' across 6..13 or changing 'htype' while keeping the same
     // 'chaddr' octets must not escape the per-hardware quota.
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 11);
+    let mut s = server(config_of(11, &pools));
     let mut offers = 0;
     for n in 0..8u8 {
         let mut d = msg(1, 1, 0x100 + u32::from(n));
@@ -879,7 +837,7 @@ fn varying_hlen_and_htype_on_same_chaddr_share_one_quota_bucket() {
     }
     assert_eq!(offers, HARDWARE_CLIENTS);
 
-    let mut s = server(config(&pools), 11);
+    let mut s = server(config_of(11, &pools));
     let mut leases = 0;
     for n in 0..8u8 {
         let mut r = msg(3, 1, 0x200 + u32::from(n));
@@ -925,6 +883,12 @@ impl Memory for CountedTables {
     type Declined = Vec<Declined>;
     type Places = Counted<Place>;
     type Joined = Vec<u8>;
+    type Pools = Vec<PoolRow>;
+    type Values = Vec<u8>;
+    type Parameters = Vec<ParamRow>;
+    type ClientParameters = Vec<ClientParamRow>;
+    type ClassParameters = Vec<ClassParamRow>;
+    type SubnetParameters = Vec<SubnetParamRow>;
 }
 
 /// A DHCPDISCOVER from client `n` of up to 2^16, with no client
@@ -943,54 +907,50 @@ fn a_discover_does_not_walk_the_pool() {
     const NEW: u16 = 20;
     let first = ip(10, 0, 0, 10);
     let pools = [Pool {
-        network: ip(10, 0, 0, 0),
-        mask: 0xffff_0000,
-        server_address: ip(10, 0, 0, 1),
-        first,
-        last: ip(10, 0, 255, 250),
+        network: subnet(ip(10, 0, 0, 0), 16),
+        server_address: Ipv4Addr::new(10, 0, 0, 1),
+        first: first.into(),
+        last: Ipv4Addr::new(10, 0, 255, 250),
         authority: Authority::Extends,
         renewal_time: None,
         rebinding_time: None,
     }];
-    let cfg = config(&pools);
+    let bindings: Vec<Binding> = (0..LEASED)
+        .map(|n| {
+            let mut b = restored(0, first + u32::from(n));
+            b.key.octets[4..6].copy_from_slice(&n.to_be_bytes());
+            b
+        })
+        .collect();
     let limits = Limits {
         leases: usize::from(LEASED + NEW),
         offers: usize::from(NEW),
         declined: 4,
     };
-    let l = layout(&limits, &pools).expect("the declined rows fit");
-    let mut bindings = vec![Binding::EMPTY; l.bindings];
-    for n in 0..LEASED {
-        let mut b = restored(0, first + u32::from(n));
-        b.key.octets[4..6].copy_from_slice(&n.to_be_bytes());
-        bindings[usize::from(n)] = b;
-    }
+    let settings = Server::builder(limits, &pools).bindings(&bindings);
+    let l = settings.layout().expect("the rows fit");
     let binding_borrows = Rc::new(Cell::new((0, 0)));
     let place_borrows = Rc::new(Cell::new((0, 0)));
     let arenas = Arenas::<CountedTables> {
         bindings: Counted {
-            rows: bindings,
+            rows: vec![Binding::EMPTY; l.bindings],
             borrows: Rc::clone(&binding_borrows),
         },
         offers: vec![Offer::EMPTY; l.offers],
-        declined: vec![
-            Declined {
-                address: Ipv4Addr::UNSPECIFIED,
-                at_s: 0,
-            };
-            l.declined
-        ],
+        declined: vec![Declined::EMPTY; l.declined],
         places: Counted {
             rows: vec![Place::EMPTY; l.places],
             borrows: Rc::clone(&place_borrows),
         },
         joined: vec![0; l.joined],
+        pools: vec![PoolRow::EMPTY; l.pools],
+        values: vec![0; l.values],
+        parameters: vec![ParamRow::EMPTY; l.parameters],
+        client_parameters: vec![ClientParamRow::EMPTY; l.client_parameters],
+        class_parameters: vec![ClassParamRow::EMPTY; l.class_parameters],
+        subnet_parameters: vec![SubnetParamRow::EMPTY; l.subnet_parameters],
     };
-    let restored = Restored {
-        bindings: usize::from(LEASED),
-        declined: 0,
-    };
-    let mut s = Server::new(cfg, arenas, 0, restored).expect("a sound configuration");
+    let mut s = settings.build_in(Time(0), arenas).expect("sound settings");
     for n in 0..NEW {
         binding_borrows.set((0, 0));
         place_borrows.set((0, 0));
@@ -1015,7 +975,7 @@ fn a_discover_does_not_walk_the_pool() {
 #[test]
 fn a_fork_keeps_an_outstanding_offer() {
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut original = server(config(&pools), 8);
+    let mut original = server(config(&pools));
     let xid = 42;
     let Got::Offer(address) = discover(&mut original, 1, xid) else {
         panic!("expected an offer");

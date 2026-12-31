@@ -12,21 +12,20 @@ use std::time;
 
 use crate::support;
 
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_engine_dhcp::server::{
-    Arenas, Authority, Binding, ClassParam, ClientParam, Config, Declined, KeyKind, KeySpan,
-    LeaseRequests, LeaseState, Limits, Link, Memory, Offer, Outcome, Param, Place, Pool,
-    REPLY_BYTES_MAX, Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
+    self, Authority, Binding, BindingError, BuildError, ClassParam, ClientKey, ClientParam,
+    Declined, KeyKind, LeaseState, Limits, Link, Outcome, Owned, Param, ParameterError,
+    ParameterList, Pool, PoolError, REPLY_BYTES_MAX, Server, SubnetParam,
 };
 use fictionet_engine_dhcp::{
-    Builder, Codes, Command, Duration, HostContext, Lease, LeaseTime, Output, Phase, ProbeResult,
-    Send, SendType,
+    Builder, Codes, Command, Hardware, Lease, LeaseTime, Output, Phase, ProbeResult, Send, SendType,
 };
 use fictionet_proto_dhcp::dhcp;
 use support::*;
 
 const SERVER: Ipv4Addr = ip(192, 0, 2, 1);
 const NETWORK: Ipv4Addr = ip(192, 0, 2, 0);
-const MASK: u32 = 0xffff_ff00;
 const FIRST: Ipv4Addr = ip(192, 0, 2, 10);
 const LAST: Ipv4Addr = ip(192, 0, 2, 20);
 const RELAY: u32 = ip(198, 51, 100, 1).to_bits();
@@ -34,73 +33,38 @@ const REMOTE_SERVER: Ipv4Addr = ip(198, 51, 100, 2);
 const HW: [u8; 6] = [2, 0, 0, 0, 0, 7];
 const HW2: [u8; 6] = [2, 0, 0, 0, 0, 8];
 
-struct Mem;
-
-impl Memory for Mem {
-    type Bindings = Vec<Binding>;
-    type Offers = Vec<Offer>;
-    type Declined = Vec<Declined>;
-    type Places = Vec<Place>;
-    type Joined = Vec<u8>;
-}
-
-/// The arenas `limits` need on the pools of [`pools`].
-fn arenas(limits: Limits) -> Arenas<Mem> {
-    let l = layout(&limits, &pools()).expect("the declined rows fit");
-    Arenas {
-        bindings: vec![Binding::EMPTY; l.bindings],
-        offers: vec![Offer::EMPTY; l.offers],
-        declined: vec![
-            Declined {
-                address: Ipv4Addr::UNSPECIFIED,
-                at_s: 0
-            };
-            l.declined
-        ],
-        places: vec![Place::EMPTY; l.places],
-        joined: vec![0; l.joined],
-    }
-}
-
 const LIMITS: Limits = Limits {
     leases: 8,
     offers: 8,
     declined: 4,
 };
 
-/// The values arena of the configurations below: router, DNS servers,
-/// domain name, and a vendor class with its option 43.
-const VALUES: [u8; 27] = [
-    192, 0, 2, 1, // router
-    192, 0, 2, 53, 192, 0, 2, 54, // DNS servers
-    b'e', b'x', b'.', b'n', b'e', b't', // domain name
-    b'v', b'1', // vendor class "v1"
-    1, 2, 3, // option 43
-    198, 51, 100, 1,
-];
+const DNS: [u8; 8] = [192, 0, 2, 53, 192, 0, 2, 54];
 
-const fn span(start: usize, length: usize) -> Span {
-    Span { start, length }
+fn subnet(address: Ipv4Addr) -> Cidr {
+    Cidr::new(Address::from(address), 24).expect("a prefix")
+}
+
+const fn seconds(n: u64) -> LeaseTime {
+    LeaseTime::Ends(time::Duration::from_secs(n))
 }
 
 fn pools() -> [Pool; 2] {
     [
         Pool {
-            network: NETWORK.to_bits(),
-            mask: MASK,
-            server_address: SERVER.to_bits(),
-            first: FIRST.to_bits(),
-            last: LAST.to_bits(),
+            network: subnet(NETWORK),
+            server_address: SERVER,
+            first: FIRST,
+            last: LAST,
             authority: Authority::Extends,
             renewal_time: None,
             rebinding_time: None,
         },
         Pool {
-            network: ip(198, 51, 100, 0).to_bits(),
-            mask: MASK,
-            server_address: REMOTE_SERVER.to_bits(),
-            first: ip(198, 51, 100, 10).to_bits(),
-            last: ip(198, 51, 100, 20).to_bits(),
+            network: subnet(ip(198, 51, 100, 0)),
+            server_address: REMOTE_SERVER,
+            first: ip(198, 51, 100, 10),
+            last: ip(198, 51, 100, 20),
             authority: Authority::Extends,
             renewal_time: None,
             rebinding_time: None,
@@ -108,79 +72,63 @@ fn pools() -> [Pool; 2] {
     ]
 }
 
-const SUBNET: [SubnetParam; 3] = [
+const SUBNET: [SubnetParam<'_>; 3] = [
     SubnetParam {
         pool: 0,
         code: 3,
-        value: span(0, 4),
+        value: &[192, 0, 2, 1],
     },
     SubnetParam {
         pool: 0,
         code: 6,
-        value: span(4, 8),
+        value: &DNS,
     },
     SubnetParam {
         pool: 1,
         code: 3,
-        value: span(21, 4),
+        value: &[198, 51, 100, 1],
     },
 ];
 
-const EXPLICIT: [Param; 1] = [Param {
+const EXPLICIT: [Param<'_>; 1] = [Param {
     code: 15,
-    value: span(12, 6),
+    value: b"ex.net",
 }];
 
-const CLASSES: [ClassParam; 1] = [ClassParam {
-    class: span(18, 2),
+const CLASSES: [ClassParam<'_>; 1] = [ClassParam {
+    class: b"v1",
     code: 43,
-    value: span(20, 1),
+    value: &[1],
 }];
 
-fn config<'c>(pools: &'c [Pool]) -> Config<'c> {
-    Config {
-        pools,
-        values: &VALUES,
-        explicit: &EXPLICIT,
-        clients: &[],
-        classes: &CLASSES,
-        subnets: &SUBNET,
-        recognized: Codes::NONE,
-        host: HostContext::STANDARD,
-        default_lease: Duration::Seconds(3600),
-        maximum_lease: Duration::Seconds(7200),
-        lease_requests: LeaseRequests::Honored,
-        offer_hold_ms: 60_000,
-        decline_probation_s: None,
-        unicast: Unicast::Impossible,
-        boot_server: 0,
-        server_name: b"",
-        boot_file: b"",
-        client_id_bytes_max: 64,
-        hardware_clients_max: 4,
-        vendor_items: VendorItems::One,
-    }
+/// A server on `pools`: leases of one hour, two at most, and
+/// some parameters.
+fn config(pools: &[Pool]) -> server::Builder<'_> {
+    Server::builder(LIMITS, pools)
+        .default_lease(seconds(3600))
+        .maximum_lease(seconds(7200))
+        .offer_hold(time::Duration::from_secs(60))
+        .decline_probation(None)
+        .parameters(&EXPLICIT)
+        .class_parameters(&CLASSES)
+        .subnet_parameters(&SUBNET)
 }
 
 /// A server and the buffer its replies go into.
-struct Wire<'c> {
-    server: Server<'c, Mem>,
+struct Wire {
+    server: Server<Owned>,
     out: Vec<u8>,
 }
 
-impl<'c> Wire<'c> {
-    fn new(config: &'c Config<'c>) -> Self {
+impl Wire {
+    fn new(settings: &server::Builder<'_>) -> Self {
+        Self::at(settings, 0)
+    }
+
+    fn at(settings: &server::Builder<'_>, now: u64) -> Self {
+        let server = settings.clone().build(Time(now)).expect("sound settings");
         Wire {
-            server: Server::new(
-                *config,
-                arenas(LIMITS),
-                0,
-                Restored {
-                    bindings: 0,
-                    declined: 0,
-                },
-            )
-            .expect("a sound configuration"),
+            server,
             out: vec![0; REPLY_BYTES_MAX],
         }
     }
@@ -252,7 +200,7 @@ fn kind(bytes: &[u8]) -> dhcp::MessageType {
 }
 
 /// DISCOVER, OFFER, REQUEST, ACK, the address check: the client bound.
-fn dora(wire: &mut Wire<'_>, run: &mut Run) -> (Ipv4Addr, Vec<u8>) {
+fn dora(wire: &mut Wire, run: &mut Run) -> (Ipv4Addr, Vec<u8>) {
     let discover = run.discover();
     let offered = wire.deliver(run, &discover, SERVER, 0);
     let offer = wire.reply(offered);
@@ -286,7 +234,7 @@ fn discover_offer_request_ack() {
     // Section 4.3.1: the requested parameters, from the subnet and the
     // explicit defaults; the lease and its timers (section 4.4.5).
     assert_eq!(reply_option(&ack, 3), Some(vec![192, 0, 2, 1]));
-    assert_eq!(reply_option(&ack, 6), Some(VALUES[4..12].to_vec()));
+    assert_eq!(reply_option(&ack, 6), Some(DNS.to_vec()));
     assert_eq!(reply_option(&ack, 15), Some(b"ex.net".to_vec()));
     assert_eq!(reply_option(&ack, 51), Some(3600u32.to_be_bytes().to_vec()));
     // The client requested T1 and T2, and no rule selects a value for
@@ -585,8 +533,7 @@ fn a_relayed_exchange_goes_through_the_relay() {
 fn replies_follow_the_broadcast_bit_and_unicast_capability() {
     // RFC 2131 section 4.1.
     let pools = pools();
-    let mut cfg = config(&pools);
-    cfg.unicast = Unicast::Possible;
+    let cfg = config(&pools).unicasts_unconfigured(true);
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let mut discover = run.discover();
@@ -721,29 +668,13 @@ fn class_and_client_parameters() {
     // RFC 2131 section 4.3.1: the client's class parameters by an exact
     // match of its vendor class; a client's own parameters first.
     let pools = pools();
-    let mut cfg = config(&pools);
     let clients = [ClientParam {
         pool: 0,
-        key: KeySpan {
-            kind: KeyKind::Hardware,
-            htype: 1,
-            octets: span(0, 0),
-        },
+        client: ClientKey::Hardware(Hardware::Ethernet(HW)),
         code: 3,
-        value: span(4, 4),
+        value: &DNS[..4],
     }];
-    let mut values = VALUES.to_vec();
-    let key_at = values.len();
-    values.extend_from_slice(&HW);
-    let clients = [ClientParam {
-        key: KeySpan {
-            octets: span(key_at, 6),
-            ..clients[0].key
-        },
-        ..clients[0]
-    }];
-    cfg.values = &values;
-    cfg.clients = &clients;
+    let cfg = config(&pools).client_parameters(&clients);
     let mut wire = Wire::new(&cfg);
     let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
@@ -768,66 +699,69 @@ fn vendor_information_rules() {
     // 8.4: with several items in option 43, every option 43 value is
     // encapsulated vendor-specific options, with no magic cookie.
     let pools = pools();
-    let fresh = Restored {
-        bindings: 0,
-        declined: 0,
-    };
-    let accepts = |cfg: Config<'_>| Server::<Mem>::new(cfg, arenas(LIMITS), 0, fresh).is_some();
-    let mut values = VALUES.to_vec();
-    let items_at = values.len();
-    // Option 1 of one octet, then 'end': encapsulated.
-    values.extend_from_slice(&[1, 1, 7, 255]);
-    let cookie_at = values.len();
-    values.extend_from_slice(&[99, 130, 83, 99, 1, 1, 7]);
-    let row = |code: u8, value: Span| ClassParam {
-        class: span(18, 2),
+    let row = |code: u8, value: &'static [u8]| ClassParam {
+        class: b"v1",
         code,
         value,
     };
-    let with_classes = |classes: &[ClassParam], items: VendorItems| -> bool {
-        let mut cfg = config(&pools);
-        cfg.values = &values;
-        cfg.classes = classes;
-        cfg.vendor_items = items;
-        accepts(cfg)
+    let refused = |settings: server::Builder<'_>| settings.build(Time(0)).err();
+    let with_class = |row: ClassParam<'_>, several: bool| {
+        let classes = [row];
+        refused(
+            config(&pools)
+                .class_parameters(&classes)
+                .several_vendor_items(several),
+        )
     };
-    // The test configuration's option 43 value [1]: option 1 with no length
-    // octet runs past the value.
-    assert!(with_classes(&CLASSES, VendorItems::One));
-    assert!(!with_classes(&CLASSES, VendorItems::Several));
-    let items = [row(43, span(items_at, 4))];
-    assert!(with_classes(&items, VendorItems::Several));
-    assert!(!with_classes(
-        &[row(43, span(cookie_at, 7))],
-        VendorItems::Several
-    ));
-    assert!(with_classes(
-        &[row(43, span(cookie_at, 7))],
-        VendorItems::One
-    ));
+    let wrong = |list, error| {
+        let row = 0;
+        Some(BuildError::Parameter { list, row, error })
+    };
+    let class = |error| wrong(ParameterList::Class, error);
+    // Option 1 of one octet, then 'end': encapsulated.
+    let items: &[u8] = &[1, 1, 7, 255];
+    let cookie: &[u8] = &[99, 130, 83, 99, 1, 1, 7];
+    // The test settings' option 43 value [1]: option 1 with no length octet
+    // runs past the value.
+    assert_eq!(with_class(CLASSES[0], false), None);
+    assert_eq!(
+        with_class(CLASSES[0], true),
+        class(ParameterError::VendorItems)
+    );
+    assert_eq!(with_class(row(43, items), true), None);
+    assert_eq!(
+        with_class(row(43, cookie), true),
+        class(ParameterError::VendorItems)
+    );
+    assert_eq!(with_class(row(43, cookie), false), None);
     // Codes RFC 2132 does not define (62, 100) are refused in class rows; a
     // site-specific code (section 2: 128 to 254) is defined.
-    assert!(!with_classes(&[row(100, span(20, 1))], VendorItems::One));
-    assert!(!with_classes(&[row(62, span(20, 1))], VendorItems::One));
-    assert!(with_classes(&[row(200, span(20, 1))], VendorItems::One));
-    // An explicit option 43 value is held to section 8.4 too.
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &[];
-    let explicit = [Param {
+    assert_eq!(
+        with_class(row(100, &[1]), false),
+        class(ParameterError::Code)
+    );
+    assert_eq!(
+        with_class(row(62, &[1]), false),
+        class(ParameterError::Code)
+    );
+    assert_eq!(with_class(row(200, &[1]), false), None);
+    // An option 43 value of every client is held to section 8.4 too.
+    let every = [Param {
         code: 43,
-        value: span(20, 1),
+        value: &[1],
     }];
-    cfg.explicit = &explicit;
-    assert!(accepts(cfg));
-    cfg.vendor_items = VendorItems::Several;
-    assert!(!accepts(cfg));
+    let cfg = config(&pools).class_parameters(&[]).parameters(&every);
+    assert_eq!(refused(cfg.clone()), None);
+    assert_eq!(
+        refused(cfg.several_vendor_items(true)),
+        wrong(ParameterList::All, ParameterError::VendorItems)
+    );
     // A client of the class gets the encapsulated value.
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &items;
-    cfg.vendor_items = VendorItems::Several;
-    let mut wire = Wire::new(&cfg);
+    let classes = [row(43, items)];
+    let several = config(&pools)
+        .class_parameters(&classes)
+        .several_vendor_items(true);
+    let mut wire = Wire::new(&several);
     let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
@@ -841,22 +775,12 @@ fn vendor_information_rules() {
     let mut run = Run::new(cc, Draw::Middle);
     dora(&mut wire, &mut run);
     let stored = wire.server.bindings().to_vec();
-    let restart = |cfg: Config<'_>| {
-        let mut a = arenas(LIMITS);
-        a.bindings[..stored.len()].copy_from_slice(&stored);
-        Server::<Mem>::new(
-            cfg,
-            a,
-            0,
-            Restored {
-                bindings: stored.len(),
-                declined: 0,
-            },
-        )
-        .is_some()
-    };
-    assert!(restart(one));
-    assert!(!restart(cfg));
+    assert_eq!(refused(one.bindings(&stored)), None);
+    let error = BindingError::Parameters;
+    assert_eq!(
+        refused(several.bindings(&stored)),
+        Some(BuildError::Binding { row: 0, error })
+    );
 }
 
 #[test]
@@ -869,135 +793,77 @@ fn restart_keeps_the_leases() {
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let (address, _) = dora(&mut wire, &mut run);
     let stored = wire.server.bindings().to_vec();
-    let mut a = arenas(LIMITS);
-    a.bindings[..stored.len()].copy_from_slice(&stored);
-    let restarted = Server::new(
-        cfg,
-        a,
-        10_000,
-        Restored {
-            bindings: stored.len(),
-            declined: 0,
-        },
-    );
-    let mut wire = Wire {
-        server: restarted.expect("the stored rows are sound"),
-        out: vec![0; REPLY_BYTES_MAX],
-    };
+    let mut wire = Wire::at(&cfg.clone().bindings(&stored), 10_000);
     run.to(10_000);
     run.command(Command::RenewEarly);
     let renew = only(&run.drain(), SendType::Request);
     let reply = wire.exchange(&run, &renew, SERVER, 0);
     assert_eq!(yiaddr(&reply), address);
     // A duplicate client in the stored rows is refused.
-    let mut a = arenas(LIMITS);
-    a.bindings[0] = stored[0];
-    a.bindings[1] = stored[0];
-    assert!(
-        Server::new(
-            cfg,
-            a,
-            0,
-            Restored {
-                bindings: 2,
-                declined: 0
-            }
-        )
-        .is_none()
+    let error = BindingError::SameClient { row: 0 };
+    assert_eq!(
+        cfg.bindings(&[stored[0]; 2]).build(Time(0)).err(),
+        Some(BuildError::Binding { row: 1, error })
     );
 }
 
 #[test]
 fn unsound_configurations_are_refused() {
     let good = pools();
-    let make = |pools: &[Pool]| -> bool {
-        let cfg = config(pools);
-        Server::<Mem>::new(
-            cfg,
-            arenas(LIMITS),
-            0,
-            Restored {
-                bindings: 0,
-                declined: 0,
-            },
-        )
-        .is_some()
-    };
-    assert!(make(&good));
+    let refused = |settings: server::Builder<'_>| settings.build(Time(0)).err();
+    let make = |pools: &[Pool]| refused(config(pools));
+    let wrong = |pool, error| Some(BuildError::Pool { pool, error });
+    assert_eq!(make(&good), None);
     // Overlapping subnets.
-    let mut overlap = good;
-    overlap[1].network = NETWORK.to_bits();
-    overlap[1].server_address = SERVER.to_bits();
-    overlap[1].first = FIRST.to_bits();
-    overlap[1].last = LAST.to_bits();
-    assert!(!make(&overlap));
+    assert_eq!(
+        make(&[good[0], good[0]]),
+        wrong(0, PoolError::Overlaps { pool: 1 })
+    );
     // The subnet's broadcast address in the pool (RFC 1122 section
     // 3.2.1.3).
     let mut broadcast = good;
-    broadcast[0].last = ip(192, 0, 2, 255).to_bits();
-    assert!(!make(&broadcast));
+    broadcast[0].last = ip(192, 0, 2, 255);
+    assert_eq!(make(&broadcast), wrong(0, PoolError::Range));
     // A server address no host may have (RFC 1122 section 3.2.1.3), and
     // one a pool leases (RFC 2131 section 1.6). A server address off the
     // pool's subnet is the server's address for a relayed subnet (RFC 2131
     // section 4.1), and is taken.
     let mut loopback = good;
-    loopback[0].server_address = ip(127, 0, 0, 1).to_bits();
-    assert!(!make(&loopback));
+    loopback[0].server_address = Ipv4Addr::LOCALHOST;
+    assert_eq!(make(&loopback), wrong(0, PoolError::ServerAddress));
     let mut leased = good;
-    leased[1].server_address = FIRST.to_bits();
-    assert!(!make(&leased));
+    leased[1].server_address = FIRST;
+    assert_eq!(
+        make(&leased),
+        wrong(0, PoolError::LeasesServerAddress { pool: 1 })
+    );
     let mut off = good;
-    off[1].server_address = SERVER.to_bits();
-    assert!(make(&off));
-    // A zero default lease, and options that do not fit 576 octets.
-    let mut cfg = config(&good);
-    cfg.default_lease = Duration::Seconds(0);
-    assert!(
-        Server::<Mem>::new(
-            cfg,
-            arenas(LIMITS),
-            0,
-            Restored {
-                bindings: 0,
-                declined: 0
-            }
-        )
-        .is_none()
+    off[1].server_address = SERVER;
+    assert_eq!(make(&off), None);
+    // A default lease of zero seconds.
+    assert_eq!(
+        refused(config(&good).default_lease(seconds(0))),
+        Some(BuildError::DefaultLease {
+            seconds: 0,
+            least: 1,
+            most: u32::MAX - 1,
+        })
     );
-    let explicit = [
-        Param {
-            code: 66,
-            value: span(0, 255),
-        },
-        Param {
-            code: 67,
-            value: span(0, 255),
-        },
-    ];
+    // Options that do not fit 576 octets.
     let text = [b'a'; 255];
-    let mut cfg = config(&good);
-    cfg.values = &text;
-    cfg.explicit = &explicit;
-    assert!(
-        Server::<Mem>::new(
-            cfg,
-            arenas(LIMITS),
-            0,
-            Restored {
-                bindings: 0,
-                declined: 0
-            }
-        )
-        .is_none()
-    );
+    let long = [66, 67].map(|code| Param { code, value: &text });
+    let Some(BuildError::ReplyTooLong { bytes, most }) = refused(config(&good).parameters(&long))
+    else {
+        panic!("a reply that does not fit");
+    };
+    assert!(bytes > most, "{bytes} {most}");
 }
 
 #[test]
 fn probation_lets_a_declined_address_go() {
     // RFC 2131 section 4.3.3, `declineProbation`.
     let pools = pools();
-    let mut cfg = config(&pools);
-    cfg.decline_probation_s = Some(600);
+    let cfg = config(&pools).decline_probation(Some(time::Duration::from_secs(600)));
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
     // The client declines the address it was offered (section 3.1 step 4:
@@ -1058,10 +924,9 @@ fn timers_sent_always_come_in_order() {
     // alone would come after the client's default T2 of 87.5 s. The server
     // "SHOULD return T1": half the lease goes out instead.
     let mut pools = pools();
-    pools[0].renewal_time = Some(Duration::Seconds(90));
-    pools[0].rebinding_time = Some(Duration::Seconds(95));
-    let mut cfg = config(&pools);
-    cfg.default_lease = Duration::Seconds(100);
+    pools[0].renewal_time = Some(seconds(90));
+    pools[0].rebinding_time = Some(seconds(95));
+    let cfg = config(&pools).default_lease(seconds(100));
     let mut wire = Wire::new(&cfg);
     let cc = config_for(HW).request_list(&[1, 3, 59]);
     let mut run = Run::new(cc, Draw::Middle);
@@ -1085,8 +950,7 @@ fn short_and_infinite_leases_carry_the_timers_they_can() {
     // for T1 alone (before the client's default T2 of 0.875 s), a 2 s lease
     // for both; an infinite lease takes infinite timers.
     let pools = pools();
-    let mut cfg = config(&pools);
-    cfg.maximum_lease = Duration::Infinity;
+    let cfg = config(&pools).maximum_lease(LeaseTime::NoEnd);
     let mut wire = Wire::new(&cfg);
     let word = |v: u32| Some(v.to_be_bytes().to_vec());
     let ends = |seconds| LeaseTime::Ends(time::Duration::from_secs(seconds));
@@ -1106,7 +970,7 @@ fn short_and_infinite_leases_carry_the_timers_they_can() {
 }
 
 /// A client's DHCPOFFER, and the DHCPREQUEST it answers it with.
-fn offered(wire: &mut Wire<'_>, run: &mut Run) -> (Vec<u8>, Send) {
+fn offered(wire: &mut Wire, run: &mut Run) -> (Vec<u8>, Send) {
     let discover = run.discover();
     let offer = wire.exchange(run, &discover, SERVER, 0);
     run.receive(offer.clone());
@@ -1117,8 +981,7 @@ fn offered(wire: &mut Wire<'_>, run: &mut Run) -> (Vec<u8>, Send) {
 /// Drop the request or the reply, then let the client's retry timer fire.
 fn retry_selection(lost_ack: bool, hold_ms: u64, new_xid: bool) {
     let pools = pools();
-    let mut cfg = config(&pools);
-    cfg.offer_hold_ms = hold_ms;
+    let cfg = config(&pools).offer_hold(time::Duration::from_millis(hold_ms));
     let mut wire = Wire::new(&cfg);
     let settings = config_for(HW)
         .sequential_identifiers(true)
@@ -1215,29 +1078,19 @@ fn selecting_requires_the_clients_offer_or_live_lease() {
     );
 }
 
-fn vendor_classes() -> (Vec<u8>, [ClassParam; 2]) {
-    let mut values = VALUES.to_vec();
-    let v2 = values.len();
-    values.extend_from_slice(b"v2");
-    values.push(2);
-    let classes = [
-        CLASSES[0],
-        ClassParam {
-            class: span(v2, 2),
-            code: 43,
-            value: span(v2 + 2, 1),
-        },
-    ];
-    (values, classes)
-}
+const VENDOR_CLASSES: [ClassParam<'_>; 2] = [
+    CLASSES[0],
+    ClassParam {
+        class: b"v2",
+        code: 43,
+        value: &[2],
+    },
+];
 
 #[test]
 fn selecting_retry_answers_the_latest_offer_even_when_an_older_xid_matches() {
     let pools = pools();
-    let (values, classes) = vendor_classes();
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &classes;
+    let cfg = config(&pools).class_parameters(&VENDOR_CLASSES);
     let mut wire = Wire::new(&cfg);
     // An older offer can have the identifier that a later retry uses.
     let mut old = Run::new(config_for(HW).vendor_class(b"v1"), Draw::Middle);
@@ -1266,11 +1119,9 @@ fn selecting_retry_answers_the_latest_offer_even_when_an_older_xid_matches() {
 #[test]
 fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
     let pools = pools();
-    let (values, classes) = vendor_classes();
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &classes;
-    cfg.offer_hold_ms = 2000;
+    let cfg = config(&pools)
+        .class_parameters(&VENDOR_CLASSES)
+        .offer_hold(time::Duration::from_secs(2));
     for change in [false, true] {
         let mut wire = Wire::new(&cfg);
         let settings = config_for(HW).request_list(&[1, 3, 6, 43]);
@@ -1314,11 +1165,9 @@ fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
 #[test]
 fn an_expired_offer_cannot_restore_the_previous_vendor_parameters() {
     let pools = pools();
-    let (values, classes) = vendor_classes();
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &classes;
-    cfg.offer_hold_ms = 2000;
+    let cfg = config(&pools)
+        .class_parameters(&VENDOR_CLASSES)
+        .offer_hold(time::Duration::from_secs(2));
     let mut wire = Wire::new(&cfg);
     let settings = config_for(HW).request_list(&[1, 3, 6, 43]);
     let mut old = Run::new(settings.clone().vendor_class(b"v1"), Draw::Middle);
@@ -1348,10 +1197,7 @@ fn an_expired_offer_cannot_restore_the_previous_vendor_parameters() {
 #[test]
 fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
     let pools = pools();
-    let (values, classes) = vendor_classes();
-    let mut cfg = config(&pools);
-    cfg.values = &values;
-    cfg.classes = &classes;
+    let cfg = config(&pools).class_parameters(&VENDOR_CLASSES);
     let mut wire = Wire::new(&cfg);
     let cc = config_for(HW).vendor_class(b"v1");
     let mut run = Run::new(cc, Draw::Middle);
@@ -1386,24 +1232,11 @@ fn an_offer_the_server_cannot_hold_is_not_sent() {
     // RFC 2131 section 3.1 step 4: the DHCPACK needs the offer it answers,
     // so an offer the server has no room to hold does not go out.
     let pools = pools();
-    let cfg = config(&pools);
     let limits = Limits {
         offers: 1,
         ..LIMITS
     };
-    let mut wire = Wire {
-        server: Server::new(
-            cfg,
-            arenas(limits),
-            0,
-            Restored {
-                bindings: 0,
-                declined: 0,
-            },
-        )
-        .expect("a sound configuration"),
-        out: vec![0; REPLY_BYTES_MAX],
-    };
+    let mut wire = Wire::new(&Server::builder(limits, &pools));
     let mut a = Run::new(config_for(HW), Draw::Middle);
     let mut b = Run::new(config_for(HW2), Draw::Middle);
     let da = a.discover();
@@ -1546,9 +1379,9 @@ fn every_pool_address_can_be_declined() {
     let cfg = config(&pools);
     let mut wire = Wire::new(&cfg);
     for pool in &pools {
-        let own = Ipv4Addr::from_bits(pool.server_address);
+        let own = pool.server_address;
         let sid = own.octets();
-        for a in pool.first..=pool.last {
+        for a in pool.first.to_bits()..=pool.last.to_bits() {
             let id = [9, (a >> 8) as u8, a as u8];
             let a = Ipv4Addr::from_bits(a);
             let asked = a.octets();
@@ -1563,8 +1396,7 @@ fn every_pool_address_can_be_declined() {
             assert!(wire.server.tick(60_000));
         }
     }
-    let leased: u32 = pools.iter().map(|p| p.last - p.first + 1).sum();
-    assert_eq!(wire.server.declined().len(), leased as usize);
+    assert_eq!(wire.server.declined().len(), 11 + 11);
     // An address outside every range (here live leases restored on the
     // subnet past the range) takes one of the `LIMITS.declined` rows, and
     // is refused once those are in use. An address already marked keeps
@@ -1572,8 +1404,7 @@ fn every_pool_address_can_be_declined() {
     // with every row in use.
     let again = ip(192, 0, 2, 200);
     let client = |n: u8| [9, 9, n];
-    let mut ar = arenas(LIMITS);
-    for n in 0..5u8 {
+    let bindings = [0u8, 1, 2, 3, 4].map(|n| {
         let address = if n == 4 {
             again
         } else {
@@ -1586,17 +1417,14 @@ fn every_pool_address_can_be_declined() {
         b.address = address;
         b.expires_s = Some(3600);
         b.state = LeaseState::Live;
-        ar.bindings[usize::from(n)] = b;
-    }
-    ar.declined[0] = Declined {
+        b
+    });
+    let declined = [Declined {
         address: again,
         at_s: 0,
-    };
-    let restored = Restored {
-        bindings: 5,
-        declined: 1,
-    };
-    let mut server = Server::<Mem>::new(cfg, ar, 5_000, restored).expect("sound");
+    }];
+    let settings = cfg.bindings(&bindings).declined(&declined);
+    let mut server = settings.build(Time(5_000)).expect("sound settings");
     let mut out = vec![0; REPLY_BYTES_MAX];
     let sid = SERVER.octets();
     let decline = |n: u8, a: Ipv4Addr| {
