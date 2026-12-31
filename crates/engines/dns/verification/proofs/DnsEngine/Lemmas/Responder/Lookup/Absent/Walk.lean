@@ -343,7 +343,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
           · rename_i hmin
             simp only [Bool.and_eq_true, beq_iff_eq] at hmin
             rintro ⟨a, ha, hac, han, -, -⟩
-            rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
+            rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
             · refine ⟨_, ⟨a, ha, hac, han, rfl⟩, fun a1 ha1 _ ha1n _ => ?_⟩
               obtain ⟨j1, hj1⟩ := hat rp.qtype cn src a1 ha1 ha1n (Or.inl (Or.inr (Or.inl hmin.2)))
               exact hcopy j1 a1 hj1
@@ -356,7 +356,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
               obtain ⟨j1, hj1⟩ := hat _ cn src a1 ha1 ha1n (Or.inl (Or.inl ha1t.symm))
               exact hcopy j1 a1 hj1
           · rename_i hnot
-            obtain rfl := hans.resolve_right fun one => hnot (by
+            obtain rfl := hans.row.resolve_right fun one => hnot (by
               rw [one.1, one.2.1, DnsResponderLookupNegative.ANY_val]; rfl)
             intro a ha hac han hsel hnb
             obtain ⟨j, hj⟩ := hat rp.qtype cn src a ha han (by

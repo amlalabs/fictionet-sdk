@@ -76,7 +76,7 @@ theorem expanded_name (hlaw : DnsResponderArena.MemoryLawful MI) {st st1 : Slice
 theorem error_sends (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) {query : Slice U8} (isQuery : query.length < Usize.max)
     (small : rcode.val ≤ Dns.Rcode.yxDomain) :
     ∃ s1 q1 rp qs, Sends MI on (fun truncate out => responder.resolve.Server.error MI s q query rcode on truncate out) s1 q1 rp qs [] [] [] [] ∧
-      rp.blocked = false ∧ replyHeader q1 rp false = hdrOf q rcode := by
+      rp.rcode = rcode ∧ rp.blocked = false ∧ replyHeader q1 rp false = hdrOf q rcode := by
   have run {truncate out res} := (error_effect MI s q query rcode on truncate out res).mpr
   obtain ⟨r, empty⟩ := DnsEffect.Responder.Write.empty_ok q.opt_present
   obtain ⟨op, opcode, -⟩ := DnsEffect.Responder.Read.opcode_answers q
@@ -85,21 +85,21 @@ theorem error_sends (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood
     rw [replyHeader, hdrOf, id, flags, fields.aa]
   cases echo : echoB q op with
   | false => exact ⟨s, q, _, _, ⟨sendable_silent hlaw good empty (.inl small), fun finish => run (.plain empty opcode echo finish)⟩,
-      fields.blocked, header q rfl rfl⟩
+      rfl, fields.blocked, header q rfl rfl⟩
   | true =>
   cases first : q.first with
   | none => exact ⟨s, { q with first := none }, _, _, ⟨sendable_silent hlaw good empty (.inl small),
-      fun finish => run (.noQuestion empty opcode echo first finish)⟩, fields.blocked, header _ rfl rfl⟩
+      fun finish => run (.noQuestion empty opcode echo first finish)⟩, rfl, fields.blocked, header _ rfl rfl⟩
   | some asked =>
   obtain ⟨st, back, lawful⟩ := hlaw.stage s.arenas.stage
   obtain ⟨len, st1, expand⟩ := DnsResponderEcho.expand_returns isQuery asked.name.start st
   have good := (expanded_frame hlaw lawful.as_mut expand).1.good good
   cases len with
   | none => exact ⟨_, q, _, _, ⟨sendable_silent hlaw good empty (.inl small),
-      fun finish => run (.unread empty opcode echo first lawful.as_mut expand finish)⟩, fields.blocked, header q rfl rfl⟩
+      fun finish => run (.unread empty opcode echo first lawful.as_mut expand finish)⟩, rfl, fields.blocked, header q rfl rfl⟩
   | some len =>
     obtain ⟨view, n, valid, isLength, atFront⟩ := expanded_name hlaw lawful.as_mut expand
     exact ⟨_, q, _, _, ⟨sendable_echoed (any := r.any) (asks := ⟨n, fin16 asked.kind, fin16 asked.class⟩) hlaw good view valid isLength atFront rfl rfl
-      (.inl small), fun finish => run (.echoed empty opcode echo first lawful.as_mut expand (echoReply_of_empty empty ▸ finish))⟩, rfl, rfl⟩
+      (.inl small), fun finish => run (.echoed empty opcode echo first lawful.as_mut expand (echoReply_of_empty empty ▸ finish))⟩, rfl, rfl, rfl⟩
 
 end DnsResponderWrites

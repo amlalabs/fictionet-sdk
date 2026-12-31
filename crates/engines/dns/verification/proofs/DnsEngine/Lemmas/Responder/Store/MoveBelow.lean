@@ -286,6 +286,17 @@ theorem good_moved {config : responder.Config} {w : Option Nat} (hg : StoreGoodW
     blocked := by
       rw [show blockedRows MI t = blockedRows MI s by rw [ht]; rfl, hL, hv.octets, hheld]
       exact hg.blocked
+    apart := by
+      have still : ∀ r, ∃ z, moveRow (octetsOf MI s) on up dst r = { r with zone := z } := fun r => by
+        unfold moveRow; split <;> exact ⟨_, rfl⟩
+      rw [h.rows]
+      intro a ha b hb
+      obtain ⟨a, old, rfl⟩ := List.mem_map.mp ha
+      obtain ⟨b, old', rfl⟩ := List.mem_map.mp hb
+      obtain ⟨_, ea⟩ := still a
+      obtain ⟨_, eb⟩ := still b
+      rw [ea, eb]
+      exact (((hg.apart a old b old').moved _).symm.moved _).symm
     apex := fun p hp hw => ?_ }
   · rw [h.rows] at hr'
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'

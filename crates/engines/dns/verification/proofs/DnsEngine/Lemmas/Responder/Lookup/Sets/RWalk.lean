@@ -233,9 +233,8 @@ theorem rdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     obtain ⟨L, w⟩ := hw.1 rfl
     have hB := w.built; have hwa := w.wildAn
     exact ⟨L, hB, rc_held MI hR.ainv (rc_wild MI hg hmv.keeps z hzl hcont hnone hR.rcS hwa)⟩
-  rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
-  · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
+  · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => hnx (hn ho'))
   · exact hnx hn
 
@@ -387,9 +386,8 @@ theorem rnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
         qtype := (by rw [hqt]; exact hR.qtype),
         qclass := (by rw [hqc]; exact hR.qclass),
         rc := rc_held MI hR.ainv (rc_wild MI hg hmv.keeps z hzl hcont hnone hR.rcS hwa) }⟩
-  rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
-  · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
+  · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 

@@ -47,8 +47,8 @@ theorem selects_address {qtype kind : U16} (isA : qtype.val = Dns.RRType.a) :
   omega
 
 /-- One row: its RR is an address of the name or not, as `node` finds. -/
-theorem addressesFrom_cell {s : responder.Server M Z R B O S X} {n : Dns.Name} {z qtype i row taken hil y}
-    (cell : Cell MI s z qtype n i row taken hil y) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a) :
+theorem addressesFrom_cell {s : responder.Server M Z R B O S X} {n : Dns.Name} {qtype : U16} {z i row taken hil y}
+    (cell : Cell MI s z (Dns.QuestionSelectsType qtype.val) n i row taken hil y) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a) :
     addressesFrom MI s n i.val = (if taken then [y] else []) ++ addressesFrom MI s n (i.val + 1) := by
   have type := (rrOf_fields cell.row_ok.rr).1
   have rr := cell.row_ok.rr
@@ -117,8 +117,8 @@ structure Filling (MI : responder.Memory M Z R B O S X) (most : Nat) (zone : res
 
 /-- The name and the data of an address have at most 259 octets. -/
 theorem address_octets {s : responder.Server M Z R B O S X} {zone : responder.store.Zone} {handle : Usize} {loads : List records.Record}
-    {most : Nat} (held : Holds MI most zone handle loads s) (inet : zone.class = 1#u16) {n : Dns.Name} {z qtype i row hil y}
-    (cell : Cell MI s z qtype n i row true hil y) (first : z.val = 0) (isA : row.kind.val = Dns.RRType.a) :
+    {most : Nat} (held : Holds MI most zone handle loads s) (inet : zone.class = 1#u16) {n : Dns.Name} {qtype : U16} {z i row hil y}
+    (cell : Cell MI s z (Dns.QuestionSelectsType qtype.val) n i row true hil y) (first : z.val = 0) (isA : row.kind.val = Dns.RRType.a) :
     row.owner_len.val + row.data_len.val ≤ 259 := by
   obtain ⟨_, good⟩ := held.good
   have mem : y ∈ zoneRRs MI s 0 := (DnsResponderStore.mem_zoneRRs MI s 0 y).mpr
@@ -153,8 +153,8 @@ theorem Filling.few {most zone handle loads n at_ added i answer} {s : responder
 
 /-- There is room for one more address. -/
 theorem Filling.room_for {most zone handle loads n at_ added answer} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    {z qtype i row hil y} (filling : Filling MI most zone handle loads n at_ s rp added i.val answer) (inet : zone.class = 1#u16)
-    (cell : Cell MI s z qtype n i row true hil y) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a)
+    {qtype : U16} {z i row hil y} (filling : Filling MI most zone handle loads n at_ s rp added i.val answer) (inet : zone.class = 1#u16)
+    (cell : Cell MI s z (Dns.QuestionSelectsType qtype.val) n i row true hil y) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a)
     (selected : row.kind.val = Dns.RRType.a) : RoomFor MI s rp row := by
   obtain ⟨_, good⟩ := filling.held.good
   obtain ⟨sec, st, ready⟩ := good.sizes.arenas

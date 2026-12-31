@@ -664,7 +664,7 @@ theorem good_of_octets {config : responder.Config} {s : responder.Server M Z R B
         sections_ge := har.sections_ge, sections_le := har.sections_le,
         stage_room := by rw [hl]; exact har.stage_room, stage_max := har.stage_max }⟩ },
     rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_,
-    blocked := ?_, apex := fun p hp hw => ?_ }
+    blocked := ?_, apart := hg.apart, apex := fun p hp hw => ?_ }
   · intro r hr
     obtain ⟨x, hx⟩ := hrows r hr
     exact ⟨x, rowOk_frame hx hf hn⟩

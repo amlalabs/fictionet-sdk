@@ -70,7 +70,7 @@ theorem built_good (MI : responder.Memory M Z R B O S X) {A : Type}
         sections_ref := by rw [ha]; exact viewSections, stage_ref := by rw [ha]; exact viewStage,
         sections_ge := by omega, sections_le := by omega, stage_room := by omega, stage_max := by omega }⟩ },
     rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_,
-    blocked := ?_, rrsets := ?_, nested := ?_, owned := ?_, nodup := ?_ }
+    blocked := ?_, rrsets := ?_, nested := ?_, owned := ?_, apart := ?_, nodup := ?_ }
   · intro r hr'; simp [recordRows, hr0] at hr'
   · intro z hz; simp [DnsResponderRun.zoneRows, hz0] at hz
   · intro zd hzd; simp [dataOf, DnsResponderRun.zoneRows, hz0] at hzd
@@ -81,6 +81,7 @@ theorem built_good (MI : responder.Memory M Z R B O S X) {A : Type}
   · intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
   · unfold DnsResponderStoreShare.OwnedV
     intro i j hi; simp [DnsResponderRun.zoneRows, hz0] at hi
+  · intro a ha'; simp [recordRows, hr0] at ha'
   · intro z hz; simp [DnsResponderRun.zoneRows, hz0] at hz
 
 end DnsResponderStore

@@ -20,171 +20,6 @@ section Absent
 
 open DnsResponderLookupNegative DnsResponderLookupAbsent
 
-theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held .Answer A s rp)
-    (hnd : ND A) (z : Usize) (hz : z.val < s.zones_len.val)
-    (at_ len : Usize) (m : Dns.Name) (hm : NameIs MI s rp at_ len m) (k : Nat) (hk0 : 0 < k)
-    (hkl : k ≤ m.length) (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-    (rest : Dns.Bytes) (hrest : (st.val.drop at_.val).map u8b = m.flat ++ rest) (ancestor : Usize)
-    (hanc : (st.val.drop ancestor.val).map u8b = Dns.Name.flat (m.drop k) ++ rest) (ask : responder.Ask)
-    (hap : Apart MI s z m A) {r s' rp'}
-    (h : responder.resolve.Server.closest MI s rp z (at_, len) ancestor ask = ok (r, s', rp')) :
-    ∀ stp, r = .Ok stp → (∀ a l, stp ≠ .Missing a l) →
-      ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
-  intro stp hstp hnm
-  set src : Dns.Name := Dns.wildcardLabel :: m.drop k with hsrc
-  obtain ⟨hsv, hsfl⟩ := valid_star hm.1 hk0 hkl
-  -- lengths
-  have hstg : rp.staged.val ≤ st.length := by
-    obtain ⟨L, hR416⟩ := hI.rows; obtain ⟨st0, rows, _hba⟩ := hR416.built
-    have hst' := _hba.stage_ref; have hstg := _hba.staged_le
-    rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
-  have hmat := at_len (hm.2.2 st hst) (DnsResponderLookupExact.flat_pos m)
-  have hwl : (wireOf (st.val.take rp.staged.val)).length ≤ rp.staged.val := by
-    rw [wireOf_length, List.length_take]; omega
-  have hsplit := congrArg List.length (flat_split m k)
-  have hl1 := congrArg List.length hrest
-  have hl2 := congrArg List.length hanc
-  have hdp := DnsResponderLookupExact.flat_pos (m.drop k)
-  simp only [List.length_map, List.length_drop, List.length_append] at hsplit hl1 hl2
-  have hslen : st.length = st.val.length := rfl
-  have hanc_v : ancestor.val + (Dns.Name.flat (m.drop k)).length ≤ rp.staged.val := by omega
-  have hmax : st.length ≤ Usize.max := slice_len_le st
-  suffices common : ∀ {s2 rp2 st2v},
-      DnsEffect.Responder.Resolve.Closest.Staged MI s rp ancestor true s2 rp2 →
-      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s2.arenas.stage = ok st2v →
-      (responder.resolve.Server.wildcard MI s2 rp2 z at_ len rp.staged = ok (r, s', rp') ∨
-        responder.resolve.Server.nxdomain MI s2 { rp2 with staged := rp.staged } z at_ len ask =
-          ok (r, s', rp')) →
-      ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' by
-    match (DnsEffect.Responder.Resolve.closest_effect MI s rp z at_ len ancestor ask r s' rp').mp h with
-    | .full .. => cases hstp
-    | .wildcard (staged := staged) (view := view) (wild := wild) .. => exact common staged view (Or.inl wild)
-    | .nxdomain (staged := staged) (view := view) (nx := nx) .. => exact common staged view (Or.inr nx)
-  intro s2 rp2 st2v staged hview2 tail
-  match staged with
-  | .staged (st := st0) (rest := rst) (s1 := s1) (reply1 := rp1) (view := hst0) (nameEnd := nameEnd)
-      (rest_ := rest_) (stage := h1) (again := h2) .. =>
-  rw [hst, ok.injEq] at hst0; subst hst0
-  obtain ⟨e', he', hev⟩ := DnsResponderLookupExact.name_end_at st ancestor (m.drop k)
-    (valid_drop hm.1 k) ⟨rest, by have := hanc; rw [List.map_drop] at this; exact this⟩ (by omega)
-  rw [he', ok.injEq] at nameEnd; subst nameEnd
-  have hrl : rst.val = (Dns.Name.flat (m.drop k)).length := by omega
-  have hxv : DnsEffect.Responder.Resolve.starLabel.val = [1#u8, 42#u8] := by
-    simp [DnsEffect.Responder.Resolve.starLabel, Array.to_slice, Array.make]
-  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
-  obtain ⟨hm1, -, -⟩ := stage_len_moves MI hlaw s rp DnsEffect.Responder.Resolve.starLabel _ _ rp.staged.val le_rfl Ls hLs h1
-  have hsh1 := stage_shape MI hlaw s rp DnsEffect.Responder.Resolve.starLabel _ _ h1
-  obtain ⟨t1, st1, hs1, _hr10⟩ := stage_prefix MI hlaw s rp DnsEffect.Responder.Resolve.starLabel _ _ st hst hstg h1
-  obtain ⟨hst1, hl1', hc1⟩ := _hr10
-  rcases hc1 with ⟨hn, -, -⟩ | ⟨hsome, -, hroom1, hi1x⟩
-  · cases hn
-  obtain ⟨i1, hi1v, hrp1, hP1⟩ := hi1x
-  cases hsome
-  subst hs1 hrp1
-  have hi1v' : i1.val = rp.staged.val + 2 := by simpa using hi1v
-  have hroom1' : rp.staged.val + 2 ≤ st.length := by simpa using hroom1
-  have I1 := ainv_staged hI hsh1 hm1 (fun st' h' => by
-    rw [hst, ok.injEq] at h'; subst h'; show i1.val ≤ _; rw [hi1v']; exact hroom1')
-  have hL1 := hm1.keeps.stageLen hLs hlaw
-  obtain ⟨hm2, -, -⟩ := stage_again_moves MI hlaw _ _ _ _ _ le_rfl Ls hL1 h2
-  have hsh2 := stage_again_shape MI hlaw _ _ _ _ h2
-  obtain ⟨t2, st2, i2, _hsap⟩ :=
-    stage_again_prefix MI hlaw _ _ ancestor rst st1 hst1 h2
-  have hs2 := _hsap.server_eq; have hst2 := _hsap.stage_ref; have hl2' := _hsap.len_eq; have ha2 := _hsap.at_eq
-  have hrp2 := _hsap.reply_eq; have hi2v := _hsap.staged_val; have hfit2 := _hsap.src_le; have hi2le := _hsap.dst_le
-  have hP2 := _hsap.prefix_eq
-  have I2 := ainv_staged I1 hsh2 hm2 (fun st' h' => by
-    rw [hst1, ok.injEq] at h'; subst h'; rw [hrp2]; exact hi2le)
-  have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
-  have hm2n := (hm.moves hm1 hlaw).moves hm2 hlaw
-  subst hs2 hrp2
-  -- the wildcard name staged at `rp.staged`
-  have hP1' : st1.val.take i1.val = st.val.take rp.staged.val ++ [1#u8, 42#u8] := by
-    rw [hP1, hxv]; simp
-  have hseg : (st1.val.drop ancestor.val).take rst.val = (st.val.drop ancestor.val).take rst.val := by
-    apply take_drop_of_take (p := rp.staged.val)
-    · have e1 := congrArg (List.take rp.staged.val) hP1'
-      rw [List.take_take, Nat.min_eq_left (by omega)] at e1
-      rw [e1, List.take_append_of_le_length (by simp; omega), List.take_take, Nat.min_self]
-    · omega
-  have hsegw : wireOf ((st.val.drop ancestor.val).take rst.val) = Dns.Name.flat (m.drop k) := by
-    have : wireOf ((st.val.drop ancestor.val).take rst.val) =
-        ((st.val.drop ancestor.val).map u8b).take rst.val := by
-      simp only [wireOf, List.map_take]; rfl
-    rw [this, hanc, hrl, List.take_left]
-  have hP2' : st2.val.take i2.val = st.val.take rp.staged.val ++ [1#u8, 42#u8] ++
-      (st.val.drop ancestor.val).take rst.val := by
-    rw [hP2, hP1', hseg]
-  have hstar : Dns.Wire.At (wireOf (st2.val.take i2.val)) rp.staged.val src.flat := by
-    refine ⟨[], ?_⟩
-    have hlen : (wireOf (st.val.take rp.staged.val)).length = rp.staged.val := by
-      rw [wireOf_length, List.length_take]; omega
-    rw [hP2', wireOf_append, wireOf_append, List.append_assoc, List.drop_left' hlen, hsegw, hsrc,
-      name_flat_cons', List.append_nil]
-    rfl
-  have hview2' : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t2 = ok st2v := hview2
-  rw [hst2, ok.injEq] at hview2'; subst hview2'
-  rcases tail with wild | nx
-  · obtain ⟨L, hR27⟩ := I2.rows; have hbL := hR27.built; have haL := hR27.an
-    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ _ _ _ _ _ _ _).mp wild with
-    | .mk (walk := w) .. =>
-    exact wildcard_walk_nd MI hlaw m src A w hz hm2n
-      (fun st' h' => by rw [hst2, ok.injEq] at h'; subst h'; exact hstar) hsv
-      (apart_keeps hm12.keeps hap) ⟨[], by simpa using I2, by simpa using hnd, fun x hx => by cases hx⟩ stp hstp
-  · have I3 : AInv MI config held .Answer A { s with arenas := { s.arenas with stage := t2 } } rp :=
-      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ {
-        keeps := hm12.keeps,
-        staged := le_rfl,
-        qname_len := rfl,
-        echo := rfl,
-        qtype := rfl,
-        qclass := rfl,
-        opt := rfl,
-        any := rfl,
-        room := hm12.keeps.room (le_refl _) }
-        (fun st' h' => by rw [hst, ok.injEq] at h'; subst h'; exact hstg)
-    have hnx := nxdomain_spec MI hlaw I3 z at_ len hz ask nx
-    cases stp with
-    | Done => exact ⟨_, A, (hnx.1 hstp).1, hnd⟩
-    | Next a l => exact absurd hstp (hnx.2 a l)
-    | Missing a l => exact absurd rfl (hnm a l)
-
-/-- `absent`'s loop over the ancestors of the name: the wildcard below the
-first one the zone holds (`closest_nd`), or NXDOMAIN. -/
-theorem absent_walk_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
-    (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (z at_ len : Usize)
-    (ask : responder.Ask) (st : Slice U8) (labels : Usize) (hz : z.val < s.zones_len.val)
-    (m : Dns.Name) (rest : Dns.Bytes)
-    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-    (hrest : (st.val.drop at_.val).map u8b = m.flat ++ rest) (hlab : labels.val = m.length) (hnd : ND A)
-    (hap : Apart MI s z m A) (hI : AInv MI config held .Answer A s rp) (hm : NameIs MI s rp at_ len m)
-    {j : Usize} {r s' rp'}
-    (walk : DnsEffect.Responder.Resolve.Absent.Walk MI s rp z at_ len ask st labels j r s' rp') :
-    1 ≤ j.val →
-      ∀ stp, r = .Ok stp → (∀ a l, stp ≠ .Missing a l) →
-        ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
-  induction walk with
-  | @up k k1 ancestor _ _ _ le skip _ step _ ih =>
-    intro hj1
-    exact ih (by omega)
-  | @closest k ancestor _ _ _ le skip _ found =>
-    intro hj1
-    obtain ⟨pos, hpos, hposd⟩ := skip_spec st at_ k m rest (by omega) hm.1.1 hrest
-    rw [hpos, ok.injEq] at skip; subst skip
-    exact closest_nd MI hlaw hI hnd z hz at_ len m hm k.val (by omega) (by omega) st hst rest hrest pos
-      hposd ask hap found
-  | none _ nx =>
-    intro _ stp hstp hnm
-    have hn := nxdomain_spec MI hlaw hI z at_ len hz ask nx
-    subst hstp
-    cases stp with
-    | Done => exact ⟨_, A, (hn.1 rfl).1, hnd⟩
-    | Next a l => exact absurd rfl (hn.2 a l)
-    | Missing a l => exact absurd rfl (hnm a l)
-
 /-- `absent` on the name `m` of zone `z`, no RR of the answer section the
 same RR as a copy of a row of `z` owned by `m`: no two copies of one RR in
 the answer section after it. -/
@@ -197,13 +32,21 @@ theorem absent_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     (h : responder.resolve.Server.absent MI s rp z at_ len ask = ok (r, s', rp')) :
     ∀ stp, r = .Ok stp → (∀ a l, stp ≠ .Missing a l) →
       ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
-  cases (DnsEffect.Responder.Resolve.absent_effect MI s rp z at_ len ask r s' rp').mp h with
-  | @mk st labels _ _ _ hst count walk =>
-  obtain ⟨rest, hrest⟩ := drop_of_at (hm.2.2 st hst)
-  obtain ⟨lv, hlv, hlvv⟩ := DnsEngineNames.zones_labels_rfc st at_ m rest hm.1 hrest
-  rw [hlv, ok.injEq] at count; subst count
-  exact absent_walk_nd MI hlaw s rp z at_ len ask st lv hz m rest hst hrest hlvv hnd hap hI hm walk
-    (by simp)
+  intro stp hstp hnm
+  subst hstp
+  cases absent_finds MI hlaw hI z at_ len m hm ask h with
+  | none _ keeps inv nx =>
+    have hn := nxdomain_spec MI hlaw inv z at_ len (by rwa [DnsResponderLookupBuilt.Keeps.zones_len keeps]) ask nx
+    cases stp with
+    | Done => exact ⟨_, A, (hn.1 rfl).1, hnd⟩
+    | Next a l => exact absurd rfl (hn.2 a l)
+    | Missing a l => exact absurd rfl (hnm a l)
+  | star encloser _ staged wild =>
+    obtain ⟨_, _, walk⟩ := (DnsEffect.Responder.Resolve.wildcard_effect ..).mp wild
+    obtain ⟨_, rfl⟩ := staged.stage
+    obtain ⟨_, rfl, -⟩ := staged.staged
+    exact wildcard_walk_nd MI hlaw m _ A walk hz staged.named staged.star (valid_star hm.1 encloser.pos encloser.le).1
+      (apart_keeps staged.moves.keeps hap) ⟨[], by simpa using staged.inv, by simpa using hnd, nofun⟩ _ rfl
 
 end Absent
 
@@ -212,7 +55,7 @@ end Absent
 section Walk
 
 open DnsResponderLift DnsResponderLookupDone DnsResponderLookupNegative DnsResponderLookupContent
-open DnsResponderLookupMisc (TInv NoC old_at clash one_name_ttl)
+open DnsResponderLookupMisc (TInv NoC not_copied one_name_ttl)
 
 /-- One `one_name` call from `TInv` with no two copies of one RR in the
 answer section keeps it so. -/
@@ -328,23 +171,8 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     have hzlen : z.val < s.zones_len.val := by
       rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]; exact hzl
     have hnex := DnsResponderLookupChain.not_exists_of MI hlaw hg z hzl st at_ m rest hmv hrest hne
-    have hZm := DnsResponderStore.zoneOf_mem MI s z.val hzl
-    have hf := zone_rr_facts MI hg z.val hzl
-    have hap : Apart MI s z m A := by
-      intro a ha j hj y hy hyz hsr
-      have hab := hsr.1
-      have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
-        (DnsResponderStore.mem_zoneRRs MI s z.val y).mpr ⟨j, hj, by rw [hyz], hy⟩
-      obtain ⟨_, _, zd, _hr4⟩ := old_at hnc ha (hkind a ha) hab.1; obtain ⟨hzd, hzdc, hzdn, haz⟩ := _hr4
-      exact clash MI hg (by rw [hzs]; exact hzd) hZm (hzdc.trans (hab.2.1.trans (hf y hyM).1)) hzdn
-        (contains_congr (DnsResponderStore.eqv_symm hab.1) hcont)
-        (DnsResponderSpec.nameExists_iff.mpr ⟨a,
-          { mem := haz, rclass := hzdc.symm, in_zone := hzdn.1, below := DnsResponderStore.below_refl _ }⟩)
-        (fun hx => by
-          obtain ⟨x0, hx0⟩ := DnsResponderSpec.nameExists_iff.mp hx
-          exact hnex (DnsResponderSpec.nameExists_iff.mpr ⟨x0,
-            { mem := hx0.mem, rclass := hx0.rclass, in_zone := hx0.in_zone,
-              below := DnsResponderStore.below_congr (DnsResponderStore.eqv_refl _) hab.1 hx0.below }⟩))
+    have hap : Apart MI s z m A := fun a ha j hj y hy hyz =>
+      not_copied hg hnc (hzs ▸ hkind) hzl hcont hnex a ha y ((DnsResponderStore.mem_zoneRRs MI s z.val y).mpr ⟨j, hj, by rw [hyz], hy⟩)
     exact absent_nd MI hlaw (hAh (first || rp.aa)) hnd z hzlen at_ len m ⟨hmv, hml, hmat⟩ ask hap habs stp rfl hnm
 
 /-- A completed walk from `TInv` with no two copies of one RR in the answer

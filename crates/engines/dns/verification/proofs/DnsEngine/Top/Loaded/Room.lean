@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Lookup.Full.Push
 import DnsEngine.Top.Loaded.RowsFit
 
 /-! # The room that the loads leave
@@ -26,19 +27,24 @@ structure Room (MI : responder.Memory M Z R B O S X) (limits : responder.Limits)
   records : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length = limits.records.val
   blocked : (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).length = limits.blocked.val
   octets : (octetsOf MI s).length = limits.octets.val
+  /-- The sections have a row for each record of a reply, and one for OPT. -/
+  seats : DnsResponderFull.Seats MI s limits.reply_records.val
   taken : s.octets_len.val ≤ octetsTaken loads
 
 /-- A load leaves the tables as long as they were. -/
 theorem Room.next {loads' : Loads} (room : Room MI limits loads s) (sizes : SameSizes MI s s')
     (taken : s'.octets_len.val ≤ octetsTaken loads') : Room MI limits loads' s' :=
-  ⟨sizes.zones.trans room.zones, sizes.records.trans room.records, sizes.blocked.trans room.blocked, sizes.octets.trans room.octets, taken⟩
+  ⟨sizes.zones.trans room.zones, sizes.records.trans room.records, sizes.blocked.trans room.blocked, sizes.octets.trans room.octets,
+    by rw [DnsResponderFull.Seats, sizes.sections]; exact room.seats, taken⟩
 
 theorem Room.frame (hlaw : DnsResponderArena.MemoryLawful MI) (room : Room MI limits loads s) (tables : Tables MI udp loads s)
     (frame : DnsResponderLookupFrame.RowsShort MI s → DnsResponderBare.Frame MI s s') : Room MI limits loads s' := by
   obtain ⟨_, good, _⟩ := tables.good
   obtain ⟨_, _, _, frame⟩ := frame (DnsResponderLookup.storeGood_rowsShort MI hlaw good)
+  obtain ⟨_, view, isLength⟩ := room.seats
+  obtain ⟨rows, view, same⟩ := frame.sections _ view
   rw [frame.eq]
-  exact { room with }
+  exact { room with seats := ⟨rows, view, same.trans isLength⟩ }
 
 theorem name_length {nm : names.Name} {n : Dns.Name} (named : IsName nm n) : n.flat.length = nm.len.val := by
   rw [← DnsEffect.Names.nameBytes_length, ← named.2]; simp [wireOf]
@@ -47,16 +53,18 @@ theorem room_left (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (eng
   induction given with
   | made made =>
     obtain ⟨_, builder, arenas, run, rfl, -⟩ := made
-    obtain ⟨-, laid, octets, -, -, octetsLength, -, -, zones, records, blocked, fields⟩ := DnsEffect.Responder.built MI builder arenas _ run
+    obtain ⟨-, laid, octets, -, viewSections, octetsLength, -, sectionsLength, zones, records, blocked, fields⟩ :=
+      DnsEffect.Responder.built MI builder arenas _ run
     obtain ⟨_, viewZones, zones⟩ := zones
     obtain ⟨_, viewRecords, records⟩ := records
     obtain ⟨_, viewBlocked, blocked⟩ := blocked
-    rw [← fields.arenas] at octets viewZones viewRecords viewBlocked
+    rw [← fields.arenas] at octets viewSections viewZones viewRecords viewBlocked
     exact {
       zones := by rw [listOf_ok _ _ _ viewZones]; exact zones
       records := by rw [listOf_ok _ _ _ viewRecords]; exact records
       blocked := by rw [listOf_ok _ _ _ viewBlocked]; exact blocked
       octets := by simp only [octetsOf, wireOf, listOf_ok _ _ _ octets, List.length_map]; exact octetsLength.trans (congrArg UScalar.val laid.octets)
+      seats := ⟨_, viewSections, sectionsLength.trans laid.sections⟩
       taken := by simp [fields.octets_len] }
   | zone given origin call room =>
     obtain ⟨_, good, _⟩ := (tables hlaw given).good

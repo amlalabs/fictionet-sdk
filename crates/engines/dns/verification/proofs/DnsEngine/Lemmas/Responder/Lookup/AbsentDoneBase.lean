@@ -483,8 +483,7 @@ closest encloser, NXDOMAIN from `negative`. -/
 def AbsentSoa (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
     (s : responder.Server M Z R B O S X) (z : Usize) (qtype : U16) (m : Dns.Name)
     (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) : Prop :=
-  (∃ k, 0 < k ∧ k ≤ m.length ∧ Occupied MI s z (m.drop k) ∧
-    (∀ j, 0 < j → j < k → ¬ Occupied MI s z (m.drop j)) ∧
+  (∃ k, Encloser MI s z m k ∧
     (Occupied MI s z (Dns.wildcardLabel :: m.drop k) →
       (∀ j y, ¬ AtSrc MI s z qtype true (Dns.wildcardLabel :: m.drop k) j y) →
       NegCall MI config held s z responder.write.NOERROR s' rp') ∧
@@ -493,42 +492,28 @@ def AbsentSoa (MI : responder.Memory M Z R B O S X) (config : responder.Config) 
   ((∀ k, 0 < k → k ≤ m.length → ¬ Occupied MI s z (m.drop k)) ∧
     NegCall MI config held s z responder.write.NXDOMAIN s' rp')
 
-/-- `Server::closest` completing the answer (as `closest_spec`): with the
-wildcard `*.<m.drop k>` held but no row there of a TYPE the QTYPE selects,
-nor a CNAME, NODATA from `negative` (RFC 4592 3.3.1, RFC 2308 2.2); with no
-such wildcard, NXDOMAIN from `negative` (RFC 2308 2.1). -/
-theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+/-- `absent` completing the answer for the name `m` staged at `at_`. -/
+theorem absent_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held .Answer A s rp)
-    (_hrc : rp.rcode = responder.write.NOERROR) (z : Usize) (_hz : z.val < s.zones_len.val)
-    (at_ len : Usize) (m : Dns.Name) (hm : NameIs MI s rp at_ len m) (k : Nat) (hk0 : 0 < k)
-    (hkl : k ≤ m.length) (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-    (rest : Dns.Bytes) (hrest : (st.val.drop at_.val).map u8b = m.flat ++ rest) (ancestor : Usize)
-    (hanc : (st.val.drop ancestor.val).map u8b = Dns.Name.flat (m.drop k) ++ rest) (ask : responder.Ask) {r s' rp'}
-    (hr : r = .Ok .Done)
-    (h : responder.resolve.Server.closest MI s rp z (at_, len) ancestor ask = ok (r, s', rp')) :
-    (Occupied MI s z (Dns.wildcardLabel :: m.drop k) →
-      (∀ j y, ¬ AtSrc MI s z rp.qtype true (Dns.wildcardLabel :: m.drop k) j y) →
-      NegCall MI config held s z responder.write.NOERROR s' rp') ∧
-    (¬ Occupied MI s z (Dns.wildcardLabel :: m.drop k) →
-      NegCall MI config held s z responder.write.NXDOMAIN s' rp') := by
-  set src : Dns.Name := Dns.wildcardLabel :: m.drop k with hsrc
-  obtain ⟨hsv, hsfl⟩ := valid_star hm.1 hk0 hkl
-  have hstg : rp.staged.val ≤ st.length := by
-    obtain ⟨L, hR401⟩ := hI.rows; obtain ⟨st0, rows, hba⟩ := hR401.built
-    have hst' := hba.stage_ref; have hstg := hba.staged_le
-    rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
-  rcases (DnsEffect.Responder.Resolve.closest_effect MI s rp z at_ len ancestor ask r s' rp').mp h with
-    ⟨-⟩ | ⟨hsg, hst2, hb2, h⟩ | ⟨hsg, hst2, hb2, h⟩
-  · cases hr
-  · have hS := closest_staged MI hlaw hI at_ len m hm k hk0 hkl st hst rest hrest ancestor hanc hsg
+    (z at_ len : Usize) (m : Dns.Name) (hm : NameIs MI s rp at_ len m) (ask : responder.Ask) {r s' rp'}
+    (hr : r = .Ok .Done) (h : responder.resolve.Server.absent MI s rp z at_ len ask = ok (r, s', rp')) :
+    AbsentSoa MI config held s z rp.qtype m s' rp' := by
+  subst hr
+  cases absent_finds MI hlaw hI z at_ len m hm ask h with
+  | none noStar keeps inv nx =>
+    obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask nx
+    have hneg : NegCall MI config held s z responder.write.NXDOMAIN s' rp' := .of keeps (inv.head rp.rcode rp.aa b) hb
+    rcases noStar with none_ | ⟨k, encloser, no⟩
+    · exact .inr ⟨none_, hneg⟩
+    · exact .inl ⟨k, encloser, fun ho => absurd ho no, fun _ => hneg⟩
+  | @star k _ _ _ _ _ encloser hocc hS h =>
+    refine .inl ⟨k, encloser, fun _ hno => ?_, fun hn => absurd hocc hn⟩
+    obtain ⟨hsv, -⟩ := valid_star hm.1 encloser.pos encloser.le
+    set src : Dns.Name := Dns.wildcardLabel :: m.drop k
     obtain ⟨t2, rfl⟩ := hS.stage
-    obtain ⟨i2, rfl⟩ := hS.staged
-    obtain ⟨restS, hrestS⟩ := drop_of_at (hS.star _ hst2)
-    have hocc := name_exists_occ MI hlaw (hS.inv.good.toW MI none) z _ rp.staged src restS hsv hrestS hb2
-    have hocc' : Occupied MI s z src := hocc.mp rfl
-    refine ⟨fun _ hno => ?_, fun hn => absurd hocc' hn⟩
-    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp h with
+    obtain ⟨i2, rfl, -⟩ := hS.staged
+    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged _ s' rp').mp h with
     | .mk (w := w) (b := bb) (answered := hans) (beside := hbb) (walk := hwalk) .. =>
       have hspec := DnsResponderLookupExact.answered_type_spec MI hlaw hS.inv.good z rp.staged src hsv hS.star hans
       have hno' : ∀ j y, ¬ AtSrc MI s z w (decide (¬ bb = true)) src j y := by
@@ -537,94 +522,8 @@ theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         rcases hy.sel with hs | ⟨h5, -⟩
         · exact Or.inl (hspec.sel_imp hs)
         · exact Or.inr ⟨h5, rfl⟩
-      subst hr
       exact NegCall.of hS.moves.keeps hS.inv (wildcard_skip MI hlaw z at_ len rp.staged rp.qtype w _ src hsv _ _
         none 0#i32 0#usize _ s' rp' hS.inv.good hS.star
         (fun j _ y hy => hno' j y (AtSrc.keeps' hS.moves.keeps hy)) rfl rfl hwalk _ rfl)
-  · have hS := closest_staged MI hlaw hI at_ len m hm k hk0 hkl st hst rest hrest ancestor hanc hsg
-    obtain ⟨t2, rfl⟩ := hS.stage
-    obtain ⟨i2, rfl⟩ := hS.staged
-    obtain ⟨restS, hrestS⟩ := drop_of_at (hS.star _ hst2)
-    have hocc := name_exists_occ MI hlaw (hS.inv.good.toW MI none) z _ rp.staged src restS hsv hrestS hb2
-    have hno : ¬ Occupied MI s z src := fun ho => by have := hocc.mpr ho; cases this
-    refine ⟨fun ho => absurd ho hno, fun _ => ?_⟩
-    have I3 : AInv MI config held .Answer A { s with arenas := { s.arenas with stage := t2 } } rp :=
-      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ {
-        keeps := hS.moves.keeps,
-        staged := le_rfl,
-        qname_len := rfl,
-        echo := rfl,
-        qtype := rfl,
-        qclass := rfl,
-        opt := rfl,
-        any := rfl,
-        room := hS.moves.keeps.room (le_refl _) }
-        (fun st' h' => by rw [hst, ok.injEq] at h'; subst h'; exact hstg)
-    subst hr
-    obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask h
-    exact NegCall.of hS.moves.keeps (I3.head rp.rcode rp.aa b) hb
-
-/-- `absent`'s walk completing the answer (as `absent_walk_spec`). -/
-theorem absent_walk_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
-    (s : responder.Server M Z R B O S X) (z at_ len : Usize) (ask : responder.Ask)
-    (st : Slice U8) (labels : Usize) (hz : z.val < s.zones_len.val) (m : Dns.Name) (rest : Dns.Bytes)
-    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-    (hrest : (st.val.drop at_.val).map u8b = m.flat ++ rest) (hlab : labels.val = m.length) :
-    ∀ (rp : responder.write.Reply) (j : Usize) r s' rp', 1 ≤ j.val →
-      AInv MI config held .Answer A s rp → rp.rcode = responder.write.NOERROR → NameIs MI s rp at_ len m →
-      (∀ k, 0 < k → k < j.val → ¬ Occupied MI s z (m.drop k)) → r = .Ok .Done →
-      DnsEffect.Responder.Resolve.Absent.Walk MI s rp z at_ len ask st labels j r s' rp' →
-      AbsentSoa MI config held s z rp.qtype m s' rp' := by
-  intro rp j r s' rp' hj1 hI hrc hm hprev hr w
-  induction w with
-  | @up j j1 anc res s'' rp'' hjl hskip hnot hstep _ ih =>
-    obtain ⟨pos, hpos, hposd⟩ := skip_spec st at_ j m rest (by omega) hm.1.1 hrest
-    rw [hpos, ok.injEq] at hskip; subst hskip
-    have hocc := name_exists_occ MI hlaw (hI.good.toW MI none) z st pos (m.drop j.val) rest
-      (valid_drop hm.1 _) hposd hnot
-    refine ih (by omega) (fun k hk0 hkj => ?_) hr
-    rcases Nat.lt_or_ge k j.val with hk | hk
-    · exact hprev k hk0 hk
-    · have hkj' : k = j.val := by omega
-      subst hkj'
-      exact fun ho => by have := hocc.mpr ho; cases this
-  | @closest j anc res s'' rp'' hjl hskip hheld hfound =>
-    obtain ⟨pos, hpos, hposd⟩ := skip_spec st at_ j m rest (by omega) hm.1.1 hrest
-    rw [hpos, ok.injEq] at hskip; subst hskip
-    have hocc := name_exists_occ MI hlaw (hI.good.toW MI none) z st pos (m.drop j.val) rest
-      (valid_drop hm.1 _) hposd hheld
-    have hout : Occupied MI s z (m.drop j.val) ∧ (∀ k, 0 < k → k < j.val → ¬ Occupied MI s z (m.drop k)) ∧
-        (Occupied MI s z (Dns.wildcardLabel :: m.drop j.val) →
-          (∀ i y, ¬ AtSrc MI s z rp.qtype true (Dns.wildcardLabel :: m.drop j.val) i y) →
-          NegCall MI config held s z responder.write.NOERROR s'' rp'') ∧
-        (¬ Occupied MI s z (Dns.wildcardLabel :: m.drop j.val) →
-          NegCall MI config held s z responder.write.NXDOMAIN s'' rp'') :=
-      ⟨hocc.mp rfl, hprev, closest_soa MI hlaw hI hrc z hz at_ len m hm j.val (by omega) (by omega) st hst
-        rest hrest pos hposd ask hr hfound⟩
-    exact Or.inl ⟨j.val, by omega, by omega, hout⟩
-  | @none j res s'' rp'' hpast hnx =>
-    subst hr
-    obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask hnx
-    have hneg : NegCall MI config held s z responder.write.NXDOMAIN s'' rp'' := by
-      exact NegCall.of (Keeps.refl MI 0 s) (hI.head rp.rcode rp.aa b) hb
-    exact Or.inr ⟨fun k hk0 hkl => hprev k hk0 (by omega), hneg⟩
-
-/-- `absent` completing the answer for the name `m` staged at `at_`. -/
-theorem absent_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held .Answer A s rp)
-    (hrc : rp.rcode = responder.write.NOERROR) (z : Usize) (hz : z.val < s.zones_len.val)
-    (at_ len : Usize) (m : Dns.Name) (hm : NameIs MI s rp at_ len m) (ask : responder.Ask) {r s' rp'}
-    (hr : r = .Ok .Done) (h : responder.resolve.Server.absent MI s rp z at_ len ask = ok (r, s', rp')) :
-    AbsentSoa MI config held s z rp.qtype m s' rp' := by
-  rcases (DnsEffect.Responder.Resolve.absent_effect MI s rp z at_ len ask r s' rp').mp h with
-    ⟨hst, hlab, w⟩
-  obtain ⟨rest, hrest⟩ := drop_of_at (hm.2.2 _ hst)
-  obtain ⟨lv, hlv, hlvv⟩ := DnsEngineNames.zones_labels_rfc _ at_ m rest hm.1 hrest
-  rw [hlv, ok.injEq] at hlab; subst hlab
-  exact absent_walk_soa MI hlaw s z at_ len ask _ lv hz m rest hst hrest hlvv rp 1#usize r s' rp'
-    (by simp) hI hrc hm (fun k hk0 hk1 => absurd hk1 (by simp; omega)) hr w
-
 
 end DnsResponderLookupAbsentDone

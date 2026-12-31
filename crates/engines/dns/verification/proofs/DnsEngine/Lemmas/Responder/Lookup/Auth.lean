@@ -131,10 +131,12 @@ theorem node_sel (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Serve
   have hselW : ∀ {w}, responder.resolve.Server.answered_type MI s rp z at_ = ok w →
       SelFrom MI s z w m 0 := by
     intro w answered
-    rcases DnsResponderLookupExact.answered_type_spec MI hlaw hI.good z at_ m hmv hm answered with rfl | ⟨-, -, r, hr, y, hy, hz, hn, rfl⟩
-    · exact hsel
-    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-      exact ⟨j, hj, Nat.zero_le _, y, hy, hz, Or.inl rfl, hn⟩
+    cases DnsResponderLookupExact.answered_type_spec MI hlaw hI.good z at_ m hmv hm answered with
+    | keep | unheld => exact hsel
+    | @held _ y _ _ _ mem owner type =>
+      obtain ⟨j, inUse, zone, rr⟩ := (DnsResponderStore.mem_zoneRRs MI s _ y).mp mem
+      refine ⟨j, inUse, Nat.zero_le _, y, rr, UScalar.eq_of_val_eq zone, Or.inl ?_, owner⟩
+      rw [← type, (DnsResponderStore.rrOf_fields rr).1, DnsResponderStore.fin16_val]
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
   | .noCname (w := w) (answered := answered) (walk := walk) .. =>
     exact node_walk_sel MI hlaw z at_ w m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos

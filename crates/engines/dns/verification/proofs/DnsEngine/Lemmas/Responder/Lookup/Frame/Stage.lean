@@ -395,6 +395,17 @@ theorem stage_len_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
   rw [hL st v.as_ref] at this; exact this
 
 
+/-- `stage` refuses octets of `x` only when the stage has no room for them. -/
+theorem stage_refused (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {s s' : responder.Server M Z R B O S X} {rp rp' : responder.write.Reply} {x : Slice U8} {fr len : Usize} {size : Nat}
+    (stage : StageLen MI s size) (inside : fr.val + len.val ≤ x.length)
+    (run : responder.write.Server.stage MI s rp x fr len = ok (none, s', rp')) : size < rp.staged.val + len.val := by
+  cases (DnsEffect.Responder.Write.stage_effect MI s rp x fr len none s' rp').mp run with
+  | refused view copy =>
+    have length := stage _ (copy_keeps MI hlaw s x fr len rp.staged 0 (Nat.zero_le _) view copy).2.2
+    cases (DnsEffect.Responder.Names.copy_effect _ _ _ _ _ _ _).mp copy with
+    | refused misfit => omega
+
 /-- `stage_octets` appends `len` octets of the octets arena at the octets
 staged, or changes nothing. -/
 theorem stage_octets_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -465,6 +476,18 @@ theorem stage_again_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
               rw [v.as_ref, ok.injEq] at h'; subst h'; exact ⟨out0, v.write_back out0 rfl, rfl, rfl⟩,
             sections := fun rs h => ⟨rs, h, rfl⟩ } }⟩
     exact ⟨{ Moves.ofKeeps hkeep hk with room := id }, fun a ha => (by cases ha), fun _ => rfl⟩
+
+/-- `stage_again` refuses staged octets only when the stage has no room for them. -/
+theorem stage_again_refused (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {s s' : responder.Server M Z R B O S X} {rp rp' : responder.write.Reply} {fr len : Usize} {size : Nat}
+    (stage : StageLen MI s size) (inside : fr.val + len.val ≤ rp.staged.val)
+    (run : responder.write.Server.stage_again MI s rp fr len = ok (none, s', rp')) : size < rp.staged.val + len.val := by
+  obtain ⟨out, _, lawful⟩ := hlaw.stage s.arenas.stage
+  cases (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len none s' rp').mp run with
+  | refused view _ _ tooLong =>
+    have := stage out lawful.as_ref
+    have := DnsEffect.Lib.ok_inj (lawful.as_mut.symm.trans view)
+    grind
 
 /-- `put` rewrites one row of the sections arena, or nothing. -/
 theorem put_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

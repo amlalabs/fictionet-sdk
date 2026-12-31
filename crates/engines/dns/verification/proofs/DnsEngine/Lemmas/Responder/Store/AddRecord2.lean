@@ -239,8 +239,15 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     obtain ⟨hd1, hd2⟩ := hds0 hzl on hon
     exact ⟨fun h43 => hd1 (by rw [← fin16_val]; exact h43),
       fun hns hb hne => hd2 (by rw [← fin16_val]; exact hns) hb hne⟩
+  -- the data is written past the octets in use
+  have hapart1 : ∀ a ∈ recordRows MI s3, Apart a row1 := by
+    rw [hrr3]
+    intro a ha
+    obtain ⟨_, old⟩ := hg.rows a ha
+    have := old.data
+    exact .inr (.inl (by rw [fields.data_at]; omega))
   have hg4 := good_push_row MI hlaw hg3 row1 x1 hrowok hroom3 hnew1 hb1
-    (by rw [hd3]; exact httl1) hblk1 hds1 hp4
+    (by rw [hd3]; exact httl1) hblk1 hds1 hapart1 hp4
   have hzrr4' := (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).zone_rrs
   have hheld4 := hd3 ▸ (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).held
   obtain ⟨t4, i4', hs4, pushed4⟩ := push_row_spec MI hlaw s3 s4 row1 hroom3 hp4
@@ -251,8 +258,8 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [show octetsOf MI s4 = octetsOf MI s2 by rw [hs4, hs3]; rfl]; exact hf12
     · rw [hs4]; show s.octets_len.val ≤ s3.octets_len.val; rw [hs3, hn2]; omega
     · rw [hs4]; show s3.arenas.sections = _; rw [hs3]; exact hsec2
-    · have room3 : SameRoom MI s s3 := by rw [hs3]; exact _hta.room.trans MI ⟨rfl, rfl, rfl, rfl, rfl⟩
-      rw [hs4]; exact room3.trans MI ⟨rfl, pushed4.length_eq, rfl, rfl, rfl⟩
+    · have room3 : SameRoom MI s s3 := by rw [hs3]; exact _hta.room.trans MI ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [hs4]; exact room3.trans MI ⟨rfl, pushed4.length_eq, rfl, rfl, rfl, rfl⟩
   have octets4 : s4.octets_len.val ≤ s.octets_len.val + n.flat.length + (wireOf rec.data.val).length := by
     rw [hs4]
     show s3.octets_len.val ≤ _
@@ -422,7 +429,9 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
       (zoneRRs MI s4 other.val) x1
     rw [e1, e2, hoorig, hzrr_o]
     exact newDS_ns ono _ _ hrules_o x1 hx1t hcase'
-  have hg5 := good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hds2 hp5
+  have hapart2 : ∀ a ∈ recordRows MI s4, Apart a row2 := fun a ha => (hg4.apart a ha row1 (by
+    rw [show recordRows MI s4 = recordRows MI s3 ++ [row1] by rw [hs4]; exact pushed4.rows_eq]; simp)).moved _
+  have hg5 := good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hds2 hapart2 hp5
   have hzrr5 := (push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5).zone_rrs
   obtain ⟨t5, i5', hs5, pushed5⟩ := push_row_spec MI hlaw s4 s5 row2 hroom4 hp5
   have hgr5 : Grows MI s s5 := by
@@ -432,7 +441,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [show octetsOf MI s5 = octetsOf MI s4 by rw [hs5]; rfl]; exact hgr4.octets
     · rw [hs5]; exact hgr4.mark
     · rw [hs5]; exact hgr4.sections
-    · rw [hs5]; exact hgr4.room.trans MI ⟨rfl, pushed5.length_eq, rfl, rfl, rfl⟩
+    · rw [hs5]; exact hgr4.room.trans MI ⟨rfl, pushed5.length_eq, rfl, rfl, rfl, rfl⟩
   have hheld5 := (push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5).held
   refine ⟨hg5, { added := fun _ => .added hrec hnew ?_,
                  took := fun _ => ⟨x1, hrec, by simp [hheld5, hheld4, hd3], by simp [hheld5, hheld4, hd3], x1, by simp [hheld5], sameRR_refl _, rfl⟩,

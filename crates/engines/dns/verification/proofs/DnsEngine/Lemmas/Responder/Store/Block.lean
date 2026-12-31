@@ -39,7 +39,7 @@ theorem block_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     (h : responder.store.Server.block MI s nm = ok (res, s')) : BlockOut MI w config s s' nn res := by
   have hmark := hg.sizes.octets
   have hsame {why} (answer : BlockAnswer MI s nn (.Err why)) : BlockOut MI w config s s nn (.Err why) :=
-    { good := hg, zones := rfl, records := rfl, octets := ⟨hmark, hmark, rfl⟩, sizes := ⟨rfl, rfl, rfl, rfl⟩, answer, taken := nofun,
+    { good := hg, zones := rfl, records := rfl, octets := ⟨hmark, hmark, rfl⟩, sizes := ⟨rfl, rfl, rfl, rfl, rfl⟩, answer, taken := nofun,
       refused := fun _ _ => ⟨rfl, rfl⟩ }
   have hbn : (blockedNames MI s).length = s.blocked_len.val := by
     simp only [blockedNames, blockedRows, List.length_map, List.length_take]; exact Nat.min_eq_left hg.sizes.blocked
@@ -61,7 +61,8 @@ theorem block_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
         (octetsOf MI { s with octets_len := s.octets_len, arenas := { s.arenas with octets := t } })
         s.octets_len.val := ⟨hmark, by rw [hoq]; exact hmark, by rw [hoq]⟩
     exact { good := good_of_octets MI hg t s.octets_len hfr (le_refl _) hlen1 hmark, zones := rfl, records := rfl, octets := hfr,
-            sizes := ⟨rfl, rfl, rfl, hlen1⟩, answer := .noOctets (by have := ho.full _ rfl; rw [← hx]; simpa [wireOf] using this), taken := nofun,
+            sizes := ⟨rfl, rfl, rfl, hlen1, rfl⟩, answer := .noOctets (by have := ho.full _ rfl; rw [← hx]; simpa [wireOf] using this),
+            taken := nofun,
             refused := fun _ _ => ⟨blockedNames_frame MI hg rfl hfr, rfl⟩ }
   | .added (rows := rows) (arena := arena) (arena' := arena') (back := back) (row := row) (n := n)
       (room := room) (append := happ) (open_ := hopen) (rowName := hname) (rowLen := hlen) (write := hw)
@@ -113,7 +114,8 @@ theorem block_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
       rw [hname, hlen]
       exact .intro hv (by rw [← hx]; simp [wireOf]) (by rw [Slice.len_val]; omega) (by rw [← hx]; simpa [wireOf] using hslice)
     have hlen0 : nn.flat.length = nm.length := by rw [← hx]; simp [wireOf]
-    refine { good := ?_, zones := rfl, records := rfl, octets := hfr, sizes := ⟨rfl, rfl, ?_, hlen1⟩, answer := .taken fun y mem below => hno ⟨y, mem, below⟩,
+    refine { good := ?_, zones := rfl, records := rfl, octets := hfr, sizes := ⟨rfl, rfl, ?_, hlen1, rfl⟩, answer :=
+        .taken fun y mem below => hno ⟨y, mem, below⟩,
              taken := fun _ => ⟨?_, by rw [hlen0]; exact hmv⟩, refused := nofun }
     · obtain ⟨sec, st, har⟩ := hg1.sizes.arenas
       refine { hg1 with

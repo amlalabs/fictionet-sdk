@@ -41,13 +41,19 @@ DNS tells apart, and standing for every CNAME of the answer (`SameEdge`). -/
 structure FollowedChainAt (qn : Dns.Question) (visited : List Dns.Name)
     (answer : List Dns.RR) (current : Dns.Name) (chain : List Dns.RR) : Prop where
   in_answer : ∀ r ∈ chain, r ∈ answer
-  covers_visited : ∀ v ∈ visited, ∃ r ∈ chain, Dns.Name.Equiv r.name v
+  visits : List.Forall₂ (fun r v => Dns.Name.Equiv r.name v) chain visited
   extends_chain : ∀ tail, Dns.CnameChainFrom qn.qclass current tail →
     Dns.CnameChainFrom qn.qclass qn.qname (chain ++ tail)
   ends_at : chain = [] ∨ ∃ before last target, chain = before ++ [last] ∧
     last.rdata = .cname target ∧ Dns.Name.Equiv target current
   owners_apart : chain.Pairwise (fun a b => ¬ Dns.Name.Equiv a.name b.name)
   covers_answer : ∀ x ∈ answer, x.type.val = Dns.RRType.cname → ∃ r ∈ chain, SameEdge x r
+
+theorem visited_by {chain : List Dns.RR} {visited : List Dns.Name} (visits : List.Forall₂ (fun r v => Dns.Name.Equiv r.name v) chain visited) :
+    ∀ v ∈ visited, ∃ r ∈ chain, Dns.Name.Equiv r.name v := by
+  induction visits with
+  | nil => nofun
+  | cons owner _ ih => simpa [owner] using fun v seen => .inr (ih v seen)
 
 def FollowedChain (qn : Dns.Question) (visited : List Dns.Name)
     (answer : List Dns.RR) (current : Dns.Name) : Prop :=
@@ -60,7 +66,7 @@ theorem followedChain_nil (qn : Dns.Question) :
     FollowedChain qn [] [] qn.qname :=
   ⟨[], {
     in_answer := fun _ h => h
-    covers_visited := fun _ seen => by cases seen
+    visits := .nil
     extends_chain := fun _ h => h
     ends_at := Or.inl rfl
     owners_apart := List.Pairwise.nil
@@ -80,13 +86,13 @@ theorem followedChain_next {qn : Dns.Question} {visited : List Dns.Name}
     (covered : ∀ x ∈ nextAnswer, x.type.val = Dns.RRType.cname → x ∈ answer ∨ SameEdge x edge) :
     FollowedChain qn (visited ++ [current]) nextAnswer nextName := by
   obtain ⟨chain, hfc⟩ := path
-  have members := hfc.in_answer; have owners := hfc.covers_visited
+  have members := hfc.in_answer
   have extend := hfc.extends_chain; have apart := hfc.owners_apart; have cover := hfc.covers_answer
   have hch0 : Dns.CnameChainFrom qn.qclass qn.qname chain := by
     simpa only [List.append_nil] using extend [] trivial
   have chainCname : ∀ r ∈ chain, r.type.val = Dns.RRType.cname := Dns.Run.cnameChainFrom_cname hch0
   refine ⟨chain ++ [edge], {
-    in_answer := ?_, covers_visited := ?_, extends_chain := ?_,
+    in_answer := ?_, visits := List.rel_append hfc.visits (.cons owner .nil), extends_chain := ?_,
     ends_at := Or.inr ⟨chain, edge, target, ⟨rfl, data, targetName⟩⟩,
     owners_apart := ?_, covers_answer := ?_ }⟩
   · intro r member
@@ -94,12 +100,6 @@ theorem followedChain_next {qn : Dns.Question} {visited : List Dns.Name}
     · exact kept r (members r h)
     · obtain rfl := List.mem_singleton.mp h
       exact added
-  · intro v seen
-    rcases List.mem_append.mp seen with h | h
-    · obtain ⟨r, hr, same⟩ := owners v h
-      exact ⟨r, List.mem_append_left _ hr, same⟩
-    · obtain rfl := List.mem_singleton.mp h
-      exact ⟨edge, List.mem_append_right _ (List.mem_singleton_self _), owner⟩
   · intro tail rest
     have atTarget : Dns.CnameChainFrom qn.qclass target tail := by
       cases tail with
@@ -128,7 +128,7 @@ theorem followedChain_loop {qn : Dns.Question} {visited : List Dns.Name}
     (same : Dns.Name.Equiv v current) :
     Dns.CnameLoopIn qn answer := by
   obtain ⟨chain, hfc⟩ := path
-  have members := hfc.in_answer; have owners := hfc.covers_visited
+  have members := hfc.in_answer; have owners := visited_by hfc.visits
   have extend := hfc.extends_chain; have last := hfc.ends_at
   obtain ⟨r, hr, owner⟩ := owners v seen
   rcases last with empty | ⟨before, last, target, ⟨shape, data, targetName⟩⟩

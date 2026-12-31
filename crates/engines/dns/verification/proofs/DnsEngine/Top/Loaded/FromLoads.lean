@@ -16,10 +16,12 @@ namespace DnsLoaded
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
-/-- Whatever a program loaded, each reply comes from it, says nothing else, and is whole if it fits. -/
-theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersFromWhatWasLoaded (engine MI) := by
-  intro _ _ loads s given on query out out' ask length s' q isQuery isOut run read
-  have held := tables hlaw given
+/-- The reply of a server with these tables. -/
+theorem Tables.allowed (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} {loads : Loads} {s s' : responder.Server M Z R B O S X}
+    (held : Tables MI udp loads s) {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {length : Usize} {q : Dns.Message}
+    (isQuery : RustSlice query) (isOut : RustSlice out) (run : responder.resolve.Server.answer MI s on query out ask = ok (.Reply length, s', out'))
+    (read : Dns.decodeLenient (wireOf query.val) = .ok q) :
+    ∃ full reply, Allowed (authority (dataOf MI s) udp) (transportOf on) q full reply (wireOf (out'.val.take length.val)) := by
   obtain ⟨config, good, rfl⟩ := held.good
   obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer (Library.room_after_isize isOut)
   obtain ⟨_, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) (by simp) run
@@ -29,6 +31,13 @@ theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : 
   obtain ⟨-, replies⟩ := serves (Slice.new _) 0
   obtain ⟨full, reply, allowed, -⟩ := replies.decoded q read
   rw [wireOf_take, sent length rfl, ← wireOf_take] at allowed
-  cases on <;> exact ⟨_, full, reply, held.serves, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+  cases on <;> exact ⟨full, reply, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+
+/-- Whatever a program loaded, each reply comes from it, says nothing else, and is whole if it fits. -/
+theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersFromWhatWasLoaded (engine MI) := by
+  intro _ _ _ _ given _ _ _ _ _ _ _ _ isQuery isOut run read
+  have held := tables hlaw given
+  obtain ⟨full, reply, allowed⟩ := held.allowed hlaw isQuery isOut run read
+  exact ⟨_, full, reply, held.serves, allowed⟩
 
 end DnsLoaded

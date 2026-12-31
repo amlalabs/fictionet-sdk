@@ -20,6 +20,7 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   encoder writes it (`Dns.flatRData`); its zone is a zone in use, its CLASS
   that zone's, its TTL below 2^31 (RFC 2181 8) and its TYPE one a zone holds
   (RFC 6895 3.1, RFC 1035 3.2.3).
+* `Apart`: the data of two rows is in separate octets, unless they are one row in two zones.
 * `ZoneRowOk`: every zone row in use has a valid origin in line, a CLASS
   of data, and its SOA row (RFC 1035 4.2.1).
 * `ZoneRules`: each zone's configured data meets `ZoneStructure` (RFC 2181 6,
@@ -87,6 +88,30 @@ structure RowOk (o : Dns.Bytes) (lim : Nat) (zs : List responder.ZoneRow)
   ttl : r.ttl.val < 2 ^ 31
   kind : ZoneType r.kind.val
   rdlen : r.data_len.val < 2 ^ 16
+
+/-- Two record rows are one row, in one zone or in two, or the octets of their data are apart. A row that two zones share is written once
+(`cut_partner`, `mirror_cut`), and every other row has octets of its own. -/
+def Apart (a b : responder.RecordRow) : Prop :=
+  a = { b with zone := a.zone } ∨ a.data.val + a.data_len.val ≤ b.data.val ∨ b.data.val + b.data_len.val ≤ a.data.val
+
+theorem Apart.symm {a b : responder.RecordRow} (apart : Apart a b) : Apart b a := by
+  rcases apart with same | before | after
+  · exact .inl (by rw [same])
+  · exact .inr (.inr before)
+  · exact .inr (.inl after)
+
+/-- A row stays apart from the others when it is given to another zone. -/
+theorem Apart.moved {a b : responder.RecordRow} (apart : Apart a b) (z : Usize) : Apart a { b with zone := z } := apart
+
+/-- One more row that is apart from the rows in use keeps them all apart. -/
+theorem apart_snoc {rows : List responder.RecordRow} {row : responder.RecordRow} (apart : ∀ a ∈ rows, ∀ b ∈ rows, Apart a b)
+    (new : ∀ a ∈ rows, Apart a row) : ∀ a ∈ rows ++ [row], ∀ b ∈ rows ++ [row], Apart a b := by
+  simp only [List.mem_append, List.mem_singleton]
+  rintro a (old | rfl) b (old' | rfl)
+  · exact apart a old b old'
+  · exact new a old
+  · exact (new b old').symm
+  · exact .inl rfl
 
 /-- Zone row `row`, at index `z` of the zone rows, with record rows `rs`. -/
 structure ZoneSoaAt (rs : List responder.RecordRow) (z : Nat) (row : responder.ZoneRow)
@@ -264,6 +289,7 @@ structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O 
     Dns.Name.AtOrBelow (zoneOf MI s j (zoneRows MI s)[j]).1.origin (zoneOf MI s i (zoneRows MI s)[i]).1.origin →
     ∃ c ∈ (zoneOf MI s i (zoneRows MI s)[i]).1.cuts, Dns.Name.AtOrBelow (zoneOf MI s j (zoneRows MI s)[j]).1.origin c
   owned : DnsResponderStoreShare.OwnedV (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s)
+  apart : ∀ a ∈ recordRows MI s, ∀ b ∈ recordRows MI s, Apart a b
   /-- No zone holds two copies of one RR (RFC 2181 5: an RRSet holds no
   duplicate RRs; `add_record` adds an RR the zone holds once). -/
   nodup : ∀ z, z < (zoneRows MI s).length → (zoneRRs MI s z).Pairwise (fun a b => ¬ Dns.SameRR a b)
@@ -285,6 +311,7 @@ structure StoreGoodW (w : Option Nat) (config : responder.Config) (s : responder
       (zoneOf MI s j (zoneRows MI s)[j]).1.origin
   blocked : ∀ b ∈ blockedRows MI s, ∃ n, NameAt (octetsOf MI s) s.octets_len.val b.name.val b.len.val n ∧
     ∀ x ∈ (dataOf MI s).held, ¬ Dns.Name.AtOrBelow x.name n
+  apart : ∀ a ∈ recordRows MI s, ∀ b ∈ recordRows MI s, Apart a b
   apex : ∀ p (hp : p < (zoneRows MI s).length), w ≠ some p →
     ApexNs (zoneOf MI s p (zoneRows MI s)[p]).1 (zoneOf MI s p (zoneRows MI s)[p]).2.1
       (zoneOf MI s p (zoneRows MI s)[p]).2.2
@@ -303,6 +330,7 @@ theorem StoreGood.toW {config : responder.Config} {s : responder.Server M Z R B 
     zones := (fun zd hzd => ((zoneRules_iff _ _ _).mp (hg.zones zd hzd)).2),
     ttls := hg.ttls,
     origins := hg.origins,
+    apart := hg.apart,
     blocked := hg.blocked,
     apex := (fun p hp _ => ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1) }
 
@@ -328,6 +356,7 @@ theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B 
     zones := (fun zd hzd => ?_),
     ttls := hg.ttls,
     origins := hg.origins,
+    apart := hg.apart,
     blocked := hg.blocked,
     rrsets := hr,
     nested := hn,
@@ -370,7 +399,7 @@ theorem StoreGoodW.frame {config : responder.Config} {s : responder.Server M Z R
         stage_room := by rw [hsecl, hstl]; exact har.stage_room,
         stage_max := by rw [hstl]; exact har.stage_max }⟩ },
     rows := hg.rows, zoneRowsOk := hg.zoneRowsOk, zones := hg.zones,
-    ttls := hg.ttls, origins := hg.origins, blocked := hg.blocked, apex := hg.apex }
+    ttls := hg.ttls, origins := hg.origins, blocked := hg.blocked, apart := hg.apart, apex := hg.apex }
 
 theorem StoreGood.frame {config : responder.Config} {s : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) (t : S) (t2 : X) (sc : fictionet_proto_dns.dns_message.Scratch)

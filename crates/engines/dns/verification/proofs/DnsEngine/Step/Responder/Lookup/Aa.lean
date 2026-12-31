@@ -191,7 +191,7 @@ theorem cdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     obtain ⟨L, w⟩ := hw.1 rfl
     have hB := w.built; have hwa := w.wildAn
     exact ⟨L, hB, wild_class MI hg hmv.keeps z hzl hzc hR.cl hwa⟩
-  rcases hout with ⟨k, -, -, ⟨-, -, hw, hn⟩⟩ | ⟨-, hn⟩
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
   · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => hnx (hn ho'))
   · exact hnx hn
@@ -335,7 +335,7 @@ theorem cnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
         qtype := (by rw [hqt]; exact hR.qtype),
         qclass := (by rw [hqc]; exact hR.qclass),
         cl := wild_class MI hg hmv.keeps z hzl hzc hR.cl hwa }⟩
-  rcases hout with ⟨k, -, -, ⟨-, -, hw, hn⟩⟩ | ⟨-, hn⟩
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
   · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)

@@ -39,18 +39,24 @@ theorem WalkInv.targets' (hW : WalkInv MI config held Zs q qn V A m first s rp a
     ∃ v ∈ V ++ [m] ++ [t], Dns.Name.Equiv v u := by
   obtain ⟨v, hv, hvu⟩ := hW.targets h5 h255 x hx hxc hx5 u hu; exact ⟨v, List.mem_append_left _ hv, hvu⟩
 
-theorem no_dname (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X}
+/-- `dname_above` finds each DNAME above a name. -/
+theorem no_dname_above (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Server M Z R B O S X}
     (hg : DnsResponderStore.StoreGood MI config s) (z : Usize) (hzl : z.val < (zoneRows MI s).length)
     (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
-    (h : responder.store.Server.dname_above MI s z x a = ok none) (A : List Dns.RR) :
-    DnameDone (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)) n A := by
+    (h : responder.store.Server.dname_above MI s z x a = ok none) :
+    ¬ (zoneOf MI s z.val (zoneRows MI s)[z.val]).1.DnameMatch (zoneOf MI s z.val (zoneRows MI s)[z.val]).2.1
+      (zoneOf MI s z.val (zoneRows MI s)[z.val]).2.2 n := by
   obtain ⟨o, ho, hnone⟩ := DnsResponderStore.dname_above_spec MI hlaw (hg.toW MI none) z x a n rest hv hx
   rw [h, ok.injEq] at ho; subst ho
-  intro d hd _ hdt _ hmb hmne
+  rintro ⟨d, hd, -, hdt, -, hmb, hmne⟩
   obtain ⟨j, hj, hjz, hjr⟩ := (DnsResponderStore.mem_zoneRRs MI s z.val d).mp hd
-  exact absurd ⟨hmb, hmne⟩ (hnone.mp rfl j hj d hjr (UScalar.eq_of_val_eq hjz)
-    (kind_of_type hjr (by rw [hdt, DNAME_val])))
+  exact hnone.mp rfl j hj d hjr (UScalar.eq_of_val_eq hjz) (kind_of_type hjr (by rw [hdt, DNAME_val])) ⟨hmb, hmne⟩
+
+/-- There is nothing to do for the DNAMEs above a name that is below none. -/
+theorem dnameDone_of_none {zd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {n : Dns.Name} (none_ : ¬ zd.1.DnameMatch zd.2.1 zd.2.2 n)
+    (A : List Dns.RR) : DnameDone zd n A := fun d mem rclass type inZone below other =>
+  absurd ⟨d, mem, rclass, type, inZone, below, other⟩ none_
 
 theorem canon_exclusive {rs : List Dns.RR} (hr : Dns.CnameExclusive rs) {a b : Dns.RR} (ha : a ∈ rs) (hb : b ∈ rs)
     (ha5 : a.type.val = Dns.RRType.cname) (hb5 : b.type.val = Dns.RRType.cname) (hn : Dns.Name.Equiv b.name a.name)
@@ -244,11 +250,8 @@ theorem next_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
   have hycl : y0.rclass = qn.qclass := hyc.1.trans (Fin.ext (by rw [hzc, hW.qclass]))
   have hred : m.dnameSubstitute y0.name t = .redirected (m.take (m.length - y0.name.length) ++ t) := by
     rw [dnameSubstitute_below hmy0 hne0]; simp [hvalid.2]
-  have hc5 : (synthCname m y0 t).type.val = Dns.RRType.cname := by
-    unfold synthCname; rw [fin16_val, CNAME_val]; rfl
-  have hmade : Dns.CnameSynthesizable y0 (synthCname m y0 t) := DnsResponderSpec.cnameSynthesizable_iff.mpr {
-    dname := hy39, cname := hc5, rclass := rfl,
-    target := ⟨t, _, { dname_rdata := hyt, cname_rdata := rfl, redirect := ⟨_, hred, eqv_refl _⟩ }⟩ }
+  have hc5 := synthCname_type m y0 t
+  have hmade := synthCname_made hy39 hyt hmy0 hne0 hvalid
   have hsub : ∀ x ∈ A1, x ∈ A ∨ x = y0 := by
     intro x hx
     rcases hA1 with ⟨rfl, -⟩ | rfl
@@ -399,7 +402,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
   · refine hW.settled' MI hAA fun zd hin => ?_
     have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
     subst e
-    exact .absent hnex (no_dname MI hlaw hg z hzl st at_ m rest hW.named.1 hx hda _)
+    exact .absent hnex (dnameDone_of_none (no_dname_above MI hlaw hg z hzl st at_ m rest hW.named.1 hx hda) _)
   · rw [hN]
     intro x hx
     rcases List.mem_append.mp hx with hx | hx

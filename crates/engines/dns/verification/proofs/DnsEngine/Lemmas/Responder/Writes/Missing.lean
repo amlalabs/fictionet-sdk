@@ -64,7 +64,7 @@ theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
         (.start (.start good empty) rfl ⟨taken.name_valid, taken.qname_len, fun _ isView => by
           rw [taken.stage_ref, ok.injEq] at isView; exact isView ▸ taken.qname_at⟩ taken.kind_eq taken.class_eq) follow
       have frame := (expanded_frame hlaw expanded.view expanded.expand).1
-      rw [kept.data, frame.data] at missed
+      rw [kept.frame.data, frame.data] at missed
       obtain ⟨_, same, isName⟩ := DnsResponderLookupDone.copied_isName valid isLength (staged _ view')
       rw [copied, ok.injEq] at same
       exact ⟨message, question, answer, n, taken.decode, taken.question_eq, same ▸ isName, missed⟩

@@ -420,12 +420,12 @@ theorem done_node (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
       · rename_i hmin
         simp only [Bool.and_eq_true, beq_iff_eq] at hmin
         rintro ⟨a0, ha0, hal, ha0n, -⟩
-        rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
+        rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
         · exact ⟨_, ⟨a0, ha0, hal, ha0n, rfl⟩, fun a ha _ han _ => all a ha han (.inr (.inl (by rw [hW.qtype, hmin.2])))⟩
         · have hy0m := (mem_rows MI).mpr ⟨r0, hr0, by rw [hr0z], hy0⟩
           exact ⟨_, ⟨y0, hy0m, (hf y0 hy0m).1, hy0n, type_val hy0⟩, fun a ha _ han hat => all a ha han (.inl hat.symm)⟩
       · rename_i hmin
-        obtain rfl := hans.resolve_right fun one => hmin (by
+        obtain rfl := hans.row.resolve_right fun one => hmin (by
           rw [one.1, ← hW.qtype, one.2.1, DnsResponderLookupNegative.ANY_val]; rfl)
         exact fun a ha _ han hs => all a ha han (hW.qtype ▸ hs)
     · -- RFC 1034 4.3.2 step 3a "Otherwise": the QTYPE RRset beside the CNAME, no CNAME

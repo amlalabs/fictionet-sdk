@@ -626,6 +626,13 @@ theorem at_mid (P Q T : List Std.U8) : Dns.Wire.At (wireOf (P ++ Q ++ T)) P.leng
   ⟨wireOf T, by rw [wireOf_append, wireOf_append, List.append_assoc, ← wireOf_length P,
     List.drop_left]⟩
 
+theorem at_len {w : Dns.Bytes} {p : Nat} {b : Dns.Bytes} (h : Dns.Wire.At w p b) (hb : 0 < b.length) :
+    p + b.length ≤ w.length := by
+  obtain ⟨post, hp⟩ := h
+  have := congrArg List.length hp
+  simp only [List.length_drop, List.length_append] at this
+  omega
+
 /-- A zone row, its owner (or another name) and RDATA staged: the record
 pointing at them is written in full. -/
 theorem rowFlat_staged {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}

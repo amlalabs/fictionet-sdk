@@ -20,6 +20,7 @@ structure SameSizes (s s' : responder.Server M Z R B O S X) : Prop where
   blocked : (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s'.arenas.blocked).length =
     (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).length
   octets : (octetsOf MI s').length = (octetsOf MI s).length
+  sections : s'.arenas.sections = s.arenas.sections
 
 /-- The tables of `s'` are as long as those of `s`, with the same names to block. -/
 structure SameRoom (s s' : responder.Server M Z R B O S X) : Prop where
@@ -28,16 +29,18 @@ structure SameRoom (s s' : responder.Server M Z R B O S X) : Prop where
   records : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s'.arenas.records).length =
     (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length
   octets : (octetsOf MI s').length = (octetsOf MI s).length
+  sections : s'.arenas.sections = s.arenas.sections
   blocked : s'.arenas.blocked = s.arenas.blocked
   blocked_len : s'.blocked_len = s.blocked_len
 
-theorem SameRoom.refl (s : responder.Server M Z R B O S X) : SameRoom MI s s := ⟨rfl, rfl, rfl, rfl, rfl⟩
+theorem SameRoom.refl (s : responder.Server M Z R B O S X) : SameRoom MI s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SameRoom.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : SameRoom MI s s1) (h2 : SameRoom MI s1 s2) : SameRoom MI s s2 :=
-  ⟨h2.zones.trans h1.zones, h2.records.trans h1.records, h2.octets.trans h1.octets, h2.blocked.trans h1.blocked, h2.blocked_len.trans h1.blocked_len⟩
+  ⟨h2.zones.trans h1.zones, h2.records.trans h1.records, h2.octets.trans h1.octets, h2.sections.trans h1.sections,
+    h2.blocked.trans h1.blocked, h2.blocked_len.trans h1.blocked_len⟩
 
 theorem SameRoom.sizes {s s' : responder.Server M Z R B O S X} (same : SameRoom MI s s') : SameSizes MI s s' :=
-  ⟨same.zones, same.records, by rw [same.blocked], same.octets⟩
+  ⟨same.zones, same.records, by rw [same.blocked], same.octets, same.sections⟩
 
 theorem mem_blockedNames {w : Option Nat} {config : responder.Config} {s : responder.Server M Z R B O S X} (good : StoreGoodW MI w config s)
     {n : Dns.Name} : n ∈ blockedNames MI s ↔ ∃ row ∈ blockedRows MI s, NameAt (octetsOf MI s) s.octets_len.val row.name.val row.len.val n := by

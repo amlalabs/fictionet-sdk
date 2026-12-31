@@ -250,7 +250,7 @@ theorem made_zone (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   exact {
     good := hg2
     cuts := hc2
-    room := hout.room.trans MI (s2 := s2) ⟨by rw [hs2], hmv.cap.trans hmir.cap, by rw [hs2]; rfl, by rw [hs2], by rw [hs2]⟩
+    room := hout.room.trans MI (s2 := s2) ⟨by rw [hs2], hmv.cap.trans hmir.cap, by rw [hs2]; rfl, by rw [hs2], by rw [hs2], by rw [hs2]⟩
     config_eq := by rw [hs2]; exact hout.config
     sections := by rw [hs2]; exact hout.sections
     stage := by rw [hs2]; exact hout.stage

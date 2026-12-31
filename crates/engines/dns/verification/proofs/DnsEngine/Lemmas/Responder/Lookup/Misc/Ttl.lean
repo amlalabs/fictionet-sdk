@@ -103,6 +103,19 @@ theorem clash (MI : responder.Memory M Z R B O S X) {config : responder.Config}
   subst e
   exact hne hex
 
+/-- No RR of the answer is a copy, with the owner `m`, of an RR of the zone that has `m` in it and holds no such name. -/
+theorem not_copied {MI : responder.Memory M Z R B O S X} {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (good : DnsResponderStore.StoreGood MI config s) {held A : List Dns.RR} {m : Dns.Name} (fresh : NoC A m)
+    (kinds : ∀ x ∈ A, Kind held (dataOf MI s).zones A x) {p : Nat} (inUse : p < (zoneRows MI s).length)
+    (here : (zoneOf MI s p (zoneRows MI s)[p]).1.Contains m)
+    (absent : ¬ (zoneOf MI s p (zoneRows MI s)[p]).1.NameExists (zoneOf MI s p (zoneRows MI s)[p]).2.1 (zoneOf MI s p (zoneRows MI s)[p]).2.2 m) :
+    ∀ x ∈ A, ∀ y ∈ zoneRRs MI s p, ¬ Dns.SameRR x { y with «name» := m } := fun x mem y held same => by
+  obtain ⟨-, -, zd, isZone, rclass, inZone, isHeld⟩ := old_at fresh mem (kinds x mem) same.1.1
+  have named : Dns.Name.Equiv m x.name := DnsResponderStore.eqv_symm same.1.1
+  exact clash MI good isZone (DnsResponderStore.zoneOf_mem MI s p inUse) (rclass.trans (same.1.2.1.trans (zone_rr_facts MI good p inUse y held).1))
+    inZone (contains_congr named here) ⟨x, isHeld, rclass.symm, inZone.1, DnsResponderStore.below_refl _⟩
+    (mt (nameExists_congr same.1.1) absent)
+
 /-- Where the walk is before each `one_name` call: the answer `A` has one
 TTL per RRSet and every RR of it is of a `Kind`; the zones are `Zs`. -/
 structure TInv (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
@@ -384,9 +397,8 @@ theorem one_name_ttl (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
           refine Or.inr (Or.inr ⟨⟨_, by rw [← hzs]; exact hZm, (hf y' hyM').1.symm, And.intro hcont hnex⟩,
             x0, hx0, And.intro ?_ hx0s.1.1⟩)
           rw [(DnsResponderStore.sameRRSet_iff.mp hx0s.1).type]; exact hy5
-    rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hnx⟩
-    · obtain ⟨-, -, hw, hnx⟩ := hk
-      by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
+    rcases hout with ⟨k, -, hw, hnx⟩ | ⟨-, hnx⟩
+    · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
       · obtain ⟨wanted, cn, -, -, hwo'⟩ := hw hwo
         exact hW _ wanted cn hwo'
       · exact ⟨fun hr => oneTtl_of_ainv ((hnx hwo).1 hr).1 hone, fun a l hr => absurd hr ((hnx hwo).2 a l)⟩

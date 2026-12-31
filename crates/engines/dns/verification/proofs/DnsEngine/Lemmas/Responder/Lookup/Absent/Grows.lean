@@ -351,9 +351,8 @@ theorem absentOut_ag {MI : responder.Memory M Z R B O S X} {config : responder.C
     (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧
     (∀ a l, r = .Ok (.Next a l) → AG MI config held .Answer A0 s' rp' ∧
       rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0) := by
-  rcases h with ⟨k, -, -, hks⟩ | ⟨-, hn⟩
-  · obtain ⟨-, -, hw, hn⟩ := hks
-    by_cases ho : Occupied MI s z (Dns.wildcardLabel :: m.drop k)
+  rcases h with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
+  · by_cases ho : Occupied MI s z (Dns.wildcardLabel :: m.drop k)
     · obtain ⟨_, _, -, -, hwo⟩ := hw ho
       exact wildOut_ag hwo hp
     · exact nxOut_ag (hn ho) hp

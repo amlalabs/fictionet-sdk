@@ -5,6 +5,7 @@ import DnsEngine.Effect.Responder.Resolve.Dname
 import DnsEngine.Effect.Responder.Resolve.Node
 import DnsEngine.Effect.Responder.Resolve.Wildcard
 import DnsEngine.Lemmas.Responder.Lookup.NoDupBase
+import DnsEngine.Lemmas.Responder.Lookup.Once
 import DnsEngine.Lemmas.Responder.Lookup.Sets.AWalk1
 import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
@@ -30,7 +31,7 @@ The answer section grows name by name (`Follows`):
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
-open DnsResponderLookupNoDup (ND nd_snoc nodup_rows)
+open DnsResponderLookupNoDup (ND nd_snoc nodup_rows add_once_adds)
 open DnsResponderLookupNegative (AInv NameIs AtSrc)
 
 namespace DnsResponderLookupMeets
@@ -72,7 +73,7 @@ theorem noerror_ne_yx : responder.write.NOERROR ≠ responder.write.YXDOMAIN := 
 /-! ## `add_once` -/
 
 /-- `add_once` of zone row `d` (RR `y`): nothing changes, or no RR of the
-answer section is the same RR as `y` (`same_as_row` said no to each). -/
+answer section is the same RR as `y` (`add_once_adds`). -/
 theorem add_once_cases (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
@@ -85,56 +86,10 @@ theorem add_once_cases (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   have hg := hI.good
   obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hg.toW MI none) d hd
   refine ⟨hil, y, hrow.rr, ?_⟩
-  cases (DnsEffect.Responder.Resolve.add_once_effect MI s rp d _ s' rp').mp h with
-  | mk read walk =>
-    rw [hrec, ok.injEq] at read; subst read
-    have _hs16 := hI; obtain ⟨L, hR4⟩ := _hs16.rows; have hb := hR4.built; have ha := hR4.an
-    obtain ⟨st, rows, _hba⟩ := hb
-    have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
-    have hcnt := _hba.sections_fit; have fA := _hba.answers_flat
-    have H : ∀ {n : Usize} {res : core.result.Result Unit responder.resolve.Full}
-        {s2 : responder.Server M Z R B O S X} {rp2 : responder.write.Reply},
-        DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d ((recordRows MI s)[d.val]'hil) n res s2 rp2 →
-        res = .Ok () → (s2 = s ∧ rp2 = rp) ∨ ∀ j, n.val ≤ j → ∀ (hj : j < rows.val.length), j < rp.answers.val →
-          responder.resolve.Server.same_as_row MI s (rows.val[j]'hj) ((recordRows MI s)[d.val]'hil) = ok false := by
-      intro n res s2 rp2 w
-      induction w with
-      | present lt read same => exact fun _ => Or.inl ⟨rfl, rfl⟩
-      | @next n n1 r0 res s2 rp2 lt read same step rest ih =>
-        intro hres
-        rcases ih hres with h1 | h1
-        · exact Or.inl h1
-        · right
-          intro j hj1 hj hj2
-          by_cases hjn : j = n.val
-          · subst hjn
-            have hnr : n.val < rows.length := by have : rows.length = rows.val.length := rfl; omega
-            rw [row_spec MI s rows hrows n hnr, ok.injEq] at read; subst read
-            exact same
-          · exact h1 j (by omega) hj hj2
-      | added past add =>
-        intro _
-        right
-        intro j hj1 hj hj2
-        omega
-      | full past add => exact fun h => by cases h
-    rcases H walk rfl with h1 | h1
-    · exact Or.inl h1
-    · right
-      intro x hx hsr
-      rw [← ha] at hx
-      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-      have hjA : j < rp.answers.val := by rw [← hA]; exact hj
-      have hjr : j < rows.val.length := by
-        have := optN_le rp
-        have : rows.length = rows.val.length := rfl
-        omega
-      have hsl : j < (rows.val.slice 0 rp.answers.val).length := by
-        rw [List.slice_length]; simp [] at hjr ⊢; omega
-      have hrf := DnsResponderLookupExact.forall₂_getElem fA j hsl hj
-      have e : (rows.val.slice 0 rp.answers.val)[j]'hsl = rows.val[j]'hjr := by simp [List.slice]
-      rw [e] at hrf
-      exact DnsResponderLookupSets.same_as_row_false MI hlaw hg hst hrf hrow (h1 j (Nat.zero_le _) hjr hjA) hsr
+  obtain ⟨L, rows⟩ := hI.rows
+  cases add_once_adds hlaw hg rows.built hrec hrow h with
+  | present => exact .inl ⟨rfl, rfl⟩
+  | added new => exact .inr (rows.an ▸ new)
 
 /-- `add_once` keeps no two copies of one RR in the answer section. -/
 theorem add_once_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

@@ -154,7 +154,7 @@ theorem MadeZone.refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     omega
   have eF4 : Frame (octetsOf MI s) (octetsOf MI s4) s.octets_len.val := by rw [hs4]; exact eF
   have view := SameView.of_frame MI hgw eZ eR eF4
-  have room4 : SameRoom MI s s4 := room3.trans MI ⟨by rw [hs4], hback.cap, by rw [hs4]; rfl, by rw [hs4], by rw [hs4]⟩
+  have room4 : SameRoom MI s s4 := room3.trans MI ⟨by rw [hs4], hback.cap, by rw [hs4]; rfl, by rw [hs4], by rw [hs4], by rw [hs4]⟩
   refine ⟨StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR (by simp only [blockedRows, room4.blocked, room4.blocked_len]) (by rw [hs4]) (by rw [hs4])
     room4.blocked_len (by rw [hs4]) room4.zones room4.records (by rw [room4.blocked]) eF4 room4.octets ?_ ?_) (fun _ _ h => by cases h)
     (Cuts.of_view MI view (Cuts.of_good MI hg)), view.same MI (room4.names MI hgw eF4), room4, eF4, by rw [hs4]⟩

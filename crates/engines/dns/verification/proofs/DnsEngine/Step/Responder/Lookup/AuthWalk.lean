@@ -402,10 +402,10 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
   have hnoAt := DnsResponderLookupChain.exists_at_false MI hlaw hg z st at_ m rest hW.named.1 hx hb2
   have hE : End Zs qn m := end_of_rows MI hW z hzl (by rw [hzcv, hW.qclass]) hcont
     fun _ j hj y hy hjz _ => hnoAt j hj y hy hjz
-  have hsoa := DnsResponderLookupAbsentDone.absent_soa MI hlaw (hW.head MI) hW.rcode z hzlen at_ len m hW.named
+  have hsoa := DnsResponderLookupAbsentDone.absent_soa MI hlaw (hW.head MI) z at_ len m hW.named
     ask rfl habs
   intro L hb hne
-  rcases hsoa with ⟨k, hk0, hkl, ⟨hocc, hmin, hw, hnx⟩⟩ | ⟨-, hnx⟩
+  rcases hsoa with ⟨k, encloser, hw, hnx⟩ | ⟨-, hnx⟩
   · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
     · by_cases hrows : ∃ j y, DnsResponderLookupNegative.AtSrc MI s z rp.qtype true (Dns.wildcardLabel :: m.drop k) j y
       · exfalso
@@ -429,16 +429,11 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
           · have := (DnsResponderLookupExact.followed_spec MI hlaw hW.ainv at_ m hW.named.1 hW.named.2.2
               hfol).mpr ⟨c, hc, hc5, hcm⟩
             cases this
-        rcases hout with ⟨k', hk0', hkl', ⟨hocc', hmin', hw', -⟩⟩ | ⟨hno, -⟩
-        · have hkk : k' = k := by
-            rcases Nat.lt_trichotomy k' k with hl | he | hl
-            · exact absurd hocc' (hmin k' hk0' hl)
-            · exact he
-            · exact absurd hocc (hmin' k hk0 hl)
-          subst hkk
+        rcases hout with ⟨k', encloser', hw', -⟩ | ⟨hno, -⟩
+        · obtain rfl := encloser'.unique encloser
           obtain ⟨wanted, cn, hans, hcn, hwo'⟩ := hw' hwo
           have hsome : ∃ j' y', DnsResponderLookupNegative.AtSrc MI s z wanted cn (Dns.wildcardLabel :: m.drop k') j' y' := by
-            rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
+            rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
             · exact DnsResponderLookupAbsent.atSrc_some hcn ⟨j, y, hat⟩
             · obtain ⟨j0, hj0, rfl⟩ := List.getElem_of_mem hr0
               obtain ⟨hty0, -, -⟩ := DnsResponderStore.rrOf_fields hy0
@@ -461,7 +456,7 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
             subst e
             obtain ⟨j', hj', hjz', hjr'⟩ := (DnsResponderStore.mem_zoneRRs MI s z.val x).mp hxz
             exact hnoAt j' hj' x hjr' (UScalar.eq_of_val_eq hjz') hxm
-        · exact hno k hk0 hkl hocc
+        · exact hno k encloser.pos encloser.le encloser.held
       · exact authEnd_neg MI hlaw hzl speaks (hw hwo fun j y hy => hrows ⟨j, y, hy⟩) (Or.inr ⟨rfl, hE⟩) L hb
     · exact authEnd_neg MI hlaw hzl speaks (hnx hwo) (Or.inl rfl) L hb
   · exact authEnd_neg MI hlaw hzl speaks hnx (Or.inl rfl) L hb
@@ -621,7 +616,7 @@ theorem knext_absent (hlaw : DnsResponderArena.MemoryLawful MI)
       exact (hf y (hsrc j y hat)).1.trans (hf y' (hsrc j' y' hat')).1.symm
     · obtain ⟨j', y', hat', rfl⟩ := hNs x hx
       exact hcxn
-  rcases hout with ⟨k, -, -, ⟨-, -, hw, hn⟩⟩ | ⟨-, hn⟩
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
   · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)

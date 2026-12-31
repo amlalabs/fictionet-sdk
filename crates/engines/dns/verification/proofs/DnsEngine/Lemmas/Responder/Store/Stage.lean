@@ -69,6 +69,7 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
     ttls := ?_,
     origins := ?_,
     blocked := ?_,
+    apart := by rw [hrr]; exact hg.apart,
     apex := ?_ }
   · intro r hr
     rw [hrr] at hr

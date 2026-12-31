@@ -20,12 +20,21 @@ variable {config : responder.Config} {held : List Dns.RR} {Zs : List (Dns.Zone �
 theorem name_in (hlaw : DnsResponderArena.MemoryLawful MI) (hm : DnsResponderLookupNegative.NameIs MI s rp at_ len m)
     {L : Nat} (hL : StageLen MI s L) : at_.val + len.val ≤ L ∧ len.val ≤ 65535 := by
   obtain ⟨st, _, hLw13⟩ := hlaw.stage s.arenas.stage; have hst := hLw13.as_ref
-  have h1 := DnsResponderLookupAbsent.at_len (hm.2.2 st hst) (DnsResponderLookupExact.flat_pos m)
+  have h1 := DnsResponderLookupBuilt.at_len (hm.2.2 st hst) (DnsResponderLookupExact.flat_pos m)
   have h2 := hL st hst
   have h3 : m.flat.length ≤ 255 := by rw [DnsResponderStore.flat_length]; exact hm.1.2
   simp only [wireOf, List.length_map, List.length_take] at h1
   have : st.length = st.val.length := rfl
   rw [hm.2.1]; omega
+
+theorem synthCname_type (m : Dns.Name) (y : Dns.RR) (t : Dns.Name) : (synthCname m y t).type.val = Dns.RRType.cname := by
+  unfold synthCname; rw [fin16_val, CNAME_val]; rfl
+
+/-- The CNAME that the server makes from a DNAME is the one of RFC 6672, section 3.1. -/
+theorem synthCname_made {y : Dns.RR} {m t : Dns.Name} (type : y.type.val = 39) (rdata : y.rdata = .fields [] [t] [])
+    (below : Dns.Name.AtOrBelow m y.name) (other : ¬ Dns.Name.Equiv m y.name) (valid : Dns.Name.Valid (m.take (m.length - y.name.length) ++ t)) :
+    Dns.CnameSynthesizable y (synthCname m y t) :=
+  ⟨type, synthCname_type m y t, rfl, t, _, rdata, rfl, _, by rw [synthCname, dnameSubstitute_below below other]; simp [valid.2], eqv_refl _⟩
 
 /-- A copy of the DNAME `y` the name `m` is too long below. -/
 structure YxWitness (x y : Dns.RR) (m t : Dns.Name) : Prop where
@@ -163,10 +172,6 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     have hsubstitute : m.dnameSubstitute y0.name t = .redirected (m.take (m.length - y0.name.length) ++ t) := by
       rw [dnameSubstitute_below hmy0 hne0]
       simp [valid.2]
-    have cnameType : (synthCname m y0 t).type.val = Dns.RRType.cname := by
-      unfold synthCname
-      rw [fin16_val, CNAME_val]
-      rfl
     have hstop : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → False := by
       intro notCname notAny
       rcases stopType with stop | stop
@@ -178,9 +183,8 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
           rw [← hW.qtype]
           rw [show rp.qtype = responder.resolve.ANY from stop, DnsResponderLookupNegative.ANY_val]
           rfl)
-    have hmade : Dns.CnameSynthesizable y0 (synthCname m y0 t) := DnsResponderSpec.cnameSynthesizable_iff.mpr {
-      dname := hy39, cname := cnameType, rclass := rfl,
-      target := ⟨t, _, { dname_rdata := hyt, cname_rdata := rfl, redirect := ⟨_, hsubstitute, eqv_refl _⟩ }⟩ }
+    have cnameType := synthCname_type m y0 t
+    have hmade := synthCname_made hy39 hyt hmy0 hne0 valid
     refine walk_close MI hW L hB (by rw [hLA]; exact fun x hx => List.mem_append_left _ (hAA1 x hx)) ?_ ?_ ?_
       (.noError hrc1 fun h5 h255 => (hstop h5 h255).elim)
       (fun _ => by rw [headSame.2.1]; exact hW.aaT MI)

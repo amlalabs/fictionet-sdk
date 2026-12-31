@@ -183,7 +183,7 @@ theorem step_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
       by_cases hex' : ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y, SelRow MI s z rp.qtype v j hj y
       · obtain ⟨j, hj, y, hsr⟩ := hex'
         have hexw : ∃ j0, ∃ hj0 : j0 < (recordRows MI s).length, ∃ y0, SelRow MI s z wanted170 v j0 hj0 y0 := by
-          rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
+          rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
           · exact ⟨j, hj, y, hsr⟩
           · obtain ⟨j0, hj0, rfl⟩ := List.getElem_of_mem hr0
             exact ⟨j0, hj0, y0, { rr := hy0, zone := hr0z, selects := Or.inl (by rw [hr0k]), owner := hy0n }⟩
@@ -281,15 +281,10 @@ theorem step_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
       exact ⟨hy'.mem_zone, hy'.sel.imp id And.left⟩
     rcases hw with rfl | ⟨a, l, rfl⟩
     · obtain ⟨rfl, rfl⟩ := hfin rfl
-      have hsoa := absent_soa MI hlaw hA' hrc z hzb at_ len v hm ask rfl habs
-      rcases hout with ⟨k, hk0, hkl, ⟨hocc, hmin, hwild, hnx⟩⟩ | ⟨hnone, -⟩
-      · rcases hsoa with ⟨k', hk0', hkl', ⟨hocc', hmin', hwild', hnx'⟩⟩ | ⟨hnone', -⟩
-        · have ek : k' = k := by
-            rcases Nat.lt_trichotomy k' k with hlt | heq | hgt
-            · exact absurd hocc' (hmin k' hk0' hlt)
-            · exact heq
-            · exact absurd hocc (hmin' k hk0 hgt)
-          rw [ek] at hwild' hnx'
+      have hsoa := absent_soa MI hlaw hA' z at_ len v hm ask rfl habs
+      rcases hout with ⟨k, encloser, hwild, hnx⟩ | ⟨hnone, -⟩
+      · rcases hsoa with ⟨k', encloser', hwild', hnx'⟩ | ⟨hnone', -⟩
+        · rw [encloser'.unique encloser] at hwild' hnx'
           by_cases hos : Occupied MI s z (Dns.wildcardLabel :: v.drop k)
           · obtain ⟨wanted, cn, hans, hcn, hwo⟩ := hwild hos
             obtain ⟨L1, w1⟩ := hwo.1 rfl
@@ -305,7 +300,7 @@ theorem step_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
               exact hcopy_end x y hx hxs hyM hselq hrc1
             · refine .negative (negCall_end MI hlaw (hwild' hos ?_) _ hb' hp)
               intro j y hy
-              rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
+              rcases hans.row with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
               · exact noAtSrc_true hcn (fun j y h => hat ⟨j, y, h⟩) j y hy
               · obtain ⟨j0, hj0, rfl⟩ := List.getElem_of_mem hr0
                 obtain ⟨hty0, -, -⟩ := DnsResponderStore.rrOf_fields hy0
@@ -313,13 +308,13 @@ theorem step_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
                   lt := hj0, rr := hy0, zone := hr0z, owner := hy0n,
                   sel := Or.inl (Or.inl (by rw [hty0, DnsResponderStore.fin16_val, hr0k])) }⟩
           · exact .negative (negCall_end MI hlaw (hnx' hos) _ hb' hp)
-        · exact absurd hocc (hnone' k hk0 hkl)
-      · rcases hsoa with ⟨k', hk0', hkl', ⟨hocc', -⟩⟩ | ⟨-, hneg⟩
-        · exact absurd hocc' (hnone k' hk0' hkl')
+        · exact absurd encloser.held (hnone' k encloser.pos encloser.le)
+      · rcases hsoa with ⟨k', encloser', -⟩ | ⟨-, hneg⟩
+        · exact absurd encloser'.held (hnone k' encloser'.pos encloser'.le)
         · exact .negative (negCall_end MI hlaw hneg _ hb' hp)
     · have hwn : ∃ src wanted cn, WildOut MI config held z rp.qtype wanted cn src v A (first || rp.aa) (.Ok (.Next a l)) s1
           rp1 := by
-        rcases hout with ⟨k, -, -, ⟨-, -, hwild, hnx⟩⟩ | ⟨-, hnxo⟩
+        rcases hout with ⟨k, -, hwild, hnx⟩ | ⟨-, hnxo⟩
         · by_cases hos : Occupied MI s z (Dns.wildcardLabel :: v.drop k)
           · obtain ⟨wanted, cn, -, -, hw⟩ := hwild hos
             exact ⟨_, wanted, cn, hw⟩

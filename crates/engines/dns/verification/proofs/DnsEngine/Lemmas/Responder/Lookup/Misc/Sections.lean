@@ -156,9 +156,8 @@ theorem one_name_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
       subst hv
       obtain ⟨-, e1, -⟩ := hx.1 rfl
       rw [e1, NXDOMAIN_val]; omega
-    rcases hA with ⟨k, -, -, hk⟩ | ⟨-, hX⟩
-    · obtain ⟨-, -, hW, hX⟩ := hk
-      by_cases hO : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
+    rcases hA with ⟨k, -, hW, hX⟩ | ⟨-, hX⟩
+    · by_cases hO : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
       · obtain ⟨_, _, -, -, hw⟩ := hW hO
         refine ⟨fun hv => ?_, fun a l hv => ?_⟩
         · subst hv
@@ -493,9 +492,8 @@ theorem one_name_next_ok (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
         ((hf y' hyM').1.trans (hf y hyM).1.symm)
       show y'.type.val ≠ Dns.RRType.ns ∧ y'.type.val ≠ Dns.RRType.soa
       rcases hex with h | h | h | h | h | ⟨h, -⟩ <;> rw [h] <;> exact ⟨by decide, by decide⟩
-    rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hnx⟩
-    · obtain ⟨-, -, hw, hnx⟩ := hk
-      by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
+    rcases hout with ⟨k, -, hw, hnx⟩ | ⟨-, hnx⟩
+    · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
       · obtain ⟨wanted, cn, -, -, hw'⟩ := hw hwo
         exact hwild _ wanted cn hw'
       · exact absurd rfl ((hnx hwo).2 a l)

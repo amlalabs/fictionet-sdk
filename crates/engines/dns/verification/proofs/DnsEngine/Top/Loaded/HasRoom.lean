@@ -1,0 +1,107 @@
+import DnsEngine.Lemmas.Responder.Lookup.All.Allowed
+import DnsEngine.Lemmas.Responder.Lookup.Full.Inside
+import DnsEngine.Lemmas.Responder.Lookup.Full.Tells
+import DnsEngine.Lemmas.Responder.Writes.Cause
+import DnsEngine.Top.Loaded.OutOfRoom
+import DnsEngine.Top.Loaded.Silence
+import DnsEngine.Top.Loaded.Tables
+
+/-! # An owed reply has more records than a lookup that fails has room for
+
+A lookup that fails has put in its reply, or was about to put there, more than `most` records that `full` has too (`ByZones.many`). For ANY over
+UDP `full` may have one RRset of the name alone. The lookup has tried the TYPE of that RRset too, and failed (`TooMany.each`). -/
+
+open Aeneas Aeneas.Std fictionet_engine_dns
+open DnsResponderRun DnsResponderStore DnsResponderLookupChain DnsResponderFull DnsResponderWrites DnsResponderEchoed
+open DnsEffect.Responder.Resolve (isOne)
+
+set_option autoImplicit false
+
+namespace DnsLoaded
+
+section Zones
+
+variable {p : Dns.Run.Responder} {q full : Dns.Message} {qn : Dns.Question} {n m : Dns.Name} {minimalAny : Bool} {most : Nat}
+  {any : responder.write.AnyAnswer} {said : List Dns.RR} {use : Dns.RR → Prop}
+
+theorem HasRows.congr (has : HasRows p q full qn any n) (same : Dns.Name.Equiv n m) : HasRows p q full qn any m := fun z speaks x said owner chosen =>
+  has z (SpeaksFor.congr speaks same.symm) x (InAnswer.congr said same.symm) (owner.trans same.symm) fun kind asksAny one ⟨y, said, owner, type⟩ =>
+    chosen kind asksAny one ⟨y, InAnswer.congr said same, owner.trans same, type⟩
+
+theorem ByZones.many (by_ : ByZones p q full qn minimalAny) (formed : Formed p.zones) (addresses : Dns.AdditionalAddresses use full)
+    (rows : minimalAny = true → qn.qtype.val = Dns.RRType.any → HasRows p q full qn any qn.qname) (stops : Stops most p.zones q qn use any said n) :
+    most < (recordsOf full).length := by
+  have asks {m} (reaches : Reaches p.zones q qn m) : Asks (demandOf full) p.zones use q qn any m :=
+    by_.asks (by_.reaches reaches) formed (fun minimal asksAny => by
+      obtain ⟨_, way, same⟩ := reaches
+      -- a query for ANY follows no alias
+      rcases way.cases_head with rfl | ⟨_, ⟨_, _, _, is, _⟩, _⟩
+      · exact (rows minimal asksAny).congr same
+      · exact absurd asksAny is.notAny) addresses
+  obtain ⟨_, due, many⟩ := stops.many (demandOf full) nofun
+    (fun x mem => let ⟨_, z, reaches, speaks, asked⟩ := stops.asked x mem; (asks reaches).answer z speaks x asked) (asks stops.reaches)
+  exact many.trans_le due.count
+
+end Zones
+
+variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : responder.Config} {s : responder.Server M Z R B O S X}
+  {on : responder.Transport} {q : Dns.Message} {qn : Dns.Question} {most udp : Nat} {loads : Loads}
+
+theorem Tables.zone_of (tables : Tables MI udp loads s) {loaded : responder.ZoneId × responder.store.Zone} (mem : loaded ∈ loads.zones) :
+    ∃ z ∈ (dataOf MI s).zones, z.1.origin = nameOf loaded.2.origin ∧ z.2.1 = fin16 loaded.2.class := by
+  obtain ⟨z, isZone, same⟩ := List.mem_map.mp (tables.zones ▸ List.mem_map_of_mem mem)
+  exact ⟨z, isZone, Prod.mk.inj same⟩
+
+/-- The server refuses only what it does not give. -/
+theorem Tables.not_given (tables : Tables MI udp loads s) (refuses : Refuses (dataOf MI s).zones qn) : NotGiven loads qn := by
+  cases refuses with
+  | transfer type => exact .transfer type.symm
+  | noData rclass =>
+    refine .outside fun _ mem same _ => rclass ?_
+    obtain ⟨_, isZone, -, isClass⟩ := tables.zone_of mem
+    obtain ⟨_, good, -⟩ := tables.good
+    obtain ⟨p, inUse, rfl⟩ := DnsResponderLookupExact.mem_zones MI s isZone
+    rw [← same, ← isClass]
+    simpa [zoneOf, fin16_val] using (good.zoneRowsOk p inUse).cls
+  | outside none =>
+    refine .outside fun _ mem same below => ?_
+    obtain ⟨z, isZone, origin, isClass⟩ := tables.zone_of mem
+    exact none z isZone (isClass.trans same) (origin ▸ below)
+
+/-- A query whose lookup fails asks for what the server gives, and for more than there is room for. -/
+theorem Tables.out_of_room (tables : Tables MI udp loads s) (seats : Seats MI s most) (standard : q.header.opcode.val = Dns.Opcode.query)
+    (version : ∀ opt, q.opt? = some opt → opt.version.val = 0) (one : q.question = [qn]) (valid : qn.qname.Valid)
+    (noLoop : ¬ Loops (dataOf MI s).zones q qn) (tooMany : TooMany MI s on q qn) :
+    OutOfRoom loads (authority (dataOf MI s) udp) most (transportOf on) q := by
+  obtain ⟨_, good, -⟩ := tables.good
+  have kept : WellKept (authority (dataOf MI s) udp).zones := wellKept_of good
+  have formed : Formed (authority (dataOf MI s) udp).zones := formed_of good
+  obtain ⟨any, said, n, isOne', stops⟩ := tooMany.stops seats
+  have isQuestion : qn ∈ q.question := by simp [one]
+  refine ⟨standard, fun qn' mem => ?_, stops.leads kept formed one, ?_, fun full owed => ?_⟩
+  · obtain rfl := List.mem_singleton.mp (one ▸ mem)
+    rintro (transfer | everyClass | none)
+    · exact tooMany.notTransfer transfer.symm
+    · exact tooMany.rclass.ne_any everyClass
+    · obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept
+      obtain ⟨loaded, mem, same⟩ := List.mem_map.mp (tables.zones ▸ List.mem_map_of_mem (f := fun z : HeldZone => (z.1.origin, z.2.1)) isZone)
+      obtain ⟨origin, isClass⟩ := Prod.mk.inj same
+      exact none loaded mem (isClass.trans rclass) (origin ▸ below)
+  · obtain ⟨full, all⟩ := exists_all (p := authority (dataOf MI s) udp) kept formed isQuestion valid.2
+    exact ⟨full, all.full_ok (stocked_of good) one valid.2 tooMany.rclass.ne_any (fun is => tooMany.notTransfer (.inr is)) noLoop rfl
+      (by simp [authority, standard]) _, all.tells kept isQuestion, all.answers⟩
+  · have by_ := owed.byZones kept standard one version
+    have addresses := (DnsResponderSpec.responderFullOk_iff.mp owed.rules).addresses.1
+    by_cases single : on = .Udp ∧ qn.qtype.val = Dns.RRType.any
+    · obtain ⟨rfl, asksAny⟩ := single
+      rcases by_.one_rrset (.question _ (eqv_refl _)) asksAny with rows | ⟨z, isZone, y, mem, rows⟩
+      · exact by_.many formed addresses (fun _ _ => rows any) stops
+      · obtain ⟨row, isRow, -, kind⟩ := row_of good isZone mem
+        obtain ⟨_, _, stops⟩ := tooMany.each seats rfl asksAny row isRow
+        exact by_.many formed addresses (fun _ _ => rows row.kind kind) stops
+    · refine by_.many formed addresses (fun minimal asksAny => (single ⟨?_, asksAny⟩).elim) stops
+      cases on with
+      | Udp => rfl
+      | Tcp => cases minimal
+
+end DnsLoaded

@@ -56,7 +56,7 @@ theorem engine_truncates (hlaw : DnsResponderArena.MemoryLawful MI) : TruncatesW
   obtain ⟨_, _, _, answer⟩ := answer_returns hlaw good .Udp ask isQuery.short isLarge.short
   cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short asks answer with
   | missing run => exact ⟨_, _, _, _, _, _, run, run, .missing _⟩
-  | @replies s Q rp _ _ _ _ _ sends =>
+  | @replies s Q rp _ _ _ _ _ sends _ =>
     have is := sends.sendable
     obtain ⟨_, full, -, atLeast, chosen, fits, answers⟩ := is.as_needed hlaw .Udp
     obtain ⟨_, _, _, finish, said, whole⟩ := answers isLarge.short

@@ -27,7 +27,7 @@ theorem error_short (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood
     {query : Slice U8} (isQuery : query.length < Usize.max) {rcode : U16} (small : rcode.val ≤ Dns.Rcode.yxDomain) (short : out.length + 65600 ≤ Usize.max) :
     ∃ outcome s' out' full, responder.resolve.Server.error MI s q query rcode on .AsNeeded out = ok (outcome, s', out') ∧
       ShortReply q rcode out out' outcome full := by
-  obtain ⟨_, _, _, _, ⟨is, run⟩, unblocked, header⟩ := error_sends (q := q) (on := on) hlaw good isQuery small
+  obtain ⟨_, _, _, _, ⟨is, run⟩, -, unblocked, header⟩ := error_sends (q := q) (on := on) hlaw good isQuery small
   have few := is.question_few unblocked
   obtain ⟨_, _, -, enough, chosen, -, sends⟩ := is.as_needed hlaw on
   obtain rfl := chosen.eq_whole (few.trans (by omega))

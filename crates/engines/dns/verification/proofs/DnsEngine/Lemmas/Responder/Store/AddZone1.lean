@@ -49,7 +49,7 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
 
 theorem ZoneRowsOut.room {s s1 : responder.Server M Z R B O S X} {z : Usize} {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8}
     {dat : Usize} (out : ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat) : SameRoom MI s s1 :=
-  ⟨by rw [out.zones, List.length_set], by rw [out.records, List.length_set], out.octets_length, out.blocked, out.blocked_len⟩
+  ⟨by rw [out.zones, List.length_set], by rw [out.records, List.length_set], out.octets_length, out.sections, out.blocked, out.blocked_len⟩
 
 theorem ZoneRowsOut.from_kept {s s0 s1 : responder.Server M Z R B O S X} {z : Usize}
     {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8} {dat : Usize}
@@ -502,7 +502,7 @@ theorem new_zone_good {config : responder.Config}
         sections_ref := hsecs, stage_ref := hst',
         sections_ge := har.sections_ge, sections_le := har.sections_le,
         stage_room := ?_, stage_max := by rw [hstl]; exact har.stage_max }⟩ },
-    rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_, blocked := ?_, apex := ?_ }
+    rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_, blocked := ?_, apart := ?_, apex := ?_ }
   · show s1.config = config; rw [hout.config]; exact h1
   · show i4.val ≤ (listOf _ s1.arenas.zones).length
     rw [hout.zones, List.length_set, hi4]; omega
@@ -637,6 +637,12 @@ theorem new_zone_good {config : responder.Config}
     rcases hy with hy | rfl
     · exact hno y hy
     · exact hblk0 b hb m hm
+  -- the SOA is written past the octets in use
+  · rw [hrr']
+    refine apart_snoc hg.apart fun a ha => ?_
+    obtain ⟨_, old⟩ := hrowsOk a ha
+    have := old.data
+    exact .inr (.inl (by simp only [hsrow, hout.dat_val]; omega))
   -- the apex NS RRs of every other zone
   · intro p hp hw
     have hp' : p < (DnsResponderRun.zoneRows MI s).length + 1 := by rw [hzr'] at hp; simpa using hp

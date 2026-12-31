@@ -196,9 +196,8 @@ theorem nt_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {
       have hce := (DnsResponderLookupChain.zone_rules MI hg z.val hzl).cname_exclusive y hyM hy5 y' hyM'
         (DnsResponderLookupChain.eqv_trans' hys' (eqv_symm hys)) ((hf y' hyM').1.trans (hf y hyM).1.symm)
       rcases hce with h | h | h | h | h | ⟨h, -⟩ <;> exact noTarget_of h (by decide)
-  rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
-  · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+  rcases hout with ⟨k, -, hw, hn⟩ | ⟨-, hn⟩
+  · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
       (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 

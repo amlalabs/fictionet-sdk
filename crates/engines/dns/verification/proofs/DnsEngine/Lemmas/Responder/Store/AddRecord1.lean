@@ -100,7 +100,7 @@ structure Grows (s s' : responder.Server M Z R B O S X) : Prop where
   room : SameRoom MI s s'
 
 theorem Kept.room {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : SameRoom MI s s' :=
-  ⟨by rw [h.zones], by rw [h.records], h.octets_length, h.blocked, h.blocked_len⟩
+  ⟨by rw [h.zones], by rw [h.records], h.octets_length, h.sections, h.blocked, h.blocked_len⟩
 
 theorem Kept.grows {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : Grows MI s s' :=
   { zones := h.zones, zones_len := h.zones_len, octets := h.octets, mark := by rw [h.octets_len]
@@ -146,7 +146,7 @@ structure TwoAppends (w : Option Nat) (config : responder.Config)
 
 theorem TwoAppends.room {w : Option Nat} {config : responder.Config} {s s2 : responder.Server M Z R B O S X} {x y : Slice U8} {at1 at2 : Usize}
     (both : TwoAppends MI w config s s2 x y at1 at2) : SameRoom MI s s2 :=
-  ⟨by rw [both.arena_zones], by rw [both.arena_records], both.octets_cap, both.arena_blocked, both.blocked_len⟩
+  ⟨by rw [both.arena_zones], by rw [both.arena_records], both.octets_cap, both.arena_sections, both.arena_blocked, both.blocked_len⟩
 
 theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s1 s2 : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x y : Slice U8)

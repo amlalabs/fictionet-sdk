@@ -105,6 +105,7 @@ theorem good_pushed {config : responder.Config}
     (hds : ∀ (hz : row.zone.val < (DnsResponderRun.zoneRows MI s).length),
       NewDS (zoneOf MI s row.zone.val ((DnsResponderRun.zoneRows MI s)[row.zone.val]'hz)).1.origin
         (zoneRRs MI s row.zone.val) x)
+    (hapart : ∀ a ∈ recordRows MI s, Apart a row)
     (t : R) (i1 : Usize) (hs' : s' = { s with records_len := i1, arenas := { s.arenas with records := t } })
     (hi1 : i1.val = s.records_len.val + 1)
     (hlen : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst t).length =
@@ -173,6 +174,7 @@ theorem good_pushed {config : responder.Config}
     ttls := ?_,
     origins := ?_,
     blocked := ?_,
+    apart := by rw [hrows']; exact apart_snoc hg.apart hapart,
     apex := ?_ }
   · intro r hr
     rw [hrows', List.mem_append, List.mem_singleton] at hr
@@ -283,9 +285,10 @@ theorem good_push_row (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     (hds : ∀ (hz : row.zone.val < (DnsResponderRun.zoneRows MI s).length),
       NewDS (zoneOf MI s row.zone.val ((DnsResponderRun.zoneRows MI s)[row.zone.val]'hz)).1.origin
         (zoneRRs MI s row.zone.val) x)
+    (hapart : ∀ a ∈ recordRows MI s, Apart a row)
     (h : responder.store.Server.push_row MI s row = ok s') : StoreGoodW MI w config s' := by
   obtain ⟨t, i1, hs', ho⟩ := push_row_spec MI hlaw s s' row hroom h
-  exact good_pushed MI hg row x hrow hroom hnew hb httl hblk hds t i1 hs' ho.count ho.length_eq ho.rows_eq
+  exact good_pushed MI hg row x hrow hroom hnew hb httl hblk hds hapart t i1 hs' ho.count ho.length_eq ho.rows_eq
 
 theorem kind_eq_iff (k c : U16) : k = c ↔ k.val = c.val := UScalar.eq_equiv k c
 
