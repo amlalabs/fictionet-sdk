@@ -338,6 +338,9 @@ fn successor_headings(
     // indented under their section are not headings (RFC 9421 2.5's
     // algorithm steps "2.6." are not section 2.6).
     let mut margin: Option<usize> = known.first().map(|h| indent(&lines[h.line]));
+    // RFC 1071 indents section 2 alone. Remember a possible missing
+    // top-level heading until the next number at the left margin confirms it.
+    let mut indented: Option<Heading> = None;
     let mut next_known = known.iter().peekable();
     for i in from..lines.len() {
         if let Some(anchor) = next_known.next_if(|h| h.line == i) {
@@ -351,7 +354,22 @@ fn successor_headings(
         };
         let id = without_zero(id);
         if margin.is_some_and(|m| m != indent(&lines[i])) {
+            if known.is_empty()
+                && id.bytes().all(|b| b.is_ascii_digit())
+                && current.as_deref().is_some_and(|c| follows(c, id))
+            {
+                indented = Some(Heading {
+                    id: id.to_owned(),
+                    line: i,
+                });
+            }
             continue;
+        }
+        if let Some(middle) = indented.take()
+            && increment(&middle.id) == id
+        {
+            current = Some(middle.id.clone());
+            found.push(middle);
         }
         let follows = current
             .as_deref()
@@ -437,4 +455,17 @@ fn increment(part: &str) -> String {
         }
         _ => String::new(),
     }
+}
+
+#[test]
+fn the_middle_heading_can_be_indented_without_promoting_list_items() {
+    let doc = Document::new(
+        "1.  First\n\n     2.  Middle\n\n3.  Third\n\n     4.  List item\n\n4.  Last\n",
+    );
+    let rows: Vec<_> = doc
+        .headings
+        .iter()
+        .map(|h| (h.id.as_str(), h.line))
+        .collect();
+    assert_eq!(rows, [("1", 0), ("2", 2), ("3", 4), ("4", 8)]);
 }

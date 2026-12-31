@@ -44,8 +44,8 @@ use cite::Source;
 use doc::Document;
 use lean::{Form, Found, Quote};
 
-/// The folders read when none are named.
-const DEFAULT_FOLDERS: [&str; 5] = [
+/// The RFC specifications and their witnesses.
+const SPEC_FOLDERS: [&str; 5] = [
     "rfc",
     "crates/layers/ip/verification/rfc-form",
     "crates/layers/link/verification/rfc-form",
@@ -91,14 +91,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             texts.display()
         )));
     }
-    if chosen.is_empty() {
-        chosen = DEFAULT_FOLDERS.iter().map(|f| root.join(f)).collect();
-    }
-    let mut files = Vec::new();
-    for path in &chosen {
-        lean_files(path, &root.join(TEXTS), &mut files)?;
-    }
-    files.sort();
+    let files = quote_files(root, chosen)?;
     let report = run(root, &texts, &files)?;
     let mut out = String::new();
     report.write(&mut out, verbose);
@@ -110,6 +103,33 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         )));
     }
     Ok(())
+}
+
+/// Acceptance files stand alone or sit in folders such as
+/// `acceptance`, `Acceptance` or `RouterAcceptance`.
+fn acceptance(path: &Path) -> bool {
+    path.iter().filter_map(|s| s.to_str()).any(|name| {
+        name == "acceptance" || name.ends_with("Acceptance") || name.ends_with("Acceptance.lean")
+    })
+}
+
+/// With no names, check the specifications, witnesses and acceptance files.
+fn quote_files(root: &Path, mut chosen: Vec<PathBuf>) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    if chosen.is_empty() {
+        chosen = SPEC_FOLDERS.iter().map(|f| root.join(f)).collect();
+        for file in crate::sources::lean_files(root, &[root.join(TEXTS)])? {
+            if acceptance(&file) {
+                files.push(root.join(file));
+            }
+        }
+    }
+    for path in &chosen {
+        lean_files(path, &root.join(TEXTS), &mut files)?;
+    }
+    files.sort();
+    files.dedup();
+    Ok(files)
 }
 
 /// Prints the section headings found in a text, with their lines.
@@ -421,4 +441,25 @@ fn join(row: &[usize]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\t")
+}
+
+#[test]
+fn default_sources_include_acceptance_beside_the_specs() -> io::Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let files = quote_files(&root, Vec::new())?;
+    for name in [
+        "crates/layers/tcp/verification/acceptance/LayerTcpAcceptance.lean",
+        "crates/stack/verification/proofs/StackProofs/Acceptance/Sent.lean",
+        "crates/router/verification/RouterAcceptance.lean",
+        "crates/router/verification/RouterAcceptance",
+    ] {
+        assert!(
+            files.iter().any(|p| p.starts_with(root.join(name))),
+            "{name}"
+        );
+    }
+    assert!(files.windows(2).all(|pair| pair[0] < pair[1]));
+    let one = root.join("crates/layers/tcp/verification/acceptance/LayerTcpAcceptance.lean");
+    assert_eq!(quote_files(&root, vec![one.clone()])?, [one]);
+    Ok(())
 }

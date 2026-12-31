@@ -109,7 +109,7 @@ struct Import {
 
 /// Every `.lean` file below `root` but the root's `lakefile.lean`, outside
 /// hidden folders, `target` and the folders in `skip`, from the root.
-fn lean_files(root: &Path, skip: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+pub fn lean_files(root: &Path, skip: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
     while let Some(folder) = pending.pop() {
