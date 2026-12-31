@@ -8,10 +8,11 @@ import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.Truncated
+import DnsEngine.Top.Loaded.TruncatedLength
 import DnsName.Top.FromText
 import StatementPin
 
-/-! The pins of the ten statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
+/-! The pins of the eleven statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
 file that has a part of their text, the hash of the definitions they rest on there, outside the translation of the Rust. A change to one of
 them fails this file, and the new pin goes in with the commit that changes the text. -/
 
@@ -137,6 +138,17 @@ DnsEngine.Top.Loaded.Truncated 11408827382082357268
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.TruncatesWhatItAnswers
+
+/--
+info: Dns.Spec.ProtoSpec 5783553816725200401
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Loaded.Calls 16965347309441231302
+DnsEngine.Top.Loaded.Returns 3220806622221257395
+DnsEngine.Top.Loaded.TruncatedLength 16503052822102084977
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.TruncatesWithinTheQuery
 
 /--
 info: Dns.Spec.ProtoSpec 3076502293515511484
