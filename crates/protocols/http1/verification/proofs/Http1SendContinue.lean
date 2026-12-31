@@ -143,12 +143,12 @@ theorem response_head_100 {K : Type} {L : Usize} (inst : http1.send.Knowledge K)
     (bytes : Slice U8) (rows : Slice http1.lines.Row) (names : http1.send.Names L) :
     http1.send.response_head inst k ctx (h0 bytes rows) names
       (http1.start.Version.HTTP_11, 100#u16) .None = ok true :=
-  Http1Rfc.SendHead.response_head_empty_ok inst k ctx (h0 bytes rows) names
-    http1.start.Version.HTTP_11 100#u16 .None rfl hver (Or.inr rfl)
+  (Http1Rfc.SendHead.response_head_connection inst k ctx (h0 bytes rows) names
+    http1.start.Version.HTTP_11 100#u16 .None rfl (.inr hver)
     (fields_ok_empty bytes rows) (repeats_empty bytes rows inst k names)
     (codings_100 ctx http1.start.Version.HTTP_11 bytes rows)
     (length_100 ctx bytes rows) (body_100 ctx) (upgrade_100 inst k ctx bytes rows)
-    (connection_100 inst k ctx bytes rows) (dates_100 ctx bytes rows)
+    (dates_100 ctx bytes rows)).trans (connection_100 inst k ctx bytes rows)
 
 /-- The facts of a 100 response: the check of `response_facts` passes for every
 method, every knowledge instance and every request context of HTTP/1.1 or later. -/

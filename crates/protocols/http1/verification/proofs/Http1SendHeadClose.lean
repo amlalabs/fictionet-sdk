@@ -259,7 +259,7 @@ theorem response_head_sent (inst : http1.send.Knowledge K)
     status reason hstart fields hfields (.Response c) kind w eb ob hhead
   have hw1 : Written e1 o1 [] := by
     obtain ⟨g1, g2, g3, -⟩ := Http1Rfc.SendHead.status_line_ok_inv inst hstart
-    exact ⟨g1, g2, by simp, g3, by simp, by simp, by simp, fun k hk => absurd hk (by simp)⟩
+    exact .empty g1 g2 g3
   obtain ⟨hwf, -⟩ := Http1Rfc.SendFull.fields_written inst fields e1 o1 [] hw1 hfields
   rw [List.nil_append] at hwf
   obtain ⟨c1, c2⟩ := response_head_close inst hwf hhead

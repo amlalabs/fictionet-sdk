@@ -232,8 +232,8 @@ theorem range_mid (A M B : List U8) :
 
 /-- The encoder in a head whose field lines `fs` were written by `field` into
 `out` (the room the start-line and the lines are written in): each row holds
-the line's known field, no link yet, and where its value is, and the value is
-there in the room. -/
+the line's known field, no link yet, and where its name and its value are, and
+both are there in the room. -/
 structure Written (e : http1.encoder.Encoder K LINES) (out : Slice U8) (fs : List Field) :
     Prop where
   st : e.state = .Head
@@ -253,6 +253,13 @@ structure Written (e : http1.encoder.Encoder K LINES) (out : Slice U8) (fs : Lis
     Http1Bridge.Field.seg (out.val.take e.filled.val)
       (rowsOf (Std.Array.to_slice e.rows) k).value_start.val
       (rowsOf (Std.Array.to_slice e.rows) k).value_end.val = fs[k].value
+  names : Http1Rfc.NamesAre (out.val.take e.filled.val) (rowsOf (Std.Array.to_slice e.rows)) fs
+
+/-- After the start-line there are no field lines yet. -/
+theorem Written.empty {e : http1.encoder.Encoder K LINES} {out : Slice U8} (state : e.state = .Head)
+    (count : e.count.val = 0) (fits : e.filled.val ≤ out.val.length) : Written e out [] :=
+  { st := state, cnt := count, tbl := by simp, fit := fits, lines := by simp, small := by simp,
+    sum := by simp, rows := by simp, names := ⟨by simp⟩ }
 
 theorem rowsOf_set (rows : List http1.lines.Row) (h : rows.length ≤ Usize.max) (i k : Nat)
     (x : http1.lines.Row) (hi : i < rows.length) :
@@ -305,7 +312,21 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     simp only [List.length_take]
     have := hw.fit
     omega
-  refine ⟨⟨hw.st, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
+  have hr (k : Nat) : rowsOf (Std.Array.to_slice rows) k =
+      if k = e.count.val then { http1.lines.Row.EMPTY with
+        start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we,
+        name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
+        value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub we (Slice.len vl)),
+        value_end := UScalar.cast .U32 we, clean := true,
+        known := Http1Bridge.Field.knownRef (Http1Bridge.sb nm) }
+      else rowsOf (Std.Array.to_slice e.rows) k := by
+    unfold rowsOf
+    simp only [Http1Bridge.Encoder.to_slice_val, hrows]
+    by_cases hke : k = e.count.val
+    · subst hke
+      simp [List.getElem?_set_self (by rw [hlen]; exact hc')]
+    · simp [List.getElem?_set_ne (Ne.symm hke), hke]
+  refine ⟨⟨hw.st, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨fun k hk => ?_⟩⟩, rfl⟩
   · simp only [List.length_append, List.length_singleton]
     exact hcnt
   · simp only [List.length_append, List.length_singleton]
@@ -328,20 +349,6 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     omega
   · intro k hk
     simp only [List.length_append, List.length_singleton] at hk
-    have hr : rowsOf (Std.Array.to_slice rows) k =
-        if k = e.count.val then { http1.lines.Row.EMPTY with
-          start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we,
-          name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
-          value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub we (Slice.len vl)),
-          value_end := UScalar.cast .U32 we, clean := true,
-          known := Http1Bridge.Field.knownRef (Http1Bridge.sb nm) }
-        else rowsOf (Std.Array.to_slice e.rows) k := by
-      unfold rowsOf
-      simp only [Http1Bridge.Encoder.to_slice_val, hrows]
-      by_cases hke : k = e.count.val
-      · subst hke
-        simp [List.getElem?_set_self (by rw [hlen]; exact hc')]
-      · simp [List.getElem?_set_ne (Ne.symm hke), hke]
     by_cases hkn : k < fs.length
     · have hne : k ≠ e.count.val := by rw [hw.cnt]; omega
       rw [hr, if_f hne]
@@ -392,6 +399,30 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
             [13#u8, 10#u8]) = out.val.take e.filled.val ++ (nm.val ++ [58#u8, 32#u8]) ++ vl.val ++
             [13#u8, 10#u8] := by simp only [List.append_assoc]
         rw [hre, Http1Bridge.Field.seg, range_mid]
+  · simp only [List.length_append, List.length_singleton] at hk
+    have hwl : (o.val.take w.val).length = w.val := by rw [htake]; simp [hLl]; omega
+    by_cases hkn : k < fs.length
+    · obtain ⟨h1, h2, h3⟩ := hw.names.names k hkn
+      have hne : k ≠ e.count.val := by rw [hw.cnt]; omega
+      rw [hr, if_f hne, List.getElem_append_left hkn, hwl]
+      rw [htl] at h2
+      refine ⟨h1, by omega, ?_⟩
+      rw [htake, Http1Bridge.Field.seg, range_prefix _ _ _ _ h1 (by rw [htl]; exact h2)]
+      exact h3
+    · have hke : k = e.count.val := by rw [hw.cnt]; omega
+      rw [hr, if_t hke, List.getElem_append_right (by omega), List.getElem_singleton, hwl]
+      have hs : (UScalar.cast .U32 e.filled : U32).val = e.filled.val := cast32_small _ (by omega)
+      have hn : (UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)) : U32).val =
+          e.filled.val + nm.val.length := by
+        have sum : (core.num.Usize.wrapping_add e.filled (Slice.len nm)).val =
+            e.filled.val + nm.val.length := Http1Bridge.wadd_val _ _ (by scalar_tac)
+        rw [cast32_small _ (by omega), sum]
+      refine ⟨by rw [hs, hn]; omega, by rw [hn]; omega, ?_⟩
+      have mid := range_mid (out.val.take e.filled.val) nm.val ([58#u8, 32#u8] ++ vl.val ++ [13#u8, 10#u8])
+      rw [htl] at mid
+      rw [hs, hn, htake, hLdef, Http1Bridge.Field.seg]
+      simp only [List.append_assoc] at mid ⊢
+      rw [mid]
 
 /-! ## The calls of a head -/
 

@@ -168,7 +168,7 @@ theorem response_head_bytes (inst : http1.send.Knowledge K)
     status_line_encode inst e0 hidle r0 v status reason hv hs e1 o1 hstart
   have hw1 : Written e1 o1 [] := by
     obtain ⟨h1, h2, h3, -⟩ := status_line_ok_inv inst hstart
-    exact ⟨h1, h2, by simp, h3, by simp, by simp, by simp, fun k hk => absurd hk (by simp)⟩
+    exact .empty h1 h2 h3
   have hfb := fields_bytes inst fields e1 o1 [] _ hw1 hb1 hfields
   obtain ⟨hwf, -⟩ := Http1Rfc.SendFull.fields_written inst fields e1 o1 [] hw1 hfields
   obtain ⟨ht, hle⟩ := head_ok_bytes inst hhead

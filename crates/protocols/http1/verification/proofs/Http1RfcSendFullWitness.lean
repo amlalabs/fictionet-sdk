@@ -183,12 +183,12 @@ theorem response_head_empty {K : Type} {L : Usize} (inst : http1.send.Knowledge 
     (names : http1.send.Names L) :
     http1.send.response_head inst k ctxGET (h0 bytes rows) names (v11, 200#u16) .UntilClose =
       ok true :=
-  Http1Rfc.SendHead.response_head_empty_ok inst k ctxGET (h0 bytes rows) names v11 200#u16
-    .UntilClose (by rw [Http1Bridge.version_HTTP_11_eq]; rfl) at_least_11_v11 (Or.inl rfl)
+  (Http1Rfc.SendHead.response_head_connection inst k ctxGET (h0 bytes rows) names v11 200#u16
+    .UntilClose (by rw [Http1Bridge.version_HTTP_11_eq]; rfl) (.inr at_least_11_v11)
     (fields_ok_empty bytes rows) (repeats_empty bytes rows inst k names)
     (response_codings_empty bytes rows) (response_length_empty bytes rows)
     response_body_empty (response_upgrade_empty bytes rows inst k)
-    (response_connection_empty bytes rows inst k) (response_dates_empty bytes rows)
+    (response_dates_empty bytes rows)).trans (response_connection_empty bytes rows inst k)
 
 /-- `written_section` over no rows. -/
 theorem written_section_zero (rows : Slice http1.lines.Row) :

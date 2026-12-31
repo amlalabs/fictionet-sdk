@@ -161,29 +161,31 @@ theorem response_connection_empty_sec (inst : http1.send.Knowledge K) (k : K)
   · simp [hp, hbcr]
   · simp (config := { decide := true })
 
-theorem response_head_empty_ok {L : Usize} (inst : http1.send.Knowledge K) (k : K)
+/-- When a head passes the other checks, `send::response_head` answers what the
+check of its connection answers. -/
+theorem response_head_connection {L : Usize} (inst : http1.send.Knowledge K) (k : K)
     (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names L)
     (v : http1.start.Version) (s : U16) (kind : http1.head.BodyKind)
     (hv : v = http1.start.Version.HTTP_11)
-    (hver : http1.start.Version.at_least_11 ctx.request_version = ok true)
-    (hcd : ctx.client_needs_downgrade = false ∨ s = 100#u16)
+    (hver : 200 ≤ s.val ∨ http1.start.Version.at_least_11 ctx.request_version = ok true)
     (hfo : http1.send.fields_ok hd = ok true)
     (hrep : http1.send.repeats inst k hd names = ok true)
     (hcod : http1.send.response_codings ctx hd v s = ok true)
     (hlen : http1.send.response_length ctx hd s = ok true)
     (hbody : http1.send.response_body ctx s kind = ok true)
     (hupg : http1.send.response_upgrade inst k ctx hd s = ok true)
-    (hconn : http1.send.response_connection inst k ctx hd s = ok true)
     (hdate : http1.send.response_dates ctx hd s = ok true) :
-    http1.send.response_head inst k ctx hd names (v, s) kind = ok true := by
+    http1.send.response_head inst k ctx hd names (v, s) kind =
+      http1.send.response_connection inst k ctx hd s := by
   subst hv
   have heq : http1.start.Version.Insts.CoreCmpPartialEqVersion.eq http1.start.Version.HTTP_11
       http1.start.Version.HTTP_11 = ok true := by
     rw [Http1Bridge.version_eq_spec, Http1Bridge.version_HTTP_11_eq]
     rfl
   unfold http1.send.response_head
-  rcases hcd with hcd | rfl
-  · simp [heq, Http1Bridge.is_10_spec, hfo, hrep, hver, hcd, hcod, hlen, hbody, hupg, hconn, hdate]
-  · simp (config := { decide := true }) [heq, Http1Bridge.is_10_spec, hfo, hrep, hver, hcod, hlen, hbody, hupg, hconn, hdate]
+  rcases hver with hver | hver
+  · simp [heq, Http1Bridge.is_10_spec, Http1Bridge.at_least_11_spec, hfo, hrep, hver, hcod, hlen,
+      hbody, hupg, hdate]
+  · simp [heq, Http1Bridge.is_10_spec, hfo, hrep, hver, hcod, hlen, hbody, hupg, hdate]
 
 end Http1Rfc.SendHead

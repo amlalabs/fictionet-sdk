@@ -837,7 +837,7 @@ input_file protoHpackAcceptancePins where
     `Http1RfcClass, `Http1DecoderBody, `Http1RfcSendBody, `Http1RfcSendBodyWitness,
     `Http1RfcSendHead, `Http1RfcSendFull, `Http1RfcSendFullWitness, `Http1SendHeadBytes,
     `Http1SendKnowledge, `Http1SendOption, `Http1SendHeadClose, `Http1SendContinue,
-    `Http1SendTokenList,
+    `Http1SendTokenList, `Http1LengthDigits, `Http1DateValue,
     `Http1SendRequestHead, `Http1SendDateCalendar, `Http1SendDateLoops, `Http1SendDate,
     `Http1FeedRuns, `Http1DecoderRun, `Http1ChunkFrame, `Http1DecoderChunks, `Http1TrailerRef,
     `Http1TrailerLines, `Http1DecoderChunked, `Http1RfcHeadAccept, `Http1DecoderHeadBound,

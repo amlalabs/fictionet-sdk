@@ -206,7 +206,7 @@ theorem send_body_encode (inst : http1.send.Knowledge K) (own : Limits)
       · exact request_line_ok_inv inst h
       · exact status_line_ok_inv inst h
     obtain ⟨h1, h2, h3, h4⟩ := hst
-    refine ⟨⟨h1, h2, by simp, h3, by simp, by simp, by simp, fun k hk => absurd hk (by simp)⟩, h4⟩
+    exact ⟨.empty h1 h2 h3, h4⟩
   -- the field lines
   obtain ⟨hwf, hlimf⟩ := fields_written inst fields e1 o1 [] hw1.1 hfields
   rw [List.nil_append] at hwf
