@@ -1,4 +1,4 @@
-import DnsEngine.Top.Loaded.Given
+import DnsEngine.Top.Loaded.Loop
 
 /-! # A query on a TCP connection is answered or kept
 
@@ -12,12 +12,7 @@ no whole message is left, unless the program asked to be told of missing names.
 
 That the calls which load the server return is a statement of its own, `ReturnsFromEveryLoad`.
 
-What the replies say, and when a server failure stands in the place of an answer, is said in `ServesWhatItAnswers`.
-
-Not said, and so open:
-* that no wildcard stands for a name reported missing;
-* that the alias which leads to a missing name is one the question leads to: once any CNAME or DNAME is loaded, a name at or below its target
-  for which nothing was loaded may be reported for any message with a question of that class. -/
+What the replies say, and when a server failure stands in the place of an answer, is said in `ServesWhatItAnswers`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -46,34 +41,30 @@ def longestFailure : Nat := 282
 /-- The longest message on a TCP connection: its length has two octets (RFC 1035 4.2.2). -/
 def longestMessage : Nat := 65535
 
-/-- The name that a CNAME or a DNAME record, which has the TYPE 39, leads to (RFC 1034 3.6.2, RFC 6672 2.1). -/
-def aliasTarget : records.Data → Option Dns.Name
-  | .Cname target => some (nameOf target)
-  | .Other kind octets =>
-    if kind.val = Dns.RRType.cname ∨ kind.val = 39 then nameAt (wireOf octets.val) 0 octets.length else none
-  | _ => none
-
-/-- `missing` is a name in a zone of the class of `question`, and no zone and no record of the class was loaded at it or below it. The answer to
-`question` needs it: it is the name in the question, or an alias that was loaded leads to it. -/
-structure IsMissing (loads : Loads) (question : Dns.Question) (missing : Dns.Name) : Prop where
+/-- `missing` is missing for the question `question` of `q`. It is a name in a zone of the class of the question, and no zone and no record of the
+class was loaded at it or below it. `p` is the server that has what was loaded. -/
+structure IsMissing (loads : Loads) (p : Dns.Run.Responder) (q : Dns.Message) (question : Dns.Question) (missing : Dns.Name) : Prop where
   inZone : ∃ zone ∈ loads.zones, fin16 zone.2.class = question.qclass ∧ Dns.Name.AtOrBelow missing (nameOf zone.2.origin)
   noZone : ∀ zone ∈ loads.zones, fin16 zone.2.class = question.qclass → ¬ Dns.Name.AtOrBelow (nameOf zone.2.origin) missing
   noRecord : ∀ record ∈ loads.records, fin16 record.1.class = question.qclass → ¬ Dns.Name.AtOrBelow (nameOf record.2.owner) missing
-  asked : Dns.Name.Equiv missing question.qname ∨ ∃ record ∈ loads.records, fin16 record.1.class = question.qclass ∧
-    ∃ target, aliasTarget record.2.data = some target ∧ Dns.Name.AtOrBelow missing target
+  /-- No wildcard stands for it: there is no "source of synthesis" (RFC 4592, section 3.3.1). -/
+  noWildcard : ∀ z ∈ p.zones, z.2.1 = question.qclass → ∀ star, ¬ Dns.WildcardSource z.1 z.2.1 z.2.2 missing star
+  /-- It is the name in the question, or the aliases that start there lead to it. -/
+  asked : ∃ n, Relation.ReflTransGen (LeadsOn p q question) question.qname n ∧ Dns.Name.Equiv n missing
 
 /-- `missing` is missing for the question of `message`. -/
-def Lacks (loads : Loads) (message : Dns.Bytes) (missing : Dns.Name) : Prop :=
-  ∃ q, Dns.decodeLenient message = .ok q ∧ ∃ question ∈ q.question, IsMissing loads question missing
+def Lacks (loads : Loads) (udp : Nat) (message : Dns.Bytes) (missing : Dns.Name) : Prop :=
+  ∃ q data, Dns.decodeLenient message = .ok q ∧ Serves loads data ∧
+    ∃ question ∈ q.question, IsMissing loads (authority data udp) q question missing
 
 /-- Why `serve` left the octets `rest` in the stream. There is no whole message in them, or the reply to the first one has no room in the
 `room` octets that `out` has left or in `buffer`, or its answer lacks a name and the program asked to be told of such names. -/
-def Left (loads : Loads) (rest : Dns.Bytes) (room buffer : Nat) (ask : responder.Ask) :
+def Left (loads : Loads) (udp : Nat) (rest : Dns.Bytes) (room buffer : Nat) (ask : responder.Ask) :
     responder.stream.Stop → Prop
   | .Incomplete => (Dns.deframe rest).1 = []
   | .OutFull length => (Dns.deframe rest).1 ≠ [] ∧ room < length.val ∧ length.val ≤ min buffer longestMessage + 2
   | .BufferFull length => (Dns.deframe rest).1 ≠ [] ∧ buffer < length.val ∧ length.val ≤ longestFailure
-  | .Missing «name» => ask = .Missing ∧ ∃ message ∈ (Dns.deframe rest).1.head?, Lacks loads message (nameOf «name»)
+  | .Missing «name» => ask = .Missing ∧ ∃ message ∈ (Dns.deframe rest).1.head?, Lacks loads udp message (nameOf «name»)
 
 /-- Whatever was loaded, the call returns. What was consumed of `stream` are whole messages. Those that are queries have their replies in `out`,
 one after the other, and nothing else was written. What was left is there for one of the reasons in `Left`. -/
@@ -86,6 +77,6 @@ def KeepsEveryQuery {S : Type} (server : Calls S) : Prop :=
     taken.2 = [] ∧
     (∃ replies, List.Forall₂ Settled taken.1 replies ∧
       wireOf (out'.val.take served.written.val) = ((replies.filterMap id).map Dns.tcpFrame).flatten) ∧
-    Left loads (wireOf (stream.val.drop served.consumed.val)) (out.length - served.written.val) buffer.length ask served.stop
+    Left loads udp (wireOf (stream.val.drop served.consumed.val)) (out.length - served.written.val) buffer.length ask served.stop
 
 end DnsLoaded

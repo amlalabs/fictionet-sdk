@@ -18,6 +18,7 @@ import DnsEngine.Top.Loaded.WrongCut
 import DnsEngine.Top.Loaded.WrongErrors
 import DnsEngine.Top.Loaded.WrongGiven
 import DnsEngine.Top.Loaded.WrongLoads
+import DnsEngine.Top.Loaded.WrongMissing
 import DnsEngine.Top.Loaded.WrongRefused
 import DnsEngine.Top.Loaded.WrongRefuses
 import DnsEngine.Top.Loaded.WrongReplies
@@ -117,7 +118,9 @@ a server that always fails. -/
   DnsLoaded.WrongStream.panic_refuted
   DnsLoaded.WrongStream.missing_refuted
   DnsLoaded.WrongStream.not_asked_refuted
+  DnsLoaded.WrongStream.misled_refuted
   DnsLoaded.WrongStream.other_zone_refuted
+  DnsLoaded.WrongMissing.wildcard_refuted
   DnsLoaded.WrongTruncated.right_kept
   DnsLoaded.WrongTruncated.tc_clear_refuted
   DnsLoaded.WrongTruncated.error_not_told_refuted
