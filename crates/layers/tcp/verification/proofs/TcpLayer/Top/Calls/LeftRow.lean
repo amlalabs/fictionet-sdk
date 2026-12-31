@@ -68,19 +68,25 @@ theorem TcpRel.not_listen_of_active (rel : TcpRel mem laws config key cookieKey 
   · exact begun state.1
   · exact nomatch state.2.2.symm.trans (asked_of_active active)
 
+/-- No connection ends because a resource manager asked for it. -/
+theorem TcpRel.nothing_reclaimed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (nm : Nat)
+    (x : Tagged fictionet_interface_datagrams.IcmpMessage) (t : Nat) (entry : .conn nm x ∈ toHostLog (project l)) :
+    x.ev ≠ .entry (.reclaimed t) := by
+  obtain ⟨-, _, base, -⟩ := rel
+  exact base.only_logged.nothing_reclaimed nm x t entry
+
 theorem TcpRel.asked_of_userLeft (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : Nat}
     {x : Tagged fictionet_interface_datagrams.IcmpMessage} (entry : .conn nm x ∈ toHostLog (project l))
     (left : UserLeft x.ev) : ∃ t user, x.ev = .entry (.user t user) ∧ Leaves user.toAsk := by
-  obtain ⟨-, _, base, -⟩ := rel
-  have kept := base.only_logged.nothing_reclaimed nm x
   unfold UserLeft at left
   split at left
   · next t user is => exact ⟨t, user, is, by rcases left with rfl | rfl | rfl | ⟨_, rfl⟩ <;> trivial⟩
-  · next t is => exact (kept t entry is).elim
+  · next t is => exact (rel.nothing_reclaimed nm x t entry is).elim
   · exact left.elim
 
 #print axioms TcpRel.left_of_timeWait
 #print axioms TcpRel.not_listen_of_active
+#print axioms TcpRel.nothing_reclaimed
 #print axioms TcpRel.asked_of_userLeft
 
 end TcpTop
