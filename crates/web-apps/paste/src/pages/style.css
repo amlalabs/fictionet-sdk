@@ -1,0 +1,152 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #f4f4f4;
+  color: #333;
+  font: 14px/1.5 "Segoe UI", Arial, sans-serif;
+}
+a { color: #0366a5; text-decoration: none; }
+a:hover, summary:hover { text-decoration: underline; }
+a, h1, p, code { overflow-wrap: anywhere; }
+svg { vertical-align: -.15em; flex: none; }
+button, select, input, textarea { color: inherit; font: inherit; }
+button, select, input {
+  border: 1px solid #c9c9c9;
+  border-radius: 3px;
+  min-height: 34px;
+  padding: 5px 10px;
+  background: white;
+}
+button, select, summary, input[type=checkbox] { cursor: pointer; }
+button, .bar a {
+  background: #f4f4f4;
+  color: #333;
+  border: 1px solid #d4d4d4;
+  font-weight: 600;
+}
+button:hover, .bar a:hover { background: #e6e6e6; text-decoration: none; }
+button.primary { color: white; background: #315786; border-color: #254770; padding: 7px 18px; }
+button.primary:hover { background: #24436a; }
+button.danger { background: #ae312e; color: white; margin-right: 1em; }
+:focus-visible { outline: 2px solid #4087bb; outline-offset: 1px; }
+header { background: #023859; box-shadow: 0 1px 3px #0003; }
+nav, .sheet, footer { width: min(1120px, 100%); margin: auto; }
+nav, .account, .brand, .me, .bar, .byline, .meta, li, .search, .folders { display: flex; align-items: center; }
+nav { min-height: 56px; padding: 0 18px; gap: 20px; }
+nav a, nav button { color: #fff; }
+.nav, .new, .account { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.brand { font: 800 23px/1 Arial, sans-serif; letter-spacing: -.8px; gap: 6px; }
+.brand svg { width: 29px; height: 31px; }
+.brand:hover, .new:hover, .login:hover, .signup:hover { text-decoration: none; }
+.new, .signup, .login, .account button { padding: 6px 13px; border-radius: 3px; }
+.new { background: #5caa46; min-width: 88px; text-align: center; }
+.new:hover { background: #569c40; }
+.new b { font-size: 19px; line-height: 12px; vertical-align: -1px; }
+.search { margin-left: auto; background: #fff; border-radius: 3px; }
+.search input { width: clamp(120px, 18vw, 230px); border: 0; min-height: 31px; }
+.search button { background: none; border: 0; color: #647783; min-height: 31px; }
+.account { gap: 9px; margin-left: auto; }
+.me { text-transform: none; font-size: 14px; gap: 6px; }
+.login, .account button { border: 1px solid #7092a7; background: transparent; min-height: 30px; }
+.signup { background: #eaeef1; color: #163e58; border: 1px solid #fff; }
+.login:hover, .account button:hover { background: #ffffff18; }
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 28px;
+  background: #fff;
+  padding: 22px 24px 34px;
+  min-height: 65vh;
+  border: solid #dedede;
+  border-width: 0 1px 1px;
+}
+h1, h2 { color: #333; font-weight: 600; line-height: 1.4; }
+h1 { font-size: 19px; margin: 0 0 12px; }
+h2, details { margin: 22px 0 14px; font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 7px; }
+aside h2 { margin: 0; font-size: 17px; }
+aside h2 a { color: #333; }
+aside ul { margin: 0; padding: 0; }
+li { gap: 8px; padding: 10px 0; border-bottom: 1px dashed #ddd; align-items: flex-start; }
+li svg { color: #84929a; width: 15px; height: 16px; margin-top: 2px; }
+li div { min-width: 0; }
+li a, small { display: block; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+small { font-size: 11px; color: #777; margin-top: 2px; }
+textarea, pre, code { font: 14px/1.45 Consolas, "Liberation Mono", monospace; }
+textarea {
+  display: block;
+  resize: vertical;
+  padding: 10px;
+  width: 100%;
+  border: 1px solid #c5c9cc;
+  background: #fcfcfc;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 2px #0001;
+  tab-size: 4;
+}
+.editor textarea { height: clamp(220px, 36vh, 440px); }
+textarea:focus { background: white; }
+.settings { display: grid; grid-template-columns: 155px minmax(0, 300px); gap: 11px 15px; align-items: center; }
+.settings label { font-size: 13px; font-weight: 600; }
+.settings input, .settings select { min-width: 0; }
+.settings button { grid-column: 2; justify-self: start; }
+input[type=checkbox] { accent-color: #285a8c; width: 17px; height: 17px; margin: 0; }
+.entry { max-width: 380px; margin: 20px 0; }
+.entry input { display: block; width: 100%; margin: 5px 0 15px; }
+summary { color: #0366a5; }
+details label { display: inline-block; margin: 10px 0; }
+.hint, .error { padding: 13px; background: #f3f7fa; border: 1px solid #d9e5ee; }
+.error { background: #fee; border-color: #eac0c0; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; white-space: nowrap; }
+th { background: #f3f3f3; }
+td:first-child { width: 50%; min-width: 130px; white-space: normal; }
+.folders { gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.byline { gap: 13px; margin-bottom: 20px; }
+.byline h1 { margin: 0 0 6px; }
+.avatar { background: #e3e8eb; color: #83939d; border: 1px solid #ccd5da; }
+.avatar svg { width: 49px; height: 49px; display: block; }
+.meta { flex-wrap: wrap; gap: 7px 18px; color: #646464; text-transform: uppercase; font-size: 11px; }
+.meta svg { width: 13px; height: 13px; margin-right: 3px; }
+.source { border: 1px solid #d5d5d5; border-radius: 3px; }
+.bar { gap: 10px; padding: 9px; background: #f4f4f4; border-bottom: 1px solid #ddd; font-size: 12px; flex-wrap: wrap; }
+.bar div { margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap; }
+.bar a { padding: 2px 7px; border-radius: 3px; background: white; }
+.lines { display: flex; }
+.numbers {
+  font: 14px/1.45 Consolas, "Liberation Mono", monospace;
+  padding: 14px 10px;
+  color: #888;
+  background: #fafafa;
+  min-width: 38px;
+  border-right: 1px solid #ddd;
+  white-space: pre;
+  text-align: right;
+  user-select: none;
+}
+pre { margin: 0; padding: 14px; tab-size: 4; min-height: 70px; }
+.kw { color: #164c96; font-weight: 700; }
+.str { color: #b33221; }
+.num { color: #7322a1; }
+.comment { color: #48752c; font-style: italic; }
+footer { font-size: 12px; text-align: center; padding: 22px 10px; color: #bbb; }
+footer a { padding: 0 7px; color: #666; }
+@media (max-width: 860px) {
+  .sheet { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .nav { display: none; }
+  nav { gap: 10px; }
+}
+@media (max-width: 650px) {
+  .search { display: none; }
+  .brand { font-size: 16px; gap: 3px; }
+  .brand svg { width: 20px; }
+  nav { padding: 0 9px; gap: 8px; }
+  .new, .login, .signup, .account button { padding: 5px 7px; min-width: 0; }
+  .account { gap: 5px; }
+  .me { max-width: 72px; }
+  .me svg { display: none; }
+  .sheet { padding: 12px; }
+  .settings { grid-template-columns: 128px minmax(0, 1fr); gap: 10px 6px; }
+  .settings button { grid-column: 1 / -1; }
+  .bar div { margin-left: 0; }
+}

@@ -1,0 +1,21 @@
+{
+  "users": [
+    {"name":"marin","email":"marin@example.test","developer_key":"example-developer","password":"driftwood","folders":{"aP4R829d":"Work notes"}},
+    {"name":"cass","developer_key":"example-cass","pro":true}
+  ],
+  "tokens": {"example-token":"lee"},
+  "pastes": [
+    {"key":"Ha2cWq56","author":"marin","created":1798453200,"hits":63,
+     "draft":{"title":"Launch checklist","text":"Turn on the plotter.\nLog the tide height.\nConfirm the crew list.\n","folder":"aP4R829d"}},
+    {"key":"X0STp0Np","author":"cass","created":1798490000,"hits":31,
+     "draft":{"title":"Line endings","format":"bash","text":"#!/bin/sh\nsed 's/\\r$//' incoming.txt > clean.txt\n"}},
+    {"key":"PaPc0nW9","created":1798493100,"hits":11,
+     "draft":{"title":"Harbor times","format":"json","text":"{\n  \"in\": \"05:32\",\n  \"out\": \"19:18\"\n}"}},
+    {"key":"L7hpg6QY","author":"marin","created":1798502100,"hits":19,
+     "draft":{"title":"Kilometers to nautical miles","format":"rust","text":"fn nautical_miles(km: f64) -> f64 {\n    km / 1.852\n}\n"}},
+    {"key":"SyBVrMsB","author":"cass","created":1798530000,"hits":4,
+     "draft":{"title":"First ten rows","format":"sql","text":"SELECT name, dock FROM boats ORDER BY name LIMIT 10;"}},
+    {"key":"Wd36zsJp","created":1798533100,"hits":6,
+     "draft":{"title":"Local weather station","format":"python","text":"from statistics import mean\n\nreadings = [12, 11, 14, 15]\nprint(mean(readings))\n"}}
+  ]
+}

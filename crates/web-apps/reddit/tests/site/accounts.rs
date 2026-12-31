@@ -3,7 +3,8 @@
 use crate::common::{NOW, comes_back, sample};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use fictionet_web_app_reddit::{API, HOST, NewUser, Reddit, Reply, Request, Start};
+use fictionet_web_app_common::{Reply, Request};
+use fictionet_web_app_reddit::{API, HOST, NewUser, Reddit, Start};
 use serde_json::{Value, json};
 
 const DAY: i64 = 86_400;

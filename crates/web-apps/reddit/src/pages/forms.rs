@@ -3,11 +3,11 @@
 use super::Page;
 use super::moderation::kinds;
 use super::parts::{hidden, sheet, tabs};
-use super::words::escape;
 use crate::{Community, CommunityKind};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 impl Page<'_> {
     /// The form for a post in the community `sr`, if that is one: for a text,

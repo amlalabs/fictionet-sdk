@@ -2,13 +2,13 @@
 
 use super::Page;
 use super::parts::icon;
-use super::words::escape;
 use crate::{host, no_address, serves};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 /// How deep quotes, lists and marks can be nested in a text.
 const NESTED: usize = 6;

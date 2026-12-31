@@ -13,14 +13,13 @@ use super::show::Show;
 use super::{ids, known, mail, sent, wiki};
 use crate::act::nothing_named;
 use crate::find::Thing;
-use crate::form::{Form, decode};
 use crate::model::named_in;
-use crate::web::Reply;
 use crate::wiki::page_name;
 use crate::{
     Action, CommunityKind, Content, Fault, HOST, Id, Label, MailChange, Mistake, Permit, Permits,
     Reddit, Voice, WikiChange, WikiMode, WikiPage,
 };
+use fictionet_web_app_common::{Form, Reply, decode};
 
 /// Does what the POST of `reader` to `/api/` and `name` with `form` asks for.
 /// What it made, if anything.

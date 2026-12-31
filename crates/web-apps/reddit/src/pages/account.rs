@@ -2,13 +2,13 @@
 
 use super::Page;
 use super::parts::{hidden, radio, sheet, user_path};
-use super::words::{escape, sentence};
-use crate::form::encode;
+use super::words::sentence;
 use crate::oauth::Asked;
 use crate::{App, AppKind, Mistake};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use fictionet_web_app_common::{encode, escape};
 
 /// What was tried and did not work: the name that was given, and why.
 type Tried<'a> = Option<(&'a str, &'a Mistake)>;

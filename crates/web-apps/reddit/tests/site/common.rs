@@ -3,7 +3,8 @@
 use std::fs;
 use std::path::Path;
 
-use fictionet_web_app_reddit::{Event, NewUser, Reddit, Reply, Request, Start};
+use fictionet_web_app_common::{Reply, Request};
+use fictionet_web_app_reddit::{Event, NewUser, Reddit, Start};
 
 /// When the tests take place.
 pub const NOW: i64 = 1_798_000_000;

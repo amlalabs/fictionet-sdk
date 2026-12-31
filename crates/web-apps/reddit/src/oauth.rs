@@ -23,9 +23,8 @@ use alloc::vec::Vec;
 use serde_json::{Value, json};
 
 use crate::accounts::{self, LASTS, Role};
-use crate::form::{Form, Url, encode};
-use crate::web::{Reply, Request};
 use crate::{API, Action, App, AppKind, Fault, Mistake, Reddit, Scope, Scopes, api, is_site};
+use fictionet_web_app_common::{Form, Reply, Request, Url, credentials, encode};
 
 /// The grant for an app on the machine of somebody who is not logged in.
 const INSTALLED: &str = "https://oauth.reddit.com/grants/installed_client";
@@ -92,7 +91,7 @@ fn named(scopes: &Scopes) -> String {
 
 /// Whether the app that makes `request` was allowed what that does.
 pub fn may(site: &Reddit, request: &Request<'_>, url: &Url) -> Result<(), Mistake> {
-    let token = accounts::credentials(request.authorization, "bearer");
+    let token = credentials(request.authorization, "bearer");
     let holder = token.and_then(|token| site.holder(token, request.time));
     let scopes = holder.and_then(|holder| match &holder.role {
         Role::Access { scopes, .. } if is_site(request.host, API) => scopes.as_ref(),
@@ -326,7 +325,7 @@ pub fn token(site: &mut Reddit, request: &Request<'_>, form: &Form) -> Result<Re
             if kind != AppKind::Script {
                 return not_for("Only script apps may use password auth");
             }
-            let password = form.0.get("password").map_or("", String::as_str);
+            let password = form.raw("password");
             let user = site.known(form.get("username"), password);
             if user.ok().as_deref() != Some(&*developer) {
                 return wrong("invalid_grant");

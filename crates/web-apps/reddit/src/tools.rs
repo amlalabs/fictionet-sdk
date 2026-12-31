@@ -10,7 +10,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use serde_json::{Map, Value, json};
 
-use crate::{API, Request, bare};
+use crate::{API, bare};
+use fictionet_web_app_common::{Request, encode};
 
 /// A request to [`API`] that a call of a tool makes.
 #[derive(Debug, PartialEq, Eq)]
@@ -170,12 +171,12 @@ pub fn call(name: &str, arguments: &Value) -> Result<Call, String> {
     let community = || Ok::<_, String>(bare(given("community")?, "r/"));
     let user = || Ok::<_, String>(bare(given("user")?, "u/"));
     match name {
-        "read_posts" => get(format!("/r/{}/new", in_path(community()?))),
+        "read_posts" => get(format!("/r/{}/new", encode(community()?))),
         "read_post" => {
             let id = given("id")?.trim_start_matches("t3_");
-            get(format!("/comments/{}", in_path(id)))
+            get(format!("/comments/{}", encode(id)))
         }
-        "read_user" => get(format!("/user/{}", in_path(user()?))),
+        "read_user" => get(format!("/user/{}", encode(user()?))),
         "read_communities" => get("/subreddits".to_owned()),
         "read_inbox" => get("/message/inbox".to_owned()),
         "submit_post" => {
@@ -205,9 +206,4 @@ pub fn call(name: &str, arguments: &Value) -> Result<Call, String> {
         }
         _ => Err(format!("there is no tool {name}")),
     }
-}
-
-/// `text` as one part of a path.
-fn in_path(text: &str) -> String {
-    crate::form::encode(text)
 }

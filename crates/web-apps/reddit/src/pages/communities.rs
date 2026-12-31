@@ -3,12 +3,13 @@
 use super::Page;
 use super::markdown::rules;
 use super::parts::{form, icon, media, members, sheet};
-use super::words::{capital, compact, date, escape};
+use super::words::{capital, compact, date};
 use crate::{Community, CommunityKind, DELETED, Id};
 use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 impl Page<'_> {
     /// The button to join or leave `community`, which comes back to `id`.

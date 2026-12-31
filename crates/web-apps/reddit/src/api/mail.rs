@@ -15,13 +15,12 @@ use super::sent;
 use super::show::Show;
 use super::take::{community, does};
 use crate::find::page_size;
-use crate::form::Form;
 use crate::mail::{Folder, Recent, conversation_id, must_read};
-use crate::web::Reply;
 use crate::{
     Action, Community, Conversation, Entry, Fault, Id, Mail, MailChange, Message, Mistake, Post,
     Reddit, Step, Voice,
 };
+use fictionet_web_app_common::{Form, Reply};
 
 /// Where all of it is, below `/api/`.
 pub const PLACE: &str = "mod/conversations";

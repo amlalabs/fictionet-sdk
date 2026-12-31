@@ -1,8 +1,9 @@
 //! What authors and moderators do to what is written, and who sees it then.
 
 use crate::common::{NOW, ask, comes_back, user};
+use fictionet_web_app_common::Request;
 use fictionet_web_app_reddit::{
-    API, Action, Content, HOST, Id, NewCommunity, NewPost, Reddit, Request, Start,
+    API, Action, Content, HOST, Id, NewCommunity, NewPost, Reddit, Start,
 };
 
 /// A start where ann made r/kites, and mo is a moderator there too.

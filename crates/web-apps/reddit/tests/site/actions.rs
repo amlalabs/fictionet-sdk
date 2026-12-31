@@ -1,8 +1,9 @@
 //! The site from outside: what accounts do, and what that leaves.
 
 use crate::common::{comes_back, sample};
+use fictionet_web_app_common::Request;
 use fictionet_web_app_reddit::{
-    Action, CommunityKind, Content, Event, HOST, Place, Reddit, Request, Sort, call,
+    Action, CommunityKind, Content, Event, HOST, Place, Reddit, Sort, call,
 };
 use serde_json::json;
 

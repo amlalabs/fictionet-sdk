@@ -109,11 +109,3 @@ pub(super) fn sentence(text: &str) -> String {
     };
     text + end
 }
-
-/// `text` for a place in HTML, in quotes or not.
-pub(super) fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}

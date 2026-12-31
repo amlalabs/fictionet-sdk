@@ -4,8 +4,9 @@ use crate::common::ask;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use fictionet_web_app_common::Reply;
 use fictionet_web_app_reddit::{
-    API, Content, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Reply, Start,
+    API, Content, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Start,
 };
 use serde_json::{Value, json};
 

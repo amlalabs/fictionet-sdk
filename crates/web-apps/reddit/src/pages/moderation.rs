@@ -4,7 +4,7 @@ use super::Page;
 use super::markdown::rules;
 use super::parts::{button, group, hidden, radio, sheet, tabs, tick};
 use super::wiki::modes;
-use super::words::{capital, counted, escape};
+use super::words::{capital, counted};
 use crate::act::nothing_named;
 use crate::api::reasons;
 use crate::find::Listing;
@@ -13,6 +13,7 @@ use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 /// What can be wrong with something in any community.
 const RULES: [&str; 6] = [

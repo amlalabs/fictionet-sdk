@@ -31,16 +31,17 @@ mod words;
 
 use time::OffsetDateTime;
 
+use fictionet_web_app_common::escape;
 pub use markdown::rules;
 use parts::{icon, media, user_path};
-use words::{date, escape, sentence};
+use words::{date, sentence};
 
 use crate::find::View;
-use crate::form::{Form, Url, encode};
 use crate::mail::Folder;
 use crate::oauth;
 use crate::web::must_log_in;
 use crate::{Community, DELETED, Fault, GUEST, Mistake, Permit, Reddit};
+use fictionet_web_app_common::{Form, Url, encode};
 
 /// The mark of the site, for the tab of the browser.
 const TAB_ICON: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' \

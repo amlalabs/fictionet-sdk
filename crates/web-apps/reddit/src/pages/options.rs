@@ -3,14 +3,13 @@
 
 use super::Page;
 use super::parts::{form, icon, user_path};
-use super::words::escape;
-use crate::form::encode;
 use crate::{Content, DELETED, Id, Label, Permit};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_web_app_common::{encode, escape};
 
 impl Page<'_> {
     /// The menu of `id`, which `author` wrote.

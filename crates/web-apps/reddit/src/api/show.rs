@@ -10,12 +10,12 @@ use alloc::vec::Vec;
 use serde_json::{Map, Value, json};
 
 use crate::find::{Listing, Replies, Shown, Thing};
-use crate::form::Form;
 use crate::pages::{self, markdown};
 use crate::{
     Changes, Comment, Community, Content, DELETED, HOST, Id, Label, Message, Mistake, Permit, Post,
     Reddit, User, Voice, WikiMode, host,
 };
+use fictionet_web_app_common::Form;
 
 /// The site as `reader` is shown it.
 #[derive(Clone, Copy)]

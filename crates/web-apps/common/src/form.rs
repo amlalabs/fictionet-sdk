@@ -8,11 +8,12 @@ use alloc::vec::Vec;
 
 /// The fields of a form, or of the query of a path.
 #[derive(Clone, Debug, Default)]
-pub struct Form(pub(crate) BTreeMap<String, String>);
+pub struct Form(pub BTreeMap<String, String>);
 
 impl Form {
     /// Reads `name=value&name=value`.
-    pub(crate) fn read(text: &str) -> Self {
+    #[must_use]
+    pub fn read(text: &str) -> Self {
         let pairs = text.split('&').filter(|pair| !pair.is_empty());
         let fields = pairs.map(|pair| {
             let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -22,31 +23,42 @@ impl Form {
         Self(fields.collect())
     }
 
-    /// The field `name`. One left out is as good as an empty one.
-    pub(crate) fn get(&self, name: &str) -> &str {
-        self.0.get(name).map_or("", |value| value.trim())
+    /// The value as submitted, including whitespace. A missing field is empty.
+    #[must_use]
+    pub fn raw(&self, name: &str) -> &str {
+        self.0.get(name).map_or("", String::as_str)
+    }
+
+    /// The field with surrounding whitespace removed.
+    #[must_use]
+    pub fn get(&self, name: &str) -> &str {
+        self.raw(name).trim()
     }
 
     /// The field `name`, unless it is left out or empty.
-    pub(crate) fn given(&self, name: &str) -> Option<&str> {
+    #[must_use]
+    pub fn given(&self, name: &str) -> Option<&str> {
         Some(self.get(name)).filter(|value| !value.is_empty())
     }
 
     /// Whether the field `name` says yes, as a box that is ticked does.
-    pub(crate) fn yes(&self, name: &str) -> bool {
+    #[must_use]
+    pub fn yes(&self, name: &str) -> bool {
         matches!(self.get(name), "true" | "True" | "1" | "on")
     }
 
     /// The field `name` for a text in Markdown, where the spaces before the first line
     /// mean something.
-    pub(crate) fn text(&self, name: &str) -> &str {
-        let text = self.0.get(name).map_or("", |value| value.trim_end());
+    #[must_use]
+    pub fn text(&self, name: &str) -> &str {
+        let text = self.raw(name).trim_end();
         text.trim_start_matches(['\r', '\n'])
     }
 }
 
 /// The fields and the file of the form `body`, when it is one of the kind that
 /// has files: `multipart/form-data`. There is no file when none was chosen.
+#[must_use]
 pub fn multipart(body: &[u8]) -> Option<(Form, &[u8])> {
     let (boundary, _) = cut(body, b"\r\n").filter(|_| body.starts_with(b"--"))?;
     let end = [b"\r\n", boundary].concat();
@@ -78,6 +90,7 @@ fn cut<'a>(octets: &'a [u8], mark: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
 }
 
 /// `text` with each `%41` as the octet it stands for.
+#[must_use]
 pub fn decode(text: &str) -> String {
     let mut octets = Vec::new();
     let mut rest = text.as_bytes();
@@ -99,6 +112,7 @@ fn digit(value: u8) -> char {
 }
 
 /// `text` for one part of a path or a query.
+#[must_use]
 pub fn encode(text: &str) -> String {
     let mut encoded = String::new();
     for octet in text.bytes() {
@@ -115,12 +129,15 @@ pub fn encode(text: &str) -> String {
 #[derive(Clone, Debug)]
 pub struct Url {
     /// The parts of the path between its slashes.
-    pub(crate) path: Vec<String>,
-    pub(crate) query: Form,
+    pub path: Vec<String>,
+    /// The query fields.
+    pub query: Form,
 }
 
 impl Url {
-    pub(crate) fn read(target: &str) -> Self {
+    /// Split the request target and decode the path and query.
+    #[must_use]
+    pub fn read(target: &str) -> Self {
         let target = target.split_once('#').map_or(target, |(target, _)| target);
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let parts = path.split('/');
@@ -130,37 +147,22 @@ impl Url {
         }
     }
 
-    pub(crate) fn parts(&self) -> Vec<&str> {
+    /// The decoded path components.
+    #[must_use]
+    pub fn parts(&self) -> Vec<&str> {
         self.path.iter().map(String::as_str).collect()
-    }
-}
-
-impl Url {
-    /// Whether the path ends in `.json`, which asks for what a program reads.
-    /// Takes that off.
-    pub(crate) fn take_json(&mut self) -> bool {
-        let last = self.path.last_mut();
-        let Some((last, bare)) = last.and_then(|last| {
-            let bare = last.strip_suffix(".json")?.to_owned();
-            Some((last, bare))
-        }) else {
-            return false;
-        };
-        *last = bare;
-        if last.is_empty() {
-            self.path.pop();
-        }
-        true
     }
 
     /// The path, to say what is not there.
-    pub(crate) fn shown(&self) -> String {
+    #[must_use]
+    pub fn shown(&self) -> String {
         format!("/{}", self.path.join("/"))
     }
 }
 
 /// The path that the field `name` of `form` says to go to next. Only a path of
 /// this site will do.
+#[must_use]
 pub fn next<'a>(form: &'a Form, name: &str) -> Option<&'a str> {
     let path = form.get(name);
     let good = path.starts_with('/')

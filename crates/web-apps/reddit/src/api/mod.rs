@@ -18,11 +18,11 @@ use serde_json::{Map, Value, json};
 
 use crate::act::account;
 use crate::find::{Thing, View};
-use crate::form::{Form, Url, encode};
-use crate::web::{Reply, must_log_in};
+use crate::web::must_log_in;
 use crate::{
     API, Action, Community, Fault, GUEST, Id, Mistake, Permit, Permits, Reddit, WikiChange,
 };
+use fictionet_web_app_common::{Form, Reply, Url, encode};
 
 pub use mail::{PLACE as MAIL, chosen as conversations};
 use show::Show;

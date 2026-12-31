@@ -3,7 +3,7 @@
 //! Whoever logs in gets a token. A browser has it in the cookie [`SESSION`]
 //! until it logs out, and a program sends it as `Authorization: bearer`, for
 //! [`LASTS`] seconds. Tokens and the secrets of apps are made from the octets of
-//! [`Request::random`](crate::Request::random).
+//! [`Request::random`](fictionet_web_app_common::Request::random).
 //!
 //! Passwords are kept as they were written. This is a simulation: have nobody
 //! use one here that is used anywhere else.
@@ -12,6 +12,7 @@ use alloc::borrow::ToOwned;
 use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
+use fictionet_web_app_common::credentials;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -362,23 +363,6 @@ pub fn good_password(password: &str) -> Result<(), Mistake> {
 /// The token that the octets `random` make.
 pub fn token(random: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(random)
-}
-
-/// The value of the cookie `name` in `cookies`, the field `Cookie` of a
-/// request.
-pub fn cookie<'a>(cookies: &'a str, name: &str) -> Option<&'a str> {
-    let mut cookies = cookies
-        .split(';')
-        .filter_map(|pair| pair.trim().split_once('='));
-    let (_, value) = cookies.find(|(its, _)| *its == name)?;
-    Some(value)
-}
-
-/// What `authorization`, the field `Authorization` of a request, has after the
-/// word `scheme`.
-pub fn credentials<'a>(authorization: &'a str, scheme: &str) -> Option<&'a str> {
-    let (its, rest) = authorization.trim().split_once(' ')?;
-    its.eq_ignore_ascii_case(scheme).then(|| rest.trim())
 }
 
 /// The name and the password that `authorization` has, as `Basic`.

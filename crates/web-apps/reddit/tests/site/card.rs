@@ -2,8 +2,9 @@
 //! rules.
 
 use crate::common::{NOW, ask, text, user};
+use fictionet_web_app_common::Request;
 use fictionet_web_app_reddit::{
-    API, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Request, Start,
+    API, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Start,
 };
 use serde_json::Value;
 

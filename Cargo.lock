@@ -1690,12 +1690,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-web-app-common"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "fictionet-web-app-paste"
+version = "0.1.0"
+dependencies = [
+ "fictionet-web-app-common",
+ "serde",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "fictionet-web-app-reddit"
 version = "0.1.0"
 dependencies = [
  "base64",
  "fictionet-core",
  "fictionet-net",
+ "fictionet-web-app-common",
  "libm",
  "nix",
  "serde",

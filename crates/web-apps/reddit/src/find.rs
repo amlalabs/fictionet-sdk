@@ -10,7 +10,6 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::{Ordering, Reverse};
 
-use crate::form::{Form, Url};
 use crate::model::{confidence, controversy, hot, named_in, rising};
 use crate::moderate::may;
 use crate::web::must_log_in;
@@ -18,6 +17,7 @@ use crate::{
     Changes, Comment, Community, Content, DELETED, GUEST, Id, Message, Mistake, Permit, Post,
     Reddit, User, Votes,
 };
+use fictionet_web_app_common::{Form, Url};
 
 /// How many levels of replies one page shows. The rest are on the pages of
 /// the comments above them.

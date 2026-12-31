@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::show::{Show, listing, seconds};
 use super::take::{community, user};
 use crate::find::{Thing, page_size};
-use crate::form::Form;
 use crate::wiki::{Revision, WikiPage, page_name, wiki_page};
 use crate::{Action, Community, Fault, Mistake, Permit, WikiChange, WikiLevel};
+use fictionet_web_app_common::Form;
 
 /// The answer to a GET of the wiki of the community `name`, at `path` in it.
 pub fn get(show: &Show<'_>, name: &str, path: &[&str], query: &Form) -> Result<Value, Mistake> {

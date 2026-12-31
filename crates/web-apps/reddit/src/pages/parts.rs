@@ -1,10 +1,10 @@
 //! Small parts that many pages have.
 
-use super::words::{counted, escape};
-use crate::form::encode;
+use super::words::counted;
 use crate::{Community, HOST, Label, Post};
 use alloc::format;
 use alloc::string::String;
+use fictionet_web_app_common::{encode, escape};
 
 /// The path of the picture `name`.
 pub(super) fn media(name: &str) -> String {

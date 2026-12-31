@@ -4,14 +4,14 @@ use super::Page;
 use super::discussion::reply;
 use super::markdown::outside;
 use super::parts::{flair, icon, members, menu, picture, share, tabs, user_path};
-use super::words::{ago, capital, compact, counted, date, escape, short, whole_number};
+use super::words::{ago, capital, compact, counted, date, short, whole_number};
 use crate::find::{Listing, Place, SPANS, Sort, Thing, UserPart};
-use crate::form::encode;
 use crate::{Comment, Community, Content, Id, Message, Post, User};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use fictionet_web_app_common::{encode, escape};
 
 /// Lists.
 impl Page<'_> {

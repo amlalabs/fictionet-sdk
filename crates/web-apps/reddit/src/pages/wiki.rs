@@ -3,13 +3,14 @@
 use super::Page;
 use super::moderation::username;
 use super::parts::{button, empty, group, icon, radio, sheet, tabs, tick};
-use super::words::{ago, escape};
+use super::words::ago;
 use crate::wiki::{INDEX, Revision, WikiPage, page_name, wiki_page};
 use crate::{Community, Fault, Mistake, Permit, WikiLevel, WikiMode};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 impl Page<'_> {
     /// The page at `path` in the wiki of the community `name`.

@@ -117,8 +117,8 @@
 //!
 //! # Accounts
 //!
-//! [`Request::user`] says who makes a request, for a world where each machine is
-//! of one person. Without it, the site knows people as Reddit does. In a browser
+//! [`Request::user`](fictionet_web_app_common::Request::user) says who makes a
+//! request, for a world where each machine is of one person. Without it, the site knows people as Reddit does. In a browser
 //! they sign up at `/register`, or log in at `/login`, and have a cookie from
 //! then on; until then they can only read. A program needs an [`App`], which its
 //! developer registers at `/prefs/apps`. It gets a token at
@@ -128,7 +128,8 @@
 //! An account of the start can log in when its [`NewUser`] has a password:
 //!
 //! ```
-//! use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Request, Start};
+//! use fictionet_web_app_common::Request;
+//! use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
 //!
 //! let mut start = Start::default();
 //! start.users.push(NewUser {
@@ -262,7 +263,6 @@ mod act;
 mod action;
 mod api;
 mod find;
-mod form;
 mod limit;
 mod mail;
 mod mistake;
@@ -282,6 +282,7 @@ use alloc::sync::Arc;
 use accounts::Token;
 pub use accounts::{App, AppKind, Scope, Scopes};
 pub use action::{Action, Event};
+use fictionet_web_app_common::is_site;
 pub use find::{Place, Sort, Thing};
 use limit::Limit;
 pub use mail::{Conversation, Entry, Mail, MailChange, Step, Voice};
@@ -292,7 +293,6 @@ pub use model::{
 };
 pub use start::{NewComment, NewCommunity, NewMessage, NewPost, NewUser, NewWikiPage, Start};
 pub use tools::{Call, call, tools};
-pub use web::{Reply, Request};
 pub use wiki::{Revision, Wiki, WikiChange, WikiLevel, WikiMode, WikiPage};
 
 /// The name of the site for browsers.
@@ -314,12 +314,6 @@ pub fn serves(name: &str) -> bool {
     [HOST, "reddit.com", API]
         .iter()
         .any(|site| is_site(name, site))
-}
-
-/// Whether `name`, in any case and with or without a port, names `site`.
-fn is_site(name: &str, site: &str) -> bool {
-    let name = name.split_once(':').map_or(name, |(name, _)| name);
-    name.eq_ignore_ascii_case(site)
 }
 
 /// `name` without the `u/` or `r/` that `prefix` is, and without a slash

@@ -14,7 +14,8 @@ use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
-use fictionet_web_app_reddit::{API, HOST, Reddit, Request, Start};
+use fictionet_web_app_common::Request;
+use fictionet_web_app_reddit::{API, HOST, Reddit, Start};
 
 use tun::Tun;
 

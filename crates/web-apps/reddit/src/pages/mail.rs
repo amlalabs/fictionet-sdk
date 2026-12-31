@@ -3,13 +3,14 @@
 use super::Page;
 use super::moderation::username;
 use super::parts::{button, empty, form, icon, menu, sheet, tabs};
-use super::words::{ago, counted, date, escape, short};
+use super::words::{ago, counted, date, short};
 use crate::mail::{Folder, MUTES, Recent, conversation_id, must_read};
 use crate::{Community, Conversation, Entry, Id, Mail, Message, Mistake, Permit, Step, Voice, api};
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 impl Page<'_> {
     /// The page at `path` in the mail of the communities of the reader.

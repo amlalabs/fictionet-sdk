@@ -1,134 +1,32 @@
 //! The site as something that answers HTTP requests.
 
 use crate::accounts::{self, Role, SESSION};
-use crate::form::{Form, Url, encode, multipart, next};
 use crate::limit::Count;
 use crate::mail::conversation_id;
 use crate::pictures::media_type;
 use crate::{
-    API, Action, AppKind, Fault, GUEST, MailChange, Mistake, Reddit, api, is_site, oauth, pages,
-    serves,
+    API, Action, AppKind, Fault, GUEST, MailChange, Mistake, Reddit, api, oauth, pages, serves,
 };
 use alloc::borrow::ToOwned;
 use alloc::format;
-use alloc::string::{String, ToString};
-use alloc::vec;
-use alloc::vec::Vec;
+use alloc::string::String;
+use fictionet_web_app_common::{
+    Form, Reply, Request, Url, cookie, credentials, encode, is_site, multipart, next, session,
+};
 
 const STYLE: &str = include_str!("pages/style.css");
 const SCRIPT: &str = include_str!("pages/script.js");
-
-/// One request to the site.
-///
-/// A browser that logged in sends a cookie, and a program sends the token that
-/// it got from `/api/v1/access_token`. Where each machine is of one person, like
-/// that of an agent, [`user`](Self::user) can say who it is instead.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Request<'a> {
-    /// The account that makes it when it has no log-in of its own. It is made
-    /// if there is none, but not for a file of the pages: a picture or the
-    /// style. `None` is a visitor, who can read, and must log in for the rest.
-    pub user: Option<&'a str>,
-    /// When, in seconds since 1970.
-    pub time: i64,
-    /// The name of the site: one that [`serves`](crate::serves) knows.
-    pub host: &'a str,
-    /// The method.
-    pub method: &'a str,
-    /// The path, with its query.
-    pub path: &'a str,
-    /// The field `Cookie` of its head, or nothing.
-    pub cookie: &'a str,
-    /// The field `Authorization` of its head, or nothing.
-    pub authorization: &'a str,
-    /// Octets that nobody can guess, new for each request. The token of a
-    /// log-in and the secret of an app are made from them.
-    pub random: [u8; 32],
-    /// The body.
-    pub body: &'a [u8],
-}
-
-/// What the site says to one request.
-#[derive(Debug)]
-pub struct Reply {
-    /// The status.
-    pub status: u16,
-    /// The words after it.
-    pub reason: &'static str,
-    /// The fields of its head, but for the length of the body.
-    pub headers: Vec<(&'static str, String)>,
-    /// The body.
-    pub body: Vec<u8>,
-}
-
-impl Reply {
-    /// The field `name` of its head.
-    #[must_use]
-    pub fn header(&self, name: &str) -> Option<&str> {
-        let mut headers = self.headers.iter();
-        let found = headers.find(|(its, _)| its.eq_ignore_ascii_case(name))?;
-        Some(&found.1)
-    }
-
-    /// One that has a body.
-    pub(crate) fn ok(content_type: &str, body: impl Into<Vec<u8>>) -> Self {
-        Self {
-            status: 200,
-            reason: "OK",
-            headers: vec![("Content-Type", content_type.to_owned())],
-            body: body.into(),
-        }
-    }
-
-    fn page(body: String) -> Self {
-        Self::ok("text/html; charset=utf-8", body)
-    }
-
-    pub(crate) fn json(body: &serde_json::Value) -> Self {
-        Self::ok("application/json; charset=UTF-8", body.to_string())
-    }
-
-    /// The answer to a form that was taken: the page to look at next.
-    pub(crate) fn see_other(location: String) -> Self {
-        Self {
-            status: 303,
-            reason: "See Other",
-            headers: vec![("Location", location)],
-            body: Vec::new(),
-        }
-    }
-
-    pub(crate) fn status(self, (status, reason): (u16, &'static str)) -> Self {
-        Self {
-            status,
-            reason,
-            ..self
-        }
-    }
-
-    pub(crate) fn with(mut self, name: &'static str, value: impl Into<String>) -> Self {
-        self.headers.push((name, value.into()));
-        self
-    }
-}
 
 /// The path at which somebody logs in to see `path`.
 fn login(path: &str) -> String {
     format!("/login?dest={}", encode(path))
 }
 
-/// The field `Set-Cookie` for a browser that is known by `token` from now on, or
-/// by nothing any more.
-fn session(token: Option<&str>) -> String {
-    let (token, age) = token.map_or(("", "; Max-Age=0"), |token| (token, "; Max-Age=31536000"));
-    format!("{SESSION}={token}; Path=/{age}; Secure; HttpOnly; SameSite=Lax")
-}
-
 impl Reddit {
     /// The reply to `request`.
     pub fn answer(&mut self, request: &Request<'_>) -> Reply {
         let mut url = Url::read(request.path);
-        let json = url.take_json();
+        let json = take_json(&mut url);
         // One page of a browser is among what is for programs.
         let program = json
             || is_site(request.host, API)
@@ -166,7 +64,7 @@ impl Reddit {
         if !is_site(request.host, API) {
             return None;
         }
-        let token = accounts::credentials(request.authorization, "bearer");
+        let token = credentials(request.authorization, "bearer");
         let holder = token.and_then(|token| self.holder(token, request.time));
         let who = match holder {
             Some(holder) => {
@@ -222,7 +120,7 @@ impl Reddit {
     fn reader(&mut self, request: &Request<'_>, program: bool) -> Result<String, Mistake> {
         let guest = || GUEST.to_owned();
         if is_site(request.host, API) {
-            if let Some(token) = accounts::credentials(request.authorization, "bearer") {
+            if let Some(token) = credentials(request.authorization, "bearer") {
                 let holder = self.holder(token, request.time);
                 let holder = holder.filter(|holder| matches!(holder.role, Role::Access { .. }));
                 let holder = holder.ok_or_else(|| {
@@ -234,7 +132,7 @@ impl Reddit {
                 return Ok(holder.user.clone().unwrap_or_else(guest));
             }
         } else {
-            let token = accounts::cookie(request.cookie, SESSION);
+            let token = cookie(request.cookie, SESSION);
             let holder = token.and_then(|token| self.holder(token, request.time));
             let holder = holder.filter(|holder| holder.role == Role::Browser);
             if let Some(user) = holder.and_then(|holder| holder.user.clone()) {
@@ -336,11 +234,11 @@ impl Reddit {
                 let logged = self.enter(action, request, &form, program);
                 return Ok(match logged {
                     Ok((_, token)) if program => {
-                        api::entered(&token).with("Set-Cookie", session(Some(&token)))
+                        api::entered(&token).with("Set-Cookie", session(SESSION, Some(&token)))
                     }
                     Ok((_, token)) => {
                         Reply::see_other(next(&form, "dest").unwrap_or("/").to_owned())
-                            .with("Set-Cookie", session(Some(&token)))
+                            .with("Set-Cookie", session(SESSION, Some(&token)))
                     }
                     Err(mistake) if program => return Err(mistake),
                     Err(mistake) => {
@@ -350,13 +248,15 @@ impl Reddit {
                 });
             }
             (false, ["post", "logout"]) => {
-                if let Some(token) = accounts::cookie(request.cookie, SESSION)
+                if let Some(token) = cookie(request.cookie, SESSION)
                     && self.holder(token, now).is_some()
                 {
                     let token = token.to_owned();
                     self.act(reader, now, Action::LogOut { token })?;
                 }
-                return Ok(Reply::see_other("/".to_owned()).with("Set-Cookie", session(None)));
+                return Ok(
+                    Reply::see_other("/".to_owned()).with("Set-Cookie", session(SESSION, None))
+                );
             }
             _ => {}
         }
@@ -414,8 +314,8 @@ impl Reddit {
         program: bool,
     ) -> Result<(String, String), Mistake> {
         // Spaces are part of a password.
-        let password = form.0.get("passwd").map_or("", String::as_str);
-        let again = form.0.get("passwd2").map_or("", String::as_str);
+        let password = form.raw("passwd");
+        let again = form.raw("passwd2");
         let user = form.get("user");
         if action == "register" {
             accounts::good_password(password)?;
@@ -468,4 +368,21 @@ fn new_app(form: &Form, random: [u8; 32]) -> Result<Action, Mistake> {
 /// What somebody is told who has to log in first.
 pub fn must_log_in() -> Mistake {
     Mistake::new(Fault::UserRequired, "log in to do that")
+}
+
+/// Whether the path ends in `.json`, which asks for what a program reads.
+/// Takes that off.
+fn take_json(url: &mut Url) -> bool {
+    let last = url.path.last_mut();
+    let Some((last, bare)) = last.and_then(|last| {
+        let bare = last.strip_suffix(".json")?.to_owned();
+        Some((last, bare))
+    }) else {
+        return false;
+    };
+    *last = bare;
+    if last.is_empty() {
+        url.path.pop();
+    }
+    true
 }

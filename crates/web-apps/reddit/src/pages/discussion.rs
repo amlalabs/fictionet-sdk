@@ -3,7 +3,7 @@
 use super::Page;
 use super::markdown::outside;
 use super::parts::{empty, flair, form, icon, menu, picture, share, user_path};
-use super::words::{ago, ago_short, capital, compact, escape};
+use super::words::{ago, ago_short, capital, compact};
 use crate::act::{COMMENT, POST};
 use crate::find::{CommentSort, DEPTH, Replies, Shown};
 use crate::{Changes, Content, DELETED, Id, Label, Post, Votes};
@@ -11,6 +11,7 @@ use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use fictionet_web_app_common::escape;
 
 /// How many levels of replies `style.css` shows on a narrow screen.
 const NARROW: usize = 5;

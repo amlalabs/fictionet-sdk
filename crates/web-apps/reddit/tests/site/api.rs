@@ -1,7 +1,8 @@
 //! The site as programs use it, and where its forms lead a browser.
 
 use crate::common::{NOW, ask, sample};
-use fictionet_web_app_reddit::{API, HOST, Reddit, Reply, Request, Start, call, tools};
+use fictionet_web_app_common::{Reply, Request};
+use fictionet_web_app_reddit::{API, HOST, Reddit, Start, call, tools};
 use serde_json::{Value, json};
 
 const ANN: &str = "ann";
