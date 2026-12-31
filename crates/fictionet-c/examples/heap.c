@@ -83,6 +83,33 @@ static void heap_free(void *user, void *block, size_t size, size_t align) {
     heap->blocks--;
 }
 
+/* Leave a packet unacknowledged by dropping it on the wire. */
+static void discard(void *user) {
+    (void)user;
+}
+
+/* One octet per packet. With no acknowledgments, the table that
+ * remembers what was sent needs more space. */
+static int grow_sent_table(fnet_net_t *net, fnet_device_t device, fnet_tcp_stream_t client,
+                           const struct heap *heap, int64_t start) {
+    fnet_tcp_options_t options;
+    CHECK(fnet_tcp_options(net, client, &options));
+    options.nagle = 0;
+    CHECK(fnet_tcp_set_options(net, client, &options));
+    device.send = discard;
+    for (int64_t ms = start; ms < start + 64; ms++) {
+        size_t n;
+        CHECK(fnet_tcp_send(net, client, (const uint8_t *)"x", 1, &n));
+        size_t left = heap->left;
+        CHECK(fnet_poll(net, &device, ms * 1000, NULL));
+        if (heap->left < left) {
+            return 0;
+        }
+    }
+    fprintf(stderr, "no allocation in fnet_poll\n");
+    return 1;
+}
+
 int main(void) {
     struct heap heap = {.left = SIZE_MAX};
     fnet_allocator_t allocator = {
@@ -113,20 +140,32 @@ int main(void) {
 
     char got[16] = {0};
     size_t n, sent = 0;
-    for (int64_t ms = 0; ms < 100 && got[0] == 0; ms++) {
+    /* Finish the first transfer, including its ACK, before dropping packets. */
+    int64_t ms;
+    for (ms = 0; ms < 100; ms++) {
         CHECK(fnet_poll(net, &device, ms * 1000, NULL));
         if (sent == 0 && fnet_accept(net, listener, &conn) == FNET_OK) {
             CHECK(fnet_tcp_send(net, client, (const uint8_t *)"hello", 5, &sent));
         }
-        if (sent != 0) {
+        if (sent != 0 && got[0] == 0) {
             fnet_err_t e = fnet_tcp_recv(net, conn, (uint8_t *)got, sizeof got - 1, &n);
             if (e != FNET_ERR_WOULD_BLOCK) {
                 CHECK(e);
             }
         }
+        if (got[0] != 0) {
+            fnet_tcp_status_t status;
+            CHECK(fnet_tcp_status(net, client, &status));
+            if (status.send_queue == 0) {
+                break;
+            }
+        }
     }
     printf("received: %s\n", got);
 
+    if (ms == 100 || grow_sent_table(net, device, client, &heap, ms + 1)) {
+        return 1;
+    }
     CHECK(fnet_destroy(&net));
 
     /* Every request of fnet_create refused once: an error each time, and nothing kept. */
