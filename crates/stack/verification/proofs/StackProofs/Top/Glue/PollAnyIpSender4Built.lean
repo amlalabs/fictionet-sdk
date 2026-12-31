@@ -26,9 +26,10 @@ def SendSource4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (clock 
 private theorem taken_addr_ok {src : U32} (unicast : unicastSource4 src = true) :
     Addr4Ok [⟨src, 32#u8⟩] ⟨src, 32#u8⟩ := by
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
-  obtain ⟨⟨zero, loopback⟩, multicast⟩ := unicast
+  obtain ⟨⟨⟨zero, loopback⟩, multicast⟩, linkLocal⟩ := unicast
   have narrow : ¬ ((32#u8 : U8).val < 31) := by decide
-  refine ⟨(by show (32#u8 : U8).val ≤ 32; decide), zero, loopback, ?_, fun less => absurd less narrow, fun f inside less => ?_⟩
+  refine ⟨(by show (32#u8 : U8).val ≤ 32; decide), zero, loopback, ?_, linkLocal, fun less => absurd less narrow,
+    fun f inside less => ?_⟩
   · show src.val / 16777216 < 224
     omega
   · obtain rfl := List.mem_singleton.mp inside

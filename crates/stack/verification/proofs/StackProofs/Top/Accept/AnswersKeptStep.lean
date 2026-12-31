@@ -111,7 +111,7 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
     obtain ⟨d', dialled', same, came⟩ := came
     obtain rfl : d' = d :=
       List.inj_on_of_nodup_map (tells.dialsKept (with_.dials.and _)).once dialled' dialled same
-    have ⟨_, _, _, _, timeout, keepAlive, none_, _, _, _, _, _, _, read, _⟩ := came
+    have ⟨_, _, timeout, keepAlive, none_, _, _, _, _, _, _, read, _⟩ := came
     have finished := c.ran.shown.finishes (by simp [read])
     obtain rfl := tells.of_finished c.ran.shown finished
     have quiet : ∀ x ∈ recordOf r (tcpNameId d'.nm), ¬ TcpTop.Heard x.ev := by

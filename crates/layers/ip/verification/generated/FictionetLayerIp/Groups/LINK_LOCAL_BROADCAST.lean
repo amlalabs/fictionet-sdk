@@ -18,9 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::v4::LINK_LOCAL_BROADCAST]
-    Source: 'crates/layers/ip/src/v4.rs' -/
+/-- [fictionet_layer_ip::LINK_LOCAL_BROADCAST]
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[global_simps, irreducible]
-def v4.LINK_LOCAL_BROADCAST : Std.U32 := 2852061183#u32
+def LINK_LOCAL_BROADCAST : Std.U32 := 2852061183#u32
 
 end fictionet_layer_ip

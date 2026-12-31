@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import IpLayer.Top.Configure6.Assignable
 
 /-! # `Ip::addrs_valid` answers `rfc/ip`'s rule for the addresses of an interface
@@ -53,11 +54,12 @@ private theorem addressesTaken_iff {config : Config} {addrs4 : List Cidr4} {addr
     have own : (hostOf config addrs4 ⟨addrs6, configured⟩ groups4 groups6).local4 (natBytes 4 cidr.address.val) = true := by
       rw [hostOf_local4, List.any_eq_true]
       exact ⟨cidr, inside, beq_self_eq_true _⟩
-    obtain ⟨-, zero, loopback, below, broadcast⟩ := taken.interface4 _ own
+    obtain ⟨-, zero, loopback, below, broadcast, linkLocal⟩ := taken.interface4 _ own
     rw [byte0_natBytes4 _ small] at zero loopback below
     have none := taken.limited4
     rw [← limited, broadcast4_false (by norm_num)] at none
     exact ⟨taken.prefix4 cidr inside, zero, loopback, below,
+      fun is => Bool.false_ne_true (linkLocal.symm.trans ((IpLayerV4.linkLocalBroadcast4_natBytes _).mpr is)),
       fun short => (none cidr inside short).symm, (broadcast4_false small).mp broadcast⟩
   · rintro ⟨four, six⟩
     refine ⟨fun address own => ?_, fun cidr inside => (assignable_of_held inside (six cidr inside)).2,
@@ -69,7 +71,8 @@ private theorem addressesTaken_iff {config : Config} {addrs4 : List Cidr4} {addr
       have fits := four cidr inside
       rw [byte0_natBytes4 _ small]
       exact ⟨length_natBytes _ _, fits.net_ne_zero, fits.net_ne_loopback, fits.net_below_multicast,
-        (broadcast4_false small).mpr fits.not_directed⟩
+        (broadcast4_false small).mpr fits.not_directed,
+        Bool.eq_false_iff.mpr (mt (IpLayerV4.linkLocalBroadcast4_natBytes _).mp fits.not_link_local_broadcast)⟩
     · rw [← limited, broadcast4_false (by norm_num)]
       exact fun net inside short => ((four net inside).directed_ne_max short).symm
 

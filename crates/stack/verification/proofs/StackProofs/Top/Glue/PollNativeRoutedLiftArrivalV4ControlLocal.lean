@@ -166,7 +166,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         unfold IpAdmissionView.sends4 at ended
         rw [holds] at ended; cases ended
       exact .done (aged.append (.untimed (st := { st with q := qa }) (base.normal inv1.six inv1.gateway4 inv1.loopback
-          inv1.timeout4 (by simp [Whole.Ev.Reconfig]) (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩))
+          inv1.timeout4 (by simp [Whole.Ev.Reconfig]) (receive_unanswered icmp taken info whole free ⟨dest.narrow, dest.low⟩))
           (.still rfl) rfl nofun rfl)) (obs.after (.one rfl rfl rfl rfl)) ⟨inv1, v6, fresh, clean6, clock⟩
     · let ev : Whole.Ev := .icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) .none action owe
       have ordinary : ¬ ev.Reconfig := by simp [ev, Whole.Ev.Reconfig]

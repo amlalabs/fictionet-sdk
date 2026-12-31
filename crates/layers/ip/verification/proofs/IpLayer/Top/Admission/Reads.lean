@@ -58,7 +58,7 @@ theorem IpAdmissionReads.ring {mem : Mem} {host : HostState} {view : IpAdmission
 theorem unicastSource4_iff (address : U32) :
     unicastSource4 address = true ↔ validUnicast4 address.bv := by
   have value : address.bv.toNat = address.val := rfl
-  simp [unicastSource4, validUnicast4, value, and_assoc]
+  simp [unicastSource4, validUnicast4, value, and_assoc, IpEffect.link_local_broadcast_bv]
 
 theorem unicastSource6_iff (address : U128) :
     unicastSource6 address = true ↔ validUnicast6 address.bv := by

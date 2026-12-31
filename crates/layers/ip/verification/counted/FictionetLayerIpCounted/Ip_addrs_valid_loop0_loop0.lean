@@ -52,8 +52,8 @@ def Ip.addrs_valid_loop0
     let e ← _root_.Counted.lift (Slice.index_usize addrs4 i)
     let first ← _root_.Counted.lift (e.address >>> 24#i32)
     let ok2 ←
-      if (((e.prefix > 32#u8) || (first = 0#u32)) || (first = 127#u32)) ||
-        (first >= 224#u32)
+      if ((((e.prefix > 32#u8) || (first = 0#u32)) || (first = 127#u32)) ||
+        (first >= 224#u32)) || (e.address = LINK_LOCAL_BROADCAST)
       then _root_.Counted.C.pure false
       else _root_.Counted.C.pure ok1
     let ok3 ←

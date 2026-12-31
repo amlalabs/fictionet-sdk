@@ -55,9 +55,10 @@ theorem handBack4_reply {cfg : HostConfig} {c : Config} {e4 : List Cidr4} {paths
       valid := by
         have valid := validSource4_fields addressed.valid_source
         rw [show source4 (wire p.val) = natBytes 4 h.source.val from slice4_word (by omega) read.source_eq] at valid
-        rintro ((group | all) | loop | directed)
+        rintro ((group | all | linkLocal) | loop | directed)
         · exact Bool.false_ne_true (valid.not_multicast.symm.trans ((multicast4_natBytes _).mpr group))
         · exact Bool.false_ne_true (valid.not_limited.symm.trans ((limited4_natBytes _).mpr all))
+        · exact Bool.false_ne_true (valid.not_link_local_broadcast.symm.trans ((linkLocalBroadcast4_natBytes _).mpr linkLocal))
         · exact Bool.false_ne_true (valid.not_loopback.symm.trans ((loopback4_natBytes _).mpr loop))
         · exact Bool.false_ne_true (valid.not_broadcast.symm.trans ((broadcast _).mpr directed))
       notClassE, notZero }

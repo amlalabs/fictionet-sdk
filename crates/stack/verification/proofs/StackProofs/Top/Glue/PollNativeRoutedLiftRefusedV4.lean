@@ -65,8 +65,7 @@ theorem native_v4_refused_routed
     (fun h read => (class4_hostTaking4 hinv read cast).imp fun _ found => ⟨found.1, found.2.2.2.1⟩)
     (fun h read own => by
       have single := hostTaking4_local hinv read.well_formed.1 own
-      rw [show wireDestination4 (wire p.val) = h.destination from word4_of read.destination_eq] at single
-      exact ⟨single.1, single.2.1, single.2.2.1, single.2.2.2⟩)
+      rwa [show wireDestination4 (wire p.val) = h.destination from word4_of read.destination_eq] at single)
     (broadcast4_hostOf_iff c e4 e6 g4 g6)
     (fun key four => by simp [HostPaths.sendLimit, discovers, four, hostTaking4, hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf])
   refine ⟨host, owe, { q with owed := left }, drops, {

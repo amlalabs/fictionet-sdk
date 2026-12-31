@@ -53,7 +53,7 @@ private theorem StandsWith.known_step {d : Dial} (stands : StandsWith o s n befo
     obtain ⟨d', dialled', same, came⟩ := came
     obtain rfl : d' = d :=
       List.inj_on_of_nodup_map (tells.dialsKept (stands.dials.and _)).once dialled' dialled same
-    have ⟨_, _, _, _, _, _, _, _, _, _, _, octets, _, read, _⟩ := came
+    have ⟨_, _, _, _, _, _, _, _, _, octets, _, read, _⟩ := came
     have some_ : step.read ≠ [] := by simp [read]
     have finished := ran.shown.finishes some_
     obtain rfl := tells.of_finished ran.shown finished
@@ -66,7 +66,7 @@ private theorem StandsWith.known_step {d : Dial} (stands : StandsWith o s n befo
     obtain ⟨at_, seq, window, irs, edge, went, held⟩ :=
       stands.known_taken finished ran dialled came outside.before apart read here synced delivered
     exact ⟨at_, seq, window, irs, edge, went, ends.answered here' synced' reached apart
-      (here'.dial_on stands.reached (stands.dial_on dialled went (by simp [came.2.2.2.2.2.2.1]) outside.before) apart) held⟩
+      (here'.dial_on stands.reached (stands.dial_on dialled went (by simp [came.2.2.2.2.1]) outside.before) apart) held⟩
   · obtain ⟨old, knew⟩ := tells.answered dialled answered
     have kept := stands.dials.each d old
     obtain ⟨_, _, _, _, _, _, -, first, -⟩ := kept.answered _ knew

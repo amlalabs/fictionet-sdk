@@ -37,7 +37,7 @@ private theorem PlainPacket.goes_back {state : p.State} {m : PublicModel p} (rea
     (plain : PlainPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) most packet)
     (answers : Returns4 packet b ∧ 20 ≤ b.length) (bytes : f.bytes = ipWire b) : ToNeighbour state.ifaceState.stack.ip.host f := by
   obtain ⟨⟨version, -, -, -, -, -, -, back, -⟩, whole⟩ := answers
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, other, ⟨_, held, shares⟩, -⟩ := plain
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, other, ⟨_, held, shares⟩, -⟩ := plain
   obtain ⟨c, member, rfl⟩ := List.mem_map.mp held
   obtain ⟨_, _, _, _, _, _, ip⟩ := reached.ipRel.1
   have size : c.«prefix».val ≤ 32 := Nat.le_of_not_lt fun long =>

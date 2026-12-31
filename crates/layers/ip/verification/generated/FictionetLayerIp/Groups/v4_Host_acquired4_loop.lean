@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.routes_is_unicast4
+public import FictionetLayerIp.Groups.v4_broadcast_everywhere4
 public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public import FictionetLayerIp.Groups.v4_is_fragment
 public section
@@ -90,9 +91,10 @@ def v4.Host.acquired4
   let b2 ← v4.is_fragment h
   let b3 ← routes.is_unicast4 h.destination
   let i ← h.source >>> 28#i32
+  let b4 ← v4.broadcast_everywhere4 h.source
   let i1 ← h.source >>> 24#i32
   if (((((((¬ b) || (¬ b1)) || (h.protocol != UDP)) || b2) || (¬ b3)) || (i
-    = 14#u32)) || (h.source = core.num.U32.MAX)) || (i1 = 127#u32)
+    = 14#u32)) || b4) || (i1 = 127#u32)
   then ok false
   else
     let addresses ←

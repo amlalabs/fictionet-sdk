@@ -55,8 +55,8 @@ theorem IpAdmissionView.arrivesFor4_unicast (named : (view.arrivesFor4 source de
 theorem SingleHost4.of_unicast {e4 : List Cidr4} {a : U32} (unicast : unicastSource4 a = true)
     (quiet : bcast4 e4 a = false) : SingleHost4 e4 a := by
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
-  obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
-  refine ⟨?_, low, notZero, notLoop⟩
+  obtain ⟨⟨⟨notZero, notLoop⟩, low⟩, notLinkLocal⟩ := unicast
+  refine ⟨?_, low, notZero, notLoop, notLinkLocal⟩
   unfold bcast4 at quiet
   rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
   rintro (top | zero | ⟨cidr, inside, short, same⟩)

@@ -109,13 +109,14 @@ theorem notForHosts_of4 {asked : List fictionet_core.addresses.Cidr} {c : Cidr4}
     (no : IpLayerTop.NotForHosts4 (IpGiven.fours asked) c) : ∃ given ∈ asked, NotForHosts asked given := by
   obtain ⟨o, len, held, rfl⟩ := fours_mem inside
   refine ⟨_, held, ?_⟩
-  rcases no with long | zero | loop | group | limited | ⟨other, there, directed⟩
+  rcases no with long | zero | loop | group | limited | linkLocal | ⟨other, there, directed⟩
   · exact Or.inl long
   · exact Or.inr (Or.inl zero)
   · exact Or.inr (Or.inr (Or.inl loop))
   · exact Or.inr (Or.inr (Or.inr (Or.inl group)))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (And.intro rfl (And.intro limited.1 limited.2))))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (broadcast_of4 there directed)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl linkLocal)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (broadcast_of4 there directed))))))
 
 /-- An IPv6 address of the list that IP says no host may hold is one the text names. -/
 theorem notForHosts_of6 {asked : List fictionet_core.addresses.Cidr} {c : Cidr6} (inside : c ∈ IpGiven.sixes asked)

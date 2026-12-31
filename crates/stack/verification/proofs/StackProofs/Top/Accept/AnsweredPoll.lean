@@ -58,7 +58,7 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
     (answered : NameAnswered Memory after.sockets.tcp.host d.nm irs edge offered) :
     (∃ x ∈ record m.tcpLog, ∃ e, x.ev = .entry e ∧ TcpTop.StartsWait e ∧
       e.time + 180001 ≤ after.ifaceState.stack.last_now.val) ∨ AnsweredOnly (record next.tcpLog) := by
-  have ⟨_, _, _, _, _, _, none_, _, _, _, _, _, _, read, _⟩ := came
+  have ⟨_, _, _, _, none_, _, _, _, _, _, _, read, _⟩ := came
   have follows := valid.follows
   obtain ⟨frames, _, _, is, run⟩ := frames_read stands.reached valid ran finished (by simp [read])
   obtain ⟨frame, rfl, rfl⟩ := List.map_eq_singleton_iff.mp (is.symm.trans read)

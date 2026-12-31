@@ -22,7 +22,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c c₀ : Config}
 
 /-- The error RFC 1122 3.2.2 forbids about the first fragment `z`. -/
 abbrev Suppressed4 (cfg : HostConfig) (z : Zero) : Prop :=
-  Icmp4ErrorSuppressed false (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
+  Icmp4ErrorSuppressed false (errorContext4 cfg cfg.upper4).srcIsBroadcast
     ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 cfg (destination4 z.header)⟩
 
 /-- Why the host `cfg`, read as `view`, sends no Time Exceeded about the first fragment `z`. -/
@@ -67,16 +67,18 @@ theorem _root_.IpLayerV4.FirstPart4.suppressed_source (kept : FirstPart4 z sourc
   rw [kept.source_octets, Bool.eq_false_iff, ne_eq, validSource4_hostOf_iff, not_not] at bad
   by_contra clean
   unfold Suppressed4 Icmp4ErrorSuppressed Icmp4ErrorForbidden v4IsThisNetwork v4IsLoopback v4IsLimitedBroadcast
-    v4IsMulticast v4IsClassE v4IsLimitedBroadcast at clean
+    v4IsMulticast v4IsClassE v4IsLimitedBroadcast errorContext4 at clean
   dsimp only at clean
-  rw [word_bv kept.source_val, show source.bv.toNat = source.val from rfl, broadcast4_hostOf_iff] at clean
+  rw [word_bv kept.source_val, show source.bv.toNat = source.val from rfl, Bool.or_eq_true, broadcast4_hostOf_iff,
+    linkLocalBroadcast4_natBytes] at clean
   simp only [not_or] at clean
-  obtain ⟨_, _, _, _, _, _, _, zero, loop, broadcast, limited, group, classE⟩ := clean.1
-  rcases bad with bad | bad | (bad | bad) | bad | bad
+  obtain ⟨_, _, _, _, _, _, _, zero, loop, ⟨broadcast, linkLocal⟩, limited, group, classE⟩ := clean.1
+  rcases bad with bad | bad | (bad | bad | bad) | bad | bad
   · exact zero bad
   · exact classE ⟨bad, limited⟩
   · exact group bad
   · exact limited bad
+  · exact linkLocal bad
   · exact loop bad
   · exact broadcast bad
 
@@ -206,7 +208,7 @@ theorem Quiet4.quoteSilent (pathsInv : PathsInv c (redirOf s.host) q.paths) (usa
     (quiet : Quiet4 (hostOf c e4 e6 g4 g6) (hostView c e4 e6 [] r6 s.host) z) :
     expireReasm4QuoteSilent (hostOf c e4 e6 g4 g6) q.paths z := by
   cases quiet with
-  | suppressed forbidden => exact .inl (.inl forbidden)
+  | suppressed forbidden => exact .inr (.inr (.inr fun _ _ response => absurd forbidden response.fields.not_suppressed))
   | ownSource rejects own => exact .inl (.inr ⟨rejects, own⟩)
   | noErrorAbout about => exact .inr (.inr (.inl about))
   | notOurs held single _ =>

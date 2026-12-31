@@ -104,22 +104,24 @@ private theorem outer_answers (addrs : Slice Cidr4) (valid : Bool) (i : Usize) :
         rw [h, Nat.shiftRight_eq_div_pow]
       have limited : ((e.address &&& m) ||| ~~~ m) = core.num.U32.MAX ↔ (directed e).toNat = 4294967295 := by
         rw [← value]; exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
-      set outside : Bool := (((decide (e.prefix > 32#u8) || decide (first = 0#u32)) || decide (first = 127#u32)) ||
-        decide (first >= 224#u32)) with outsideIs
+      set outside : Bool := ((((decide (e.prefix > 32#u8) || decide (first = 0#u32)) || decide (first = 127#u32)) ||
+        decide (first >= 224#u32)) || decide (e.address = LINK_LOCAL_BROADCAST)) with outsideIs
       have classes : outside = false ↔ e.prefix.val ≤ 32 ∧ e.address.val / 16777216 ≠ 0 ∧
-          e.address.val / 16777216 ≠ 127 ∧ e.address.val / 16777216 < 224 := by
+          e.address.val / 16777216 ≠ 127 ∧ e.address.val / 16777216 < 224 ∧ e.address.val ≠ 2852061183 := by
         have zero : first = 0#u32 ↔ first.val = 0 := ⟨fun h => h ▸ rfl, fun h => UScalar.eq_of_val_eq h⟩
         have loop : first = 127#u32 ↔ first.val = 127 := ⟨fun h => h ▸ rfl, fun h => UScalar.eq_of_val_eq h⟩
         have long : e.prefix > 32#u8 ↔ 32 < e.prefix.val := Iff.rfl
         have above : first >= 224#u32 ↔ 224 ≤ first.val := Iff.rfl
+        have linkLocal : e.address = LINK_LOCAL_BROADCAST ↔ e.address.val = 2852061183 := by
+          rw [IpEffect.link_local_broadcast_eq]; exact ⟨fun h => h ▸ rfl, fun h => UScalar.eq_of_val_eq h⟩
         rw [outsideIs, ← firstVal]
-        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, zero, loop, long, above]
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, zero, loop, long, above, linkLocal]
         omega
       have own : Addr4Ok addrs.val e ↔ outside = false ∧
           (e.prefix.val < 31 → (directed e).toNat ≠ 4294967295) ∧
           ∀ f ∈ addrs.val, f.prefix.val < 31 → e.address.val ≠ (directed f).toNat := by
         rw [classes]
-        exact ⟨fun ⟨a, b, c, d, x, y⟩ => ⟨⟨a, b, c, d⟩, x, y⟩, fun ⟨⟨a, b, c, d⟩, x, y⟩ => ⟨a, b, c, d, x, y⟩⟩
+        exact ⟨fun ⟨a, b, c, d, l, x, y⟩ => ⟨⟨a, b, c, d, l⟩, x, y⟩, fun ⟨⟨a, b, c, d, l⟩, x, y⟩ => ⟨a, b, c, d, l, x, y⟩⟩
       simp only [inside, decide_true, Bool.and_true, ↓reduceIte, read, bind_ok, added, masked, shifted, lift,
         small_iff, limited, split, List.forall_mem_cons, own, ← outsideIs]
       let passes : Bool := !outside && !(decide (e.prefix.val < 31) && decide ((directed e).toNat = 4294967295))

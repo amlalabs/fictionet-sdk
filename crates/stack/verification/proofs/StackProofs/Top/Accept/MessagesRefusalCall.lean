@@ -42,6 +42,11 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
   have narrow : broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 (wordAt p 16).val) = false :=
     Bool.eq_false_iff.mpr (mt (broadcastTo4_hostOf_iff c e4 e6 g4 g6 _).mp own.1)
   obtain ⟨zero, loop, low, -⟩ := plain.2.2.2.2.2.2.2.2.2
+  have single : linkLocalBroadcast4 (natBytes 4 (long p 12)) = false := by
+    have valid := (plain_addressed ok plain.taken).2.1
+    rw [(addresses_wire plain.2.2.2.1).1] at valid
+    simp only [validSource4InProfile, validSource4, Bool.and_eq_true, Bool.not_eq_true'] at valid
+    exact valid.1.1.1.1.2
   have src := Nat.mod_eq_of_lt (long_lt p 12)
   have dst := Nat.mod_eq_of_lt (long_lt p 16)
   have offset : v4FragmentOffset (ipWire p) = 0 := by
@@ -52,7 +57,8 @@ theorem error_allowed {p : List U8} {supports : Nat → Bool} (ok : RoutedConfig
   simp only [wordAt_val] at own
   simp only [datagram_plain plain, dest, narrow, addr4_natBytes, Icmp4ErrorForbidden, errorContext4,
     hostAddresses, v4Src, v4Dst, be32_ipWire, v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback,
-    v4IsClassE, BitVec.toNat_ofNat, src, dst, from_, offset, v4Protocol, byteAt_ipWire, other, Ipv4Arrival.linkLayerBroadcast]
+    v4IsClassE, BitVec.toNat_ofNat, src, dst, from_, single, offset, v4Protocol, byteAt_ipWire,
+    other, Ipv4Arrival.linkLayerBroadcast]
   simp [show long p 16 % 4294967296 = _ from dst, to_]
   omega
 

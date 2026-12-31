@@ -63,7 +63,7 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
   have hop : hopBack host p tos = hop4Routed (view).config (view).addresses4 (view).router4 (view).redirect4
       (selectRoute4 (view).tried4 (wordAt p 12) host.now) (wordAt p 16) (wordAt p 12) tos :=
     IpAdmissionView.nextHop4_far (by rw [own, Bool.and_false])
-  obtain ⟨zero, -, low, other, -, last⟩ := plain.2.2.2.2.2.2.2.2.2
+  obtain ⟨zero, -, low, -, other, -, last⟩ := plain.2.2.2.2.2.2.2.2.2
   have direct := direct_iff (c := (view).config) by_.sizes (wordAt p 16) (wordAt p 12)
   rw [wordAt_val, wordAt_val] at direct
   have justNear : GoesDirect nets (long p 16) (long p 12) →

@@ -81,7 +81,8 @@ theorem ipHas_of_picked (reached : PublicReached p state m)
 private theorem unicast_of_host {held : List fictionet_layer_ip.Cidr4} {c : fictionet_layer_ip.Cidr4}
     (may : ¬ IpLayerTop.NotForHosts4 held c) : FictionetSpec.Ip.validUnicast4 c.address.bv := by
   unfold IpLayerTop.NotForHosts4 at may
-  change c.address.val / _ ≠ 0 ∧ c.address.val / _ ≠ 127 ∧ c.address.val / _ < 14
+  rw [FictionetSpec.Ip.validUnicast4, ne_eq (c.address.bv), BitVec.toNat_eq]
+  change c.address.val / _ ≠ 0 ∧ c.address.val / _ ≠ 127 ∧ c.address.val / _ < 14 ∧ c.address.val ≠ 2852061183
   omega
 
 /-- **It is one the host may choose for the destination.** -/

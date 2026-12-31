@@ -1,3 +1,4 @@
+import IpLayer.Top.Admission.FromOutside4
 import StackProofs.Top.Accept.MessagesEcho
 import StackProofs.Top.Accept.StationsNextHop
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
@@ -51,25 +52,12 @@ theorem plain_no_broadcast (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPac
 /-- A packet the host takes is addressed to it. -/
 theorem plain_addressed (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (netsOf e4) p) :
     Addressed4 (hostOf c e4 e6 g4 g6) (ipWire p) .unicast := by
-  have here := plain_held plain
-  obtain ⟨-, -, -, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ here
-  have from_ := source_not_directed plain
-  have least := plain.long
-  obtain ⟨-, -, -, -, -, -, single, other, -⟩ := plain
-  have good : ¬ SrcBad4 e4 c.loopback (wordAt p 12) (wordAt p 16) := by
-    simp only [SrcBad4, PrefixRejects4, wordAt_val] at notLoop ⊢
-    rintro ((high | high) | high | high | ⟨e, member, rejects | ⟨-, same⟩⟩)
-    · omega
-    · omega
-    · omega
-    · omega
-    · exact from_ ⟨e, member, rejects⟩
-    · exact other (List.mem_map.mpr ⟨_, List.mem_map_of_mem member, same⟩)
-  have cast := (addressed4_iff_spec _ e4 e6 g4 g6 (ok.at1280 (any := false)) (ipWire p) (by simpa using least) (wordAt p 12) (wordAt p 16)
-    (by rw [wordAt_val, v4Src, be32_ipWire]) (by rw [wordAt_val, v4Dst, be32_ipWire]) .Unicast).1
-  refine cast.mp ?_
-  rw [ite_eq_right good, ite_eq_left here]
-  simp [final4F]
+  refine addressed4_from_outside (ok.at1280 (any := false)) (by simpa using plain.long) (s := wordAt p 12) (d := wordAt p 16)
+    (by rw [wordAt_val, v4Src, be32_ipWire]) (by rw [wordAt_val, v4Dst, be32_ipWire]) (plain_held plain) ?_
+    (by rw [wordAt_val]; exact plain.single) (by rw [wordAt_val]; exact source_not_directed plain)
+  rintro ⟨e, member, same⟩
+  rw [wordAt_val] at same
+  exact plain.other (List.mem_map.mpr ⟨_, List.mem_map_of_mem member, same⟩)
 
 /-- Every IPv4 path of the host takes a packet of its MTU, whatever its router. -/
 theorem room4 (router : Option U32) (paths : HostPaths) {key : PathKey} (four : key.ipv6 = false) :

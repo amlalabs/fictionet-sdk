@@ -229,7 +229,7 @@ theorem DialsKept.after {s : Settings} {g : Program} {r : Records} (kept : Dials
       · rename_i some_
         obtain ⟨d', dialled', same, came⟩ := some_
         obtain rfl : d' = d := List.inj_on_of_nodup_map kept.once dialled' dialled same
-        obtain ⟨-, -, -, -, -, -, none_, syn, went, seq, theirs, frame, carries, read, -, -, -, answers⟩ := came
+        obtain ⟨-, -, -, -, none_, syn, went, seq, theirs, frame, carries, read, -, -, -, answers⟩ := came
         rw [read] at has
         obtain rfl := Option.some.inj has
         have went : syn ∈ g.sent.drop d'.sent := by

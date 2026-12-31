@@ -46,7 +46,7 @@ theorem hands_alone (ok : RoutedConfigOk c e4 e6 g4 g6) (plain : TakenPacket (ne
   obtain ⟨_, _, read⟩ := up.read
   obtain ⟨notAll, low, some_, -⟩ := local4_facts _ e4 e6 g4 g6 (ok.at1280 (any := false)) _ (plain_held plain)
   obtain ⟨src, dst⟩ := addresses_wire plain.long
-  obtain ⟨-, noGroup, notLast⟩ := plain.single
+  obtain ⟨-, noGroup, notLast, -⟩ := plain.single
   rw [← wordAt_val] at noGroup notLast
   have quiet := plain_no_broadcast ok plain
   exact read.alone up.cast ends (by rw [wordAt_val]; exact src.symm) (by rw [wordAt_val]; exact dst.symm)

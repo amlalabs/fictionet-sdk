@@ -54,7 +54,7 @@ theorem acquired4_not_local {cfg : HostConfig} {address : TakenAddress} {acquiri
   obtain ⟨well_formed, clean, d, meaning, takes⟩ := acquired
   obtain ⟨d', _, meaning', _, _, dst, src⟩ := meaning4 p well_formed clean.1
   obtain rfl : d = d' := Option.some.inj (meaning.symm.trans meaning')
-  obtain ⟨_, unicast, _, _, _, _, _, loop, _, _, _, source⟩ := takes
+  obtain ⟨_, unicast, _, _, _, _, _, loop, _, _, _, _, source⟩ := takes
   rw [dst] at loop
   rw [src] at source
   rw [Bool.eq_false_iff]
@@ -64,17 +64,18 @@ theorem acquired4_not_local {cfg : HostConfig} {address : TakenAddress} {acquiri
     simp only [destination4, slice, List.length_take, List.length_drop]; omega
   refine outside ((addressed4_iff _ p link long).mpr ⟨⟨fun on => loop on.2, .inl ((own4_iff _ _ length).mpr own)⟩, ?_,
     fun broad => by rw [decide_eq_true_eq] at unicast; rw [unicast] at broad; cases broad⟩)
-  rintro (limited | directed | group | inside | ⟨_, reject, held⟩)
+  rintro (limited | directed | linkLocal | group | inside | ⟨_, reject, held⟩)
   · exact source (.inl limited)
   · exact source (.inr (.inl directed))
-  · exact source (.inr (.inr (.inl group)))
-  · exact source (.inr (.inr (.inr (.inl inside))))
+  · exact source (.inr (.inr (.inl linkLocal)))
+  · exact source (.inr (.inr (.inr (.inl group))))
+  · exact source (.inr (.inr (.inr (.inr (.inl inside)))))
   · obtain ⟨rejects, nothing⟩ := Bool.and_eq_true_iff.mp
       (show (cfg.rejectOwnSource4 && address.v4.isNone) = true from reject)
     have wide : (cfg.local4 (natBytes 4 (addr4 (source4 p)).toNat) ||
       address.names4 (natBytes 4 (addr4 (source4 p)).toNat)) = true := held
     rw [TakenAddress.names4, Option.isNone_iff_eq_none.mp nothing, Option.any_none, Bool.or_false] at wide
-    exact source (.inr (.inr (.inr (.inr ⟨rfl, rejects, wide⟩))))
+    exact source (.inr (.inr (.inr (.inr (.inr ⟨rfl, rejects, wide⟩)))))
 
 /-- The datagram `w` handed up by `host`, when the transport hands it back in the call at `now`. -/
 def HandedUp4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)

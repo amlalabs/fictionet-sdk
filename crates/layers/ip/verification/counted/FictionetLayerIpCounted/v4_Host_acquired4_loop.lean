@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 import all FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public import FictionetLayerIpCounted.routes_is_unicast4
+public import FictionetLayerIpCounted.v4_broadcast_everywhere4
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_is_fragment
 public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
@@ -74,9 +75,10 @@ def v4.Host.acquired4
   let b2 ← v4.is_fragment h
   let b3 ← routes.is_unicast4 h.destination
   let i ← _root_.Counted.lift (h.source >>> 28#i32)
+  let b4 ← v4.broadcast_everywhere4 h.source
   let i1 ← _root_.Counted.lift (h.source >>> 24#i32)
   if (((((((¬ b) || (¬ b1)) || (h.protocol != UDP)) || b2) || (¬ b3)) || (i
-    = 14#u32)) || (h.source = core.num.U32.MAX)) || (i1 = 127#u32)
+    = 14#u32)) || b4) || (i1 = 127#u32)
   then _root_.Counted.C.pure false
   else
     let addresses ←
@@ -148,6 +150,7 @@ theorem v4.Host.acquired4.up
     Up (fictionet_layer_ip.v4.Host.acquired4 memoryMemoryInst self h link) (v4.Host.acquired4 memoryMemoryInst self h link) := by
   have := @fictionet_layer_ip.Counted.v4.is_fragment.up
   have := @fictionet_layer_ip.Counted.routes.is_unicast4.up
+  have := @fictionet_layer_ip.Counted.v4.broadcast_everywhere4.up
   have := @fictionet_layer_ip.Counted.v4.Host.acquired4_loop.up
   unfold fictionet_layer_ip.v4.Host.acquired4 v4.Host.acquired4
   count_walk
@@ -169,6 +172,7 @@ theorem v4.Host.acquired4.down
     Down (fictionet_layer_ip.v4.Host.acquired4 memoryMemoryInst self h link) (v4.Host.acquired4 memoryMemoryInst self h link) := by
   have := @fictionet_layer_ip.Counted.v4.is_fragment.down
   have := @fictionet_layer_ip.Counted.routes.is_unicast4.down
+  have := @fictionet_layer_ip.Counted.v4.broadcast_everywhere4.down
   have := @fictionet_layer_ip.Counted.v4.Host.acquired4_loop.down
   unfold fictionet_layer_ip.v4.Host.acquired4 v4.Host.acquired4
   count_walk

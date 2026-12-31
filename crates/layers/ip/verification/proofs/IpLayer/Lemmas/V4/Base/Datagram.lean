@@ -143,7 +143,8 @@ theorem acquired_spec
         List.any_eq_true, List.mem_map, beq_iff_eq]
       exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩
     obtain ⟨dg, dgRun, dgPkt, dgRead⟩ := datagram_acquiring_readback mem host cfg h link pkt w
-      interfaces hw pktWire headerLen totalLen src dst header.tos_eq gate.unicast gate.src_not_multicast gate.src_not_limited
+      interfaces hw pktWire headerLen totalLen src dst header.tos_eq gate.unicast gate.src_not_multicast
+      (gate.src_not_broadcast_everywhere <| .inl ·)
       gate.dst_unicast (by simp [dstB, notZero]) srcB
     have upper : cfg.upper4 17 = true := rfl
     let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
@@ -351,7 +352,7 @@ theorem datagram_spec
         ((s24 != 0#u32) && (s28 != 15#u32)) := by
       have hvs := validSource4_fields haddr.valid_source
       unfold singleHost4
-      simp only [hvs.not_limited, hvs.not_broadcast, hvs.not_multicast, hvs.not_loopback,
+      simp only [hvs.not_limited, hvs.not_link_local_broadcast, hvs.not_broadcast, hvs.not_multicast, hvs.not_loopback,
         Bool.not_false, Bool.and_true]
       rw [hsrc_nb]
       have hb0 : byteAt (natBytes 4 h.source.val) 0 = h.source.val / 2 ^ 24 := by

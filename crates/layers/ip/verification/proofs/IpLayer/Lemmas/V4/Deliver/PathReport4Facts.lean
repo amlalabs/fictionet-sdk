@@ -7,6 +7,8 @@ import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.Constants
+import IpLayer.Effect.IsUnicast4
+import IpLayer.Effect.V4.BroadcastEverywhere4
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -110,12 +112,18 @@ theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
     simp [List.getElem?_take, List.getElem?_drop]
   rw [hread, Nat.mod_eq_of_lt (u32_lt x)]
 
+/-- `routes::is_unicast4` says what the rule for paths says. -/
+private theorem is_unicast4_named (dst : U32) : routes.is_unicast4 dst = ok (decide (unicast4 dst.bv)) := by
+  rw [IpEffect.is_unicast4_run]
+  simp only [unicast4, ne_eq, IpEffect.link_local_broadcast_bv]
+  rfl
+
 private theorem lower_path_unicast_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (dst : U32) (t : fictionet_interface_datagrams.TooBig)
     (total headerLen : U16)
-    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
+    (huni : unicast4 dst.bv)
     (hq : t.quoted = (total, headerLen)) :
     v4.lower_path mem h dst t =
       (if (decide (total ≤ 68#u16) || decide (total ≤ headerLen)) = true then ok h
@@ -137,7 +145,7 @@ private theorem lower_path_unicast_eq
            Host.lower_pmtu4 mem h dst i
          else ok h) := by
   unfold v4.lower_path
-  rw [unicast4_native dst, bind_ok, ite_eq_left (decide_eq_true huni), hq]
+  rw [is_unicast4_named dst, bind_ok, ite_eq_left (decide_eq_true huni), hq]
   rfl
 
 /-- For a unicast IPv4 destination with a valid quoted packet and nonzero
@@ -148,7 +156,7 @@ theorem lower_path_announced_eq
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (dst : U32) (t : fictionet_interface_datagrams.TooBig)
     (total headerLen : U16)
-    (huni : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)
+    (huni : unicast4 dst.bv)
     (hq : t.quoted = (total, headerLen))
     (hgt68 : 68 < total.val) (hgthdr : headerLen.val < total.val)
     (hnonzero : (UScalar.cast .U16 t.mtu : U16) ≠ 0#u16)
@@ -185,7 +193,7 @@ theorem lower_path_observed
       v4.lower_path mem h dst t = ok { h with pmtu4 := p, has_pmtu4 := learned } ∧
       IpLayerPmtu.Pmtu4View mem { h with pmtu4 := p, has_pmtu4 := learned } updated ∧
       IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
-        (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+        (if unicast4 dst.bv
          then (IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).learn
            link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
          else IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1) ∧
@@ -200,7 +208,7 @@ theorem lower_path_observed
           IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 →
         IpLayerPmtu.Times4 entries h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1 c →
         IpLayerPmtu.Times4 updated h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1
-          (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+          (if unicast4 dst.bv
            then c.learnAt link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val h.now.val
            else c)) ∧
       (∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
@@ -208,7 +216,7 @@ theorem lower_path_observed
   have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
       row.mtu ≠ 0#u16 → min 552 link ≤ row.mtu.val :=
     fun row hmem hne => (bounds row hmem hne).1
-  by_cases unicast : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+  by_cases unicast : unicast4 dst.bv
   · rcases hq : t.quoted with ⟨total, headerLen⟩
     rw [lower_path_unicast_eq mem h dst t total headerLen unicast hq, ite_eq_left unicast]
     dsimp only
@@ -372,10 +380,10 @@ theorem lower_path_observed
             rw [ite_eq_right small, ite_eq_right nzero, ite_eq_right (show ¬ announced.val < total.val from lower)]
           rw [IpLayerPmtu.Times4, IpLayerPmtu.learnAt_tooBigAt_of_none _ hnone]
           exact times
-  · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
+  · have no : ¬ decide (unicast4 dst.bv) = true :=
       fun h => unicast (of_decide_eq_true h)
     exact ⟨h.pmtu4, h.has_pmtu4, entries,
-      by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
+      by unfold v4.lower_path; rw [is_unicast4_named dst, bind_ok, ite_eq_right no],
       view, by rw [ite_eq_right unicast], bounds, fun _ _ => rfl,
       fun _ cc _ times => by rw [ite_eq_right unicast]; exact times, fun _ _ => rfl⟩
 

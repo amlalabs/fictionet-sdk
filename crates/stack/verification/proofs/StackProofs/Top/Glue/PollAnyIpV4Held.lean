@@ -97,7 +97,7 @@ theorem AcceptedAs4.class_ (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w
       rw [broadcast, isBcast4_withTaken4, isLocal4_withTaken4]
       refine and_congr_right fun _ => and_congr_right fun wide => not_congr (or_iff_left ?_).symm
       intro same
-      exact (takenFor4_single inv named).1 (by rw [UScalar.eq_of_val_eq same]; exact wide)
+      exact (takenFor4_single inv named).narrow (by rw [UScalar.eq_of_val_eq same]; exact wide)
   · cases as_ with
     | configured _ => exact multicast
     | taken d named =>
@@ -105,7 +105,7 @@ theorem AcceptedAs4.class_ (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w
       refine and_congr_right fun _ => and_congr_right fun group => and_congr_left fun _ =>
         not_congr (or_iff_left ?_).symm
       intro same
-      have low := (takenFor4_single inv named).2.1
+      have low := (takenFor4_single inv named).low
       rw [same] at low
       rcases group with all | joined
       · omega

@@ -132,8 +132,8 @@ theorem acquired4_gate
       (decide ((match host.acquiring4 with | .No => false | .OnLink => true) = true ∧
         link = .Unicast ∧ h.protocol.val = 17 ∧ h.more_fragments = false ∧
         h.fragment_offset.val = 0 ∧ h.destination.val / 2 ^ 24 ≠ 0 ∧
-        h.destination.val / 2 ^ 24 ≠ 127 ∧ h.destination.val / 2 ^ 28 < 14 ∧
-        h.source.val / 2 ^ 28 ≠ 14 ∧ h.source.val ≠ 2 ^ 32 - 1 ∧ h.source.val / 2 ^ 24 ≠ 127) &&
+        h.destination.val / 2 ^ 24 ≠ 127 ∧ h.destination.val / 2 ^ 28 < 14 ∧ h.destination.val ≠ 2852061183 ∧
+        h.source.val / 2 ^ 28 ≠ 14 ∧ ¬ IpEffect.BroadcastEverywhere4 h.source ∧ h.source.val / 2 ^ 24 ≠ 127) &&
         !(addresses.val.take host.v4_len.val).any (acquisitionRejects4 host.config.loopback h.source h.destination)) := by
   unfold v4.Host.acquired4
   have frag : v4.is_fragment h = ok (h.more_fragments || (h.fragment_offset != 0#u16)) := rfl
@@ -158,8 +158,6 @@ theorem acquired4_gate
   have group : high = 14#u32 ↔ h.source.val / 2 ^ 28 = 14 := by
     rw [← highValue]
     exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-  have limited : h.source = core.num.U32.MAX ↔ h.source.val = 2 ^ 32 - 1 :=
-    ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
   obtain ⟨scan, scanRun, scanVal⟩ := ok_of_spec
     (acquired4_loop_spec host.config host.v4_len h.source h.destination addresses fits host.v4_len.val
       0#usize (by simp))
@@ -167,21 +165,21 @@ theorem acquired4_gate
       ok (!(addresses.val.take host.v4_len.val).any (acquisitionRejects4 host.config.loopback h.source h.destination)) := by
     simpa [scanVal] using scanRun
   cases mode : host.acquiring4 <;> cases frame : link <;>
-    simp [bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
-      proto, offset, notLoop, group, limited, Bool.or_assoc, Bool.decide_and]
+    simp [bind_ok, frag, IpEffect.is_unicast4_run, highRun, octetRun, read, loopResult,
+      IpEffect.broadcast_everywhere4_run, proto, offset, notLoop, group, Bool.or_assoc, Bool.decide_and]
   split
   · rename_i bad
     apply congrArg Result.ok
     apply Bool.eq_iff_iff.mpr
     simp [Bool.and_eq_true]
-    intro protoGood unfragmented offsetZero validDst dstNotLoop dstUnicast srcNotGroup srcNotLimited
+    intro protoGood unfragmented offsetZero validDst dstNotLoop dstUnicast dstNotLocal srcNotGroup srcNotLimited
       srcNotLoop
     exfalso
     rcases bad with p | (mf | nonzero) | ni | si | sl | lp
     · exact p protoGood
     · rw [unfragmented] at mf; cases mf
     · exact nonzero offsetZero
-    · exact (Nat.not_le_of_gt dstUnicast) (ni validDst dstNotLoop)
+    · exact dstNotLocal (ni validDst dstNotLoop dstUnicast)
     · exact srcNotGroup si
     · exact srcNotLimited sl
     · exact srcNotLoop lp
@@ -205,8 +203,9 @@ structure AcquiredGateOpen (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   dst_not_zero : h.destination.val / 2 ^ 24 ≠ 0
   dst_not_loopback : h.destination.val / 2 ^ 24 ≠ 127
   dst_unicast : h.destination.val / 2 ^ 28 < 14
+  dst_not_link_local_broadcast : h.destination.val ≠ 2852061183
   src_not_multicast : h.source.val / 2 ^ 28 ≠ 14
-  src_not_limited : h.source.val ≠ 2 ^ 32 - 1
+  src_not_broadcast_everywhere : ¬ IpEffect.BroadcastEverywhere4 h.source
   src_not_loopback : h.source.val / 2 ^ 24 ≠ 127
   allowed_prefixes : (addresses.val.take host.v4_len.val).any
     (acquisitionRejects4 host.config.loopback h.source h.destination) = false
@@ -225,10 +224,10 @@ theorem acquired4_gate_open
   symm at gate
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at gate
   obtain ⟨⟨x_enabled, x_unicast, x_udp, x_mf_clear, x_offset_zero, x_dst_not_zero,
-      x_dst_not_loopback, x_dst_unicast, x_src_not_multicast, x_src_not_limited, x_src_not_loopback⟩,
+      x_dst_not_loopback, x_dst_unicast, x_dst_not_link_local, x_src_not_multicast, x_src_not_everywhere, x_src_not_loopback⟩,
       x_no_broadcast⟩ := gate
   exact ⟨x_enabled, x_unicast, x_udp, x_mf_clear, x_offset_zero, x_dst_not_zero,
-      x_dst_not_loopback, x_dst_unicast, x_src_not_multicast, x_src_not_limited, x_src_not_loopback,
+      x_dst_not_loopback, x_dst_unicast, x_dst_not_link_local, x_src_not_multicast, x_src_not_everywhere, x_src_not_loopback,
       x_no_broadcast⟩
 
 /-- On the fallback after ordinary address classification, the native
@@ -307,24 +306,24 @@ theorem acquired4_accepted
     simp only [Bool.not_eq_true']
   have forwardSrc :
       ¬ Ipv4SourceInvalid (hostAddresses cfg) true h.source.bv ↔
-      h.source.val / 2 ^ 28 ≠ 14 ∧ h.source.val ≠ 2 ^ 32 - 1 ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
+      h.source.val / 2 ^ 28 ≠ 14 ∧ ¬ IpEffect.BroadcastEverywhere4 h.source ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
         (¬ (hostAddresses cfg).directedBroadcast h.source.bv ∧
           ¬ ((hostAddresses cfg).rejectOwnSource = true ∧ (hostAddresses cfg).ownAddress h.source.bv)) := by
     simp only [Ipv4SourceInvalid, not_or, true_and, v4IsLoopback, v4IsLimitedBroadcast,
-      v4IsMulticast, UScalar.bv_toNat]
+      v4IsMulticast, UScalar.bv_toNat, IpEffect.BroadcastEverywhere4, IpEffect.link_local_broadcast_bv]
     constructor
-    · rintro ⟨lim, dir, mc, loop, own⟩
-      exact ⟨mc, lim, loop, dir, own⟩
-    · rintro ⟨mc, lim, loop, dir, own⟩
-      exact ⟨lim, dir, mc, loop, own⟩
+    · rintro ⟨lim, dir, linkLocal, mc, loop, own⟩
+      exact ⟨mc, ⟨lim, linkLocal⟩, loop, dir, own⟩
+    · rintro ⟨mc, ⟨lim, linkLocal⟩, loop, dir, own⟩
+      exact ⟨lim, dir, linkLocal, mc, loop, own⟩
   change ((_ ∧ _) ↔ AcceptedAcquiring4 cfg acquiring p (castOf link) true)
   rw [model]
   unfold Ipv4AcquiringTakes
   simp only [decide_eq_true_eq, linkEq, proto, off, modelMf, ← more, modelSrc, modelDst,
-    srcBits, dstBits, v4IsThisNetwork, v4IsLoopback, UScalar.bv_toNat, forwardSrc]
+    srcBits, dstBits, v4IsThisNetwork, v4IsLoopback, UScalar.bv_toNat, ne_eq, IpEffect.link_local_broadcast_bv, forwardSrc]
   rw [acquisition_scan_iff e4 h.source h.destination cfg c.loopback sourceBc destBc sourceOwn ordinaryLink]
   constructor
-  · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcMc, srcMax, srcLo⟩, noSrc, _⟩
+  · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, dstLocal, srcMc, srcMax, srcLo⟩, noSrc, _⟩
     have sourceOk := forwardSrc.mpr ⟨srcMc, srcMax, srcLo, noSrc⟩
     have notDest : ¬ Ipv4DestinedForHost (hostAddresses cfg) true h.destination.bv := by
       intro addressed
@@ -333,9 +332,9 @@ theorem acquired4_accepted
       rw [srcBits, dstBits]
       exact ⟨addressed, sourceOk, by rw [unit]; simp [castOf]⟩
     have ⟨limited, multicast, classE⟩ := (unicast_top_iff h.destination.bv).mp high
-    exact ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcMc,
+    exact ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, dstLocal, srcMc,
       srcMax, srcLo, noSrc⟩
-  · rintro ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcMc,
+  · rintro ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, dstLocal, srcMc,
       srcMax, srcLo, noSrc⟩
     have high := (unicast_top_iff h.destination.bv).mpr ⟨limited, multicast, classE⟩
     have noDst : ¬ (hostAddresses cfg).directedBroadcast h.destination.bv := by
@@ -343,7 +342,7 @@ theorem acquired4_accepted
       apply notDest
       refine ⟨?_, Or.inr (Or.inr (Or.inr (Or.inl broadcast)))⟩
       simpa only [v4IsLoopback, UScalar.bv_toNat, true_and] using loop
-    exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcMc, srcMax, srcLo⟩, noSrc, noDst⟩
+    exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, dstLocal, srcMc, srcMax, srcLo⟩, noSrc, noDst⟩
 
 /-- The delivery classification of an IPv4 datagram for its link and IP casts. -/
 def datagramDelivery4 (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast) :

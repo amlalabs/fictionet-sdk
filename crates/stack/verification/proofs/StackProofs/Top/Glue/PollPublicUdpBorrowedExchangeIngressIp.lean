@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
+import StackProofs.Top.Glue.PollBareIpLoopbackClass4
 import IpLayer.Lemmas.V4.Base.Taken
 
 /-! # Borrowed bare-IP loopback IPv4 ingress primitives
@@ -142,74 +143,6 @@ theorem borrow_v4_taken_ingress_loopback (pkt : Slice U8) (d : FictionetSpec.Ip.
     · cases hMean
   · cases hMean
 
-/-- `v4.Host.addressed4` classifies `192.0.2.1 -> 192.0.2.1` on the loopback host as `.Ours`. -/
-theorem borrow_v4_addressed4_loopback {im : IpMemory} (host : StackHost im)
-    (hLoop : host.config.loopback = true)
-    (hLen : host.v4_len = 1#usize) (hHead : host.v4.val[0]? = some bareIpLoopbackCidr) :
-    fictionet_layer_ip.v4.Host.addressed4 (ipMem im) host
-      bareIpLoopbackCidr.address bareIpLoopbackCidr.address .Unicast =
-    ok .Ours := by
-  have hSr28 : bareIpLoopbackCidr.address >>> 28#i32 = ok 12#u32 := by
-    obtain ⟨v, hv, hvv, _⟩ := Library.ok_of_spec
-      (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 28#i32) (by decide) (by decide))
-    have hEq : v = 12#u32 := UScalar.eq_of_val_eq (by rw [hvv]; decide)
-    rwa [hEq] at hv
-  have hSr24 : bareIpLoopbackCidr.address >>> 24#i32 = ok 192#u32 := by
-    obtain ⟨v, hv, hvv, _⟩ := Library.ok_of_spec
-      (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 24#i32) (by decide) (by decide))
-    have hEq : v = 192#u32 := UScalar.eq_of_val_eq (by rw [hvv]; decide)
-    rwa [hEq] at hv
-  have hIdx : Slice.index_usize host.v4.to_slice 0#usize = ok bareIpLoopbackCidr := by
-    obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec
-      (Slice.index_usize_spec host.v4.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice]))
-    have hEq : x = bareIpLoopbackCidr := by
-      have h0 : host.v4.val[0]? = some host.v4.val[0] := List.getElem?_eq_getElem (by simp)
-      rw [hHead] at h0
-      exact hxv.trans (by simpa [Array.val_to_slice] using (Option.some.inj h0).symm)
-    rwa [hEq] at hx
-  have hAllow : fictionet_layer_ip.v4.source_allowed_by_prefix4 bareIpLoopbackCidr
-      bareIpLoopbackCidr.address host.config.loopback = ok true := by
-    obtain ⟨b, hb, hbv⟩ := Library.ok_of_spec
-      (IpLayerV4.source_allowed_by_prefix4_spec bareIpLoopbackCidr bareIpLoopbackCidr.address
-        host.config.loopback)
-    have hNotRej : ¬ IpLayerV4.PrefixRejects4 host.config.loopback bareIpLoopbackCidr.address
-        bareIpLoopbackCidr := by
-      unfold IpLayerV4.PrefixRejects4
-      rw [hLoop]; rintro (⟨hlt, _⟩ | ⟨hF, _⟩)
-      · exact (by decide : ¬ (32#u8 : U8).val < 31) hlt
-      · cases hF
-    rw [ite_eq_right hNotRej] at hbv
-    rwa [hbv] at hb
-  have hClass : fictionet_layer_ip.v4.classify4 .Not bareIpLoopbackCidr
-      bareIpLoopbackCidr.address = ok .Ours := by
-    obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec
-      (IpLayerV4.classify4_spec .Not bareIpLoopbackCidr bareIpLoopbackCidr.address)
-    have hEq : c = .Ours := by simpa [IpLayerV4.classify4F] using hcv
-    rwa [hEq] at hc
-  unfold fictionet_layer_ip.v4.Host.addressed4 fictionet_layer_ip.v4.Host.addressed4_from
-  apply thenOk hSr28
-  apply thenOk hSr24
-  apply thenOk hSr24
-  have hNotBad : ¬ (((decide ((12#u32 : U32) = 14#u32) ||
-      decide (bareIpLoopbackCidr.address = core.num.U32.MAX)) || decide ((192#u32 : U32) = 127#u32)) ||
-      decide ((192#u32 : U32) = 127#u32)) = true := by decide
-  rw [ite_eq_right hNotBad]
-  apply thenOk (a := fictionet_layer_ip.v4.Cast4.Not) (by
-    rw [ite_eq_right (by decide : ¬ (decide (bareIpLoopbackCidr.address = core.num.U32.MAX) ||
-        decide (bareIpLoopbackCidr.address = 0#u32)) = true),
-      ite_eq_right (by decide : ¬ bareIpLoopbackCidr.address = 3758096385#u32)])
-  apply thenOk (a := host.v4.to_slice) rfl
-  rw [hLen, fictionet_layer_ip.v4.Host.addressed4_from_loop]
-  rw [ite_eq_left (by decide : (0#usize : Usize) < 1#usize)]
-  apply thenOk hIdx
-  apply thenOk hAllow
-  rw [ite_eq_left rfl]
-  apply thenOk hClass
-  apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  rw [fictionet_layer_ip.v4.Host.addressed4_from_loop]
-  rw [ite_eq_right (by decide : ¬ (1#usize : Usize) < 1#usize)]
-  rw [Std.bind_ok, ite_eq_left rfl, Std.bind_ok, ite_eq_right (by decide)]
-
 /-- Exact `Ip.arrive` on the emitted loopback IPv4+UDP frame, producing an upward
 `.Transport 17 dg` without changing `ip`. -/
 theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) (now : U64)
@@ -240,7 +173,7 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
     borrow_v4_taken_ingress_loopback pkt d hEnc hIhl hTot hMf hFrag hProto hSrc hDst
   have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem im) ip.host
       h.source h.destination .Unicast = ok .Ours := by
-    rw [hS, hD]; exact borrow_v4_addressed4_loopback ip.host hLoop hLen hHead
+    rw [hS, hD]; exact bare_ip_loopback_classify_ipv4 ip.host hLen hHead hLoop
   have hNotFrag : fictionet_layer_ip.v4.is_fragment h = ok false := by
     unfold fictionet_layer_ip.v4.is_fragment; rw [hMF, hFO]; rfl
   obtain ⟨sPkt, hIdxTo, hSPktVal, _⟩ := Library.ok_of_spec
@@ -323,7 +256,6 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
   rfl
 
 #print axioms borrow_v4_taken_ingress_loopback
-#print axioms borrow_v4_addressed4_loopback
 #print axioms borrow_ip_arrive_loopback
 
 end StackGlue.Poll

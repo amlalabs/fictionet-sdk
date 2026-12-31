@@ -305,21 +305,12 @@ theorem takenFor4_sent {s1 : StackDriven.IpState im} {q1 : Whole.State}
   rw [takesSame, addrs1, ← addrs0, quiet]
   simp
 
-/-- It is no broadcast address of the host's networks, and one host's. -/
+/-- It is one host's address. -/
 theorem takenFor4_single (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} {d : U32}
-    (named : (takenFor4 s.host p).v4 = some d) :
-    ¬ IsBcast4 e4 d ∧ d.val / 268435456 < 14 ∧ d.val / 16777216 ≠ 0 ∧ d.val / 16777216 ≠ 127 := by
+    (named : (takenFor4 s.host p).v4 = some d) : SingleHost4 e4 d := by
   obtain ⟨_, unicast, quiet⟩ := takenFor4_unicast named
   rw [inv.reading.2.2.1] at quiet
-  simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
-  obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
-  refine ⟨?_, low, notZero, notLoop⟩
-  unfold bcast4 at quiet
-  rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
-  rintro (top | zero | ⟨cidr, inside, short, same⟩)
-  · omega
-  · exact notZero (by rw [zero]; rfl)
-  · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
+  exact .of_unicast unicast quiet
 
 /-- A datagram the wider host accepts for an address taken in is natively the host's own. -/
 theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
@@ -353,8 +344,7 @@ theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Sli
 theorem hostTaking4_local (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
     (long : 20 ≤ p.length)
     (own : (hostTaking4 c e4 e6 g4 g6 s.host p).local4 (destination4 p) = true) :
-    ¬ IsBcast4 e4 (wireDestination4 p) ∧ (wireDestination4 p).val / 2 ^ 28 < 14 ∧
-      (wireDestination4 p).val / 2 ^ 24 ≠ 0 ∧ (wireDestination4 p).val / 2 ^ 24 ≠ 127 := by
+    SingleHost4 e4 (wireDestination4 p) := by
   have word : (wireDestination4 p).val = be32 p 16 := by
     show (BitVec.ofNat 32 (be32 p 16)).toNat = _
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
@@ -369,7 +359,7 @@ theorem hostTaking4_local (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p 
     simpa using both
   rcases either with held | named
   · rw [octets, local4_hostOf_iff] at held
-    exact local4_facts { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 inv.cfgOk.at1280 _ held
+    exact .of_local (inv.cfgOk.at1280 (any := false)) held
   · obtain ⟨d, is, _⟩ := (Option.any_eq_true _ _).mp (show (takenFor4 s.host p).v4.any _ = true from named)
     obtain ⟨rfl, _, _, _⟩ := takenFor4_named.2.2 d is
     exact takenFor4_single inv is

@@ -542,9 +542,10 @@ theorem v4_expirable_of_zero
         rw [this, List.take_take, Nat.min_eq_left (by omega)]
         exact hdst4
       by_cases hsupp : Icmp4ErrorSuppressed false
-          (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
+          (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4).srcIsBroadcast
           ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩
-      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))
+      · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr fun _ _ response =>
+          absurd hsupp response.fields.not_suppressed))⟩))
       by_cases own : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧
           (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true
       · exact Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inr own)⟩))

@@ -157,7 +157,9 @@ theorem host_addrs_valid_loops : Ip.addrs_valid_loop0 hostAddrs4 true 0#usize = 
       step with h1 as ⟨_, e1⟩; subst e1
       step with h2 as ⟨_, e2⟩; subst e2
       have hok2 : (decide (hostV4.«prefix» > 32#u8) || decide (192#u32 = 0#u32) ||
-          decide (192#u32 = 127#u32) || decide (192#u32 >= 224#u32)) = false := by decide
+          decide (192#u32 = 127#u32) || decide (192#u32 >= 224#u32) ||
+          decide (hostV4.address = LINK_LOCAL_BROADCAST)) = false := by
+        rw [IpEffect.link_local_broadcast_eq]; decide
       simp only [hok2, Bool.false_eq_true, ↓reduceIte, bind_ok]
       have hp24 : hostV4.«prefix» = 24#u8 := rfl
       have hlt31 : (24#u8 : U8) < 31#u8 := by decide

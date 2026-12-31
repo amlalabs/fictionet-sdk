@@ -113,7 +113,7 @@ address of the host. -/
 theorem configOk_withTaken4 (valid : ConfigOk c e4 e6 g4 g6) (unicast : unicastSource4 d = true)
     (quiet : bcast4 e4 d = false) : ConfigOk (ownSources c) (withTaken4 e4 d) e6 g4 g6 := by
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
-  obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
+  obtain ⟨⟨⟨notZero, notLoop⟩, low⟩, notLinkLocal⟩ := unicast
   have no32 : ¬ (32#u8 : U8).val < 31 := by decide
   unfold bcast4 at quiet
   rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
@@ -136,6 +136,7 @@ theorem configOk_withTaken4 (valid : ConfigOk c e4 e6 g4 g6) (unicast : unicastS
           net_ne_zero := by simpa using notZero
           net_ne_loopback := by simpa using notLoop
           net_below_multicast := by show d.val / 16777216 < 224; omega
+          not_link_local_broadcast := notLinkLocal
           directed_ne_max := fun short => (no32 short).elim
           not_directed := fun f there short => by
             rcases List.mem_append.mp there with old' | new'

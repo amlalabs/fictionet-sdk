@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4Replay
 import StackProofs.Effect.AddressCount
 import IpLayer.Top.Routed.PathsHop
+import IpLayer.Top.HostAddresses
 
 /-! Concrete accepted-configuration witnesses for IPv4 static route order:
 installs two equal-prefix unexpired IPv4 rows differing in broadcast status
@@ -118,22 +119,6 @@ theorem orderWitness_not_noBcastTie_both_orders (exp : U64) (now : Nat) (hnow : 
   exact ⟨hCheck _ (by simp) (by simp) (by intro r hr; simp at hr; exact hr),
     hCheck _ (by simp) (by simp) (by intro r hr; simp at hr; exact hr.symm)⟩
 
-private theorem orderWitness_mask24 : mask4 24#u8 = ok 4294967040#u32 := by
-  obtain ⟨m, hm, hmbv⟩ := ok_of_spec (IpLayerRoutes.mask4_bv 24#u8)
-  have : m = 4294967040#u32 := UScalar.eq_of_val_eq (by
-    have h1 : m.bv = (4294967040#u32).bv := by rw [hmbv]; decide
-    exact congrArg BitVec.toNat h1)
-  rw [hm, this]
-
-private theorem orderWitness_src_shift : orderWitnessSrc4 >>> 24#i32 = ok 10#u32 := by
-  obtain ⟨y, hy, hyv, _⟩ := ok_of_spec
-    (U32.ShiftRight_IScalar_spec (x := orderWitnessSrc4) (y := 24#i32) (by decide) (by decide))
-  rw [hy]; congr 1; exact UScalar.eq_of_val_eq (by rw [hyv, Nat.shiftRight_eq_div_pow]; decide)
-
-private theorem orderWitness_add01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
-  obtain ⟨x, hx, hxv⟩ := ok_of_spec (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-  rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by simpa using hxv)
-
 private theorem orderWitness_array_take_slice {α : Type} {arr : Array α 8#usize} {len : Usize} {sl : Slice α}
     (h : core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice α)) arr { «end» := len } = ok sl)
@@ -177,55 +162,15 @@ private theorem orderWitness_redirect {before out : stackOn! lm im} {addrs6 : Ar
 theorem orderWitness_addrs_valid_true (s4 : Slice Cidr4) (s6 : Slice Cidr6)
     (hs4 : s4.val = [orderWitnessCidr4]) (hs6 : s6.val = []) :
     Ip.addrs_valid (ipMem im) s4 s6 = ok true := by
-  have hlen4 : Slice.len s4 = 1#usize := UScalar.eq_of_val_eq (by simp [Slice.len, hs4])
-  have hlen6 : Slice.len s6 = 0#usize := UScalar.eq_of_val_eq (by simp [Slice.len, hs6])
-  have hidx0 : Slice.index_usize s4 0#usize = ok orderWitnessCidr4 := by
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec s4 0#usize (by simp [Slice.length, hs4]))
-    have : x = orderWitnessCidr4 := by simpa [hs4] using hxv
-    rw [hx, this]
-  have hloop00 : Ip.addrs_valid_loop0_loop0 s4 true orderWitnessSrc4 0#usize = ok true := by
-    rw [Ip.addrs_valid_loop0_loop0]
-    simp only [hlen4, show (0#usize < 1#usize) = true by decide, Bool.and_true, ↓reduceIte,
-      hidx0, bind_ok, orderWitnessCidr4, show (24#u8 < 31#u8) = true by decide,
-      orderWitness_mask24, lift]
-    have hne : (orderWitnessSrc4 = ((orderWitnessSrc4 &&& 4294967040#u32) ||| (~~~ 4294967040#u32))) = false := by
-      decide
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, orderWitness_add01, bind_ok]
-    rw [Ip.addrs_valid_loop0_loop0]
-    simp [hlen4]
-  have hloop0 : Ip.addrs_valid_loop0 s4 true 0#usize = ok true := by
-    have hspec : Ip.addrs_valid_loop0 s4 true 0#usize ⦃ b => b = true ⦄ := by
-      rw [Ip.addrs_valid_loop0]
-      have hlt01 : ((0#usize < 1#usize) && true) = true := by decide
-      simp only [hlen4, hlt01, ↓reduceIte]
-      have h1 : Slice.index_usize s4 0#usize ⦃ e => e = orderWitnessCidr4 ⦄ := by rw [hidx0]; simp
-      have h2 : (orderWitnessCidr4.address >>> 24#i32) ⦃ x => x = 10#u32 ⦄ := by
-        change orderWitnessSrc4 >>> 24#i32 ⦃ _ ⦄; rw [orderWitness_src_shift]; simp
-      have h3 : mask4 24#u8 ⦃ m => m = 4294967040#u32 ⦄ := by rw [orderWitness_mask24]; simp
-      have h4 : Ip.addrs_valid_loop0_loop0 s4 true orderWitnessCidr4.address 0#usize ⦃ b => b = true ⦄ := by
-        change Ip.addrs_valid_loop0_loop0 s4 true orderWitnessSrc4 0#usize ⦃ _ ⦄; rw [hloop00]; simp
-      have h5 : (0#usize : Usize) + 1#usize ⦃ x => x = 1#usize ⦄ := by rw [orderWitness_add01]; simp
-      step with h1 as ⟨_, e1⟩; subst e1
-      step with h2 as ⟨_, e2⟩; subst e2
-      have hok2 : (decide (orderWitnessCidr4.«prefix» > 32#u8) || decide (10#u32 = 0#u32) ||
-          decide (10#u32 = 127#u32) || decide (10#u32 >= 224#u32)) = false := by decide
-      simp only [hok2, Bool.false_eq_true, ↓reduceIte, bind_ok]
-      have hp24 : orderWitnessCidr4.«prefix» = 24#u8 := rfl
-      have hlt31 : (24#u8 : U8) < 31#u8 := by decide
-      simp only [hp24, hlt31, ↓reduceIte]
-      step with h3 as ⟨_, e3⟩; subst e3
-      simp only [lift, bind_ok]
-      have hbcast_ne : ((orderWitnessCidr4.address &&& 4294967040#u32) ||| ~~~4294967040#u32) ≠ core.num.U32.MAX := by
-        unfold core.num.U32.MAX orderWitnessCidr4 orderWitnessSrc4; decide
-      simp only [hbcast_ne, ↓reduceIte, bind_ok]
-      step with h4 as ⟨_, e4⟩; subst e4
-      step with h5 as ⟨_, e5⟩; subst e5
-      rw [Ip.addrs_valid_loop0]
-      simp [hlen4]
-    obtain ⟨b, hb, rfl⟩ := ok_of_spec hspec; exact hb
-  unfold Ip.addrs_valid
-  rw [hloop0, bind_ok, Ip.addrs_valid_loop1]
-  simp [hlen6]
+  obtain ⟨answer, run, refused⟩ := IpLayerTop.addrs_valid_answers (ipMem im) s4 s6
+  cases answer with
+  | true => exact run
+  | false =>
+    exfalso
+    rcases refused.mp rfl with ⟨c, inside, no⟩ | ⟨_, inside, _⟩
+    · obtain rfl : c = orderWitnessCidr4 := by simpa [hs4] using inside
+      simp [IpLayerTop.NotForHosts4, IpLayerTop.BroadcastOf4, hs4, orderWitnessCidr4, orderWitnessSrc4] at no
+    · simp [hs6] at inside
 
 /-- Any returning `Stack.configure` call with `orderWitnessAddrs4`,
 `addrs4_len = 1#usize`, `addrs6_len = 0#usize`, and arbitrary `routing`

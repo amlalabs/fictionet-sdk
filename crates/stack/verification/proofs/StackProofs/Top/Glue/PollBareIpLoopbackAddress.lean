@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollStandardStackCopy
 import IpLayer.Top.Given.Split
+import IpLayer.Top.HostAddresses
 import IpLayer.Top.Given.Routing
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -31,13 +32,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem addr4_size : addr4Slice.len = 1#usize := rfl
-
-private theorem addr4_head : Slice.index_usize addr4Slice 0#usize = ok bareIpLoopbackCidr := by
-  obtain ⟨x, read, get⟩ := Library.ok_of_spec (Slice.index_usize_spec addr4Slice 0#usize (by decide))
-  have correct : x = bareIpLoopbackCidr := get
-  rwa [correct] at read
-
 theorem bare_ip_loopback_addr4_first_byte :
     (bareIpLoopbackCidr.address >>> 24#i32 : Result U32) = ok 192#u32 := by
   obtain ⟨x, run, value, _⟩ := Library.ok_of_spec
@@ -52,35 +46,17 @@ theorem bare_ip_loopback_addr4_top_nibble :
   have exactNibble : x = 12#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
   rwa [exactNibble] at run
 
-private theorem addr4_loop_done : Ip.addrs_valid_loop0 addr4Slice true 1#usize = ok true := by
-  rw [Ip.addrs_valid_loop0]
-  simp [addr4_size]
-
-private theorem check_broadcasts :
-    Ip.addrs_valid_loop0_loop0 addr4Slice true bareIpLoopbackCidr.address 0#usize = ok true := by
-  have done : Ip.addrs_valid_loop0_loop0 addr4Slice true bareIpLoopbackCidr.address 1#usize = ok true := by
-    rw [Ip.addrs_valid_loop0_loop0]
-    simp [addr4_size]
-  rw [Ip.addrs_valid_loop0_loop0]
-  simp only [addr4_size, show (0#usize : Usize) < 1#usize by decide, decide_true, Bool.and_true, ↓reduceIte,
-    addr4_head, Std.bind_ok, show ¬ bareIpLoopbackCidr.prefix < 31#u8 by decide,
-    StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, done]
-
 private theorem addr4_valid (im : IpMemory) :
     Ip.addrs_valid (ipMem im) addr4Slice (initEmptySlice Cidr6) = ok true := by
-  have first : Ip.addrs_valid_loop0 addr4Slice true 0#usize = ok true := by
-    rw [Ip.addrs_valid_loop0]
-    simp only [addr4_size, show (0#usize : Usize) < 1#usize by decide, decide_true, Bool.and_true,
-      ↓reduceIte, addr4_head, Std.bind_ok, bare_ip_loopback_addr4_first_byte,
-      show ¬ bareIpLoopbackCidr.prefix > 32#u8 by decide,
-      show (192#u32 : U32) ≠ 0#u32 by decide, show (192#u32 : U32) ≠ 127#u32 by decide,
-      show ¬ (192#u32 : U32) ≥ 224#u32 by decide, decide_false, Bool.or_self, Bool.false_eq_true,
-      show ¬ bareIpLoopbackCidr.prefix < 31#u8 by decide,
-      check_broadcasts, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, addr4_loop_done]
-  unfold Ip.addrs_valid
-  apply thenOk first
-  rw [Ip.addrs_valid_loop1]
-  simp [initEmptySlice, Slice.len, Slice.from_val]
+  obtain ⟨answer, run, refused⟩ := IpLayerTop.addrs_valid_answers (ipMem im) addr4Slice (initEmptySlice Cidr6)
+  cases answer with
+  | true => exact run
+  | false =>
+    exfalso
+    rcases refused.mp rfl with ⟨c, inside, no⟩ | ⟨_, inside, _⟩
+    · obtain rfl : c = bareIpLoopbackCidr := by simpa [addr4Slice, Slice.from_val] using inside
+      simp [IpLayerTop.NotForHosts4, IpLayerTop.BroadcastOf4, addr4Slice, Slice.from_val, bareIpLoopbackCidr] at no
+    · simp [initEmptySlice, Slice.from_val] at inside
 
 private def cidrs : Array Cidr4 8#usize :=
   Array.make 8#usize [bareIpLoopbackCidr, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4, NO_CIDR4]

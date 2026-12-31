@@ -507,7 +507,8 @@ theorem may_answer {cfg : HostConfig} (cast : ∀ a, cfg.broadcast4 a = (a == [1
     · exact absurd (show v4FragmentOffset (datagram4 toClosedPort) ≠ 0 from h) (by decide)
     · exact absurd (show v4IsThisNetwork (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))) from h) (by unfold v4IsThisNetwork; decide)
     · exact absurd (show v4IsLoopback (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))) from h) (by unfold v4IsLoopback; decide)
-    · have h : cfg.broadcast4 (natBytes 4 (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))).toNat) = true := h
+    · have h : (cfg.broadcast4 (natBytes 4 (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))).toNat) ||
+          linkLocalBroadcast4 (natBytes 4 (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))).toNat)) = true := h
       rw [cast] at h
       exact absurd h (by decide)
     · exact absurd (show v4IsLimitedBroadcast (BitVec.ofNat 32 (v4Src (datagram4 toClosedPort))) from h) (by unfold v4IsLimitedBroadcast; decide)

@@ -77,10 +77,10 @@ theorem broadcastOf4_iff (c : Cidr4) (a : Nat) :
 theorem addr4Ok_iff (all : List Cidr4) (c : Cidr4) : Addr4Ok all c ↔ ¬ NotForHosts4 all c := by
   simp only [NotForHosts4, broadcastOf4_iff, not_or, not_and, not_exists, not_lt, not_le]
   constructor
-  · rintro ⟨size, zero, loop, below, limited, others⟩
-    exact ⟨size, zero, loop, below, fun short same => limited short same.symm, others⟩
-  · rintro ⟨size, zero, loop, below, limited, others⟩
-    exact ⟨size, zero, loop, below, fun short same => limited short same.symm, others⟩
+  · rintro ⟨size, zero, loop, below, linkLocal, limited, others⟩
+    exact ⟨size, zero, loop, below, fun short same => limited short same.symm, linkLocal, others⟩
+  · rintro ⟨size, zero, loop, below, limited, linkLocal, others⟩
+    exact ⟨size, zero, loop, below, linkLocal, fun short same => limited short same.symm, others⟩
 
 /-- Two addresses agree under the mask of a prefix exactly when their network numbers are the same. -/
 theorem same_network4_iff (a b : BitVec 32) (length : Nat) (fits : length ≤ 32) :

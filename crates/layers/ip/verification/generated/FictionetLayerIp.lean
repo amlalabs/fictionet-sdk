@@ -123,6 +123,7 @@ public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Refused_Insts_CoreCmpPartialEqRefused_eq
 public import FictionetLayerIp.Groups.refusal_of
 public import FictionetLayerIp.Groups.UDP
+public import FictionetLayerIp.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.Configured6
@@ -199,7 +200,6 @@ public import FictionetLayerIp.Groups.Host_sends_from6
 public import FictionetLayerIp.Groups.Host_owed_hop6
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_broadcast4_loop
-public import FictionetLayerIp.Groups.v4_LINK_LOCAL_BROADCAST
 public import FictionetLayerIp.Groups.v4_broadcast_hop4
 public import FictionetLayerIp.Groups.Host_gateway4_hop
 public import FictionetLayerIp.Groups.routes_default4_loop
@@ -344,6 +344,7 @@ public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_may_report4
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_deliver
+public import FictionetLayerIp.Groups.v4_broadcast_everywhere4
 public import FictionetLayerIp.Groups.v4_classify4
 public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public import FictionetLayerIp.Groups.v4_Host_addressed4_from_loop

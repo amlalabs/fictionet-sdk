@@ -15,6 +15,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.Host_has_group4
 public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_broadcast_everywhere4
 public import FictionetLayerIp.Groups.v4_classify4
 public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public section
@@ -403,10 +404,10 @@ def v4.Host.addressed4_from
   Result v4.Cast4
   := do
   let i ← source >>> 28#i32
+  let b ← v4.broadcast_everywhere4 source
   let i1 ← source >>> 24#i32
   let i2 ← destination >>> 24#i32
-  if (((i = 14#u32) || (source = core.num.U32.MAX)) || (i1 = 127#u32)) || (i2 =
-    127#u32)
+  if (((i = 14#u32) || b) || (i1 = 127#u32)) || (i2 = 127#u32)
   then ok v4.Cast4.Not
   else
     let cast ←

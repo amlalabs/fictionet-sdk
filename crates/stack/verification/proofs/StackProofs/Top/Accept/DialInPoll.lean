@@ -224,7 +224,7 @@ theorem StandsWith.known_came (stands : StandsWith o s n before m g r) (came : A
       ∃ (packet : Slice U8) (whole : List U8), LinkHands at_.ifaceState.stack frame packet ∧ whole <+: packet.val ∧
         AnswersSyn d.toFlow seq theirs whole ∧
         word whole 34 = word (segmentIn false (packetIn s.medium frame.val)) 14 := by
-  obtain ⟨holds, -, other, one, -, -, -, syn, inside, seq, theirs, _, carries, is, length, fits, wire, answers⟩ := came
+  obtain ⟨takes, -, -, -, -, syn, inside, seq, theirs, _, carries, is, length, fits, wire, answers⟩ := came
   cases read.symm.trans is
   have moved := (List.drop_sublist_drop_left _ (Nat.le_max_right ..)).subset inside
   have first : octet (packetIn s.medium frame.val) 0 = 0x45 := by
@@ -239,7 +239,7 @@ theorem StandsWith.known_came (stands : StandsWith o s n before m g r) (came : A
       exact stands.hands_ethernet medium (fits.trans (Nat.min_le_left ..)) length typed
         (to_.trans (stands.from_ medium syn moved _ _ carries)) here
   refine ⟨syn.1, seq, _, theirs, ⟨syn.2, (List.drop_sublist_drop_left _ (Nat.le_max_left ..)).subset inside, carries, rfl⟩,
-    ⟨holds, other, one⟩, packet, _, up, by rw [same]; exact List.take_prefix .., answers, ?_⟩
+    takes, packet, _, up, by rw [same]; exact List.take_prefix .., answers, ?_⟩
   rw [show segmentIn false (packetIn s.medium frame.val) = (packetIn s.medium frame.val).drop 20 by simp [segmentIn, first]]
   simp [word, octet]
 
@@ -255,7 +255,7 @@ theorem StandsWith.known_taken (stands : StandsWith o s n before m g r) (finishe
       NameAnswered Memory set.tcp.host d.nm irs edge (word (segmentIn false (packetIn s.medium frame.val)) 14) := by
   obtain ⟨_, _, _, _, went, takes, _, _, up, cut, answers, offers⟩ := stands.known_came came read here
   exact ⟨_, _, _, _, _, went,
-    offers ▸ stands.answer_taken finished ran dialled came.2.2.2.2.2.2.1 outside apart went takes up cut answers here synced run⟩
+    offers ▸ stands.answer_taken finished ran dialled came.2.2.2.2.1 outside apart went takes up cut answers here synced run⟩
 
 /-- Without a further frame it stays so. -/
 theorem answered_on {a b : p.State} {irs edge offered : Nat} (reached : PublicReached p a m) (there : PublicReached p b next)

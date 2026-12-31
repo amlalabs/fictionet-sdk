@@ -3,6 +3,8 @@ import Ip.Facts.Routing
 import IpLayer.Lemmas.SpecFields.Routing
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Effect.Host.AnyIp
+import IpLayer.Effect.IsUnicast4
+import IpLayer.Effect.V4.BroadcastEverywhere4
 import IpLayer.Top.Routes.Select4
 import IpLayer.Top.Routes.Select6
 
@@ -31,22 +33,9 @@ theorem mask4_bv (p : U8) :
 
 theorem is_unicast4_spec (a : U32) :
     routes.is_unicast4 a ⦃ b => b = true ↔ validUnicast4 a.bv ⦄ := by
-  unfold routes.is_unicast4 validUnicast4
-  step as ⟨i, hi, _⟩
-  step as ⟨i1, hi1, _⟩
-  have h1 : i.val = a.val / 2 ^ 24 := by rw [hi, Nat.shiftRight_eq_div_pow]
-  have h2 : i1.val = a.val / 2 ^ 28 := by rw [hi1, Nat.shiftRight_eq_div_pow]
-  have hbv : a.bv.toNat = a.val := rfl
-  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, hbv]
-  constructor
-  · rintro ⟨⟨hne0, hne127⟩, hlt14⟩
-    refine ⟨fun e => hne0 (UScalar.eq_of_val_eq (by rw [h1, e]; rfl)),
-            fun e => hne127 (UScalar.eq_of_val_eq (by rw [h1, e]; rfl)),
-            by rw [← h2]; scalar_tac⟩
-  · rintro ⟨h0, h127, h14⟩
-    refine ⟨⟨fun e => h0 (by rw [← h1, e]; rfl),
-             fun e => h127 (by rw [← h1, e]; rfl)⟩,
-            by scalar_tac⟩
+  rw [IpEffect.is_unicast4_run, WP.spec_ok, decide_eq_true_eq]
+  simp only [validUnicast4, ne_eq, IpEffect.link_local_broadcast_bv]
+  rfl
 
 /-! ## Static CIDR Routing (LPM + Expiry) -/
 

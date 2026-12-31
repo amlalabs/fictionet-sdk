@@ -1,4 +1,6 @@
 import DatagramsInterface.Effect.ErroredCoherence
+import IpLayer.Effect.IsUnicast4
+import IpLayer.Effect.V4.BroadcastEverywhere4
 import IpLayer.Effect.V4.SourceAllowedByPrefix4
 import Ipv4Decode
 import IpLayer.Effect.V4.SourceRouted
@@ -692,7 +694,7 @@ def PrefixRejects4 (loopback : Bool) (source : U32) (entry : Cidr4) : Prop :=
 
 /-- The source is bad for IPv4 arrival against `e4`. -/
 def SrcBad4 (e4 : List Cidr4) (loopback : Bool) (s d : U32) : Prop :=
-  (s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
+  (s.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 s) ∨ s.val / 16777216 = 127 ∨ d.val / 16777216 = 127 ∨
     ∃ e ∈ e4, PrefixRejects4 loopback s e
 
 /-- The destination is one of `e4`'s addresses. -/
@@ -800,28 +802,6 @@ theorem acquired4_loop_spec (c : Config) (len : Usize) (src dst : U32) (addresse
         have : ¬ i.val < len.val := live
         omega
       simp [live, empty, WP.spec_ok]
-
-theorem unicast4_native (dst : U32) :
-    routes.is_unicast4 dst = ok (decide
-      (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)) := by
-  unfold routes.is_unicast4
-  obtain ⟨s, run, val, _⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 24#i32) (by decide) (by decide))
-  obtain ⟨t, run', val', _⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 28#i32) (by decide) (by decide))
-  rw [Nat.shiftRight_eq_div_pow] at val val'
-  rw [run, bind_ok, run', bind_ok]
-  congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
-  have h0 : s = 0#u32 ↔ s.val = 0 :=
-    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-  have h127 : s = 127#u32 ↔ s.val = 127 :=
-    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-  simp only [Ne, h0, h127]
-  change (s.val ≠ 0 ∧ s.val ≠ 127) ∧ t.val < 14 ↔ _
-  rw [val, val', and_assoc]
-  rfl
 
 def classify4F (cast : v4.Cast4) (e : Cidr4) (d : U32) : v4.Cast4 :=
   match cast with

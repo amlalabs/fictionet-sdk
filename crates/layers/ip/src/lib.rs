@@ -116,6 +116,10 @@ pub type Send = IpSend<u32, ()>;
 /// UDP's protocol number (RFC 768).
 const UDP: u8 = 17;
 
+/// 169.254.255.255, "the broadcast address for the Link-Local prefix" (RFC
+/// 3927 section 2.6.2).
+const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
+
 /// The most octets a 16-bit length field says.
 ///
 /// RFC 791 3.1: "Total Length is the length of the datagram ... in octets,
@@ -2576,7 +2580,8 @@ impl<M: Memory> Ip<M> {
     /// Whether a host may hold the IPv4 and IPv6 address lists `addrs4` and
     /// `addrs6` (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5 and 2.7):
     /// no IPv4 address in 0/8, 127/8 or 224/4 or above, none a directed
-    /// broadcast of the list, no prefix over 32 or subnet broadcast of
+    /// broadcast of the list or that of the link-local prefix (RFC 3927
+    /// section 2.6.2), no prefix over 32 or subnet broadcast of
     /// 255.255.255.255; no IPv6 address multicast, `::` or `::1`, no prefix
     /// over 128. The one rule for `Ip::build`, [`Host::add4`],
     /// [`Host::add6`] and the stack's reconfiguration.
@@ -2587,7 +2592,12 @@ impl<M: Memory> Ip<M> {
         while (i < addrs4.len()) & ok {
             let e = addrs4[i];
             let first = e.address >> 24;
-            if (e.prefix > 32) | (first == 0) | (first == 127) | (first >= 224) {
+            if (e.prefix > 32)
+                | (first == 0)
+                | (first == 127)
+                | (first >= 224)
+                | (e.address == LINK_LOCAL_BROADCAST)
+            {
                 ok = false;
             }
             if ok && e.prefix < 31 {

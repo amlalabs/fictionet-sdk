@@ -67,9 +67,10 @@ theorem CameInside.accepted4 (inside : CameInside mem c₀ h s st now (.input (.
     rw [from_]
     refine (validSource4_hostOf_iff h.config h.addresses4 h.addresses6 h.groups4 h.groups6 _).mpr ?_
     have low := here.low
-    rintro ((group | all) | loop | directed)
+    rintro ((group | all | linkLocal) | loop | directed)
     · omega
     · omega
+    · exact here.notLinkLocal linkLocal
     · exact here.notLoop loop
     · exact here.narrow (.inr (.inr directed))
 

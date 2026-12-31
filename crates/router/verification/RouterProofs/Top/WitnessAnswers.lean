@@ -119,12 +119,13 @@ private theorem witness_may_hold (s2 : Slice fictionet_layer_ip.Cidr4)
     rcases hbad with ⟨c, hc, hnot⟩ | ⟨_, hc, _⟩
     · simp only [List.mem_singleton] at hc; subst hc
       unfold IpLayerTop.NotForHosts4 IpLayerTop.BroadcastOf4 at hnot; dsimp only at hnot
-      rcases hnot with h1 | h2 | h3 | h4 | h5 | ⟨other, ho, h6⟩
+      rcases hnot with h1 | h2 | h3 | h4 | h5 | linkLocal | ⟨other, ho, h6⟩
       · rw [hp24] at h1; omega
       · rw [hval] at h2; omega
       · rw [hval] at h3; omega
       · rw [hval] at h4; omega
       · rw [hval, hp24] at h5; omega
+      · rw [hval] at linkLocal; omega
       · simp only [List.mem_singleton] at ho; subst ho
         rw [hval, hp24] at h6; omega
     · cases hc
@@ -225,7 +226,7 @@ private theorem witness_are_sound_ok (sRoutes : Slice RouteBy)
       unfold FictionetSpec.Ip.validUnicast4
       have hbv : (core.num.U32.from_be_bytes (Array.make 4#usize [10#u8, 0#u8, 0#u8, 2#u8])).bv.toNat =
           167772162 := hval2
-      rw [hbv]; omega)
+      simp [IpEffect.link_local_broadcast_bv, hbv, hval2])
     rwa [ht] at hb1
   obtain ⟨b2, hb2⟩ := Effect.Kinds.is_group_ok (ipv4 10#u8 0#u8 1#u8 0#u8)
   have hnotbad : ¬ (((¬ true) || (¬ (true || b2))) = true) := by cases b2 <;> decide

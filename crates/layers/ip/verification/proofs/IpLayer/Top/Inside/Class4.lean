@@ -45,7 +45,7 @@ theorem addressed4_inside {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   obtain ⟨takes, quiet⟩ := own.resolve_left held
   have plain := unicast takes
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at plain
-  obtain ⟨⟨notZero, -⟩, low⟩ := plain
+  obtain ⟨⟨⟨notZero, -⟩, low⟩, -⟩ := plain
   have noBroadcast : ¬ IsBcast4 view.addresses4 d := by
     simp only [bcast4, Bool.or_eq_false_iff, decide_eq_false_iff_not, List.any_eq_false, decide_eq_true_eq] at quiet
     rintro (all | zero | ⟨e, inside, is⟩)

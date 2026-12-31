@@ -15,15 +15,14 @@ use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 use crate::id4::Tuple;
 use crate::reasm::{Key, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
-use crate::{Above, Acquiring, Address, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
+use crate::{
+    Above, Acquiring, Address, Cidr4, Host, Ip, LINK_LOCAL_BROADCAST, Memory, Refused, UDP, mask4,
+};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = ipv4::HEADER_MIN;
 /// ICMP's protocol number.
 const ICMP: u8 = 1;
-/// 169.254.255.255, "the broadcast address for the Link-Local prefix" (RFC
-/// 3927 section 2.6.2).
-const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
 
 /// The header of a datagram `p` that came for this host, when it is one it
 /// takes: one the IPv4 codec reads on delivery (RFC 1122 sections 3.2.1.1
@@ -174,7 +173,7 @@ impl<M: Memory> Host<M> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn addressed4_from(&self, source: u32, destination: u32, link: LinkCast, own: bool) -> Cast4 {
         if (source >> 28 == 14)
-            | (source == u32::MAX)
+            | broadcast_everywhere4(source)
             | (source >> 24 == 127)
             | (destination >> 24 == 127)
         {
@@ -363,7 +362,7 @@ impl<M: Memory> Host<M> {
             | is_fragment(h)
             | !is_unicast4(h.destination)
             | (h.source >> 28 == 14)
-            | (h.source == u32::MAX)
+            | broadcast_everywhere4(h.source)
             | (h.source >> 24 == 127)
         {
             return false;
@@ -504,6 +503,18 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
         at += 1;
     }
     bad
+}
+
+/// Whether `address` is a broadcast address at every host: the limited one, or
+/// the one of the link-local prefix. Both end in 255.255, so one compare
+/// answers for almost every packet.
+#[allow(
+    clippy::inline_always,
+    reason = "asked for the source of every packet that arrives"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+const fn broadcast_everywhere4(address: u32) -> bool {
+    address & 0xffff == 0xffff && (address == u32::MAX || address == LINK_LOCAL_BROADCAST)
 }
 
 /// Whether the link sends a datagram whose next hop is `address` to its

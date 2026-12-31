@@ -30,7 +30,7 @@ def v4.broadcast_hop4
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  if address = v4.LINK_LOCAL_BROADCAST
+  if address = LINK_LOCAL_BROADCAST
   then _root_.Counted.C.pure true
   else v4.broadcast4 memoryMemoryInst host address
 

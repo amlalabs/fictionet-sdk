@@ -70,6 +70,7 @@ structure Addr4Ok (e4 : List Cidr4) (e : Cidr4) : Prop where
   net_ne_zero : e.address.val / 16777216 ≠ 0
   net_ne_loopback : e.address.val / 16777216 ≠ 127
   net_below_multicast : e.address.val / 16777216 < 224
+  not_link_local_broadcast : e.address.val ≠ 2852061183
   directed_ne_max : (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295)
   not_directed : ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat
 
@@ -78,7 +79,7 @@ structure Addr4Ok (e4 : List Cidr4) (e : Cidr4) : Prop where
   and `≤ 65535`;
 * positive default TTL/hop limit and positive IPv4 reassembly timeout;
 * `any_ip = false`;
-* valid IPv4 unicast addresses (not `0/8`, `127/8`, `≥ 224/4`, not any
+* valid IPv4 unicast addresses (not `0/8`, `127/8`, `≥ 224/4`, 169.254.255.255, not any
   configured directed broadcast, directed broadcast ≠ `255.255.255.255`,
   prefix ≤ 32);
 * valid IPv6 unicast addresses (prefix ≤ 128, non-multicast, non-unspecified,

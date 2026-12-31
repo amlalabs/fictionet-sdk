@@ -48,12 +48,13 @@ theorem intact_taken {addressing : iface.Addressing} {d : Dial} (intact : Intact
     (single : valueOf d.remote.address / 2 ^ 24 ≠ 127 ∧ valueOf d.remote.address / 2 ^ 28 ≠ 14 ∧
       valueOf d.remote.address ≠ 2 ^ 32 - 1) : TakenPacket (heldBy addressing false) frame := by
   obtain ⟨here, there, first, total, least, whole, -, -, sum, from_, to_, -⟩ := intact
-  obtain ⟨⟨own, held, isOwn⟩, elsewhere, wide⟩ := takes
+  obtain ⟨⟨own, held, isOwn⟩, elsewhere, wide, notLinkLocal⟩ := takes
   rw [here] at held
   have peer := long_of_address there from_
   rw [← peer] at single
-  refine ⟨first, total.le, by omega, whole, sum, ?_, single, ?_, fun c inside shares short all => wide
-    ⟨there, c, inside, short, ?_⟩⟩
+  refine ⟨first, total.le, by omega, whole, sum, ?_,
+    ⟨single.1, single.2.1, single.2.2, fun is => notLinkLocal ⟨there, peer.symm.trans is⟩⟩, ?_,
+    fun c inside shares short all => wide ⟨there, c, inside, short, ?_⟩⟩
   · rw [long_of_address here to_]
     exact List.mem_map.mpr ⟨own, held, isOwn⟩
   · intro among

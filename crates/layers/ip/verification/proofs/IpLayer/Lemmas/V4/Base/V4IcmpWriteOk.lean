@@ -226,27 +226,28 @@ theorem addressed4_from_spec
         else .Not ⦄ := by
   unfold v4.Host.addressed4_from
   step as ⟨i, hi, _⟩
+  rw [IpEffect.broadcast_everywhere4_run, bind_ok]
   step as ⟨i1, hi1, _⟩
   step as ⟨i2, hi2, _⟩
   have eiv : i.val = s.val / 268435456 := by rw [hi, Nat.shiftRight_eq_div_pow]
   have ei1v : i1.val = s.val / 16777216 := by rw [hi1, Nat.shiftRight_eq_div_pow]
   have ei2v : i2.val = d.val / 16777216 := by rw [hi2, Nat.shiftRight_eq_div_pow]
-  by_cases hbad : (((i = 14#u32) || (s = core.num.U32.MAX)) || (i1 = 127#u32)) || (i2 = 127#u32)
+  by_cases hbad : (((i = 14#u32) || decide (IpEffect.BroadcastEverywhere4 s)) || (i1 = 127#u32)) || (i2 = 127#u32)
   · simp only [hbad, ↓reduceIte, WP.spec_ok]
     have hsb : SrcBad4 e4 own s d := by
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hbad
       rcases hbad with ((h | h) | h) | h
       · left; left; rw [← eiv, h]; rfl
-      · left; right; rw [h]; rfl
+      · left; right; exact h
       · right; left; rw [← ei1v, h]; rfl
       · right; right; left; rw [← ei2v, h]; rfl
     simp [hsb]
   · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
-    have hnb : ¬ ((s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨
+    have hnb : ¬ ((s.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 s) ∨ s.val / 16777216 = 127 ∨
         d.val / 16777216 = 127) := by
       rintro ((h | h) | h | h)
       · exact hbad (by simp only [Bool.or_eq_true, decide_eq_true_eq]; left; left; left; exact UScalar.eq_of_val_eq (by rw [eiv, h]; rfl))
-      · exact hbad (by simp only [Bool.or_eq_true, decide_eq_true_eq]; left; left; right; exact UScalar.eq_of_val_eq (by rw [h]; rfl))
+      · exact hbad (by simp only [Bool.or_eq_true, decide_eq_true_eq]; left; left; right; exact h)
       · exact hbad (by simp only [Bool.or_eq_true, decide_eq_true_eq]; left; right; exact UScalar.eq_of_val_eq (by rw [ei1v, h]; rfl))
       · exact hbad (by simp only [Bool.or_eq_true, decide_eq_true_eq]; right; exact UScalar.eq_of_val_eq (by rw [ei2v, h]; rfl))
     have hmax : core.num.U32.MAX.val = 4294967295 := by decide
@@ -425,6 +426,12 @@ theorem limited4_natBytes (x : U32) : limited4 (natBytes 4 x.val) = true ↔ x.v
   simp only [limited4, beq_iff_eq, hm]
   exact ⟨fun h => natBytes4_inj x.val 4294967295 (u32_lt x) (by omega) h, fun h => by rw [h]⟩
 
+theorem linkLocalBroadcast4_natBytes (x : U32) :
+    linkLocalBroadcast4 (natBytes 4 x.val) = true ↔ x.val = 2852061183 := by
+  have bytes : ([169, 254, 255, 255] : List UInt8) = natBytes 4 2852061183 := by decide
+  simp only [linkLocalBroadcast4, beq_iff_eq, bytes]
+  exact ⟨fun h => natBytes4_inj x.val 2852061183 (u32_lt x) (by omega) h, fun h => by rw [h]⟩
+
 theorem loopback4_natBytes (x : U32) : loopback4 (natBytes 4 x.val) = true ↔ x.val / 16777216 = 127 := by
   unfold loopback4
   have h0 : byteAt (natBytes 4 x.val) 0 = x.val / 16777216 := by
@@ -456,21 +463,23 @@ theorem broadcastTo4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 theorem validSource4_hostOf_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (s : U32) :
     validSource4 (hostOf c e4 e6 g4 g6) (natBytes 4 s.val) = true ↔
-      ¬ ((s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨
+      ¬ ((s.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 s) ∨ s.val / 16777216 = 127 ∨
         ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val) := by
   unfold validSource4
   simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
-    limited4_natBytes, broadcast4_hostOf_iff, multicast4_natBytes, loopback4_natBytes]
+    limited4_natBytes, linkLocalBroadcast4_natBytes, broadcast4_hostOf_iff, multicast4_natBytes, loopback4_natBytes]
   constructor
-  · rintro ⟨⟨⟨hnlim, hnbc⟩, hnmc⟩, hnlb⟩
-    rintro ((hmc | hlim) | h127 | hdir)
+  · rintro ⟨⟨⟨⟨hnlim, hnll⟩, hnbc⟩, hnmc⟩, hnlb⟩
+    rintro ((hmc | hlim | hll) | h127 | hdir)
     · exact hnmc hmc
     · exact hnlim hlim
+    · exact hnll hll
     · exact hnlb h127
     · exact hnbc hdir
   · intro h
-    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-    · intro hlim; exact h (Or.inl (Or.inr hlim))
+    refine ⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+    · intro hlim; exact h (Or.inl (Or.inr (Or.inl hlim)))
+    · intro hll; exact h (Or.inl (Or.inr (Or.inr hll)))
     · intro hdir; exact h (Or.inr (Or.inr hdir))
     · intro hmc; exact h (Or.inl (Or.inl hmc))
     · intro hlb; exact h (Or.inr (Or.inl hlb))
@@ -479,7 +488,7 @@ theorem validReceivedSource4_hostOf_iff (c : Config) (e4 : List Cidr4)
     (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (s : U32) :
     validSource4InProfile (hostOf c e4 e6 g4 g6) (natBytes 4 s.val)
         (hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ↔
-      ¬ ((s.val / 268435456 = 14 ∨ s.val = 4294967295) ∨ s.val / 16777216 = 127 ∨
+      ¬ ((s.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 s) ∨ s.val / 16777216 = 127 ∨
         ∃ e ∈ e4, PrefixRejects4 c.loopback s e) := by
   have rejects : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = !c.loopback := rfl
   rw [rejects]

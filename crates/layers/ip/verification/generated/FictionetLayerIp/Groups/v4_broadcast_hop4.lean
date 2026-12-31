@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_broadcast4_loop
-public import FictionetLayerIp.Groups.v4_LINK_LOCAL_BROADCAST
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +39,7 @@ def v4.broadcast_hop4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (address : Std.U32) :
   Result Bool
   := do
-  if address = v4.LINK_LOCAL_BROADCAST
+  if address = LINK_LOCAL_BROADCAST
   then ok true
   else v4.broadcast4 memoryMemoryInst host address
 

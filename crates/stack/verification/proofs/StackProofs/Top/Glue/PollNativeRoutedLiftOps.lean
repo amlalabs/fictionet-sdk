@@ -130,7 +130,7 @@ theorem ipNativeRoutedInv_path_report_v4
       (by rw [hcfg]; exact hmtuLo) (by rw [hcfg]; exact hmtuHi) hpay (by omega) entries view
       (fun row hm hne => floor row (List.mem_of_mem_take hm) hne)
   let c4 : Whole.Pmtu4Cache :=
-    if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+    if Whole.unicast4 dst.bv
     then q.pmtu4.learnAt s.host.config.mtu.val dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val
       s.host.now.val
     else q.pmtu4
@@ -146,9 +146,9 @@ theorem ipNativeRoutedInv_path_report_v4
     unfold Whole.PathReported; rw [hr6]; simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨trivial, ?_⟩
     rw [haddr, hmtu4, hrm]
-    by_cases hu : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
-    · rw [ite_eq_left (show Whole.unicast4 dst.bv from hu)]; exact ite_eq_left hu
-    · rw [ite_eq_right (show ¬ Whole.unicast4 dst.bv from hu)]; exact ite_eq_right hu
+    by_cases hu : Whole.unicast4 dst.bv
+    · rw [ite_eq_left hu]; exact ite_eq_left hu
+    · rw [ite_eq_right hu]; exact ite_eq_right hu
   · refine { hinv with
       pmax := hinv.pmax.frame rfl rfl rfl
       routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
@@ -156,7 +156,7 @@ theorem ipNativeRoutedInv_path_report_v4
     · show IpLayerPmtu.estimates4 c4 =
         IpLayerPmtu.ipv4CacheAtN updated s.host.path_mtu_entries.1.val q.aged s.host.config.path_mtu_expiry_ms.1
       rw [aged, ← IpLayerPmtu.ipv4CacheAt_eq_N, cacheEq']
-      by_cases hu : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
+      by_cases hu : Whole.unicast4 dst.bv
       · show IpLayerPmtu.estimates4 (if _ then _ else _) = _
         rw [ite_eq_left hu, ite_eq_left hu, IpLayerPmtu.estimates4_learnAt, est0]
       · show IpLayerPmtu.estimates4 (if _ then _ else _) = _

@@ -1,4 +1,5 @@
 import IpLayer.Top.RouteEnds
+import StackProofs.Top.Glue.PollBareIpLoopbackClass4
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import IpLayer.Lemmas.V4.Base.Taken
 import Ip.Facts.EncodeUnique
@@ -113,33 +114,6 @@ theorem bare_ip_loopback_decode_ipv4 (frame : Slice U8) (packet : Ipv4Datagram)
       post.destination_eq.trans dst.symm⟩
 
 private abbrev addr := bareIpLoopbackCidr.address
-
-/-- Native IPv4 classification accepts the configured local address as both
-source and destination on the loopback host. -/
-theorem bare_ip_loopback_classify_ipv4 {im : IpMemory} (h : StackHost im)
-    (count : h.v4_len = 1#usize) (head : h.v4.val[0]? = some bareIpLoopbackCidr)
-    (loopback : h.config.loopback = true) :
-    v4.Host.addressed4 (ipMem im) h addr addr .Unicast = ok .Ours := by
-  have entry : Slice.index_usize h.v4.to_slice 0#usize = ok bareIpLoopbackCidr := by
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice]
-    have first : h.v4.val[(0#usize : Usize).val]? = some bareIpLoopbackCidr := head
-    rw [first]
-  have top : addr >>> 28#i32 = ok 12#u32 := bare_ip_loopback_addr4_top_nibble
-  have first := bare_ip_loopback_addr4_first_byte
-  have allowed : v4.source_allowed_by_prefix4 bareIpLoopbackCidr addr true = ok true := by
-    have broadcast : v4.broadcast_of bareIpLoopbackCidr = ok none := by
-      unfold v4.broadcast_of bareIpLoopbackCidr
-      rfl
-    simp [v4.source_allowed_by_prefix4, broadcast]
-  have ours : v4.classify4 .Not bareIpLoopbackCidr addr = ok .Ours := by
-    simp [v4.classify4]
-  unfold v4.Host.addressed4 v4.Host.addressed4_from
-  simp [top, first, count, show addr ≠ core.num.U32.MAX by decide,
-    show addr ≠ 0#u32 by decide, show addr ≠ 3758096385#u32 by decide]
-  conv_lhs => rw [v4.Host.addressed4_from_loop.eq_def]
-  simp [entry, loopback, allowed, ours, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
-  rw [v4.Host.addressed4_from_loop.eq_def]
-  simp
 
 private theorem packet_prefix_all (frame : Slice U8) :
     core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := frame.len } frame = ok frame := by

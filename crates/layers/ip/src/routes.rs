@@ -2,7 +2,7 @@
 //! section 5.2.4.3, RFC 4632 section 5.1), and IPv6/IPv4 source address
 //! selection (RFC 6724 sections 2.2, 3.1, and 5).
 
-use crate::{Cidr4, Cidr6, mask4, mask6};
+use crate::{Cidr4, Cidr6, LINK_LOCAL_BROADCAST, mask4, mask6};
 
 /// How many static routes of each family an interface holds by default
 /// (`Limits::routes4`, `Limits::routes6`).
@@ -58,11 +58,14 @@ pub const NO_ROUTE6: Route6 = Route6 {
 
 /// Whether `address` is a valid IPv4 unicast address.
 ///
-/// Excludes 0/8, 127/8, multicast (224/4), and class E / limited broadcast
-/// (240/4).
+/// Excludes 0/8, 127/8, multicast (224/4), class E / limited broadcast (240/4),
+/// and the broadcast address of the link-local prefix.
 #[must_use]
 pub const fn is_unicast4(address: u32) -> bool {
-    (address >> 24 != 0) & (address >> 24 != 127) & (address >> 28 < 14)
+    (address >> 24 != 0)
+        & (address >> 24 != 127)
+        & (address >> 28 < 14)
+        & (address != LINK_LOCAL_BROADCAST)
 }
 
 /// Whether `address` is a valid IPv6 unicast address.

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerIp.Groups.mask4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,8 +64,8 @@ def Ip.addrs_valid_loop0
     let e ← Slice.index_usize addrs4 i
     let first ← e.address >>> 24#i32
     let ok2 ←
-      if (((e.prefix > 32#u8) || (first = 0#u32)) || (first = 127#u32)) ||
-        (first >= 224#u32)
+      if ((((e.prefix > 32#u8) || (first = 0#u32)) || (first = 127#u32)) ||
+        (first >= 224#u32)) || (e.address = LINK_LOCAL_BROADCAST)
       then ok false
       else ok ok1
     let ok3 ←

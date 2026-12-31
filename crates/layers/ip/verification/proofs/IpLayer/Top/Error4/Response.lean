@@ -23,12 +23,14 @@ structure SingleHost4 (e4 : List Cidr4) (a : U32) : Prop where
   low : a.val / 268435456 < 14
   notZero : a.val / 16777216 ≠ 0
   notLoop : a.val / 16777216 ≠ 127
+  notLinkLocal : a.val ≠ 2852061183
 
 /-- An address the host holds is one. -/
 theorem SingleHost4.of_local {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (valid : ConfigOk c e4 e6 g4 g6) {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a :=
   let ⟨narrow, low, notZero, notLoop⟩ := local4_facts c e4 e6 g4 g6 valid a held
-  ⟨narrow, low, notZero, notLoop⟩
+  let ⟨_, inside, same⟩ := held
+  ⟨narrow, low, notZero, notLoop, same ▸ (valid.addrs4_ok _ inside).not_link_local_broadcast⟩
 
 /-- The addresses of the datagram `b` that an error is about, and of the error: the error goes from `from_` back to
 `source`, which is one host's. -/
@@ -40,7 +42,7 @@ structure ErrorEnds4 (cfg : HostConfig) (e4 : List Cidr4) (b : List UInt8) (from
   toSingle : SingleHost4 e4 destination
   source_eq : BitVec.ofNat 32 (v4Src b) = source.bv
   destination_eq : BitVec.ofNat 32 (v4Dst b) = destination.bv
-  valid : ¬ ((source.val / 268435456 = 14 ∨ source.val = 4294967295) ∨ source.val / 16777216 = 127 ∨
+  valid : ¬ ((source.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 source) ∨ source.val / 16777216 = 127 ∨
     ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = source.val)
   notClassE : source.val / 2 ^ 28 ≠ 15
   notZero : source.val / 2 ^ 24 ≠ 0
@@ -64,9 +66,9 @@ theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat →
       | .destinationUnreachable _ _ q | .redirect _ _ q | .timeExceeded _ q | .parameterProblem _ _ q => Icmp4Quote b q
       | _ => False) :
     Icmp4ErrorResponse (errorContext4 cfg supports) ⟨b, .unicast, false⟩ cause out x := by
-  obtain ⟨broadcast, own, ⟨fromNarrow, fromLow, fromZero, fromLoop⟩, ⟨toNarrow, toLow, toZero, _⟩, from_eq, to_eq, valid,
+  obtain ⟨broadcast, own, ⟨fromNarrow, fromLow, fromZero, fromLoop, _⟩, ⟨toNarrow, toLow, toZero, _, _⟩, from_eq, to_eq, valid,
     notClassE, notZero⟩ := ends
-  obtain ⟨⟨notMulticast, -⟩, notLoop, narrow⟩ := by simpa only [not_or] using valid
+  obtain ⟨⟨notMulticast, notEverywhere⟩, notLoop, narrow⟩ := by simpa only [not_or] using valid
   have value (a : U32) : a.bv.toNat = a.val := rfl
   refine Icmp4ErrorResponseFields.spec {
     trusted := .inl trusted, router_short_total := nofun
@@ -91,9 +93,9 @@ theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat →
     · unfold Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast v4IsMulticast v4IsLimitedBroadcast v4IsThisNetwork
         v4IsLoopback v4IsClassE errorContext4 at forbidden
       dsimp only at forbidden
-      rw [from_eq, to_eq, value, value, broadcast] at forbidden
-      rcases forbidden with ⟨protocol, long, error⟩ | all | group | all | zero | link | later | zero | loop | directed | all |
-        group | classE
+      rw [from_eq, to_eq, value, value, Bool.or_eq_true, broadcast, linkLocalBroadcast4_natBytes] at forbidden
+      rcases forbidden with ⟨protocol, long, error⟩ | all | group | all | zero | link | later | zero | loop |
+        (directed | linkLocal) | all | group | classE
       · rw [noError protocol long] at error; cases error
       · cases all
       · omega
@@ -104,7 +106,8 @@ theorem error4_response {cfg : HostConfig} {e4 : List Cidr4} {supports : Nat →
       · exact notZero zero
       · exact notLoop loop
       · exact narrow directed
-      · omega
+      · exact notEverywhere (.inr linkLocal)
+      · exact notEverywhere (.inl all)
       · exact notMulticast group
       · exact notClassE classE.1
     · cases router

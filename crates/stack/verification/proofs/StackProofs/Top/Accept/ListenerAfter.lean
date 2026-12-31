@@ -36,7 +36,7 @@ theorem Program.after_heard (on : (ofListener step.call || onListener step.call)
     (wrote : step.wrote = []) (quiet : more.udpLog = []) (tcpNow : Nat) :
     g.after o s step r more tcpNow = g.heard more step tcpNow := by
   have none_ : ∀ d, ¬ AnswerCame s g step d := by
-    rintro d ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, came, _⟩
+    rintro d ⟨_, _, _, _, _, _, _, _, _, _, _, came, _⟩
     rw [read] at came
     cases came
   have udp h : ((g.port h).bind fun at_ => (errorsOn s.mtu.val at_.1 (passedIn more.udpLog)).getLast?).orElse

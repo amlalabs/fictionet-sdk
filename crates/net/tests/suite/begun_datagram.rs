@@ -511,24 +511,16 @@ fn the_rest_waits_for_the_router_when_the_host_takes_the_peers_address() {
     assert!(goes_on(&mut net, &mut slow, 120_002));
 }
 
-/// The peer is 169.254.255.255, "the broadcast address for the Link-Local
-/// prefix" (RFC 3927 section 2.6.2), and the host's addresses change between
-/// two fragments: both go to every station, for the datagram itself is for a
-/// broadcast address (RFC 1122 section 3.3.6).
+/// An Echo Request in fragments from 169.254.255.255, "the broadcast address
+/// for the Link-Local prefix" (RFC 3927 section 2.6.2), gets no answer: no
+/// broadcast address is a source (RFC 1122 section 3.2.1.3).
 #[test]
-fn the_rest_goes_to_the_link_local_broadcast_address() {
+fn the_link_local_broadcast_address_gets_no_answer() {
     let (mut net, mut slow) = host(false, &[]);
     slow.link.rx.extend(echo_request_from([169, 254, 255, 255]));
-    poll(&mut net, &mut slow, 20_000, 1);
-    assert_eq!(slow.link.sent.len(), 1);
-    net.set_ip_addrs(&[Cidr::new(own(false), 25).unwrap()])
-        .unwrap();
-    poll(&mut net, &mut slow, 20_001, usize::MAX);
-    assert_eq!(slow.link.sent.len(), 2);
-    for frame in &slow.link.sent {
-        assert_eq!(frame[..6], [0xff; 6]);
-        assert_eq!(frame[30..34], [169, 254, 255, 255]);
-    }
+    poll(&mut net, &mut slow, 20_000, usize::MAX);
+    assert!(slow.link.rx.is_empty());
+    assert!(slow.link.sent.is_empty());
 }
 
 /// The peer's Echo Request with `data` octets, in fragments of at most 1448.

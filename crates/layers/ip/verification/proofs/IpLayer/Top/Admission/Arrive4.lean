@@ -96,7 +96,7 @@ theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     have unicast : unicastSource4 d = true := by
       simp only [IpAdmissionView.takes4, Bool.and_eq_true] at takes; exact takes.1.2
     simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
-    obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
+    obtain ⟨⟨⟨notZero, notLoop⟩, low⟩, _⟩ := unicast
     have takenIs : view.arrivesFor4 s d =
         { v4 := some d, connected := takenDirect4 view.addresses4 d s } := by
       have chosen : (!bcast4 view.addresses4 d && (view.config.loopback || !view.holds4 s)) = true := by

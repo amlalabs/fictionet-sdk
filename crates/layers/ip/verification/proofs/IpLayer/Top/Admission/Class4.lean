@@ -161,6 +161,7 @@ theorem addressed4_from_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
         ¬ SrcBad4 view.addresses4 own source destination then .Ours else answer) := by
     unfold v4.Host.addressed4_from at old ⊢
     obtain ⟨a, shiftA, old⟩ := Library.bind_ok_inv old
+    rw [IpEffect.broadcast_everywhere4_run, bind_ok] at old
     obtain ⟨b, shiftB, old⟩ := Library.bind_ok_inv old
     obtain ⟨c, shiftC, old⟩ := Library.bind_ok_inv old
     have a_ : a.val = source.val / 268435456 := by
@@ -172,13 +173,13 @@ theorem addressed4_from_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
     have c_ : c.val = destination.val / 16777216 := by
       obtain ⟨_, run, same, _⟩ := ok_of_spec (U32.ShiftRight_IScalar_spec destination 24#i32 (by decide) (by decide))
       obtain rfl := Library.ok_inj (shiftC.symm.trans run); simpa [Nat.shiftRight_eq_div_pow] using same
-    rw [shiftA, bind_ok, shiftB, bind_ok, shiftC, bind_ok]
-    have never : (((a = 14#u32) || (source = core.num.U32.MAX)) || (b = 127#u32)) || (c = 127#u32) ↔
-        (source.val / 268435456 = 14 ∨ source.val = 4294967295) ∨ source.val / 16777216 = 127 ∨
+    rw [shiftA, bind_ok, IpEffect.broadcast_everywhere4_run, bind_ok, shiftB, bind_ok, shiftC, bind_ok]
+    have never : (((a = 14#u32) || decide (IpEffect.BroadcastEverywhere4 source)) || (b = 127#u32)) || (c = 127#u32) ↔
+        (source.val / 268435456 = 14 ∨ IpEffect.BroadcastEverywhere4 source) ∨ source.val / 16777216 = 127 ∨
           destination.val / 16777216 = 127 := by
       rw [← a_, ← b_, ← c_]
       simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc]
-      refine or_congr ?_ (or_congr ?_ (or_congr ?_ ?_)) <;>
+      refine or_congr ?_ (or_congr .rfl (or_congr ?_ ?_)) <;>
         exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
     split at old
     · rename_i bad

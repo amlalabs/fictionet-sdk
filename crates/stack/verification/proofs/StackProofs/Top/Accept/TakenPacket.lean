@@ -18,15 +18,15 @@ structure TakenPacket (held : List (Nat × Nat)) (p : List U8) : Prop where
   whole : word p 6 % 16384 = 0
   sum : sum16 (p.take 20) % 65535 = 0
   to_ : long p 16 ∈ held.map Prod.fst
-  /-- The source is no loopback address, no group and not the limited broadcast address. -/
-  single : long p 12 / 2 ^ 24 ≠ 127 ∧ long p 12 / 2 ^ 28 ≠ 14 ∧ long p 12 ≠ 2 ^ 32 - 1
+  /-- The source is no loopback address, no group, not the limited broadcast address and not that of the Link-Local prefix. -/
+  single : long p 12 / 2 ^ 24 ≠ 127 ∧ long p 12 / 2 ^ 28 ≠ 14 ∧ long p 12 ≠ 2 ^ 32 - 1 ∧ long p 12 ≠ 0xA9FEFFFF
   other : long p 12 ∉ held.map Prod.fst
   /-- It is no directed broadcast address of the host. -/
   narrow : ∀ c ∈ held, Shares false c (long p 12) → c.2 < 31 → long p 12 % 2 ^ (32 - c.2) ≠ 2 ^ (32 - c.2) - 1
 
 theorem PlainPacket.taken {held : List (Nat × Nat)} {most : Nat} {p : List U8} (plain : PlainPacket held most p) :
     TakenPacket held p := by
-  obtain ⟨first, -, total, least, -, whole, -, sum, to_, -, loop, low, other, -, last⟩ := plain
+  obtain ⟨first, -, total, least, -, whole, -, sum, to_, -, loop, low, _, other, -, last⟩ := plain
   exact ⟨first, total.le, total ▸ least, by omega, sum, to_, by omega, other, fun c inside share short =>
     (last c inside share short).2⟩
 

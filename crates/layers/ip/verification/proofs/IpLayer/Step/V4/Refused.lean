@@ -228,7 +228,7 @@ theorem v4_refused_spec
         have hdst_b_f : broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val)) = false :=
           Bool.eq_false_iff.mpr (by rw [ne_eq, hdst_nb, broadcastTo4_hostOf_iff]; exact hnb_d)
         have hnsupp : ¬ Icmp4ErrorSuppressed false
-            (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
+            (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4).srcIsBroadcast
             ⟨datagram4 (wire p.val), castOf cast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val))⟩ := by
           unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
           simp only [Bool.false_eq_true, false_and, or_false, hdst_b_f, hpr_d, hfo_d, hfo_w, hsrc_d, hdst_d]
@@ -247,9 +247,11 @@ theorem v4_refused_spec
           · exact hfnz rfl
           · unfold v4IsThisNetwork at h0s; rw [hsrc_bv] at h0s; omega
           · unfold v4IsLoopback at h127s; rw [hsrc_bv] at h127s; exact hvs (Or.inr (Or.inl h127s))
-          · rw [hsrc_bv, broadcast4_hostOf_iff] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
+          · unfold errorContext4 at hdir_s; dsimp only at hdir_s
+            rw [hsrc_bv, Bool.or_eq_true, broadcast4_hostOf_iff, linkLocalBroadcast4_natBytes] at hdir_s
+            exact hdir_s.elim (hvs <| .inr <| .inr ·) (hvs <| .inl <| .inr <| .inr ·)
           · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims
-            exact hvs (Or.inl (Or.inr (by omega)))
+            exact hvs (Or.inl (Or.inr (Or.inl hlims)))
           · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (Or.inl (by omega)))
           · unfold v4IsClassE at hces; rw [hsrc_bv] at hces
             exact hs28_n15 hces.1

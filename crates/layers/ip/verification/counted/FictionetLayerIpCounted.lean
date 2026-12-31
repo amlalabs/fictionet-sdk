@@ -288,6 +288,7 @@ public import FictionetLayerIpCounted.v4_acquired
 public import FictionetLayerIpCounted.v4_arrive
 public import FictionetLayerIpCounted.v4_arrive_local
 public import FictionetLayerIpCounted.v4_broadcast4_loop
+public import FictionetLayerIpCounted.v4_broadcast_everywhere4
 public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_classify4

@@ -4,6 +4,7 @@ public import FictionetLayerIp.Groups.v4_Host_addressed4_from_loop
 import all FictionetLayerIp.Groups.v4_Host_addressed4_from_loop
 public import FictionetLayerIpCounted.Host_has_group4
 public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
+public import FictionetLayerIpCounted.v4_broadcast_everywhere4
 public import FictionetLayerIpCounted.v4_classify4
 public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
 public import CoreProofs.Lemmas.CountedBound
@@ -384,10 +385,10 @@ def v4.Host.addressed4_from
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (source >>> 28#i32)
+  let b ← v4.broadcast_everywhere4 source
   let i1 ← _root_.Counted.lift (source >>> 24#i32)
   let i2 ← _root_.Counted.lift (destination >>> 24#i32)
-  if (((i = 14#u32) || (source = core.num.U32.MAX)) || (i1 = 127#u32)) || (i2 =
-    127#u32)
+  if (((i = 14#u32) || b) || (i1 = 127#u32)) || (i2 = 127#u32)
   then _root_.Counted.C.pure v4.Cast4.Not
   else
     let cast ←
@@ -558,6 +559,7 @@ theorem v4.Host.addressed4_from.up
   (destination : Std.U32) (link : fictionet_interface_packets.LinkCast)
   (own : Bool)  :
     Up (fictionet_layer_ip.v4.Host.addressed4_from memoryMemoryInst self source destination link own) (v4.Host.addressed4_from memoryMemoryInst self source destination link own) := by
+  have := @fictionet_layer_ip.Counted.v4.broadcast_everywhere4.up
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4_from_loop.up
   unfold fictionet_layer_ip.v4.Host.addressed4_from v4.Host.addressed4_from
   count_walk
@@ -577,6 +579,7 @@ theorem v4.Host.addressed4_from.down
   (destination : Std.U32) (link : fictionet_interface_packets.LinkCast)
   (own : Bool)  :
     Down (fictionet_layer_ip.v4.Host.addressed4_from memoryMemoryInst self source destination link own) (v4.Host.addressed4_from memoryMemoryInst self source destination link own) := by
+  have := @fictionet_layer_ip.Counted.v4.broadcast_everywhere4.down
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4_from_loop.down
   unfold fictionet_layer_ip.v4.Host.addressed4_from v4.Host.addressed4_from
   count_walk

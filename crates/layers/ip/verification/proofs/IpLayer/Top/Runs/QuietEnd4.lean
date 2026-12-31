@@ -20,7 +20,8 @@ variable {c₀ : Config} {st : IpEvolvedState}
 /-- About a datagram that RFC 1122 3.2.2 allows no error for, the host owes none, whatever it
 takes in. -/
 theorem IpEvolvedState.QuietEnd4.of_suppressed {now : Nat} {z : Zero}
-    (suppressed : Icmp4ErrorSuppressed false (fun a => (st.hostConfig c₀).broadcast4 (natBytes 4 a.toNat) = true)
+    (suppressed : Icmp4ErrorSuppressed false
+      (errorContext4 (st.hostConfig c₀) (st.hostConfig c₀).upper4).srcIsBroadcast
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 (st.hostConfig c₀) (destination4 z.header)⟩) : st.QuietEnd4 c₀ now z := by
   by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
