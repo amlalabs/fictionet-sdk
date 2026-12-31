@@ -23,6 +23,7 @@ import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongSynLeft
 import StackProofs.Acceptance.WrongListen
+import StackProofs.Acceptance.WrongListenerEnds.Refused
 import StackProofs.Acceptance.WrongListeners
 import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
@@ -93,6 +94,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.memory_taken_away_refuted
   StackAccept.refused_opens_nothing
   StackAccept.refused_listener_leaves_nothing
+  StackAccept.ListenerEnds.listenerEnds_refuted
+  StackAccept.ListenerEnds.reclaimed_refuted
   StackAccept.refused_accept_keeps_listening
   StackAccept.left_listening_refuted
   StackAccept.refused_router_refuted
