@@ -12,6 +12,7 @@ import StackProofs.Acceptance.WrongRefusedListener
 import StackProofs.Acceptance.WrongTakenBack
 import StackProofs.Acceptance.WrongTcpSizes
 import StackProofs.Acceptance.FixedMemory
+import StackProofs.Acceptance.SendsWhatFits
 import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
@@ -48,7 +49,8 @@ import StackProofs.Acceptance.WrongWay
 import StackProofs.Top.Accept.PassedOverRuns
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
-clauses let pass; the last ones are for `StackAccept.OnePair.PairDelivers`, the statement on one connection between two hosts. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is proved in
+clauses let pass; the last ones are for `StackAccept.OnePair.PairDelivers`, the statement on one connection between two hosts, and for
+`StackAccept.SendsWhatFits`. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is proved in
 `StackProofs.Top.Accept.Final` (`StackAccept.programMeetsRfc`). Each theorem here
 rests on Lean's foundations alone (`RestsOnFoundations`). -/
 
@@ -226,3 +228,6 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.OnePair.lost_and_again
   StackAccept.OnePair.refuses
   StackAccept.OnePair.wrongOctets_refuted
+
+#rests_on_foundations
+  StackAccept.takes_other_refuted

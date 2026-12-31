@@ -2,6 +2,7 @@ import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Record.Responder.Given
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineBroken
+import DnsEngine.Top.Loaded.EngineCounts
 import DnsEngine.Top.Loaded.EngineErrors
 import DnsEngine.Top.Loaded.EngineHandles
 import DnsEngine.Top.Loaded.EngineRefuses
@@ -57,6 +58,7 @@ a server that always fails. -/
   DnsLoaded.engine_answers
   DnsLoaded.engine_answers_from_loaded
   DnsLoaded.engine_asks_for_what_it_needs
+  DnsLoaded.engine_counts
   DnsLoaded.engine_errs
   DnsLoaded.engine_errs_for_loop_or_room
   DnsLoaded.engine_keeps
@@ -132,6 +134,7 @@ a server that always fails. -/
   DnsLoaded.WrongStream.lost_refuted
   DnsLoaded.WrongStream.other_id_refuted
   DnsLoaded.WrongStream.part_taken_refuted
+  DnsLoaded.WrongStream.more_taken_refuted
   DnsLoaded.WrongStream.waits_refuted
   DnsLoaded.WrongStream.out_full_refuted
   DnsLoaded.WrongStream.buffer_full_refuted

@@ -334,6 +334,12 @@ input_file engineDhcpAcceptancePins where
   globs := #[.submodules `DnsEngine]
   plugins := #[`@fictionet/lintPlugin]
 
+@[default_target] lean_lib engineDnsSockets where
+  srcDir := "crates/engines/dns/verification/sockets"
+  roots := #[`DnsSockets]
+  globs := #[.submodules `DnsSockets]
+  plugins := #[`@fictionet/lintPlugin]
+
 input_file engineDnsAcceptancePins where
   path := "crates/engines/dns/verification/acceptance/EngineDnsAcceptance.pins"
   text := true

@@ -254,6 +254,18 @@ theorem write_send_at_ok_log (rel : TcpRel mem laws config key cookieKey deviceM
   refine ⟨by omega, going_of_accepts rel read owned accepts, fun rel' short => ?_⟩
   exact full_log rel' after owned.1 accepts (by dsimp only [TcpLayerAnswers.sendSize, TcpEffect.plainRow] at *; omega)
 
+/-- `write_send_at` takes as many octets as fit in the send buffer behind those that `status` counts there. -/
+theorem write_send_at_fills (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (owns : RowOwnsName mem s nm) {now : U64}
+    {data : Slice U8} {count : Usize} {s' : Tcp M Bf Rn Rw Ow} (ran : stream.Tcp.write_send_at mem s now nm.row data = ok (.Ok count, s')) :
+    ∃ status, stream.Tcp.status mem s nm = ok (some status) ∧
+      count.val = min data.length (((config.after l).places (tcpNameId nm)).send_bytes.val - status.queued.val) := by
+  obtain ⟨-, row, read, owned⟩ := owns
+  rcases write_send_at_cases rel read owned.2 ran with ⟨⟨_, err⟩, -⟩ | ⟨accepts, _, _, is, took, -⟩
+  · cases err
+  obtain rfl := core.result.Result.Ok.inj is
+  obtain ⟨status, asked, said, -⟩ := status_live laws read owned (open_of_accepts accepts).1 (row_wf_of_rel rel read).1.2.1
+  exact ⟨status, asked, by rw [took, size_of_named rel read owned.1, said.queued]⟩
+
 /-- When `write_send_at` refuses on an owned row, either the connection takes no
 data in the RFC log (`TakesNoData`), or it has reached the sequence-position limit
 (`PositionsUsed`). -/

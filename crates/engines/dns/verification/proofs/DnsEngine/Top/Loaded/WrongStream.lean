@@ -1,4 +1,4 @@
-import DnsEngine.Top.Loaded.Stream
+import DnsEngine.Top.Loaded.Counts
 import DnsEngine.Top.Loaded.Example
 
 /-! # What `KeepsEveryQuery` refuses
@@ -14,6 +14,8 @@ with it what `served` says and writes nothing but what `written` has.
 * It never returns, or stops with a panic (`endless_refuted`, `panic_refuted`).
 * It leaves the query and says that `a.` is missing (`missing_refuted`), or a name that was not asked for (`not_asked_refuted`), even
   if an alias leads there that the query does not come to (`misled_refuted`).
+
+One that takes the query and counts one octet more than it has is refused by `CountsWhatIsThere` (`more_taken_refuted`).
 
 A server that has the zone `b.a.` too, and says that `b.a.` is missing because the zone `a.` does not have it, is refused as well
 (`other_zone_refuted`). -/
@@ -106,6 +108,11 @@ theorem out_full_refuted : ¬ KeepsEveryQuery (server 0#usize (.OutFull 100#usiz
 
 theorem buffer_full_refuted : ¬ KeepsEveryQuery (server 0#usize (.BufferFull 100#usize) []) :=
   fun keeps => absurd (said_of (ask := .Never) keeps given).2.2.2.1 (by simp)
+
+theorem more_taken_refuted : ¬ CountsWhatIsThere (server 22#usize .Incomplete []) := by
+  intro counts
+  obtain ⟨_, isRoom, _⟩ := a_buffer
+  exact absurd (counts given (ask := .Never) (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom rfl).1 (by rw [octets_length]; decide +kernel)
 
 /-- A server that has the message `asked` in its stream, and reports a missing name, has a reason. -/
 theorem missing_of {asked : Dns.Message} {missing : names.Name} {loads : Loads} (keeps : KeepsEveryQuery (server 0#usize (.Missing missing) []))
