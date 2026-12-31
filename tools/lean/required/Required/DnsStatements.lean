@@ -1,8 +1,11 @@
 import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Record.Responder.Given
 import DnsEngine.Top.Loaded.Answer
+import DnsEngine.Top.Loaded.Broken
 import DnsEngine.Top.Loaded.BuildReturns
+import DnsEngine.Top.Loaded.EngineBroken
 import DnsEngine.Top.Loaded.EngineErrors
+import DnsEngine.Top.Loaded.EngineHandles
 import DnsEngine.Top.Loaded.EngineRefuses
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
@@ -11,6 +14,7 @@ import DnsEngine.Top.Loaded.Errors
 import DnsEngine.Top.Loaded.Explains
 import DnsEngine.Top.Loaded.FromLoads
 import DnsEngine.Top.Loaded.Given
+import DnsEngine.Top.Loaded.Handles
 import DnsEngine.Top.Loaded.Keeps
 import DnsEngine.Top.Loaded.Loads
 import DnsEngine.Top.Loaded.LoadsReturn
@@ -21,6 +25,7 @@ import DnsEngine.Top.Loaded.Refuses
 import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.ServesAnswers
+import DnsEngine.Top.Loaded.Stops
 import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.Truncated
 import DnsEngine.Top.Loaded.TruncatedLength
@@ -245,12 +250,63 @@ info: Dns.Spec.ProtoSpec 15824472854934379051
 DnsEngine.Effect.Names.NameBytes 8861951970449376592
 DnsEngine.Inv.Responder.Run 17355645823649211344
 DnsEngine.Top.Loaded.Calls 16965347309441231302
-DnsEngine.Top.Loaded.Replies 5627993351535497065
+DnsEngine.Top.Loaded.Replies 17329273375483309393
 DnsEngine.Top.Loaded.Returns 3220806622221257395
 DnsEngine.Top.Loaded.Stream 17540618826458733533
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.RepliesToEveryQuery
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Loaded.Calls 1405036381582917279
+DnsEngine.Top.Loaded.Given 2282812990608819948
+DnsEngine.Top.Loaded.Handles 17113340120330914928
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.TellsZonesApart
+
+/--
+info: Dns.Spec.ProtoSpec 11833602556951869105
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 9057753950036523412
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Broken 4812139749122039053
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Given 7930569157496128534
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.SaysWhatIsWrong
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 7536236479126930528
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 9473506040294979732
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.ServesAnswers 1475654226327902858
+DnsEngine.Top.Loaded.Stops 203674857638083354
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.AsksForWhatItNeeds
 
 /--
 info: DnsEngine.Top.Loaded.Calls 12361372641404360991
@@ -436,12 +492,69 @@ DnsEngine.Inv.Responder.Run 17355645823649211344
 DnsEngine.Record.Responder.Arena 11832262712919782746
 DnsEngine.Top.Loaded.Calls 6982329028509659146
 DnsEngine.Top.Loaded.EngineReplies 17609991254363211736
-DnsEngine.Top.Loaded.Replies 5627993351535497065
+DnsEngine.Top.Loaded.Replies 17329273375483309393
 DnsEngine.Top.Loaded.Returns 3220806622221257395
 DnsEngine.Top.Loaded.Stream 17540618826458733533
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.engine_replies
+
+/--
+info: Dns.Spec.ProtoSpec 1439770830860714501
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Record.Responder.Arena 11832262712919782746
+DnsEngine.Top.Loaded.Calls 12361372641404360991
+DnsEngine.Top.Loaded.EngineHandles 3159505277098051695
+DnsEngine.Top.Loaded.Given 2282812990608819948
+DnsEngine.Top.Loaded.Handles 17113340120330914928
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.engine_tells_zones_apart
+
+/--
+info: Dns.Spec.ProtoSpec 11833602556951869105
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 9057753950036523412
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Record.Responder.Arena 11832262712919782746
+DnsEngine.Top.Loaded.Broken 4812139749122039053
+DnsEngine.Top.Loaded.Calls 13432926123700852699
+DnsEngine.Top.Loaded.EngineBroken 2166140448092765260
+DnsEngine.Top.Loaded.Given 7930569157496128534
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.engine_says_what_is_wrong
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 7536236479126930528
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 9473506040294979732
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Record.Responder.Arena 11832262712919782746
+DnsEngine.Top.Loaded.Calls 13432926123700852699
+DnsEngine.Top.Loaded.EngineServes 12614292944153472444
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.ServesAnswers 1475654226327902858
+DnsEngine.Top.Loaded.Stops 203674857638083354
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.engine_asks_for_what_it_needs
 
 /--
 info: Dns.Spec.ProtoSpec 1439770830860714501
