@@ -63,7 +63,8 @@ fn a_network_in_lent_memory_takes_little_stack() {
 }
 
 /// Its routes and addresses are kept as they were given and as IP looks them
-/// up, and not a third time.
+/// up, and not a third time. TCP's table that finds a segment's connection
+/// takes two octets for a place.
 #[test]
 #[cfg(target_pointer_width = "64")]
 fn a_network_value_is_small() {
@@ -74,5 +75,5 @@ fn a_network_value_is_small() {
         .build_in(&mut memory, &mut device, Instant::ZERO)
         .unwrap();
     let octets = size_of_val(&net);
-    assert!(octets <= 10_500, "{octets} octets");
+    assert!(octets <= 8_500, "{octets} octets");
 }
