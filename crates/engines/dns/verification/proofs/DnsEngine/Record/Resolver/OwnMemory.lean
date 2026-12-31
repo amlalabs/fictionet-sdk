@@ -1,4 +1,5 @@
 import DnsEngine.Record.Resolver.Memory
+import DnsEngine.Record.Responder.Given
 import DnsEngine.Record.Responder.Owned
 
 /-! # The memories a program gives a resolver are lawful
@@ -8,7 +9,7 @@ it, and so do arrays and slices of the program's own. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsBuild (sliceRef sliceMut)
-open DnsResponderArena (Lawful slice_lawful block_lawful)
+open DnsResponderArena (array_lawful block_lawful slice_lawful)
 
 set_option autoImplicit false
 
@@ -24,14 +25,6 @@ def sliceMemory : resolver.Memory Unit (Slice lookup.LookupRow) (Slice lookup.Se
 theorem sliceMemory_lawful : MemoryLawful sliceMemory :=
   ⟨slice_lawful, slice_lawful, slice_lawful, slice_lawful, slice_lawful, slice_lawful,
     slice_lawful⟩
-
-theorem array_lawful (T : Type) (n : Usize) :
-    Lawful (Array.Insts.CoreConvertAsRefSlice T n) (Array.Insts.CoreConvertAsMutSlice T n) := by
-  intro x
-  refine ⟨_, _, { as_mut := rfl, as_ref := rfl, write_back := fun s same => ?_ }⟩
-  have full : s.length = n := by simpa using same
-  simp only [Array.Insts.CoreConvertAsRefSlice.as_ref, full, ↓reduceDIte]
-  exact congrArg ok (by simp)
 
 /-- The resolver memory whose every table is an array, of these lengths. -/
 def arrayMemory (l s a c t h p : Usize) : resolver.Memory Unit (Array lookup.LookupRow l)
