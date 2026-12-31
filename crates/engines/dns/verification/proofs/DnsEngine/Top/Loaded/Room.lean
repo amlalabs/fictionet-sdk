@@ -111,7 +111,7 @@ theorem room_left (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (eng
     have out := block_out MI hlaw (good.toW MI none) isName.choose_spec call
     exact room.next out.sizes ((out.refused _ rfl).2 ▸ room.taken)
   | answered given call room => exact room.frame hlaw (tables hlaw given) fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
-  | truncated given call room => exact room.frame hlaw (tables hlaw given) fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
+  | truncated given call room => exact room.frame hlaw (tables hlaw given) fun short => (DnsResponderWrites.truncated_writes hlaw short call).frame
   | served given call room => exact room.frame hlaw (tables hlaw given) fun short => DnsResponderWrites.serve_frame hlaw short call
 
 end DnsLoaded

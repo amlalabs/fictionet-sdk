@@ -50,7 +50,7 @@ theorem ending_kept {full : Dns.Message} {ends : Result (responder.Outcome × Un
     ∃ short out', ends = ok (.Reply short, (), out') ∧ wireOf (out'.val.take short.val) = Dns.Encode.message (cutShort full) := by
   obtain ⟨large, isLarge, enough⟩ := a_large_buffer
   obtain ⟨_, _, _, _, _, _, answer, truncated, shortened⟩ :=
-    truncates (.made (limits := room) (udp := 0) (s := ()) trivial) .Never isLarge isLarge enough isLarge
+    truncates (.made (limits := room) (udp := 0) (s := ()) trivial) .Never (rustSlice_octets _) isLarge enough isLarge
   simp only [ending, ok.injEq, Prod.mk.injEq] at answer truncated
   obtain ⟨rfl, -, rfl⟩ := answer
   have same {other : Dns.Message} (isFull : Dns.decode (wireOf ((octets (Dns.Encode.message full)).val.take (octets (Dns.Encode.message full)).len.val)) = .ok other) :
@@ -60,6 +60,7 @@ theorem ending_kept {full : Dns.Message} {ends : Result (responder.Outcome × Un
   cases shortened with
   | reply isFull _ _ isShort => obtain rfl := same isFull; exact ⟨_, _, truncated, isShort⟩
   | noRoom _ _ few over => omega
+  | withheld _ broken => exact (broken _ question_read).elim
 
 theorem refuted {full short : Dns.Message} (fits : Dns.Encode.message full = (Dns.Encode.message full).take 512)
     (read : Dns.decode (Dns.Encode.message full) = .ok full) (wrong : (Dns.Encode.message short).take 512 ≠ Dns.Encode.message (cutShort full)) :
@@ -136,7 +137,8 @@ theorem panic_refuted : ¬ TruncatesWhatItAnswers (ending address (fail .panic))
 
 theorem longer_refuted {full short : Dns.Message} (longer : (Dns.Encode.message question).length < min 512 (Dns.Encode.message short).length) :
     ¬ TruncatesWithinTheQuery (server full short) := fun within => by
-  have := within (.made (limits := room) (udp := 0) (s := ()) trivial) (ask := .Never) (rustSlice_octets _) (rustSlice_octets []) rfl question_read
+  have := within (.made (limits := room) (udp := 0) (s := ()) trivial) (ask := .Never) (rustSlice_octets (Dns.Encode.message question))
+    (rustSlice_octets []) rfl
   rw [Slice.len_val, octets_length, octets_length] at this
   omega
 

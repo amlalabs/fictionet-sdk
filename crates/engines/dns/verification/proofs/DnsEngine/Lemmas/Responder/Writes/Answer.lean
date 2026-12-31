@@ -3,6 +3,7 @@ import DnsEngine.Lemmas.Responder.Lookup.Frame.Follow
 import DnsEngine.Lemmas.Responder.Lookup
 import DnsEngine.Effect.Responder.Resolve.ReplyTo
 import DnsEngine.Effect.Responder.Resolve.AnswerOrFail
+import DnsEngine.Effect.Responder.Resolve.AnswerTruncated
 import DnsEngine.Effect.Responder.Resolve.ErrorReply
 import DnsEngine.Effect.Responder.Stream.Serve
 
@@ -103,6 +104,11 @@ theorem answer_writes (hlaw : DnsResponderArena.MemoryLawful MI) (short : RowsSh
     obtain ⟨frame, stage, fits⟩ := expanded_frame hlaw expanded.view expanded.expand
     obtain ⟨inside, most⟩ := fits _ rfl
     exact .after frame (standard_writes hlaw stage (DnsResponderLookup.rowsShort_staged MI s _ short) ⟨inside, by simp only; omega⟩ standard)
+
+theorem truncated_writes (hlaw : DnsResponderArena.MemoryLawful MI) (short : RowsShort MI s) {query : Slice U8}
+    (run : responder.resolve.Server.answer_truncated MI s query out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
+  cases (answer_truncated_effect ..).mp run with
+  | short reply | withheld reply => exact answer_writes hlaw short reply
 
 theorem answer_or_fail_writes (hlaw : DnsResponderArena.MemoryLawful MI) (short : RowsShort MI s) {query : Slice U8}
     (run : responder.resolve.Server.answer_or_fail MI s query out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by

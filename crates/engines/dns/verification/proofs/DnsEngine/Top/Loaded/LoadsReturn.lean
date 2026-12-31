@@ -43,7 +43,8 @@ theorem reached_loadable (lawful : DnsResponderArena.MemoryLawful MI) (reached :
   | record _ _ call before => exact after (WP.spec_mono (add_record_returns lawful _ _ before.choose_spec) fun _ => And.left) call
   | blocked _ _ call before => exact after (block_returns lawful _ before.choose_spec) call
   | answered reached call before => exact before.imp fun _ loadable => loadable.framed (DnsResponderWrites.answer_writes lawful (short reached) call).frame
-  | truncated reached call before => exact before.imp fun _ loadable => loadable.framed (DnsResponderWrites.answer_writes lawful (short reached) call).frame
+  | truncated reached call before =>
+    exact before.imp fun _ loadable => loadable.framed (DnsResponderWrites.truncated_writes lawful (short reached) call).frame
   | served reached call before => exact before.imp fun _ loadable => loadable.framed (DnsResponderWrites.serve_frame lawful (short reached) call)
 
 /-- The server that runs returns from every call that loads it, whatever the octets of a record's data are. -/

@@ -232,7 +232,7 @@ theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Li
     exact before.block hlaw isName call
       (((block_out MI hlaw (good.toW MI none) isName.choose_spec call).refused _ rfl).1.trans before.blocked)
   | answered _ call before => exact frame before fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
-  | truncated _ call before => exact frame before fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
+  | truncated _ call before => exact frame before fun short => (DnsResponderWrites.truncated_writes hlaw short call).frame
   | served _ call before => exact frame before fun short => DnsResponderWrites.serve_frame hlaw short call
 
 /-! ## The zones -/

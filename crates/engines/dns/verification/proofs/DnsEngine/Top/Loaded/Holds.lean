@@ -170,7 +170,7 @@ theorem holds_loaded (hlaw : DnsResponderArena.MemoryLawful MI) (loaded : Loaded
   | zone made inReply origin added => exact .of_zone hlaw made inReply origin added
   | record _ owner added before => exact before.add_record hlaw owner added
   | answered _ _ _ call before => exact before.frame (DnsResponderWrites.answer_writes hlaw (before.rowsShort hlaw) call).frame
-  | truncated _ _ _ call before => exact before.frame (DnsResponderWrites.answer_writes hlaw (before.rowsShort hlaw) call).frame
+  | truncated _ _ _ call before => exact before.frame (DnsResponderWrites.truncated_writes hlaw (before.rowsShort hlaw) call).frame
   | served _ _ _ _ call before => exact before.frame (DnsResponderWrites.serve_frame hlaw (before.rowsShort hlaw) call)
 
 end DnsLoaded
