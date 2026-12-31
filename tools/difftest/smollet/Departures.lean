@@ -196,16 +196,19 @@ def closedSaysHow : Departure where
       if r.tcb.state == .closed && r.tcb.received.isEmpty && r.gotFin then [r] else []
     | _ => []
 
-/-- An empty segment at RCV.NXT + RCV.WND is acceptable. -/
+/-- An empty segment at RCV.NXT + RCV.WND is acceptable, always: it is read as
+if the window were one octet wider. One with an old timestamp is dropped before
+this (`oldTimestamp`). -/
 def rightEdge : Departure where
   title := "An empty segment at the right window edge is acceptable"
+  isInstead := true
   next r l := match l.event with
     | .arrive p _ =>
       let t := r.tcb
       if t.receives p && t.state != .synSent && p.seg.len == 0 && !p.seg.rst && t.rcvWnd != 0 &&
-          p.seg.seq == t.rcvNxt.add t.rcvWnd then
-        (next [] { t with rcvWnd := t.rcvWnd + 1 } l.toLabel).map
-          fun t => r.to l { t with rcvWnd := t.rcvWnd - 1 }
+          !r.isOld l && p.seg.seq == t.rcvNxt.add t.rcvWnd then
+        let r := { r with tcb := { t with rcvWnd := t.rcvWnd + 1 } }
+        (next [] r.tcb l.toLabel).map fun t => r.to l { t with rcvWnd := t.rcvWnd - 1 }
       else []
     | _ => []
 
