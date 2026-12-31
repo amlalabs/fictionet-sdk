@@ -29,12 +29,14 @@ theorem inside_room (now : s.stack.last_now = T) (within : callNow T = T) (ready
   obtain ⟨fits, place, stop, gives, reach, inside⟩ := atSt.place header payload sum
   refine ⟨place, stop, sum, fits, gives, reach, inside, fun packet length => ?_⟩
   subst now
-  obtain ⟨_, _, _, _, _, wraps, -⟩ := publicIp_crosses_inside (tcp := []) (udp := m.udp) (accepted := []) (ends := []) within ready
+  obtain ⟨_, _, _, _, _, wraps, -⟩ := publicIp_crosses_inside (tcpLog := []) (tcp := []) (udp := m.udp) (accepted := [])
+      (ends := []) within ready
       header home not4 not6
     (length.trans (inside_bytes header payload sum).symm) (scratch_kept gives) since rfl False.elim
   exact ⟨_, wraps⟩
 
-variable {tcp : List TcpLayerTopJoin.LayerEvSettle} {items : List PublicUdpHistoryItem} {udp : PublicSourceHistory}
+variable {tcpLog : List TcpLayerTopJoin.TcpSettleEv} {tcp : List TcpLayerTopJoin.LayerEvSettle}
+    {items : List PublicUdpHistoryItem} {udp : PublicSourceHistory}
     {log : PublicUdpLog}
   {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)}
 
@@ -51,7 +53,7 @@ theorem deliver_local_scratch_returns (udpLaws : PublicUdpLawfulSince p)
     (stood : BodyWritten ⟨hd.len, total, unit.requested⟩ out body room)
     (wraps : fictionet_layer_ip.Host.wrap (ipMem p.ip) s.stack.ip.host T unit.requested room = ok (wrapped, packet))
     (written : WroteScratch s.stack.ip memory)
-    (gave : PublicGave m host T mid (unit.requested, body.val) tcp items udp log accepted ends)
+    (gave : PublicGave m host T mid (unit.requested, body.val) tcpLog tcp items udp log accepted ends)
     (link : links s.stack.link []) (since : PublicIpTimed m T s.stack.ip []) {start stop : Usize} (reach : start + total = ok stop)
     (stands : Stands { s.stack with ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn }
       start stop packet) :
@@ -71,10 +73,12 @@ theorem deliver_local_scratch_returns (udpLaws : PublicUdpLawfulSince p)
     (by rintro _ rfl; exact went) fun is holds => by
       obtain ⟨told, ran, kept⟩ := back is holds
       exact ⟨told, ran, by rintro _ rfl; exact kept⟩
-  obtain ⟨_, _, joined, -⟩ := inside.joined (links := links) (m := m.gave (unit.requested, body.val) ipLog tcp udp accepted ends)
+  obtain ⟨_, _, joined, -⟩ := inside.joined (links := links)
+      (m := m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted ends)
       udpLaws related now
     delivered fun _ => trivial
-  obtain ⟨r, drained⟩ := drain_local_icmp_returns (links := links) (m := m.gave (unit.requested, body.val) ipLog tcp udp accepted
+  obtain ⟨r, drained⟩ := drain_local_icmp_returns (links := links)
+      (m := m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted
       ends) udpLaws inside.linked related
     (s := { s with stack := { s.stack with ip := { s.stack.ip with host := last, reasm := { s.stack.ip.reasm with memory } }, turn }
         })

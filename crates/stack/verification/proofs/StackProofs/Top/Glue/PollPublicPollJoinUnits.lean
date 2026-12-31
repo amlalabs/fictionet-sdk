@@ -147,11 +147,15 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
 
 /-- What a step of TCP leaves: its units, no datagram that ended as sent, a unit first of what passed TCP and alone if it left
 in a frame, and one that stayed inside the host in IP's history. -/
-def PublicTcpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List (IpCallAt p.ip)) (m next : PublicModel p) :
-    Prop :=
-  next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧ (∀ k id wire, ¬ PublicSentSince m next k id wire) ∧
-    (∀ unit ∈ ipCallsUnits calls, ∃ heard, next.tcpEvents = m.tcpEvents ++ .down (.unit unit.1 unit.2) :: heard ∧
-      (ipCallsFraming calls ≠ [] → heard = [])) ∧ CrossedInside turn.iface.stack.last_now calls m next
+structure PublicTcpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List (IpCallAt p.ip)) (m next : PublicModel p) :
+    Prop where
+  units : next.transportUnits = m.transportUnits ++ ipCallsUnits calls
+  unended : ∀ k id wire, ¬ PublicSentSince m next k id wire
+  alone : ∀ unit ∈ ipCallsUnits calls, ∃ heard, next.tcpEvents = m.tcpEvents ++ .down (.unit unit.1 unit.2) :: heard ∧
+    (ipCallsFraming calls ≠ [] → heard = [])
+  inside : CrossedInside turn.iface.stack.last_now calls m next
+  tcp : writtenUnitsDown next.tcpEvents = writtenUnitsDown m.tcpEvents ++ ipCallsUnits calls
+  gave : ∀ unit ∈ ipCallsUnits calls, PublicTcpGave p turn.sockets.tcp.host turn.iface.stack m next unit
 
 /-- What a step of UDP leaves: its unit, the one datagram that ended as sent by it, and one that stayed inside the host in IP's
 history. -/
@@ -159,6 +163,7 @@ def PublicUdpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List
     Prop :=
   next.transportUnits = m.transportUnits ++ ipCallsUnits calls ∧
     (∀ k id wire, PublicSentSince m next k id wire → PublicStepSent p ⟨⟨.udp turn, calls⟩, m, next⟩ k id wire) ∧
+    writtenUnitsDown next.tcpEvents = writtenUnitsDown m.tcpEvents ∧
     (∀ unit ∈ ipCallsUnits calls, ∃ k id, PublicSentSince m next k id unit.2) ∧
       CrossedInside turn.iface.stack.last_now calls m next
 
@@ -168,10 +173,18 @@ theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     (native : PublicTurnNative p .First isIp now device a b m next unit)
     (listed : turnStepCalls p .First isIp now a = ok calls) :
     PublicTcpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m next := by
-  obtain ⟨gave, framed, inside⟩ := native.listed calls listed
-  refine ⟨gave ▸ made.units, fun _ _ _ sent => (nomatch (ended_in_turn at_ made sent).1), fun unit given => ?_, inside⟩
-  obtain ⟨heard, passed, alone⟩ := made.alone rfl unit (Option.mem_toList.mp (gave ▸ given))
-  exact ⟨heard, passed, fun wrote => alone (framed wrote)⟩
+  obtain ⟨given, framed, inside⟩ := native.listed calls listed
+  have handed {unit'} (among : unit' ∈ ipCallsUnits calls) : unit = some unit' := Option.mem_toList.mp (given ▸ among)
+  exact {
+    units := given ▸ made.units
+    unended _ _ _ sent := nomatch (ended_in_turn at_ made sent).1
+    alone _ among := have ⟨heard, passed, alone⟩ := made.alone rfl _ (handed among);
+        ⟨heard, passed, fun wrote => alone (framed wrote)⟩
+    inside
+    tcp := given ▸ made.tcp
+    gave _ among := ⟨native.syns rfl _ (handed among), (native.sent _ (handed among)).imp_right fun ⟨wrote, sent⟩ =>
+      have ⟨_, passed, alone⟩ := made.alone rfl _ (handed among)
+      ⟨alone wrote ▸ passed, sent⟩⟩ }
 
 theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp : Bool}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} {calls : List (IpCallAt p.ip)}
@@ -180,7 +193,8 @@ theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     (listed : turnStepCalls p .Second isIp now a = ok calls) :
     PublicUdpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m next := by
   obtain ⟨gave, framed, inside⟩ := native.listed calls listed
-  refine ⟨by rw [← gave]; exact made.units, fun k id wire sent => ?_, fun one here => ?_, inside⟩
+  refine ⟨by rw [← gave]; exact made.units, fun k id wire sent => ?_, made.tcp.trans (List.append_nil _), fun one here => ?_,
+      inside⟩
   · obtain ⟨_, entry, request, accepted, given, shown, finish⟩ := ended_in_turn at_ made sent
     have single : ipCallsUnits calls = [(request, wire)] := by rw [← gave, given]; rfl
     obtain ⟨id', ended, permitted⟩ := native.permitted rfl _ given
@@ -208,12 +222,16 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.i
     (ends : PublicEndsMade p [⟨step, m, next⟩] m next)
     (alone : ∀ turn, step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits step.calls, ∃ heard,
       next.tcpEvents = m.tcpEvents ++ .down (.unit unit.1 unit.2) :: heard ∧ (ipCallsFraming step.calls ≠ [] → heard = []))
-    (inside : CrossedInside a.ifaceState.stack.last_now step.calls m next) (sent : PublicSentBy m next [step])
+    (inside : CrossedInside a.ifaceState.stack.last_now step.calls m next)
+    (gave : ∀ turn, step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits step.calls,
+      PublicTcpGave p turn.sockets.tcp.host turn.iface.stack m next unit)
+    (tcp : writtenUnitsDown next.tcpEvents = writtenUnitsDown m.tcpEvents ++
+      match step.kind with | .tcp _ => ipCallsUnits step.calls | _ => []) (sent : PublicSentBy m next [step])
     (unread : PublicObservation.Unread seen) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = [step] ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
   refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_, alone, fun turn is_ => ?_,
-    fun _ is_ => (by rw [is_] at kind; cases kind), sent,
+    gave, fun _ _ => tcp, fun _ is_ => (by rw [is_] at kind; cases kind), sent,
     fun _ _ is_ => (by rw [is_] at kind; cases kind),
     fun plain => (nomatch (IpStepKind.states_of_plain plain).symm.trans (IpStepKind.states_of_turn kind)),
     fun none_ => nomatch none_.symm.trans kind⟩ (.inl unread), ends⟩
@@ -227,13 +245,13 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.i
 theorem PublicTcpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (made : PublicTcpStepMade p turn calls m next) : PublicEndsMade p [⟨⟨.tcp turn, calls⟩, m, next⟩] m next :=
-  .none (by change _ = _ ++ ipCallsUnits (ipCallsOf [_]); rw [ipCallsOf_one]; exact made.1)
-    (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) (made.2.1 _ _ _) (by simp)
+  .none (by change _ = _ ++ ipCallsUnits (ipCallsOf [_]); rw [ipCallsOf_one]; exact made.units)
+    (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) (made.unended _ _ _) (by simp)
 
 theorem PublicUdpStepMade.ends {seen : List (PublicObservation p)} {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (at_ : PublicPollAt p a m) (there : PublicPollAt p b next) (follows : m.Follows seen next)
     (made : PublicUdpStepMade p turn calls m next) : PublicEndsMade p [⟨⟨.udp turn, calls⟩, m, next⟩] m next := by
-  obtain ⟨units, sent, all, -⟩ := made
+  obtain ⟨units, sent, -, all, -⟩ := made
   refine ⟨?_, ?_, at_.accepted_grows there follows, fun _ => 0, fun {k id wire} here => ?_, ?_, ?_⟩
   · change _ = _ ++ ipCallsUnits (ipCallsOf [_])
     rw [ipCallsOf_one]; exact units

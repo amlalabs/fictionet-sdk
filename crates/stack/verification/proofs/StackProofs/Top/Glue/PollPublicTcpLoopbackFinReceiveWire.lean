@@ -36,7 +36,6 @@ structure LoopbackFinReceiveWireFields (bytes : Slice U8) (serverPort clientPort
   flags : UScalar.cast .U8 (high16Word &&& 255#u32) = arrive.ACK ||| arrive.FIN
   window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = advertised
   sum : be32 bytes 16#usize = ok checksumWord
-  byteFlags : Slice.index_usize bytes 13#usize = ok (arrive.ACK ||| arrive.FIN)
   decode : fictionet_proto_tcp.segment.decode_received loopbackFinalAckNet bytes = ok (.Ok decoded)
   segment : arrive.seg_of decoded (Slice.len bytes) = ok seg
   decodedSource : decoded.fields.source_port = clientPort
@@ -152,28 +151,12 @@ theorem loopback_native_fin_receive_wire_window (row : LoopbackTcpRow) (clientSe
     have four : (4#usize : Usize).val = 4 := rfl
     rw [four] at hv
     omega
-  obtain ⟨b13, hb13, hVal13⟩ := Library.ok_of_spec
-    (Slice.index_usize_spec bytes 13#usize (by simpa using (show 13 < bytes.length by omega)))
-  have byte13 : TcpProtoSpec.byteAt (TcpSegmentRfc.tb bytes.val) 13 = b13.val := by
-    unfold TcpProtoSpec.byteAt
-    rw [List.getD_eq_getElem?_getD, TcpSegmentRfc.tb, List.getElem?_map]
-    have h13 : bytes.val[13]? = some b13 := by
-      rw [List.getElem?_eq_getElem (by show 13 < bytes.length; omega)]
-      exact congrArg some hVal13.symm
-    simp [h13]
-  have flag13 : b13 = arrive.ACK ||| arrive.FIN := by
-    apply loopback_u8_eq_of_flags_ofNat_eq
-    have hf := congrArg TcpProtoSpec.Header.flags headerEq
-    have parsedFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb bytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat b13.val := by unfold TcpProtoSpec.parseHeader; simp [byte13]
-    rw [parsedFlags] at hf
-    simpa [TcpSegmentRfc.hdrOf, flags] using hf.symm
   have empty : seg.text = 0#usize := by
     apply UScalar.eq_of_val_eq
     rw [segText, size, offset]
     rfl
   exact ⟨⟨w0, i1, w3, i3, i4, w4, d, seg, size, hw0, hi1, hSrc.trans source, hDst.trans destination,
-    eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags, eqWin, hw4, flag13 ▸ hb13,
+    eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags, eqWin, hw4,
     decode, segRun, source, destination, timestamps, noSack, empty, segFlags.trans flags,
     segSq.trans sequence, segAck.trans acknowledgment, segWin.trans windowEq,
     by rw [segTs, timestamps], checksum⟩⟩

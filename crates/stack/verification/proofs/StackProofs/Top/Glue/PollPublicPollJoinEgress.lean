@@ -46,6 +46,8 @@ private theorem state_stands {start : p.State} {face : p.Iface} {set : p.Sockets
   transport _ is_ := nomatch other.symm.trans is_
   alone _ is_ := nomatch other.symm.trans (congrArg IpStepKind.turn is_)
   inside _ is_ := nomatch other.symm.trans is_
+  gave _ is_ := nomatch other.symm.trans (congrArg IpStepKind.turn is_)
+  tcp _ is_ := nomatch other.symm.trans is_
   settled
   sent
   took _ _ is_ := by rw [is_] at states; cases states
@@ -83,15 +85,7 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
       (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨⟨h.1.synced, h.1.medium⟩, h.1.settled⟩, h.2⟩)
     fun saw unasked sent => ⟨_, rfl, .one saw.follows
-      { starts := fun _ is_ => by cases is_; exact ⟨dev, at_⟩
-        transport := fun _ is_ => by cases is_
-        alone := fun _ is_ => by cases is_
-        inside := fun _ is_ => by cases is_
-        settled := fun _ is_ => by cases is_; exact here.settled
-        sent
-        took := fun _ _ is_ => by cases is_
-        still := fun plain => by cases plain
-        unasked := fun _ => unasked }
+      (state_stands (start := ⟨s, dev, set⟩) at_ rfl rfl (fun _ is_ => by cases is_; exact here.settled) sent unasked)
       (.inl (NoFrameCame.sent.unread saw.device saw.frames)),
       .none (by rw [List.map_singleton, unasked.units, none_, List.append_nil])
         (by rw [saw.follows.ended]; exact List.prefix_append ..)

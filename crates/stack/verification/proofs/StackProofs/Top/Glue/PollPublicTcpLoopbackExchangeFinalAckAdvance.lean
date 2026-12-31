@@ -241,9 +241,8 @@ theorem loopback_server_advance_final_ack_with_readback
         cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
         storage.congestion storage.rttConfig storage.rtt hRoom
     have hostRowEq : hostRow = advanced := Result.ok_injective (hostRun.symm.trans run)
-    have waiter := TcpLayerArrive.advance_una_inner_waiter bRef bMut eRef eMut before advanced ack none false run
     have sameGen : advanced.generation = row.generation :=
-      UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
+      UScalar.eq_of_val_eq (TcpEffect.advance_una_inner_keeps run).generation
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
       sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset, maskSound, congestionWf,
       ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle, rttConfig, rtoRange⟩

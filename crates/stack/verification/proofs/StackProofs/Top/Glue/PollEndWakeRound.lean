@@ -414,7 +414,7 @@ theorem QuietRound.cases {Turn : p.State → Prop} {mid : p.State} (ended : Quie
 
 include kept
 
-private theorem round_next {s next : p.State} {before after noFull : Bool} (here : PublicTurnState p isIp s) (carried : Turn s)
+theorem round_next {s next : p.State} {before after noFull : Bool} (here : PublicTurnState p isIp s) (carried : Turn s)
     (round : EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.next next after) noFull) :
     Turn next := by
   cases round with

@@ -62,7 +62,7 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens now host c
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
     (within : ∀ c ∈ calls, NumbersWithin but c.1 c.2) : RowsHeldBut mem but host last := by
   induction ran generalizing log events with
-  | nil host => exact (RowsKept.refl host).holders.heldBut
+  | nil host => exact (RowsKept.refl (opens := fun _ => False) host).holders.heldBut
   | call admitted _ ran _ ih =>
     obtain ⟨_, _, after⟩ := related_call live admitted ran
     exact (RowsHeldBut.of_call laws (related_counted live) ran (within _ List.mem_cons_self)).trans

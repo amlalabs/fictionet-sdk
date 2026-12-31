@@ -86,7 +86,8 @@ theorem InsideSettled.away (settled : InsideSettled s) (atSt : IpNativeUnifiedAt
 
 end Away
 
-variable {p : PublicProfile} {m : PublicModel p} {T : U64} {tcp : List TcpLayerTopJoin.LayerEvSettle} {udp : PublicSourceHistory}
+variable {p : PublicProfile} {m : PublicModel p} {T : U64} {tcpLog : List TcpLayerTopJoin.TcpSettleEv}
+    {tcp : List TcpLayerTopJoin.LayerEvSettle} {udp : PublicSourceHistory}
   {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)}
 
 /-- A call inside the host leaves IP with no more messages than it had, or than there are places for replies. -/
@@ -117,12 +118,12 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       PublicIpGave m T unit packet.val log ∧
       Host.arrive_local (ipMem p.ip) wrapped T packet = ok (a, taken) ∧
       IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
-      taken.now = T ∧ PublicIpInside (m.gave unit log tcp udp accepted ends) T errsOnly (OwesStill s)
+      taken.now = T ∧ PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T errsOnly (OwesStill s)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
       taken.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, Host.refused_local (ipMem p.ip) taken T why = ok told ∧ told.now = T ∧
-          PublicIpInside (m.gave unit log tcp udp accepted ends) T errsOnly (OwesStill s) { s.ip with host := told, reasm :=
+          PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) { s.ip with host := told, reasm :=
               { s.ip.reasm with memory } }
             [.up (.record x), .above (.refusal why)] ∧
           told.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val := by

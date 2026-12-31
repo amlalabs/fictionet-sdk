@@ -210,7 +210,7 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
     ended (proj (entries log)) = true ∧ pastListen log = false ∧ userEnded log = false
   /-- UDP takes every packet. -/
   udpLeft : ∀ b, .offered b ∉ (ordinaryIn r.udpLog)
-  /-- No SYN of a connection passes a reset that is owed for its pair and may go by the same next hop. -/
+  /-- No SYN of a connection passes a reset that was owed for its pair when it opened and may go by the same next hop. -/
   resetsFirst : ResetsFirst o s r
 
 /-! ## The time -/

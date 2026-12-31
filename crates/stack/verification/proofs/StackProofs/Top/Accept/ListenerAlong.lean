@@ -87,7 +87,7 @@ theorem ListenerAlong.call {D : Type} {driver : device.Device D} {device left : 
   obtain ⟨single, still, noFrame⟩ := of_one_socket one
   obtain ⟨_, _, _, _, _, _, part, told, c, tells, placed⟩ := along.stands.call_ran call single
   have shown := c.ran.shown
-  have shows := c.callShows c.recordsHold tells
+  have shows := c.callShows (c.recordsTold tells) tells
   obtain ⟨dev, _, -⟩ := along.stands
   have after_ := c.stands single tells placed dev
   have opened {call nm} := openedSince_of_opened (call := call) (nm := nm) c.stood.with_.reached c.there
@@ -119,7 +119,7 @@ theorem ListenerAlong.call {D : Type} {driver : device.Device D} {device left : 
   refine ⟨part, _, told, shown, ⟨one, Records.and_and ▸ before, memory, shows.tcpPlaces, ⟨new, given.rows, given.taken⟩,
     fun _ _ => Records.and_and ▸ opened, fun _ _ _ is => c.unset_of_refused (shown.said.symm.trans is),
     asked, events, sets⟩, ⟨after_,
-    Records.and_and ▸ c.recordsHold, along.onlyTcp.and onlyTcp, along.calls.and (shows.calls still), along.clock.and ?_⟩⟩
+    Records.and_and ▸ c.recordsTold tells, along.onlyTcp.and onlyTcp, along.calls.and (shows.calls still), along.clock.and ?_⟩⟩
   have clock := shows.tcp
   rw [still] at clock
   exact clock

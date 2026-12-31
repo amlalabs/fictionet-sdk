@@ -21,8 +21,8 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
     (third : LoopbackTcpEchoThirdPoll ifc ss pkt previousRx server client extra serverPort clientPort serverSeq clientSeq)
     (receiver : LoopbackTcpRow) (fields : LoopbackTcpEchoAckFields receiver)
     (flows : _) (seg : Slice U8) (segment : seg.val = third.frame.val.drop 20)
-    (take : Tcp.take_with_mtu vecTcpMemory third.socketsAfter.tcp.host
-      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken false 0#u64
+    (take : Tcp.take vecTcpMemory third.socketsAfter.tcp.host
+      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
       third.socketsAfter.tcp.host.device_mtu =
       ok (.Row 1#usize, { third.socketsAfter.tcp.host with
         rows := loopbackTcpRowsOf third.sent receiver extra
@@ -31,14 +31,15 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) (tcpCount : ss.tcp.count ≠ 0#usize)
     (pending : ss.tcp.pending = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : third.socketsAfter.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoAckPoll third.ifcAfter third.socketsAfter third.frame true receiver third.sent extra) := by
   let hostRx : AppVecTcpHost := { third.socketsAfter.tcp.host with
     rows := loopbackTcpRowsOf third.sent receiver extra
     flows := flows }
   have takeExact (bytes : Slice U8) (fromFrame : bytes.val = third.frame.val.drop 20) :
-      Tcp.take_with_mtu vecTcpMemory third.socketsAfter.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes .Taken false 0#u64
+      Tcp.take vecTcpMemory third.socketsAfter.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes .Taken 0#u8 0#u64
         third.socketsAfter.tcp.host.device_mtu = ok (.Row 1#usize, hostRx) := by
     have same : bytes = seg := Slice.ext _ _ (fromFrame.trans segment.symm)
     rw [same]
@@ -51,7 +52,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_poll_from_take
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending) third.readback.room
     rfl third.owed third.deferred third.reports third.reports third.clock
     third.readback.hostMicros third.readback.hostMicros third.turn third.mtu
-    third.sentQuiet.1 third.sentQuiet.2 spareQuiet
+    third.sentQuiet.1 third.sentQuiet.2 spareQuiet cookie
 
 #print axioms bare_ip_loopback_tcp_echo_fourth_poll_from_take
 

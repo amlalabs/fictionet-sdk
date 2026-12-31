@@ -71,7 +71,7 @@ def arriveRowStepsBound (R E F S V L : Nat) : Nat :=
 (scans of the `n` rows), at most four row-level steps (`arriveRowStepsBound`);
 an ICMP error: a scan, the flight's `F` groups. -/
 def arriveBound (n R E F S V L : Nat) : Nat :=
-  41 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5300
+  57 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 6160
 
 /-! ## Plan lane -/
 
@@ -114,7 +114,7 @@ the largest is an active open, which scans the `n` rows for a connection
 with the same ends and the owed ring's `O` places for a SYN,ACK owed to them,
 and the rows twice more for the resets that leave first,
 or a setting that hashes the ends again. -/
-def hostCallBound (n O : Nat) : Nat := 19 * n + 4 * O + 361
+def hostCallBound (n O : Nat) : Nat := 22 * n + 5 * O + 361
 
 /-- `set_cookie_key`: the cookie codecs set. -/
 def setCookieKeyBound : Nat := 3

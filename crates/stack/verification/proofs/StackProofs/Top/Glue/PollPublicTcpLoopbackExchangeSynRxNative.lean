@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Calls.TakeSegSpec.Decode
 import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeHotMask
@@ -5,7 +6,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeDecode
 import StackProofs.Top.Glue.PollPublicTcpLoopbackListener
 import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
-import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.SettleTakenSyn
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
@@ -30,7 +30,7 @@ Proves:
    server row (`row 0`) when `serverPort ≠ clientPort`.
 2. `LoopbackSynRcvdReadyFields` and
    `bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports`: concrete
-   `Tcp.take_with_mtu` transition of server `row 0` from `Listen` to
+   `Tcp.take` transition of server `row 0` from `Listen` to
    `SynReceived`, leaving client `row 1` untouched. -/
 
 open Aeneas Aeneas.Std Result
@@ -242,9 +242,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       cliIss64.val = seq.CYCLE.val + clientIss.val ∧
       cliNext64.val = cliIss64.val + 1 ∧
       cliEdge64.val = cliNext64.val + 8192 ∧
-      Tcp.take_with_mtu vecTcpMemory host
+      Tcp.take vecTcpMemory host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synBytes
-        .Taken false 0#u64 1500#u32 =
+        .Taken 0#u8 0#u64 1500#u32 =
         ok (.Row 0#usize,
           { host with
             rows := loopbackSynTable serverSynRcvd clientRow extra }) ∧
@@ -256,9 +256,8 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   let ends : conn.Ends := { network := net, local_port := serverPort, remote_port := clientPort }
-  obtain ⟨decoded, seg, b13, hDec, hSrc, hDst, -, -, -, -, -,
-      hMss, hWs, -, hSack, hSegOk, hSegSeq, -, hSegFlags, hSegWin, -, hSegStamps,
-      hB13, hB13Syn⟩ :=
+  obtain ⟨decoded, seg, hDec, hSrc, hDst, -, -, -, hFlags, -,
+      hMss, hWs, -, hSack, hSegOk, hSegSeq, -, hSegFlags, hSegWin, -, hSegStamps⟩ :=
     loopback_syn_decode_and_seg serverPort clientPort clientIss synBytes hLen32 hEnc
   obtain ⟨hListenFields, listenGeneration, listenOwned, listenLimited⟩ :=
     loopback_listen_row_readback listenCall closedState closedRecvBuf closedSendBuf closedNextRtt closedReset
@@ -534,7 +533,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   have hAgreedEq : taken.incarnation.agreed = agreedRow.incarnation.agreed := hSynAgreedEq
   have hArriveRow : arrive_row_with_mtu bRef bMut eRef eMut listenRow host.key host.micros
       decoded seg synBytes net decoded.fields.source_port decoded.fields.destination_port
-      false (TcpEffect.rowSynOffer listenRow seg) 0#u64 1500#u32 =
+      (TcpEffect.ceOf 0#u8) (TcpEffect.rowSynOffer listenRow seg) 0#u64 1500#u32 =
       ok (.None, taken) := by
     have hNotR : seq.reached listenRow.incarnation.timers.wake 0#u64 = ok false := by
       rw [hListenFields.2.2.2.2.2.2.1]
@@ -561,7 +560,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       have hMssNe0 : taken.incarnation.agreed.send_mss ≠ 0#u64 := by
         rw [hAgreedEq]; change (1460#u64 : U64) ≠ 0#u64; decide
       rw [ite_eq_right hMssNe0]
-    rw [TcpEffect.arrive_row_with_mtu_eq]
+    rw [TcpEffect.ceOf_zero, TcpEffect.arrive_row_with_mtu_eq]
     refine TcpLayerAnswers.no_wait_answer ?_ (row := taken) rfl (.of_none rfl)
     have hStep0 : (if (0#u64 : U64) > listenRow.now then ok 0#u64 else ok listenRow.now) =
         ok 0#u64 := by
@@ -582,9 +581,9 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       ok serverSynRcvd := by
     rw [serverState, TcpEffect.settle_taken_syn_listener ((TcpEffect.synUnsent_true _).mpr ⟨rfl, .inr rfl, rfl⟩)]
     exact hSeat
-  have hTakeGen : Tcp.take_general_with_mtu vecTcpMemory host net synBytes .Taken false 0#u64 1500#u32 =
+  have hTakeGen : TcpEffect.takeGeneral vecTcpMemory host net synBytes .Taken 0#u8 0#u64 1500#u32 =
       ok (.Row 0#usize, { host with rows := loopbackSynTable serverSynRcvd clientRow extra }) := by
-    refine (TcpLayerTakeGeneral.of_run_with_mtu vecTcpMemory (.kept hClock hDec hSegOk hKeep (.row hFind hTick hConfirm
+    refine (TcpLayerTakeGeneral.of_run vecTcpMemory (.kept hClock hDec hSegOk hKeep (.row hFind hTick hConfirm
       (.taken hHandoff hView hRoom (.none rfl) (.live hMut0 hArriveRow hSettle (.quiet (.inl rfl)) (.none rfl)))))).trans ?_
     have hPendF : serverSynRcvd.reports.pending = false := by
       rw [hSeated]; exact hListenFields.2.2.2.2.2.2.2.2.2.2.1
@@ -592,18 +591,11 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
     have hBack : alloc.vec.Vec.mk ((loopbackSynTable listenRow clientRow extra).slice.set_opt
         0#usize (some serverSynRcvd)) = loopbackSynTable serverSynRcvd clientRow extra := by cases extra <;> rfl
     exact congrArg (fun r => ok (Arrived.Row 0#usize, { host with rows := r })) hBack
-  have hTakeMtu : Tcp.take_with_mtu vecTcpMemory host net synBytes .Taken false 0#u64 1500#u32 =
+  have hTakeMtu : Tcp.take vecTcpMemory host net synBytes .Taken 0#u8 0#u64 1500#u32 =
       ok (.Row 0#usize, { host with rows := loopbackSynTable serverSynRcvd clientRow extra }) := by
-    rw [TcpEffect.Tcp.take_with_mtu_eq]
-    rw [ite_eq_right (by decide : ¬ (1500#u32 : U32) = 0#u32)]
-    have hGe20 : Slice.len synBytes ≥ fictionet_proto_tcp.segment.FIXED_LEN := by
-      unfold fictionet_proto_tcp.segment.FIXED_LEN
-      change (20#usize : Usize).val ≤ synBytes.len.val
-      rw [Slice.len_val, hLen32]; decide
-    rw [ite_eq_left hGe20, hB13, Std.bind_ok]
-    simp only [lift, Std.bind_ok]
-    rw [ite_eq_right hB13Syn]
-    exact hTakeGen
+    obtain ⟨_, received, header, -⟩ := TcpLayerCalls.decode_received_rfc_with_options net synBytes _ hDec
+    exact (TcpLayerListenMtu.take_of_syn vecTcpMemory host net .Taken 0#u8 0#u64 1500#u32 received
+      (by rw [header, hFlags, arrive.SYN_eq]; rfl)).trans hTakeGen
   have hIdleOff : TcpLayerSettleIdle.idleOf initRow.settings = .Off := by
     change TcpLayerSettleIdle.idleOf listenRow.settings = .Off
     rw [hListenFields.1]

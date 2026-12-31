@@ -48,9 +48,9 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     ∃ (hostRx : AppVecTcpHost) (clientAcked : LoopbackTcpRow),
       (∀ seg : Slice U8, seg.val = prev.frame.val.drop 20 →
-        Tcp.take_with_mtu vecTcpMemory apps.consumed.tcp.host
+        Tcp.take vecTcpMemory apps.consumed.tcp.host
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          seg .Taken false 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx)) ∧
+          seg .Taken 0#u8 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx)) ∧
       LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort endSeq serverSeq 8186#u16 ∧
       hostRx.cookie_sent_at = none ∧
       Nonempty (LoopbackTcpEchoThirdPoll prev.ifcAfter apps.consumed prev.frame hostRx
@@ -84,13 +84,13 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     loopback_echo_client_take_ack_with_reply_fields queued clientSent extra clientFields
       (by change serverReceive.incarnation.ends.local_port = serverPort; rw [ends]) portsNe listen
       apps.consumed.tcp.host (by rw [host]) (by rw [host]; exact prev.clock)
-      (by rw [host]; exact cookie) seg prev.sequence prev.acknowledgment posWire ackWire wire
+      seg prev.sequence prev.acknowledgment posWire ackWire wire
   let hostRx : AppVecTcpHost := { apps.consumed.tcp.host with
     rows := loopbackTcpRowsOf queued clientAcked extra, flows := flows }
   have takeAny : ∀ other : Slice U8, other.val = prev.frame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory apps.consumed.tcp.host
+      Tcp.take vecTcpMemory apps.consumed.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        other .Taken false 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx) := by
+        other .Taken 0#u8 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx) := by
     intro other same
     rw [show other = seg from Slice.ext _ _ (same.trans segVal.symm)]
     exact take
@@ -105,6 +105,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_field
     (by change apps.consumed.tcp.host.turn = _; rw [host]; exact prev.turn)
     (by change apps.consumed.tcp.host.device_mtu = _; rw [host]; exact prev.mtu)
     now unchanged synced udpErr noUdp tcpCount pending issEarlier timeWait idle rto wake owes spareQuiet
+    (by rw [host]; exact cookie)
 
 #print axioms bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields
 

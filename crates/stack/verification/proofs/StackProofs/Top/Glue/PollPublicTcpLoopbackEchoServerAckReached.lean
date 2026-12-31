@@ -84,12 +84,13 @@ theorem loopback_echo_second_poll_after_server_receive
     (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp)
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (spareQuiet : ∀ spare, extra = some spare →
-      0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+      0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : ss.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
       (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent extra) :=
   bare_ip_loopback_tcp_echo_second_poll_from_ack_fields first received.rx received.next received.line
     fields received.flows received.seg received.payload received.take now changed synced udpErr noUdp
-    tcpCount pending spareQuiet
+    tcpCount pending spareQuiet cookie
 
 /-- Native second public echo poll on the original full two-slot fixture. -/
 theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
@@ -126,7 +127,10 @@ theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
   refine ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, first, received,
     loopback_echo_second_poll_after_server_receive first received fields p3.iface3Now
       p3.iface3Changed (p4.polled.configGen.trans p3.ss3ConfigGen) ?_ ?_ ?_
-      p4.polled.tcpPending (by intro spare impossible; cases impossible)⟩
+      p4.polled.tcpPending (by intro spare impossible; cases impossible) (by
+        change p4.polled.ss4.tcp.host.cookie_sent_at = none
+        rw [p4.polled.tcpHost]
+        exact p4.hostCookieSentAt)⟩
   · change p4.polled.ss4.udp.udp.send_error = none
     rw [p4.polled.udp, p3.ss3UdpSendErr]
   · change NoUdpSocket p4.polled.ss4.udp
@@ -184,7 +188,7 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     serverRun, clientRun, serverName, first, received,
     loopback_echo_second_poll_after_server_receive first received fields p3.iface3Now p3.iface3Changed
       (continuity.native.configGen.trans (p4.polled.configGen.trans p3.ss3ConfigGen)) ?_ ?_ ?_
-      (continuity.native.tcpPending.trans p4.polled.tcpPending) ?_⟩
+      (continuity.native.tcpPending.trans p4.polled.tcpPending) ?_ continuity.hostCookieSentAt⟩
   · change after.sockets.udp.udp.send_error = none
     rw [continuity.native.udp]
     change p4.polled.ss4.udp.udp.send_error = none

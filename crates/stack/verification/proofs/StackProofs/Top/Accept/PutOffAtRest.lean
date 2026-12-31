@@ -43,7 +43,7 @@ theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : 
   have now_ : state.sockets.tcp.host.clock = state.ifaceState.stack.last_now := UScalar.eq_of_val_eq
     (Nat.le_antisymm stood.tcp_clock (callTime_eq_val_of_lt_max (rest.clock.trans_lt small) ▸ since))
   obtain ⟨waits, below⟩ := waits now_
-  refine ⟨?_, below.out told stood.with_.reached.ipRel.1 (stood.routes_now rest small)⟩
+  refine ⟨?_, below.out stood.with_.reached.ipRel.1 (stood.routes_now rest small)⟩
   rw [now_] at waits
   cases network with
   | V4 =>

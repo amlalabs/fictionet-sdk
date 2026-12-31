@@ -74,8 +74,9 @@ theorem tookBelow_filterMap {C : Type} {f : B → Option C} {g : Took Bl N → O
 
 /-- The inputs from above of one kind, in order, where only what was given from above gives them. -/
 theorem tookAbove_filterMap {C : Type} {f : W → Option C} {g : Asked Rq Ur Q → Option C}
-    (same : ∀ before x, f (rd.above before x) = g x) (other : rd.released = none)
+    (same : ∀ before x, f (rd.above before x) = g x) (other : rd.released.bind f = none)
     (done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : (tookAbove rd done h).filterMap f = (aboves h).filterMap g := by
+  have none_ : rd.released.toList.filterMap f = [] := by cases is : rd.released <;> simp_all
   induction h generalizing done with
   | nil => rfl
   | cons e es ih => cases e <;> simp_all [tookAbove, aboves, Ev.asAbove, List.filterMap_cons]

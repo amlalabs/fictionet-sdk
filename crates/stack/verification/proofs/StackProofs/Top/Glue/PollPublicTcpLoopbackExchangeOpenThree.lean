@@ -383,12 +383,7 @@ theorem bare_ip_loopback_tcp_open_three
         loopback_vec_row, Std.bind_ok]
       rw [ite_eq_left (by decide), loopback_three_rows_val_0]
       dsimp only
-      have hSame0 : ∃ b, fictionet_layer_tcp.same_ends listenRow.incarnation.ends ends = ok b := by
-        unfold fictionet_layer_tcp.same_ends
-        split
-        · exact ⟨_, rfl⟩
-        · cases listenRow.incarnation.ends.network <;> exact ⟨_, rfl⟩
-      obtain ⟨bSame, hbSame⟩ := hSame0
+      obtain ⟨bSame, hbSame, -⟩ := TcpEffect.same_ends_spec listenRow.incarnation.ends ends
       rw [show listenRow.incarnation.state = .Listen from hRowL0State, Std.bind_ok,
         hbSame, Std.bind_ok, ite_eq_right (by simp),
         StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
@@ -400,12 +395,7 @@ theorem bare_ip_loopback_tcp_open_three
         loopback_vec_row, Std.bind_ok]
       rw [ite_eq_left (by decide), loopback_three_rows_val_2]
       dsimp only
-      have hSame2 : ∃ b, fictionet_layer_tcp.same_ends f.closedRow.incarnation.ends ends = ok b := by
-        unfold fictionet_layer_tcp.same_ends
-        split
-        · exact ⟨_, rfl⟩
-        · cases f.closedRow.incarnation.ends.network <;> exact ⟨_, rfl⟩
-      obtain ⟨bSame, hSame⟩ := hSame2
+      obtain ⟨bSame, hSame, -⟩ := TcpEffect.same_ends_spec f.closedRow.incarnation.ends ends
       rw [f.closedState, Std.bind_ok, hSame, Std.bind_ok, ite_eq_right (by simp),
         StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok]
       rw [fictionet_layer_tcp.Tcp.connect_conflicts_loop]

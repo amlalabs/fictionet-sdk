@@ -8,8 +8,6 @@ import TcpLayer.Effect.Arrive.AdvanceUna
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Seq.Reached
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
-import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
@@ -17,7 +15,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 
 After the client receives the server's six reply octets, its pure ACK (window
 8186) reaches server row 0 of the two- or three-row loopback table. The native
-`Tcp.take_with_mtu` at zero clock advances the server's SND.UNA over the six
+`Tcp.take` at zero clock advances the server's SND.UNA over the six
 octets, empties its send ring, keeps its receive side, and owes nothing. -/
 
 open Aeneas Aeneas.Std Result
@@ -453,7 +451,7 @@ theorem loopback_echo_take_of_predicted {localPort remotePort window : U16} {ser
     (distinct : server.incarnation.ends ≠ client.incarnation.ends)
     (listener : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (host : AppVecTcpHost) (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
+    (clock : host.clock = 0#u64)
     (chosen : Tcp.find_for vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
       remotePort localPort = ok (some slot))
     (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow) (putEq : put (some acked) = rowsAfter)
@@ -463,8 +461,8 @@ theorem loopback_echo_take_of_predicted {localPort remotePort window : U16} {ser
         wire.checksumWord 5#usize 20#usize arrive.ACK window 0#u64 =
       ok (some (.Row slot), { host with rows := put (some acked) })) :
     ∃ flows,
-      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          bytes .Taken false 0#u64 host.device_mtu = ok (.Row slot, { host with rows := rowsAfter, flows := flows }) ∧
+      Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken 0#u8 0#u64 host.device_mtu = ok (.Row slot, { host with rows := rowsAfter, flows := flows }) ∧
       ∀ i, Tcp.find_filed vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
           remotePort localPort = ok (some i) → flows = host.flows := by
   let net : fictionet_proto_tcp.segment.Network :=
@@ -484,26 +482,21 @@ theorem loopback_echo_take_of_predicted {localPort remotePort window : U16} {ser
     rw [← Result.ok_injective after]
   have hSize : Slice.len bytes = 20#usize :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val, wire.size]; rfl)
-  have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
-    rw [hSize]; unfold fictionet_proto_tcp.segment.FIXED_LEN; decide
-  have noSyn : arrive.ACK &&& arrive.SYN = 0#u8 := by unfold arrive.ACK arrive.SYN; decide
   have long20 : (20#usize : Usize) ≤ 20#usize := by decide
   have pureAck : arrive.ACK &&&
       (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR |||
         arrive.ACK) = arrive.ACK := by
     unfold arrive.ACK arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR
     decide
-  rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
-    TcpLayerTakeWithCe.take_with_ce_eq,
-    TcpLayerFlow.take_by_find_for vecTcpStorageLaws.rows ⟨_, count⟩ net
+  rw [TcpLayerFlow.take_by_find_for vecTcpStorageLaws.rows ⟨_, count⟩ net
       (by rw [rows]; exact loopback_echo_one_connection distinct listener net)]
   unfold TcpLayerFlow.takeWith TcpLayerFlow.takeAfterClock
   simp only [loopback_step_clock_zero host clock, Std.bind_ok, lift, hSize, long20, ↓reduceIte,
     wire.ports, wire.sourceShift, wire.source, wire.destination, wire.sequence, wire.acknowledgment,
     wire.flagsWindow, wire.offsetShift, wire.flagsShift, wire.offset, wire.flags, wire.window,
-    wire.sum, loopback_echo_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true]
+    wire.sum, loopback_echo_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true, TcpEffect.ceOf_zero,
+    Bool.not_false, ge_iff_le]
   unfold TcpLayerFlow.scanPredicted
-  simp only [Bool.false_eq_true, ↓reduceIte]
   rw [chosen, Std.bind_ok]
   simp only [predicted, Std.bind_ok, Std.uncurry_apply_pair]
   rw [filed, Std.bind_ok, result]
@@ -519,15 +512,15 @@ theorem loopback_echo_server_take_final_ack_with_readback
     (clientLocal : client.incarnation.ends.local_port = clientPort) (portsNe : serverPort ≠ clientPort)
     (listener : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (host : AppVecTcpHost) (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
+    (clock : host.clock = 0#u64)
     (bytes : Slice U8) (pos ack : U32)
     (posWire : seq.wire clientNext = ok pos) (ackWire : seq.wire endSeq = ok ack)
     (wire : LoopbackFinalAckWireFields bytes serverPort clientPort pos ack offered)
     (window : U64 := 8186#u64) (same : window.val = offered.val := by decide)
     (less : before.val = window.val + 6 := by decide) (positive : 0 < window.val := by decide) :
     ∃ serverAcked flows,
-      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          bytes .Taken false 0#u64 host.device_mtu =
+      Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken 0#u8 0#u64 host.device_mtu =
         ok (.Row 0#usize, { host with
           rows := loopbackTcpRowsOf serverAcked client extra
           flows := flows }) ∧
@@ -551,7 +544,7 @@ theorem loopback_echo_server_take_final_ack_with_readback
     rw [sf.ends, clientLocal] at ports
     exact portsNe ports
   obtain ⟨flows, took, filed⟩ := loopback_echo_take_of_predicted 0#usize (loopbackTcpRowsOf acked client extra) distinct
-    listener host rows clock cookie chosen put (putEq acked) bytes pos ack wire predicted
+    listener host rows clock chosen put (putEq acked) bytes pos ack wire predicted
   exact ⟨acked, flows, took, filed, una, next, max, sendLen, recvBuffer, recv, owes, wake, readback⟩
 
 /-- The same take on client row 1, for the ACK of octets that the client sent. -/
@@ -562,15 +555,15 @@ theorem loopback_echo_client_take_final_ack_with_readback
     (serverLocal : server.incarnation.ends.local_port = serverPort) (portsNe : serverPort ≠ clientPort)
     (listener : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (host : AppVecTcpHost) (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
+    (clock : host.clock = 0#u64)
     (bytes : Slice U8) (pos ack : U32)
     (posWire : seq.wire serverNext = ok pos) (ackWire : seq.wire endSeq = ok ack)
     (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack offered)
     (window : U64) (same : window.val = offered.val)
     (less : before.val = window.val + 6) (positive : 0 < window.val) :
     ∃ clientAcked flows,
-      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          bytes .Taken false 0#u64 host.device_mtu =
+      Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken 0#u8 0#u64 host.device_mtu =
         ok (.Row 1#usize, { host with
           rows := loopbackTcpRowsOf server clientAcked extra
           flows := flows }) ∧
@@ -592,7 +585,7 @@ theorem loopback_echo_client_take_final_ack_with_readback
     rw [cf.ends, serverLocal] at ports
     exact portsNe ports
   obtain ⟨flows, took, _⟩ := loopback_echo_take_of_predicted 1#usize (loopbackTcpRowsOf server acked extra) distinct
-    listener host rows clock cookie chosen put (putEq acked) bytes pos ack wire predicted
+    listener host rows clock chosen put (putEq acked) bytes pos ack wire predicted
   exact ⟨acked, flows, took, una, next, max, sendLen, recvBuffer, recv, owes, wake, readback⟩
 
 theorem loopback_echo_server_predict_final_ack
@@ -624,13 +617,13 @@ theorem loopback_echo_server_take_final_ack
     (clientLocal : client.incarnation.ends.local_port = clientPort) (portsNe : serverPort ≠ clientPort)
     (listener : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (host : AppVecTcpHost) (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
+    (clock : host.clock = 0#u64)
     (bytes : Slice U8) (pos ack : U32)
     (posWire : seq.wire clientNext = ok pos) (ackWire : seq.wire endSeq = ok ack)
     (wire : LoopbackFinalAckWireFields bytes serverPort clientPort pos ack 8186#u16) :
     ∃ serverAcked flows,
-      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-          bytes .Taken false 0#u64 host.device_mtu =
+      Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken 0#u8 0#u64 host.device_mtu =
         ok (.Row 0#usize, { host with
           rows := loopbackTcpRowsOf serverAcked client extra
           flows := flows }) ∧
@@ -642,7 +635,8 @@ theorem loopback_echo_server_take_final_ack
       serverAcked.incarnation.recv = server.incarnation.recv ∧
       serverAcked.owes = false ∧ 0#u64 < serverAcked.incarnation.timers.wake := by
   obtain ⟨acked, flows, run, filed, una, next, max, sent, buffer, recv, owes, wake, _⟩ :=
-    loopback_echo_server_take_final_ack_with_readback server client extra sf.toLoopbackEchoFinalAckFields clientLocal portsNe listener host rows clock cookie
+    loopback_echo_server_take_final_ack_with_readback server client extra sf.toLoopbackEchoFinalAckFields clientLocal
+    portsNe listener host rows clock
       bytes pos ack posWire ackWire wire
   exact ⟨acked, flows, run, filed, una, next, max, sent, buffer, recv, owes, wake⟩
 

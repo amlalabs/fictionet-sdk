@@ -38,7 +38,7 @@ theorem Stands.same_limit (stands : Stands codeOffsets s n i ss g r) (at_ : AtIn
   have shown := c.ran.shown
   have nothing_ := c.saw.limit_silent rfl c.items
   obtain rfl : told = g := tells.2.2 (by rw [shown.said]; rfl)
-  have shows := c.callShows c.recordsHold tells
+  have shows := c.callShows (c.recordsTold tells) tells
   have after_ := c.stands rfl tells placed stands.choose
   obtain ⟨_, -, -, read, -, wrote⟩ := shown.device
   have same : AtInterface i part := shown.atInterface

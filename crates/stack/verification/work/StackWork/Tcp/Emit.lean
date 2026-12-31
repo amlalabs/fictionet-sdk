@@ -1,11 +1,11 @@
 import StackWork.Tcp.Emit.Bounded
 import StackWork.Tcp.Facts.Rows
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 
 /-! # The work of `emit`
 
 After `prepare` chose a segment, `emit` with an `out` of its length returns
-(`tcp_meets_rfc_plus`, its `prepare` field), and its counted run takes at
+(`emit_step`), and its counted run takes at
 most `emitBound` (`tcp_emit_bounded`, under the invariant `prepare` keeps). -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLayerTopRowsInvPlus
@@ -30,15 +30,10 @@ theorem tcp_emit_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp M
     (hE : ∀ i row, SlotSome mem s' i row → ((runsLaw laws).view row.early.rows).length ≤ E) :
     ∃ out' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s' now out).run = ok (out', w) ∧
       w ≤ emitBound ((owedLaw laws).view s'.owed).length F R E out.length := by
-  have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-  obtain ⟨o, s₁, es, run, kept, -, chosen, -⟩ := meets.prepare now inv
-  have same := run.symm.trans prepared
-  simp only [ok.injEq, Prod.mk.injEq] at same
-  obtain ⟨rfl, rfl⟩ := same
-  obtain ⟨-, -, -, emitted, -, -⟩ := chosen hd rfl
-  obtain ⟨s'', out', -, ran, -⟩ := emitted out fits
+  obtain ⟨_, kept⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps inv prepared
+  obtain ⟨s'', out', ran, -⟩ := TcpLayerTopAssemblyDischarges.emit_step inv prepared out fits
   obtain ⟨n, hn, -⟩ := rows_count kept
-  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.erase mem s₁ now out (s'', out')).mp ran
+  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.erase mem s' now out (s'', out')).mp ran
   exact ⟨(s'', out'), w, hw, (tcp_emit_bounded kept hn hF hR hE now out).run_le hw⟩
 
 end StackWork.Tcp

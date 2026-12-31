@@ -61,7 +61,7 @@ theorem user_timeout_not_over (c : CallRan codeOffsets s n call m next seen cros
   rintro ⟨cs, _, log, named, reads, now_, took, live, over⟩
   obtain ⟨named, reads, now_⟩ := reads_at_model c.holds c.records named reads now_
   have scale := fun syn others came => (took syn others came).2
-  have clock := c.tcp_clock sending
+  have clock := c.tcp_clock
   rcases c.tcp_after sending with ⟨w, run, later⟩ | none_
   · have by_ := TcpTop.wake_by_user_timeout c.there.tcp.1 run reads named now_ live
       (option := codeOffsets.option) (fun _ _ => rfl) scale over

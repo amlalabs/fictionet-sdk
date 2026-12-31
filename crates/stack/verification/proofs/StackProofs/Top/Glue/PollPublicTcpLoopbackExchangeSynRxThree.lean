@@ -121,9 +121,9 @@ theorem bare_ip_loopback_three_tcp_syn_rx_with_mask_and_reports
     ∃ (server : LoopbackTcpRow) (cliIss cliNext cliEdge : U64),
       cliIss.val = seq.CYCLE.val + p1.synTx.iss32.val ∧
       cliNext.val = cliIss.val + 1 ∧ cliEdge.val = cliNext.val + 8192 ∧
-      Tcp.take_with_mtu vecTcpMemory p1.ss1.tcp.host
+      Tcp.take vecTcpMemory p1.ss1.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
-        .Taken false 0#u64 1500#u32 =
+        .Taken 0#u8 0#u64 1500#u32 =
         ok (.Row 0#usize, {
           p1.ss1.tcp.host with rows := loopbackThreeTcpRows server p1.synTx.rowAfter f.closedRow }) ∧
       LoopbackSynRcvdReadyFields server serverPort clientPort cliIss cliNext cliEdge ∧

@@ -111,7 +111,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
   obtain ⟨rx, next, line, flows, advance, _, rxStart, rxLen, rxCap, rxWf, rxBytes, take, _, _⟩ :=
     loopback_echo_client_take_reply third.sent client extra clientReceive
       (congrArg conn.Ends.local_port serverReady.ends) portsNe listen third.socketsAfter.tcp.host
-      third.rows third.clock (third.readback.hostCookie.trans cookie)
+      third.rows third.clock
       segment third.pos third.acknowledgment third.seqWire third.ackWire encoded
   let receiver := loopbackEchoReceivedRowAt client rx next line 8186#u16
   have nextEq : next = third.endSeq :=
@@ -160,6 +160,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     now := clientReceive.now }
   obtain ⟨fourth⟩ := bare_ip_loopback_tcp_echo_fourth_poll_from_take third receiver receiverFields
     flows segment segmentVal take now changed synced udpErr noUdp tcpCount pending spareQuiet
+    (third.readback.hostCookie.trans cookie)
   have clientLookup := row_of_of_same_entries third.readback.tcpEntries lookup
   obtain ⟨app⟩ := bare_ip_loopback_tcp_echo_client_application_after_ack fourth clientHandle out outFits
     clientLookup (fresh.of_same third.readback.tcpEntries) receiverFields clientReady.owned rxStart rxCap rxWf rxBytes
@@ -190,14 +191,14 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     congrArg conn.Ends.local_port clientReceive.ends
   obtain ⟨serverAcked, ackFlows, took, _, una, serverNext, max, empty, buffer, recv, owes, wake, serverReadback⟩ :=
     loopback_echo_server_take_final_ack_with_readback third.sent cleared extra serverReady.toLoopbackEchoFinalAckFields clientLocal portsNe listen
-      app.read.tcp.host appRows appClock appCookie acknowledgment fourth.sequence fourth.acknowledgment
+      app.read.tcp.host appRows appClock acknowledgment fourth.sequence fourth.acknowledgment
       posWire ackWire wire
   let hostRx : AppVecTcpHost := { app.read.tcp.host with
     rows := loopbackTcpRowsOf serverAcked cleared extra, flows := ackFlows }
   have takeAck (bytes : Slice U8) (same : bytes.val = fourth.frame.val.drop 20) :
-      Tcp.take_with_mtu vecTcpMemory app.read.tcp.host
+      Tcp.take vecTcpMemory app.read.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        bytes .Taken false 0#u64 app.read.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
+        bytes .Taken 0#u8 0#u64 app.read.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
     rw [show bytes = acknowledgment from Slice.ext _ _ (same.trans ackVal.symm)]
     exact took
   have ow : hostRx.owed_len = 0#usize := by change app.read.tcp.host.owed_len = _; rw [app.host]; exact fourth.owed
@@ -216,7 +217,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
     (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact noUdp)
     (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending)
-    wake owes clientWake spareQuiet
+    wake owes clientWake spareQuiet appCookie
   have peerSendNext : receiver.incarnation.send.next = serverAcked.incarnation.recv.next := by
     change client.incarnation.send.next = _
     rw [recv, serverReady.recvNextEq, ← clientReceive.sendMax]

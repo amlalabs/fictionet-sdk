@@ -1,4 +1,5 @@
 import LinkLayer.Top.LimitKept
+import StackProofs.Top.Glue.PollNetTraceIpWrote
 import StackProofs.Top.Glue.PollNetworkMost
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollPublicPollJoinTurnDone
@@ -109,20 +110,21 @@ theorem reserve_passed
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj (Library.ok_inj reserve))
       exact ⟨h, keptLower, keptUpper, cameNone, downNone, units, arrivedNone, upNone⟩
 
-/-- An output that went: one unit above the lower layer, and the bytes it became. -/
+/-- An output that went: one unit above the lower layer, and the bytes the lower layer made of it. -/
 theorem send_passed
     (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
     (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
     (timeOk : okT tick) (lowerLive : lowerInv s.lower []) (upperLive : upperInv s.upper [])
     {room assembled : Slice U8} {bytes : List U8}
     (send : scheduledUpperSend lo.LayerInst up.LayerInst s tick room assembled = ok (some (after, bytes))) :
-    ∃ (unit : layer.Header Rq) (upper : U) (payload : Slice U8) (device : Rd) (front : List U8) (padding : Nat),
+    ∃ (unit : layer.Header Rq) (upper : U) (payload frame : Slice U8) (outer : layer.Header Rd) (lower : L) (front : List U8)
+        (padding : Nat),
       up.LayerInst.prepare s.upper tick = ok (some unit, upper) ∧ room.length = unit.len.val ∧
       up.LayerInst.emit upper tick room = ok (after.upper, payload) ∧
-      lowerInv after.lower [.above (.unit unit.requested payload.val), .down (.unit device bytes)] ∧
-      (∀ {outer resolved}, lo.LayerInst.header s.lower unit.requested = ok (.Now outer, resolved) →
-        front.length = outer.len.val) ∧
-      bytes = front ++ payload.val ++ List.replicate padding 0#u8 := by
+      lo.LayerInst.header s.lower unit.requested = ok (.Now outer, lower) ∧ assembled.length = outer.len.val + unit.len.val ∧
+      assembled.val.drop outer.len.val = payload.val ∧
+      lo.LayerInst.wrap lower tick unit.requested assembled = ok (after.lower, frame) ∧ bytes = pad outer.least.val frame.val ∧
+      front.length = outer.len.val ∧ bytes = front ++ payload.val ++ List.replicate padding 0#u8 := by
   unfold scheduledUpperSend at send
   obtain ⟨⟨answer, upper⟩, prepared, send⟩ := Library.bind_ok_inv send
   simp only [uncurry_apply_pair] at send
@@ -156,15 +158,13 @@ theorem send_passed
             have count := congrArg List.length same
             rw [List.length_drop] at count
             exact count.trans payloadLen
-          obtain ⟨_, frame, ranWrap, wrapLen, suffix, _, kept⟩ :=
+          obtain ⟨_, frame, ranWrap, wrapLen, suffix, _⟩ :=
             canWrap tick timeOk assembled fits.2 (rest.symm ▸ sized)
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranWrap.symm.trans wrapped)
-          rw [same] at kept suffix
-          refine ⟨unit, _, payload, outer.requested, frame.val.take outer.len.val, outer.least.val - frame.val.length,
-            prepared, fits.1, emitted, kept, fun again => ?_, ?_⟩
-          · obtain ⟨same, _⟩ := Library.ok_pair_inj (header.symm.trans again)
-            cases same
-            have long : outer.len.val ≤ frame.val.length := by
+          rw [same] at suffix
+          refine ⟨unit, _, payload, frame, outer, _, frame.val.take outer.len.val, outer.least.val - frame.val.length,
+            prepared, fits.1, emitted, header, by omega, same, ranWrap, rfl, ?_, ?_⟩
+          · have long : outer.len.val ≤ frame.val.length := by
               change _ ≤ frame.length; rw [wrapLen]; exact fits.2
             rw [List.length_take]; omega
           · rw [← suffix, List.take_append_drop]; rfl
@@ -180,24 +180,43 @@ section Passed
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 
-/-- IP went on from the model at the time `T`, and has its clock and route cache there. -/
-def PublicIpPassed (m : PublicModel p) (T : U64) (ip : StackDriven.IpState p.ip) (h : List PollIpEv) : Prop :=
+/-- What a step tells of the events it logged at IP and at TCP, and of the datagrams of UDP that ended in it. -/
+structure StepTells where
+  ip : List IpLayerTop.IpNativeRoutedEv → Prop := fun _ => True
+  tcp : List TcpLayerTopJoin.TcpSettleEv → Prop := fun _ => True
+  ended : List (Nat × UdpOutcome) → Prop := fun _ => True
+
+/-- IP went on from the model at the time `T`, and has its clock and route cache there. `tells` holds of what it logged. -/
+def PublicIpPassed (m : PublicModel p) (T : U64) (tells : List IpLayerTop.IpNativeRoutedEv → Prop) (ip : StackDriven.IpState p.ip)
+    (h : List PollIpEv) : Prop :=
   (∃ es, PublicIpStayed m ip (m.ipLog ++ es) (m.ipEvents ++ h) ∧ PublicIpAt m T (m.ipLog ++ es) ∧
-    (m.Inside m.ipLog → m.Inside (m.ipLog ++ es))) ∧ IpEgressClockReadyAt T ip
+    (m.Inside m.ipLog → m.Inside (m.ipLog ++ es)) ∧ tells es) ∧ IpEgressClockReadyAt T ip
+
+/-- TCP went on from `host` at the log and history of `m`, and `tells` holds of what it logged. No socket called it. -/
+def PublicTcpPassed (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
+    (tells : List TcpLayerTopJoin.TcpSettleEv → Prop) (t : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
+    (h : List TcpLayerTopJoin.LayerEvSettle) : Prop :=
+  (∃ es, TcpSinceRel PTcp p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu host m.tcpLog t
+    (m.tcpLog ++ es) (m.tcpEvents ++ h) ∧ Stamped m.tcpRules m.tcpLog T (m.tcpLog ++ es) ∧ tells es) ∧ NoCallAbove h
+
+theorem PublicTcpSince.passed {m : PublicModel p} {host t : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {h}
+    (since : PublicTcpSince m host T t h) : PublicTcpPassed m host T (fun _ => True) t h :=
+  ⟨since.1.imp fun _ kept => ⟨kept.1, kept.2, trivial⟩, since.2⟩
 
 /-- A turn that refused nothing inside the host. The transports asked only for what leaves the host. -/
-theorem PublicIpTurn.went {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {T : U64}
+theorem PublicIpStepped.went {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {T : U64}
     (settled : HasRoutes before.ifaceState.stack.ip → before.ifaceState.stack.ip.host.now.val = callTime T)
-        {lower : Network p.link p.ip} {L}
+        {tells} {lower : Network p.link p.ip} {L}
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpTurn m T)) lower L)
+      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpStepped m T tells)) lower L)
     (asks : ∀ rq, RequestIn L rq → ForLink before.ifaceState.stack rq) :
     Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T)) lower L := by
-  obtain ⟨crossed, ⟨link, ip, since, ⟨⟨es, kept, stamped⟩, clock⟩, inner, eb, ev, ed, eu, ea, rest⟩, rfl⟩ := below
+      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T tells)) lower L := by
+  obtain ⟨crossed, ⟨link, ip, since, ⟨⟨es, kept, stamped, said⟩, clock⟩, inner, eb, ev, ed, eu, ea, rest⟩, rfl⟩ := below
   have timed : PublicIpAt m T (m.ipLog ++ es) := .of_clock stamped kept.1.2.extract (kept.1.1.clock clock.ceiling)
   refine ⟨crossed, ⟨link, ip, since, ⟨⟨es, kept.stayed, timed, fun was => was.turn at_.ip_at kept.stayed timed
-    (fun e here => (kept.1.2.extract e here).2.2) fun rq asked => ⟨fun record here => ?_, at_.lower.medium, settled, asks rq ?_⟩⟩, clock⟩,
+    (fun e here => (kept.1.2.extract e here).2.2) fun rq asked => ⟨fun record here => ?_, at_.lower.medium, settled, asks rq ?_⟩,
+        said⟩, clock⟩,
     inner, eb, ev, ed, eu, ea, rest⟩, rfl⟩
   · have there : Told.record record ∈ ups link := inner.up ▸ List.mem_map.mpr ⟨_, List.mem_filterMap.mpr ⟨_, here, rfl⟩, rfl⟩
     obtain ⟨ev, listed, is⟩ := List.mem_filterMap.mp there
@@ -212,16 +231,16 @@ theorem PublicIpTurn.went {before : p.State} {m : PublicModel p} (at_ : PublicPo
 
 /-- What the four layers passed in one step, from nothing: `L` between IP and the
 transports as IP has it, `U` as the transports have it. They took nothing and handed nothing up,
-and the transports handed IP at most one SEND. -/
+and the transports handed IP at most one SEND. `tells` holds of what they logged. -/
 def StepPassed (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64) (turn : layer.Turn)
     (unit : Option PublicTransportUnit)
     (frames : List LinkDeviceFrame) (lower : Network p.link p.ip)
     (first : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
     (second : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr)
-    (keep : List (Nat × UdpOutcome) → Prop := fun _ => True) : Prop :=
+    (tells : StepTells := {}) : Prop :=
   ∃ L U tcp udp, Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T)) lower L ∧
-    PublicTcpSince m host T first tcp ∧ UdpKept m second udp keep ∧
+      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T tells.ip)) lower L ∧
+    PublicTcpPassed m host T tells.tcp first tcp ∧ UdpKept m second udp tells.ended ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL U tcp udp ∧
     LinkedRecords L U ∧ came L = [] ∧ framesOf L = frames ∧ writtenUnitsDown U = unit.toList ∧
     (writtenUnitsDown tcp = match turn with | .First => unit.toList | .Second => []) ∧
@@ -233,17 +252,20 @@ def StepPassed (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G 
 /-- What passed, read as a step of the model. -/
 theorem StepPassed.done {after : p.State} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {turn : layer.Turn} {unit : Option PublicTransportUnit} {frames : List LinkDeviceFrame} {control : Control}
-    {keep : List (Nat × UdpOutcome) → Prop}
+    {tells : StepTells}
     (passed : StepPassed m host T turn unit frames (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp
-        keep)
+        tells)
     (calls : List (PublicDeviceCall p.D)) :
     ∃ done : PublicStepDone p, done.Stands m host T after ∧ IpEgressClockReadyAt T after.ifaceState.stack.ip ∧
       m.base.link.Rel₁ (unlimitedStack after.ifaceState.stack).link (m.linkLog ++ done.linkLog) (m.linkEvents ++ done.link) ∧
       done.Gives turn calls unit ∧ linkDeviceFrames done.link = frames ∧ arrivals done.pair = [] ∧ ups done.pair = [] ∧
-      keep done.ends ∧ (m.Inside m.ipLog → m.Inside (m.ipLog ++ done.ipLog)) := by
-  obtain ⟨_, pair, tcp, items, ⟨netCrossed, ⟨link, ip, since, ⟨⟨ipLog, ipKept, ipAt, inside⟩, clock⟩, inner, _, cameLink, downLink,
+      (tells.ip done.ipLog ∧ tells.tcp done.tcpLog ∧ tells.ended done.ends) ∧
+          (m.Inside m.ipLog → m.Inside (m.ipLog ++ done.ipLog)) := by
+  obtain ⟨_, pair, tcp, items,
+      ⟨netCrossed, ⟨link, ip, since, ⟨⟨ipLog, ipKept, ipAt, inside, ipSaid⟩, clock⟩, inner, _, cameLink, downLink,
       upIp,
-      aboveIp, held, _⟩, rfl⟩, ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
+      aboveIp, held, _⟩, rfl⟩, ⟨⟨tcpLog, tcpRel, tcpStamped, tcpSaid⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units,
+    tcpUnits, udpUnits,
     alone, arrivedNone, upNone, most, answered, udpAnswered⟩ := passed
   obtain ⟨linkLog, left, linkRel, -⟩ := since.1.left
   obtain ⟨udp, log, accepted, ends, owing, q, tagged, at_, holds⟩ := udpSince
@@ -255,12 +277,18 @@ theorem StepPassed.done {after : p.State} {m : PublicModel p} {host : fictionet_
   refine ⟨⟨linkLog, link, ipLog, ip, tcpLog, tcp, udp, ordinary, log, accepted, ends, items, pair⟩,
     ⟨left, ipKept, ipAt, tcpRel, tcpStamped, noCall, ⟨owing, q, tagged, at_⟩, ran, udpAnswered, merged, inner.records, ⟨?_, ?_⟩,
       answered, .inr most⟩, clock, linkRel,
-    ⟨units, tcpUnits, udpUnits, fun first handed is => ⟨[], alone first handed is, fun _ => rfl⟩⟩, ?_, arrivedNone, upNone, holds, inside⟩
+    ⟨units, tcpUnits, udpUnits, fun first handed is => ⟨[], alone first handed is, fun _ => rfl⟩⟩, ?_, arrivedNone, upNone,
+    ⟨ipSaid, tcpSaid, holds⟩, inside⟩
   · rw [← outer.up, ups_unlesson, ups_unlesson, ← upIp, outs_of_losts _ settled]
   · rw [← outer.down, aboves_unlesson, aboves_unlesson, aboveIp]
   · rw [came_unlesson] at cameNet
     rw [← framesNet, ← framesOf_link, framesOf_wrote (by rw [← cameLink, cameNet]; rfl),
       framesOf_wrote (by rw [came_unlesson, cameNet]; rfl), downs_unlesson, downLink]
+
+/-- Link before a step, with nothing passed. -/
+theorem link_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (ready : PublicTurnReady p state m)
+    {T : U64} : PublicLinkTurn m T (unlimitedStack state.ifaceState.stack).link [] :=
+  ⟨LayerTimed.start ⟨⟨⟨ready.lower.link, .refl⟩, at_.linkLeft⟩, at_.link_arp_at (.inl rfl) ready.lower.link, False.elim⟩, nofun⟩
 
 /-- The four layers before a step, with nothing passed. -/
 theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
@@ -271,8 +299,7 @@ theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p s
       (publicView state control).lower [] ∧
     PublicTcpSince m (tcpAtMtu state.sockets.tcp.host m.base.mtu) T state.sockets.tcp.host [] ∧
       PublicUdpSince m state.sockets.udp.udp [] := by
-  exact ⟨⟨[], ⟨[], [], ⟨LayerTimed.start ⟨⟨⟨ready.lower.link, .refl⟩, at_.linkLeft⟩,
-    at_.link_arp_at (.inl rfl) ready.lower.link, False.elim⟩, nofun⟩,
+  exact ⟨⟨[], ⟨[], [], link_start at_ ready,
     ⟨LayerTimed.start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
     rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, at_.tcp.since synced.1 T,
     ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩⟩
@@ -283,7 +310,7 @@ theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B
     {upper : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {L U}
     (numbers : upper.first_number = fictionet_layer_tcp.PROTOCOL ∧ upper.second_number = fictionet_layer_udp.PROTOCOL)
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T)) lower L)
+      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpPassed m T fun _ => True)) lower L)
     (above : PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) upper U) (linked : LinkedRecords L U)
     (cameNone : came L = []) (downNone : downs L = []) (units : writtenUnitsDown U = [])
     (silent : arrivals U = [] ∧ ups U = [] ∧ OneSend m.base.ipCfg.mtu.val U) (answered : StackAccept.Answered U) :
@@ -295,7 +322,7 @@ theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B
   obtain ⟨one, two⟩ : writtenUnitsDown tcp = [] ∧ writtenUnitsDown udp = [] := by
     generalize writtenUnitsDown tcp = a, writtenUnitsDown udp = b at split
     cases split; exact ⟨rfl, rfl⟩
-  refine ⟨L, U, tcp, udp, below, tcpLive, kept_of_on udpLive.1, merged, linked, cameNone, ?_, units, ?_, ?_, nofun,
+  refine ⟨L, U, tcp, udp, below, tcpLive.passed, kept_of_on udpLive.1, merged, linked, cameNone, ?_, units, ?_, ?_, nofun,
     silent.1, silent.2.1, silent.2.2, answered, udpLive.2.2⟩
   · rw [framesOf_wrote (by rw [cameNone]; rfl), downNone]; rfl
   · rw [one]; cases turn <;> rfl
@@ -309,14 +336,15 @@ theorem unit_passed {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p
     {device : fictionet_interface_frames.Device}
     (settled : HasRoutes before.ifaceState.stack.ip → before.ifaceState.stack.ip.host.now.val = callTime T)
     (away : ForLink before.ifaceState.stack request)
+    {tells : StepTells}
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpTurn m T)) lower
+      (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpStepped m T tells.ip)) lower
       [.above (.unit request octets), .down (.unit device bytes)])
-    (tcpLive : PublicTcpSince m host T first (match turn with | .First => [.down (.unit request octets)] | .Second => []))
-    {keep : List (Nat × UdpOutcome) → Prop}
-    (udpLive : UdpKept m second (match turn with | .First => [] | .Second => [.down (.unit request octets)]) keep) :
-    StepPassed m host T turn (some (request, octets)) [.transmitted bytes] lower first second keep := by
-  have below := PublicIpTurn.went at_ settled below fun rq asked => by
+    (tcpLive : PublicTcpPassed m host T tells.tcp first
+      (match turn with | .First => [.down (.unit request octets)] | .Second => []))
+    (udpLive : UdpKept m second (match turn with | .First => [] | .Second => [.down (.unit request octets)]) tells.ended) :
+    StepPassed m host T turn (some (request, octets)) [.transmitted bytes] lower first second tells := by
+  have below := PublicIpStepped.went at_ settled below fun rq asked => by
     obtain rfl : rq = request := by simpa [RequestIn] using asked
     exact away
   cases turn with
@@ -345,7 +373,7 @@ theorem prepared_passed (udpLaws : PublicUdpLawfulSince p) {before after : p.Sta
           after.sockets.tcp.host = before.sockets.tcp.host) :
     StepPassed m host T turn none [] (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp := by
   rw [still]
-  have lower := PublicIpTurn.went at_ settled lower fun _ asked => (NoUnitAbove.nil.not_asked asked).elim
+  have lower := PublicIpStepped.went at_ settled (network_unwritten lower) fun _ asked => (NoUnitAbove.nil.not_asked asked).elim
   cases turn with
   | First =>
     obtain ⟨⟨_, prepared⟩, other⟩ := looked
@@ -353,7 +381,7 @@ theorem prepared_passed (udpLaws : PublicUdpLawfulSince p) {before after : p.Sta
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans prepared)
     obtain rfl := grew.eq_of_not id
     rw [other]
-    exact ⟨[], [], [], [], lower, kept, kept_of_on udpLive.1, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
+    exact ⟨[], [], [], [], lower, kept.passed, kept_of_on udpLive.1, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
       rfl, rfl, ⟨Nat.zero_le _, nofun⟩, trivial, trivial⟩
   | Second =>
     obtain ⟨⟨_, prepared⟩, other⟩ := looked
@@ -361,7 +389,7 @@ theorem prepared_passed (udpLaws : PublicUdpLawfulSince p) {before after : p.Sta
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans prepared)
     obtain rfl := grew.eq_of_not id
     rw [other]
-    exact ⟨[], [], [], [], lower, tcpLive, kept_of_on kept.1, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
+    exact ⟨[], [], [], [], lower, tcpLive.passed, kept_of_on kept.1, .nil, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, nofun,
       rfl, rfl, ⟨Nat.zero_le _, nofun⟩, trivial, trivial⟩
 
 end Passed

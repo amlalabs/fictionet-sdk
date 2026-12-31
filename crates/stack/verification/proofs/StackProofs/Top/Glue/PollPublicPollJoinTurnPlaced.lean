@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinTurnPassed
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRefused
 import StackProofs.Top.Glue.PollPublicPollJoinTurnSentBoth
 import StackProofs.Top.Glue.PollReportMarksEgress
+import StackProofs.Top.Glue.PollNetTraceTcpEmits
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurnUnit
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRead
@@ -166,19 +167,22 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have settled : HasRoutes before.ifaceState.stack.ip → before.ifaceState.stack.ip.host.now.val = callTime tick := clock.settled
   obtain ⟨lowerLive, tcpLive, udpLive⟩ := step_start at_ synced ready clock control
   have finish {unit : Option PublicTransportUnit} {control : Control} (writes : List (GrantFrameOp p.D))
-      {keep : List (Nat × UdpOutcome) → Prop}
+      {tells : StepTells}
       (passed : StepPassed m (tcpAtMtu before.sockets.tcp.host m.base.mtu) tick turn unit
         (writes.map fun write => .transmitted write.emitted.val)
-        (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp keep)
+        (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp tells)
       (trace : TxGrantTrace p.driver now before.dev writes after.dev)
       (written : calls.filterMap PublicDeviceCall.written = writes.map fun op => .transmitted (publicWriteOf isIp op))
       (sent : unit.isSome = true ↔ went = .Sent)
       (octets : ∀ handed, unit = some handed → calls ≠ [] → ∃ now write front padding, calls = [.wrote now write] ∧
         write.operation.emitted.val = front ++ handed.2 ++ List.replicate padding 0#u8)
+      (gave : ∀ handed, unit = some handed → calls ≠ [] ∧
+        (∀ es, tells.ip es → PublicIpSends m before.ifaceState.stack handed es) ∧ ∀ es, turn = .First → tells.tcp es →
+          TcpTop.SynsPass PTcp (tcpAtMtu before.sockets.tcp.host m.base.mtu) m.tcpLog es)
       (listed : ∀ made, turnStepCalls p turn isIp now before = ok made → unit.toList = ipCallsUnits made ∧
         (∀ call ∈ ipCallsWriting made, call.op.frames = true) ∧ (ipCallsWriting made ≠ [] → calls ≠ []))
       (kept : SocketsKept before.sockets after.sockets)
-      (permitted : ∀ next : PublicModel p, (∃ ends, next.ended = m.ended ++ ends ∧ keep ends) →
+      (permitted : ∀ next : PublicModel p, (∃ ends, next.ended = m.ended ++ ends ∧ tells.ended ends) →
         turn = .Second → PublicUdpPermitted p before m next unit) :
       ∃ entries calls unit, PublicStepOrder p.driver now isIp before.dev went entries calls after.dev ∧
         (∀ recorded, PublicTurnStep (p := p.recording) turn isIp (recordingDevice p.driver) now
@@ -188,7 +192,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
           (fun next => PublicSynced p after next ∧ PublicTurnReady p after next ∧
             PublicTurnUnit turn went calls m next unit ∧ PublicSentStill m next ∧
           PublicTurnNative p turn isIp now calls before after m next unit) := by
-    obtain ⟨done, stands, clock, link, gives, frames, arrived, silent, holds, inside⟩ := passed.done calls
+    obtain ⟨done, stands, clock, link, gives, frames, arrived, silent, ⟨ipSaid, tcpSaid, holds⟩, inside⟩ := passed.done calls
     obtain ⟨_, _, _, since⟩ := id stands.udp
     obtain ⟨_, _, _, _, _, _, live⟩ := id ready.lower.ip
     obtain ⟨frame, sameClock⟩ := at_.turn_frame step (stands.synced at_ synced)
@@ -202,7 +206,9 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       (fun was => kept.marked (was.resolve_right fun loud => loud (unheard_of_calls dev stands.merged since.crossing
         (by simp [arrived]) silent))) (silent ▸ .none kept) ⟨fun made is_ => ?_, permitted _ ⟨_, rfl, holds⟩,
         ⟨_, owes ▸ live.inv.owed, fun _ => live.inv.owed⟩, routed,
-        fun second => ⟨_, by subst second; exact udp_turn_beside_tcp step away, .same⟩⟩⟩
+        fun second => ⟨_, by subst second; exact udp_turn_beside_tcp step away, .same⟩,
+        fun first _ is => ⟨_, rfl, (gave _ is).2.2 _ first tcpSaid⟩,
+        fun _ is => .inr ⟨(gave _ is).1, _, rfl, (gave _ is).2.1 _ ipSaid⟩⟩⟩
     obtain ⟨units, framed, wrote⟩ := listed made is_
     exact ⟨units, fun some_ => wrote fun none_ => some_ (by rw [ipCallsFraming, none_]; rfl), .of_frames framed⟩
   have small : m.base.mtu.val ≤ 65535 := publicIp_mtu (m := m) (T := tick) (h := [])
@@ -257,24 +263,25 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         rw [sockets]; exact ⟨⟨_, prepared⟩, rfl⟩
       · obtain ⟨-, -, idle, prepared, sockets⟩ := udp_step_nothing_inv step
         rw [sockets]; exact ⟨⟨_, prepared⟩, rfl⟩
-    exact finish [] passed (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp)
+    exact finish [] passed (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) nofun
       (unsentUnits nofun) (still nofun) fun _ _ _ _ no => nomatch no
   | Retry =>
     obtain ⟨-, refused | retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran (fun _ request header run => at_.header_bound spec request header run)
       ready.lowerAt.header_of_local
     · exact finish (control := control) [] (at_.refused_passed udpLaws synced ready clock refused) (unsent_trace order nofun).1
-        (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun) (still nofun) fun _ _ _ _ no => nomatch no
+        (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun) (still nofun) fun _ _ _ _ no => nomatch no
     obtain ⟨L, U, below, above, linked, cameNone, downNone, units, arrivedNone, upNone, one, named, answered, goes⟩ :=
       retry_passed (s := chosen) net transports
       ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive
       ⟨upperLive, fromBelow_nil⟩ retried.still
     exact finish (control := { control with transportPending := .Nothing }) []
-      (none_passed ⟨rfl, rfl⟩ (PublicIpTurn.went at_ settled below goes) above.1 linked cameNone downNone units
+      (none_passed ⟨rfl, rfl⟩ (PublicIpStepped.went at_ settled (network_unwritten below) goes) above.1 linked cameNone downNone
+          units
         ⟨arrivedNone, upNone, List.countP_le_length.trans one, fun _ here =>
         let ⟨rq, _, there, header⟩ := named _ here
         ⟨rq, there, at_.network_most rfl rfl rfl header⟩⟩ answered) (unsent_trace order nofun).1
-      (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun)
+      (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun)
       (still nofun) fun _ _ _ _ no => nomatch no
   | Full =>
     obtain ⟨stayed, -⟩ | ⟨offset, request, total, joinedOut, room, reserved, related, -⟩ :=
@@ -282,7 +289,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         rfl media (fun bare {request header} run => by
           refine bare_ip_offer_fits_link_of_payload_bounds (own bare) (by rw [media, bare]; rfl) ipMtu.payload run) ran
     · refine finish [] (prepared_passed udpLaws at_ (control := control) settled lowerLive tcpLive udpLive ?_ ?_)
-        (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun)
+        (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun)
         (still nofun) (fun _ _ _ _ no => nomatch no) <;> cases turn
       all_goals
         obtain ⟨offered, -, -, -, back⟩ := stayed
@@ -297,13 +304,14 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨U, below, above, cameNone, downNone, units, arrivedNone, upNone⟩ :=
       reserve_passed (s := chosen) net transports rfl lowerLive ⟨upperLive, fromBelow_nil⟩ reserved
     exact finish (control := { control with transportPending := .Upper offset request total }) []
-      (none_passed ⟨rfl, rfl⟩ (PublicIpTurn.went at_ settled below fun _ asked => (NoUnitAbove.nil.not_asked asked).elim) above.1
+      (none_passed ⟨rfl, rfl⟩
+          (PublicIpStepped.went at_ settled (network_unwritten below) fun _ asked => (NoUnitAbove.nil.not_asked asked).elim) above.1
         ⟨by simp [cameNone], by simp [downNone]⟩ rfl rfl units
         ⟨arrivedNone, upNone, by simp [downNone], fun _ here => by
           have := mem_came_never.mpr here
           rw [cameNone] at this
           exact (List.not_mem_nil this).elim⟩ (.of_silent cameNone downNone))
-      (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun)
+      (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun)
       (still nofun) fun _ _ _ _ no => nomatch no
   | Sent =>
     obtain ⟨recorded, -⟩ := PublicTurnStep.unlimited (p := p.recording) (all [])
@@ -328,17 +336,23 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       prepared header totalLen
     obtain ⟨room, assembled, sent⟩ := scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
       emitLength wrapLength emitted
-    obtain ⟨unit, upper, payload, device, front, padding, picked, roomLen, wrote, below, extent, whole⟩ :=
+    obtain ⟨unit, upper, payload, _, _, _, front, padding, picked, roomLen, wrote, header', extent, input', wrapped, padded,
+        frontLen,
+        whole⟩ :=
       send_passed (s := chosen) (bytes := wire.val) net transports rfl lowerLive ⟨upperLive, fromBelow_nil⟩ sent
-    -- what UDP keeps of a datagram from 0.0.0.0
-    let keep : List (Nat × UdpOutcome) → Prop := fun ends => turn = .Second →
-      ∃ id, ends = [(id, .sent payload.val)] ∧
-        (unit.requested.initializing = true → UdpGoes p before.sockets m.accepted id)
+    -- `ended` is what UDP keeps of a datagram from 0.0.0.0
+    let tells : StepTells := {
+      ip := PublicIpSends m before.ifaceState.stack (unit.requested, payload.val)
+      tcp := fun es => turn = .First → TcpTop.SynsPass PTcp (tcpAtMtu before.sockets.tcp.host m.base.mtu) m.tcpLog es
+      ended := fun ends => turn = .Second → ∃ id, ends = [(id, .sent payload.val)] ∧
+        (unit.requested.initializing = true → UdpGoes p before.sockets m.accepted id) }
+    have below (sized : unit.len.val = unit.requested.payload.val) := input' ▸ padded ▸ network_wrote cap (link_start at_ ready)
+      ⟨ready.lower.ip, .refl⟩ clock header' (by omega) wrapped
     obtain ⟨asks, sizes, kept, passed⟩ : TurnAsks p turn before unit ∧ unit.len.val = unit.requested.payload.val ∧
         SocketsKept before.sockets after.sockets ∧ (ForLink before.ifaceState.stack unit.requested →
         StepPassed m (tcpAtMtu before.sockets.tcp.host m.base.mtu) tick turn (some (unit.requested, payload.val))
           [.transmitted wire.val]
-          (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp keep) := by
+          (publicView after control).lower after.sockets.tcp.host after.sockets.udp.udp tells) := by
       cases turn with
       | First =>
         obtain ⟨own_, written, ready_, kept⟩ : ∃ unit written,
@@ -362,10 +376,14 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans ready_)
         obtain rfl := grew.eq_of_not id
         obtain ⟨_, sized, canEmit, _⟩ := outputs _ rfl
-        obtain ⟨_, _, ranEmit, _, since⟩ := canEmit room roomLen
+        obtain ⟨_, _, ranEmit, _, -, calls_⟩ := canEmit room roomLen
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranEmit.symm.trans wroteTcp)
         have still : after.sockets.udp.udp = before.sockets.udp.udp := other
-        exact ⟨⟨_, ready_⟩, sized, kept, fun away => unit_passed at_ settled away below since
+        have same : tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host := by rw [← synced.1]
+        obtain ⟨es, rel, stamped, syns⟩ := TcpLeftRel.emits (show PublicTcpReached p before.sockets.tcp m from at_.tcp)
+          (by rw [same]; exact ready_) roomLen wroteTcp
+        exact ⟨⟨_, ready_⟩, sized, kept, fun away => unit_passed at_ settled away (tells := tells) (below sized)
+          ⟨⟨es, rel, stamped, fun _ => syns⟩, calls_⟩
           ((kept_of_on (show PublicUdpOn m after.sockets.udp.udp [] by rw [still]; exact udpLive.1)).imp
             fun _ _ no => nomatch no)⟩
       | Second =>
@@ -390,9 +408,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans ready_)
         obtain ⟨_, sized, _⟩ := outputs _ rfl
         have still : after.sockets.tcp.host = before.sockets.tcp.host := other
-        exact ⟨⟨_, ready_⟩, sized, kept, fun away => unit_passed at_ settled away below
-          (show PublicTcpSince m (tcpAtMtu before.sockets.tcp.host m.base.mtu) tick after.sockets.tcp.host [] by
-            rw [still]; exact tcpLive)
+        exact ⟨⟨_, ready_⟩, sized, kept, fun away => unit_passed at_ settled away (tells := tells) (below sized)
+          (by rw [still]; exact ⟨tcpLive.passed.1.imp fun _ kept => ⟨kept.1, kept.2.1, nofun⟩, tcpLive.2⟩)
           ((permitted_kept at_ ready_ roomLen wroteUdp).imp fun _ holds _ => holds)⟩
     have same : write.emitted.val = wire.val := by rw [octets, bytes]
     -- the two headers before the unit, and the listed `wrap`
@@ -400,17 +417,18 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain rfl := Option.some.inj one_
     obtain ⟨head, ipHeader, long⟩ := network_header_length header
     have kind : linkRoom isIp = linkRoom (isIpMediumBool before.ifaceState.stack.link.medium) := by rw [medium]
-    have length := extent header
+    cases (Library.ok_pair_inj (header'.symm.trans header)).1
     have octetsLen : payload.val.length = unit.len.val := (emitLength roomLen wrote).trans roomLen
     have native := fun made listed => turn_unit_native medium step (all []) (one ▸ order) (made := made) listed asks ipHeader
-      (at_.wrap_behind ipHeader sizes) (length.trans (long.trans (by rw [kind]; rfl))) octetsLen
+      (at_.wrap_behind ipHeader sizes) (frontLen.trans (long.trans (by rw [kind]; rfl))) octetsLen
       (by rw [publicWriteOf_operation, same]; exact whole)
     obtain ⟨_, listed⟩ : ∃ made, turnStepCalls p turn isIp now before = ok made := by
       cases turn with
       | First => exact (tcpStepCalls_ran step).imp fun _ ran => ran.1
       | Second => exact (udpStepCalls_ran step).imp fun _ ran => ran.1
-    refine finish [write] (keep := keep) (by simpa [same] using passed (native _ listed).2) granted (by rw [one]; rfl) (by simp)
-      (fun handed is _ => ?_) (fun made listed => ?_) kept fun next ⟨ends, ended, holds⟩ second handed is => ?_
+    refine finish [write] (tells := tells) (by simpa [same] using passed (native _ listed).2) granted (by rw [one]; rfl) (by simp)
+      (fun handed is _ => ?_) (fun _ is => by cases is; rw [one]; exact ⟨nofun, fun _ => id, fun _ first said => said first⟩)
+      (fun made listed => ?_) kept fun next ⟨ends, ended, holds⟩ second handed is => ?_
     · obtain rfl := Option.some.inj is
       exact ⟨now, _, front, padding, one, by rw [publicWriteOf_operation, same]; exact whole⟩
     · obtain ⟨⟨_, only_, framed, gave⟩, -⟩ := native made listed

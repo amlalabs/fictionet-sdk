@@ -55,7 +55,6 @@ structure LoopbackEchoDataWireFieldsAt (bytes : Slice U8) (srcPort dstPort : U16
   flags : UScalar.cast .U8 (high16Word &&& 255#u32) = arrive.ACK ||| arrive.PSH
   window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = window
   sum : be32 bytes 16#usize = ok checksumWord
-  byteFlags : Slice.index_usize bytes 13#usize = ok (arrive.ACK ||| arrive.PSH)
   payload : bytes.val.drop 20 = loopbackEchoPayload.val
   checksum : TcpProtoSpec.checksumOk
     (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
@@ -194,25 +193,9 @@ theorem loopback_echo_data_wire_fields_at (srcPort dstPort : U16) (pos ack : U32
     have four : (4#usize : Usize).val = 4 := rfl
     rw [four] at hv
     omega
-  obtain ⟨b13, hb13, hVal13⟩ := Library.ok_of_spec
-    (Slice.index_usize_spec bytes 13#usize (by simpa using (show 13 < bytes.length by omega)))
-  have byte13 : TcpProtoSpec.byteAt (TcpSegmentRfc.tb bytes.val) 13 = b13.val := by
-    unfold TcpProtoSpec.byteAt
-    rw [List.getD_eq_getElem?_getD, TcpSegmentRfc.tb, List.getElem?_map]
-    have h13 : bytes.val[13]? = some b13 := by
-      rw [List.getElem?_eq_getElem (by show 13 < bytes.length; omega)]
-      exact congrArg some hVal13.symm
-    simp [h13]
-  have flag13 : b13 = arrive.ACK ||| arrive.PSH := by
-    apply loopback_u8_eq_of_flags_ofNat_eq
-    have hf := congrArg TcpProtoSpec.Header.flags headerEq
-    have parsedFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb bytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat b13.val := by unfold TcpProtoSpec.parseHeader; simp [byte13]
-    rw [parsedFlags] at hf
-    simpa [TcpSegmentRfc.hdrOf, flags] using hf.symm
   exact ⟨⟨w0, i1, w3, i3, i4, w4, size, hw0, hi1, hSrc.trans source, hDst.trans destination,
     eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags,
-    eqWin, hw4, flag13 ▸ hb13, payload, checksum⟩⟩
+    eqWin, hw4, payload, checksum⟩⟩
 
 /-- The exact encoding of the first six-byte echo data segment has these wire
 fields. -/

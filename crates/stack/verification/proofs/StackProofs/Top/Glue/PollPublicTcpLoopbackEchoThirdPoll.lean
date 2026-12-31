@@ -97,8 +97,8 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
       clientSent extra scratch)
     (hostRx : AppVecTcpHost) (clientAcked : LoopbackTcpRow)
     (take : ∀ seg : Slice U8, seg.val = prev.frame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory apps.consumed.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        seg .Taken false 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx))
+      Tcp.take vecTcpMemory apps.consumed.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        seg .Taken 0#u8 0#u64 apps.consumed.tcp.host.device_mtu = ok (.Row 1#usize, hostRx))
     (serverPort clientPort : U16) (serverSeq clientSeq : U64)
     (fields : LoopbackTcpEchoInitialFields (loopbackEchoClearedReceive (loopbackPureAckSentRow serverReceive))
       serverPort clientPort serverSeq clientSeq 8186#u16)
@@ -116,7 +116,8 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     (timeWait : 0#u64 < serverReceive.incarnation.timers.time_wait)
     (idle : 0#u64 < serverReceive.incarnation.timers.idle) (rto : 0#u64 < rtoMs serverReceive)
     (clientWake : 0#u64 < clientAcked.incarnation.timers.wake) (clientOwes : clientAcked.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : apps.consumed.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoThirdPoll prev.ifcAfter apps.consumed prev.frame hostRx
       (loopbackEchoClearedReceive (loopbackPureAckSentRow serverReceive)) clientAcked extra
       serverPort clientPort serverSeq clientSeq) := by
@@ -211,7 +212,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
   have receive := bare_ip_loopback_receive_one_tcp_frame prev.ifcAfter { tableClocked apps.consumed 0#u64 with udp_quiet := true } prev.frame prev.datagram
     (.Row 1#usize) hostRx prev.quiet count (by rw [prev.frameLength]; decide) (by rw [prev.frameLength]; decide)
     prev.ipv4 prev.ihl (by rw [prev.total, prev.frameLength]) prev.tos prev.mf prev.offset prev.protocol
-    prev.source prev.destination (ack_frame_answers_at_once prev.ipv4 prev.ihl (encoded_ack prev.payload)) take
+    prev.source prev.destination (ack_frame_answers_at_once prev.ipv4 prev.ihl (encoded_ack prev.payload) cookie) take
   have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter { received with udp_quiet := true } prev.quiet reports
     (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr) noUdp
   have noRoom : pulled.tcp.room_given = false := by show apps.consumed.tcp.room_given = false; rw [apps.consumedState]

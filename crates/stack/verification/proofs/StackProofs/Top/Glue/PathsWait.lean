@@ -155,8 +155,8 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant
       (apart : Apart s.ifaceState.stack request.source request.destination)
       (waits : ∀ owed ∈ who, ∃ request, TcpTop.OwedRequest owed request ∧ ReplyWaitsBelow s.ifaceState.stack request) :
       StillPutOff after.ifaceState.stack who network :=
-    .untold ((Nat.eq_zero_or_pos _).symm.imp_right fun told =>
-      ⟨_, ⟨⟨m, turn.ready.lowerAt⟩, routes, (stays_out_iff asks).mpr apart, waits⟩, .start there.lower none_ told⟩) untold
+    .untold ⟨_, ⟨⟨m, turn.ready.lowerAt⟩, routes, ⟨_, _, there.lower.called⟩, (stays_out_iff asks).mpr apart, waits⟩, .refl _,
+      (Nat.eq_zero_or_pos _).symm.imp_right (.start there.lower none_)⟩ untold
   -- IP does not carry it.
   have ip_refused {header host why last ip}
       (prepare : (tcpLayer tcpMem).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok (some header, host))

@@ -23,10 +23,9 @@ theorem reset_path {q : QueuedReply} {network : fictionet_proto_tcp.segment.Netw
       pathOf (wireOf (localAddrOf network)) (wireOf (remoteAddrOf network)) tos.val := by
   cases q with
   | reply =>
-    obtain ⟨from_, to_, rfl⟩ := goes
+    obtain ⟨from_, to_, octet⟩ := goes
     dsimp only [endsOf, serviceOf]
-    rw [from_, to_]
-    rfl
+    rw [from_, to_, octet]
   | conn =>
     obtain ⟨rfl, rfl, octet⟩ := goes
     rw [octet]

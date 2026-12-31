@@ -16,6 +16,7 @@ import StackProofs.Top.Accept.LostPlaced
 import StackProofs.Top.Accept.Replays
 import StackProofs.Top.Accept.RunStepsShown
 import StackProofs.Top.Accept.ServicesKeptStep
+import StackProofs.Top.Accept.SynsApartStep
 import StackProofs.Top.Accept.TcpAtRest
 import StackProofs.Top.Accept.TellsJoined
 import StackProofs.Top.Accept.TellsQueues
@@ -43,6 +44,20 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 private theorem onListener_shownBy (call : PublicCall p before after) : onListener (shownBy call) = call.onListener := by
   cases call <;> rfl
 
+private theorem CallRan.opensLocal (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) : OpensLocal (r.and (recordsSeen seen items)) :=
+  c.stood.opensLocal.step c.stood.with_.reached c.stood.with_.records c.saw c.ordered.valid.follows.base c.there c.records
+    c.ran.shown tells
+
+private theorem CallRan.commitsNonZero6 (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    CommitsNonZero6 next :=
+  c.stood.commitsNonZero6.step c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.ran.shown
+
+/-- The records meet the rules, with what the program was told. -/
+theorem CallRan.recordsTold (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
+    (tells : TellsOne codeOffsets s r (recordsSeen seen items) g told step) :
+    RecordsHold codeOffsets s (r.and (recordsSeen seen items)) := c.recordsHold (c.synsApart (c.opensLocal tells) c.commitsNonZero6)
+
 /-- What stands before a call stands after it. -/
 theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries calls items g r step) (one : call.onListener = false)
     {told : Program}
@@ -66,10 +81,9 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     paths := PathsWait.step c.saw c.stood.with_.reached c.stood.with_.table c.stood.tcp_clock c.stood.paths
     datagramPaths := DatagramsWait.step call c.stood.with_.reached c.stood.datagramPaths
     datagramSources := c.stood.datagramSources.step c.saw c.items
-    opensLocal := c.stood.opensLocal.step c.stood.with_.reached c.stood.with_.records c.saw
-      c.ordered.valid.follows.base c.there with_.records c.ran.shown tells
-    commitsNonZero6 := c.stood.commitsNonZero6.step c.stood.with_.reached c.there
-      c.ordered.valid.follows c.saw c.ran.shown
+    opensLocal := c.opensLocal tells
+    commitsNonZero6 := c.commitsNonZero6
+    synsApart := c.synsApart (c.opensLocal tells) c.commitsNonZero6
     messages := c.stood.messages.step c.stood.with_.reached c.ordered c.there c.ran tells
     cause := c.stood.cause.step c.stood.with_ c.saw c.ordered.valid c.there c.ran.shown shows.frames tells
       with_.program
@@ -107,7 +121,7 @@ theorem CallRan.told (c : CallRan codeOffsets s n call m next seen entries calls
     (placed : DraftAsPlaced after.sockets told step.call) :
     Tells codeOffsets s r (recordsSeen seen items) g told step := by
   have with_ := c.stood.with_
-  have after_ := (c.stoodAfter one (c.callShows c.recordsHold tells) tells placed).with_
+  have after_ := (c.stoodAfter one (c.callShows (c.recordsTold tells) tells) tells placed).with_
   have queues := tellsQueues c.saw c.ordered.valid.follows with_.reached c.there after_.program after_.sizes c.records c.holds
   rw [← c.items.ordinary_eq, ← c.ran.shown.said] at queues
   exact ⟨tells.sockets (by rw [c.ran.shown.said, onListener_shownBy, one]), tells.tellsMemory (c.memoryTold tells),
@@ -123,7 +137,7 @@ theorem CallRan.replays (c : CallRan codeOffsets s n call m next seen entries ca
       CallShows codeOffsets s g told r (recordsSeen seen items) step (CallRan.tcpNow g step) ∧
       (sends step.call = true → PollDoes codeOffsets s (told.after codeOffsets s step (r.and (recordsSeen seen items))
         (recordsSeen seen items) (CallRan.tcpNow g step)) r (recordsSeen seen items) step) := by
-  have hold := c.recordsHold
+  have hold := c.recordsTold tells
   have stoodAfter := c.stoodAfter one (c.callShows hold tells) tells placed
   exact ⟨hold, c.callShows hold tells, fun sending =>
     { late := by
@@ -174,7 +188,7 @@ theorem CallRan.stands {call : PublicCall (p.on driver) ⟨iface, device, socket
     Stands codeOffsets s n iface' sockets'
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
       (r.and (recordsSeen seen items)) :=
-  ⟨dev, modelBack next, (c.stoodAfter one (c.callShows c.recordsHold tells) tells placed).back dev⟩
+  ⟨dev, modelBack next, (c.stoodAfter one (c.callShows (c.recordsTold tells) tells) tells placed).back dev⟩
 
 end
 

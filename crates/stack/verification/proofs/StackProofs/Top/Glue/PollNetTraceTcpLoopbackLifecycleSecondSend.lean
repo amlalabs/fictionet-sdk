@@ -114,7 +114,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
   obtain ⟨rx, next, line, flows, advance, _, start, length, capacity, ring, octets, taken, _, _⟩ :=
     loopback_echo_server_take_data_at e.serverRow first.sent extra
       (e.server.receives e.serverFin.1 e.serverEmpty (by have := e.clientBound; omega)) (by decide) listens different
-      first.socketsAfter.tcp.host first.rows first.hostClock cookie (segmentOf first.frame) first.pos first.ack
+      first.socketsAfter.tcp.host first.rows first.hostClock (segmentOf first.frame) first.pos first.ack
       first.clientSeqWire first.serverSeqWire
       (loopback_take_from_frame first.frame first.datagram _ first.ipv4 first.ihl first.payload _ (Slice.from_val _ _))
   let receiver := loopbackEchoReceivedRowAt e.serverRow rx next line 8186#u16
@@ -123,8 +123,8 @@ theorem second_send (distinct : serverPort ≠ clientPort)
   let hostRx : AppVecTcpHost := { first.socketsAfter.tcp.host with
     rows := loopbackTcpRowsOf receiver first.sent extra, flows := flows }
   have takeData (seg : Slice U8) (fromFrame : seg.val = first.frame.val.drop 20) :
-      Tcp.take_with_mtu vecTcpMemory first.socketsAfter.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken false 0#u64
+      Tcp.take vecTcpMemory first.socketsAfter.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
         first.socketsAfter.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
     rw [show seg = segmentOf first.frame from Slice.ext _ _ (fromFrame.trans (Slice.from_val _ _).symm)]
     exact taken
@@ -136,7 +136,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     (by rwa [first.readback.tcpCount]) (first.readback.pending.trans t.pending) first.readback.room
     rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
     first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu
-    first.sentQuiet.1 first.sentQuiet.2 spareQuiet
+    first.sentQuiet.1 first.sentQuiet.2 spareQuiet cookie
   -- the client takes the ACK
   have nextEnd : next = first.endSeq := UScalar.eq_of_val_eq (advance.trans first.sentEnd.symm)
   have waiting := e.client.awaits e.clientWaits e.clientEmpty e.clientHot e.clientCalm
@@ -161,7 +161,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
   obtain ⟨acked, ackFlows, took, una, sentNext, max, empty, buffer, recv, owes, wake, read⟩ :=
     loopback_echo_client_take_final_ack_with_readback (loopbackPureAckSentRow receiver) first.sent extra waiting
       (congrArg conn.Ends.local_port e.server.ends) distinct listens second.socketsAfter.tcp.host second.rows second.clock
-      cookie₂ (segmentOf second.frame) second.sequence second.acknowledgment posWire ackWire wire 8180#u64 (by decide)
+      (segmentOf second.frame) second.sequence second.acknowledgment posWire ackWire wire 8180#u64 (by decide)
       (by decide) (by decide)
   let hostLast : AppVecTcpHost := { second.socketsAfter.tcp.host with
     rows := loopbackTcpRowsOf (loopbackPureAckSentRow receiver) acked extra, flows := ackFlows }
@@ -183,7 +183,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     (by rw [udp]; exact t.udpError) (by rw [udp]; exact t.noUdp)
     (by rwa [second.readback.tcpCount, first.readback.tcpCount])
     (second.readback.pending.trans (first.readback.pending.trans t.pending)) second.readback.room
-    holding.wake holding.owes wake owes spareQuiet
+    holding.wake holding.owes wake owes spareQuiet cookie₂
   have udp₃ : third.socketsAfter.udp = ss.udp := third.readback.udp.trans udp
   have entries : third.socketsAfter.tcp.entries = ss.tcp.entries :=
     third.readback.tcpEntries.trans (second.readback.tcpEntries.trans first.readback.tcpEntries)

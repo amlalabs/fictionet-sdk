@@ -3,8 +3,6 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
 import TcpLayer.Lemmas.Data.General.Go.Host.Take.TakeGeneralGoRow
 import TcpLayer.Lemmas.Flow.TakeByFindFor
-import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 
@@ -137,7 +135,7 @@ theorem loopback_native_take_peer_fin_with_readback
     {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : server.now = 0#u64)
-    (wake : 0#u64 < server.incarnation.timers.wake) (cookie : host.cookie_sent_at = none)
+    (wake : 0#u64 < server.incarnation.timers.wake)
     (ends : server.incarnation.ends =
       { network := loopbackFinalAckNet
         local_port := sentFrom.incarnation.ends.remote_port
@@ -149,7 +147,7 @@ theorem loopback_native_take_peer_fin_with_readback
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
         (TcpSegmentRfc.segOf (loopbackFinOutgoing sentFrom sequence acknowledgment) [] [])) :
     ∃ after, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
-      Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
+      Tcp.take vecTcpMemory host loopbackFinalAckNet bytes .Taken 0#u8 0#u64 host.device_mtu =
         ok (.Row 0#usize, loopbackPeerFinHost host server after client extra) := by
   obtain ⟨wire⟩ := loopback_native_fin_receive_wire sentFrom sequence acknowledgment bytes size encoded
   obtain ⟨after, nativeRow, actual, readback⟩ := loopback_native_receive_open_fin_with_readback server ready bytes wire.seg
@@ -188,7 +186,7 @@ theorem loopback_native_take_peer_fin_with_readback
     simp [different]
   obtain ⟨rowsAfter, general, count, at0, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_go_row vecTcpMemory vecTcpStorageLaws host
-      loopbackFinalAckNet bytes .Taken false 0#u64 wire.decode wire.segment keep select atZero ready.state
+      loopbackFinalAckNet bytes .Taken 0#u8 0#u64 wire.decode wire.segment keep select atZero ready.state
       nowEq notDue notFar (open_fin_general server ready localFin wire.decoded wire.seg bytes wire.decodedSack wire.segFlags)
       nativeRow
   rw [TcpLayerAnswers.no_wait_row ((congrArg ring.Ring.len actual.sendRing).trans ready.sendEmpty)
@@ -197,27 +195,17 @@ theorem loopback_native_take_peer_fin_with_readback
   rw [table] at general
   have length : Slice.len bytes = 20#usize :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
-  have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
-    rw [length]
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
-    decide
-  have noSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
-    rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
-    decide
   have noFast : (arrive.ACK ||| arrive.FIN) &&&
       (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK) ≠
       arrive.ACK := by
     rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq, arrive.RST_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq]
     decide
-  rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
-    TcpLayerTakeWithCe.take_with_ce_eq]
-  simp only [Bool.false_eq_true, ↓reduceIte]
   rw [TcpLayerFlow.take_eq_takeWith]
   unfold TcpLayerFlow.takeWith TcpLayerFlow.takeAfterClock
   simp only [loopback_step_clock_zero host clock, Std.bind_ok, lift, length, le_refl, ↓reduceIte,
     wire.ports, wire.sourceShift, wire.source, wire.destination, wire.sequence, wire.acknowledgment,
     wire.flagsWindow, wire.offsetShift, wire.flagsShift, wire.offset, wire.flags, wire.window,
-    wire.sum, loopback_echo_header_size, noFast]
+    wire.sum, loopback_echo_header_size, noFast, TcpEffect.ceOf_zero, Bool.not_false, Bool.true_and, decide_true]
   exact general
 
 /-- The actual IP/bare device receives the one exact queued FIN with the
@@ -259,13 +247,13 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     rw [← net]
     exact first.payload
   obtain ⟨after, result, readback, take⟩ := loopback_native_take_peer_fin_with_readback first.socketsAfter.tcp.host
-    server first.sent client extra ready localFin first.rows clock now wake cookie ends
+    server first.sent client extra ready localFin first.rows clock now wake ends
     bytes first.sequence first.acknowledgment size sequenceAt acknowledgmentAt encoded
   refine ⟨after, result, readback, ?_⟩
   apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter (tableClocked first.socketsAfter 0#u64) first.frame first.datagram
     (.Row 0#usize) _ first.quiet count (by rw [first.frameLength]; decide) (by rw [first.frameLength]; decide)
     first.ipv4 first.ihl (first.total.trans first.frameLength.symm) first.tos first.mf first.offset first.protocol
-    first.source first.destination (ack_frame_answers_at_once first.ipv4 first.ihl (encoded_ack first.payload))
+    first.source first.destination (ack_frame_answers_at_once first.ipv4 first.ihl (encoded_ack first.payload) cookie)
   intro seg val
   have same : seg = bytes := by
     apply Slice.ext
@@ -280,7 +268,7 @@ theorem loopback_native_take_peer_fin
     {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : server.now = 0#u64)
-    (wake : 0#u64 < server.incarnation.timers.wake) (cookie : host.cookie_sent_at = none)
+    (wake : 0#u64 < server.incarnation.timers.wake)
     (ends : server.incarnation.ends =
       { network := loopbackFinalAckNet
         local_port := sentFrom.incarnation.ends.remote_port
@@ -292,10 +280,10 @@ theorem loopback_native_take_peer_fin
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
         (TcpSegmentRfc.segOf (loopbackFinOutgoing sentFrom sequence acknowledgment) [] [])) :
     ∃ after, LoopbackFinReceived server after ∧
-      Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
+      Tcp.take vecTcpMemory host loopbackFinalAckNet bytes .Taken 0#u8 0#u64 host.device_mtu =
         ok (.Row 0#usize, loopbackPeerFinHost host server after client extra) := by
   obtain ⟨after, fields, _, run⟩ := loopback_native_take_peer_fin_with_readback host server client
-    sentFrom extra ready localFin rows clock now wake cookie ends bytes sequence acknowledgment size
+    sentFrom extra ready localFin rows clock now wake ends bytes sequence acknowledgment size
     sequenceAt acknowledgmentAt encoded
   exact ⟨after, fields, run⟩
 

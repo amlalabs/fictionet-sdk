@@ -88,8 +88,8 @@ theorem tcpReading_down_len
     (h : TcpProtoSpec.HostCalls.tcpReading.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
-  | reply _ _ _ =>
-    rcases h with ⟨-, -, -, hlen, -⟩
+  | reply _ _ _ _ =>
+    rcases h with ⟨-, -, -, -, hlen, -⟩
     exact hlen.symm
   | conn _ _ ev =>
     cases ev with
@@ -105,8 +105,8 @@ theorem tcpReadingN_down_len
     (h : (tcpReadingN).down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
-  | reply _ _ _ =>
-    rcases h with ⟨-, -, -, hlen, -⟩
+  | reply _ _ _ _ =>
+    rcases h with ⟨-, -, -, -, hlen, -⟩
     exact hlen.symm
   | conn _ _ _ => exact False.elim h
 

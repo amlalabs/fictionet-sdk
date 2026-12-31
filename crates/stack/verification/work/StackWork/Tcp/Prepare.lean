@@ -1,9 +1,9 @@
 import StackWork.Tcp.Prepare.Bounded
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 
 /-! # The work of `prepare`
 
-Under the invariant `prepare` returns (`MeetsRfc.prepare`), and its counted
+Under the invariant `prepare` returns (`prepare_total`), and its counted
 run takes at most `prepareBound` steps: `n` rows, each row's SACK scoreboard
 of at most `R` places, early runs of at most `E`, flight of at most `F` and
 send buffer of at most `S` octets. -/
@@ -36,7 +36,7 @@ theorem tcp_prepare_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now).run = ok (out, w) ∧
       w ≤ prepareBound n.val ((owedLaw laws).view s.owed).length R E F S := by
-  obtain ⟨o, s', -, hp, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws config key).prepare now inv
+  obtain ⟨o, s', hp⟩ := TcpLayerTopAssemblyDischarges.prepare_total now inv
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.erase mem s now (o, s')).mp hp
   exact ⟨(o, s'), w, hw, (tcp_prepare_bounded inv now hn hR hE hF hS).run_le hw⟩
 

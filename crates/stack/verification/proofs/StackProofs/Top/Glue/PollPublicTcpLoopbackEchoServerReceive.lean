@@ -73,15 +73,14 @@ theorem loopback_echo_server_take_first
       { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
         local_port := clientPort, remote_port := serverPort })
     (distinct : serverPort ≠ clientPort)
-    (listen : ∀ listener, extra = some listener → listener.incarnation.state = .Listen)
-    (cookie : ss.tcp.host.cookie_sent_at = none) :
+    (listen : ∀ listener, extra = some listener → listener.incarnation.state = .Listen) :
     ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64) (flows : _)
       (seg : Slice U8),
       seg.val = first.frame.val.drop 20 ∧ next.val = clientSeq.val + 6 ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧ ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧ ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
-      Tcp.take_with_mtu vecTcpMemory first.socketsAfter.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken false 0#u64
+      Tcp.take vecTcpMemory first.socketsAfter.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
         first.socketsAfter.tcp.host.device_mtu =
         ok (.Row 0#usize, { first.socketsAfter.tcp.host with
           rows := loopbackTcpRowsOf (loopbackEchoReceivedRow server rx next line) first.sent extra
@@ -109,7 +108,7 @@ theorem loopback_echo_server_take_first
     exact distinct (congrArg conn.Ends.local_port same)
   obtain ⟨rx, next, line, flows, n, _, origin, len, cap, wf, bytes, take, _, ready⟩ :=
     loopback_echo_server_take_data_reached server first.sent extra fields listen different
-      first.socketsAfter.tcp.host first.rows first.hostClock (first.readback.hostCookie.trans cookie)
+      first.socketsAfter.tcp.host first.rows first.hostClock
       seg first.pos first.ack first.clientSeqWire first.serverSeqWire encoded
   exact ⟨rx, next, line, flows, seg, segment, n, origin, len, cap, wf, bytes, take, ready⟩
 
@@ -134,8 +133,8 @@ structure LoopbackTcpEchoServerReceive
   capacity : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192
   ring : RingWf (bufLaw vecTcpStorageLaws) rx
   bytes : ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val
-  take : Tcp.take_with_mtu vecTcpMemory first.socketsAfter.tcp.host
-    (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken false 0#u64
+  take : Tcp.take vecTcpMemory first.socketsAfter.tcp.host
+    (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
     first.socketsAfter.tcp.host.device_mtu =
     ok (.Row 0#usize, { first.socketsAfter.tcp.host with
       rows := loopbackTcpRowsOf (loopbackEchoReceivedRow server rx next line) first.sent extra
@@ -157,10 +156,10 @@ theorem LoopbackTcpEchoServerReceive.of_first
       { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
         local_port := clientPort, remote_port := serverPort })
     (distinct : serverPort ≠ clientPort)
-    (listen : ∀ listener, extra = some listener → listener.incarnation.state = .Listen)
-    (cookie : ss.tcp.host.cookie_sent_at = none) : Nonempty (LoopbackTcpEchoServerReceive first) := by
+    (listen : ∀ listener, extra = some listener → listener.incarnation.state = .Listen) :
+    Nonempty (LoopbackTcpEchoServerReceive first) := by
   obtain ⟨rx, next, line, flows, seg, payload, advance, origin, len, cap, wf, bytes, take, ready⟩ :=
-    loopback_echo_server_take_first first fields clientEnds distinct listen cookie
+    loopback_echo_server_take_first first fields clientEnds distinct listen
   exact ⟨⟨rx, next, line, flows, seg, payload, advance, origin, len, cap, wf, bytes, take, ready⟩⟩
 
 /-- The actual fourth-poll server receives the first native echo request on
@@ -195,10 +194,7 @@ theorem bare_ip_loopback_tcp_echo_first_to_server_with_server_name
     (loopback_final_ack_client_next_below_shift p2.finalAckPredecessor)
   refine ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, first,
     LoopbackTcpEchoServerReceive.of_first first receiveFields p3.ackTx.clientFields.ends distinct
-      (by intro listener impossible; cases impossible) ?_⟩
-  change p4.polled.ss4.tcp.host.cookie_sent_at = none
-  rw [p4.polled.tcpHost]
-  exact p4.hostCookieSentAt
+      (by intro listener impossible; cases impossible)⟩
 
 #print axioms LoopbackTcpEchoServerReceive.of_first
 end StackGlue.Poll

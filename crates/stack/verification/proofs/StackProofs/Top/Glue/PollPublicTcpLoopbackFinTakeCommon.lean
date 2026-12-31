@@ -61,10 +61,10 @@ theorem fin_tick_row_for_take_quiet
 #print axioms fin_tick_row_for_take_quiet
 
 /-- The quiet take on a closing row writes back the actual row produced by its native receive. -/
-theorem loopback_take_general_write_closing_row
+theorem loopback_take_general_write_closing_row {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {at_ : Usize} {c c' : conn.Conn Bf Rn}
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
@@ -77,11 +77,12 @@ theorem loopback_take_general_write_closing_row
     (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
-    (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hrw : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key s.micros decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c')) :
-    ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
+      decoded.fields.source_port decoded.fields.destination_port (TcpEffect.ceOf traffic) (TcpEffect.rowSynOffer c sg)
+          c.now mtu = ok (.None, c')) :
+    ∃ rows', TcpEffect.takeGeneral mem s netR bytes sy traffic now mtu =
         ok (.Row at_, { s with
           clock := c.now
           rows := rows'
@@ -125,26 +126,19 @@ theorem loopback_take_general_write_closing_row
     rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h
   have notTimeWait : c.incarnation.state ≠ .TimeWait := by
     rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h
-  have listenerGate : TcpEffect.synResetWithoutDevice mem { s with
-        clock := c.now
-        rows := rows2
-        reports_owed := s.reports_owed || c.reports.pending
-        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg decoded.options.mss =
-      ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
-    rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> simp only [st, Bool.and_false]
+  have notListening : c.incarnation.state ≠ .Listen := by
+    rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
     ({ s with
       clock := c.now, rows := rows2, reports_owed := s.reports_owed || c.reports.pending
       advice_owed := s.advice_owed || c.retrans.negative_advice_owed } : Tcp M Bf Rn Rw Ow)
-    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+    at_ netR decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss mtu
     c hrow2 notTimeWait
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
-  have notListening : c.incarnation.state ≠ .Listen := by
-    rcases state with st | st | st <;> change c.incarnation.state = _ at st <;> rw [st] <;> intro h <;> cases h
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick handoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, listenerGate⟩) hmut_r laws.rows hrw notListening]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨noReset,
+      TcpEffect.syn_would_owe_reset_quiet mem _ _ _ _ hrow2 notSynSent notListening⟩) hmut_r laws.rows hrw notListening]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
   · rw [ite_eq_left rfl, Bool.or_true]

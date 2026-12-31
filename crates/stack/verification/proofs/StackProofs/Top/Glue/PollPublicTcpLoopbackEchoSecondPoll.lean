@@ -23,8 +23,8 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     (fields : LoopbackTcpEchoAckFields (loopbackEchoReceivedRow server rx next line))
     (flows : _)
     (seg : Slice U8) (segment : seg.val = first.frame.val.drop 20)
-    (take : Tcp.take_with_mtu vecTcpMemory first.socketsAfter.tcp.host
-      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken false 0#u64
+    (take : Tcp.take vecTcpMemory first.socketsAfter.tcp.host
+      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
       first.socketsAfter.tcp.host.device_mtu =
       ok (.Row 0#usize, { first.socketsAfter.tcp.host with
         rows := loopbackTcpRowsOf (loopbackEchoReceivedRow server rx next line) first.sent extra
@@ -33,7 +33,8 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (noUdp : NoUdpSocket ss.udp) (tcpCount : ss.tcp.count ≠ 0#usize)
     (pending : ss.tcp.pending = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : ss.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
       (loopbackEchoReceivedRow server rx next line) first.sent extra) := by
   let receiver := loopbackEchoReceivedRow server rx next line
@@ -41,8 +42,8 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     rows := loopbackTcpRowsOf receiver first.sent extra
     flows := flows }
   have takeExact (bytes : Slice U8) (fromFrame : bytes.val = first.frame.val.drop 20) :
-      Tcp.take_with_mtu vecTcpMemory first.socketsAfter.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes .Taken false 0#u64
+      Tcp.take vecTcpMemory first.socketsAfter.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes .Taken 0#u8 0#u64
         first.socketsAfter.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
     have same : bytes = seg := Slice.ext _ _ (fromFrame.trans segment.symm)
     rw [same]
@@ -56,6 +57,7 @@ theorem bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
     rfl first.hostOwed first.hostDeferred first.hostReports first.hostReports first.hostClock
     first.readback.hostMicros first.readback.hostMicros first.hostTurn first.hostMtu
     first.sentQuiet.1 first.sentQuiet.2 spareQuiet
+    (first.readback.hostCookie.trans cookie)
 
 #print axioms bare_ip_loopback_tcp_echo_second_poll_from_ack_fields
 end StackGlue.Poll

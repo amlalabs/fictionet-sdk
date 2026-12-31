@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
+import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceIpBook
 import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
@@ -7,6 +8,7 @@ import StackProofs.Top.Glue.PollNetTraceUdpFinishPosition
 import StackProofs.Top.Glue.PollPublicPollJoinLinkPlaced
 import StackProofs.Top.Glue.PollPublicSentBy
 import StackProofs.Top.Glue.PollWentInside
+import TcpLayer.Top.Calls.SynsPass
 
 /-! # What the steps of a list did to the model
 
@@ -68,6 +70,31 @@ theorem CrossedInside.of_frames {p : PublicProfile} {clock : U64} {calls : List 
   have framed := frames call (List.mem_filter.mpr ⟨among, by rw [op]; rfl⟩)
   rw [op] at framed; cases framed
 
+/-- `es` are the events of the send of `unit` from `start` in a frame, and Link took the packet at once. -/
+def PublicIpSends {p : PublicProfile} (m : PublicModel p) (start : stackOn! p.link p.ip) (unit : PublicTransportUnit)
+    (es : List IpLayerTop.IpNativeRoutedEv) : Prop :=
+  NativeTransportEvents m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart start.ip m.ipLog m.ipEvents unit.1 unit.2 es ∧
+    ∃ head taken link, fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.ip) start.ip.host unit.1 = ok (.Now head) ∧
+      p.link.takes.LayerInst.header (unlimitedStack start).link head.requested = ok (.Now taken, link)
+
+/-- What IP's record got in a step that gave IP `unit`, which left in a frame, where the layers below stood at `start`. -/
+def PublicIpSent {p : PublicProfile} (start : stackOn! p.link p.ip) (m next : PublicModel p) (unit : PublicTransportUnit) : Prop :=
+  ∃ es, next.ipLog = m.ipLog ++ es ∧ PublicIpSends m start unit es
+
+/-- The request is for the host itself from `s`, and IP has a header for it. -/
+def SentHome {p : PublicProfile} (s : stackOn! p.link p.ip) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+  tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true ∧
+    ∃ head, fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem p.ip) s.ip.host rq = ok (.Now head)
+
+/-- What passed TCP in a step from the host `start` that gave IP `unit` where the layers below stood at `below`. What a SYN among
+it passed in the queue of replies, `start` had put off. A unit that did not stay inside the host passed alone. -/
+structure PublicTcpGave (p : PublicProfile) (start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
+    (below : stackOn! p.link p.ip) (m next : PublicModel p) (unit : PublicTransportUnit) : Prop where
+  syns : ∃ es, next.tcpLog = m.tcpLog ++ es ∧
+    TcpTop.SynsPass p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu start m.base.mtu) m.tcpLog es
+  sent : SentHome below unit.1 ∨
+    next.tcpEvents = m.tcpEvents ++ [.down (.unit unit.1 unit.2)] ∧ PublicIpSent below m next unit
+
 /-- What the models of a step are of. -/
 structure PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Prop where
   /-- The first model of a step that can write, and of a turn of the lookups, is that of the native state it started from. -/
@@ -85,6 +112,12 @@ structure PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Pro
       (ipCallsFraming row.step.calls ≠ [] → heard = [])
   inside : ∀ turn, row.step.kind.turn = some turn →
     CrossedInside turn.iface.stack.last_now row.step.calls row.before row.after
+  /-- Where a step of TCP gave IP a unit. -/
+  gave : ∀ turn, row.step.kind = .tcp turn → ∀ unit ∈ ipCallsUnits row.step.calls,
+    PublicTcpGave p turn.sockets.tcp.host turn.iface.stack row.before row.after unit
+  /-- TCP gave IP the units of its own steps, and none in another. -/
+  tcp : ∀ turn, row.step.kind.turn = some turn → writtenUnitsDown row.after.tcpEvents =
+    writtenUnitsDown row.before.tcpEvents ++ match row.step.kind with | .tcp _ => ipCallsUnits row.step.calls | _ => []
   /-- What a step of Link and IP sends, it sends with nothing owed to the host itself. -/
   settled : ∀ turn, row.step.kind = .lower turn → InsideSettled turn.iface.stack
   /-- The messages that IP's log sent in it are those of its calls. -/
@@ -108,9 +141,9 @@ to send. -/
 inductive PublicStepRows (p : PublicProfile) : List (PublicStepRow p) → PublicModel p → List (PublicObservation p) →
     PublicModel p → Prop
   | done {m next : PublicModel p} {seen : List (PublicObservation p)} (follows : m.Follows seen next)
-      (unread : PublicObservation.Unread seen) (placed : LinkPlaced m next.linkLog) (silent : PublicSentStill m next)
-      (unasked : PublicUnasked m next) :
-      PublicStepRows p [] m seen next
+      (unread : PublicObservation.Unread seen) (placed : LinkPlaced m next.linkLog)
+      (silent : PublicSentStill m next)
+      (unasked : PublicUnasked m next) : PublicStepRows p [] m seen next
   | step {row : PublicStepRow p} {rows : List (PublicStepRow p)} {m next : PublicModel p}
       {until_ during later : List (PublicObservation p)} (follows : m.Follows until_ row.before)
       (made : row.before.Follows during row.after) (stands : row.Stands)
@@ -216,6 +249,8 @@ theorem PublicStepRows.plain {steps : List (IpStepMade p.ip p.TransportTurn)} (f
     rw [← List.append_nil seen]
     exact .step (during := []) (later := []) (row := ⟨step, next, next⟩) follows (.refl next)
       ⟨fun _ is_ => (nomatch none_.symm.trans is_),
+        fun _ is_ => (nomatch none_.symm.trans (IpStepKind.states_of_turn is_)),
+        fun _ is_ => (nomatch none_.symm.trans (congrArg IpStepKind.states is_)),
         fun _ is_ => (nomatch none_.symm.trans (IpStepKind.states_of_turn is_)),
         fun _ is_ => (nomatch none_.symm.trans (congrArg IpStepKind.states is_)),
         fun _ is_ => (nomatch none_.symm.trans (IpStepKind.states_of_turn is_)),

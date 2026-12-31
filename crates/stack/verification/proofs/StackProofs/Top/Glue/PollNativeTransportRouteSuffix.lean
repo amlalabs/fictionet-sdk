@@ -18,6 +18,19 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
+/-- The two events that IP's record gets when IP wraps `payload` for the request `rq`: the send, by the header that IP gives
+for it, with the source as the host counts it, and the age of that moment. -/
+def NativeTransportEvents
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix) (ctor : Whole.State → Prop)
+    (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (rq : IpSend U32 Unit) (payload : List U8) (es : List IpNativeRoutedEv) : Prop :=
+  ∃ c e4 e6 r4 r6 st after hd packet event now k4 k6,
+    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
+    Host.header_for (ipMem im) s.host rq = ok (.Now hd) ∧
+    NativeTransportFrameEvent now s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq) (sendOf rq (wire payload))
+      ⟨addrOf hd.requested.next_hop, wire packet, hd.requested.tos.val⟩ event ∧
+    IpNativeRoutedStep c₀ st event after ∧ es = [event, .evolved (.normal (.age now k4 k6))]
+
 /-- The transport send and its age readback are the literal two events in the
 same appended IP history. The boundary call history reads the same request,
 payload, and wrapped frame. -/
@@ -28,11 +41,7 @@ def NativeTransportWrapSuffix
     (rq : IpSend U32 Unit) (hd : layer.Header (Frame U32)) (now : U64)
     (out out' : Slice U8) : Prop :=
   let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-  let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
-  ∃ event k4 k6,
-    let es := [event, IpNativeRoutedEv.evolved (.normal (.age s'.host.now.val k4 k6))]
-    NativeTransportFrameEvent s'.host.now.val s.host.now.val
-      (sendOf rq (wire (out.val.drop hd.len.val))) frame event ∧
+  ∃ es, NativeTransportEvents c₀ e4₀ g4 g6 six₀ ctor s l h rq (out.val.drop hd.len.val) es ∧
     out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
       (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
@@ -111,11 +120,12 @@ private theorem transport_wrap_v4_suffix
     after fitted.settled fitted.limit4_eq (fun _ => (Prod.mk.inj (wrap_held4 actual)).2.symm.trans) noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
     (atSt.control.after localRun.runs) (by simp [xs])
-  have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
+  have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq)
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← atSt.aged]
-    exact .v4 _ selected dg (redirOf s.host)
-  refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix,
+    exact .v4 selected dg (redirOf s.host)
+  refine ⟨s', out', actual, es, ⟨c, e4, e6, r4, r6, st, _, hd, out'.val, ev, _, k4, k6, atSt, header, frameEvent, wrapStep', rfl⟩,
+    wroteLen, suffix,
     ⟨c, e4, e6, r4, r6, _, reached⟩, ipOwnClock_at timed,
     atSt.onTime reached timed⟩
 
@@ -187,11 +197,12 @@ private theorem transport_wrap_v6_suffix
     after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
     (crosses := by simp [xs])
-  have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
+  have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq)
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← atSt.aged]
-    exact .v6 _ selected
-  refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix,
+    exact .v6 selected
+  refine ⟨s', out', actual, es, ⟨c, e4, e6, r4, r6, st, _, hd, out'.val, ev, _, k4, k6, atSt, header, frameEvent, wrapStep', rfl⟩,
+    wroteLen, suffix,
     ⟨c, e4, e6, r4, r6, _, reached⟩, ipOwnClock_at timed,
     atSt.onTime reached timed⟩
 

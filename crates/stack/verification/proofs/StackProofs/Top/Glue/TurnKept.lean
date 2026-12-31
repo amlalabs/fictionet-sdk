@@ -33,24 +33,24 @@ variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.St
   {now : time.Instant} {went w : iface.Went}
 
 /-- What holds after a step that answered `went`. -/
-private structure At (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) (isIp : Bool)
+structure At (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) (isIp : Bool)
     (went : iface.Went) (s : p.State) : Prop where
   here : PublicTurnState p isIp s
   held : Held s
   rests : went ≠ .Retry → Rest s.ifaceState.stack
 
-private theorem At.sent {s : p.State} (at_ : At Rest Held isIp .Sent s) : At Rest Held isIp w s :=
+theorem At.sent {s : p.State} (at_ : At Rest Held isIp .Sent s) : At Rest Held isIp w s :=
   { at_ with rests := fun _ => at_.rests nofun }
 
 variable (kept : TurnKept p Rest Held)
 
 include kept
 
-private theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isIp went s)
+theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isIp went s)
     (host : next.host = s.sockets.tcp.host) : At Rest Held isIp went (s.withTcp next) :=
   ⟨at_.here.table host, kept.withTcp at_.held host, at_.rests⟩
 
-private theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
+theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) : At Rest Held isIp went after :=
   have rests := at_.rests nofun
@@ -94,7 +94,7 @@ private theorem tcp_leg {due udpMay : Bool} (at_ : At Rest Held isIp .Nothing �
     obtain ⟨_, _, _, run, done, rfl, -⟩ := tcp_turn_to_run ran
     exact kept.around (kept.tcp_run run at_) (public_egress_done done).1
 
-private theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
+theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing ⟨s, dev, set⟩)
     (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set tcpDue before
       else ok (.Nothing, s, dev, set, before)) = ok (went, s', dev', set', marked)) :
     At Rest Held isIp went ⟨s', dev', set'⟩ := by

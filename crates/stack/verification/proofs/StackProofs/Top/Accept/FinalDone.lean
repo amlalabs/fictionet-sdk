@@ -39,11 +39,14 @@ theorem tcpOnPoll (c : CallRan codeOffsets s n call m next seen entries calls it
     cases call <;> first | rfl | cases sending
   simpa only [sets, ↓reduceIte] using c.tcpOnClock
 
-/-- After a poll that sends, the clock of the native host is not past the poll's. -/
-theorem tcp_clock (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
-    (sending : sends step.call = true) : after.sockets.tcp.host.clock.val ≤ msOf step.now := by
-  have added := IpLayerTop.latest_le_of_at _ _ _ (c.tcpOnPoll sending).«at»
-  rw [Nat.max_eq_left c.tcpUntil] at added
+/-- After a call, the clock of the native host is not past the call's. -/
+theorem tcp_clock (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    after.sockets.tcp.host.clock.val ≤ msOf step.now := by
+  have known : (if setsTcpClock step.call then msOf step.now else g.tcpNow) ≤ msOf step.now := by
+    split
+    · exact le_rfl
+    · exact c.stood.tcp.inTime.clock.trans c.later
+  have added := (IpLayerTop.latest_le_of_at _ _ _ c.tcpOnClock.«at»).trans (max_le known c.tcpUntil)
   have record := (IpLayerTop.latest_append (tcpRules codeOffsets s) _ _).trans_le (max_le c.tcpUntil added)
   have logs : r.tcpLog ++ (recordsSeen seen items).tcpLog = next.tcpLog := c.records.tcpLog
   rw [tcpRules_code, c.holds.tcp, c.holds.mtu, c.holds.tcpKey, c.holds.cookieKey, logs] at record

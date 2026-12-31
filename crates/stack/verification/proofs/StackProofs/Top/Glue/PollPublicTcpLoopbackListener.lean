@@ -150,33 +150,45 @@ theorem LoopbackListening.answersAtOnce {host : AppVecTcpHost} {listenRow client
       TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynSpec serverPort clientPort iss)) : AnswersAtOnce host bytes := by
-  obtain ⟨asks, asked, -⟩ := TcpLayerTopHandshakeSpecs.asks_to_open_spec bytes
-  cases asks with
-  | false => exact .inl asked
-  | true =>
-    refine .inr ⟨asked, ?_⟩
-    obtain ⟨source, destination, ports, from_, to_⟩ :=
-      TcpLayerTopHandshakeSpecs.portsOf_spec (bytes := bytes) (by omega)
-    obtain ⟨sent, taken⟩ := encode_ports _ (loopbackSynSpec serverPort clientPort iss)
-    rw [← encoding] at sent taken
-    obtain rfl : source = clientPort := (TcpLayerDispatch.u16_ofNat_inj _ _).mp (from_.trans sent)
-    obtain rfl : destination = serverPort := (TcpLayerDispatch.u16_ofNat_inj _ _).mp (to_.trans taken)
-    refine TcpEffect.resets_before_answer_quiet ports (loopback_step_clock_zero host clock) found
-      (by simp only [TcpEffect.tickFound, listening.tick hostRows, Std.bind_ok, uncurry_apply_pair])
-      (loopback_vec_count _) (fun i => ?_) rfl (by rw [owed]; exact Nat.zero_le _)
-    refine ⟨_, loopback_vec_row _ _, fun row at_ => ?_⟩
-    have member := List.mem_of_getElem? at_
-    rw [hostRows] at member
-    cases extra with
-    | none =>
-      obtain rfl | rfl : row = listenRow ∨ row = clientRow := by
-        change row ∈ [listenRow, clientRow] at member
-        simpa using member
-      exacts [listenReset, clientReset]
-    | some spare =>
-      obtain rfl | rfl | rfl : row = listenRow ∨ row = clientRow ∨ row = spare := by
-        change row ∈ [listenRow, clientRow, spare] at member
-        simpa using member
-      exacts [listenReset, clientReset, spareReset _ rfl]
+  change TcpProtoSpec.HostCalls.tcpOcts bytes.val = _ at encoding
+  obtain ⟨asks, asked, opens⟩ := TcpLayerTopHandshakeSpecs.asks_to_open_spec bytes
+  obtain rfl : asks = true := opens.mpr ⟨by rw [length]; decide, by
+    rw [encoding, encode_flags, show (loopbackSynSpec serverPort clientPort iss).header.flags = .ofNat arrive.SYN.val from rfl]
+    decide +kernel⟩
+  refine .inr ⟨by simp only [Tcp.may_open, asked, Std.bind_ok, ↓reduceIte], ?_⟩
+  obtain ⟨source, destination, ports, from_, to_⟩ :=
+    TcpLayerTopHandshakeSpecs.portsOf_spec (bytes := bytes) (by omega)
+  obtain ⟨sent, taken⟩ := encode_ports _ (loopbackSynSpec serverPort clientPort iss)
+  rw [← encoding] at sent taken
+  obtain rfl : source = clientPort := (TcpLayerDispatch.u16_ofNat_inj _ _).mp (from_.trans sent)
+  obtain rfl : destination = serverPort := (TcpLayerDispatch.u16_ofNat_inj _ _).mp (to_.trans taken)
+  have first : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows 0#usize =
+      ok (some listenRow) := by
+    rw [hostRows, loopback_vec_row]; cases extra <;> rfl
+  have one := TcpLayerFlow.oneConnection_of_find_for vecTcpStorageLaws.rows (loopback_vec_count _) found fun i at_ answer => by
+    cases at_
+    obtain ⟨row, read, four, -⟩ := TcpLayerFlow.conn_row_of_answers answer
+    cases Library.ok_inj (first.symm.trans read)
+    change HasFourTuple listenRow.incarnation.state at four
+    rw [listening.state] at four
+    exact four
+  refine TcpEffect.resets_before_answer_quiet ports (loopback_step_clock_zero host clock)
+    (TcpLayerFlow.rowFor_of_find_for vecTcpStorageLaws.rows one (loopback_vec_count _) found)
+    (listening.tick hostRows) rfl (fun ends => by simp only [TcpEffect.opensAt, asked, Std.bind_ok, ↓reduceIte]; rfl)
+    (loopback_vec_count _) (fun i => ?_) rfl (by rw [owed]; exact Nat.zero_le _)
+  refine ⟨_, loopback_vec_row _ _, fun row at_ => ?_⟩
+  have member := List.mem_of_getElem? at_
+  rw [hostRows] at member
+  cases extra with
+  | none =>
+    obtain rfl | rfl : row = listenRow ∨ row = clientRow := by
+      change row ∈ [listenRow, clientRow] at member
+      simpa using member
+    exacts [listenReset, clientReset]
+  | some spare =>
+    obtain rfl | rfl | rfl : row = listenRow ∨ row = clientRow ∨ row = spare := by
+      change row ∈ [listenRow, clientRow, spare] at member
+      simpa using member
+    exacts [listenReset, clientReset, spareReset _ rfl]
 
 end StackGlue.Poll

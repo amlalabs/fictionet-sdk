@@ -94,17 +94,17 @@ quiet native successor. The facade executes its actual pull, egress and sweep. -
 theorem bare_ip_loopback_three_tcp_poll4_after_ack
     (p3 : BareIpLoopbackThreePoll3Outcome p2) (bytes : Slice U8) (ackedHost : AppVecTcpHost)
     (payload : bytes.val = p3.ackFrame.val.drop 20)
-    (nativeTake : Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host
+    (nativeTake : Tcp.take vecTcpMemory p3.ss3.tcp.host
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
-      .Taken false 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost))
+      .Taken 0#u8 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost))
     (noReports : ackedHost.reports_owed = false)
     (quietPrepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory ackedHost 0#u64 = ok (none, ackedHost)) :
     Nonempty (BareIpLoopbackThreePoll4Outcome p3 ackedHost) := by
   have takeEverySlice (segment : Slice U8) (same : segment.val = p3.ackFrame.val.drop 20) :
-      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host
+      Tcp.take vecTcpMemory p3.ss3.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segment
-        .Taken false 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost) := by
+        .Taken 0#u8 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost) := by
     have segmentEq : segment = bytes := Slice.ext segment bytes (same.trans payload.symm)
     rw [segmentEq]
     exact nativeTake
@@ -114,7 +114,8 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
     (by rw [p3.frameLen]; decide) (by rw [p3.frameLen]; decide)
     p3.ipv4Encodes p3.ipIhl (by rw [p3.ipTotalLen, p3.frameLen])
     p3.ipTos p3.ipMf p3.ipFragOff p3.ipProto p3.ipSrc p3.ipDst
-    (ack_frame_answers_at_once p3.ipv4Encodes p3.ipIhl (encoded_ack p3.ipPayloadAck)) takeEverySlice
+    (ack_frame_answers_at_once p3.ipv4Encodes p3.ipIhl (encoded_ack p3.ipPayloadAck)
+      (bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none p3)) takeEverySlice
   let receivedSockets : AppVecSockets :=
     { p3.ss3 with
       tcp := { p3.ss3.tcp with host := ackedHost, now := 0#u64, due_at := 0#u64, input := true, touched := true },

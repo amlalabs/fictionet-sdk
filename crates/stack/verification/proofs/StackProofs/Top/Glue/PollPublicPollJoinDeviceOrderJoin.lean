@@ -34,7 +34,8 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
       (PublicModel.Follows.plain (start := row.before.plain) made)
-      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone, stands.inside, stands.settled, stands.sent,
+      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone, stands.inside,
+        fun turn is_ unit here => { stands.gave turn is_ unit here with }, ?_, stands.settled, stands.sent,
         fun frame turn is_ => ?_, fun plain => congrArg PublicModel.plain (stands.still plain), stands.unasked⟩
       unread.plain (read.imp .plain fun ⟨took, one⟩ => ⟨took, by rw [PublicObservation.plain_links]; exact one⟩) placed silent
       unasked ih
@@ -43,6 +44,8 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
     · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_
       exact ⟨synced, clock, link, dev,
         PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev, turn.nextSockets⟩) (entries := entries) finish⟩
+    · obtain ⟨⟨kind, _⟩, _, _⟩ := row
+      cases kind <;> exact stands.tcp
     · obtain ⟨⟨⟨dev, entries⟩, start, synced⟩, ⟨⟨dev', entries'⟩, finish, synced'⟩, placed⟩ := stands.took frame turn is_
       exact ⟨⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start, synced⟩,
         ⟨dev', PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev', turn.nextSockets⟩) (entries := entries') finish,

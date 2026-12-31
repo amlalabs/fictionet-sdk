@@ -4,7 +4,7 @@ import RttProofs
 
 /-! # The SYN-ACK on the bare-IP loopback
 
-1. `loopback_syn_ack_decode_and_seg`: its 32 octets decode to the segment, with the SYN flag.
+1. `loopback_syn_ack_decode_and_seg`: its 32 octets decode to the segment.
 2. `loopback_lift_seq_succ`: `(base32 + 1) mod 2^32`, read near `base = CYCLE + base32`, is `base + 1`.
 3. `loopback_find_for_syn_ack_in_table`: `Tcp.find_for` skips the server's row 0 and picks the client's row 1.
 4. `loopback_rtt_default_valid`: the default settings of the round-trip estimate are valid. -/
@@ -58,15 +58,14 @@ theorem loopback_u8_eq_of_flags_ofNat_eq {a b : U8}
     rw [Nat.testBit_lt_two_pow (by have : (2 : Nat) ^ 8 ≤ 2 ^ (n + 8) := Nat.pow_le_pow_right (by omega) (by omega); omega),
       Nat.testBit_lt_two_pow (by have : (2 : Nat) ^ 8 ≤ 2 ^ (n + 8) := Nat.pow_le_pow_right (by omega) (by omega); omega)]
 
-/-- Decoded SYN-ACK segment, `arrive.Seg`, and byte-13 SYN flag witness for the
-32-byte loopback SYN-ACK emitted by the second poll. -/
+/-- Decoded SYN-ACK segment and `arrive.Seg` for the 32-byte loopback SYN-ACK emitted by the second poll. -/
 theorem loopback_syn_ack_decode_and_seg (serverPort clientPort : U16) (srvIss32 cliAck32 : U32)
     (synAckBytes : Slice U8) (hLen32 : synAckBytes.length = 32)
     (hEnc : TcpSegmentRfc.tb synAckBytes.val =
       TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynAckSpec serverPort clientPort srvIss32 cliAck32)) :
-    ∃ (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (b13 : U8),
+    ∃ (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg),
       fictionet_proto_tcp.segment.decode_received
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synAckBytes =
           ok (.Ok decoded) ∧
@@ -87,9 +86,7 @@ theorem loopback_syn_ack_decode_and_seg (serverPort clientPort : U16) (srvIss32 
       seg.flags = (arrive.SYN ||| arrive.ACK) ∧
       seg.window = 8192#u16 ∧
       seg.text = 0#usize ∧
-      seg.stamps = none ∧
-      Slice.index_usize synAckBytes 13#usize = ok b13 ∧
-      (b13 &&& arrive.SYN) ≠ 0#u8 := by
+      seg.stamps = none := by
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   let synAckSpec := loopbackSynAckSpec serverPort clientPort srvIss32 cliAck32
@@ -229,36 +226,8 @@ theorem loopback_syn_ack_decode_and_seg (serverPort clientPort : U16) (srvIss32 
     simp only [lift, Std.bind_ok, hCast8, hMul32, hSub0]
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨seg, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps⟩ := hSegOf
-  obtain ⟨b13, hb13, hb13v⟩ := Library.ok_of_spec
-    (Slice.index_usize_spec synAckBytes 13#usize (by
-      have h13 : (13#usize : Usize).val = 13 := rfl; omega))
-  have hB13Flags : b13 = (arrive.SYN ||| arrive.ACK) := by
-    have hByte13 : TcpProtoSpec.byteAt (TcpSegmentRfc.tb synAckBytes.val) 13 = b13.val := by
-      unfold TcpProtoSpec.byteAt
-      rw [List.getD_eq_getElem?_getD]
-      have h13 : synAckBytes.val[13]? = some b13 := by
-        rw [List.getElem?_eq_getElem (by show 13 < synAckBytes.length; omega)]
-        exact congrArg some hb13v.symm
-      rw [TcpSegmentRfc.tb, List.getElem?_map, h13]; simp
-    have hParseFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb synAckBytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat b13.val := by
-      unfold TcpProtoSpec.parseHeader
-      simp [hByte13]
-    have hHdrFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb synAckBytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat (arrive.SYN ||| arrive.ACK).val := by
-      have hEncSpec := TcpProtoSpec.WireRoundTrip.decode_encode
-        (TcpSegmentRfc.netOf net) synAckSpec hOptEnc hSpecLen
-      rw [← hEnc] at hEncSpec
-      obtain ⟨_, _, _, _, _, _, _, hSentEq⟩ := (TcpProtoSpec.Wire.decode_ok_iff _ _ _).1 hEncSpec
-      have hPh := congrArg (fun s => s.header.flags) hSentEq
-      simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-        synAckSpec, loopbackSynAckSpec, loopbackSynAckOutgoing, TcpSegmentRfc.segOf,
-        TcpSegmentRfc.hdr0] using hPh.symm
-    exact loopback_u8_eq_of_flags_ofNat_eq (hParseFlags.symm.trans hHdrFlags)
-  have hB13Syn : (b13 &&& arrive.SYN) ≠ 0#u8 := by
-    rw [hB13Flags]; unfold arrive.SYN arrive.ACK; decide
-  exact ⟨decoded, seg, b13, hDec, hSrc, hDst, hSeq, hAck, hOff, hFlags, hWin, hMss, hWs, hTs,
-    hSack, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps, hb13, hB13Syn⟩
+  exact ⟨decoded, seg, hDec, hSrc, hDst, hSeq, hAck, hOff, hFlags, hWin, hMss, hWs, hTs,
+    hSack, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps⟩
 
 /-- Reusable 32-bit sequence lift for `base + 1`: when `base = CYCLE + base32`
 and `ack32 = (base32 + 1) mod 2^32`, `seq.lift_seq base ack32 = ok succ64`. -/

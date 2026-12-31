@@ -31,6 +31,12 @@ def TcpSinceRel (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (laws : Tcp
     TcpTop.TextStood mem laws config key cookieKey deviceMtu start began host log ∧
     TcpTop.ListenersStand mem config key cookieKey deviceMtu start began host log events
 
+theorem TcpSinceRel.trans {mid host : fictionet_layer_tcp.Tcp TM B G C O} {es es' : List TcpSettleEv} {h h' : List LayerEvSettle}
+    (first : TcpSinceRel mem laws config key cookieKey deviceMtu start began mid (began ++ es) h)
+    (next : TcpSinceRel mem laws config key cookieKey deviceMtu mid (began ++ es) host (began ++ es ++ es') h') :
+    TcpSinceRel mem laws config key cookieKey deviceMtu start began host (began ++ es ++ es') h' :=
+  ⟨next.1, first.2.1.trans first.1.1 next.2.1, first.2.2.trans next.2.2⟩
+
 theorem tcp_since_meets_rfc {memoryOf} :
     MeetsRfc (TcpLayerTopInv.tcpTakes mem) (TcpLayerTopJoin.tcpHostApiWithSettleOn mem memoryOf deviceMtu)
       (TcpTop.tcpForm config key cookieKey deviceMtu) TcpLayerTopJoin.tcpReadingWithSettle

@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.CrossedUdp
 import StackProofs.Top.Accept.CrossedUpper
 import StackProofs.Top.Accept.LinkLeftRun
 import StackProofs.Top.Accept.ListenersStay
+import StackProofs.Top.Accept.ResetsFirstOf
 import StackProofs.Top.Accept.UdpLeft
 import StackProofs.Top.Accept.DatagramsRead
 import StackProofs.Top.Accept.TcpRulesOfCode
@@ -29,7 +30,8 @@ open StackGlue.Poll StackAcceptJoin
 /-- The records of a state that is reached, with the settings it was made with, meet the rules. -/
 private theorem records_hold {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {r : Records}
     (there : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m)
-    (starts : StartsWithTicks n state.ifaceState.stack.last_now m) {now : Nat} (times : IpTimes s r.ipLog now) :
+    (starts : StartsWithTicks n state.ifaceState.stack.last_now m) {now : Nat} (times : IpTimes s r.ipLog now)
+    (apart : SynsApart codeOffsets s r) :
     RecordsHold codeOffsets s r where
   crossed :=
     { lower := LowerKept.of_left_out there holds starts records
@@ -53,18 +55,20 @@ private theorem records_hold {p : PublicProfile} {s : Settings} {n : Nat} {state
   unreclaimed := by rw [records.tcpLog]; exact TcpTop.TcpRel.nothing_reclaimed there.tcp.1
   listens := listeners_stay there records holds.tcp holds.mtu holds.tcpKey holds.cookieKey
   udpLeft := udpLeft_reached there records
+  resetsFirst := apart.resets_first there records.tcpLog
 
 theorem Stands.recordsHold {p : PublicProfile} {s : Settings} {n : Nat} {iface : p.Iface} {sockets : p.Sockets} {g : Program}
     {r : Records} (stands : Stands codeOffsets s n iface sockets g r) : RecordsHold codeOffsets s r :=
   let ⟨_, _, stood⟩ := stands
-  records_hold stood.with_.reached stood.with_.records stood.with_.holds stood.starts stood.with_.ipTimes
+  records_hold stood.with_.reached stood.with_.records stood.with_.holds stood.starts stood.with_.ipTimes stood.synsApart
 
 variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (apart : SynsApart codeOffsets s (r.and (recordsSeen seen items))) :
     RecordsHold codeOffsets s (r.and (recordsSeen seen items)) :=
-  records_hold c.there c.records c.holds c.starts c.ipTimesAfter
+  records_hold c.there c.records c.holds c.starts c.ipTimesAfter apart
 
 end StackAccept

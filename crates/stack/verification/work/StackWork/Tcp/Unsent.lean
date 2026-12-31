@@ -1,11 +1,10 @@
 import StackWork.Tcp.Unsent.Bounded
 import StackWork.Tcp.Facts.Rows
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 
 /-! # The work of `unsent`
 
-After `prepare` chose a segment, `unsent` returns (`tcp_meets_rfc_plus`, its
-`prepare` field), and its counted run takes at most `unsentBound`
+After `prepare` chose a segment, `unsent` returns (`unsent_step`), and its counted run takes at most `unsentBound`
 (`tcp_unsent_bounded`, under the invariant `prepare` keeps). -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLayerTopRowsInvPlus
@@ -29,15 +28,10 @@ theorem tcp_unsent_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp
     (hR : ∀ i row, SlotSome mem s' i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) :
     ∃ s'' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why).run = ok (s'', w) ∧
       w ≤ unsentBound ((owedLaw laws).view s'.owed).length F R := by
-  have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-  obtain ⟨o, s₁, es, run, kept, -, chosen, -⟩ := meets.prepare now inv
-  have same := run.symm.trans prepared
-  simp only [ok.injEq, Prod.mk.injEq] at same
-  obtain ⟨rfl, rfl⟩ := same
-  obtain ⟨-, -, -, -, dropped, -⟩ := chosen hd rfl
-  obtain ⟨s'', -, ran, -⟩ := dropped why
+  obtain ⟨_, kept⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps inv prepared
+  obtain ⟨s'', ran, -⟩ := TcpLayerTopAssemblyDischarges.unsent_step inv prepared why
   obtain ⟨n, hn, -⟩ := rows_count kept
-  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.erase mem s₁ now why s'').mp ran
+  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.erase mem s' now why s'').mp ran
   exact ⟨s'', w, hw, (tcp_unsent_bounded kept hn hF hR now why).run_le hw⟩
 
 end StackWork.Tcp

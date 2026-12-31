@@ -61,7 +61,7 @@ private theorem Crossed.segment_of_unit (crossed : Crossed o s r) {rq octets} (d
     · rcases d with ⟨_, _, _ | _⟩ | ⟨_, _, _⟩ <;> try exact reads.elim
       · obtain ⟨-, to_, -, -, -, -, -, -, bytes⟩ := reads
         exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [to_, ← tcpOcts_eq, bytes]⟩⟩
-      · obtain ⟨-, to_, -, -, bytes⟩ := reads
+      · obtain ⟨-, to_, -, -, -, bytes⟩ := reads
         exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [to_, ← tcpOcts_eq, bytes]⟩⟩
   | _ => cases made
 

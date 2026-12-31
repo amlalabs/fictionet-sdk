@@ -28,7 +28,7 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
     (home : tx.Stack.turns_back p.link.mem p.ip.mem before.ifaceState.stack rq.destination = ok true) :
     Unlessoned ipLessonCall ipLessonAnswer
         (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m before.ifaceState.stack.last_now)
-          (PublicIpPassed m before.ifaceState.stack.last_now))
+          (PublicIpPassed m before.ifaceState.stack.last_now fun _ => True))
         (publicView before control).lower [.above (.request rq), .up (.never why)] ∧
       ∀ most, why = .TooLarge most → OverMost m.base.ipCfg.mtu.val rq most := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := ready.lower.ip
@@ -37,10 +37,9 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
   have time := (callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2
   have timed : PublicIpAt m before.ifaceState.stack.last_now
       (m.ipLog ++ [.inHost before.ifaceState.stack.last_now.val ev taken]) := .call (time ▸ at_inHost) (time ▸ onTime)
-  refine ⟨⟨[.above (.request rq), .up (.never why)], ⟨[], _, ⟨LayerTimed.start ⟨⟨⟨ready.lower.link, .refl⟩, at_.linkLeft⟩,
-      at_.link_arp_at (.inl rfl) ready.lower.link, False.elim⟩, nofun⟩,
+  refine ⟨⟨[.above (.request rq), .up (.never why)], ⟨[], _, link_start at_ ready,
     ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, record⟩, .snoc .refl (by simp)⟩, ?_⟩, timed,
-      fun was => was.still at_.ip_at timed (fun _ _ _ => ⟨at_.takes_inside home, fun _ here => ?_⟩) (by simp)⟩, clock⟩,
+      fun was => was.still at_.ip_at timed (fun _ _ _ => ⟨at_.takes_inside home, fun _ here => ?_⟩) (by simp), trivial⟩, clock⟩,
     ⟨rfl, rfl, rfl, List.nil_subset _⟩, rfl, rfl, rfl, rfl, rfl, .inl rfl, by simp⟩, rfl⟩, ?_⟩
   · rw [ipOffTurn_append]; exact List.append_nil _
   · cases List.mem_singleton.mp here; exact .inl rfl
@@ -70,7 +69,8 @@ theorem PublicPollAt.refused_passed (at_ : PublicPollAt p before m) (udpLaws : P
     rw [show publicView after control = joinedView (publicUnlimited after).ifaceState (publicUnlimited after).sockets control from
         rfl,
       iface_, show after.sockets = (publicUnlimited after).sockets from rfl, sockets_]
-    exact ⟨_, _, _, _, below, kept, kept_of_on udpLive.1, Merge.first _ .nil (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl,
+    exact ⟨_, _, _, _, below, kept.passed, kept_of_on udpLive.1, Merge.first _ .nil (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl,
+        rfl, rfl,
         rfl,
       rfl, nofun, rfl, rfl, ⟨Nat.le_refl _, fun most here => ⟨_, List.mem_cons_self, over most (by simpa [Ev.lift, eq_comm] using here)⟩⟩, trivial, trivial⟩
   | Second =>
@@ -87,7 +87,8 @@ theorem PublicPollAt.refused_passed (at_ : PublicPollAt p before m) (udpLaws : P
     rw [show publicView after control = joinedView (publicUnlimited after).ifaceState (publicUnlimited after).sockets control from
         rfl,
       iface_, show after.sockets = (publicUnlimited after).sockets from rfl, sockets_]
-    exact ⟨_, _, _, _, below, tcpLive, kept_of_on kept.1, Merge.second _ .nil (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl, rfl, rfl,
+    exact ⟨_, _, _, _, below, tcpLive.passed, kept_of_on kept.1, Merge.second _ .nil (fun _ no => nomatch no), ⟨rfl, rfl⟩, rfl,
+        rfl, rfl,
         rfl,
       rfl, nofun, rfl, rfl, ⟨Nat.le_refl _, fun most here => ⟨_, List.mem_cons_self, over most (by simpa [Ev.lift, eq_comm] using here)⟩⟩, trivial, trivial⟩
 

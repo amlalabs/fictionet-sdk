@@ -36,7 +36,7 @@ def BareIpLoopbackThreePoll2Outcome.finalAckPredecessor
     p2.serverInputHot, p2.serverColdTx, p2.serverColdRx⟩
 
 /-- Native pure ACK receive opens the server and preserves the client and
-original closed spare while retaining native flow filing and cookie scratch. -/
+original closed spare while retaining native flow filing. -/
 theorem bare_ip_loopback_three_tcp_take_final_ack_with_timers
     (p2 : BareIpLoopbackThreePoll2Outcome p1) (p3 : BareIpLoopbackThreePoll3Outcome p2)
     (portsDistinct : serverPort ≠ clientPort)
@@ -47,12 +47,11 @@ theorem bare_ip_loopback_three_tcp_take_final_ack_with_timers
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
     (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
     ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),
-      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken false
+      Tcp.take vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken 0#u8
         0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, host) ∧
       host = { p3.ss3.tcp.host with
         rows := loopbackThreeTcpRows server p3.ackTx.clientQuiet f.closedRow
-        flows := host.flows
-        cookie_ack_mtu := host.cookie_ack_mtu } ∧
+        flows := host.flows } ∧
       server.incarnation.state = .Established ∧
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
@@ -71,14 +70,6 @@ theorem bare_ip_loopback_three_tcp_take_final_ack_with_timers
     change p1.ss1.tcp.host.clock = 0#u64
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostClock
-  have mtu : oldHost.device_mtu = 1500#u32 := by
-    change p3.ss3.tcp.host.device_mtu = _
-    rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
-    change p2.synAckTx.hostAfter.device_mtu = 1500#u32
-    rw [p2.synAckTx.hostAfterEq]
-    change p1.ss1.tcp.host.device_mtu = 1500#u32
-    rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
-    exact opened.hostDeviceMtu
   have distinct : p2.synAckTx.serverAfter.incarnation.ends ≠ client.incarnation.ends := by
     intro same
     rw [p2.synAckTx.afterEnds, p3.ackTx.clientFields.ends] at same
@@ -101,55 +92,12 @@ theorem bare_ip_loopback_three_tcp_take_final_ack_with_timers
       p3.ackTx.srvAckVal, p2.synAckTx.srvNextVal, p2.synAckTx.srvIssVal]
     have cycle : seq.CYCLE.val = 2 ^ 32 := by unfold seq.CYCLE; decide
     rw [cycle, Nat.add_assoc, Nat.add_mod_left]
-  have hSize : Slice.len bytes = 20#usize :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
-  have long : fictionet_proto_tcp.segment.FIXED_LEN ≤ Slice.len bytes := by
-    rw [hSize]
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
-    exact le_refl _
-  have noSyn : arrive.ACK &&& arrive.SYN = 0#u8 := by unfold arrive.ACK arrive.SYN; decide
   have spareClosed : ∀ spare, some f.closedRow = some spare → spare.incarnation.state = .Closed := by
     intro spare same
     obtain rfl := Option.some.inj same
     exact f.closedState
-  let scratch : AppVecTcpHost := { oldHost with cookie_ack_mtu := 1500#u32 }
-  change ∃ host server, Tcp.take_with_mtu vecTcpMemory oldHost loopbackFinalAckNet bytes .Taken false
-      0#u64 oldHost.device_mtu = ok (.Row 0#usize, host) ∧ _
-  by_cases cookie : oldHost.cookie_sent_at = none
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet, timers⟩ :=
-      loopback_tcp_take_final_ack_with_timers p2.finalAckPredecessor fields storage early keepAlive
-        oldHost client (some f.closedRow) oldRows spareClosed oldClock distinct bytes
-        p3.ackTx.srvAck32 wire ackEq
-    refine ⟨host, server, ?_, ?_, established, una, max, recv, noReport, quiet, timers⟩
-    · rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
-        TcpLayerTakeWithCe.take_with_ce_eq]
-      exact run
-    · have hScratch := congrArg (fun tcp : AppVecTcpHost => tcp.cookie_ack_mtu) shape
-      nth_rw 1 [shape]
-      rw [show host.cookie_ack_mtu = oldHost.cookie_ack_mtu from hScratch]
-      rfl
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet, timers⟩ :=
-      loopback_tcp_take_final_ack_with_timers p2.finalAckPredecessor fields storage early keepAlive
-        scratch client (some f.closedRow) oldRows spareClosed oldClock distinct bytes
-        p3.ackTx.srvAck32 wire ackEq
-    let cleared : AppVecTcpHost := { host with cookie_ack_mtu := 0#u32 }
-    refine ⟨cleared, server, ?_, ?_, established, una, max, recv, noReport, quiet, timers⟩
-    · rw [mtu, TcpEffect.Tcp.take_with_mtu_eq, TcpEffect.Tcp.take_cookie_ack_eq]
-      have ackFlag : arrive.ACK &&& (arrive.ACK ||| arrive.RST) = arrive.ACK := by
-        unfold arrive.ACK arrive.RST
-        decide
-      have hasCookie : oldHost.cookie_sent_at.isNone = false := by
-        cases h : oldHost.cookie_sent_at with
-        | none => exact (cookie h).elim
-        | some _ => rfl
-      simp only [show ¬ (1500#u32 : U32) = 0#u32 by decide, ↓reduceIte, long, wire.byteFlags,
-        Std.bind_ok, lift, noSyn, core.option.Option.is_none, hasCookie,
-        ackFlag, bne_self_eq_false, Bool.false_eq_true]
-      exact (by rw [show ({ oldHost with cookie_ack_mtu := 1500#u32 } : AppVecTcpHost) = scratch from rfl,
-          run, Std.bind_ok, Std.uncurry_apply_pair])
-    · dsimp only [cleared]
-      rw [shape]
-      rfl
+  exact loopback_tcp_take_final_ack_with_timers p2.finalAckPredecessor fields storage early keepAlive oldHost client
+    (some f.closedRow) oldRows spareClosed oldClock distinct bytes p3.ackTx.srvAck32 wire ackEq
 
 #print axioms bare_ip_loopback_three_tcp_take_final_ack_with_timers
 

@@ -15,7 +15,7 @@ unfragmented IPv4+TCP packet from `192.0.2.1` to `192.0.2.1` (`tos = 0`,
 2. `v4.Host.addressed4` classifies `192.0.2.1 -> 192.0.2.1` as `.Ours` using
    the loopback host flag.
 3. `Stack.deliver_frame_ip` hands the TCP payload bytes `pkt.val.drop 20`
-   directly to `Tcp.take_with_mtu` without mutating `ifc.stack` (preserving
+   directly to `Tcp.take` without mutating `ifc.stack` (preserving
    `BareIpLoopbackStackQuiet` verbatim). -/
 
 open Aeneas Aeneas.Std Result
@@ -159,7 +159,7 @@ theorem tcp_loopback_v4_taken_ingress (pkt : Slice U8) (d : FictionetSpec.Ip.Ipv
 /-- Reusable bare-IP loopback `Stack.deliver_frame_ip` for any unfragmented
 20-byte-header IPv4+TCP frame (`192.0.2.1 -> 192.0.2.1`, `tos = 0`,
 `20 ≤ pkt.length ≤ 1500`): leaves `st` unchanged and hands `segBytes`
-(`pkt.val.drop 20`) to `Tcp.take_with_mtu`. -/
+(`pkt.val.drop 20`) to `Tcp.take`. -/
 theorem bare_ip_loopback_deliver_frame_ip_tcp
     (st : stackOn! lm im) (ss : AppVecSockets) (pkt : Slice U8)
     (d : FictionetSpec.Ip.Ipv4Datagram)
@@ -179,9 +179,9 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     (atOnce : ∀ segBytes : Slice U8, segBytes.val = pkt.val.drop 20 → AnswersAtOnce ss.tcp.host segBytes)
     (hTake : ∀ segBytes : Slice U8,
       segBytes.val = pkt.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory ss.tcp.host
+      Tcp.take vecTcpMemory ss.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
-        .Taken false 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
+        .Taken 0#u8 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
     Stack.deliver_frame_ip
         lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
         st ss pkt =
@@ -334,14 +334,8 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     rw [ite_eq_right (by decide : ¬ false = true)]
     apply thenOk (a := fictionet_proto_tcp.segment.Network.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) rfl
     apply thenOk (a := Syns.Taken) rfl
-    apply thenOk (a := 0#u8) (by simp [lift])
     apply thenOk hDgBytes
-    have hTakeEq : Tcp.take_with_mtu vecTcpMemory ss.tcp.host
-        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
-        .Taken (decide ((0#u8 : U8) = 3#u8)) 0#u64 ss.tcp.host.device_mtu = ok (arr, t') := by
-      rw [show decide ((0#u8 : U8) = 3#u8) = false by decide]
-      exact hTake segBytes hSegDrop
-    apply thenOk2 hTakeEq
+    apply thenOk2 (hTake segBytes hSegDrop)
     rfl
   have hUpperArr :
       (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem).arrive

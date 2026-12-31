@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.SpecFields.NextHeader6
 import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Runs.Routed
+import IpLayer.Top.Error4.Key
 import StackProofs.Top.Accept.MessagesWire
 import StackProofs.Top.Glue.PollNetTraceStepsMade
 import StackProofs.Top.Glue.PollNativeTransportRouteReceipt
@@ -119,23 +120,35 @@ private theorem packetOf_encodes6 {request : IpSend U32 Unit} {octets packet : L
     · cases meaning
   · cases meaning
 
+/-- The one datagram of an IPv4 send that IP's rules take has the request's addresses, protocol, type of service and data. -/
+private theorem datagram_send4 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now clock : Nat}
+    {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} {hop : List UInt8} {dg : Ipv4Datagram}
+    (step : Whole.Step cfg ch q (.send4 now clock request (.sent hop [dg]) [frame] .sent) q') :
+    request.ipv6 = false ∧ Ipv4Encodes dg frame.bytes ∧ request.source.length = 4 ∧ request.destination.length = 4 ∧
+      dg.header.src = addr4 request.source ∧ dg.header.dst = addr4 request.destination ∧
+      dg.header.protocol.toNat = request.protocol ∧ dg.header.tos.toNat = request.tos ∧
+      dg.header.fragmentOffset.toNat = 0 ∧ dg.payload = request.payload := by
+  obtain ⟨-, _, ⟨_, -, d, ⟨built, -, -, -⟩, whole⟩, hands, -⟩ := step
+  obtain ⟨-, encodes, -⟩ := hands.2 _ (List.mem_singleton.mpr rfl)
+  obtain ⟨v4, sourceLen, destinationLen, source, destination, protocol, tos, -, -, -, start, payload, -⟩ := built
+  have same : dg.header.src = d.header.src ∧ dg.header.dst = d.header.dst ∧ dg.header.protocol = d.header.protocol ∧
+      dg.header.tos = d.header.tos ∧ dg.header.fragmentOffset.toNat = 0 ∧ dg.payload = d.payload := by
+    rcases whole with ⟨-, one⟩ | ⟨-, -, -, -, -, one⟩ | ⟨-, -, -, -, -, folded, each⟩
+    · cases one; exact ⟨rfl, rfl, rfl, rfl, start, rfl⟩
+    · cases one; exact ⟨rfl, rfl, rfl, rfl, start, rfl⟩
+    · obtain ⟨-, -, -, offset, -, -, -, -, tos, -, -, -, -, protocol, source, destination, -⟩ := each 0 dg rfl
+      exact ⟨source, destination, protocol, tos, by simpa [start] using offset, by simpa using folded⟩
+  exact ⟨v4, encodes, sourceLen, destinationLen, same.1.trans source, same.2.1.trans destination, same.2.2.1 ▸ protocol,
+    same.2.2.2.1 ▸ tos, same.2.2.2.2.1, same.2.2.2.2.2.trans payload⟩
+
 /-- The one datagram of a send that IP's rules take holds what the transport asked for. -/
 private theorem packetOf_send4 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now clock tos : Nat}
     {request : IpSend U32 Unit} {octets packet : List U8} {hop : List UInt8} {dg : Ipv4Datagram}
     (step : Whole.Step cfg ch q (.send4 now clock (sendOf request (wire octets)) (.sent hop [dg]) [⟨hop, wire packet, tos⟩]
       .sent) q') : PacketOf request octets packet := by
-  obtain ⟨-, _, ⟨_, -, d, ⟨built, -, -, -⟩, whole⟩, hands, -⟩ := step
-  obtain ⟨-, encodes, -⟩ := hands.2 _ (List.mem_singleton.mpr rfl)
-  obtain ⟨v4, sourceLen, destinationLen, source, destination, protocol, -, -, -, -, start, payload, -⟩ := built
-  have same : dg.header.src = d.header.src ∧ dg.header.dst = d.header.dst ∧ dg.header.protocol = d.header.protocol ∧
-      dg.header.fragmentOffset.toNat = 0 ∧ dg.payload = d.payload := by
-    rcases whole with ⟨-, one⟩ | ⟨-, -, -, -, -, one⟩ | ⟨-, -, -, -, -, folded, each⟩
-    · cases one; exact ⟨rfl, rfl, rfl, start, rfl⟩
-    · cases one; exact ⟨rfl, rfl, rfl, start, rfl⟩
-    · obtain ⟨-, -, -, offset, -, -, -, -, -, -, -, -, -, protocol, source, destination, -⟩ := each 0 dg rfl
-      exact ⟨source, destination, protocol, by simpa [start] using offset, by simpa using folded⟩
-  exact packetOf_encodes4 ((sendOf_ipv6 request octets).symm.trans v4) encodes sourceLen destinationLen (same.1.trans source)
-    (same.2.1.trans destination) (same.2.2.1 ▸ protocol) same.2.2.2.1 (same.2.2.2.2.trans payload)
+  obtain ⟨v4, encodes, sourceLen, destinationLen, source, destination, protocol, -, start, payload⟩ := datagram_send4 step
+  exact packetOf_encodes4 ((sendOf_ipv6 request octets).symm.trans v4) encodes sourceLen destinationLen source destination protocol
+    start payload
 
 private theorem packetOf_send6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now tos : Nat}
     {request : IpSend U32 Unit} {octets packet : List U8} {hop : List UInt8}
@@ -152,11 +165,40 @@ private theorem packetOf_send6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : W
     rw [pieces, ← count] at two
     exact absurd two (by simp)
 
+/-- An IPv4 packet that IP makes for a request is a datagram with the request's addresses and type of service. -/
+theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.datagram4 {c₀ : fictionet_layer_ip.Config}
+    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now lookup : Nat} {address : TakenAddress}
+    {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
+    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address request frame event)
+    (step : IpNativeRoutedStep c₀ before event after) :
+    ∃ d, Ipv4Encodes d frame.bytes ∧ request.source.length = 4 ∧ request.destination.length = 4 ∧
+      d.header.src = addr4 request.source ∧ d.header.dst = addr4 request.destination ∧
+      d.header.tos.toNat = request.tos := by
+  cases is with
+  | v4 =>
+    obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, ⟨_, ⟨_, sends, -⟩, -⟩, -⟩ := step.1
+    obtain ⟨-, encodes, sourceLen, destinationLen, source, destination, -, tos, -⟩ := datagram_send4 sends
+    exact ⟨_, encodes, sourceLen, destinationLen, source, destination, tos⟩
+  | v6 =>
+    obtain ⟨_, _, _, _, -, -, -, -, ⟨_, sends, rfl⟩, rfl⟩ := step.1
+    cases v4.symm.trans sends.1
+
+/-- Its path is the one the request names. -/
+theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.path4 {c₀ : fictionet_layer_ip.Config}
+    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now lookup : Nat} {address : TakenAddress}
+    {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
+    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address request frame event)
+    (step : IpNativeRoutedStep c₀ before event after) : Whole.key4 frame.bytes = sendKey request := by
+  obtain ⟨d, encodes, sourceLen, destinationLen, source, destination, tos⟩ := is.datagram4 v4 step
+  rw [key4_of_carries4 (d := d) (f := { frame with tos := d.header.tos.toNat }) ⟨encodes, rfl⟩]
+  simp only [Whole.key4Datagram, sendKey, v4, source, destination, tos, natBytes_addr4 _ sourceLen,
+    natBytes_addr4 _ destinationLen]
+
 /-- **The packet of a send that IP's rules take holds what the transport asked for.** -/
 theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.packetOf {c₀ : fictionet_layer_ip.Config} {before after : IpEvolvedState}
     {event : IpNativeRoutedEv} {now lookup : Nat} {request : IpSend U32 Unit} {octets packet : List U8}
-    {hop : List UInt8} {tos : Nat}
-    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup (sendOf request (wire octets)) ⟨hop, wire packet, tos⟩ event)
+    {hop : List UInt8} {tos : Nat} {address : TakenAddress}
+    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address (sendOf request (wire octets)) ⟨hop, wire packet, tos⟩ event)
     (step : IpNativeRoutedStep c₀ before event after) : PacketOf request octets packet := by
   cases is with
   | v4 =>

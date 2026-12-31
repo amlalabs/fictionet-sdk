@@ -206,7 +206,7 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
   have admitted : state.ifaceState.stack.ip.host.now.val ≤ Machines.callTime state.ifaceState.stack.last_now := by
     rw [(callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2]; exact at_.lower.ready.ipClock
   have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip _ _ ready).2.2
-  obtain ⟨_, _, _, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) ran
+  obtain ⟨_, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) ran
   exact behind
 
 #print axioms turn_unit_native

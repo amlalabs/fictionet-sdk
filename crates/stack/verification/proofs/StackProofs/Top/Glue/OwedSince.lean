@@ -62,11 +62,12 @@ private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : B
     obtain ⟨kept, idle⟩ := held.owed.of_prepare laws held.by_now prepare
     obtain ⟨⟨_, _, _, _, _, _, rel⟩, who, network, tos, offers, asks⟩ := here.tcp_offers prepare
       (TcpTop.PutOffOnly.prepare laws (held.paths.waits _ le_rfl) prepare)
-    obtain ⟨_, _, turn⟩ := id here
+    obtain ⟨_, there, turn⟩ := id here
+    have called := there.lower.called
     refine ⟨who, network, tos, asks, ?_⟩
     obtain ⟨past, _, put⟩ | ⟨owed, is, rfl, put⟩ := kept.offered idle rel.toRel start.offered offers
-    · exact ⟨((start.segments put).kept held.settled turn.ready.lowerAt rest.2.routesNow).out, fun _ => past⟩
-    · have below := (start.resets put).kept held.settled turn.ready.lowerAt rest.2.routesNow
+    · exact ⟨((start.segments put).kept held.settled turn.ready.lowerAt rest.2.routesNow ⟨_, _, called⟩).out, fun _ => past⟩
+    · have below := (start.resets put).kept held.settled turn.ready.lowerAt rest.2.routesNow ⟨_, _, called⟩
       obtain ⟨_, again, waits⟩ := below.waits owed rfl
       exact ⟨below.out, fun free => absurd ((asks.reset owed is).unique again ▸ waits) free⟩
   obtain ⟨_, _, turn⟩ := id here
@@ -93,7 +94,7 @@ private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : B
       | some =>
         exact (kept.of_waiting_for_v6 laws named).of_deferred laws (idle.of_waiting_for_v6 laws named) held.by_now deferred
   · obtain ⟨_, _, _, asks, out, _⟩ := offered prepare
-    exact (out.no_header asks found).elim
+    exact (((stays_out_iff asks).mp out).no_header asks.protocol found).elim
 
 private theorem heard {now : U64} {errsOnly : Prop} {after : p.Sockets} {t : Nat} {start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C
     p.O}

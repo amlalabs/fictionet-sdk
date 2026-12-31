@@ -4,7 +4,8 @@ import TcpLayer.Lemmas.Handshake.Specs.AsksToOpen
 
 /-! # The segments that TCP answers with no reset in the way
 
-A SYN waits for the resets that its pair of ends still owes. A segment with an ACK opens nothing and waits for none. -/
+A SYN waits for the resets that its pair of ends still owes. At a host that sent no cookie a segment with an ACK opens
+nothing and waits for none. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp TcpLayerTopInv
@@ -16,8 +17,8 @@ namespace StackGlue.Poll
 
 /-- `host` takes the loopback segment `bytes` at time zero at once, as it stands. -/
 def AnswersAtOnce (host : AppVecTcpHost) (bytes : Slice U8) : Prop :=
-  asks_to_open bytes = ok false ∨
-    asks_to_open bytes = ok true ∧ Tcp.resets_before_answer vecTcpMemory host 0#u64
+  Tcp.may_open vecTcpMemory host bytes = ok false ∨
+    Tcp.may_open vecTcpMemory host bytes = ok true ∧ Tcp.resets_before_answer vecTcpMemory host 0#u64
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes = ok (true, host)
 
 /-- The octets of an encoded segment read back as its flags. -/
@@ -42,13 +43,10 @@ theorem encoded_ack {octets : TcpProtoSpec.Bytes} {net : TcpProtoSpec.Network} {
     (TcpProtoSpec.parseHeader octets).flags.ack = true := by
   rw [encoding, encode_flags, ack]
 
-/-- A segment with an ACK is taken at once. -/
-theorem AnswersAtOnce.of_ack {host : AppVecTcpHost} {bytes : Slice U8}
-    (ack : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb bytes.val)).flags.ack = true) : AnswersAtOnce host bytes := by
-  obtain ⟨asks, run, opens⟩ := TcpLayerTopHandshakeSpecs.asks_to_open_spec bytes
-  cases asks with
-  | false => exact .inl run
-  | true => exact Bool.noConfusion (ack.symm.trans (opens.mp rfl).2.2.2)
+/-- A host that sent no cookie takes a segment with an ACK at once. -/
+theorem AnswersAtOnce.of_ack {host : AppVecTcpHost} {bytes : Slice U8} (never : host.cookie_sent_at = none)
+    (ack : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb bytes.val)).flags.ack = true) : AnswersAtOnce host bytes :=
+  .inl (TcpLayerTopHandshakeSpecs.may_open_of_ack never ack)
 
 /-- Taken at once, a segment meets the host as it stands. -/
 theorem AnswersAtOnce.arrive {host : AppVecTcpHost} {bytes : Slice U8} (atOnce : AnswersAtOnce host bytes)

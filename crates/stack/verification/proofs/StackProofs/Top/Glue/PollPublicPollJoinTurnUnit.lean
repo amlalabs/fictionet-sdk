@@ -91,5 +91,10 @@ structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool)
   nothing IP owes was for the host itself. -/
   hears : turn = .Second → ∃ own, own.tcp = before.sockets.tcp ∧
     HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now (InsideSettled before.ifaceState.stack) own after.sockets
+  /-- What a SYN of a TCP step passed in the queue of replies was put off when the step began. -/
+  syns : turn = .First → ∀ handed, unit = some handed → ∃ es, next.tcpLog = m.tcpLog ++ es ∧
+    TcpTop.SynsPass p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu before.sockets.tcp.host m.base.mtu) m.tcpLog es
+  sent : ∀ handed, unit = some handed → SentHome before.ifaceState.stack handed.1 ∨
+    device ≠ [] ∧ PublicIpSent before.ifaceState.stack m next handed
 
 end StackGlue.Poll

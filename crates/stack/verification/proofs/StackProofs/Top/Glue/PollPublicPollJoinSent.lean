@@ -65,9 +65,10 @@ private theorem tcp_one {a b : p.State} {went : iface.Went}
   refine ⟨calls, made, PublicPollRan.booked (w := PublicTcpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m)
       (steps := [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨{ h.1 with ready := { h.1.ready with } }, h.2⟩) fun saw made sent =>
+    (fun _ _ h => ⟨{ h.1 with ready := { h.1.ready with } },
+      { h.2 with gave := fun unit among => { h.2.gave unit among with } }⟩) fun saw made sent =>
       transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows)
-          (fun _ _ => made.2.2.1) made.2.2.2 sent
+          (fun _ _ => made.alone) made.inside (fun _ is => by cases is; exact made.gave) made.tcp sent
         (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=
@@ -86,7 +87,7 @@ private theorem udp_one {a b : p.State} {went : iface.Went}
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨{ h.1 with ready := { h.1.ready with } }, h.2⟩) fun saw made sent =>
       transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows)
-          (fun _ is => by cases is) made.2.2.2 sent
+          (fun _ is => by cases is) made.2.2.2.2 (fun _ is => by cases is) (made.2.2.1.trans (List.append_nil _).symm) sent
         (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=

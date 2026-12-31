@@ -220,7 +220,6 @@ theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm_with_server_name
         intro listener equal
         have same := Option.some.inj equal
         subst listener
-        exact listenState)
-      continuity.hostCookieSentAt⟩
+        exact listenState)⟩
 
 end StackGlue.Poll

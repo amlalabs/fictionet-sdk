@@ -39,8 +39,8 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     (ack : LoopbackTcpEchoAckPoll ifc before pkt clientAck receiver peer extra window)
     (ss : AppVecSockets) (slot : Usize) (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow)
     (take : ∀ seg : Slice U8, seg.val = ack.frame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row slot, hostRx))
+      Tcp.take vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        seg .Taken 0#u8 0#u64 ss.tcp.host.device_mtu = ok (.Row slot, hostRx))
     (rows : hostRx.rows = loopbackTcpRowsOf server client extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
     (reports : hostRx.reports_owed = false) (reportsBefore : ss.tcp.host.reports_owed = false) (clock : hostRx.clock = 0#u64)
@@ -52,7 +52,8 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (serverWake : 0#u64 < server.incarnation.timers.wake) (serverOwes : server.owes = false)
     (clientWake : 0#u64 < client.incarnation.timers.wake) (clientOwes : client.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : ss.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoFifthPoll ack.ifcAfter ss ack.frame hostRx server client extra) := by
   have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostRx 0#u64 = ok (none, hostRx) := by
@@ -84,7 +85,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter { tableClocked ss 0#u64 with udp_quiet := true } ack.frame ack.datagram
     (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
     ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
-    ack.source ack.destination (ack_frame_answers_at_once ack.ipv4 ack.ihl (encoded_ack ack.payload)) take
+    ack.source ack.destination (ack_frame_answers_at_once ack.ipv4 ack.ihl (encoded_ack ack.payload) cookie) take
   have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter { received with udp_quiet := true } ack.quiet reports
     udpErr noUdp
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
@@ -110,8 +111,8 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
       (loopbackPureAckSentRow receiver) extra out)
     (hostRx : AppVecTcpHost) (serverAcked : LoopbackTcpRow)
     (take : ∀ seg : Slice U8, seg.val = fourth.frame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory app.read.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        seg .Taken false 0#u64 app.read.tcp.host.device_mtu = ok (.Row 0#usize, hostRx))
+      Tcp.take vecTcpMemory app.read.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        seg .Taken 0#u8 0#u64 app.read.tcp.host.device_mtu = ok (.Row 0#usize, hostRx))
     (rows : hostRx.rows = loopbackTcpRowsOf serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra)
     (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
     (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
@@ -123,7 +124,8 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
     (serverWake : 0#u64 < serverAcked.incarnation.timers.wake) (serverOwes : serverAcked.owes = false)
     (clientWake : 0#u64 < receiver.incarnation.timers.wake)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : app.read.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoFifthPoll fourth.ifcAfter app.read fourth.frame hostRx
       serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra) :=
   bare_ip_loopback_tcp_echo_quiet_poll fourth app.read 0#usize hostRx serverAcked
@@ -137,7 +139,7 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (by rw [app.otherSockets, fourth.readback.udp]; exact noUdp)
     (by rw [app.count, fourth.readback.tcpCount]; exact tcpCount)
     (app.pending.trans (fourth.readback.pending.trans pending)) (app.room.trans fourth.readback.room)
-    serverWake serverOwes clientWake rfl spareQuiet
+    serverWake serverOwes clientWake rfl spareQuiet cookie
 
 #print axioms bare_ip_loopback_tcp_echo_quiet_poll
 #print axioms bare_ip_loopback_tcp_echo_fifth_poll_from_take

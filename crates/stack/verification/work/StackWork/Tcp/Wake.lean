@@ -1,9 +1,9 @@
 import StackWork.Tcp.Wake.Bounded
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 
 /-! # The work of `wake`
 
-Under the invariant `wake` returns (`MeetsRfc.wake`), and its counted run
+Under the invariant `wake` returns (`wake_total`), and its counted run
 takes at most `wakeBound` steps: `n` rows, each row's SACK scoreboard of
 at most `R` places, flight of at most `F` places and send buffer of at most
 `S` octets. -/
@@ -31,7 +31,7 @@ theorem tcp_wake_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h : _
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s).run = ok (out, w) ∧ w ≤ wakeBound n.val R F S := by
-  obtain ⟨w0, hw0, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws config key).wake inv
+  obtain ⟨w0, hw0⟩ := TcpLayerTopAssemblyDischarges.wake_total inv
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.erase mem s w0).mp hw0
   exact ⟨w0, w, hw, (tcp_wake_bounded inv hn hR hF hS).run_le hw⟩
 

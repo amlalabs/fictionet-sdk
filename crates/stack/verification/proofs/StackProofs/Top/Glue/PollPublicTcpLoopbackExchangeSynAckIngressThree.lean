@@ -88,7 +88,12 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
     p2.ipv4Encodes p2.ipIhl (by rw [p2.ipTotalLen, p2.frameLen])
     p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst
-    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck))
+    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck) (by
+      change p2.ss2.tcp.host.cookie_sent_at = none
+      rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq]
+      change p1.ss1.tcp.host.cookie_sent_at = none
+      rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
+      exact opened.hostCookieSentAt))
   intro bytes same
   have exactBytes : bytes = payload := by
     apply Slice.ext

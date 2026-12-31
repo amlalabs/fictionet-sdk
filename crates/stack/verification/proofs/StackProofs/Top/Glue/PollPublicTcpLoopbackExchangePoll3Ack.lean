@@ -389,9 +389,9 @@ theorem bare_ip_loopback_tcp_poll3_ack
     rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostDeviceMtu
   have hTakeAll : ∀ segBytes : Slice U8,
       segBytes.val = p2.synAckFrame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory p2.ss2.tcp.host
+      Tcp.take vecTcpMemory p2.ss2.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
-        .Taken false 0#u64 p2.ss2.tcp.host.device_mtu = ok (.Row 1#usize, hostRx) := by
+        .Taken 0#u8 0#u64 p2.ss2.tcp.host.device_mtu = ok (.Row 1#usize, hostRx) := by
     intro segBytes hVal
     have hEq : segBytes = synAckSlice := by apply Slice.ext; rw [hVal, hSliceVal]
     rw [hEq, hMtu1500, p2.ss2TcpHost]
@@ -405,7 +405,10 @@ theorem bare_ip_loopback_tcp_poll3_ack
     (by rw [p2.frameLen]; decide) (by rw [p2.frameLen]; decide)
     p2.ipv4Encodes p2.ipIhl (by rw [p2.ipTotalLen, p2.frameLen])
     p2.ipTos p2.ipMf p2.ipFragOff p2.ipProto p2.ipSrc p2.ipDst
-    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck)) hTakeAll
+    (ack_frame_answers_at_once p2.ipv4Encodes p2.ipIhl (encoded_ack p2.ipPayloadSynAck) (by
+      change p2.ss2.tcp.host.cookie_sent_at = none
+      rw [p2.ss2TcpHost, p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]
+      exact opened.hostCookieSentAt)) hTakeAll
   let ssRx : AppVecSockets :=
     { p2.ss2 with
       tcp := { p2.ss2.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true },

@@ -139,15 +139,14 @@ private theorem loopback_syn_spec_options (serverPort clientPort : U16) (cliIss3
   unfold loopbackSynSpec loopbackSynOutgoing TcpSegmentRfc.segOf TcpSegmentRfc.optsOf synOptionList
   simp
 
-/-- Decoded SYN segment, `arrive.Seg`, and byte-13 SYN-flag witness for the
-32-byte loopback SYN emitted by the first poll. -/
+/-- Decoded SYN segment and `arrive.Seg` for the 32-byte loopback SYN emitted by the first poll. -/
 theorem loopback_syn_decode_and_seg (serverPort clientPort : U16) (cliIss32 : U32)
     (synBytes : Slice U8) (hLen32 : synBytes.length = 32)
     (hEnc : TcpSegmentRfc.tb synBytes.val =
       TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynSpec serverPort clientPort cliIss32)) :
-    ∃ (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (b13 : U8),
+    ∃ (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg),
       fictionet_proto_tcp.segment.decode_received
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synBytes = ok (.Ok decoded) ∧
       decoded.fields.source_port = clientPort ∧
@@ -167,9 +166,7 @@ theorem loopback_syn_decode_and_seg (serverPort clientPort : U16) (cliIss32 : U3
       seg.flags = arrive.SYN ∧
       seg.window = 8192#u16 ∧
       seg.text = 0#usize ∧
-      seg.stamps = none ∧
-      Slice.index_usize synBytes 13#usize = ok b13 ∧
-      (b13 &&& arrive.SYN) ≠ 0#u8 := by
+      seg.stamps = none := by
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   let synSpec := loopbackSynSpec serverPort clientPort cliIss32
@@ -301,35 +298,8 @@ theorem loopback_syn_decode_and_seg (serverPort clientPort : U16) (cliIss32 : U3
     simp only [lift, Std.bind_ok, hCast8, hMul32, hSub0]
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨seg, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps⟩ := hSegOf
-  obtain ⟨b13, hb13, hb13v⟩ := Library.ok_of_spec
-    (Slice.index_usize_spec synBytes 13#usize (by
-      have h13 : (13#usize : Usize).val = 13 := rfl; omega))
-  have hB13Flags : b13 = arrive.SYN := by
-    have hByte13 : TcpProtoSpec.byteAt (TcpSegmentRfc.tb synBytes.val) 13 = b13.val := by
-      unfold TcpProtoSpec.byteAt
-      rw [List.getD_eq_getElem?_getD]
-      have h13 : synBytes.val[13]? = some b13 := by
-        rw [List.getElem?_eq_getElem (by show 13 < synBytes.length; omega)]
-        exact congrArg some hb13v.symm
-      rw [TcpSegmentRfc.tb, List.getElem?_map, h13]; simp
-    have hParseFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb synBytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat b13.val := by
-      unfold TcpProtoSpec.parseHeader
-      simp [hByte13]
-    have hHdrFlags : (TcpProtoSpec.parseHeader (TcpSegmentRfc.tb synBytes.val)).flags =
-        TcpProtoSpec.Flags.ofNat arrive.SYN.val := by
-      have hEncSpec := TcpProtoSpec.WireRoundTrip.decode_encode (TcpSegmentRfc.netOf net) synSpec hOptEnc hSpecLen
-      rw [← hEnc] at hEncSpec
-      obtain ⟨_, _, _, _, _, _, _, hSentEq⟩ := (TcpProtoSpec.Wire.decode_ok_iff _ _ _).1 hEncSpec
-      have hPh := congrArg (fun s => s.header.flags) hSentEq
-      simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-        synSpec, loopbackSynSpec, loopbackSynOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] using hPh.symm
-    exact u8_eq_of_flags_ofNat_eq (hParseFlags.symm.trans hHdrFlags)
-  have hB13Syn : (b13 &&& arrive.SYN) ≠ 0#u8 := by
-    rw [hB13Flags]; unfold arrive.SYN; decide
-  exact ⟨decoded, seg, b13, hDec, hSrc, hDst, hSeq, hAck, hOff, hFlags, hWin,
-    hMss, hWs, hTs, hSack, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps,
-    hb13, hB13Syn⟩
+  exact ⟨decoded, seg, hDec, hSrc, hDst, hSeq, hAck, hOff, hFlags, hWin,
+    hMss, hWs, hTs, hSack, hSegOk, hSegSeq, hSegAck, hSegFlags, hSegWin, hSegText, hSegStamps⟩
 
 theorem loopback_congestion_opened_ok (mss iss : U64) (rep : congestion.Repair)
     (hMss : mss.val ≤ 2190) :

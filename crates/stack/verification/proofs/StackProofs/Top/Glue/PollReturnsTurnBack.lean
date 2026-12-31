@@ -93,8 +93,8 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
   cases wrote with
   | wrote _ _ emitted wraps written stood =>
     have long := tcp_emit_length emitted
-    have gave := publicTcp_gave (mid := { before.sockets with tcp := { before.sockets.tcp with host := after } })
-      (reached.tcp.since synced.1 _) (PublicPollAt.udpSince reached) rfl offered (inside_out_length stood long sum) emitted
+    obtain ⟨_, gave, -⟩ := publicTcp_gave (mid := { before.sockets with tcp := { before.sockets.tcp with host := after } })
+      reached.tcp synced.1 (PublicPollAt.udpSince reached) rfl offered (inside_out_length stood long sum) emitted
     obtain ⟨⟨_, _⟩, back⟩ := deliver_local_scratch_returns (public_udp_lawful_since p) start.linked
       (links := fun l h => l = i.stack.link ∧ h = []) (by rintro _ _ ⟨rfl, rfl⟩; rw [List.append_nil]; exact ⟨_, start.link⟩) rfl
           start.within
@@ -133,7 +133,8 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
   cases wrote with
   | wrote _ _ emitted wraps written stood =>
     have long := UdpLayerTop.udp_emit_length emitted
-    obtain ⟨_, _, _, _, gave, -⟩ := publicUdp_gave (host := tcpAtMtu before.sockets.tcp.host m.base.mtu) (public_udp_lawful_since p)
+    obtain ⟨_, _, _, _, _, gave, -⟩ := publicUdp_gave (host := tcpAtMtu before.sockets.tcp.host m.base.mtu)
+        (public_udp_lawful_since p)
         reached
       (mid := { before.sockets with udp := { before.sockets.udp with udp := after } }) (reached.tcp.since synced.1 _) offered
       (inside_out_length stood long sum) emitted

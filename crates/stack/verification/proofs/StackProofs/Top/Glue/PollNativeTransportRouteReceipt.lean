@@ -123,14 +123,14 @@ theorem configuredHop6_transport_next_hop
 
 /-- A transport-wrap event for the precise request and serialized frame.
 The separate control-packet output constructor cannot inhabit this predicate. -/
-inductive NativeTransportFrameEvent (now lookup : Nat) (req : Send) (frame : StackBoundary.Frame) :
+inductive NativeTransportFrameEvent (now lookup : Nat) (address : TakenAddress) (req : Send) (frame : StackBoundary.Frame) :
     IpNativeRoutedEv → Prop where
-  | v4 (address : TakenAddress) (selected : Option U32) (dg : Ipv4Datagram) (redirect : Option (U32 × U32 × U8 × U32)) :
-      NativeTransportFrameEvent now lookup req frame
+  | v4 (selected : Option U32) (dg : Ipv4Datagram) (redirect : Option (U32 × U32 × U8 × U32)) :
+      NativeTransportFrameEvent now lookup address req frame
         (.evolved (.routedWrap4 (.send4 now 0 req (.sent frame.nextHop [dg]) [frame] .sent)
           lookup address selected redirect))
-  | v6 (address : TakenAddress) (selected : Option U128) :
-      NativeTransportFrameEvent now lookup req frame
+  | v6 (selected : Option U128) :
+      NativeTransportFrameEvent now lookup address req frame
         (.evolved (.routedWrap6 (.send6 now req [frame] .sent) lookup address selected))
 
 /-- A successful native transport wrap on either medium has a specific
@@ -147,22 +147,22 @@ theorem IpNativeUnifiedRel.transport_wrap_route
     (actual : (ipLayer im).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
-    ∃ before after event,
+    ∃ before after event address,
       Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l before ∧
       IpNativeRoutedStep c₀ before event after ∧
-      NativeTransportFrameEvent s'.host.now.val s.host.now.val req frame event ∧
+      NativeTransportFrameEvent s'.host.now.val s.host.now.val address req frame event ∧
       NativeTransportRouteAt before event := by
   intro req frame
   cases destination : rq.destination with
   | V4 da =>
     obtain ⟨_, _, _, _, _, st, after, address, selected, dg, atSt, _, route, step⟩ :=
       live.transport_wrap_v4 destination header size actual
-    exact ⟨st, after, _, atSt.runs.runs, step, .v4 address selected dg (redirOf s.host), route⟩
+    exact ⟨st, after, _, address, atSt.runs.runs, step, .v4 selected dg (redirOf s.host), route⟩
   | V6 da =>
     have admitted := v6Ready da destination
     obtain ⟨_, _, _, _, _, st, after, selected, _, atSt, _, _, route, step⟩ :=
       live.transport_wrap_v6 destination header admitted size actual
-    exact ⟨st, after, _, atSt.runs.runs, step, .v6 _ selected, route⟩
+    exact ⟨st, after, _, _, atSt.runs.runs, step, .v6 selected, route⟩
 
 #print axioms IpNativeUnifiedRel.transport_wrap_v4
 #print axioms IpNativeUnifiedRel.transport_wrap_v6

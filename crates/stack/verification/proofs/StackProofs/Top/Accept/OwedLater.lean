@@ -80,7 +80,7 @@ private theorem _root_.StackGlue.Poll.QuietAt.owes_later (at_ : QuietAt m next s
     have now_ : mid.sockets.tcp.host.clock = mid.ifaceState.stack.last_now :=
       UScalar.eq_of_val_eq (Nat.le_antisymm clock
           ((callTime_eq_val_of_lt_max (T := mid.ifaceState.stack.last_now) (by omega)).symm.trans_le waits.1))
-    exact now_ ▸ (waits.2 now_).imp_right (·.now told at_.lower_at_quiet at_.lower.2.routesNow)
+    exact now_ ▸ (waits.2 now_).imp_right (·.now told at_.lower_at_quiet at_.lower.2.routesNow ⟨_, _, at_.reached.lower.called⟩)
   have resets {owed} (put : TcpLayerNoHangs.PutOffReset p.tcp.fictionet_layer_tcpmemoryMemoryInst mid.sockets.tcp.host owed) :=
     there (all.of_reset (fun on => ⟨on, congrArg UScalar.val (rests.putOff on).2, le_rfl⟩) put).2
   have start : AllPutOff mid (PutOffThere mid) := ⟨rests.owed, fun put => put.2.1, fun put => (resets put).2⟩
@@ -136,7 +136,6 @@ theorem reset_left_behind (at_ : QuietAt m next seen begun mid after mb mm recei
           | .V4 _ destination => Away4 destination
           | .V6 _ destination => Away6 destination) := by
       obtain ⟨_, _, over, waits, -, away⟩ | ⟨owed, over, put⟩ := later.first_reset start.offered
-        (TcpTop.PutOffOnly.at_mtu.mpr (stood.paths.waits _ stood.tcp_clock)).plain
         stood.with_.reached.tcp.1 (stood.with_.records.tcpLog ▸ owed) first
       · exact ⟨none, _, _, over, waits, fun _ => away⟩
       · exact ⟨some owed, _, _, over, resets put, nofun⟩

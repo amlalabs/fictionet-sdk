@@ -148,6 +148,8 @@ theorem PublicPollRan.frame_ {frame : Slice U8} {calls : List (IpCallAt p.ip)} (
         transport := fun _ is_ => by cases is_
         alone := fun _ is_ => by cases is_
         inside := fun _ is_ => by cases is_
+        gave := fun _ is_ => by cases is_
+        tcp := fun _ is_ => by cases is_
         settled := fun _ is_ => by cases is_
         sent
         took := ?_

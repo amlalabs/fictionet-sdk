@@ -1,6 +1,7 @@
 import IpLayer.Top.Wrap
 import StackProofs.Top.Glue.InsideNoPlace
 import StackProofs.Top.Glue.PollDeviceGrantLengths
+import StackProofs.Top.Glue.PollNetTraceTcpEmits
 import StackProofs.Top.Glue.PollPublicPollJoinGave
 import StackProofs.Top.Glue.PollPublicPollJoinInsideOwed
 import StackProofs.Top.Glue.PollPublicPollJoinInsideSendIp
@@ -63,7 +64,8 @@ theorem inside_bytes {s : StackDriven.IpState p.ip} {rq hd} {len total : Usize}
   have total_ := added.2.1
   omega
 
-variable {tcp : List TcpLayerTopJoin.LayerEvSettle} {items : List PublicUdpHistoryItem} {udp : PublicSourceHistory}
+variable {tcpLog : List TcpLayerTopJoin.TcpSettleEv} {tcp : List TcpLayerTopJoin.LayerEvSettle}
+    {items : List PublicUdpHistoryItem} {udp : PublicSourceHistory}
     {log : PublicUdpLog}
   {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)}
 
@@ -80,18 +82,19 @@ theorem publicIp_gave (within : callNow T = T) {s : stackOn! p.link p.ip} (ready
     ∃ ipLog, PublicIpGave m T unit packet.val ipLog ∧ ∃ a taken, fictionet_layer_ip.Host.arrive_local (ipMem p.ip) wrapped T packet
         = ok (a, taken) ∧
       IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
-      PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none (max m.base.ring s.ip.host.icmp.len.val)
+      PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) none
+          (max m.base.ring s.ip.host.icmp.len.val)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok told ∧
-          PublicIpLeft (m.gave unit ipLog tcp udp accepted ends) T errsOnly (OwesStill s) none (max m.base.ring s.ip.host.icmp.len.val)
+          PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) none
+              (max m.base.ring s.ip.host.icmp.len.val)
             { s.ip with host := told, reasm := { s.ip.reasm with memory } }
             [.up (.record x), .above (.refusal why)] := by
   have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
   obtain ⟨ipLog, _, _, a, taken, ran, sent, came, routed, goes, here, went, few, back⟩ :=
-    publicIp_crosses_inside (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header home not4 not6
-        length
-      written since now errs
+    publicIp_crosses_inside (tcpLog := tcpLog) (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header
+      home not4 not6 length written since now errs
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wraps.symm.trans ran)
   refine ⟨ipLog, sent, a, taken, came, routed, goes,
     ⟨went, ⟨by dsimp only; rw [here, time], by cases a <;> simp [answer, NoUnitAbove]⟩, few, nofun⟩,
@@ -128,18 +131,19 @@ theorem publicInside_gave (linked : LinkedRecords m.linkEvents m.ipEvents) {s : 
     (stood : BodyWritten ⟨hd.len, total, unit.requested⟩ out body room)
     (wraps : fictionet_layer_ip.Host.wrap (ipMem p.ip) s.stack.ip.host T unit.requested room = ok (wrapped, packet))
     (written : WroteScratch s.stack.ip memory)
-    (gave : PublicGave m host T mid (unit.requested, body.val) tcp items udp log accepted ends)
+    (gave : PublicGave m host T mid (unit.requested, body.val) tcpLog tcp items udp log accepted ends)
     (link : links s.stack.link []) (since : PublicIpTimed m T s.stack.ip []) (now : s.stack.last_now = T)
     (errs : errsOnly → unit.requested.protocol.val = 17 ∧ InsideSettled s.stack)
     (control : Control) :
     ∃ ipLog, PublicIpGave m T (unit.requested, body.val) packet.val ipLog ∧
-      PublicInside links (m.gave (unit.requested, body.val) ipLog tcp udp accepted ends) host T heard
+      PublicInside links (m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted ends) mid.tcp.host T heard
         { s with stack := { s.stack with ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn
             } }
         mid control { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } } unit.requested.protocol packet
             errsOnly (OwesStill s.stack) := by
   obtain ⟨-, long, behind⟩ := stood.stands same
-  have arrives := publicIp_gave (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header home not4 not6
+  have arrives := publicIp_gave (tcpLog := tcpLog) (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready
+      header home not4 not6
     (long.trans (inside_bytes header payload sum).symm) written wraps since now errs
   obtain ⟨-, owes, -, -, is⟩ := IpLayerTop.host_wrap_keeps wraps
   rw [show room.val.drop hd.len.val = body.val from behind, ← owes] at arrives
@@ -281,7 +285,7 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
     (stood : BodyWritten ⟨hd.len, total, unit.requested⟩ out body room)
     (wraps : fictionet_layer_ip.Host.wrap (ipMem p.ip) s.stack.ip.host T unit.requested room = ok (wrapped, packet))
     (written : WroteScratch s.stack.ip memory)
-    (gave : PublicGave m host T mid (unit.requested, body.val) tcp items udp log accepted ends)
+    (gave : PublicGave m host T mid (unit.requested, body.val) tcpLog tcp items udp log accepted ends)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem wrapped mid T packet = ok (last, after))
     (rest : Drained (socketUpper p.tcp p.udp)
       { s.stack with ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn }
@@ -293,7 +297,7 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
     ∃ ipLog, PublicIpGave m T (unit.requested, body.val) packet.val ipLog ∧
       IpLayerTop.routing ip.host = IpLayerTop.routing wrapped ∧
       (InsideSettled s.stack → IpLayerTop.HeadReady (ipMem p.ip) (callTime T) ip.host) ∧
-      ∃ holder more, PublicJoinedOver links (m.gave (unit.requested, body.val) ipLog tcp udp accepted ends) host T
+      ∃ holder more, PublicJoinedOver links (m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted ends) mid.tcp.host T
         (PublicAtMost p T) heard (joinedView { s with stack := { s.stack with ip, turn } } set' { control with holder }) more ∧
       PublicHeard m.base.mtu.val mid set' more ∧
       (T.val < s.stack.ip.reasm.earliest.val → InsideSettled { s.stack with ip, turn }) ∧ OwesOf (OwesStill s.stack) ip ∧
@@ -308,7 +312,7 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
       ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn } = ok away := by
     rw [StackEffect.is_ip_medium_eq] at medium ⊢; exact medium
   obtain ⟨routed, here, kept, holder, more, joined, hears, settled, owed, beside⟩ := PublicInside.settles (links := links)
-    (m := m.gave (unit.requested, body.val) ipLog tcp udp accepted ends) udpLaws
+    (m := m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted ends) udpLaws
     related (s := { s with stack := { s.stack with
       ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn } })
     inside now within delivered medium apart takes rest marks
@@ -330,29 +334,38 @@ theorem inside_out_length {len total : Usize} {rq : fictionet_interface_datagram
   dsimp only at reach
   omega
 
-/-- TCP wrote a unit, and UDP passed nothing. -/
-theorem publicTcp_gave {set mid : p.Sockets} {hd u} (since : PublicTcpSince m host T set.tcp.host [])
+/-- TCP wrote a unit, and UDP passed nothing. What a SYN passed in the queue of replies had been put off. -/
+theorem publicTcp_gave {set mid : p.Sockets} {hd u} (tcp : PublicTcpReached p set.tcp m)
+    (synced : set.tcp.host.device_mtu = m.base.mtu)
     (udpSince : ∃ owing q tagged, PublicUdpAt m set.udp.udp [] m.udp [] m.accepted [] owing q tagged) (udpSame : mid.udp = set.udp)
     (offered : (tcpTakes PTcp).LayerInst.prepare set.tcp.host T = ok (some hd, u)) {out body : Slice U8}
         (length : out.length = hd.len.val)
     (emitted : (tcpTakes PTcp).LayerInst.emit u T out = ok (mid.tcp.host, body)) :
-    PublicGave m host T mid (hd.requested, body.val) [.down (.unit hd.requested body.val)] [] m.udp [] m.accepted [] :=
-  ⟨Merge.first [.down (.unit _ _)] .nil (fun _ no => nomatch no), (publicTcp_lawful.sends rfl since offered length emitted).2,
-      udpSame ▸ udpSince, .nil⟩
+    ∃ tcpLog, PublicGave m (tcpAtMtu set.tcp.host m.base.mtu) T mid (hd.requested, body.val) tcpLog
+        [.down (.unit hd.requested body.val)] [] m.udp [] m.accepted [] ∧
+      TcpTop.SynsPass PTcp (tcpAtMtu set.tcp.host m.base.mtu) m.tcpLog tcpLog := by
+  unfold PublicTcpReached at tcp
+  rw [show tcpAtMtu set.tcp.host m.base.mtu = set.tcp.host by rw [← synced]] at tcp ⊢
+  obtain ⟨tcpLog, rel, stamped, syns⟩ := tcp.emits offered length emitted
+  exact ⟨tcpLog, ⟨Merge.first [.down (.unit _ _)] .nil (fun _ no => nomatch no), rel, stamped, by simp [NoCallAbove, StackAccept.Answered],
+    udpSame ▸ udpSince, .nil⟩, syns⟩
 
 /-- UDP wrote a unit, and TCP passed nothing. -/
 theorem publicUdp_gave (udpLaws : PublicUdpLawfulSince p) {state : p.State} (at_ : PublicPollAt p state m) {mid : p.Sockets} {hd u}
     (tcpSince : PublicTcpSince m host T mid.tcp.host [])
     (offered : (udpTakes PUdp).LayerInst.prepare state.sockets.udp.udp T = ok (some hd, u)) {out body : Slice U8}
     (length : out.length = hd.len.val) (emitted : (udpTakes PUdp).LayerInst.emit u T out = ok (mid.udp.udp, body)) :
-    ∃ udp log accepted id, PublicGave m host T mid (hd.requested, body.val) [] [.down (.unit hd.requested body.val)] udp log
+    ∃ tcpLog udp log accepted id, PublicGave m host T mid (hd.requested, body.val) tcpLog [] [.down (.unit hd.requested body.val)]
+        udp log
         accepted
         [(id, .sent body.val)] ∧
       (hd.requested.initializing = true → UdpGoes p state.sockets m.accepted id) := by
   have ⟨_, sent⟩ := (udpLaws m).1.sends trivial ⟨⟨_, _, _, _, at_.udpSince⟩, .nil⟩ offered length emitted
+  obtain ⟨⟨tcpLog, rel, stamped⟩, calls⟩ := tcpSince
   obtain ⟨udp, log, accepted, _, owing, q, tagged, on, id, rfl, permitted⟩ :=
     permitted_kept at_ offered length emitted
-  exact ⟨udp, log, accepted, id, ⟨Merge.second [.down (.unit _ _)] .nil (fun _ no => nomatch no), tcpSince, ⟨_, _, _, on⟩, sent.2⟩,
+  exact ⟨tcpLog, udp, log, accepted, id,
+      ⟨Merge.second [.down (.unit _ _)] .nil (fun _ no => nomatch no), rel, stamped, calls, ⟨_, _, _, on⟩, sent.2⟩,
       permitted⟩
 
 #print axioms publicJoined_gave

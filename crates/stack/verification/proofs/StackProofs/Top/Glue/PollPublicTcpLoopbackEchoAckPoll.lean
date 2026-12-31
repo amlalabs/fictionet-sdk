@@ -66,8 +66,8 @@ structure LoopbackTcpEchoAckPoll
   turns : ifcAfter.local_turns = 0#u8
   receivedHost : AppVecTcpHost
   received : ∀ seg : Slice U8, seg.val = pkt.val.drop 20 →
-    Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-      seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), receivedHost)
+    Tcp.take vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+      seg .Taken 0#u8 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), receivedHost)
   readback : LoopbackTcpEchoPollReadback ifc ifcAfter ss socketsAfter receivedHost
   rows : socketsAfter.tcp.host.rows = loopbackEchoAckRows clientAck (loopbackPureAckSentRow receiver) peer extra
   owed : socketsAfter.tcp.host.owed_len = 0#usize
@@ -122,8 +122,8 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (incoming : LoopbackTcpEchoDataFrame pkt datagram)
     (take : ∀ seg : Slice U8, seg.val = pkt.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
-        seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), hostRx))
+      Tcp.take vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        seg .Taken 0#u8 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), hostRx))
     (fields : LoopbackTcpEchoAckFields receiver window)
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
@@ -135,7 +135,8 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (fine : ss.tcp.host.micros = 0#u64) (fineRx : hostRx.micros = 0#u64)
     (turn : hostRx.turn = loopbackEchoAckTurn clientAck extra) (mtu : hostRx.device_mtu = 1500#u32)
     (peerWake : 0#u64 < peer.incarnation.timers.wake) (peerOwes : peer.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (cookie : ss.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoAckPoll ifc ss pkt clientAck receiver peer extra window) := by
   let slot := loopbackEchoAckSlot clientAck
   let next := if clientAck then 2#usize else 1#usize
@@ -216,7 +217,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
   have receive := bare_ip_loopback_receive_one_tcp_frame ifc { tableClocked ss 0#u64 with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
     (by rw [incoming.length]; decide) (by rw [incoming.length]; decide) incoming.encoding incoming.ihl
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
-    incoming.source incoming.destination (ack_frame_answers_at_once incoming.encoding incoming.ihl incoming.ack) take
+    incoming.source incoming.destination (ack_frame_answers_at_once incoming.encoding incoming.ihl incoming.ack cookie) take
   have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr noUdp
   have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl room pending noUdp.leaving
   obtain ⟨due, ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,

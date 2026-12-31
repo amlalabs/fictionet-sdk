@@ -105,12 +105,12 @@ theorem ipv4_encodes_drop20_eq_payload (pkt : Slice U8) (d : FictionetSpec.Ip.Ip
     · cases hMean
   · cases hMean
 
-/-- A frame that carries a segment with an ACK is taken at once. -/
+/-- A host that sent no cookie takes a frame that carries a segment with an ACK at once. -/
 theorem ack_frame_answers_at_once {host : AppVecTcpHost} {pkt : Slice U8} {d : FictionetSpec.Ip.Ipv4Datagram}
     (encoding : FictionetSpec.Ip.Ipv4Encodes d (wireBytes pkt.val)) (ihl : d.header.ihl.toNat = 5)
-    (ack : (TcpProtoSpec.parseHeader d.payload).flags.ack = true)
+    (ack : (TcpProtoSpec.parseHeader d.payload).flags.ack = true) (never : host.cookie_sent_at = none)
     (bytes : Slice U8) (same : bytes.val = pkt.val.drop 20) : AnswersAtOnce host bytes :=
-  .of_ack (by rwa [same, ipv4_encodes_drop20_eq_payload pkt d encoding ihl])
+  .of_ack never (by rwa [same, ipv4_encodes_drop20_eq_payload pkt d encoding ihl])
 
 /-- Reusable bare-IP loopback `receive_frames` step for a single queued
 unfragmented 20-byte-header IPv4+TCP frame (`192.0.2.1 -> 192.0.2.1`). -/
@@ -132,9 +132,9 @@ theorem bare_ip_loopback_receive_one_tcp_frame
     (atOnce : ∀ segBytes : Slice U8, segBytes.val = pkt.val.drop 20 → AnswersAtOnce ss.tcp.host segBytes)
     (hTake : ∀ segBytes : Slice U8,
       segBytes.val = pkt.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory ss.tcp.host
+      Tcp.take vecTcpMemory ss.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
-        .Taken false 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
+        .Taken 0#u8 0#u64 ss.tcp.host.device_mtu = ok (arr, t')) :
     iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice
         vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (true, ifc, ⟨[], none⟩,
@@ -277,9 +277,9 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]; exact opened.hostDeviceMtu
   have hTakeAll : ∀ segBytes : Slice U8,
       segBytes.val = p1.synFrame.val.drop 20 →
-      Tcp.take_with_mtu vecTcpMemory p1.ss1.tcp.host
+      Tcp.take vecTcpMemory p1.ss1.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) segBytes
-        .Taken false 0#u64 p1.ss1.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
+        .Taken 0#u8 0#u64 p1.ss1.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
     intro segBytes hVal
     have hEq : segBytes = synSlice := by apply Slice.ext; rw [hVal, hSynSliceVal]
     rw [hEq, hMtu1500, p1.ss1TcpHost]

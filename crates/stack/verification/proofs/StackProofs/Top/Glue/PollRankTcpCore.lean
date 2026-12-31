@@ -1,4 +1,4 @@
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareWork
@@ -42,7 +42,7 @@ noncomputable def tcpEgressWork
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : Nat :=
   retryBurst mem s * (B2 * (Usize.max + 1)) + tailHead mem s
 
-/-- Reachable TCP invariant matching `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus`. -/
+/-- A state TCP's invariant relates to some log. -/
 def TcpLive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : TcpProtoSpec.HostCalls.TcpHostConfig) (key : Std.Array U8 32#usize)
     (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
@@ -211,19 +211,6 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
-private theorem tcp_prepare_inv {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {now : U64} {o : Option (fictionet_core.layer.Header Rd)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
-    ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h := by
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws config key
-  obtain ⟨o', s'', es, e', rel', _⟩ := hm.prepare now rel
-  rw [hprep] at e'
-  simp only [ok.injEq, Prod.mk.injEq] at e'
-  obtain ⟨rfl, rfl⟩ := e'
-  exact ⟨es, rel'⟩
-
 /-- Idle `Tcp.prepare = none` preserves `TcpLive` and never increases `tcpEgressWork`. -/
 theorem tcp_prepare_none_egressWork_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (live : TcpLive mem laws config key cookieKey deviceMtu s)
@@ -231,7 +218,7 @@ theorem tcp_prepare_none_egressWork_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     tcpEgressWork mem s' ≤ tcpEgressWork mem s ∧
       TcpLive mem laws config key cookieKey deviceMtu s' := by
   obtain ⟨l, h, rel⟩ := live
-  obtain ⟨es, rel'⟩ := tcp_prepare_inv rel hprep
+  obtain ⟨es, rel'⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
   refine ⟨?_, ⟨l ++ es, h, rel'⟩⟩
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (none, s') at hprep
@@ -280,7 +267,7 @@ theorem tcp_prepare_some_egressWork_le {s s₁ : Tcp M Bf Rn Rw Ow} {now : U64}
     tcpEgressWork mem s₁ ≤ tcpEgressWork mem s ∧
       TcpLive mem laws config key cookieKey deviceMtu s₁ := by
   obtain ⟨l, h, rel⟩ := live
-  obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
+  obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
   exact ⟨tcpEgressWork_le_of_workLe mem (prepare_work_le mem rel hprep), ⟨l ++ es, h, rel₁⟩⟩
 
 /-- `Tcp.prepare` followed by `Tcp.emit` strictly lowers `tcpEgressWork` and preserves `TcpLive`. -/
@@ -293,10 +280,9 @@ theorem tcp_emit_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
     tcpEgressWork mem s' < tcpEgressWork mem s ∧
       TcpLive mem laws config key cookieKey deviceMtu s' := by
   obtain ⟨l, h, rel⟩ := live
-  obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws config key
-  have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.emit hprep hlen hemit)
+  obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
+  obtain ⟨_, _, run, hkeep⟩ := TcpLayerTopAssemblyDischarges.emit_step rel hprep out hlen
+  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (hemit.symm.trans run)
   exact ⟨tcpEgressWork_lt_of_burst mem
     (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' rel.toRel hprep rel₁
       hlen hemit), hkeep⟩
@@ -310,10 +296,9 @@ theorem tcp_unsent_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
     tcpEgressWork mem s' < tcpEgressWork mem s ∧
       TcpLive mem laws config key cookieKey deviceMtu s' := by
   obtain ⟨l, h, rel⟩ := live
-  obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws config key
-  have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.unsent hprep hunsent)
+  obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
+  obtain ⟨_, run, hkeep⟩ := TcpLayerTopAssemblyDischarges.unsent_step rel hprep f
+  obtain rfl := Library.ok_inj (hunsent.symm.trans run)
   exact ⟨(unsent_workLt now rel hprep rel₁ hunsent).elim (tcpEgressWork_lt_of_burst mem)
     fun ⟨le, lt⟩ => tcpEgressWork_lt_of_tailHead mem le lt, hkeep⟩
 
@@ -327,9 +312,8 @@ theorem tcp_deferred_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
     tcpEgressWork mem s' < tcpEgressWork mem s ∧
       TcpLive mem laws config key cookieKey deviceMtu s' := by
   obtain ⟨l, h, rel⟩ := live
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
-    (deviceMtu := deviceMtu) mem laws config key
-  have hkeep := keepsStep_of_meetsRfc hm ⟨l, h, rel⟩ (.deferred hprep hdef)
+  obtain ⟨_, run, hkeep⟩ := TcpLayerTopAssemblyDischarges.deferred_step rel hprep
+  obtain rfl := Library.ok_inj (hdef.symm.trans run)
   refine ⟨?_, hkeep⟩
   by_cases ceil : s₁.prepared = .Reset ∧ ¬ (effNow s₁ now).val < seq.FAR.val - 1
   · have same := deferred_eq_unsent_ceiling (mem := mem) (now := now)
@@ -338,7 +322,7 @@ theorem tcp_deferred_egressWork_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {now : U64}
   · have below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1 :=
       fun hr => by by_contra hn; exact ceil ⟨hr, hn⟩
     have hp := prepare_work_le mem rel hprep
-    obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
+    obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
     rcases deferred_move_work_lt now rel hprep rel₁ (.inl rfl) hdef below with h1 | ⟨h1, t1⟩
     · exact tcpEgressWork_lt_of_burst mem (lt_of_lt_of_le h1 (WorkLe.le mem hp))
     · rcases hp with h2 | ⟨h2, t2⟩
@@ -367,7 +351,7 @@ theorem tcp_waiting_v6_deferred_egressWork_lt {s s₁ marked s' : Tcp M Bf Rn Rw
     subst hEq
     exact tcp_deferred_egressWork_lt ⟨l, h, rel⟩ hprep hdef
   | Row ridx =>
-    obtain ⟨es, rel₁⟩ := tcp_prepare_inv rel hprep
+    obtain ⟨es, rel₁⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
     obtain ⟨marked', deferred', trace, hwait', hdef', _, hkept', _, _, _⟩ :=
       TcpLayerTopJoin.timerRowWaiting_plus token rel hprep hp rel₁ rel₁
     have hmEq : marked' = marked := Library.ok_inj (hwait'.symm.trans hwait)

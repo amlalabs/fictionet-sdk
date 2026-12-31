@@ -24,6 +24,7 @@ import StackProofs.Top.Accept.PathsWaitStand
 import StackProofs.Top.Accept.RoutersStand
 import StackProofs.Top.Accept.StartsWithTicks
 import StackProofs.Top.Accept.StationsStand
+import StackProofs.Top.Accept.SynsApart
 import StackProofs.Top.Accept.ServicesKept
 import StackProofs.Top.Accept.SettingsStand
 import StackProofs.Top.Accept.TcpStand
@@ -40,7 +41,8 @@ poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`), and as assigned only those
 assigned at Link (`AssignedStand`), and on bare IP all those of Link (`BareStand`), and was told of no IPv6 router `::`
 or `::1` (`RoutersStand`); that the ledger has what the stations of its frames rest on (`StationsStand`); that Link was
-given only addresses of four octets as IPv4 addresses (`InstallsFour`).
+given only addresses of four octets as IPv4 addresses (`InstallsFour`); that no SYN passed a reset of its pair that goes
+by the same next hop (`SynsApart`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -91,6 +93,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   datagramSources : DatagramSources r.udpLog
   opensLocal : OpensLocal r
   commitsNonZero6 : CommitsNonZero6 m
+  synsApart : SynsApart o s r
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
@@ -105,9 +108,9 @@ def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p
 /-- What the layers below still put off does not read the device. -/
 private theorem stillPutOff_on {a : stackOn! p.link p.ip} {who network} {D : Type} {driver : device.Device D} :
     StillPutOff (p := p) a who network ↔ StillPutOff (p := p.on driver) a who network :=
-  or_congr .rfl <| exists_congr fun _ => and_congr_left fun _ =>
-    ⟨fun ⟨⟨m, lower⟩, routes, out, waits⟩ => ⟨⟨modelOn m driver, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, out, waits⟩,
-      fun ⟨⟨m, lower⟩, routes, out, waits⟩ => ⟨⟨modelBack m, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, out, waits⟩⟩
+  exists_congr fun _ => and_congr_left fun _ =>
+    ⟨fun put => { put with lower := have ⟨m, lower⟩ := put.lower; ⟨modelOn m driver, ⟨lower.link, lower.ip, lower.clock⟩⟩ },
+      fun put => { put with lower := have ⟨m, lower⟩ := put.lower; ⟨modelBack m, ⟨lower.link, lower.ip, lower.clock⟩⟩ }⟩
 
 private theorem pathsWait_on {a : stackOn! p.link p.ip} {ss : p.Sockets} {D : Type} {driver : device.Device D} :
     PathsWait p a ss ↔ PathsWait (p.on driver) a ss :=

@@ -1,4 +1,4 @@
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Calls.InvSteps
 import StackWork.Tcp.HostCall.Bounded
 import TcpLayer.Lemmas.Handshake.Open.Returns
 import TcpLayer.Lemmas.Data.Recv.ReceiveRow
@@ -10,7 +10,7 @@ import TcpLayer.Top.Join.RowsKept
 Under `TcpTopInvPlus` a request of the host API returns and its counted run
 takes at most `hostCallBound`: `n` the rows' `count`, `O` the owed ring's
 places. A RECEIVE returns by `tcp_host_receive_spec`, any other request the API admits by
-`tcp_meets_rfc_plus` (its `call` clause); the one it does not, an active OPEN of an IPv6 connection on a
+`call_step_plus`; the one it does not, an active OPEN of an IPv6 connection on a
 device that does not carry IPv6, returns by `host_open_active_returns`.
 
 The API makes a SEND in place: the caller's octets are first written into
@@ -78,12 +78,12 @@ theorem tcp_host_call_work
           (TcpLayerTopJoin.slotSome_of_read laws ⟨n, hn⟩ read)
       exact ⟨_, ran⟩
     obtain ⟨x, s', es, hcall, -⟩ :=
-      (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem laws config key).call now (call, Slice.new U8) ⟨admitted, receive⟩ inv
+      TcpLayerTopAssemblyDischarges.call_step_plus now (call, Slice.new U8) admitted receive inv
     cases call with
     | SendWritten nm k u => exact absurd rfl (notSend nm k u)
     | ReceiveRead nm k => exact absurd ⟨nm, k, rfl⟩ receive
     | _ =>
-      dsimp only at hcall
+      dsimp only [inPlaceCall] at hcall
       obtain ⟨r, hr, -⟩ := bind_ok_inv hcall
       exact ⟨r, hr⟩
   obtain ⟨r, hr⟩ := hok
@@ -110,8 +110,8 @@ theorem tcp_host_call_send_work
       w ≤ hostCallBound n.val
         ((owedLaw laws).view (sendWrittenState room back data).owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem laws config key).call now (.SendWritten nm k urgent, data) ⟨trivial, nofun⟩ inv
-  dsimp only at hcall
+    TcpLayerTopAssemblyDischarges.call_step_plus now (.SendWritten nm k urgent, data) trivial nofun inv
+  dsimp only [inPlaceCall] at hcall
   obtain ⟨p, hp, hrest⟩ := bind_ok_inv hcall
   rw [hroom, ok.injEq] at hp
   subst hp

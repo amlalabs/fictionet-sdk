@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.StationsCall
+import StackProofs.Top.Accept.TurnTime
 import StackProofs.Top.Control.OwnHops
 import StackProofs.Top.Glue.NextOwedAt
 import IpLayer.Top.Runs.GroupHop4
@@ -77,9 +78,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   have away := owed_not_held reached (reached.lower.medium.trans (follows.base ▸ ethernet)) settled ran atEnd.inv.owed owed fresh
       four.version four.long
   -- The clock of the stack at this step is the time of the step.
-  have now : Machines.callTime turn.iface.stack.last_now = msOf step.now := by
-    rw [StackAcceptJoin.callTime_now reached, show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart,
-      c.ran.shown.clock_after]
+  have now := c.turn_time starts reached
   have latest : (ipOwnClockRfc at_.base.ipCfg [] [] [] publicInitialSix).clock at_.ipLog turn.iface.stack.last_now =
       msOf step.now := by
     rw [Machines.Rfc.clock, now, Nat.max_eq_left]
