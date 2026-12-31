@@ -1,5 +1,6 @@
 import AddressOctets
 import IpLayer.Lemmas.Wire
+import IpLayer.Top.LinkLocalBroadcast
 import NetProofs.Acceptance.OpenCalls
 
 /-! # `connect` opens to no address that no connection can go to -/
@@ -42,9 +43,7 @@ theorem peer_of_good {a : addresses.Address} (good : sockets.tcp_calls.bad_remot
       exact absurd good (by decide)
     · obtain rfl := all_octets ones
       exact absurd good (by decide)
-    · have value := u32_from_be_bytes_val a
-      rw [show wire a.val = [169, 254, 255, 255] from beq_iff_eq.mp linkLocal] at value
-      exact good.2 (UScalar.eq_of_val_eq (value.trans (by rw [IpEffect.link_local_broadcast_eq]; decide)))
+    · exact good.2 (IpLayerTop.link_local_broadcast_octets.mp linkLocal)
     · have value := first_octet (wire a.val) 3
       rw [← u32_from_be_bytes_val, byteAt_wire _ _ (by simp)] at value
       rw [List.getElem_of_getElem? first |>.2] at value

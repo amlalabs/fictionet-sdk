@@ -1,3 +1,4 @@
+import IpLayer.Top.LinkLocalBroadcast
 import StackProofs.Acceptance.Refused
 import StackProofs.Effect.Sockets.ActiveEnds
 import StackProofs.Top.Accept.TcpConnectEnds
@@ -27,7 +28,7 @@ theorem bad_remote_iff {a : addresses.Address} : sockets.tcp_calls.bad_remote a 
   cases a with
   | V4 octets =>
     simp only [sockets.tcp_calls.bad_remote, NoRemote, lift, Std.bind_ok, ok.injEq, Bool.or_eq_true, Bool.and_eq_true,
-      decide_eq_true_eq, IpEffect.link_local_broadcast_eq, IpLayerV4.linkLocalBroadcast4_natBytes]
+      decide_eq_true_eq, IpLayerTop.link_local_broadcast_iff]
     generalize core.num.U32.from_be_bytes octets = d
     scalar_tac
   | V6 octets =>
