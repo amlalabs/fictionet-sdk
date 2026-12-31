@@ -190,7 +190,8 @@ private theorem liveDefault6_eq (now : U64) (dst : U128) (row : routes.Route6) :
   · simp [default, RfcFormIpReading.ipMask6, Bool.and_comm]
   · simp [default]
 
-private theorem selectRoute6Step_eq (now : U64) (dst : U128) :
+/-- A step of the scan is the step that both families share. -/
+theorem selectRoute6Step_eq (now : U64) (dst : U128) :
     selectRoute6Step now dst = longerStep (route6MatchesAt now dst) (·.prefix_len) (·.gateway) := by
   funext best row
   cases best <;> rfl

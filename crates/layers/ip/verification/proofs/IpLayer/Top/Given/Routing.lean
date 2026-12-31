@@ -48,15 +48,17 @@ def sameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.A
 def isDefault (like : fictionet_core.addresses.Address) (route : given.GivenRoute) : Bool :=
   sameFamily route.cidr.address like && sameFamily route.via_router like && route.cidr.length.val == 0
 
+/-- `route`, one of the routes `all`, is the default gateway of its family for a host holding `own`. -/
+def isGateway (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute) (route : given.GivenRoute) : Bool :=
+  !(own.any fun c => sameAddr c.address route.via_router) && route.expires_at.isNone && route.cidr.length.val == 0 &&
+    all.countP (isDefault route.via_router) == 1
+
 /-- What one of the routes `all` does to IP's routing, for a host holding `own`. -/
 def routeStep (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute) (acc : given.Routing)
     (route : given.GivenRoute) : given.Routing :=
-  let held := own.any fun c => sameAddr c.address route.via_router
-  let gateway := !held && route.expires_at.isNone && route.cidr.length.val == 0 &&
-    all.countP (isDefault route.via_router) == 1
   match route.cidr.address, route.via_router with
   | .V4 p, .V4 via =>
-    if gateway then
+    if isGateway own all route then
       { acc with gateway4 := core.num.U32.from_be_bytes via }
     else if acc.routes4_len.val < 8 then
       { acc with
@@ -66,7 +68,7 @@ def routeStep (own : List fictionet_core.addresses.Cidr) (all : List given.Given
         routes4_len := ⟨acc.routes4_len.bv + BitVec.ofNat _ 1⟩ }
     else acc
   | .V6 p, .V6 via =>
-    if gateway then
+    if isGateway own all route then
       { acc with gateway6 := core.num.U128.from_be_bytes via }
     else if acc.routes6_len.val < 8 then
       { acc with
@@ -246,7 +248,7 @@ private theorem routing_loop_ok (given_ : given.GivenRoutes) (own : given.GivenA
       clear ih counted
       rcases x with ⟨⟨addr, pl⟩, via, ea⟩
       cases ea <;> cases addr <;> cases via <;>
-        simp [routeStep, expiry, micros_to_ms_ok, lift, route_count, u8_zero, one]
+        simp [routeStep, isGateway, expiry, micros_to_ms_ok, lift, route_count, u8_zero, one]
       all_goals
         split_ifs <;> simp_all [update_ok, succ_ok]
     · have heq : i.val = list.val.length := by simp [Slice.length] at hle; scalar_tac

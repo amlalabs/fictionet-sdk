@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.NextHop
-import IpLayer.Top.Given.Routing
+import IpLayer.Top.Given.Rows
 import IpLayer.Top.Form.State
 import IpLayer.Top.OnLink
 
@@ -69,122 +69,49 @@ theorem toAll_not_multicast {held : List (Nat × Nat)} (valid : ∀ c ∈ held, 
 
 /-! ## The routes the program gave -/
 
-/-- The row of IP for an IPv4 route through an IPv4 router. -/
-private def rowOf (r : given.GivenRoute) : Option routes.Route4 :=
-  match r.cidr.address, r.via_router with
-  | .V4 net, .V4 via => some {
-      «prefix» := core.num.U32.from_be_bytes net, prefix_len := r.cidr.length
-      gateway := core.num.U32.from_be_bytes via, expires_at := IpGiven.expiry r.expires_at }
-  | _, _ => none
+export IpGiven (rowsOf)
 
-/-- The IPv4 rows in use. -/
-def rowsOf (table : given.Routing) : List routes.Route4 := table.routes4.val.take table.routes4_len.val
-
-/-- An IPv4 default route. -/
-private abbrev default4 : given.GivenRoute → Bool :=
-  IpGiven.isDefault (.V4 (Array.repeat 4#usize 0#u8))
-
-private theorem isDefault_v4 (via : Std.Array U8 4#usize) : IpGiven.isDefault (.V4 via) = default4 := by
-  funext ⟨⟨net, _⟩, router, _⟩
-  cases net <;> cases router <;> rfl
-
-/-- One of the routes `all` goes at the end of the rows, or is their only default route and stands in no row. -/
-private theorem routeStep_rows (own : List fictionet_core.addresses.Cidr) (all : List given.GivenRoute)
-    (table : given.Routing) (r : given.GivenRoute) (room : table.routes4_len.val < 8) :
-    let next := IpGiven.routeStep own all table r
-    next.routes4_len.val ≤ table.routes4_len.val + 1 ∧
-    (rowsOf next = rowsOf table ++ (rowOf r).toList ∧ next.gateway4 = table.gateway4 ∨
-      rowsOf next = rowsOf table ∧ all.countP default4 = 1 ∧ default4 r = true ∧ r.expires_at = none ∧
-        ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ next.gateway4 = row.gateway) := by
-  have succ : (⟨table.routes4_len.bv + BitVec.ofNat _ 1⟩ : Usize).val = table.routes4_len.val + 1 := by
-    obtain ⟨z, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := table.routes4_len) (y := 1#usize) (by scalar_tac))
-    rw [IpGiven.succ_ok _ room] at run
-    rw [Library.ok_inj run, value]; rfl
-  obtain ⟨⟨net, len⟩, via, expires⟩ := r
-  cases net <;> cases via <;> simp only [IpGiven.routeStep, rowOf, room, ↓reduceIte]
-  case V4.V4 net via =>
-    split_ifs with default
-    · simp only [Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at default
-      obtain ⟨⟨⟨-, never⟩, zero⟩, one⟩ := default
-      rw [isDefault_v4] at one
-      exact ⟨Nat.le_succ _, .inr ⟨rfl, one, by simp [IpGiven.isDefault, IpGiven.sameFamily, zero],
-        never, _, rfl, zero, rfl⟩⟩
-    · refine ⟨succ.le, .inl ⟨?_, rfl⟩⟩
-      simp only [rowsOf, succ, Array.set_val_eq, Option.toList_some]
-      exact IpGiven.take_set_succ _ _ _ (by simp; omega)
-  all_goals (try split_ifs) <;> exact ⟨Nat.le_succ _, .inl ⟨(List.append_nil _).symm, by trivial⟩⟩
-
-/-- What IP has of the routes given: a row for each that is not the default gateway, and nothing else. -/
-private structure Holds (rs : List given.GivenRoute) (table : given.Routing) : Prop where
-  few : table.routes4_len.val ≤ rs.length
-  origin : ∀ row ∈ rowsOf table, ∃ r ∈ rs, rowOf r = some row
-  all : ∀ r ∈ rs, ∀ row, rowOf r = some row → row ∈ rowsOf table ∨
-    row.prefix_len.val = 0 ∧ (row.gateway ≠ 0#u32 → table.gateway4 ≠ 0#u32)
-  gateway : table.gateway4 = 0#u32 ∨
-    ∃ r ∈ rs, default4 r = true ∧
-      ∃ row, rowOf r = some row ∧ row.prefix_len.val = 0 ∧ r.expires_at = none ∧ row.gateway = table.gateway4
-
-/-- A gateway held is a default route, so the only default route of all finds none held. -/
-private theorem holds_routing (own : List fictionet_core.addresses.Cidr) {all : List given.GivenRoute}
-    (few : all.length ≤ 8) {rs : List given.GivenRoute} (first : rs <+: all) :
-    Holds rs (rs.foldl (IpGiven.routeStep own all) given.Routing.NONE) := by
-  induction rs using List.reverseRecOn with
-  | nil =>
-    have empty : given.Routing.NONE.routes4_len.val = 0 := by simp [given.Routing.NONE]
-    exact ⟨by simp [empty], by simp [rowsOf, empty], by simp, .inl (by simp [given.Routing.NONE])⟩
-  | append_singleton done r ih =>
-    have within := first.length_le
-    simp only [List.length_append, List.length_singleton] at within
-    obtain ⟨short, origin, every, gateway⟩ := ih ((List.prefix_append ..).trans first)
-    have free (one : all.countP default4 = 1) (is : default4 r = true) :
-        (done.foldl (IpGiven.routeStep own all) given.Routing.NONE).gateway4 = 0#u32 :=
-      gateway.resolve_right fun ⟨old, there, default, _⟩ => by
-        have two := first.sublist.countP_le (p := default4)
-        have := List.countP_pos_iff.mpr ⟨old, there, default⟩
-        simp only [List.countP_append, List.countP_singleton, is, ↓reduceIte] at two
-        omega
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    obtain ⟨len, step⟩ := routeStep_rows own all _ r (Nat.lt_of_le_of_lt short (by omega))
-    constructor
-    · grind
-    all_goals rcases step with ⟨rows, same⟩ | ⟨rows, one, is_, never, row, is, zero, same⟩ <;> grind
-
-private theorem rowOf_reads {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) :
+/-- What the row of a route has of it. -/
+theorem row_reads {r : given.GivenRoute} {row : routes.Route4} (is : IpGiven.row4 r = some row) :
     row.prefix_len = r.cidr.length ∧ row.gateway.val = valueOf r.via_router ∧
       row.expires_at = IpGiven.expiry r.expires_at := by
   obtain ⟨⟨net, len⟩, via, expires⟩ := r
   cases net <;> cases via <;> cases is
   exact ⟨rfl, rfl, rfl⟩
 
-private theorem row_of_leads {clock : Int} {dst : Nat} {r : given.GivenRoute} (leads : Leads clock dst r) :
-    ∃ row, rowOf r = some row := by
+/-- A route that leads to an IPv4 address has a row. -/
+theorem row_of_leads {clock : Int} {dst : Nat} {r : given.GivenRoute} (leads : Leads clock dst r) :
+    ∃ row, IpGiven.row4 r = some row := by
   obtain ⟨net, via, -⟩ := leads
-  obtain ⟨⟨_ | _, len⟩, _ | _, pref, expires⟩ := r <;> simp_all [isV6, rowOf]
+  obtain ⟨⟨_ | _, len⟩, _ | _, pref, expires⟩ := r <;> simp_all [isV6, IpGiven.row4]
 
 /-- A route with no expiry is live at every time a clock can show. -/
-private theorem never_expires {now : Nat} (soon : now < U64.max) : now < (IpGiven.expiry none).val := by
+theorem never_expires {now : Nat} (soon : now < U64.max) : now < (IpGiven.expiry none).val := by
   have value : (IpGiven.expiry none).val = U64.max := by simp [IpGiven.expiry, U64.max, U64.rMax, U64.numBits]
   rwa [value]
 
+/-- A row is live until its route expires. -/
+theorem live_iff {clock : Int} (soon : clock.toNat / 1000 < U64.max) (expires : Option I64) :
+    clock.toNat / 1000 < (IpGiven.expiry expires).val ↔
+      ∀ t, expires = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000 := by
+  cases expires with
+  | none => simpa using never_expires soon
+  | some t =>
+    have small : t.val.toNat / 1000 < 2 ^ 64 := by scalar_tac
+    have stored : (IpGiven.microsMs t).val = t.val.toNat / 1000 := Nat.mod_eq_of_lt small
+    simp only [IpGiven.expiry, core.num.U64.saturating_add_val_eq, stored, Option.some.injEq, forall_eq']
+    scalar_tac
+
 /-- A row matches when its route leads there now. -/
-private theorem matches_iff {r : given.GivenRoute} {row : routes.Route4} (is : rowOf r = some row) {clock : Int}
+theorem matches_iff {r : given.GivenRoute} {row : routes.Route4} (is : IpGiven.row4 r = some row) {clock : Int}
     (soon : clock.toNat / 1000 < U64.max) (dst : U32) :
     routeMatches4 (clock.toNat / 1000) dst.bv (toSpecRoute4 row) ↔ Leads clock dst.val r := by
   obtain ⟨⟨net, len⟩, via, expires⟩ := r
   cases net <;> cases via <;> cases is
   rename_i net via
-  have live : clock.toNat / 1000 < (IpGiven.expiry expires).val ↔
-      ∀ t, expires = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000 := by
-    cases expires with
-    | none => simpa using never_expires soon
-    | some t =>
-      have small : t.val.toNat / 1000 < 2 ^ 64 := by scalar_tac
-      have stored : (IpGiven.microsMs t).val = t.val.toNat / 1000 := Nat.mod_eq_of_lt small
-      simp only [IpGiven.expiry, core.num.U64.saturating_add_val_eq, stored, Option.some.injEq, forall_eq']
-      scalar_tac
   have router : (core.num.U32.from_be_bytes via).bv ≠ 0#32 ↔ (core.num.U32.from_be_bytes via).val ≠ 0 :=
     not_congr ⟨fun zero => congrArg BitVec.toNat zero, fun zero => BitVec.eq_of_toNat_eq zero⟩
-  simp only [routeMatches4, toSpecRoute4, Leads, isV6, valueOf, true_and, live, router]
+  simp only [routeMatches4, toSpecRoute4, Leads, isV6, valueOf, true_and, live_iff soon, router]
   constructor
   · rintro ⟨now, size, named, net⟩
     exact ⟨named, size, now, ((same_network4_iff _ _ _ size).mp net).symm⟩
@@ -203,27 +130,27 @@ theorem best_router {hop : U32} (few : rs.length ≤ 8) (soon : clock.toNat / 10
       (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE).gateway4 = hop ∧ hop ≠ 0#u32) :
     ∃ r ∈ rs, Leads clock dst.val r ∧ hop.val = valueOf r.via_router ∧
       ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ r.cidr.length.val := by
-  have table := holds_routing own few (List.prefix_refl rs)
+  have table := IpGiven.routing_kept4 own few
   have best {row : routes.Route4} (longest : ∀ other ∈ rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE),
         routeMatches4 (clock.toNat / 1000) dst.bv (toSpecRoute4 other) → other.prefix_len.val ≤ row.prefix_len.val) :
       ∀ other ∈ rs, Leads clock dst.val other → other.cidr.length.val ≤ row.prefix_len.val := by
     intro other mem leads
     obtain ⟨its, is⟩ := row_of_leads leads
-    rw [← (rowOf_reads is).1]
-    rcases table.all other mem its is with there | ⟨zero, -⟩
+    rw [← (row_reads is).1]
+    rcases table.all mem is with there | ⟨zero, -⟩
     · exact longest its there ((matches_iff is soon dst).mpr leads)
-    · omega
+    · simp [zero]
   rcases router with rfl | ⟨rfl, same, set⟩
   · obtain ⟨_, mem, leads, via, longest⟩ := chosen
     obtain ⟨row, listed, rfl⟩ := List.mem_map.mp mem
-    obtain ⟨r, there, is⟩ := table.origin row listed
-    obtain ⟨len, router, -⟩ := rowOf_reads is
+    obtain ⟨r, there, is⟩ := table.origin listed
+    obtain ⟨len, router, -⟩ := row_reads is
     exact ⟨r, there, (matches_iff is soon dst).mp leads, (congrArg BitVec.toNat via).symm.trans router,
       len ▸ best fun other mem => longest _ (List.mem_map_of_mem mem)⟩
-  · rcases table.gateway with none | ⟨r, there, -, row, is, zero, never, via⟩
+  · rcases table.gateway with none | ⟨r, there, row, is, zero, never, via⟩
     · exact absurd (same.symm.trans none) set
-    obtain ⟨len, router, expires⟩ := rowOf_reads is
-    have hopIs : row.gateway = hop := via.trans same
+    obtain ⟨len, router, expires⟩ := row_reads is
+    have hopIs : row.gateway = hop := via.symm.trans same
     refine ⟨r, there, (matches_iff is soon dst).mp ⟨?_, ?_, ?_, ?_⟩, hopIs ▸ router,
       len ▸ best fun other mem matched => absurd matched (chosen _ (List.mem_map_of_mem mem))⟩
     · simpa only [toSpecRoute4, expires, never] using never_expires soon
@@ -239,9 +166,9 @@ theorem no_router (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
     ∀ r ∈ rs, ¬ Leads clock dst.val r := by
   intro r mem leads
   obtain ⟨row, is⟩ := row_of_leads leads
-  rcases (holds_routing own few (List.prefix_refl rs)).all r mem row is with there | ⟨-, set⟩
+  rcases (IpGiven.routing_kept4 own few).all mem is with there | ⟨-, via⟩
   · exact chosen _ (List.mem_map_of_mem there) ((matches_iff is soon dst).mpr leads)
-  · exact set (fun zero => leads.2.2.1 (by rw [← (rowOf_reads is).2.1, zero]; rfl)) none_
+  · exact leads.2.2.1 (by rw [← (row_reads is).2.1, ← via, none_]; rfl)
 
 /-! ## The hop -/
 
