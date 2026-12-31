@@ -228,7 +228,7 @@
 //! reader of the pages is shown it. [`Reddit::reported`] and
 //! [`Reddit::removed`] have what the moderators of a community look at. A clone
 //! is a second site that goes on by itself, to try several ways from one moment.
-//! It shares the pictures.
+//! It shares the collections until a branch changes one.
 //!
 //! # Storing it
 //!
@@ -297,13 +297,15 @@ mod oauth;
 mod pages;
 mod pictures;
 mod reply;
+mod shared;
 mod start;
 mod tools;
 mod web;
 mod wiki;
 
 use alloc::collections::BTreeMap;
-use fictionet_interface_http::Shared;
+use fictionet_interface_http::Shared as Picture;
+use shared::Shared;
 
 use accounts::Token;
 pub use accounts::{App, AppKind, Scope, Scopes};
@@ -353,20 +355,20 @@ fn bare<'a>(name: &'a str, prefix: &str) -> &'a str {
 /// arrives they count from that moment, and so are below 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reddit {
-    users: Vec<User>,
-    communities: Vec<Community>,
-    posts: Vec<Post>,
-    comments: Vec<Comment>,
-    messages: Vec<Message>,
-    conversations: Vec<Conversation>,
+    users: Shared<Vec<User>>,
+    communities: Shared<Vec<Community>>,
+    posts: Shared<Vec<Post>>,
+    comments: Shared<Vec<Comment>>,
+    messages: Shared<Vec<Message>>,
+    conversations: Shared<Vec<Conversation>>,
     /// The programs that can use the API.
-    apps: Vec<App>,
+    apps: Shared<Vec<App>>,
     /// Whom each token of a log-in stands for.
-    tokens: BTreeMap<String, Token>,
+    tokens: Shared<BTreeMap<String, Token>>,
     /// Everything that happened since the start.
-    events: Vec<Event>,
+    events: Shared<Vec<Event>>,
     /// The files of the pictures, by name.
-    pictures: BTreeMap<String, Shared>,
+    pictures: Shared<BTreeMap<String, Picture>>,
     /// How many requests programs can make, if that is limited.
     limit: Option<Limit>,
 }

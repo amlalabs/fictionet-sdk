@@ -245,7 +245,10 @@ impl Reddit {
     pub fn new(start: Start) -> Result<Self, Mistake> {
         let pictures = start.pictures.into_iter();
         let mut site = Self {
-            pictures: pictures.map(|(name, file)| (name, file.into())).collect(),
+            pictures: pictures
+                .map(|(name, file)| (name, file.into()))
+                .collect::<BTreeMap<_, _>>()
+                .into(),
             limit: start.requests.map(Limit::new),
             ..Self::default()
         };
@@ -282,11 +285,12 @@ impl Reddit {
             good_password(password)?;
         }
         let created = ago(start.hours_ago, i64::MIN)?;
+        let id = Id::User(self.users.len());
         self.users.push(User {
             link_karma: start.link_karma.into(),
             comment_karma: start.comment_karma.into(),
             password: start.password.clone(),
-            ..User::new(Id::User(self.users.len()), name, created)
+            ..User::new(id, name, created)
         });
         Ok(())
     }
@@ -477,6 +481,29 @@ mod tests {
         assert_eq!(site.messages()[0].created, 1_000_000 - 144_000);
         assert_eq!(site.inbox(site.user("cy").unwrap()).len(), 1);
         assert_eq!(site.karma(site.user("ann").unwrap()), (7, 0));
+    }
+
+    #[test]
+    fn a_branch_shares_until_it_writes_and_keeps_its_own_votes() {
+        let mut site = load(start()).unwrap();
+        site.act("cy", 100_000, Action::Arrive).unwrap();
+        let mut branch = site.clone();
+        assert!(core::ptr::eq(site.comments(), branch.comments()));
+        let id = Id::Comment(0);
+        branch
+            .act(
+                "cy",
+                100_001,
+                Action::Vote {
+                    id,
+                    up: Some(false),
+                },
+            )
+            .unwrap();
+        assert_eq!(branch.votes(id).unwrap().of("cy"), Some(false));
+        assert_eq!(site.votes(id).unwrap().of("cy"), None);
+        assert!(core::ptr::eq(site.posts(), branch.posts()));
+        assert_eq!(site.events().len() + 1, branch.events().len());
     }
 
     #[test]

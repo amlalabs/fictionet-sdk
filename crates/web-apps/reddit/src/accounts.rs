@@ -162,10 +162,11 @@ impl Reddit {
         if self.events.is_empty() {
             self.begin(time);
         }
+        let id = Id::User(self.users.len());
         self.users.push(User {
             password: Some(password.to_owned()),
             arrived: true,
-            ..User::new(Id::User(self.users.len()), name, time)
+            ..User::new(id, name, time)
         });
         self.events.push(Event {
             user: name.to_owned(),

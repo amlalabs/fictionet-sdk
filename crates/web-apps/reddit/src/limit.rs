@@ -1,5 +1,6 @@
 //! How many requests a program can make.
 
+use crate::shared::Shared;
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -19,7 +20,7 @@ pub struct Limit {
     /// Which window it is, counted from 1970.
     window: i64,
     /// How many requests each made in it.
-    used: BTreeMap<String, u32>,
+    used: Shared<BTreeMap<String, u32>>,
 }
 
 /// What one is told with the answer to a request.
@@ -31,11 +32,11 @@ pub struct Count {
 }
 
 impl Limit {
-    pub(crate) const fn new(most: u32) -> Self {
+    pub(crate) fn new(most: u32) -> Self {
         Self {
             most,
             window: 0,
-            used: BTreeMap::new(),
+            used: Shared::default(),
         }
     }
 

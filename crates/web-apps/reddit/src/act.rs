@@ -252,10 +252,9 @@ impl Reddit {
             self.users.push(User::new(Id::User(place), user, time));
             place
         });
-        let account = &mut self.users[place];
-        let name = account.name.clone();
-        if !account.arrived {
-            account.arrived = true;
+        let name = self.users[place].name.clone();
+        if !self.users[place].arrived {
+            self.users[place].arrived = true;
             self.events.push(Event {
                 user: name.clone(),
                 time,
@@ -286,7 +285,7 @@ impl Reddit {
     /// were 0, to the time of the first event.
     pub(crate) fn begin(&mut self, time: i64) {
         let users = self.users.iter_mut().map(|user| &mut user.created);
-        for community in &mut self.communities {
+        for community in self.communities.iter_mut() {
             community.wiki.begin(time);
         }
         let communities = self.communities.iter_mut().map(|c| &mut c.created);
