@@ -1,4 +1,4 @@
-import LinkNdEncode.ViewLoop
+import LinkNdEncode.CheckOptions
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_link fictionet_codec Wire CodecMeaning LinkPz LinkNdRun
@@ -7,8 +7,6 @@ namespace LinkNdEncode
 
 attribute [local simp] Library.result_branch_ok Library.result_branch_err
   Library.result_residual_same
-
-open LinkNdEncodeInternal
 
 /-! ## Checksum zeroing helper -/
 
@@ -30,28 +28,6 @@ theorem checksumFor_wire_eq (ip : Link.Nd.IpFields) (c : U16) (H : ndp.Header) (
   congr 3
   cases H <;> simp [LinkNdEmitRfc.wire_rs, LinkNdEmitRfc.wire_ra, LinkNdEmitRfc.wire_ns,
     LinkNdEmitRfc.wire_na, LinkNdEmitRfc.wire_redirect, Wire.beBytes]
-
-/-! ## `view.read` entry point and `PutMessage::new` -/
-
-theorem view_read_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes : Bytes)
-    (options : Slice U8) (hroom : hdrBytes.length + options.val.length ≤ MAX)
-    (s : ndp.Message ndp.RawReceiver) (hb : BetweenSend env H hdrBytes options 0 s) :
-    ∃ r s', view.read parseInst ignoreInst s options 0#usize () = ok (r, s', ()) ∧
-      match r with
-      | .Ok _ => ∃ opts, sendOpts H env.source options.val = some opts ∧
-          Holds s'.sum (LinkNdChecksum.pseudoStart env ++ hdrBytes ++ options.val)
-      | .Err _ => sendOpts H env.source options.val = none := by
-  obtain ⟨r, s', heq, hspec⟩ := view_read_loop_sending env H hdrBytes options hroom
-    options.val.length 0#usize 0#usize s (.Ok 0#usize) (by simp) (Nat.zero_le _) hb
-  refine ⟨r, s', ?_, by cases r <;> simpa using hspec⟩
-  unfold view.read parse.rest
-  simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeFromUsizeSlice.get,
-    show 0#usize ≤ options.length from by scalar_tac, ↓reduceIte, bind_ok]
-  have hdrop0 : Slice.drop options 0#usize = options := by
-    apply Slice.ext; simp [Slice.drop]
-  rw [hdrop0]
-  simp only [fictionet_core.piece.Piece.new, CodecMeaning.borrowed_as_ref, bind_ok]
-  exact heq
 
 /-- Shared post-validation body of `ndp.PutMessage.new` (identical across all 6 branches). -/
 private def putMessageBody (env : ndp.Envelope) (H : ndp.Header) (options : Slice U8) :
@@ -82,31 +58,23 @@ private def putMessageBody (env : ndp.Envelope) (H : ndp.Header) (options : Slic
         match cf4 with
         | .Continue val2 =>
           let (_, sum1) ← checksum.Internet.Insts.Fictionet_codecParseBytewise.run sum val2
-          let r5 ← ndp.MessageRawReceiver.raw env
+          let r5 ← ndp.check_options env H val1 options
           let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
           match cf5 with
-          | .Continue val3 =>
-            let (r6, parser, _) ← view.read parseInst ignoreInst
-              { val3 with sum := sum1, total := val, header := H, header_done := true, sending := true }
-              options 0#usize ()
-            let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-            match cf6 with
-            | .Continue _ =>
-              let r7 ← ndp.checksum_value parser.sum val1
-              let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-              match cf7 with
-              | .Continue val4 =>
-                let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut b1)
-                let (r8, s4) ← ndp.fixed.emit H val4 s3
-                let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
-                match cf8 with
-                | .Continue _ =>
-                  let b2 := to_slice_mut_back1 s4
-                  let pb ← emit.PutBytes.new options
-                  ok (.Ok { header := b2, length := val, «at» := 0#usize, options := pb })
-                | .Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+          | .Continue _ =>
+            let (_, sum2) ← checksum.Internet.Insts.Fictionet_codecParseBytewise.run sum1 options
+            let r7 ← ndp.checksum_value sum2 val1
+            let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+            match cf7 with
+            | .Continue val4 =>
+              let (s3, to_slice_mut_back1) ← lift (Array.to_slice_mut b1)
+              let (r8, s4) ← ndp.fixed.emit H val4 s3
+              let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
+              match cf8 with
+              | .Continue _ =>
+                let b2 := to_slice_mut_back1 s4
+                let pb ← emit.PutBytes.new options
+                ok (.Ok { header := b2, length := val, «at» := 0#usize, options := pb })
               | .Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   ndp.PutMessage (core.convert.FromSame ndp.Error) residual
@@ -206,11 +174,18 @@ private theorem putMessageBody_spec (env : ndp.Envelope) (H : ndp.Header) (optio
     obtain ⟨_, hrun_hdr⟩ := LinkNdChecksum.run_ok sum0 hdrSl
     have hsum1_holds : Holds (hdrSl.val.foldl ibyte sum0) (LinkNdChecksum.pseudoStart env ++ LinkNdFixed.wireOf 0#u16 H) := by
       simpa [hdrSl] using CodecMeaning.holds_foldl hdrSl.val sum0 _ hsum0_holds
-    obtain ⟨r5, hr5_eq, hr5_init⟩ := LinkNdInitial.raw_spec env
+    obtain ⟨r5, hr5_eq, hcheck⟩ := check_options_spec env H tot options (by
+      rw [htot_val]; simp)
     cases r5 with
     | Err e =>
-      obtain ⟨rfl, hhop⟩ := hr5_init
-      refine ⟨.Err .HopLimit, ?_, Or.inl hhop⟩
+      refine ⟨.Err e, ?_, ?_⟩
+      case refine_2 =>
+        by_cases hhop : env.hop_limit = 255#u8
+        · refine Or.inr (Or.inr ?_)
+          cases hos : sendOpts H env.source options.val with
+          | none => rfl
+          | some os => cases hcheck.mpr ⟨hhop, os, hos⟩
+        · exact Or.inl hhop
       unfold putMessageBody
       simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
       rw [hemit0]
@@ -220,93 +195,57 @@ private theorem putMessageBody_spec (env : ndp.Envelope) (H : ndp.Header) (optio
       rw [show (Array.repeat 40#usize 0#u8).from_slice s1 = b1 from rfl, hget_hdr]
       simp only [bind_ok, Library.result_branch_ok, hrun_hdr,
         uncurry_apply_pair, hr5_eq, Library.result_branch_err, Library.result_residual_same]
-    | Ok parser0 =>
-      obtain ⟨hhop, hready⟩ := hr5_init
-      obtain ⟨h_env, h_rec, _, _, _, _, _, _, h_have0, _, _, _, h_out, h_done, h_ended, _⟩ := hready
-      let pStart : ndp.Message ndp.RawReceiver := { parser0 with
-        sum := hdrSl.val.foldl ibyte sum0
-        total := LinkNdFixed.wireLen H
-        header := H
-        header_done := true
-        sending := true }
-      have hb0 : BetweenSend env H (LinkNdFixed.wireOf 0#u16 H) options 0 pStart :=
-        { envelope := h_env
-          receiver := h_rec
-          sending := rfl
-          done := h_done
-          ended := h_ended
-          out := h_out
-          header_done := rfl
-          have0 := h_have0
-          header := rfl
-          total := by show (LinkNdFixed.wireLen H).val = (LinkNdFixed.wireOf 0#u16 H).length + 0; omega
-          sum := by simpa using hsum1_holds }
-      obtain ⟨r6, parser1, hread_eq, hread_spec⟩ :=
-        view_read_sending env H (LinkNdFixed.wireOf 0#u16 H) options (by omega) pStart hb0
-      cases r6 with
-      | Err e =>
-        refine ⟨.Err e, ?_, Or.inr (Or.inr hread_spec)⟩
-        unfold putMessageBody
-        simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
-        rw [hemit0]
-        simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok,
-          LinkNdRun.max_message, hsub_eq, htoo_big, ↓reduceIte, htot_eq, core.option.Option.ok_or,
-          hsum0_eq]
-        rw [show (Array.repeat 40#usize 0#u8).from_slice s1 = b1 from rfl, hget_hdr]
-        simp only [bind_ok, Library.result_branch_ok, hrun_hdr, uncurry_apply_pair, hr5_eq]
-        rw [hread_eq]
-        simp only [bind_ok, uncurry_apply_pair, Library.result_branch_err,
-          Library.result_residual_same]
-      | Ok _ =>
-        obtain ⟨opts, hopts, hsum_all⟩ := hread_spec
-        have hlen_w0 : tot.val = (LinkNdFixed.wireOf 0#u16 H ++ options.val).length := by
-          simp only [List.length_append, hw0_len, htot_val]; rfl
-        have hmin4 : 4 ≤ (LinkNdFixed.wireOf 0#u16 H ++ options.val).length := by
-          have : 8 ≤ (LinkNdEmitRfc.kindOf H).fixedLen := by
-            cases H <;> simp [LinkNdEmitRfc.kindOf, Link.Nd.Kind.fixedLen]
-          simp only [List.length_append, hw0_len]; omega
-        obtain ⟨csum, hcsum_eq, hcsum_val⟩ := LinkNdChecksum.checksum_for_refines env ip
-          parser1.sum tot (LinkNdFixed.wireOf 0#u16 H ++ options.val) hsrc hpdst
-          (by rw [zeroChecksum_wire]; simpa [List.append_assoc] using hsum_all) hlen_w0 hmin4
-        obtain ⟨s4, hemit1, hs4_val⟩ := LinkNdFixed.emit_spec H csum (Array.to_slice b1)
-        have hnot_lt1 : ¬ (Array.to_slice b1).length < (LinkNdFixed.wireLen H).val := by
-          simp only [Array.length_to_slice, show (40#usize : Usize).val = 40 from rfl]; omega
-        simp only [hnot_lt1, ↓reduceIte] at hemit1 hs4_val
-        have hwc_len : (LinkNdFixed.wireOf csum H).length = (LinkNdFixed.wireLen H).val :=
-          LinkNdFixed.wireOf_length csum H
-        have hs4_len40 : s4.val.length = 40 := by
-          rw [hs4_val, List.length_append, hwc_len, List.length_drop, Array.val_to_slice]
-          simp [b1, hb1_val, hs1_len40]; omega
-        let b2 : Array U8 40#usize := b1.from_slice s4
-        have hb2_val : b2.val = s4.val := by
-          simp [b2, Array.from_slice, hs4_len40]
-        let pm : ndp.PutMessage := {
-          header := b2
-          length := LinkNdFixed.wireLen H
-          «at» := 0#usize
-          options := ⟨options⟩ }
-        have hpm_writes : Writes ndp.PutMessage.Insts.Fictionet_codecEmitEmit pm
-            (LinkNdFixed.wireOf csum H ++ options.val) := by
-          apply putMessage_writes
-          refine ⟨Nat.zero_le _, hwlen_le40, ?_⟩
-          simp only [pm, hb2_val, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs4_val,
-            ← hwc_len, List.take_left]
-        have hcsum_rfc : csum.val =
-            Link.Nd.checksumFor ip ((LinkNdFixed.wireOf csum H ++ options.val).map Link.ofWire) := by
-          rw [hcsum_val, checksumFor_wire_eq, checksumFor_wire_eq]
-        refine ⟨.Ok pm, ?_, hhop, hfits, csum, opts, hpm_writes, hopts, hcsum_rfc⟩
-        unfold putMessageBody
-        simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
-        rw [hemit0]
-        simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok,
-          LinkNdRun.max_message, hsub_eq, htoo_big, ↓reduceIte, htot_eq, core.option.Option.ok_or,
-          hsum0_eq]
-        rw [show (Array.repeat 40#usize 0#u8).from_slice s1 = b1 from rfl, hget_hdr]
-        simp only [bind_ok, Library.result_branch_ok, hrun_hdr, uncurry_apply_pair, hr5_eq]
-        rw [hread_eq]
-        simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok, hcsum_eq]
-        rw [hemit1]
-        simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok, emit.PutBytes.new, pm, b2, b1, b]
+    | Ok _ =>
+      obtain ⟨hhop, opts, hopts⟩ := hcheck.mp rfl
+      obtain ⟨_, hrun_opts⟩ := LinkNdChecksum.run_ok (hdrSl.val.foldl ibyte sum0) options
+      have hsum_all := CodecMeaning.holds_foldl options.val _ _ hsum1_holds
+      have hlen_w0 : tot.val = (LinkNdFixed.wireOf 0#u16 H ++ options.val).length := by
+        simp only [List.length_append, hw0_len, htot_val]; rfl
+      have hmin4 : 4 ≤ (LinkNdFixed.wireOf 0#u16 H ++ options.val).length := by
+        have : 8 ≤ (LinkNdEmitRfc.kindOf H).fixedLen := by
+          cases H <;> simp [LinkNdEmitRfc.kindOf, Link.Nd.Kind.fixedLen]
+        simp only [List.length_append, hw0_len]; omega
+      obtain ⟨csum, hcsum_eq, hcsum_val⟩ := LinkNdChecksum.checksum_for_refines env ip
+        (options.val.foldl ibyte (hdrSl.val.foldl ibyte sum0)) tot (LinkNdFixed.wireOf 0#u16 H ++ options.val) hsrc hpdst
+        (by rw [zeroChecksum_wire]; simpa [List.append_assoc] using hsum_all) hlen_w0 hmin4
+      obtain ⟨s4, hemit1, hs4_val⟩ := LinkNdFixed.emit_spec H csum (Array.to_slice b1)
+      have hnot_lt1 : ¬ (Array.to_slice b1).length < (LinkNdFixed.wireLen H).val := by
+        simp only [Array.length_to_slice, show (40#usize : Usize).val = 40 from rfl]; omega
+      simp only [hnot_lt1, ↓reduceIte] at hemit1 hs4_val
+      have hwc_len : (LinkNdFixed.wireOf csum H).length = (LinkNdFixed.wireLen H).val :=
+        LinkNdFixed.wireOf_length csum H
+      have hs4_len40 : s4.val.length = 40 := by
+        rw [hs4_val, List.length_append, hwc_len, List.length_drop, Array.val_to_slice]
+        simp [b1, hb1_val, hs1_len40]; omega
+      let b2 : Array U8 40#usize := b1.from_slice s4
+      have hb2_val : b2.val = s4.val := by
+        simp [b2, Array.from_slice, hs4_len40]
+      let pm : ndp.PutMessage := {
+        header := b2
+        length := LinkNdFixed.wireLen H
+        «at» := 0#usize
+        options := ⟨options⟩ }
+      have hpm_writes : Writes ndp.PutMessage.Insts.Fictionet_codecEmitEmit pm
+          (LinkNdFixed.wireOf csum H ++ options.val) := by
+        apply putMessage_writes
+        refine ⟨Nat.zero_le _, hwlen_le40, ?_⟩
+        simp only [pm, hb2_val, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs4_val,
+          ← hwc_len, List.take_left]
+      have hcsum_rfc : csum.val =
+          Link.Nd.checksumFor ip ((LinkNdFixed.wireOf csum H ++ options.val).map Link.ofWire) := by
+        rw [hcsum_val, checksumFor_wire_eq, checksumFor_wire_eq]
+      refine ⟨.Ok pm, ?_, hhop, hfits, csum, opts, hpm_writes, hopts, hcsum_rfc⟩
+      unfold putMessageBody
+      simp only [lift, bind_ok, Array.to_slice_mut, uncurry_apply_pair]
+      rw [hemit0]
+      simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok,
+        LinkNdRun.max_message, hsub_eq, htoo_big, ↓reduceIte, htot_eq, core.option.Option.ok_or,
+        hsum0_eq]
+      rw [show (Array.repeat 40#usize 0#u8).from_slice s1 = b1 from rfl, hget_hdr]
+      simp only [bind_ok, Library.result_branch_ok, hrun_hdr, uncurry_apply_pair, hr5_eq]
+      simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok, hrun_opts, hcsum_eq]
+      rw [hemit1]
+      simp only [bind_ok, uncurry_apply_pair, Library.result_branch_ok, emit.PutBytes.new, pm, b2, b1, b]
 
 private theorem or_mul_pow24 (P t : Nat) (ht : t < 2 ^ 24) :
     (P * 2 ^ 24) ||| t = P * 2 ^ 24 + t := by

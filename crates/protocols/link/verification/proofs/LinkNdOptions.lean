@@ -69,13 +69,4 @@ theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩
     (Nat.pos_of_ne_zero hn) hb hs⟩
 
-theorem ignore_open (label : fictionet_codec.view.Name) (span : fictionet_codec.parse.Span) :
-    ndp.Ignore.Insts.Fictionet_codecViewView.open () label span = ok () := rfl
-
-theorem ignore_field (label : fictionet_codec.view.Name) (span : fictionet_codec.parse.Span)
-    (v : fictionet_codec.view.Value) :
-    ndp.Ignore.Insts.Fictionet_codecViewView.field () label span v = ok () := rfl
-
-theorem ignore_close : ndp.Ignore.Insts.Fictionet_codecViewView.close () = ok () := rfl
-
 end LinkNdOptions

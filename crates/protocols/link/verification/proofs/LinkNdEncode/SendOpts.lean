@@ -13,11 +13,9 @@ Proves `ndp.PutMessage.new` and `PutMessage`'s `Emit` implementation against
 
 - `putMessage_writes`: `PutMessage.emit` writes the fixed header followed by the
   option octets, whatever room each call offers.
-- `sendOpts_iff`: the pure option-list validity predicate checked by `view.read`
-  with `sending = true` matches `Link.Nd.optionSenderOk` on every option plus the
-  RFC 4861 §4.1/§4.3 SLLA-from-unspecified rule.
-- `view_read_sending`: running `view.read` on the sending parser checks `sendOpts`
-  and accumulates the exact ICMPv6 body into `parser.sum`.
+- `sendOpts_iff` relates the option list to `Link.Nd.optionSenderOk` and the
+  rule against a source link address on a solicitation from the unspecified address.
+- `check_options_spec` proves that the sender checks that list and the hop limit.
 - `put_message_refines`: `PutMessage.new` always terminates; on `.Ok pm` it writes
   a message whose header, Code 0, reserved fields, checksum (`Link.Nd.checksumFor`),
   Hop Limit 255, and options satisfy every message-visible rule of `Link.Nd.Encodes`
@@ -502,10 +500,6 @@ def optFixedLen : ndp.NdOption → Nat
   | .RedirectedHeader _ => 6
   | .Mtu _ => 6
   | .Unknown _ _ => 0
-
-theorem optFixedLen_spec (o : ndp.NdOption) :
-    ∃ fl : Usize, ndp.option_fixed.fixed_len o = ok fl ∧ fl.val = optFixedLen o := by
-  cases o <;> simp [ndp.option_fixed.fixed_len, optFixedLen, LinkNdRun.fixed_max]
 
 /-- `option_fixed.whole` with `sending = true` accepts a `LengthForm`-sized option body iff
 `Link.Nd.optionSenderOk` holds for the raw option. -/

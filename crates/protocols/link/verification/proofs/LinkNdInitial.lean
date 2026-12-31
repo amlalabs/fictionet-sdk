@@ -44,11 +44,4 @@ theorem receiving_spec {R : Type} (inst : ndp.ReceiverView R)
   obtain ⟨result, call, valid⟩ := with_receiver_spec inst e (some receiver)
   exact ⟨result, by simpa only [ndp.Message.receiving] using call, valid⟩
 
-theorem raw_spec (e : ndp.Envelope) :
-    ∃ result, ndp.MessageRawReceiver.raw e = ok result ∧
-      InitialResult e (none : Option ndp.RawReceiver) result := by
-  obtain ⟨result, call, valid⟩ := with_receiver_spec
-    ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView e none
-  exact ⟨result, by simpa only [ndp.MessageRawReceiver.raw] using call, valid⟩
-
 end LinkNdInitial
