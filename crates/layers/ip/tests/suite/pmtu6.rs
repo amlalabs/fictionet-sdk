@@ -1,8 +1,8 @@
 //! IPv6 Path MTU Discovery (RFC 8201): a path starts at the link's MTU, a
 //! Packet Too Big a transport takes lowers it for its path and never raises
 //! it, one below 1280 octets is discarded, echo replies longer than the path's
-//! PMTU leave in fragments, and an owed reply that outgrew its path is dropped. A Packet Too
-//! Big no transport takes changes no path.
+//! PMTU leave in fragments, and an owed reply that outgrew its path is dropped.
+//! IP handles reports about its own Echo Replies.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -290,6 +290,160 @@ fn echo_replies_follow_the_path_mtu() {
     assert_eq!(ip.prepare(40).expect("a reply that fits").len, 1400);
 }
 
+#[test]
+fn a_packet_too_big_about_an_echo_reply_lowers_its_path_mtu() {
+    let mut ip = build();
+    let request = echo_request(1400);
+    assert!(!arrive(&mut ip, 10, &request));
+    let first = ip.prepare(10).expect("the whole Echo Reply");
+    assert_eq!(first.len, 1448);
+    let mut reply = vec![0; first.len];
+    ip.emit(10, &mut reply);
+    assert_eq!((reply[6], reply[40]), (58, 129));
+    assert!(ip.prepare(10).is_none());
+
+    let report = icmp6(
+        ROUTER6,
+        icmp::Message::V6PacketTooBig { mtu: 1280 },
+        &reply[..1232],
+    );
+    assert!(!arrive(&mut ip, 20, &report));
+
+    assert!(!arrive(&mut ip, 30, &request));
+    let mut data = Vec::new();
+    let mut identification = None;
+    for (len, field) in [(1280, 1u16), (224, 1232)] {
+        let next = ip.prepare(30).expect("an Echo Reply fragment");
+        assert_eq!(next.len, len);
+        let mut packet = vec![0; len];
+        ip.emit(30, &mut packet);
+        assert_eq!((packet[6], packet[40]), (44, 58));
+        assert_eq!(packet[42..44], field.to_be_bytes());
+        let id = [packet[44], packet[45], packet[46], packet[47]];
+        assert_eq!(*identification.get_or_insert(id), id);
+        data.extend_from_slice(&packet[48..]);
+    }
+    assert!(ip.prepare(30).is_none());
+    assert_eq!(data, reply[40..]);
+}
+
+fn echo_reply_quote(source: u128, extension: Option<(u8, [u8; 8])>) -> Vec<u8> {
+    let mut reply = echo_request(1400);
+    reply[40] = 129;
+    assert!(icmp::seal6(source, PEER6, &mut reply[40..]));
+    let next_header = if let Some((kind, header)) = extension {
+        reply.splice(40..40, header);
+        if kind == 44 {
+            reply.truncate(1448);
+        }
+        kind
+    } else {
+        58
+    };
+    assert!(ipv6::write(
+        &mut reply,
+        &ipv6::Outgoing {
+            traffic_class: 0,
+            flow_label: 0,
+            next_header,
+            hop_limit: 64,
+            source,
+            destination: PEER6,
+        }
+    ));
+    reply.truncate(1232);
+    reply
+}
+
+fn next_echo_length(ip: &mut Ip<Heap>, quote: &[u8]) -> usize {
+    let report = icmp6(ROUTER6, icmp::Message::V6PacketTooBig { mtu: 1280 }, quote);
+    assert!(!arrive(ip, 20, &report));
+    assert!(!arrive(ip, 30, &echo_request(1400)));
+    ip.prepare(30).expect("an Echo Reply").len
+}
+
+#[test]
+fn echo_reply_feedback_uses_the_quoted_source_held_when_the_report_arrives() {
+    let mut ip = build();
+    let quote = echo_reply_quote(ME6, None);
+    assert_eq!(next_echo_length(&mut ip, &quote), 1280, "no reply was sent");
+}
+
+#[test]
+fn echo_reply_feedback_ignores_a_quoted_source_the_host_gave_up() {
+    let mut ip = build();
+    let old = ME6 + 10;
+    let addresses = [
+        Cidr6 {
+            address: ME6,
+            prefix: 64,
+        },
+        Cidr6 {
+            address: old,
+            prefix: 64,
+        },
+    ];
+    ip.configure6(0, &addresses, 0);
+    let quote = echo_reply_quote(old, None);
+    ip.configure6(10, &addresses[..1], 0);
+    assert_eq!(next_echo_length(&mut ip, &quote), 1448);
+}
+
+#[test]
+fn echo_reply_feedback_takes_a_quote_of_the_first_fragment() {
+    let mut ip = build();
+    let quote = echo_reply_quote(ME6, Some((44, [58, 0, 0, 1, 0, 0, 0, 7])));
+    assert_eq!(next_echo_length(&mut ip, &quote), 1280);
+}
+
+#[test]
+fn a_reassembled_report_about_an_echo_reply_lowers_the_path_on_completion() {
+    let mut ip = build();
+    let quote = echo_reply_quote(ME6, None);
+    let report = icmp6(
+        ROUTER6,
+        icmp::Message::V6PacketTooBig { mtu: 1280 },
+        &quote[..1232],
+    );
+    let [first, last] = fragments(&report);
+    assert!(!arrive(&mut ip, 10, &first));
+    assert_eq!(ip.host.payload_max6(PEER6), 1460);
+    assert!(!arrive(&mut ip, 20, &last));
+    assert!(ip.held().is_none());
+    assert_eq!(ip.host.payload_max6(PEER6), 1240);
+}
+
+#[test]
+fn echo_reply_feedback_needs_the_whole_header_and_the_minimum_mtu() {
+    let mut ip = build();
+    let quote = echo_reply_quote(ME6, None);
+    for (mtu, len) in [(1279, 48), (1280, 47)] {
+        let report = icmp6(
+            ROUTER6,
+            icmp::Message::V6PacketTooBig { mtu },
+            &quote[..len],
+        );
+        assert!(!arrive(&mut ip, 10, &report));
+        assert_eq!(ip.host.payload_max6(PEER6), 1460);
+    }
+}
+
+#[test]
+fn echo_reply_feedback_ignores_other_headers_and_noninitial_fragments() {
+    for (kind, header) in [
+        (60, [58, 0, 0, 0, 0, 0, 0, 0]),
+        (44, [58, 0, 0, 8, 0, 0, 0, 7]),
+    ] {
+        let mut ip = build();
+        let quote = echo_reply_quote(ME6, Some((kind, header)));
+        assert_eq!(
+            next_echo_length(&mut ip, &quote),
+            1448,
+            "{kind}, {header:?}"
+        );
+    }
+}
+
 /// What is left of a reply in fragments keeps its place in the queue: the
 /// message behind it leaves after its last fragment, and the ones to a next
 /// hop that does not resolve are dropped with what is left of them.
@@ -341,10 +495,9 @@ fn a_reply_in_fragments_that_outgrew_its_path_is_dropped_whole() {
 }
 
 #[test]
-fn packet_too_big_quoting_no_transport_changes_no_path() {
+fn packet_too_big_quoting_other_icmp_changes_no_path() {
     let mut ip = build();
-    // A Packet Too Big quoting ICMPv6 goes to no transport, so it changes
-    // no path.
+    // The quoted message is not an Echo Reply.
     assert!(!taken(&mut ip, 10, &too_big_quoting(PEER6, 1400, 58)));
     assert_eq!(ip.host.payload_max6(PEER6), 1460);
 }
