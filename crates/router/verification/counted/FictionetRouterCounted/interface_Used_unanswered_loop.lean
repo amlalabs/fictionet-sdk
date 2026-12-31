@@ -17,7 +17,8 @@ namespace fictionet_router.Counted
 
 def interface.Used.unanswered_loop
   {D : Type _} (now : Std.U64) (self : interface.Used D) :
-  C ((Option fictionet_core.addresses.Address) × D ×
+  C ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × D ×
     (fictionet_layer_link.Link fictionet_layer_link.memory.RouterLink (Array
     Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
     fictionet_layer_link.nd.Own 8#usize) (Array
@@ -41,9 +42,9 @@ def interface.Used.unanswered_loop
     | fictionet_interface_packets.ToIp.Address _ =>
       interface.Used.unanswered_loop now { self with link := l }
     | fictionet_interface_packets.ToIp.Unreachable au =>
-      _root_.Counted.C.pure (some au.next_hop, self.device, l, self.device_mtu, self.own,
-        self.limit, self.counts, self.waiting, self.wake, self.is_blocked,
-        self.has_more)
+      _root_.Counted.C.pure (some (au.next_hop, au.reason), self.device, l, self.device_mtu,
+        self.own, self.limit, self.counts, self.waiting, self.wake,
+        self.is_blocked, self.has_more)
     | fictionet_interface_packets.ToIp.Parameters _ =>
       interface.Used.unanswered_loop now { self with link := l }
   | fictionet_core.layer.Pulled.Taken =>
@@ -56,7 +57,8 @@ partial_fixpoint
 
 def interface.Used.unanswered
   {D : Type _} (self : interface.Used D) (now : Std.U64) :
-  C ((Option fictionet_core.addresses.Address) × (interface.Used D))
+  C ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × (interface.Used D))
   := counted_do
   _root_.Counted.tick.{0}
   let (o, t, l, i, ga, l1, c, i1, i2, b, b1) ←

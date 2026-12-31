@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
@@ -107,7 +108,19 @@ def Link.pull_owed
         (fictionet_interface_packets.ToIp.Unreachable
         {
           next_hop := (fictionet_core.addresses.Address.V6 a),
-          silent := true,
+          reason := fictionet_interface_packets.UnreachableReason.NoAnswer,
+          packet := s1
+        }), self4)
+    | OwedUp.NoSource hop =>
+      let a ← lift (core.num.U128.to_be_bytes hop)
+      let s1 ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ()
+      ok (fictionet_core.layer.Pulled.Up
+        (fictionet_interface_packets.ToIp.Unreachable
+        {
+          next_hop := (fictionet_core.addresses.Address.V6 a),
+          reason := fictionet_interface_packets.UnreachableReason.NoSource,
           packet := s1
         }), self4)
     | OwedUp.GivenUp hop =>
@@ -119,7 +132,7 @@ def Link.pull_owed
         (fictionet_interface_packets.ToIp.Unreachable
         {
           next_hop := (fictionet_core.addresses.Address.V6 a),
-          silent := false,
+          reason := fictionet_interface_packets.UnreachableReason.PlaceNeeded,
           packet := s1
         }), self4)
     | OwedUp.Unreachable4 hop =>
@@ -131,7 +144,7 @@ def Link.pull_owed
         (fictionet_interface_packets.ToIp.Unreachable
         {
           next_hop := (fictionet_core.addresses.Address.V4 a),
-          silent := true,
+          reason := fictionet_interface_packets.UnreachableReason.NoAnswer,
           packet := s1
         }), self4)
 

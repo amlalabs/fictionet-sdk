@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfacePackets.Groups.UnreachableReason_Insts_CoreCloneClone_clone
 public import FictionetInterfacePackets.Groups.AddressUnreachable
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,8 +31,8 @@ def AddressUnreachable.Insts.CoreCloneClone.clone
   := do
   let a ←
     fictionet_core.addresses.Address.Insts.CoreCloneClone.clone self.next_hop
-  let b ← lift (core.clone.impls.CloneBool.clone self.silent)
+  let ur ← UnreachableReason.Insts.CoreCloneClone.clone self.reason
   let t ← corecloneCloneInst.clone self.packet
-  ok { next_hop := a, silent := b, packet := t }
+  ok { next_hop := a, reason := ur, packet := t }
 
 end fictionet_interface_packets

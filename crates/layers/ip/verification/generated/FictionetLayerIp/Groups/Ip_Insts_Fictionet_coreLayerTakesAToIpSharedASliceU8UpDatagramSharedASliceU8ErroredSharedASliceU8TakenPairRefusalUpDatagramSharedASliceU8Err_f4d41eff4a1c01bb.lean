@@ -14,6 +14,7 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v6_MTU_MIN
@@ -102,8 +103,13 @@ def
     ok (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_packets.ToIp.Unreachable au =>
     let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
+    let b ←
+      match au.reason with
+      | fictionet_interface_packets.UnreachableReason.NoAnswer => ok true
+      | fictionet_interface_packets.UnreachableReason.NoSource => ok false
+      | fictionet_interface_packets.UnreachableReason.PlaceNeeded => ok false
     let self2 ←
-      if au.silent
+      if b
       then
         do
         let h ← Host.set_now memoryMemoryInst self1.host now1

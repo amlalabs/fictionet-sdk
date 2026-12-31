@@ -74,8 +74,13 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
     _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_packets.ToIp.Unreachable au =>
     let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
+    let b ←
+      match au.reason with
+      | fictionet_interface_packets.UnreachableReason.NoAnswer => _root_.Counted.C.pure true
+      | fictionet_interface_packets.UnreachableReason.NoSource => _root_.Counted.C.pure false
+      | fictionet_interface_packets.UnreachableReason.PlaceNeeded => _root_.Counted.C.pure false
     let self2 ←
-      if au.silent
+      if b
       then
         counted_do
         let h ← Host.set_now memoryMemoryInst self1.host now1

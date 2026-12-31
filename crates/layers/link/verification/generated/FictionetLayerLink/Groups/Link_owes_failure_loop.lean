@@ -43,6 +43,7 @@ def Link.owes_failure_loop
         | OwedUp.Address _ => ok false
         | OwedUp.Parameters _ => ok false
         | OwedUp.Unreachable _ => ok false
+        | OwedUp.NoSource _ => ok false
         | OwedUp.GivenUp _ => ok false
         | OwedUp.Unreachable4 failed =>
           do
@@ -53,6 +54,10 @@ def Link.owes_failure_loop
         | OwedUp.Address _ => ok false
         | OwedUp.Parameters _ => ok false
         | OwedUp.Unreachable failed =>
+          do
+          let i3 ← lift (core.num.U128.from_be_bytes a)
+          ok (failed = i3)
+        | OwedUp.NoSource failed =>
           do
           let i3 ← lift (core.num.U128.from_be_bytes a)
           ok (failed = i3)

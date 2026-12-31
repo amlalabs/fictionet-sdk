@@ -3,7 +3,7 @@ module
 public import FictionetLayerLink.Groups.discovery_Link_unsendable6
 import all FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLinkCounted.discovery_Link_forget6
-public import FictionetLayerLinkCounted.discovery_Link_give_up_place
+public import FictionetLayerLinkCounted.discovery_Link_no_source_place
 public import FictionetLayerLinkCounted.discovery_Link_ns_ready
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
@@ -49,7 +49,7 @@ def discovery.Link.unsendable6
   if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2
   then
     let (b3, self1) ←
-      discovery.Link.give_up_place memoryMemoryInst self
+      discovery.Link.no_source_place memoryMemoryInst self
         { n with want_ns := s1 }
     if b3
     then discovery.Link.forget6 memoryMemoryInst self1 place
@@ -70,7 +70,7 @@ theorem discovery.Link.unsendable6.up
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.up
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.up
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.up
-  have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.up
+  have := @fictionet_layer_link.Counted.discovery.Link.no_source_place.up
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.up
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6
   count_walk
@@ -89,7 +89,7 @@ theorem discovery.Link.unsendable6.down
   have := @fictionet_layer_link.Counted.nd.Nd.assigned_source.down
   have := @fictionet_layer_link.Counted.nd.Nd.has_tentative.down
   have := @fictionet_layer_link.Counted.discovery.Link.ns_ready.down
-  have := @fictionet_layer_link.Counted.discovery.Link.give_up_place.down
+  have := @fictionet_layer_link.Counted.discovery.Link.no_source_place.down
   have := @fictionet_layer_link.Counted.discovery.Link.forget6.down
   unfold fictionet_layer_link.discovery.Link.unsendable6 discovery.Link.unsendable6
   count_walk

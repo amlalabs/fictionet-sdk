@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfacePackets.Groups.ToIp
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public import FictionetLayerIp.Groups.given_GivenAddrs
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerLink.Groups.ArpOut
@@ -41,7 +42,8 @@ namespace fictionet_router
 @[rust_loop]
 def interface.Used.unanswered_loop
   {D : Type _} (now : Std.U64) (self : interface.Used D) :
-  Result ((Option fictionet_core.addresses.Address) × D ×
+  Result ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × D ×
     (fictionet_layer_link.Link fictionet_layer_link.memory.RouterLink (Array
     Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
     fictionet_layer_link.nd.Own 8#usize) (Array
@@ -64,9 +66,9 @@ def interface.Used.unanswered_loop
     | fictionet_interface_packets.ToIp.Address _ =>
       interface.Used.unanswered_loop now { self with link := l }
     | fictionet_interface_packets.ToIp.Unreachable au =>
-      ok (some au.next_hop, self.device, l, self.device_mtu, self.own,
-        self.limit, self.counts, self.waiting, self.wake, self.is_blocked,
-        self.has_more)
+      ok (some (au.next_hop, au.reason), self.device, l, self.device_mtu,
+        self.own, self.limit, self.counts, self.waiting, self.wake,
+        self.is_blocked, self.has_more)
     | fictionet_interface_packets.ToIp.Parameters _ =>
       interface.Used.unanswered_loop now { self with link := l }
   | fictionet_core.layer.Pulled.Taken =>
@@ -82,7 +84,8 @@ partial_fixpoint
     Visibility: public -/
 def interface.Used.unanswered
   {D : Type _} (self : interface.Used D) (now : Std.U64) :
-  Result ((Option fictionet_core.addresses.Address) × (interface.Used D))
+  Result ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × (interface.Used D))
   := do
   let (o, t, l, i, ga, l1, c, i1, i2, b, b1) ←
     interface.Used.unanswered_loop now self

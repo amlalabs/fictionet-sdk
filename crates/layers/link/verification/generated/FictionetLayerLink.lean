@@ -132,6 +132,7 @@ public import FictionetLayerLink.Groups.discovery_Link_apply6
 public import FictionetLayerLink.Groups.discovery_Link_neighbour_timer
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
+public import FictionetLayerLink.Groups.discovery_Link_no_source_place
 public import FictionetLayerLink.Groups.discovery_Link_unsendable6
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.discovery_Link_dad_timer

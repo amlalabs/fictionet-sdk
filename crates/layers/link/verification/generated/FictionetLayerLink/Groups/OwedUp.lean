@@ -28,6 +28,7 @@ inductive OwedUp where
 | Address : fictionet_interface_packets.AddressReport → OwedUp
 | Parameters : fictionet_interface_packets.LinkParameters → OwedUp
 | Unreachable : Std.U128 → OwedUp
+| NoSource : Std.U128 → OwedUp
 | GivenUp : Std.U128 → OwedUp
 | Unreachable4 : Std.U32 → OwedUp
 

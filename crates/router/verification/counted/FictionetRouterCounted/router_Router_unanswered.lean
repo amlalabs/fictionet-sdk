@@ -25,7 +25,8 @@ def router.Router.unanswered
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize) (ms : Std.U64)
   :
-  C ((Option fictionet_core.addresses.Address) × (router.Router Ports
+  C ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × (router.Router Ports
     Routes Slots R))
   := counted_do
   _root_.Counted.tick.{0}

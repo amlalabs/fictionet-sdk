@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.rules_Hop
@@ -17,6 +18,7 @@ public import FictionetRouter.Groups.queue_Queue_slot
 public import FictionetRouter.Groups.router_leaves_by
 public import FictionetRouter.Groups.table_leads_to
 public import FictionetRouter.Groups.router_Router_fail
+public import FictionetRouter.Groups.router_Router_no_source6
 public import FictionetRouter.Groups.router_Router_may_ask
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,8 +48,8 @@ def router.Router.end_waits_loop
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (lost : fictionet_core.addresses.Address)
-  (was_asked : Bool) (steps : Std.Usize) :
+  (port : Std.Usize) (lost : fictionet_core.addresses.Address) (tell : Bool)
+  (steps : Std.Usize) :
   Result (router.Router Ports Routes Slots R)
   := do
   match next with
@@ -68,8 +70,7 @@ def router.Router.end_waits_loop
             let (next2, self2) ←
               router.Router.fail roomRoomPortsPortInst
                 roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-                rulesRuleInst fictionet_stackdeviceDeviceInst self place
-                was_asked
+                rulesRuleInst fictionet_stackdeviceDeviceInst self place tell
             ok (self2, next2)
           else
             let next2 ←
@@ -83,7 +84,7 @@ def router.Router.end_waits_loop
       let steps1 ← steps + 1#usize
       router.Router.end_waits_loop roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-        fictionet_stackdeviceDeviceInst next1 self1 port lost was_asked steps1
+        fictionet_stackdeviceDeviceInst next1 self1 port lost tell steps1
     else ok self
 partial_fixpoint
 
@@ -97,16 +98,24 @@ def router.Router.end_waits
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  (lost : fictionet_core.addresses.Address) :
+  (lost : fictionet_core.addresses.Address)
+  (reason : fictionet_interface_packets.UnreachableReason) :
   Result (router.Router Ports Routes Slots R)
   := do
-  let was_asked ←
-    router.Router.may_ask roomRoomPortsPortInst
-      roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-      fictionet_stackdeviceDeviceInst self port lost
+  let tell ←
+    match reason with
+    | fictionet_interface_packets.UnreachableReason.NoAnswer =>
+      router.Router.may_ask roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+        fictionet_stackdeviceDeviceInst self port lost
+    | fictionet_interface_packets.UnreachableReason.NoSource =>
+      router.Router.no_source6 roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+        fictionet_stackdeviceDeviceInst self port
+    | fictionet_interface_packets.UnreachableReason.PlaceNeeded => ok false
   let next ← queue.Queue.impl.first roomRoomSlotsSlotInst self.queue
   router.Router.end_waits_loop roomRoomPortsPortInst
     roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-    fictionet_stackdeviceDeviceInst next self port lost was_asked 0#usize
+    fictionet_stackdeviceDeviceInst next self port lost tell 0#usize
 
 end fictionet_router

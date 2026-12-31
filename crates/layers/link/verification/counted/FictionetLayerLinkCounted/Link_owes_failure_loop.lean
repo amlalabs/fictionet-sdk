@@ -33,6 +33,7 @@ def Link.owes_failure_loop
         | OwedUp.Address _ => _root_.Counted.C.pure false
         | OwedUp.Parameters _ => _root_.Counted.C.pure false
         | OwedUp.Unreachable _ => _root_.Counted.C.pure false
+        | OwedUp.NoSource _ => _root_.Counted.C.pure false
         | OwedUp.GivenUp _ => _root_.Counted.C.pure false
         | OwedUp.Unreachable4 failed =>
           counted_do
@@ -43,6 +44,10 @@ def Link.owes_failure_loop
         | OwedUp.Address _ => _root_.Counted.C.pure false
         | OwedUp.Parameters _ => _root_.Counted.C.pure false
         | OwedUp.Unreachable failed =>
+          counted_do
+          let i3 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
+          _root_.Counted.C.pure (decide (failed = i3))
+        | OwedUp.NoSource failed =>
           counted_do
           let i3 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
           _root_.Counted.C.pure (decide (failed = i3))

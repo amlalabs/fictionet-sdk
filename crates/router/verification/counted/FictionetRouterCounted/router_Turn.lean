@@ -34,7 +34,7 @@ def router.Router.turn
   match o with
   | none => _root_.Counted.C.pure router.Turn.Later
   | some used =>
-    if at_once && (¬ used.is_blocked)
+    if (at_once && (¬ used.is_blocked)) && (used.link.owed_up_len = 0#usize)
     then
       let i ←
         table.Table.now_ms roomRoomPortsPortInst

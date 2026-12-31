@@ -234,6 +234,8 @@ public import FictionetRouter.Groups.interface_Port_new
 public import FictionetRouter.Groups.interface_Used_next_poll
 public import FictionetRouter.Groups.interface_Used_impl_device_mtu
 public import FictionetRouter.Groups.interface_Used_may_ask
+public import FictionetRouter.Groups.interface_Used_no_source6
+public import FictionetRouter.Groups.interface_Used_known6_loop
 public import FictionetRouter.Groups.interface_Used_unanswered_loop
 public import FictionetRouter.Groups.Error_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.Error_Insts_CoreMarkerStructuralPartialEq
@@ -273,7 +275,9 @@ public import FictionetRouter.Groups.router_LAST_MS
 public import FictionetRouter.Groups.router_Came
 public import FictionetRouter.Groups.router_Router_send_own_loop
 public import FictionetRouter.Groups.router_Router_serve
+public import FictionetRouter.Groups.router_has6_loop
 public import FictionetRouter.Groups.router_Router_fail
+public import FictionetRouter.Groups.router_Router_no_source6
 public import FictionetRouter.Groups.router_Router_may_ask
 public import FictionetRouter.Groups.router_Router_end_waits_loop
 public import FictionetRouter.Groups.router_Router_unanswered

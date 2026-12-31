@@ -2,8 +2,10 @@
 module
 public import FictionetRouter.Groups.router_Router_run_timers_loop
 import all FictionetRouter.Groups.router_Router_run_timers_loop
+public import FictionetRouterCounted.interface_Used_known6_loop
 public import FictionetRouterCounted.router_Router_end_waits_loop
 public import FictionetRouterCounted.router_Router_unanswered
+public import FictionetRouterCounted.router_has6_loop
 public import FictionetRouterCounted.table_Table_now_ms
 public import FictionetRouterCounted.table_Table_port_mut
 public import CoreProofs.Lemmas.CountedBound
@@ -26,7 +28,7 @@ def router.Router.run_timers_loop
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (ms : Std.U64) (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  :
+  (known6 : Array Std.U128 8#usize) :
   C (router.Router Ports Routes Slots R)
   := counted_do
   let (o, self1) ←
@@ -35,15 +37,38 @@ def router.Router.run_timers_loop
       fictionet_stackdeviceDeviceInst self port ms
   match o with
   | none => _root_.Counted.C.pure self1
-  | some hop =>
+  | some p =>
     _root_.Counted.tick.{0}
-    let self2 ←
-      router.Router.end_waits roomRoomPortsPortInst
+    let (hop, reason) := p
+    let b ←
+      match reason with
+      | fictionet_interface_packets.UnreachableReason.NoAnswer => _root_.Counted.C.pure false
+      | fictionet_interface_packets.UnreachableReason.NoSource => _root_.Counted.C.pure true
+      | fictionet_interface_packets.UnreachableReason.PlaceNeeded => _root_.Counted.C.pure false
+    if b
+    then
+      let b1 ← router.has6 known6 hop
+      if b1
+      then
+        router.Router.run_timers_loop roomRoomPortsPortInst
+          roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+          fictionet_stackdeviceDeviceInst ms self1 port known6
+      else
+        let self2 ←
+          router.Router.end_waits roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst self1 port hop reason
+        router.Router.run_timers_loop roomRoomPortsPortInst
+          roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+          fictionet_stackdeviceDeviceInst ms self2 port known6
+    else
+      let self2 ←
+        router.Router.end_waits roomRoomPortsPortInst
+          roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+          fictionet_stackdeviceDeviceInst self1 port hop reason
+      router.Router.run_timers_loop roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-        fictionet_stackdeviceDeviceInst self1 port hop
-    router.Router.run_timers_loop roomRoomPortsPortInst
-      roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-      fictionet_stackdeviceDeviceInst ms self2 port
+        fictionet_stackdeviceDeviceInst ms self2 port known6
 partial_fixpoint
 
 def router.Router.run_timers
@@ -57,24 +82,38 @@ def router.Router.run_timers
   C (router.Router Ports Routes Slots R)
   := counted_do
   _root_.Counted.tick.{0}
+  let countedLength8 : Std.Usize := 8#usize
   let ms ←
     table.Table.now_ms roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst
       self.table
   let (o, port_mut_back) ←
     table.Table.port_mut roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst
       self.table port
-  let t ←
+  let (t, known6) ←
     match o with
-    | none => _root_.Counted.C.pure (port_mut_back none)
+    | none =>
+      let known61 := Array.repeat countedLength8 0#u128
+      let t1 := port_mut_back none
+      _root_.Counted.C.pure (t1, known61)
     | some used =>
-      if used.is_blocked
+      counted_do
+      let (i, b) ←
+        if used.is_blocked
+        then _root_.Counted.C.pure (0#u64, false)
+        else _root_.Counted.C.pure (used.wake, used.is_blocked)
+      if used.link.owed_up_len != 0#usize
       then
-        _root_.Counted.C.pure (port_mut_back (some
-          { used with wake := 0#u64, is_blocked := false }))
-      else _root_.Counted.C.pure (port_mut_back o)
+        let known61 ←
+          interface.Used.known6 { used with wake := i, is_blocked := b }
+        let t1 := port_mut_back (some { used with wake := i, is_blocked := b })
+        _root_.Counted.C.pure (t1, known61)
+      else
+        let known61 := Array.repeat countedLength8 0#u128
+        let t1 := port_mut_back (some { used with wake := i, is_blocked := b })
+        _root_.Counted.C.pure (t1, known61)
   router.Router.run_timers_loop roomRoomPortsPortInst
     roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-    fictionet_stackdeviceDeviceInst ms { self with table := t } port
+    fictionet_stackdeviceDeviceInst ms { self with table := t } port known6
 
 theorem router.Router.run_timers_loop.up
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
@@ -84,14 +123,15 @@ theorem router.Router.run_timers_loop.up
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (ms : Std.U64) (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-   :
-    Up (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) := by
+  (known6 : Array Std.U128 8#usize)  :
+    Up (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) := by
   have := @fictionet_router.Counted.router.Router.unanswered.up
+  have := @fictionet_router.Counted.router.has6.up
   have := @fictionet_router.Counted.router.Router.end_waits.up
   apply (up_iff_okThen _ _).mpr
   revert self
   apply fictionet_router.router.Router.run_timers_loop.fixpoint_induct (motive := fun countedF => ∀ self,
-    OkThen (countedF self) (fun countedR => ∃ countedC, (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port).run = ok (countedR, countedC)))
+    OkThen (countedF self) (fun countedR => ∃ countedC, (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -110,14 +150,15 @@ theorem router.Router.run_timers_loop.down
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (ms : Std.U64) (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-   :
-    Down (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) := by
+  (known6 : Array Std.U128 8#usize)  :
+    Down (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) := by
   have := @fictionet_router.Counted.router.Router.unanswered.down
+  have := @fictionet_router.Counted.router.has6.down
   have := @fictionet_router.Counted.router.Router.end_waits.down
   apply (down_iff_okThen _ _).mpr
   revert self
   apply router.Router.run_timers_loop.fixpoint_induct (motive := fun countedG => ∀ self,
-    OkThen (countedG self).run (fun countedP => fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port = ok countedP.1))
+    OkThen (countedG self).run (fun countedP => fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6 = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -136,9 +177,9 @@ theorem router.Router.run_timers_loop.erase
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (ms : Std.U64) (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-   :
-    Erases (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) :=
-  Erases.of (router.Router.run_timers_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port) (router.Router.run_timers_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port)
+  (known6 : Array Std.U128 8#usize)  :
+    Erases (fictionet_router.router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) (router.Router.run_timers_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) :=
+  Erases.of (router.Router.run_timers_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6) (router.Router.run_timers_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ms self port known6)
 
 theorem router.Router.run_timers.up
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
@@ -151,6 +192,7 @@ theorem router.Router.run_timers.up
     Up (fictionet_router.router.Router.run_timers roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port) (router.Router.run_timers roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port) := by
   have := @fictionet_router.Counted.table.Table.now_ms.up
   have := @fictionet_router.Counted.table.Table.port_mut.up
+  have := @fictionet_router.Counted.interface.Used.known6.up
   have := @fictionet_router.Counted.router.Router.run_timers_loop.up
   unfold fictionet_router.router.Router.run_timers router.Router.run_timers
   count_walk
@@ -166,6 +208,7 @@ theorem router.Router.run_timers.down
     Down (fictionet_router.router.Router.run_timers roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port) (router.Router.run_timers roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port) := by
   have := @fictionet_router.Counted.table.Table.now_ms.down
   have := @fictionet_router.Counted.table.Table.port_mut.down
+  have := @fictionet_router.Counted.interface.Used.known6.down
   have := @fictionet_router.Counted.router.Router.run_timers_loop.down
   unfold fictionet_router.router.Router.run_timers router.Router.run_timers
   count_walk

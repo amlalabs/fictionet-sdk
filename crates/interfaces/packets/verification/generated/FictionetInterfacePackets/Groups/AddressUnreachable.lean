@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +25,7 @@ namespace fictionet_interface_packets
     Visibility: public -/
 structure AddressUnreachable (B : Type _) where
   next_hop : fictionet_core.addresses.Address
-  silent : Bool
+  reason : UnreachableReason
   packet : B
 
 end fictionet_interface_packets

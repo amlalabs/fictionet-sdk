@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfacePackets.Groups.UnreachableReason
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.rules_Hop
@@ -39,7 +40,8 @@ def router.Router.unanswered
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize) (ms : Std.U64)
   :
-  Result ((Option fictionet_core.addresses.Address) × (router.Router Ports
+  Result ((Option (fictionet_core.addresses.Address ×
+    fictionet_interface_packets.UnreachableReason)) × (router.Router Ports
     Routes Slots R))
   := do
   let (o, port_mut_back) ←

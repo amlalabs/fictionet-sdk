@@ -8,6 +8,7 @@ public import FictionetRouterCounted.queue_Queue_len
 public import FictionetRouterCounted.queue_Queue_slot
 public import FictionetRouterCounted.router_Router_fail
 public import FictionetRouterCounted.router_Router_may_ask
+public import FictionetRouterCounted.router_Router_no_source6
 public import FictionetRouterCounted.router_leaves_by
 public import FictionetRouterCounted.table_leads_to
 public import CoreProofs.Lemmas.CountedBound
@@ -30,8 +31,8 @@ def router.Router.end_waits_loop
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (lost : fictionet_core.addresses.Address)
-  (was_asked : Bool) (steps : Std.Usize) :
+  (port : Std.Usize) (lost : fictionet_core.addresses.Address) (tell : Bool)
+  (steps : Std.Usize) :
   C (router.Router Ports Routes Slots R)
   := counted_do
   match next with
@@ -53,8 +54,7 @@ def router.Router.end_waits_loop
             let (next2, self2) ←
               router.Router.fail roomRoomPortsPortInst
                 roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-                rulesRuleInst fictionet_stackdeviceDeviceInst self place
-                was_asked
+                rulesRuleInst fictionet_stackdeviceDeviceInst self place tell
             _root_.Counted.C.pure (self2, next2)
           else
             let next2 ←
@@ -68,7 +68,7 @@ def router.Router.end_waits_loop
       let steps1 ← _root_.Counted.lift (steps + 1#usize)
       router.Router.end_waits_loop roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-        fictionet_stackdeviceDeviceInst next1 self1 port lost was_asked steps1
+        fictionet_stackdeviceDeviceInst next1 self1 port lost tell steps1
     else _root_.Counted.C.pure self
 partial_fixpoint
 
@@ -80,18 +80,26 @@ def router.Router.end_waits
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  (lost : fictionet_core.addresses.Address) :
+  (lost : fictionet_core.addresses.Address)
+  (reason : fictionet_interface_packets.UnreachableReason) :
   C (router.Router Ports Routes Slots R)
   := counted_do
   _root_.Counted.tick.{0}
-  let was_asked ←
-    router.Router.may_ask roomRoomPortsPortInst
-      roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-      fictionet_stackdeviceDeviceInst self port lost
+  let tell ←
+    match reason with
+    | fictionet_interface_packets.UnreachableReason.NoAnswer =>
+      router.Router.may_ask roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+        fictionet_stackdeviceDeviceInst self port lost
+    | fictionet_interface_packets.UnreachableReason.NoSource =>
+      router.Router.no_source6 roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
+        fictionet_stackdeviceDeviceInst self port
+    | fictionet_interface_packets.UnreachableReason.PlaceNeeded => _root_.Counted.C.pure false
   let next ← queue.Queue.impl.first roomRoomSlotsSlotInst self.queue
   router.Router.end_waits_loop roomRoomPortsPortInst
     roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-    fictionet_stackdeviceDeviceInst next self port lost was_asked 0#usize
+    fictionet_stackdeviceDeviceInst next self port lost tell 0#usize
 
 theorem router.Router.end_waits_loop.up
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
@@ -101,9 +109,9 @@ theorem router.Router.end_waits_loop.up
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (lost : fictionet_core.addresses.Address)
-  (was_asked : Bool) (steps : Std.Usize)  :
-    Up (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) := by
+  (port : Std.Usize) (lost : fictionet_core.addresses.Address) (tell : Bool)
+  (steps : Std.Usize)  :
+    Up (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) := by
   have := @fictionet_router.Counted.queue.Queue.len.up
   have := @fictionet_router.Counted.queue.Queue.slot.up
   have := @fictionet_router.Counted.router.leaves_by.up
@@ -113,7 +121,7 @@ theorem router.Router.end_waits_loop.up
   apply (up_iff_okThen _ _).mpr
   revert next self steps
   apply fictionet_router.router.Router.end_waits_loop.fixpoint_induct (motive := fun countedF => ∀ next self steps,
-    OkThen (countedF next self steps) (fun countedR => ∃ countedC, (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps).run = ok (countedR, countedC)))
+    OkThen (countedF next self steps) (fun countedR => ∃ countedC, (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps).run = ok (countedR, countedC)))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -132,9 +140,9 @@ theorem router.Router.end_waits_loop.down
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (lost : fictionet_core.addresses.Address)
-  (was_asked : Bool) (steps : Std.Usize)  :
-    Down (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) := by
+  (port : Std.Usize) (lost : fictionet_core.addresses.Address) (tell : Bool)
+  (steps : Std.Usize)  :
+    Down (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) := by
   have := @fictionet_router.Counted.queue.Queue.len.down
   have := @fictionet_router.Counted.queue.Queue.slot.down
   have := @fictionet_router.Counted.router.leaves_by.down
@@ -144,7 +152,7 @@ theorem router.Router.end_waits_loop.down
   apply (down_iff_okThen _ _).mpr
   revert next self steps
   apply router.Router.end_waits_loop.fixpoint_induct (motive := fun countedG => ∀ next self steps,
-    OkThen (countedG next self steps).run (fun countedP => fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps = ok countedP.1))
+    OkThen (countedG next self steps).run (fun countedP => fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps = ok countedP.1))
   · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -163,10 +171,10 @@ theorem router.Router.end_waits_loop.erase
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (lost : fictionet_core.addresses.Address)
-  (was_asked : Bool) (steps : Std.Usize)  :
-    Erases (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) :=
-  Erases.of (router.Router.end_waits_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps) (router.Router.end_waits_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost was_asked steps)
+  (port : Std.Usize) (lost : fictionet_core.addresses.Address) (tell : Bool)
+  (steps : Std.Usize)  :
+    Erases (fictionet_router.router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) (router.Router.end_waits_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) :=
+  Erases.of (router.Router.end_waits_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps) (router.Router.end_waits_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst next self port lost tell steps)
 
 theorem router.Router.end_waits.up
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
@@ -176,9 +184,11 @@ theorem router.Router.end_waits.up
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  (lost : fictionet_core.addresses.Address)  :
-    Up (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) := by
+  (lost : fictionet_core.addresses.Address)
+  (reason : fictionet_interface_packets.UnreachableReason)  :
+    Up (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) := by
   have := @fictionet_router.Counted.router.Router.may_ask.up
+  have := @fictionet_router.Counted.router.Router.no_source6.up
   have := @fictionet_router.Counted.queue.Queue.impl.first.up
   have := @fictionet_router.Counted.router.Router.end_waits_loop.up
   unfold fictionet_router.router.Router.end_waits router.Router.end_waits
@@ -192,9 +202,11 @@ theorem router.Router.end_waits.down
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  (lost : fictionet_core.addresses.Address)  :
-    Down (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) := by
+  (lost : fictionet_core.addresses.Address)
+  (reason : fictionet_interface_packets.UnreachableReason)  :
+    Down (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) := by
   have := @fictionet_router.Counted.router.Router.may_ask.down
+  have := @fictionet_router.Counted.router.Router.no_source6.down
   have := @fictionet_router.Counted.queue.Queue.impl.first.down
   have := @fictionet_router.Counted.router.Router.end_waits_loop.down
   unfold fictionet_router.router.Router.end_waits router.Router.end_waits
@@ -208,8 +220,9 @@ theorem router.Router.end_waits.erase
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) (port : Std.Usize)
-  (lost : fictionet_core.addresses.Address)  :
-    Erases (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) :=
-  Erases.of (router.Router.end_waits.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost) (router.Router.end_waits.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost)
+  (lost : fictionet_core.addresses.Address)
+  (reason : fictionet_interface_packets.UnreachableReason)  :
+    Erases (fictionet_router.router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) (router.Router.end_waits roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) :=
+  Erases.of (router.Router.end_waits.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason) (router.Router.end_waits.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self port lost reason)
 
 end fictionet_router.Counted

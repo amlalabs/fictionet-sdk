@@ -7,8 +7,8 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_Link_forget6
-public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
+public import FictionetLayerLink.Groups.discovery_Link_no_source_place
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,7 +57,7 @@ def discovery.Link.unsendable6
   if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2
   then
     let (b3, self1) ←
-      discovery.Link.give_up_place memoryMemoryInst self
+      discovery.Link.no_source_place memoryMemoryInst self
         { n with want_ns := s1 }
     if b3
     then discovery.Link.forget6 memoryMemoryInst self1 place
