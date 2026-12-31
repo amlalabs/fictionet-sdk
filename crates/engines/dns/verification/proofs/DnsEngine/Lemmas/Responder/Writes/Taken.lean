@@ -2,6 +2,7 @@ import Dns.Facts.DecodedLength
 import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Lemmas.Responder.UndecodedBase
 import DnsEngine.Lemmas.Responder.Writes.Answer
+import DnsEngine.Lemmas.Responder.Writes.Kind
 
 /-! # The query that is looked up
 
@@ -129,5 +130,35 @@ theorem question_taken (hlaw : DnsResponderArena.MemoryLawful MI) (good : DnsRes
     opt_none := reads.opt_none, opt_some := reads.opt_some, stage_ref := lawful.write_back _ sameLength, qname_len := length
     stage_len_eq := fun _ isView => by rw [view, ok.injEq] at isView; exact isView ▸ sameLength
     qname_at := atFront }⟩
+
+/-- What the server read shows nothing wrong with the form of the query. -/
+structure WellFormed (Q : responder.read.Query) : Prop where
+  whole : Q.whole = true
+  opcode : responder.read.Query.opcode Q = ok 0#u16
+  one : Q.qdcount = 1#u16
+  version {opt versionOk} (version : Version Q opt versionOk) : versionOk = true
+
+theorem Asks.wellFormed {m : Dns.Message} {qn : Dns.Question} (asks : Asks query m qn) (short : query.val.length + 65600 ≤ Usize.max)
+    (read : responder.read.read query = ok Q) : WellFormed Q := by
+  obtain ⟨_, _, reads⟩ := DnsResponderBare.decoded_reads query short m asks.read asks.qr
+  cases DnsEffect.Lib.ok_inj (read.symm.trans reads.ok_eq)
+  obtain ⟨op, opcode, isOpcode⟩ := DnsEffect.Responder.Read.opcode_answers Q
+  obtain rfl : op = 0#u16 := UScalar.eq_of_val_eq (isOpcode.trans (reads.opcode_val.trans asks.standard))
+  refine ⟨reads.whole_true, opcode, UScalar.eq_of_val_eq (reads.qdcount_val.trans (by rw [asks.one]; rfl)), fun version => ?_⟩
+  cases version with
+  | none => rfl
+  | some hasOpt read =>
+    cases isOpt : m.opt? with
+    | none => rw [(reads.opt_none isOpt).2] at hasOpt; cases hasOpt
+    | some o =>
+      obtain ⟨-, _, isOpt', -, isVersion, -⟩ := reads.opt_some o isOpt
+      cases hasOpt.symm.trans isOpt'
+      obtain ⟨_, read', value⟩ := DnsResponderBare.version_val _
+      cases DnsEffect.Lib.ok_inj (read.symm.trans read')
+      exact decide_eq_true (UScalar.eq_of_val_eq (value.trans (isVersion.trans (asks.version o isOpt))))
+
+theorem _root_.DnsResponderLookupDone.QuestionTaken.asks {m : Dns.Message} {q : Dns.Question} {asked : responder.read.Asked}
+    {t : S} {len : Usize} {st : Slice U8} (taken : QuestionTaken MI config s query m q Q asked t len st) : Asks query m q :=
+  ⟨taken.decode, taken.qr_false, taken.question_eq, taken.opcode_zero, taken.opt_version_zero⟩
 
 end DnsResponderWrites

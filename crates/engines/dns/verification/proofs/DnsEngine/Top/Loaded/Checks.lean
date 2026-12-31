@@ -150,7 +150,7 @@ theorem record_ok_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : Sto
     have below := there.elim (·.2.1) (·.2.1.1)
     exact absurd ((placed place).2.mpr (stands.owner ▸ below)) (by simp)
   | blocked _ _ isBlocked =>
-    obtain ⟨_, mem, below⟩ := blocked_below MI hlaw good (rest := []) valid here isBlocked
+    obtain ⟨_, mem, below⟩ := (is_blocked_iff MI hlaw good (rest := []) valid here isBlocked).mp rfl
     exact .inr ⟨r, stands, .blocked mem (stands.owner ▸ below)⟩
   | rules _ _ _ rules =>
     cases rules with

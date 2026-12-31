@@ -1,5 +1,4 @@
 import DnsEngine.Lemmas.Responder.Lookup.All.Allowed
-import DnsEngine.Lemmas.Responder.Lookup.Full.Inside
 import DnsEngine.Lemmas.Responder.Lookup.Full.Tells
 import DnsEngine.Lemmas.Responder.Writes.Cause
 import DnsEngine.Top.Loaded.OutOfRoom
@@ -68,6 +67,17 @@ theorem Tables.not_given (tables : Tables MI udp loads s) (refuses : Refuses (da
     obtain ⟨z, isZone, origin, isClass⟩ := tables.zone_of mem
     exact none z isZone (isClass.trans same) (origin ▸ below)
 
+/-- The server refuses all that it does not give. -/
+theorem Tables.refuses (tables : Tables MI udp loads s) (notGiven : NotGiven loads qn) : Refuses (dataOf MI s).zones qn := by
+  cases notGiven with
+  | transfer type => exact .transfer type.symm
+  | everyClass rclass => exact .noData fun data => data.ne_any rclass
+  | outside none =>
+    refine .outside fun z isZone rclass below => ?_
+    obtain ⟨loaded, mem, same⟩ := List.mem_map.mp (tables.zones ▸ List.mem_map_of_mem (f := fun z : HeldZone => (z.1.origin, z.2.1)) isZone)
+    obtain ⟨origin, isClass⟩ := Prod.mk.inj same
+    exact none loaded mem (isClass.trans rclass) (origin ▸ below)
+
 /-- A query whose lookup fails asks for what the server gives, and for more than there is room for. -/
 theorem Tables.out_of_room (tables : Tables MI udp loads s) (seats : Seats MI s most) (standard : q.header.opcode.val = Dns.Opcode.query)
     (version : ∀ opt, q.opt? = some opt → opt.version.val = 0) (one : q.question = [qn]) (valid : qn.qname.Valid)
@@ -80,13 +90,7 @@ theorem Tables.out_of_room (tables : Tables MI udp loads s) (seats : Seats MI s 
   have isQuestion : qn ∈ q.question := by simp [one]
   refine ⟨standard, fun qn' mem => ?_, stops.leads kept formed one, ?_, fun full owed => ?_⟩
   · obtain rfl := List.mem_singleton.mp (one ▸ mem)
-    rintro (transfer | everyClass | none)
-    · exact tooMany.notTransfer transfer.symm
-    · exact tooMany.rclass.ne_any everyClass
-    · obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept
-      obtain ⟨loaded, mem, same⟩ := List.mem_map.mp (tables.zones ▸ List.mem_map_of_mem (f := fun z : HeldZone => (z.1.origin, z.2.1)) isZone)
-      obtain ⟨origin, isClass⟩ := Prod.mk.inj same
-      exact none loaded mem (isClass.trans rclass) (origin ▸ below)
+    exact fun notGiven => tooMany.gives seats kept (tables.refuses notGiven)
   · obtain ⟨full, all⟩ := exists_all (p := authority (dataOf MI s) udp) kept formed isQuestion valid.2
     exact ⟨full, all.full_ok (stocked_of good) one valid.2 tooMany.rclass.ne_any (fun is => tooMany.notTransfer (.inr is)) noLoop rfl
       (by simp [authority, standard]) _, all.tells kept isQuestion, all.answers⟩

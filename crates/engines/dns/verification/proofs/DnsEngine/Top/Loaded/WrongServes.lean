@@ -61,7 +61,8 @@ theorem reply_of {outcome : responder.Outcome} {query : Dns.Bytes} {code : Fin (
 /-- Without room, the reply is a server failure that the RFCs allow. -/
 theorem failure_of {code : Fin (2 ^ 4)} {asked : Dns.Message} (read : Dns.decodeLenient (Dns.Encode.message asked) = .ok asked)
     (one : Dns.deframe (wireOf (octets (Dns.tcpFrame (Dns.Encode.message asked))).val) = ([Dns.Encode.message asked], []))
-    (small : (Dns.Encode.message (empty code)).length ≤ 510) (serves : ServesWhatItAnswers (server (.NoRoom 600#usize) (Dns.Encode.message asked) code)) :
+    (small : (Dns.Encode.message (empty code)).length ≤ 510)
+    (serves : ServesWhatItAnswers (server (.NoRoom 600#usize) (Dns.Encode.message asked) code)) :
     ∃ data full reply, Allowed (authority data 512) (.tcp 0) asked full reply (Dns.Encode.message (empty code)) ∧
       reply.rcode = Dns.Rcode.servFail := by
   obtain ⟨_, isQuery, comes⟩ := reply_of one small serves
@@ -90,7 +91,7 @@ theorem failing_refuted : ¬ ServesWhatItAnswers (server (.Reply (said 5).len) q
 theorem refusing_refuted : ¬ ServesWhatItAnswers (server (.NoRoom 600#usize) query 5) := fun serves => by
   obtain ⟨_, _, _, allowed, isFailure⟩ := failure_of (asked := question) (by decide +kernel) (by decide +kernel) (by decide +kernel) serves
   have sent : wireOf ((said 5).val.take (said 5).len.val) = Dns.Encode.message (empty 5) := by decide +kernel
-  exact absurd ((read_code (.inr rfl) (sent ▸ allowed)).symm.trans isFailure) (by decide)
+  exact absurd ((read_code (sent ▸ allowed)).symm.trans isFailure) (by decide)
 
 theorem talking_refuted : ¬ ServesWhatItAnswers (server .Dropped query 2) := fun serves => by
   obtain ⟨_, -, comes⟩ := reply_of (query := query) (by decide +kernel) (by decide +kernel) serves

@@ -276,7 +276,7 @@ theorem done_outsideFirst (hlaw : DnsResponderArena.MemoryLawful MI)
     · exact .refused (by rw [hrp]; rfl) hf
     · refine .missing (by rw [hrp]; rfl) (by rw [hLA]; exact hW.fresh MI hlaw (Or.inl hf)) (.inr ⟨?_, fun zd hzd hzc => ?_⟩)
       · obtain rfl := DnsEffect.Lib.ok_inj (hst.symm.trans hst')
-        exact blocked_below MI hlaw (hW.ainv.good.toW MI none) hW.named.1 hx hbl
+        exact (is_blocked_iff MI hlaw (hW.ainv.good.toW MI none) hW.named.1 hx hbl).mp rfl
       · exact hnc zd (by rw [hW.zones]; exact hzd) (by rw [hzc, hW.qclass])
   · intro _ ⟨zd, hzd, hzc, hc⟩
     exact absurd hc.1 (hnc zd (by rw [hW.zones]; exact hzd) (by rw [hzc, hW.qclass]))

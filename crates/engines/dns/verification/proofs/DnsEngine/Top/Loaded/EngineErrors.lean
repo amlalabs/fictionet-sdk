@@ -1,15 +1,14 @@
-import DnsEngine.Lemmas.Responder.Writes.Rcode
-import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.FromLoads
 import DnsEngine.Top.Loaded.HasRoom
+import DnsEngine.Top.Loaded.ReplyKind
 import DnsEngine.Top.Loaded.Room
 
 /-! # The server that runs fails for a loop, or for want of room
 
-The reply that the call finishes has a cause for its RCODE (`reply_ends`, `Cause`). -/
+The reply that the call finishes has a cause for its RCODE (`reply_kind`, `Cause`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun DnsResponderFinish DnsResponderWrites DnsResponderFull
+open DnsResponderRun DnsResponderWrites DnsResponderFull
 
 set_option autoImplicit false
 
@@ -46,16 +45,8 @@ theorem engine_errs_for_loop_or_room (hlaw : DnsResponderArena.MemoryLawful MI) 
         · exact .inl (loops.into one)
         · have valid := Dns.Wire.decode_question_names read _ (one ▸ List.mem_singleton_self _)
           exact .inr (held.out_of_room (room_left hlaw given).seats standard version one valid loops (why.resolve_left loops))
-  cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short (query_of_reply run) run with
-  | missing missing => cases DnsEffect.Lib.ok_inj (missing.symm.trans run)
-  | replies sends cause =>
-    obtain ⟨_, sent, -, -, chosen, fits, answers⟩ := sends.sendable.as_needed hlaw on
-    obtain ⟨_, _, _, finish, said, -⟩ := answers isOut.short
-    cases DnsEffect.Lib.ok_inj ((sends.run finish).symm.trans run)
-    cases said with | whole wrote =>
-    obtain ⟨_, -, -, -, -, encodes, -⟩ := allowed.cut
-    rw [wrote.octets] at encodes
-    rwa [rcode_sent fits encodes, rcode_chosen sends.sendable.rcode chosen]
+  obtain ⟨_, _, _, _, _, isCode, cause, -⟩ := reply_kind hlaw good isQuery isOut run allowed
+  exact isCode ▸ cause
 
 /-- Whatever a program loaded, a reply says REFUSED or SERVFAIL only for a reason. -/
 theorem engine_errs (hlaw : DnsResponderArena.MemoryLawful MI) : ErrsForAReason (engine MI) :=

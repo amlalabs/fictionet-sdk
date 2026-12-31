@@ -40,20 +40,21 @@ def loads : Loads := ⟨[(0#usize, zone)], [], []⟩
 theorem loaded (code : Fin (2 ^ 4)) : Given (server code) room 512 loads () := .zone (loads := ⟨[], [], []⟩) (s := ()) (.made trivial) origin_ok rfl
 
 /-- The program reads the RCODE that was sent. -/
-theorem read_code {code : Fin (2 ^ 4)} (isCode : code = 2 ∨ code = 5) {p : Dns.Run.Responder} {on : Dns.Transport} {full reply : Dns.Message}
+theorem read_code {code : Fin (2 ^ 4)} {p : Dns.Run.Responder} {on : Dns.Transport} {full reply : Dns.Message}
     (allowed : Allowed p on question full reply
       (wireOf ((octets (Dns.Encode.message (empty code))).val.take (octets (Dns.Encode.message (empty code))).len.val))) :
     reply.rcode = code.val := by
   obtain ⟨_, truncation⟩ := allowed.cut
   rw [Slice.len_val, List.take_of_length_le (by simp), wireOf_octets] at truncation
   obtain ⟨actual, read, canon⟩ := (DnsResponderSpec.truncation_iff.mp truncation).encodes.1
-  have sent : Dns.decode ((Dns.Encode.message (empty code)).take 512) = .ok (empty code) := by rcases isCode with rfl | rfl <;> decide +kernel
+  have sent : Dns.decode ((Dns.Encode.message (empty code)).take 512) = .ok (empty code) :=
+    (by decide +kernel : ∀ code : Fin (2 ^ 4), Dns.decode ((Dns.Encode.message (empty code)).take 512) = .ok (empty code)) code
   obtain rfl : empty code = actual := Except.ok.inj (sent.symm.trans read)
   simp only [Dns.Message.canon, Dns.Message.mk.injEq] at canon
   obtain ⟨header, -, -, -, additional⟩ := canon
   have none_ : reply.additional = [] := List.map_eq_nil_iff.mp additional.symm
   rw [Dns.Message.rcode, Dns.Message.opt?, none_, ← header]
-  rcases isCode with rfl | rfl <;> rfl
+  rfl
 
 /-- The server gives what the query asks for. -/
 theorem given {qn : Dns.Question} (isQuestion : qn ∈ question.question) : ¬ NotGiven loads qn := by
@@ -66,13 +67,13 @@ theorem given {qn : Dns.Question} (isQuestion : qn ∈ question.question) : ¬ N
 theorem refusing_refuted : ¬ ErrsForAReason (server 5) := fun errs =>
   have ⟨_, _, _, _, allowed, refused, _⟩ :=
     errs (loaded 5) (on := .Udp) (ask := .Never) (rustSlice_octets _) (rustSlice_octets []) rfl question_read
-  have ⟨_, isQuestion, reason⟩ := refused (read_code (.inr rfl) allowed)
+  have ⟨_, isQuestion, reason⟩ := refused (read_code allowed)
   given isQuestion reason
 
 theorem refusing_refuted_for_room : ¬ ErrsForLoopOrRoom (server 5) := fun errs =>
   have ⟨_, _, _, _, allowed, refused, _⟩ :=
     errs (loaded 5) (on := .Udp) (ask := .Never) (rustSlice_octets _) (rustSlice_octets []) rfl question_read
-  have ⟨_, isQuestion, reason⟩ := refused (read_code (.inr rfl) allowed)
+  have ⟨_, isQuestion, reason⟩ := refused (read_code allowed)
   given isQuestion reason
 
 /-! ## What the query leads to -/
@@ -151,7 +152,7 @@ theorem leads_to_one {data : Dns.Run.ServedData} (serves : Serves loads data) {t
 theorem failing_refuted : ¬ ErrsForLoopOrRoom (server 2) := fun errs => by
   obtain ⟨data, full, reply, serves, allowed, -, fails⟩ :=
     errs (loaded 2) (on := .Udp) (ask := .Never) (rustSlice_octets _) (rustSlice_octets []) rfl question_read
-  rcases fails (read_code (.inl rfl) allowed) with loop | reason
+  rcases fails (read_code allowed) with loop | reason
   · refine no_loop (fun z isZone r mem => ?_) loop
     rcases type_of_zone serves isZone mem with is | is <;> rw [is] <;> decide
   · obtain ⟨_, tells, once, more⟩ := reason.leads

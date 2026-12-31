@@ -103,13 +103,13 @@ theorem turn_says (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (eng
     | answered answer => exact .answer rfl answer
     | failed answer read error =>
       have writes := DnsResponderWrites.answer_writes hlaw (DnsResponderLookup.storeGood_rowsShort MI hlaw good) answer
-      obtain ⟨_, _, decoded, qr, one, standard, version⟩ :=
+      obtain ⟨_, _, asks⟩ :=
         DnsResponderWrites.stands_for_asked hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short isBuffer.short answer read error
       obtain ⟨_, fits, isFailure, octets, replies⟩ := DnsResponderWrites.failure_replies hlaw (writes.frame.good good) isQuery.short
-        (writes.length ▸ isBuffer.short) read error decoded qr one standard version
-      obtain ⟨_, _, allowed⟩ := allowed_of_replies (on := .Tcp) (replies _ (dataOf MI s) _) decoded
+        (writes.length ▸ isBuffer.short) read error asks
+      obtain ⟨_, _, allowed⟩ := allowed_of_replies (on := .Tcp) (replies _ (dataOf MI s) _) asks.read
       obtain ⟨_, -, -, -, -, encodes, -⟩ := allowed.cut
-      exact .failure rfl answer decoded held.serves (isUdp ▸ allowed) ((DnsResponderWrites.rcode_sent fits (octets ▸ encodes)).trans isFailure)
+      exact .failure rfl answer asks.read held.serves (isUdp ▸ allowed) ((DnsResponderWrites.rcode_sent fits (octets ▸ encodes)).trans isFailure)
 
 /-- Whatever a program loaded, `serve` says what `answer` says, or fails for want of room. -/
 theorem engine_serves_what_it_answers (hlaw : DnsResponderArena.MemoryLawful MI) : ServesWhatItAnswers (engine MI) := by

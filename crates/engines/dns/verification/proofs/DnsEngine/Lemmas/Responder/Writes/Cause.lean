@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Lookup.Full.Inside
 import DnsEngine.Lemmas.Responder.Lookup.Full.Lookup
 
 /-! # Why a reply is an error
@@ -33,6 +34,17 @@ structure TooMany (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
   /-- The one RRset that would answer ANY may have any TYPE, and none has room. -/
   each {most : Nat} (seats : Seats MI s most) (one : isOne (anyOf on) = true) (asksAny : qn.qtype.val = Dns.RRType.any) :
     ∀ row ∈ recordRows MI s, ∃ said n, Stops most (dataOf MI s).zones q qn (UsableNow MI s) (.One (some row.kind)) said n
+
+/-- Only a name that the server gives has too many records. -/
+theorem TooMany.gives {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X} {on : responder.Transport} {q : Dns.Message}
+    {qn : Dns.Question} {most : Nat} (tooMany : TooMany MI s on q qn) (seats : Seats MI s most)
+    (kept : DnsResponderLookupChain.WellKept (dataOf MI s).zones) : ¬ Refuses (dataOf MI s).zones qn := by
+  rintro (transfer | noData | outside)
+  · exact tooMany.notTransfer transfer
+  · exact noData tooMany.rclass
+  · obtain ⟨_, _, _, -, stops⟩ := tooMany.stops seats
+    obtain ⟨z, isZone, rclass, below⟩ := stops.inside kept
+    exact outside z isZone rclass below
 
 /-- What the RCODE of a reply to `query` says of the query. -/
 inductive Cause (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (on : responder.Transport) (query : Slice U8)

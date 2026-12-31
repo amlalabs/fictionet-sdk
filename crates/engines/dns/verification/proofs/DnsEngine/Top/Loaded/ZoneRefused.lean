@@ -143,7 +143,7 @@ theorem add_zone_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : Stor
   cases (DnsEffect.Responder.Store.add_zone_effect MI s zone _ s').mp run with
   | data bad => exact .noZone fun is => bad ⟨is.rclass, is.soaTtl⟩
   | blocked _ isBlocked =>
-    obtain ⟨_, mem, below⟩ := blocked_below MI hlaw goodW (rest := []) named.1 (by simpa [wireOf] using named.2) isBlocked
+    obtain ⟨_, mem, below⟩ := (is_blocked_iff MI hlaw goodW (rest := []) named.1 (by simpa [wireOf] using named.2) isBlocked).mp rfl
     exact .blocked mem below
   | misplaced _ _ place => exact .place (zone_place_refused hlaw goodW named.1 named.2 place)
   | noRoom placed room =>

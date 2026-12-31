@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Done
+import DnsEngine.Lemmas.Responder.Lookup.Outside
 import DnsEngine.Lemmas.Responder.Lookup.Returns.Lookup
 import DnsEngine.Lemmas.Responder.Writes.Cause
 import DnsEngine.Lemmas.Responder.Writes.Kind
@@ -52,8 +53,7 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
     (notTransfer : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)) :
     Ends MI s on query (fun truncate out => responder.resolve.Server.standard MI (staged0 s t) Q
       (echoReply Q.opt.isSome responder.write.NOERROR len asked (anyOf on)) on truncate out ask) := by
-  have kind {rp : responder.write.Reply} {an ns glue extra : List Dns.RR} : Kind MI s query rp an ns glue extra :=
-    .asked taken.decode taken.qr_false taken.question_eq taken.opcode_zero taken.opt_version_zero
+  have asks := taken.asks
   have good := taken.good
   obtain ⟨_, seats⟩ := seats_of good
   have valid := taken.name_valid
@@ -63,7 +63,8 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
     refine .replies ⟨sendable_echoed (rcode := responder.write.REFUSED) hlaw staged taken.stage_ref valid taken.qname_len taken.qname_at
       taken.kind_eq.symm taken.class_eq.symm (.inl (by rw [echoReply, DnsBuild.reply, DnsEffect.Responder.Write.REFUSED_val]; decide)),
       fun finish => (standard_effect ..).mpr (.refused (taken.class_eq ▸ data) finish)⟩
-      (.refused REFUSED_val taken.decode taken.question_eq (.noData data)) kind
+      (.refused REFUSED_val taken.decode taken.question_eq (.noData data))
+      (.asked asks fun _ => ⟨fun blocks => absurd blocks.rclass data, fun _ => REFUSED_val⟩)
   obtain ⟨r, s1, rp1, lookup⟩ := DnsResponderLookupReturns.lookups hlaw config s ask t len st q.qname Q.opt.isSome asked (anyOf on) good valid
     taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at
   have finished (same : r = .Ok .Done) : Finished MI (dataOf MI s).zones m q s1 rp1 := done_of_lookup hlaw taken seats (same ▸ lookup)
@@ -71,7 +72,8 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
     notTransfer, rclass := data
     stops := fun seats => stops_of_lookup hlaw taken seats (same ▸ lookup)
     each := fun seats one asksAny => stops_for_each hlaw taken seats asksAny one (same ▸ lookup) }
-  obtain ⟨s0, any, _, -, isOne, taken, follow⟩ := taken.last_run hlaw lookup
+  have kept := wellKept_of good
+  obtain ⟨s0, any, _, keeps, isOne, taken, follow⟩ := taken.last_run hlaw lookup
   have good := taken.good
   obtain ⟨-, empty, named⟩ :=
     lookup_start MI good valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at Q.opt.isSome asked any
@@ -85,8 +87,9 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
     have sendable := sendable_echoed (q := Q) (rcode := responder.write.SERVFAIL) (opt := Q.opt.isSome) (any := any) hlaw
       (moved.keeps.frame.good good) view valid taken.qname_len (front ▸ taken.qname_at) taken.kind_eq.symm taken.class_eq.symm
       (.inl (by rw [echoReply, DnsBuild.reply, DnsEffect.Responder.Write.SERVFAIL_val]; decide))
-    refine .replies ⟨sendable, fun finish => sends _ (by rw [failedOf_eq moved]; exact finish)⟩
-      (.failed SERVFAIL_val taken.decode taken.question_eq taken.opcode_zero taken.opt_version_zero (.inr ?_)) kind
+    suffices tooMany : TooMany MI s on m q from .replies ⟨sendable, fun finish => sends _ (by rw [failedOf_eq moved]; exact finish)⟩
+      (.failed SERVFAIL_val taken.decode taken.question_eq taken.opcode_zero taken.opt_version_zero (.inr tooMany))
+      (.asked asks fun refuses => (tooMany.gives seats kept refuses).elim)
     rcases r with (⟨a, l⟩ | _ | _) | _
     · exact absurd rfl (last a l)
     · -- The stage keeps room for the OPT record.
@@ -111,7 +114,15 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
       have is := isContent (Slice.new _)
       rw [← after.config_eq] at is
       refine .replies ⟨sendable_of_built hlaw built after.question (fun x isView => by rw [view, ok.injEq] at isView; exact isView ▸ room)
-        after.stage_max after.rows_pos rcode is.referral is.fits is.send is.rules, fun finish => sends _ finish⟩ ?_ kind
+        after.stage_max after.rows_pos rcode is.referral is.fits is.send is.rules, fun finish => sends _ finish⟩ ?_ (.asked asks ?_)
+      swap
+      · rintro (transfer | noData | outside)
+        · exact absurd transfer notTransfer
+        · exact absurd data noData
+        have ends := DnsResponderLookup.outside_follow hlaw taken (keeps.frame.data ▸ outside) follow
+        rw [show blockedNames MI s0 = blockedNames MI s from congrArg Dns.Run.ServedData.blocked keeps.frame.data] at ends
+        exact ⟨fun blocks => (congrArg UScalar.val (ends.1 blocks.below)).trans DnsEffect.Responder.Write.NXDOMAIN_val,
+          fun not => (congrArg UScalar.val (ends.2 fun below => not ⟨notTransfer, data, below⟩)).trans REFUSED_val⟩
       by_cases failed : rp1.rcode.val = Dns.Rcode.servFail
       · exact .failed failed taken.decode taken.question_eq taken.opcode_zero taken.opt_version_zero (.inl ((finished rfl).fails failed))
       by_cases refused : rp1.rcode.val = Dns.Rcode.refused
@@ -140,11 +151,12 @@ theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneCon
     ⟨DnsEffect.Responder.Write.BADVERS_val, some_⟩
   obtain ⟨st, back, lawful⟩ := hlaw.stage s.arenas.stage
   -- The reply has neither records nor a question.
-  have silent {Q op opt r rcode} (read : responder.read.read query = ok Q) (opcode : responder.read.Query.opcode Q = ok op)
+  have silent {Q op opt r rcode} (read : responder.read.read query = ok Q) (bad : ∀ {m qn}, ¬ Asks query m qn)
+      (opcode : responder.read.Query.opcode Q = ok op)
       (noEcho : echoB Q op = false) (empty : responder.write.Reply.empty opt = ok r) (same : opt = Q.opt_present) :
       Kind MI s query { r with rcode } [] [] [] [] := by
     have fields := (DnsEffect.Responder.Write.empty_effect _ _).mp empty
-    exact .form read fields.blocked
+    exact .form read bad fields.blocked
       ⟨st, none, lawful.as_ref, .not opcode noEcho, by simp [DnsEffect.Responder.Write.headSize, fields.echo, fields.opt, same]⟩
   -- The question is echoed, with an RCODE.
   have echoed {Q asked r any st back st1 len rcode} (expanded : ReplyTo.Expanded MI s on query Q asked r any st back st1 (some len))
@@ -172,7 +184,8 @@ theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneCon
     | @mk _ versionOk _ _ version empty =>
       refine .replies ⟨sendable_silent hlaw good empty ?_, fun finish =>
         again (.unsupported head opcode notQuery ((unsupported_effect ..).mpr (.mk version empty finish)))⟩ (.of_form ?_)
-        (silent head.read opcode (by simp [echoB, notQuery]) empty rfl)
+        (silent head.read (fun asks => notQuery (DnsEffect.Lib.ok_inj (opcode.symm.trans (asks.wellFormed short head.read).opcode))) opcode
+          (by simp [echoB, notQuery]) empty rfl)
       swap
       · unfold unsupportedRcode; split <;> simp [formRcodes]
       rw [RcodeAllowed, ((DnsEffect.Responder.Write.empty_effect _ _).mp empty).opt, unsupportedRcode]
@@ -189,11 +202,14 @@ theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneCon
   | malformed head opcode isQuery notWhole =>
     obtain ⟨_, _, _, _, sends, isRcode, unblocked, -, size⟩ := error_sends (on := on) (rcode := responder.write.FORMERR) hlaw good (query := query)
       (by simp only [Slice.length]; omega) (by rw [DnsEffect.Responder.Write.FORMERR_val]; decide)
-    exact (Ends.replies sends (.of_form (by simp [formRcodes, isRcode])) (.form head.read unblocked size)).imp fun error => again (.malformed head opcode isQuery notWhole error)
+    exact (Ends.replies sends (.of_form (by simp [formRcodes, isRcode]))
+      (.form head.read (fun asks => by simp [(asks.wellFormed short head.read).whole] at notWhole) unblocked size)).imp fun error =>
+        again (.malformed head opcode isQuery notWhole error)
   | count whole notOne empty =>
     obtain ⟨_, _, -, -, reads⟩ := whole_decodes short whole.head whole.whole
     refine .replies ⟨sendable_silent hlaw good empty ?_, fun finish => again (.count whole notOne empty finish)⟩ (.of_form ?_)
-      (silent whole.head.read whole.opcode (by simp [echoB, notOne]) empty (opt_kept reads))
+      (silent whole.head.read (fun asks => notOne (asks.wellFormed short whole.head.read).one) whole.opcode
+        (by simp [echoB, notOne]) empty (opt_kept reads))
     swap
     · unfold countRcode; split <;> [split; skip] <;> simp [formRcodes]
     have formErr : responder.write.FORMERR.val ≤ Dns.Rcode.yxDomain := by rw [DnsEffect.Responder.Write.FORMERR_val]; decide
@@ -210,19 +226,20 @@ theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneCon
     exact .replies ⟨sendable, fun finish => again (.badVersion whole bad expanded (by
       rw [DnsResponderAnswer.with_opt_of_version whole.version, echoReply_of_empty expanded.empty]; exact finish))⟩
         (.of_form (by simp [formRcodes, echoReply, DnsBuild.reply]))
-        (.form whole.head.read rfl ⟨_, _, lawful.as_ref,
+        (.form whole.head.read (fun asks => by simp [(asks.wellFormed short whole.head.read).version whole.version] at bad) rfl ⟨_, _, lawful.as_ref,
           .expanded whole.opcode (whole.isQuery ▸ question_echoed short decoded reads expanded.one) expanded.first rfl expanded.expand, by
             simp [← opt_kept reads, DnsEffect.Responder.Write.headSize, echoReply, DnsBuild.reply, Nat.add_assoc]; rfl⟩)
   | transfer whole version expanded transfer =>
     obtain ⟨_, _, taken⟩ := question_taken hlaw good short whole version expanded
     have isTransfer := transfer
     simp only [transferB, Bool.or_eq_true, decide_eq_true_eq] at isTransfer
+    have isKind := taken.kind_eq ▸ isTransfer.imp (congrArg UScalar.val) (congrArg UScalar.val)
     obtain ⟨_, sendable⟩ := echoed (rcode := responder.write.REFUSED) expanded
       (.inl (by rw [echoReply, DnsBuild.reply, DnsEffect.Responder.Write.REFUSED_val]; decide))
     exact .replies ⟨sendable, fun finish => again (.transfer whole version expanded transfer (by
       rw [DnsResponderAnswer.with_opt_of_version whole.version, echoReply_of_empty expanded.empty]; exact finish))⟩
-      (.refused REFUSED_val taken.decode taken.question_eq (.transfer (by rw [← taken.kind_eq]; exact isTransfer.imp (congrArg _) (congrArg _))))
-      (.asked taken.decode taken.qr_false taken.question_eq taken.opcode_zero taken.opt_version_zero)
+      (.refused REFUSED_val taken.decode taken.question_eq (.transfer isKind))
+      (.asked taken.asks fun _ => ⟨fun blocks => absurd isKind blocks.notTransfer, fun _ => REFUSED_val⟩)
   | standard whole version expanded notTransfer =>
     obtain ⟨_, _, taken⟩ := question_taken hlaw good short whole version expanded
     have any := expanded.any
