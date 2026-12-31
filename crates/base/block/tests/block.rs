@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::rc::Rc;
 
-use fictionet_block::{Block, Filling, Table};
+use fictionet_block::{Block, Boxed, Filling, Table};
 
 /// Refuses the request numbered `refuse`, and holds every block to the
 /// layout it was made with.
@@ -332,4 +332,26 @@ fn a_clone_has_memory_of_its_own() {
     assert_eq!(*one, [4, 4, 4]);
     assert_eq!(*two, [5, 4, 4]);
     assert_eq!(ledger.live(), 2);
+}
+
+#[test]
+fn one_value_has_memory_of_its_own() {
+    let ledger = Ledger::default();
+    let mut one = Boxed::new([4u32; 3], &ledger).unwrap();
+    let two = one.clone();
+    one[0] = 5;
+    assert_eq!((*one, *two), ([5, 4, 4], [4, 4, 4]));
+    assert_eq!(ledger.live(), 2);
+    drop((one, two));
+    assert_eq!(ledger.live(), 0);
+}
+
+#[test]
+fn a_room_gives_one_value_when_it_has_a_place_and_none_in_it() {
+    let ledger = Ledger::default();
+    assert!(Filling::new(0, &ledger).unwrap().boxed(4u32).is_none());
+    let mut begun = Filling::new(2, &ledger).unwrap();
+    begun.push(4u32).unwrap();
+    assert!(begun.boxed(5).is_none());
+    assert_eq!(ledger.live(), 0);
 }

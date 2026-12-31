@@ -212,8 +212,10 @@ impl<'a> Limits<'a> {
     /// How many bytes of memory [`Builder::build_in`](crate::Builder::build_in) needs for
     /// these limits, wherever they lie.
     ///
-    /// They are for the sockets, for the link's neighbors and what it has to tell IP, and
-    /// for IP's packets: those it puts back together and the ICMP messages it keeps.
+    /// They are for the sockets, for the link's neighbors and what it has to tell IP, for
+    /// IP's packets (those it puts back together and the ICMP messages it keeps), and for
+    /// tables of a fixed size, such as the routes and the path MTUs. The network value is
+    /// not in them.
     ///
     /// # Panics
     ///

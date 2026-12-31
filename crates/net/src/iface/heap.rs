@@ -2,7 +2,7 @@
 
 use core::alloc::Allocator;
 
-use fictionet_block::{Block, Filling, Table};
+use fictionet_block::{Block, Boxed, Filling, Table};
 
 /// Gives blocks of memory, or refuses, and takes them back.
 ///
@@ -103,6 +103,20 @@ pub fn more<T, A: Allocator, H: Heap<A>>(heap: &mut H, table: &mut Table<T, A>) 
         return false;
     };
     heap.grow(table, table.more_places()) || heap.grow(table, one_more)
+}
+
+/// `value` in memory of its own, or `None` when that is refused.
+pub fn boxed<T, A: Allocator, H: Heap<A>>(heap: &mut H, value: T) -> Option<Boxed<T, A>> {
+    let room = heap.room(1);
+    boxed_in(room, value)
+}
+
+/// `boxed`, once there is room for it.
+fn boxed_in<T, A: Allocator>(room: Option<Filling<T, A>>, value: T) -> Option<Boxed<T, A>> {
+    match room {
+        Some(room) => room.boxed(value),
+        None => None,
+    }
 }
 
 /// `first` with `second`. When `second` was refused, `first` goes back.

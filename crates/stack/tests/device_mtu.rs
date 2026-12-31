@@ -1,7 +1,7 @@
 //! A socket set moved, with a connection open, to an interface whose device
 //! carries smaller packets.
 
-use fictionet_block::Block;
+use fictionet_block::{Block, Boxed};
 use std::alloc::Global;
 use std::collections::VecDeque;
 
@@ -28,6 +28,21 @@ fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink
         Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
         Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
         Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+        Boxed::new(
+            [fictionet_layer_link::nd::NO_OWN; fictionet_layer_link::nd::ADDRESSES6],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_link::nd::NO_DEST6; fictionet_layer_link::nd::DESTS6],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_link::NOTHING_OWED; fictionet_layer_link::OWED],
+            Global,
+        )
+        .unwrap(),
     )
 }
 
@@ -41,6 +56,31 @@ fn ip_arenas(
         Block::repeat(0, fictionet_stack::reassembly_arena(mtu), Global).unwrap(),
         Block::repeat(fictionet_layer_ip::NO_MESSAGE, messages, Global).unwrap(),
         Block::repeat(0, fictionet_stack::message_arena(mtu, messages), Global).unwrap(),
+        Boxed::new(
+            [fictionet_layer_ip::FREE; fictionet_layer_ip::SLOTS],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_ip::NO_ROUTE4; fictionet_layer_ip::ROUTES],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_ip::NO_ROUTE6; fictionet_layer_ip::ROUTES],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_ip::NO_PMTU4; fictionet_layer_ip::PMTU4_SLOTS],
+            Global,
+        )
+        .unwrap(),
+        Boxed::new(
+            [fictionet_layer_ip::NO_PMTU6; fictionet_layer_ip::PMTU6_SLOTS],
+            Global,
+        )
+        .unwrap(),
     )
 }
 

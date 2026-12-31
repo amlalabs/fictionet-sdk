@@ -266,7 +266,7 @@ typedef struct {
 
 /* A network on the size octets at memory, writing it in *net.
  *
- * The call needs 60,000 to 200,000 octets of stack in a release build, depending
+ * The call needs up to 180,000 octets of stack in a release build, depending
  * on the compiler's flags: give the thread that makes it as much. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,

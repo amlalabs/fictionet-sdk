@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetBlock.Groups.table_Table
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
@@ -83,19 +84,23 @@ def net.builder.Builder.build_on
     fictionet_layer_udp.Meta B) (fictionet_block.block.Block Std.U8 B)) B G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize)) (Array Std.U32 4#usize) (fictionet_block.block.Block
-    fictionet_layer_link.Neighbour B) (Array fictionet_layer_link.nd.Own
-    4#usize) (fictionet_block.block.Block fictionet_layer_link.nd.Neighbour6 B)
-    (Array fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B) (Array
+    fictionet_layer_link.Neighbour B) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_link.nd.Own 4#usize) B) (fictionet_block.block.Block
+    fictionet_layer_link.nd.Neighbour6 B) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_link.nd.Dest6 8#usize) B)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_link.Owed 8#usize) B)
+    (fictionet_block.block.Block fictionet_layer_link.OwedUp B) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8
-    B) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message B)
-    (fictionet_block.block.Block Std.U8 B) (Array fictionet_layer_ip.PathMtu4
-    61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize)) error.BuildError) × H
-    × D)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.routes.Route4
+    8#usize) B) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_ip.routes.Route6 8#usize) B) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_ip.reasm.Slot 4#usize) B)
+    (fictionet_block.block.Block Std.U8 B) (fictionet_block.block.Block
+    fictionet_layer_ip.icmp.Message B) (fictionet_block.block.Block Std.U8 B)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.PathMtu4 61#usize)
+    B) (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
+    B)) error.BuildError) × H × D)
   := do
   let r ←
     net.builder.Builder.layout fictionet_stackdeviceDeviceInst self limits
@@ -163,21 +168,27 @@ def net.builder.Builder.build_on
             B G) (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
             (Array Std.U128 4#usize)) (Array Std.U32 4#usize)
             (fictionet_block.block.Block fictionet_layer_link.Neighbour B)
-            (Array fictionet_layer_link.nd.Own 4#usize)
-            (fictionet_block.block.Block fictionet_layer_link.nd.Neighbour6 B)
-            (Array fictionet_layer_link.nd.Router6 2#usize) (Array
-            fictionet_layer_link.nd.Dest6 8#usize) (Array
-            fictionet_layer_link.Owed 8#usize) (fictionet_block.block.Block
+            (fictionet_block.boxed.Boxed (Array fictionet_layer_link.nd.Own
+            4#usize) B) (fictionet_block.block.Block
+            fictionet_layer_link.nd.Neighbour6 B) (Array
+            fictionet_layer_link.nd.Router6 2#usize)
+            (fictionet_block.boxed.Boxed (Array fictionet_layer_link.nd.Dest6
+            8#usize) B) (fictionet_block.boxed.Boxed (Array
+            fictionet_layer_link.Owed 8#usize) B) (fictionet_block.block.Block
             fictionet_layer_link.OwedUp B) (Array fictionet_layer_ip.Cidr4
-            4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-            fictionet_layer_ip.routes.Route4 8#usize) (Array
-            fictionet_layer_ip.routes.Route6 8#usize) (Array
-            fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block
-            Std.U8 B) (fictionet_block.block.Block
-            fictionet_layer_ip.icmp.Message B) (fictionet_block.block.Block
-            Std.U8 B) (Array fictionet_layer_ip.PathMtu4 61#usize) (Array
-            fictionet_layer_ip.Pmtu6 61#usize))
-            error.BuildError.Insts.CoreConvertFromLayoutError residual
+            4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+            (fictionet_block.boxed.Boxed (Array
+            fictionet_layer_ip.routes.Route4 8#usize) B)
+            (fictionet_block.boxed.Boxed (Array
+            fictionet_layer_ip.routes.Route6 8#usize) B)
+            (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.reasm.Slot
+            4#usize) B) (fictionet_block.block.Block Std.U8 B)
+            (fictionet_block.block.Block fictionet_layer_ip.icmp.Message B)
+            (fictionet_block.block.Block Std.U8 B) (fictionet_block.boxed.Boxed
+            (Array fictionet_layer_ip.PathMtu4 61#usize) B)
+            (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6
+            61#usize) B)) error.BuildError.Insts.CoreConvertFromLayoutError
+            residual
         ok (r2, heap, device)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -198,21 +209,24 @@ def net.builder.Builder.build_on
         (fictionet_block.block.Block Std.U8 B)) B G)
         (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
         Std.U128 4#usize)) (Array Std.U32 4#usize) (fictionet_block.block.Block
-        fictionet_layer_link.Neighbour B) (Array fictionet_layer_link.nd.Own
-        4#usize) (fictionet_block.block.Block
+        fictionet_layer_link.Neighbour B) (fictionet_block.boxed.Boxed (Array
+        fictionet_layer_link.nd.Own 4#usize) B) (fictionet_block.block.Block
         fictionet_layer_link.nd.Neighbour6 B) (Array
-        fictionet_layer_link.nd.Router6 2#usize) (Array
-        fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-        8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp B)
-        (Array fictionet_layer_ip.Cidr4 4#usize) (Array
-        fictionet_layer_ip.Cidr6 4#usize) (Array
-        fictionet_layer_ip.routes.Route4 8#usize) (Array
-        fictionet_layer_ip.routes.Route6 8#usize) (Array
-        fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block
+        fictionet_layer_link.nd.Router6 2#usize) (fictionet_block.boxed.Boxed
+        (Array fictionet_layer_link.nd.Dest6 8#usize) B)
+        (fictionet_block.boxed.Boxed (Array fictionet_layer_link.Owed 8#usize)
+        B) (fictionet_block.block.Block fictionet_layer_link.OwedUp B) (Array
+        fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
+        4#usize) (fictionet_block.boxed.Boxed (Array
+        fictionet_layer_ip.routes.Route4 8#usize) B)
+        (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.routes.Route6
+        8#usize) B) (fictionet_block.boxed.Boxed (Array
+        fictionet_layer_ip.reasm.Slot 4#usize) B) (fictionet_block.block.Block
         Std.U8 B) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message
-        B) (fictionet_block.block.Block Std.U8 B) (Array
-        fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-        61#usize)) (core.convert.FromSame error.BuildError) residual
+        B) (fictionet_block.block.Block Std.U8 B) (fictionet_block.boxed.Boxed
+        (Array fictionet_layer_ip.PathMtu4 61#usize) B)
+        (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
+        B)) (core.convert.FromSame error.BuildError) residual
     ok (r1, heap, device)
 
 end fictionet_net

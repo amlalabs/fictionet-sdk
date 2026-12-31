@@ -4,6 +4,9 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsMutSlice
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsRefSlice
+public import FictionetBlock.Groups.boxed_Boxed
+public import FictionetBlock.Groups.boxed_Boxed_Insts_CoreConvertAsMut
+public import FictionetBlock.Groups.boxed_Boxed_Insts_CoreConvertAsRef
 public import FictionetLayerLink.Groups.core_marker_PhantomData
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
@@ -59,20 +62,23 @@ def memory.OwnedLink.Insts.Fictionet_layer_linkMemoryClosedClosed (A : Type _)
   : memory.closed.Closed (memory.OwnedLink A) := {
 }
 
-/-- Trait implementation: [fictionet_layer_link::memory::{impl fictionet_layer_link::memory::Memory<[u32; 4usize], fictionet_block::block::Block<fictionet_layer_link::Neighbour, A>, [fictionet_layer_link::nd::Own; 4usize], fictionet_block::block::Block<fictionet_layer_link::nd::Neighbour6, A>, [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::nd::Dest6; 8usize], [fictionet_layer_link::Owed; 8usize], fictionet_block::block::Block<fictionet_layer_link::OwedUp, A>> for fictionet_layer_link::memory::OwnedLink<A>}]
+/-- Trait implementation: [fictionet_layer_link::memory::{impl fictionet_layer_link::memory::Memory<[u32; 4usize], fictionet_block::block::Block<fictionet_layer_link::Neighbour, A>, fictionet_block::boxed::Boxed<[fictionet_layer_link::nd::Own; 4usize], A>, fictionet_block::block::Block<fictionet_layer_link::nd::Neighbour6, A>, [fictionet_layer_link::nd::Router6; 2usize], fictionet_block::boxed::Boxed<[fictionet_layer_link::nd::Dest6; 8usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_link::Owed; 8usize], A>, fictionet_block::block::Block<fictionet_layer_link::OwedUp, A>> for fictionet_layer_link::memory::OwnedLink<A>}]
     Source: 'crates/layers/link/src/memory.rs' -/
 @[expose, reducible]
 def
-  memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA
+  memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA
   (A : Type _) : memory.Memory (memory.OwnedLink A) (Array Std.U32 4#usize)
-  (fictionet_block.block.Block Neighbour A) (Array nd.Own 4#usize)
-  (fictionet_block.block.Block nd.Neighbour6 A) (Array nd.Router6 2#usize)
-  (Array nd.Dest6 8#usize) (Array Owed 8#usize) (fictionet_block.block.Block
-  OwedUp A) := {
+  (fictionet_block.block.Block Neighbour A) (fictionet_block.boxed.Boxed (Array
+  nd.Own 4#usize) A) (fictionet_block.block.Block nd.Neighbour6 A) (Array
+  nd.Router6 2#usize) (fictionet_block.boxed.Boxed (Array nd.Dest6 8#usize) A)
+  (fictionet_block.boxed.Boxed (Array Owed 8#usize) A)
+  (fictionet_block.block.Block OwedUp A) := {
   IS_ROUTER := ok (memory.Memory.IS_ROUTER.default (memory.OwnedLink A) (Array
-    Std.U32 4#usize) (fictionet_block.block.Block Neighbour A) (Array nd.Own
-    4#usize) (fictionet_block.block.Block nd.Neighbour6 A) (Array nd.Router6
-    2#usize) (Array nd.Dest6 8#usize) (Array Owed 8#usize)
+    Std.U32 4#usize) (fictionet_block.block.Block Neighbour A)
+    (fictionet_block.boxed.Boxed (Array nd.Own 4#usize) A)
+    (fictionet_block.block.Block nd.Neighbour6 A) (Array nd.Router6 2#usize)
+    (fictionet_block.boxed.Boxed (Array nd.Dest6 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array Owed 8#usize) A)
     (fictionet_block.block.Block OwedUp A))
   closedClosedInst :=
     memory.OwnedLink.Insts.Fictionet_layer_linkMemoryClosedClosed A
@@ -84,10 +90,12 @@ def
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice Neighbour A
   coreconvertAsMutSelf_NeighboursSliceNeighbourInst :=
     fictionet_block.block.Block.Insts.CoreConvertAsMutSlice Neighbour A
-  coreconvertAsRefSelf_OwnSliceOwnInst := Array.Insts.CoreConvertAsRefSlice
-    nd.Own 4#usize
-  coreconvertAsMutSelf_OwnSliceOwnInst := Array.Insts.CoreConvertAsMutSlice
-    nd.Own 4#usize
+  coreconvertAsRefSelf_OwnSliceOwnInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice nd.Own 4#usize)
+  coreconvertAsMutSelf_OwnSliceOwnInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice nd.Own 4#usize)
   coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice nd.Neighbour6 A
   coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst :=
@@ -97,13 +105,17 @@ def
   coreconvertAsMutSelf_Routers6SliceRouter6Inst :=
     Array.Insts.CoreConvertAsMutSlice nd.Router6 2#usize
   coreconvertAsRefSelf_Destinations6SliceDest6Inst :=
-    Array.Insts.CoreConvertAsRefSlice nd.Dest6 8#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice nd.Dest6 8#usize)
   coreconvertAsMutSelf_Destinations6SliceDest6Inst :=
-    Array.Insts.CoreConvertAsMutSlice nd.Dest6 8#usize
-  coreconvertAsRefSelf_OwedSliceOwedInst := Array.Insts.CoreConvertAsRefSlice
-    Owed 8#usize
-  coreconvertAsMutSelf_OwedSliceOwedInst := Array.Insts.CoreConvertAsMutSlice
-    Owed 8#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice nd.Dest6 8#usize)
+  coreconvertAsRefSelf_OwedSliceOwedInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice Owed 8#usize)
+  coreconvertAsMutSelf_OwedSliceOwedInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice Owed 8#usize)
   coreconvertAsRefSelf_OwedUpSliceOwedUpInst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice OwedUp A
   coreconvertAsMutSelf_OwedUpSliceOwedUpInst :=

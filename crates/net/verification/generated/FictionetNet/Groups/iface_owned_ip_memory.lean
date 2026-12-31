@@ -2,19 +2,26 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.NO_PMTU4
+public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_NO_MESSAGE
 public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.memory_OwnedIp
+public import FictionetLayerIp.Groups.reasm_FREE
 public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.routes_NO_ROUTE4
+public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetNet.Groups.net_limits_Layout
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_boxed
 public import FictionetNet.Groups.iface_heap_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,13 +47,16 @@ def iface.owned.ip_memory
   (need : net.limits.Layout) :
   Result ((Option (fictionet_layer_ip.memory.Arenas
     (fictionet_layer_ip.memory.OwnedIp A) (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8
-    A) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message A)
-    (fictionet_block.block.Block Std.U8 A) (Array fictionet_layer_ip.PathMtu4
-    61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize))) × H)
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.routes.Route4
+    8#usize) A) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_ip.routes.Route6 8#usize) A) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_ip.reasm.Slot 4#usize) A)
+    (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+    fictionet_layer_ip.icmp.Message A) (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.PathMtu4 61#usize)
+    A) (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
+    A))) × H)
   := do
   let (o, heap1) ←
     heapHeapInst.places core.clone.CloneU8 heap need.reassembly 0#u8
@@ -59,17 +69,55 @@ def iface.owned.ip_memory
     let (o1, heap3) ← iface.heap.with heapHeapInst heap2 reassembly messages
     match o1 with
     | none => ok (none, heap3)
-    | some both =>
+    | some ip =>
       let (message_bytes, heap4) ←
         heapHeapInst.places core.clone.CloneU8 heap3 need.message_bytes 0#u8
-      let (o2, heap5) ← iface.heap.with heapHeapInst heap4 both message_bytes
+      let (o2, heap5) ← iface.heap.with heapHeapInst heap4 ip message_bytes
       match o2 with
       | none => ok (none, heap5)
-      | some p =>
-        let ((reassembly1, messages1), message_bytes1) := p
-        let a ←
-          fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661.on
-            reassembly1 messages1 message_bytes1
-        ok (some a, heap5)
+      | some ip1 =>
+        let a := Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
+        let (slots, heap6) ← iface.heap.boxed heapHeapInst heap5 a
+        let (o3, heap7) ← iface.heap.with heapHeapInst heap6 ip1 slots
+        match o3 with
+        | none => ok (none, heap7)
+        | some ip2 =>
+          let a1 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
+          let (routes4, heap8) ← iface.heap.boxed heapHeapInst heap7 a1
+          let (o4, heap9) ← iface.heap.with heapHeapInst heap8 ip2 routes4
+          match o4 with
+          | none => ok (none, heap9)
+          | some ip3 =>
+            let a2 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
+            let (routes6, heap10) ← iface.heap.boxed heapHeapInst heap9 a2
+            let (o5, heap11) ←
+              iface.heap.with heapHeapInst heap10 ip3 routes6
+            match o5 with
+            | none => ok (none, heap11)
+            | some ip4 =>
+              let a3 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+              let (path_mtu4, heap12) ←
+                iface.heap.boxed heapHeapInst heap11 a3
+              let (o6, heap13) ←
+                iface.heap.with heapHeapInst heap12 ip4 path_mtu4
+              match o6 with
+              | none => ok (none, heap13)
+              | some ip5 =>
+                let a4 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
+                let (path_mtu6, heap14) ←
+                  iface.heap.boxed heapHeapInst heap13 a4
+                let (o7, heap15) ←
+                  iface.heap.with heapHeapInst heap14 ip5 path_mtu6
+                match o7 with
+                | none => ok (none, heap15)
+                | some p =>
+                  let (((((((reassembly1, messages1), message_bytes1), slots1),
+                    routes41), routes61), path_mtu41), path_mtu61) :=
+                    p
+                  let a5 ←
+                    fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A.on
+                      reassembly1 messages1 message_bytes1 slots1 routes41
+                      routes61 path_mtu41 path_mtu61
+                  ok (some a5, heap15)
 
 end fictionet_net

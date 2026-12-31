@@ -1093,7 +1093,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 27] = [
+const MODELED: [(&str, &str, &str); 31] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
@@ -1102,6 +1102,12 @@ const MODELED: [(&str, &str, &str); 27] = [
     ("block", "room.Room.get", "BlockModels.Room"),
     ("block", "room.Room.get_mut", "BlockModels.Room"),
     ("block", "room.Room.close", "BlockModels.Room"),
+    // `One` is a value and not a block of one place: that would be translated to a list, whose
+    // length each use has to check, in the code and in the proofs.
+    ("block", "room.Room.one", "BlockModels.Room"),
+    ("block", "room.One", "BlockModels.Room"),
+    ("block", "room.One.get", "BlockModels.Room"),
+    ("block", "room.One.get_mut", "BlockModels.Room"),
     ("block", "room.Values", "BlockModels.Room"),
     ("block", "room.Values.get", "BlockModels.Room"),
     ("block", "room.Values.get_mut", "BlockModels.Room"),

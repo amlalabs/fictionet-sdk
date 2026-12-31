@@ -16,7 +16,7 @@
 use core::alloc::Allocator;
 use core::marker::PhantomData;
 
-use fictionet_block::Block;
+use fictionet_block::{Block, Boxed};
 
 use crate::nd::{
     ADDRESSES6, DESTS6, Dest6, NEIGHBOURS6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
@@ -254,7 +254,7 @@ impl<M: Memory> Arenas<M> {
 }
 
 /// The memory of a host's link that owns its places for neighbours, blocks from
-/// the allocator `A`.
+/// the allocator `A`, and each of its larger tables in memory from there.
 pub struct OwnedLink<A>(PhantomData<A>);
 
 impl<A> Clone for OwnedLink<A> {
@@ -268,11 +268,11 @@ impl<A: Allocator> closed::Closed for OwnedLink<A> {}
 impl<A: Allocator> Memory for OwnedLink<A> {
     type Addresses = [u32; ADDRESSES];
     type Neighbours = Block<Neighbour, A>;
-    type Own = [Own; ADDRESSES6];
+    type Own = Boxed<[Own; ADDRESSES6], A>;
     type Neighbours6 = Block<Neighbour6, A>;
     type Routers6 = [Router6; ROUTERS6];
-    type Destinations6 = [Dest6; DESTS6];
-    type Owed = [Owed; OWED];
+    type Destinations6 = Boxed<[Dest6; DESTS6], A>;
+    type Owed = Boxed<[Owed; OWED], A>;
     type OwedUp = Block<OwedUp, A>;
 }
 
@@ -300,30 +300,27 @@ impl Memory for RouterLink {
 
 impl<M> Arenas<M>
 where
-    M: Memory<
-            Addresses = [u32; ADDRESSES],
-            Own = [Own; ADDRESSES6],
-            Routers6 = [Router6; ROUTERS6],
-            Destinations6 = [Dest6; DESTS6],
-            Owed = [Owed; OWED],
-        >,
+    M: Memory<Addresses = [u32; ADDRESSES], Routers6 = [Router6; ROUTERS6]>,
 {
-    /// The arenas of a host's link on these places for neighbours and
-    /// notices.
+    /// The arenas of a host's link: its places for neighbours and notices, and
+    /// the larger of its tables.
     pub const fn on(
         neighbours: M::Neighbours,
         neighbours6: M::Neighbours6,
         owed_up: M::OwedUp,
+        own: M::Own,
+        destinations6: M::Destinations6,
+        owed: M::Owed,
     ) -> Self {
         Self {
             addresses: [0; ADDRESSES],
             broadcasts: [0; ADDRESSES],
             neighbours,
-            own: [NO_OWN; ADDRESSES6],
+            own,
             neighbours6,
             routers6: [NO_ROUTER6; ROUTERS6],
-            destinations6: [NO_DEST6; DESTS6],
-            owed: [NOTHING_OWED; OWED],
+            destinations6,
+            owed,
             owed_up,
         }
     }

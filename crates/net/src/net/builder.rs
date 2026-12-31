@@ -35,7 +35,7 @@ type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
 /// on memory from an allocator ([`build`](Self::build)), the second in memory you
 /// declare ([`build_in`](Self::build_in)).
 ///
-/// Either needs up to 140,000 bytes of stack in a release build, so call it on a
+/// Either needs up to 90,000 bytes of stack in a release build, so call it on a
 /// thread that has them.
 ///
 /// ```

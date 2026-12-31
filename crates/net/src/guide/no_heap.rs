@@ -92,8 +92,9 @@
 //! | 64 [`neighbors`](crate::Limits::neighbors), the default when there are few sockets | about 16,600 |
 //! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default, and the four places beside them | about 31,400 |
 //! | Packets of up to 1500 [`packet_bytes`](crate::Limits::packet_bytes), the default, to put back together | about 7,200 |
+//! | Tables of a fixed size, such as the routes and the path MTUs | about 4,700 |
 //!
-//! The network value itself takes about 15,600 bytes more, wherever you keep it. These
+//! The network value itself takes about 11,200 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
 //!
 //! The ICMP messages are answers to `ping`, for example, that wait to be sent. While all
@@ -109,7 +110,7 @@
 //! ```
 //!
 //! Making the network needs more stack for a moment, because the value is copied on its way
-//! to you: up to 140,000 bytes in a release build, depending on the compiler's flags. Give
+//! to you: up to 90,000 bytes in a release build, depending on the compiler's flags. Give
 //! the thread that makes it as much.
 //!
 //! # In a `static`
@@ -167,7 +168,7 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let small = TcpBuffers::new().receive_bytes(2048).send_bytes(2048).early_runs(8);
-//! let mut memory = [MaybeUninit::uninit(); 100_000];
+//! let mut memory = [MaybeUninit::uninit(); 110_000];
 //!
 //! for sockets in [4, 8] {
 //!     let groups = [(sockets, small)];
@@ -179,8 +180,8 @@
 //!         Err(e) => return Err(e.into()),
 //!     }
 //! }
-//! # assert!(Limits::new().tcp(&[(4, small)]).try_memory_bytes()? <= 100_000);
-//! # assert!(Limits::new().tcp(&[(8, small)]).try_memory_bytes()? > 100_000);
+//! # assert!(Limits::new().tcp(&[(4, small)]).try_memory_bytes()? <= 110_000);
+//! # assert!(Limits::new().tcp(&[(8, small)]).try_memory_bytes()? > 110_000);
 //! # Ok(())
 //! # }
 //! ```

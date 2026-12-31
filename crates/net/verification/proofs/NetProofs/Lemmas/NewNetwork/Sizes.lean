@@ -159,9 +159,17 @@ private def blocksOf (limits : NetLimits) (need : fictionet_net.net.limits.Layou
   [(1#usize, fictionet_layer_link.Neighbour, need.neighbors),
     (1#usize, fictionet_layer_link.nd.Neighbour6, need.neighbors),
     (1#usize, fictionet_layer_link.OwedUp, need.link_notices),
+    (1#usize, Std.Array fictionet_layer_link.nd.Own 4#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_link.nd.Dest6 8#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_link.Owed 8#usize, 1#usize),
     (1#usize, U8, need.reassembly),
     (1#usize, fictionet_layer_ip.icmp.Message, need.messages),
     (1#usize, U8, need.message_bytes),
+    (1#usize, Std.Array fictionet_layer_ip.reasm.Slot 4#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_ip.routes.Route4 8#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_ip.routes.Route6 8#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_ip.PathMtu4 61#usize, 1#usize),
+    (1#usize, Std.Array fictionet_layer_ip.Pmtu6 61#usize, 1#usize),
     (1#usize, HeapTcpRow, need.sockets.tcp),
     (1#usize, fictionet_layer_tcp.Owed, limits.resets),
     (1#usize, sockets.TcpEntry, need.sockets.tcp),
@@ -221,7 +229,7 @@ private theorem octets_sizes {limits : NetLimits} {need : fictionet_net.net.limi
   choose placed ran each using places_of
   unfold fictionet_net.iface.borrowed.octets
   have sums : Sums [] (some 0#usize) := rfl
-  iterate 10 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
+  iterate 18 (refine and_then (good := fun run => ∃ sized, run = ok sized ∧ Sizes limits sized) sums ?_; clear sums; intro _ sums)
   obtain ⟨_, tcpRun, sums⟩ := tcp_octets_adds ran (groups := limits.tcp) (i := 0#usize) sums rfl
   obtain ⟨_, udpRun, sums⟩ := udp_octets_adds (groups := limits.udp) (i := 0#usize) sums rfl
   simp only [fictionet_net.iface.borrowed.tcp_octets, fictionet_net.iface.borrowed.udp_octets, tcpRun, udpRun, bind_ok]

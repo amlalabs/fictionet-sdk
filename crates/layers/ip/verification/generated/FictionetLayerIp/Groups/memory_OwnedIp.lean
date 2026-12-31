@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetLayerIp.Groups.core_marker_PhantomData
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.routes_NO_ROUTE6
-public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.NO_CIDR6
@@ -15,9 +14,6 @@ public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.NO_PMTU4
-public import FictionetLayerIp.Groups.NO_PMTU6
-public import FictionetLayerIp.Groups.reasm_FREE
 public import FictionetLayerIp.Groups.memory_Arenas
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,39 +38,42 @@ namespace fictionet_layer_ip
 @[expose, reducible]
 def memory.OwnedIp (A : Type _) := core.marker.PhantomData A
 
-/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<fictionet_layer_ip::memory::OwnedIp<A>, [fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_ip::icmp::Message, A>, fictionet_block::block::Block<u8, A>, [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]>}::on]:
+/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<fictionet_layer_ip::memory::OwnedIp<A>, [fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], fictionet_block::boxed::Boxed<[fictionet_layer_ip::routes::Route4; 8usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::routes::Route6; 8usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::reasm::Slot; 4usize], A>, fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_ip::icmp::Message, A>, fictionet_block::block::Block<u8, A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::PathMtu4; 61usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::Pmtu6; 61usize], A>>}::on]:
     Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def
-  memory.ArenasOwnedIpArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661.on
+  memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A.on
   {A : Type _} (reassembly : fictionet_block.block.Block Std.U8 A)
   (messages : fictionet_block.block.Block icmp.Message A)
-  (message_bytes : fictionet_block.block.Block Std.U8 A) :
+  (message_bytes : fictionet_block.block.Block Std.U8 A)
+  (slots : fictionet_block.boxed.Boxed (Array reasm.Slot 4#usize) A)
+  (routes4 : fictionet_block.boxed.Boxed (Array routes.Route4 8#usize) A)
+  (routes6 : fictionet_block.boxed.Boxed (Array routes.Route6 8#usize) A)
+  (path_mtu4 : fictionet_block.boxed.Boxed (Array PathMtu4 61#usize) A)
+  (path_mtu6 : fictionet_block.boxed.Boxed (Array Pmtu6 61#usize) A) :
   Result (memory.Arenas (memory.OwnedIp A) (Array Cidr4 4#usize) (Array Cidr6
-    4#usize) (Array routes.Route4 8#usize) (Array routes.Route6 8#usize) (Array
-    reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block icmp.Message A) (fictionet_block.block.Block
-    Std.U8 A) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize))
+    4#usize) (fictionet_block.boxed.Boxed (Array routes.Route4 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array routes.Route6 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array reasm.Slot 4#usize) A)
+    (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+    icmp.Message A) (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.boxed.Boxed (Array PathMtu4 61#usize) A)
+    (fictionet_block.boxed.Boxed (Array Pmtu6 61#usize) A))
   := do
   let a := Array.repeat 4#usize NO_CIDR4
   let a1 := Array.repeat 4#usize NO_CIDR6
-  let a2 := Array.repeat 8#usize routes.NO_ROUTE4
-  let a3 := Array.repeat 8#usize routes.NO_ROUTE6
-  let a4 := Array.repeat 4#usize reasm.FREE
-  let a5 := Array.repeat 61#usize NO_PMTU4
-  let a6 := Array.repeat 61#usize NO_PMTU6
   ok
     {
       addresses4 := a,
       addresses6 := a1,
-      routes4 := a2,
-      routes6 := a3,
-      slots := a4,
+      routes4,
+      routes6,
+      slots,
       reassembly,
       messages,
       message_bytes,
-      path_mtu4 := a5,
-      path_mtu6 := a6
+      path_mtu4,
+      path_mtu6
     }
 
 end fictionet_layer_ip

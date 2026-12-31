@@ -201,6 +201,44 @@ fn a_change_stays_and_a_closed_room_opens_full() {
     assert!(allocator.out.get().is_none());
 }
 
+/// A value on its own is the one that was given, and then what is written
+/// through it. A room gives one when it has a place and nothing in it, up to
+/// [`MOST`].
+#[kani::proof]
+#[kani::unwind(7)]
+fn one_value_stays_as_it_is_written() {
+    let allocator = Any::default();
+    let places = kani::any_where(|&places| places <= MOST);
+    let (begun, value, change): (bool, [u16; 3], [u16; 3]) = kani::any();
+    if let Ok(mut room) = Room::new(places, &allocator) {
+        let begun = begun && room.push(value).is_ok();
+        let one = room.one(value);
+        assert!(one.is_some() == (places > 0 && !begun));
+        if let Some(mut one) = one {
+            assert!(*one.get() == value);
+            *one.get_mut() = change;
+            assert!(*one.get() == change);
+        }
+    }
+    assert!(allocator.out.get().is_none());
+}
+
+/// It is dropped once, and so is one that is refused.
+#[kani::proof]
+#[kani::unwind(5)]
+fn one_value_is_dropped_once() {
+    let allocator = Any::default();
+    let places = kani::any_where(|&places| places <= MOST);
+    let drops = Cell::new(0);
+    if let Ok(room) = Room::new(places, &allocator) {
+        let one = room.one(Counted(&drops));
+        assert!(drops.get() == u8::from(places == 0));
+        drop(one);
+        assert!(drops.get() == 1);
+    }
+    assert!(allocator.out.get().is_none());
+}
+
 /// A room with an empty place does not close.
 #[kani::proof]
 #[kani::should_panic]

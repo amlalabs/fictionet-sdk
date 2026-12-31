@@ -23,15 +23,21 @@ variable {A : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H A} {log
 
 /-- The octets of IP's blocks. -/
 noncomputable def ipCost (A : Type) (reassembly messages messageBytes : Usize) : ℕ∞ :=
-  costOf U8 A reassembly + costOf fictionet_layer_ip.icmp.Message A messages + costOf U8 A messageBytes
+  costOf U8 A reassembly + costOf fictionet_layer_ip.icmp.Message A messages + costOf U8 A messageBytes +
+    costOf (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) A 1#usize +
+    costOf (Std.Array fictionet_layer_ip.routes.Route4 8#usize) A 1#usize +
+    costOf (Std.Array fictionet_layer_ip.routes.Route6 8#usize) A 1#usize +
+    costOf (Std.Array fictionet_layer_ip.PathMtu4 61#usize) A 1#usize +
+    costOf (Std.Array fictionet_layer_ip.Pmtu6 61#usize) A 1#usize
 
 /-- `Arenas::on` puts the blocks in arenas, and changes none. -/
-private theorem on_blocks (reassembly messages bytes) : ∃ arenas : HeapIp,
-    fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661.on
-      (A := A) reassembly messages bytes = ok arenas ∧
-      arenas.reassembly = reassembly ∧ arenas.messages = messages ∧ arenas.message_bytes = bytes := by
-  unfold fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661.on
-  exact ⟨_, rfl, rfl, rfl, rfl⟩
+private theorem on_blocks (reassembly messages bytes slots routes4 routes6 path4 path6) : ∃ arenas : HeapIp,
+    fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A.on
+      (A := A) reassembly messages bytes slots routes4 routes6 path4 path6 = ok arenas ∧
+      arenas.reassembly = reassembly ∧ arenas.messages = messages ∧ arenas.message_bytes = bytes ∧ arenas.slots = slots ∧
+      arenas.routes4 = routes4 ∧ arenas.routes6 = routes6 ∧ arenas.path_mtu4 = path4 ∧ arenas.path_mtu6 = path6 := by
+  unfold fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A.on
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- So many octets hold the datagrams `NewIpMemory` says. -/
 private theorem holds_data {octets : Usize} (long : octets.val = reassemblyFor limits) :
@@ -55,14 +61,22 @@ theorem ip_memory_gives (keeps : Keeps heap log) {need : fictionet_net.net.limit
   rintro _ h rfl held
   refine .join keeps held (places_gives keeps .octet (fun _ => rfl) h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  obtain ⟨arenas, on, datagrams, owed, octets⟩ := on_blocks (A := A) (same 0#u8 need.reassembly)
-    (same fictionet_layer_ip.icmp.NO_MESSAGE need.messages) (same 0#u8 need.message_bytes)
-  refine .done (thenOk on rfl) ⟨?_, holds_data (datagrams ▸ (congrArg UScalar.val (same_len 0#u8 _)).trans reassembly), ?_, ?_, by rw [datagrams, owed, octets]; exact on⟩ (held.as ?_)
+  refine .boxed .slots keeps held three_blocks (fun _ => rfl) fun held three => ?_
+  refine .boxed .routes4 keeps held three (fun _ => rfl) fun held three => ?_
+  refine .boxed .routes6 keeps held three (fun _ => rfl) fun held three => ?_
+  refine .boxed .pathMtu4 keeps held three (fun _ => rfl) fun held three => ?_
+  refine .boxed .pathMtu6 keeps held three (fun _ => rfl) fun held _ => ?_
+  obtain ⟨arenas, on, datagrams, owed, octets, slots, routes4, routes6, path4, path6⟩ := on_blocks (A := A)
+    (same 0#u8 need.reassembly) (same fictionet_layer_ip.icmp.NO_MESSAGE need.messages) (same 0#u8 need.message_bytes)
+    _ _ _ _ _
+  refine .done (thenOk on rfl) ⟨?_, holds_data (datagrams ▸ (congrArg UScalar.val (same_len 0#u8 _)).trans reassembly),
+    ?_, ?_, slots, routes4, routes6, path4, path6, ?_⟩ (held.as ?_)
   · rw [datagrams, same_val, reassembly]
   · rw [owed, same_val, messages]
   · rw [octets, same_val, messageBytes]
-  · rintro _ ⟨_, _, ⟨_, _, ownDatagrams, ownOwed, rfl⟩, ownOctets, rfl⟩
-    exact .ip (datagrams ▸ ownDatagrams) (owed ▸ ownOwed) (octets ▸ ownOctets)
+  · rwa [datagrams, owed, octets, slots, routes4, routes6, path4, path6]
+  · rintro _ ⟨_, ⟨_, ⟨_, ⟨_, ⟨_, ⟨_, _, ⟨_, _, a, b, rfl⟩, c, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
+    exact .ip (datagrams ▸ a) (owed ▸ b) (octets ▸ c)
 
 /-- Such memory has the places for messages asked for, and those for Time Exceeded. -/
 theorem _root_.NetAccept.NewIpMemory.waiting {arenas : HeapIp} (new : NewIpMemory limits arenas) :

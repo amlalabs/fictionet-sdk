@@ -32,12 +32,15 @@ theorem Owns.one {X T : Type} {x : X} {n : Usize} {a : Multiset (Type × Usize)}
   | room =>
     cases Multiset.mem_singleton.mp (one ▸ Multiset.mem_cons_self _ _)
     exact .inr ⟨_, rfl⟩
-  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right
-  | link left right | ip left right =>
+  | pair left right | queue left right | udpRow left right | tcpRow left right | memory left right =>
     have := left.some
     have := right.some
     simp at card
     omega
+  | link | ip => simp at card
+  | boxed _ _ _ more =>
+    simp at card
+    simp [card] at more
 
 /-- Every vector is a room without places, and there are rooms with one. -/
 private theorem room_ne_vec {A : Type} : alloc.vec.Vec U8 ≠ fictionet_block.room.Room U8 A := by

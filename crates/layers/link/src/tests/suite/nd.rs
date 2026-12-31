@@ -4,7 +4,7 @@
 //! Solicitation and Advertisement, and the messages the codec refuses.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_block::Block;
+use fictionet_block::{Block, Boxed};
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
@@ -2657,6 +2657,21 @@ fn assigned_with_neighbours(neighbours: usize, neighbours6: usize) -> Link<Owned
             )
             .unwrap(),
             Block::repeat(fictionet_layer_link::NOTHING_UP, need.owed_up, Global).unwrap(),
+            Boxed::new(
+                [fictionet_layer_link::nd::NO_OWN; fictionet_layer_link::nd::ADDRESSES6],
+                Global,
+            )
+            .unwrap(),
+            Boxed::new(
+                [fictionet_layer_link::nd::NO_DEST6; fictionet_layer_link::nd::DESTS6],
+                Global,
+            )
+            .unwrap(),
+            Boxed::new(
+                [fictionet_layer_link::NOTHING_OWED; fictionet_layer_link::OWED],
+                Global,
+            )
+            .unwrap(),
         ),
         Medium::Ethernet,
         OURS,

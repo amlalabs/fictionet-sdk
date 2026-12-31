@@ -5,9 +5,12 @@ use core::alloc::Allocator;
 use core::marker::PhantomData;
 
 use fictionet_block::{Block, Filling, Table};
-use fictionet_layer_ip::{Arenas as IpArenas, NO_MESSAGE};
-use fictionet_layer_link::nd::NO_NEIGHBOUR6;
-use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_UP};
+use fictionet_layer_ip::{
+    Arenas as IpArenas, FREE, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
+    PMTU6_SLOTS, ROUTES, SLOTS,
+};
+use fictionet_layer_link::nd::{ADDRESSES6, DESTS6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN};
+use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_OWED, NOTHING_UP, OWED};
 use fictionet_layer_tcp::{Conn, NO_RESET, Owed, RowMemory, Run};
 use fictionet_layer_udp::{
     Addresses as UdpAddresses, Bootstrap, Meta, Queue, QueueSizes, RowMemory as UdpRowMemory,
@@ -18,7 +21,7 @@ use fictionet_stack::sockets::{
 };
 
 use super::build::{SetMemory, unbound};
-use super::heap::{Heap, HeapOf, OnHeap, more, with};
+use super::heap::{Heap, HeapOf, OnHeap, boxed, more, with};
 use crate::memory::{DefaultAllocator, OwnedIp, OwnedLink};
 use crate::net::Layout;
 
@@ -411,14 +414,35 @@ fn link_memory<A: Allocator, H: Heap<A>>(
         return None;
     };
     let neighbors6 = heap.places(need.neighbors, NO_NEIGHBOUR6);
-    let Some(both) = with(heap, neighbors, neighbors6) else {
+    let Some(link) = with(heap, neighbors, neighbors6) else {
         return None;
     };
     let notices = heap.places(need.link_notices, NOTHING_UP);
-    let Some(((neighbors, neighbors6), notices)) = with(heap, both, notices) else {
+    let Some(link) = with(heap, link, notices) else {
         return None;
     };
-    Some(LinkArenas::on(neighbors, neighbors6, notices))
+    let own = boxed(heap, [NO_OWN; ADDRESSES6]);
+    let Some(link) = with(heap, link, own) else {
+        return None;
+    };
+    let destinations = boxed(heap, [NO_DEST6; DESTS6]);
+    let Some(link) = with(heap, link, destinations) else {
+        return None;
+    };
+    let owed = boxed(heap, [NOTHING_OWED; OWED]);
+    let Some((((((neighbors, neighbors6), notices), own), destinations), owed)) =
+        with(heap, link, owed)
+    else {
+        return None;
+    };
+    Some(LinkArenas::on(
+        neighbors,
+        neighbors6,
+        notices,
+        own,
+        destinations,
+        owed,
+    ))
 }
 
 /// IP's memory for `need`, or `None` when it is refused.
@@ -430,14 +454,46 @@ fn ip_memory<A: Allocator, H: Heap<A>>(
         return None;
     };
     let messages = heap.places(need.messages, NO_MESSAGE);
-    let Some(both) = with(heap, reassembly, messages) else {
+    let Some(ip) = with(heap, reassembly, messages) else {
         return None;
     };
     let message_bytes = heap.places(need.message_bytes, 0);
-    let Some(((reassembly, messages), message_bytes)) = with(heap, both, message_bytes) else {
+    let Some(ip) = with(heap, ip, message_bytes) else {
         return None;
     };
-    Some(IpArenas::on(reassembly, messages, message_bytes))
+    let slots = boxed(heap, [FREE; SLOTS]);
+    let Some(ip) = with(heap, ip, slots) else {
+        return None;
+    };
+    let routes4 = boxed(heap, [NO_ROUTE4; ROUTES]);
+    let Some(ip) = with(heap, ip, routes4) else {
+        return None;
+    };
+    let routes6 = boxed(heap, [NO_ROUTE6; ROUTES]);
+    let Some(ip) = with(heap, ip, routes6) else {
+        return None;
+    };
+    let path_mtu4 = boxed(heap, [NO_PMTU4; PMTU4_SLOTS]);
+    let Some(ip) = with(heap, ip, path_mtu4) else {
+        return None;
+    };
+    let path_mtu6 = boxed(heap, [NO_PMTU6; PMTU6_SLOTS]);
+    let Some((((((packets, slots), routes4), routes6), path_mtu4), path_mtu6)) =
+        with(heap, ip, path_mtu6)
+    else {
+        return None;
+    };
+    let ((reassembly, messages), message_bytes) = packets;
+    Some(IpArenas::on(
+        reassembly,
+        messages,
+        message_bytes,
+        slots,
+        routes4,
+        routes6,
+        path_mtu4,
+        path_mtu6,
+    ))
 }
 
 /// The link's, IP's and the sockets' memory for `cfg` from `heap`, `need` its

@@ -13,15 +13,14 @@
 use core::alloc::Allocator;
 use core::marker::PhantomData;
 
-use fictionet_block::Block;
+use fictionet_block::{Block, Boxed};
 use fictionet_core::sat_mul_usize;
 
 use crate::icmp::Message;
-use crate::reasm::{DATA_MAX, FREE, HEAD, SLOTS, Slot, slot_bytes};
-use crate::routes::{NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6};
+use crate::reasm::{DATA_MAX, HEAD, SLOTS, Slot, slot_bytes};
+use crate::routes::{ROUTES, Route4, Route6};
 use crate::{
-    ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, NO_PMTU4, NO_PMTU6, PMTU4_SLOTS, PMTU6_SLOTS,
-    PathMtu4, Pmtu6,
+    ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, PMTU4_SLOTS, PMTU6_SLOTS, PathMtu4, Pmtu6,
 };
 
 /// Every arena of the layer, named by one type.
@@ -386,32 +385,42 @@ impl<M: Memory> Arenas<M> {
 }
 
 impl<A: Allocator> Arenas<OwnedIp<A>> {
-    /// The memory of an interface, its tables empty: `reassembly` for the
-    /// datagrams put back together, and `messages` with their `message_bytes`
-    /// for the ICMP messages owed.
+    /// The memory of an interface: `reassembly` for the datagrams put back
+    /// together, with their `slots`; `messages` with their `message_bytes` for
+    /// the ICMP messages owed; and the tables of routes and of path MTUs.
     #[must_use]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is one thing only the caller has"
+    )]
     pub const fn on(
         reassembly: Block<u8, A>,
         messages: Block<Message, A>,
         message_bytes: Block<u8, A>,
+        slots: Boxed<[Slot; SLOTS], A>,
+        routes4: Boxed<[Route4; ROUTES], A>,
+        routes6: Boxed<[Route6; ROUTES], A>,
+        path_mtu4: Boxed<[PathMtu4; PMTU4_SLOTS], A>,
+        path_mtu6: Boxed<[Pmtu6; PMTU6_SLOTS], A>,
     ) -> Self {
         Self {
             addresses4: [NO_CIDR4; ADDRESSES],
             addresses6: [NO_CIDR6; ADDRESSES],
-            routes4: [NO_ROUTE4; ROUTES],
-            routes6: [NO_ROUTE6; ROUTES],
-            slots: [FREE; SLOTS],
+            routes4,
+            routes6,
+            slots,
             reassembly,
             messages,
             message_bytes,
-            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
-            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
+            path_mtu4,
+            path_mtu6,
         }
     }
 }
 
 /// The memory of an interface's IP that owns its room for datagrams and for the
-/// ICMP messages owed, blocks from the allocator `A`.
+/// ICMP messages owed, blocks from the allocator `A`, and each of its larger tables
+/// in memory from there.
 pub struct OwnedIp<A>(PhantomData<A>);
 
 impl<A> Clone for OwnedIp<A> {
@@ -423,12 +432,12 @@ impl<A> Clone for OwnedIp<A> {
 impl<A: Allocator> Memory for OwnedIp<A> {
     type Addresses4 = [Cidr4; ADDRESSES];
     type Addresses6 = [Cidr6; ADDRESSES];
-    type Routes4 = [Route4; ROUTES];
-    type Routes6 = [Route6; ROUTES];
-    type Slots = [Slot; SLOTS];
+    type Routes4 = Boxed<[Route4; ROUTES], A>;
+    type Routes6 = Boxed<[Route6; ROUTES], A>;
+    type Slots = Boxed<[Slot; SLOTS], A>;
     type Reassembly = Block<u8, A>;
     type Messages = Block<Message, A>;
     type MessageBytes = Block<u8, A>;
-    type PathMtu4 = [PathMtu4; PMTU4_SLOTS];
-    type PathMtu6 = [Pmtu6; PMTU6_SLOTS];
+    type PathMtu4 = Boxed<[PathMtu4; PMTU4_SLOTS], A>;
+    type PathMtu6 = Boxed<[Pmtu6; PMTU6_SLOTS], A>;
 }

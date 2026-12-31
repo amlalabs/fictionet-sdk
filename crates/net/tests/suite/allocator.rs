@@ -113,10 +113,12 @@ unsafe impl Allocator for Ledger {
 }
 
 /// How many blocks the network of [`builder`] is made of: the tables of the
-/// rows, the entries and the resets owed, the link's two tables of neighbors
-/// and its notices, and IP's reassembly, its places for messages and their
-/// octets. A row has none yet.
-const BLOCKS: usize = 5 + 3 + 3;
+/// rows, the entries and the resets owed; the link's two tables of neighbors,
+/// its notices, its own addresses, the IPv6 destinations and the frames owed;
+/// and IP's reassembly, its places for messages, their octets, the places for
+/// datagrams, and the two tables each of routes and of path MTUs. A row has
+/// none yet.
+const BLOCKS: usize = 5 + 6 + 8;
 
 pub const fn builder() -> Builder {
     let secrets = Secrets {

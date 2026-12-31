@@ -91,6 +91,15 @@ impl<T, A: Allocator> Room<T, A> {
         Ok(())
     }
 
+    /// The room closed, with `value` in the first place and no more. `None`
+    /// when there is no place, or a value is written already.
+    pub fn one(mut self, value: T) -> Option<One<T, A>> {
+        if self.len != 0 || self.push(value).is_err() {
+            return None;
+        }
+        Some(One(self))
+    }
+
     /// How many values are written.
     pub const fn len(&self) -> usize {
         self.len
@@ -146,6 +155,27 @@ impl<T, A: Allocator> Values<T, A> {
     #[cfg(feature = "alloc")]
     pub const fn allocator(&self) -> &A {
         self.0.allocator()
+    }
+}
+
+/// The one value written in a room that is closed: the first.
+pub struct One<T, A: Allocator>(Room<T, A>);
+
+impl<T, A: Allocator> One<T, A> {
+    pub const fn get(&self) -> &T {
+        // SAFETY: the first place holds a value, and no one writes to it while `self` is borrowed.
+        unsafe { self.0.first.as_ref() }
+    }
+
+    pub const fn get_mut(&mut self) -> &mut T {
+        // SAFETY: the first place holds a value, and no one else reads or
+        // writes it while `self` is borrowed for writing.
+        unsafe { self.0.first.as_mut() }
+    }
+
+    #[cfg(feature = "alloc")]
+    pub const fn allocator(&self) -> &A {
+        &self.0.allocator
     }
 }
 

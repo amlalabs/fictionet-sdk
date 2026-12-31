@@ -2,9 +2,17 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.routes_Route4
+public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -54,28 +62,52 @@ def iface.borrowed.octets
   let sum2 ←
     iface.borrowed.and fictionet_layer_link.OwedUp A sum1 1#usize
       need.link_notices
-  let sum3 ← iface.borrowed.and Std.U8 A sum2 1#usize need.reassembly
+  let sum3 ←
+    iface.borrowed.and (Array fictionet_layer_link.nd.Own 4#usize) A sum2
+      1#usize 1#usize
   let sum4 ←
-    iface.borrowed.and fictionet_layer_ip.icmp.Message A sum3 1#usize
+    iface.borrowed.and (Array fictionet_layer_link.nd.Dest6 8#usize) A sum3
+      1#usize 1#usize
+  let sum5 ←
+    iface.borrowed.and (Array fictionet_layer_link.Owed 8#usize) A sum4 1#usize
+      1#usize
+  let sum6 ← iface.borrowed.and Std.U8 A sum5 1#usize need.reassembly
+  let sum7 ←
+    iface.borrowed.and fictionet_layer_ip.icmp.Message A sum6 1#usize
       need.messages
-  let sum5 ← iface.borrowed.and Std.U8 A sum4 1#usize need.message_bytes
-  let sum6 ←
+  let sum8 ← iface.borrowed.and Std.U8 A sum7 1#usize need.message_bytes
+  let sum9 ←
+    iface.borrowed.and (Array fictionet_layer_ip.reasm.Slot 4#usize) A sum8
+      1#usize 1#usize
+  let sum10 ←
+    iface.borrowed.and (Array fictionet_layer_ip.routes.Route4 8#usize) A sum9
+      1#usize 1#usize
+  let sum11 ←
+    iface.borrowed.and (Array fictionet_layer_ip.routes.Route6 8#usize) A sum10
+      1#usize 1#usize
+  let sum12 ←
+    iface.borrowed.and (Array fictionet_layer_ip.PathMtu4 61#usize) A sum11
+      1#usize 1#usize
+  let sum13 ←
+    iface.borrowed.and (Array fictionet_layer_ip.Pmtu6 61#usize) A sum12
+      1#usize 1#usize
+  let sum14 ←
     iface.borrowed.and (fictionet_layer_tcp.conn.Conn
       (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-      fictionet_layer_tcp.assemble.Run A)) A sum5 1#usize need.sockets.tcp
-  let sum7 ←
-    iface.borrowed.and fictionet_layer_tcp.Owed A sum6 1#usize cfg.resets
-  let sum8 ←
-    iface.borrowed.and fictionet_stack.sockets.TcpEntry A sum7 1#usize
+      fictionet_layer_tcp.assemble.Run A)) A sum13 1#usize need.sockets.tcp
+  let sum15 ←
+    iface.borrowed.and fictionet_layer_tcp.Owed A sum14 1#usize cfg.resets
+  let sum16 ←
+    iface.borrowed.and fictionet_stack.sockets.TcpEntry A sum15 1#usize
       need.sockets.tcp
-  let sum9 ←
+  let sum17 ←
     iface.borrowed.and (fictionet_layer_udp.Socket (fictionet_block.block.Block
       fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A
-      sum8 1#usize need.sockets.udp
-  let sum10 ← iface.borrowed.tcp_octets A sum9 cfg.tcp
-  let sum11 ← iface.borrowed.udp_octets A sum10 cfg.udp
+      sum16 1#usize need.sockets.udp
+  let sum18 ← iface.borrowed.tcp_octets A sum17 cfg.tcp
+  let sum19 ← iface.borrowed.udp_octets A sum18 cfg.udp
   let o ←
-    iface.borrowed.and fictionet_stack.sockets.UdpEntry A sum11 1#usize
+    iface.borrowed.and fictionet_stack.sockets.UdpEntry A sum19 1#usize
       need.sockets.udp
   match o with
   | none =>

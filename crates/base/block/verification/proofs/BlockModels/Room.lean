@@ -8,7 +8,7 @@ these definitions in its place (`MODELED` in `tools/xtask/src/main.rs`), so a pr
 they say. The Kani proofs in `src/room/proofs.rs` check that it does, up to the lengths they name.
 
 A room is the values written in it, in their order, and its number of places. A closed room is its values, and opens as
-a room that is full. How a room grows and is dropped is not here: that is between it and its allocator.
+a room that is full. A value on its own is that value. How a room grows and is dropped is not here: that is between it and its allocator.
 
 What an allocator answers is no part of a program. `refused` has no value a proof can see, so a theorem holds when the
 allocator gives the memory and when it refuses it, and none says that memory is there. A translated function answers
@@ -68,6 +68,19 @@ opaque refused (T : Type) {A : Type} (allocator : A) (places : Usize) : Bool
 /-- `Room::close`: the values of a room that is full. It panics when a place is still empty. -/
 @[expose] def Room.close (r : Room T A) : Result (Values T A) :=
   if r.written.len = r.size then ok r.written else fail .panic
+
+/-- `One`: the value. -/
+@[expose, reducible] def One (T : Type) (_A : Type) : Type := T
+
+/-- `One::get`. -/
+@[expose] def One.get (one : One T A) : Result T := ok one
+
+/-- `One::get_mut`: the value, and what changing it gives. -/
+@[expose] def One.get_mut (one : One T A) : Result (T × (T → One T A)) := ok (one, id)
+
+/-- `Room::one`: `value`, when there is a place and no value is written yet. -/
+@[expose] def Room.one (r : Room T A) (value : T) : Result (Option (One T A)) :=
+  if r.written.len = 0#usize ∧ 0#usize < r.size then ok (some value) else ok none
 
 /-- `Values::open`: a room that is full. -/
 @[expose] def Values.open (values : Values T A) : Result (Room T A) := ok ⟨values, values.len⟩

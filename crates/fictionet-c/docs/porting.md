@@ -44,7 +44,7 @@ that a network gets its memory when it is made.
   answers to pings, it keeps until they can be sent, 16 by default and 4 at
   least.
 - **Making a network takes stack.** `fnet_new` and `fnet_create` need
-  60,000 to 200,000 octets of stack in a release build, depending on the
+  up to 180,000 octets of stack in a release build, depending on the
   compiler's flags. Call them on a thread that has as much.
 - **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
   `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.

@@ -4,6 +4,9 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsMutSlice
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsRefSlice
+public import FictionetBlock.Groups.boxed_Boxed
+public import FictionetBlock.Groups.boxed_Boxed_Insts_CoreConvertAsMut
+public import FictionetBlock.Groups.boxed_Boxed_Insts_CoreConvertAsRef
 public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.Cidr6
@@ -30,16 +33,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- Trait implementation: [fictionet_layer_ip::memory::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_ip::icmp::Message, A>, fictionet_block::block::Block<u8, A>, [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_layer_ip::memory::OwnedIp<A>}]
+/-- Trait implementation: [fictionet_layer_ip::memory::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], fictionet_block::boxed::Boxed<[fictionet_layer_ip::routes::Route4; 8usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::routes::Route6; 8usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::reasm::Slot; 4usize], A>, fictionet_block::block::Block<u8, A>, fictionet_block::block::Block<fictionet_layer_ip::icmp::Message, A>, fictionet_block::block::Block<u8, A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::PathMtu4; 61usize], A>, fictionet_block::boxed::Boxed<[fictionet_layer_ip::Pmtu6; 61usize], A>> for fictionet_layer_ip::memory::OwnedIp<A>}]
     Source: 'crates/layers/ip/src/memory.rs' -/
 @[expose, reducible]
 def
-  memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661
+  memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A
   (A : Type _) : memory.Memory (memory.OwnedIp A) (Array Cidr4 4#usize) (Array
-  Cidr6 4#usize) (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-  (Array reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8 A)
-  (fictionet_block.block.Block icmp.Message A) (fictionet_block.block.Block
-  Std.U8 A) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) := {
+  Cidr6 4#usize) (fictionet_block.boxed.Boxed (Array routes.Route4 8#usize) A)
+  (fictionet_block.boxed.Boxed (Array routes.Route6 8#usize) A)
+  (fictionet_block.boxed.Boxed (Array reasm.Slot 4#usize) A)
+  (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+  icmp.Message A) (fictionet_block.block.Block Std.U8 A)
+  (fictionet_block.boxed.Boxed (Array PathMtu4 61#usize) A)
+  (fictionet_block.boxed.Boxed (Array Pmtu6 61#usize) A) := {
   coreconvertAsRefSelf_Addresses4SliceCidr4Inst :=
     Array.Insts.CoreConvertAsRefSlice Cidr4 4#usize
   coreconvertAsMutSelf_Addresses4SliceCidr4Inst :=
@@ -49,17 +55,23 @@ def
   coreconvertAsMutSelf_Addresses6SliceCidr6Inst :=
     Array.Insts.CoreConvertAsMutSlice Cidr6 4#usize
   coreconvertAsRefSelf_Routes4SliceRoute4Inst :=
-    Array.Insts.CoreConvertAsRefSlice routes.Route4 8#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice routes.Route4 8#usize)
   coreconvertAsMutSelf_Routes4SliceRoute4Inst :=
-    Array.Insts.CoreConvertAsMutSlice routes.Route4 8#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice routes.Route4 8#usize)
   coreconvertAsRefSelf_Routes6SliceRoute6Inst :=
-    Array.Insts.CoreConvertAsRefSlice routes.Route6 8#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice routes.Route6 8#usize)
   coreconvertAsMutSelf_Routes6SliceRoute6Inst :=
-    Array.Insts.CoreConvertAsMutSlice routes.Route6 8#usize
-  coreconvertAsRefSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsRefSlice
-    reasm.Slot 4#usize
-  coreconvertAsMutSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsMutSlice
-    reasm.Slot 4#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice routes.Route6 8#usize)
+  coreconvertAsRefSelf_SlotsSliceSlotInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice reasm.Slot 4#usize)
+  coreconvertAsMutSelf_SlotsSliceSlotInst :=
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice reasm.Slot 4#usize)
   coreconvertAsRefSelf_ReassemblySliceU8Inst :=
     fictionet_block.block.Block.Insts.CoreConvertAsRefSlice Std.U8 A
   coreconvertAsMutSelf_ReassemblySliceU8Inst :=
@@ -73,13 +85,17 @@ def
   coreconvertAsMutSelf_MessageBytesSliceU8Inst :=
     fictionet_block.block.Block.Insts.CoreConvertAsMutSlice Std.U8 A
   coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst :=
-    Array.Insts.CoreConvertAsRefSlice PathMtu4 61#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice PathMtu4 61#usize)
   coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst :=
-    Array.Insts.CoreConvertAsMutSlice PathMtu4 61#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice PathMtu4 61#usize)
   coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst :=
-    Array.Insts.CoreConvertAsRefSlice Pmtu6 61#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsRef A
+    (Array.Insts.CoreConvertAsRefSlice Pmtu6 61#usize)
   coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst :=
-    Array.Insts.CoreConvertAsMutSlice Pmtu6 61#usize
+    fictionet_block.boxed.Boxed.Insts.CoreConvertAsMut A
+    (Array.Insts.CoreConvertAsMutSlice Pmtu6 61#usize)
 }
 
 end fictionet_layer_ip

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetBlock.Groups.table_Table
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
@@ -68,31 +69,34 @@ def iface.owned.owned_on
   (need : net.limits.Layout) :
   Result ((Option (((fictionet_layer_link.memory.Arenas
     (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
-    (fictionet_block.block.Block fictionet_layer_link.Neighbour A) (Array
-    fictionet_layer_link.nd.Own 4#usize) (fictionet_block.block.Block
-    fictionet_layer_link.nd.Neighbour6 A) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp A)) ×
+    (fictionet_block.block.Block fictionet_layer_link.Neighbour A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_link.nd.Own 4#usize) A)
+    (fictionet_block.block.Block fictionet_layer_link.nd.Neighbour6 A) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_link.nd.Dest6 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_link.Owed 8#usize) A)
+    (fictionet_block.block.Block fictionet_layer_link.OwedUp A)) ×
     (fictionet_layer_ip.memory.Arenas (fictionet_layer_ip.memory.OwnedIp A)
     (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
-    4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (fictionet_block.block.Block Std.U8
-    A) (fictionet_block.block.Block fictionet_layer_ip.icmp.Message A)
-    (fictionet_block.block.Block Std.U8 A) (Array fictionet_layer_ip.PathMtu4
-    61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize))) ×
-    (iface.build.SetMemory (iface.owned.OwnedTcp A G) (iface.owned.OwnedUdp A G
-    ACQUIRE) (fictionet_block.table.Table fictionet_stack.sockets.TcpEntry A)
+    4#usize) (fictionet_block.boxed.Boxed (Array
+    fictionet_layer_ip.routes.Route4 8#usize) A) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_ip.routes.Route6 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.reasm.Slot 4#usize)
+    A) (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+    fictionet_layer_ip.icmp.Message A) (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.PathMtu4 61#usize)
+    A) (fictionet_block.boxed.Boxed (Array fictionet_layer_ip.Pmtu6 61#usize)
+    A))) × (iface.build.SetMemory (iface.owned.OwnedTcp A G)
+    (iface.owned.OwnedUdp A G ACQUIRE) (fictionet_block.table.Table
+    fictionet_stack.sockets.TcpEntry A) (fictionet_block.block.Block Std.U8 A)
+    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)
+    (iface.heap.OnHeap (fictionet_layer_tcp.conn.Conn
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
-    fictionet_layer_tcp.assemble.Run A) (iface.heap.OnHeap
-    (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
-    (fictionet_block.block.Block fictionet_layer_tcp.assemble.Run A)) A G)
-    (fictionet_block.block.Block fictionet_layer_tcp.Owed A)
-    (fictionet_block.table.Table fictionet_stack.sockets.UdpEntry A)
-    (fictionet_block.block.Block fictionet_layer_udp.Meta A)
-    (fictionet_block.block.Block Std.U8 A) (iface.heap.OnHeap
-    (fictionet_layer_udp.Socket (fictionet_block.block.Block
+    fictionet_layer_tcp.assemble.Run A)) A G) (fictionet_block.block.Block
+    fictionet_layer_tcp.Owed A) (fictionet_block.table.Table
+    fictionet_stack.sockets.UdpEntry A) (fictionet_block.block.Block
+    fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)
+    (iface.heap.OnHeap (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A G)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize))))) × H)

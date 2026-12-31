@@ -2,24 +2,29 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.NOTHING_OWED
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.memory_Arenas
-public import FictionetLayerLink.Groups.memory_ArenasMArrayU324Clause0_NeighboursArrayOwn4Clause0_Neighbours6ArrayRouter62ArrayDest68ArrayOwed8Clause0_OwedUp_on
+public import FictionetLayerLink.Groups.memory_ArenasMArrayU324Clause0_NeighboursClause0_OwnClause0_Neighbours6ArrayRouter62Clause0_Destinations6Clause0_OwedClause0_OwedUp_on
 public import FictionetLayerLink.Groups.memory_OwnedLink
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_NO_DEST6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
+public import FictionetLayerLink.Groups.nd_NO_OWN
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetNet.Groups.net_limits_Layout
 public import FictionetNet.Groups.iface_heap_Heap
+public import FictionetNet.Groups.iface_heap_boxed
 public import FictionetNet.Groups.iface_heap_with
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,13 +50,13 @@ def iface.owned.link_memory
   (need : net.limits.Layout) :
   Result ((Option (fictionet_layer_link.memory.Arenas
     (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
-    (fictionet_block.block.Block fictionet_layer_link.Neighbour A) (Array
-    fictionet_layer_link.nd.Own 4#usize) (fictionet_block.block.Block
-    fictionet_layer_link.nd.Neighbour6 A) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp A))) ×
-    H)
+    (fictionet_block.block.Block fictionet_layer_link.Neighbour A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_link.nd.Own 4#usize) A)
+    (fictionet_block.block.Block fictionet_layer_link.nd.Neighbour6 A) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (fictionet_block.boxed.Boxed
+    (Array fictionet_layer_link.nd.Dest6 8#usize) A)
+    (fictionet_block.boxed.Boxed (Array fictionet_layer_link.Owed 8#usize) A)
+    (fictionet_block.block.Block fictionet_layer_link.OwedUp A))) × H)
   := do
   let (o, heap1) ←
     heapHeapInst.places fictionet_layer_link.Neighbour.Insts.CoreCloneClone
@@ -66,19 +71,40 @@ def iface.owned.link_memory
     let (o1, heap3) ← iface.heap.with heapHeapInst heap2 neighbors neighbors6
     match o1 with
     | none => ok (none, heap3)
-    | some both =>
+    | some link =>
       let (notices, heap4) ←
         heapHeapInst.places fictionet_layer_link.OwedUp.Insts.CoreCloneClone
           heap3 need.link_notices fictionet_layer_link.NOTHING_UP
-      let (o2, heap5) ← iface.heap.with heapHeapInst heap4 both notices
+      let (o2, heap5) ← iface.heap.with heapHeapInst heap4 link notices
       match o2 with
       | none => ok (none, heap5)
-      | some p =>
-        let ((neighbors1, neighbors61), notices1) := p
-        let a ←
-          fictionet_layer_link.memory.ArenasMArrayU324Clause0_NeighboursArrayOwn4Clause0_Neighbours6ArrayRouter62ArrayDest68ArrayOwed8Clause0_OwedUp.on
-            (fictionet_layer_link.memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourAArrayOwn4BlockNeighbour6AArrayRouter62ArrayDest68ArrayOwed8BlockOwedUpA
-            A) neighbors1 neighbors61 notices1
-        ok (some a, heap5)
+      | some link1 =>
+        let a := Array.repeat 4#usize fictionet_layer_link.nd.NO_OWN
+        let (own, heap6) ← iface.heap.boxed heapHeapInst heap5 a
+        let (o3, heap7) ← iface.heap.with heapHeapInst heap6 link1 own
+        match o3 with
+        | none => ok (none, heap7)
+        | some link2 =>
+          let a1 := Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6
+          let (destinations, heap8) ← iface.heap.boxed heapHeapInst heap7 a1
+          let (o4, heap9) ←
+            iface.heap.with heapHeapInst heap8 link2 destinations
+          match o4 with
+          | none => ok (none, heap9)
+          | some link3 =>
+            let a2 := Array.repeat 8#usize fictionet_layer_link.NOTHING_OWED
+            let (owed, heap10) ← iface.heap.boxed heapHeapInst heap9 a2
+            let (o5, heap11) ← iface.heap.with heapHeapInst heap10 link3 owed
+            match o5 with
+            | none => ok (none, heap11)
+            | some p =>
+              let (((((neighbors1, neighbors61), notices1), own1),
+                destinations1), owed1) :=
+                p
+              let a3 ←
+                fictionet_layer_link.memory.ArenasMArrayU324Clause0_NeighboursClause0_OwnClause0_Neighbours6ArrayRouter62Clause0_Destinations6Clause0_OwedClause0_OwedUp.on
+                  (fictionet_layer_link.memory.OwnedLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324BlockNeighbourABoxedArrayOwn4ABlockNeighbour6AArrayRouter62BoxedArrayDest68ABoxedArrayOwed8ABlockOwedUpA
+                  A) neighbors1 neighbors61 notices1 own1 destinations1 owed1
+              ok (some a3, heap11)
 
 end fictionet_net

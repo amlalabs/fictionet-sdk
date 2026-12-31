@@ -133,10 +133,8 @@ private theorem Owns.two {X : Type} {x : X} {a : Multiset (Type × Usize)} {m n 
     have := a.some; have := b.some; have := c.some; have := d.some; have := e.some
     simp at card
     omega
-  | link a b c | ip a b c =>
-    have := a.some; have := b.some; have := c.some
-    simp at card
-    omega
+  | boxed _ _ _ more => simp at card; omega
+  | link | ip => simp at card
 
 /-- Every row of a table that owns `n` octets beside its own block is a vector of `n` octets. -/
 theorem Owns.rows {table : alloc.vec.Vec Octets} {m n : Usize} (owns : Owns table {(Octets, m), (U8, n)}) :

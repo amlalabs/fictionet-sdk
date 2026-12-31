@@ -1,4 +1,5 @@
 import CoreProofs.Lemmas.Copies
+import NetProofs.Acceptance.HeapOneBlock
 import NetProofs.Lemmas.Calls.HeapCost
 import StackProofs.Lemmas.SameVec
 
@@ -189,5 +190,60 @@ theorem places_gives (keeps : Keeps heap log) {T : Type} (plain : Plain T) {clon
     have owns := Owns.block plain (same value n)
     rwa [show alloc.vec.Vec.len (same value n) = n from same_len value n] at owns
   · exact .inr ⟨h, ran, .one did (places_cost copies ran)⟩
+
+/-! ## Tables with memory of their own -/
+
+/-- What is held owns one block more, for one `T`. -/
+def AndOne (As : Multiset (Type × Usize) → Prop) (T : Type) (all : Multiset (Type × Usize)) : Prop :=
+  ∃ a, As a ∧ all = a + {(T, 1#usize)}
+
+theorem three_blocks {a : Multiset (Type × Usize)} (owns : Both (Both (Owns x) (Owns y)) (Owns z) a) : 2 < a.card := by
+  obtain ⟨_, _, ⟨_, _, one, two, rfl⟩, three, rfl⟩ := owns
+  have := one.some; have := two.some; have := three.some
+  simp only [Multiset.card_add]
+  omega
+
+/-- `boxed`: the value in a block of its own, or a refusal. -/
+private theorem boxed_ran (keeps : Keeps heap log) {T : Type} (value : T) (h : H) :
+    (∃ h', fictionet_net.iface.heap.boxed heap h value = ok (some value, h') ∧ log h' = log h ++ [.granted T 1#usize] ∧
+        Spent heap h h' (costOf T A 1#usize)) ∨
+      ∃ h', fictionet_net.iface.heap.boxed heap h value = ok (none, h') ∧ GaveUp heap log h h' (costOf T A 1#usize) := by
+  unfold fictionet_net.iface.heap.boxed
+  rcases keeps.room (T := T) h 1#usize with ⟨h', ran, did⟩ | ⟨h', ran, did⟩ <;> rw [ran, bind_ok]
+  · have one : fictionet_block.room.Room.one (⟨.new T, 1#usize⟩ : fictionet_block.room.Room T A) value = ok (some value) :=
+      ite_eq_left ⟨rfl, show 0#usize < 1#usize by decide⟩
+    refine .inl ⟨h', ?_, did, room_cost ran⟩
+    simp [fictionet_net.iface.heap.boxed_in, fictionet_block.boxed.Filling.boxed, one, core.option.Option.map,
+      fictionet_block.P.Insts.CoreOpsFunctionFnOnceTupleOneBoxed.call_once, fictionet_block.boxed.Boxed.constructor]
+  · refine .inr ⟨h', ?_, .one did (room_cost ran)⟩
+    simp [fictionet_net.iface.heap.boxed_in]
+
+/-- A step that gives `value` a block of its own while `x` is held: the rest has both, or `x` went back too. -/
+theorem Ends.boxed {T : Type} (plain : Plain T) {value : T} {x : X} {As : Multiset (Type × Usize) → Prop}
+    {f : Option (X × T) × H → Result (Option Z × H)} {ends : Z → H → Prop} (keeps : Keeps heap log)
+    (held : Holding heap log start h one x As) (three : ∀ {a}, As a → 2 < a.card) (left : ∀ h, f (none, h) = ok (none, h))
+    (rest : ∀ {h}, Holding heap log start h (one + costOf T A 1#usize) (x, value) (AndOne As T) →
+      (∀ {a}, AndOne As T a → 2 < a.card) → Ends heap log start cost (f (some (x, value), h)) ends)
+    (part : one + costOf T A 1#usize ≤ cost := by part_of_it) :
+    Ends heap log start cost (do
+      let (y, h) ← fictionet_net.iface.heap.boxed heap h value
+      let both ← fictionet_net.iface.heap.with heap h x y
+      f both) ends := by
+  unfold fictionet_net.iface.heap.with
+  rcases boxed_ran keeps value h with ⟨h', ran, did, spent'⟩ | ⟨h', ran, gaveUp⟩ <;> rw [ran, bind_ok]
+  · change Ends heap log start cost (do let both ← ok (some (x, value), h'); f both) ends
+    rw [bind_ok]
+    obtain ⟨⟨events, before, all, owns⟩, spent, shape⟩ := held
+    refine rest ⟨⟨events ++ [.granted T 1#usize], by simp [did, before], ?_, _, owns, blocks_append _ _⟩,
+      spent.trans spent', ?_⟩ ?_
+    · simpa [AllGranted, or_imp, forall_and] using all
+    · rintro _ ⟨_, owns, rfl⟩
+      exact .boxed plain value (shape owns) (three owns)
+    · rintro _ ⟨_, owns, rfl⟩
+      exact (three owns).trans_le (Multiset.card_le_card (Multiset.le_add_right _ _))
+  · obtain ⟨last, back, gone, short⟩ := held.given_back keeps gaveUp
+    change Ends heap log start cost (do let both ← (do let h ← heap.give_back h' x; ok (none, h)); f both) ends
+    rw [back, bind_ok, bind_ok, left]
+    exact .inr ⟨last, rfl, gone, short.mono part⟩
 
 end NetCalls

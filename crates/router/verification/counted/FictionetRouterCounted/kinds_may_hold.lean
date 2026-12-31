@@ -22,7 +22,7 @@ def kinds.may_hold
   := counted_do
   _root_.Counted.tick.{0}
   fictionet_layer_ip.Counted.Ip.addrs_valid
-    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661
+    (fictionet_layer_ip.memory.OwnedIp.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A
     fictionet_block.region.Borrowed) addrs4 addrs6
 
 theorem kinds.may_hold.up

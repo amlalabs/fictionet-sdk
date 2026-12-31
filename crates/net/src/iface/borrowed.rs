@@ -4,8 +4,11 @@
 use core::alloc::Allocator;
 
 use fictionet_block::{Block, Borrowed, Filling, Region, Table};
-use fictionet_layer_ip::Message;
-use fictionet_layer_link::{Neighbour, OwedUp, nd::Neighbour6};
+use fictionet_layer_ip::{
+    Message, PMTU4_SLOTS, PMTU6_SLOTS, PathMtu4, Pmtu6, ROUTES, Route4, Route6, SLOTS, Slot,
+};
+use fictionet_layer_link::nd::{ADDRESSES6, DESTS6, Dest6, Neighbour6, Own};
+use fictionet_layer_link::{Neighbour, OWED, Owed as OwedFrame, OwedUp};
 use fictionet_layer_tcp::{Owed, Run};
 use fictionet_layer_udp::Meta;
 use fictionet_stack::sockets::{
@@ -60,9 +63,17 @@ pub const fn octets<A: Allocator>(
     let sum = and::<Neighbour, A>(Some(0), 1, need.neighbors);
     let sum = and::<Neighbour6, A>(sum, 1, need.neighbors);
     let sum = and::<OwedUp, A>(sum, 1, need.link_notices);
+    let sum = and::<[Own; ADDRESSES6], A>(sum, 1, 1);
+    let sum = and::<[Dest6; DESTS6], A>(sum, 1, 1);
+    let sum = and::<[OwedFrame; OWED], A>(sum, 1, 1);
     let sum = and::<u8, A>(sum, 1, need.reassembly);
     let sum = and::<Message, A>(sum, 1, need.messages);
     let sum = and::<u8, A>(sum, 1, need.message_bytes);
+    let sum = and::<[Slot; SLOTS], A>(sum, 1, 1);
+    let sum = and::<[Route4; ROUTES], A>(sum, 1, 1);
+    let sum = and::<[Route6; ROUTES], A>(sum, 1, 1);
+    let sum = and::<[PathMtu4; PMTU4_SLOTS], A>(sum, 1, 1);
+    let sum = and::<[Pmtu6; PMTU6_SLOTS], A>(sum, 1, 1);
     let sum = and::<OwnedTcpRow<A>, A>(sum, 1, tcp);
     let sum = and::<Owed, A>(sum, 1, cfg.resets);
     let sum = and::<TcpEntry, A>(sum, 1, tcp);
