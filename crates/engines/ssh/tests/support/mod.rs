@@ -457,7 +457,7 @@ pub fn server() -> Server {
 }
 
 impl Server {
-    fn open(self, now: Time) -> Engine {
+    pub fn open(self, now: Time) -> Engine {
         Ssh::new(now, self.settings, self.world, self.accounts).expect("valid settings")
     }
 

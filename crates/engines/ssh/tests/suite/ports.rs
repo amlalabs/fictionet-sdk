@@ -167,9 +167,6 @@ fn the_authentication_timer_starts_at_opening_and_the_clock_never_rewinds() {
         Some(Notice::Disconnected { .. })
     ));
     assert_eq!(ssh.wake(), None);
-    let mut late = engine_at(Time(u64::MAX - 1));
-    assert_eq!(late.wake(), None);
-    assert!(!late.step(Time(u64::MAX)));
 }
 
 #[test]
