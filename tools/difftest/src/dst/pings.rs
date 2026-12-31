@@ -363,4 +363,47 @@ mod tests {
             s.mtu = 1500;
         }
     }
+
+    #[test]
+    fn linux_answers_a_ping_unless_64_other_fragments_came_between_two_of_its_own() {
+        let mut s = generate(1, 0, &DrawSettings::default());
+        (s.mtu, s.dad_conflict) = (1500, false);
+        let missing = |s: &Scenario, v6: bool, between: u32| {
+            let (src, dst) = ends(v6, false);
+            let other = |id| {
+                let pieces = frames::cut(&[0; 16], 8);
+                frames::fragments(src, dst, 17, id, &pieces)[0].clone()
+            };
+            let mut came: Vec<_> = requests(s, false).into_iter().map(|(_, f)| f).collect();
+            let others =
+                (0..between).map(|n| frames::ethernet(SUBJECT_MAC, GUEST_MAC, &other(n + 1)));
+            came.splice(1..1, others);
+            let event = |frame| Event {
+                time_us: TENTATIVE_US,
+                direction: Direction::Out,
+                sent: false,
+                frame,
+                dropped: false,
+            };
+            let out = Outcome {
+                events: came.into_iter().map(event).collect(),
+                real_time: true,
+                ..Outcome::default()
+            };
+            let rules = checks(s, &out).into_iter().map(|f| f.rule);
+            rules.collect::<Vec<_>>() == ["echo-missing"]
+        };
+        for v6 in [false, true] {
+            s.pings = vec![Ping {
+                at: TENTATIVE_US,
+                v6,
+                size: 1617,
+                pieces: Some(1232),
+                reversed: false,
+            }];
+            assert!(missing(&s, v6, 63));
+            // Linux keeps to its limit over IPv4 only.
+            assert_eq!(missing(&s, v6, 64), v6);
+        }
+    }
 }
