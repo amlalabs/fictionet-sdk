@@ -11,7 +11,8 @@ set_option autoImplicit false
 
 namespace TcpLayerAcceptance
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
@@ -147,5 +148,10 @@ theorem gives_starts (counts : Counts mem) :
   obtain ⟨o, made, start⟩ := tcp_starts mem laws counts c
   exact ⟨o, made, fun s given => ⟨start s given, .nil, fun early _ _ split => by simp at split, .nil,
     startTcp_listens laws (made.trans (congrArg ok given))⟩⟩
+
+/-- The relation of `tcp_meets_settle_form` for the host that `c` starts. -/
+abbrev GivesOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (c : TcpInit M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop :=
+  GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val
 
 end TcpLayerAcceptance

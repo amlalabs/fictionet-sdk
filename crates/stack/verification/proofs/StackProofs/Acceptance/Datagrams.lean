@@ -1,6 +1,6 @@
 import FictionetStack
 import UdpLayer.Top.Form.Retained
-import UdpLayer.Top.Join.ReportPullForm
+import UdpLayer.Top.Form.Pull
 
 /-! # The datagrams a program sends
 
@@ -23,23 +23,26 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- One item at UDP's sides. A public send is asked with the source UDP took for it. -/
-abbrev UdpEv := Ev Bl Ab layer.NoUnit Ur Rd Rf (Sum UdpPullCall Udp.Host.SendRequest)
-  (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr
+/-- A datagram UDP took, with the source it took for it. It waits in the queue of the socket `slot`. -/
+structure UdpTaken where
+  request : Udp.Host.SendRequest
+  source : Option Udp.Host.Address
+  slot : Usize
+
+/-- One item at UDP's sides. A public send is asked for, and answered with what UDP took. -/
+abbrev UdpEv := Ev Bl Ab layer.NoUnit Ur Rd Rf (Sum UdpPullCall Udp.Host.SendRequest) (Sum UdpPullAnswer UdpTaken) Nr
 
 /-- What the program had heard without the answers to its public sends. -/
-def ordinaryTold : Told Ab (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr →
-    Option (Told Ab UdpPullAnswer Nr)
+def ordinaryTold : Told Ab (Sum UdpPullAnswer UdpTaken) Nr → Option (Told Ab UdpPullAnswer Nr)
   | .record report => some (.record report)
   | .answer (.inl answer) => some (.answer answer)
   | .answer (.inr _) => none
   | .never why => some (.never why)
 
 /-- The items as `rfc/udp` reads them: a public send is a SEND, and its answer is the datagram
-taken, with its source. -/
-def udpReading : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (Sum (Udp.Host.Up Msg) Bool)
-    (Sum Udp.Host.Call Unit) Udp.Host.ToIp (Took Bl Nr)
-    (Told Ab (Sum UdpPullAnswer (Udp.Host.SendRequest × Option Udp.Host.Address)) Nr)
+taken, with its source and its socket. -/
+def udpReading : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (Sum (Udp.Host.Up Msg) UdpSaid)
+    (Sum Udp.Host.Call UdpAsk) Udp.Host.ToIp (Took Bl Nr) (Told Ab (Sum UdpPullAnswer UdpTaken) Nr)
     (Asked layer.NoUnit Ur (Sum UdpPullCall Udp.Host.SendRequest)) (Item Rd Rf) where
   below := udpPullReading.below
   above past
@@ -50,7 +53,7 @@ def udpReading : Reading (Sum (Udp.Host.FromIp Msg) Udp.Host.ResolutionInput) (S
     | .refusal why => udpPullReading.above (past.filterMap ordinaryTold) (.refusal why)
   up heard model :=
     match heard with
-    | .answer (.inr (request, source)) => model = .inl (.taken request source)
+    | .answer (.inr taken) => model = .inl (.taken taken.request taken.source taken.slot.val)
     | other =>
       match ordinaryTold other with
       | some ordinary => udpPullReading.up ordinary model
@@ -131,19 +134,19 @@ inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
       Finishes d (.sent wire) (.down (.unit request wire))
   | reported (why : fictionet_interface_datagrams.SendRefusal) {report : Ab}
       (is : report = .IpResult (some d.slot) (.Refused why)) (item : UdpEv)
-      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
+      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.pulled (.Up report)))))) :
       Finishes d (.reported why) item
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) {report : Ab}
       (is : report = .Unsent d.slot why d.to_.remote.address) (item : UdpEv)
-      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
+      (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.pulled (.Up report)))))) :
       Finishes d (.refused why) item
 
 /-- The item ends a datagram. -/
 def ends : UdpEv → Bool
   | .down (.unit _ _) => true
   | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Unsent _ _ _))
-  | .up (.answer (.inl (.inr (.Up (.IpResult (some _) (.Refused _))))))
-  | .up (.answer (.inl (.inr (.Up (.Unsent _ _ _))))) => true
+  | .up (.answer (.inl (.inr (.pulled (.Up (.IpResult (some _) (.Refused _)))))))
+  | .up (.answer (.inl (.inr (.pulled (.Up (.Unsent _ _ _)))))) => true
   | _ => false
 
 /-- What may pass beside the ordinary items: the end of a datagram, the request for one that IP did
@@ -185,6 +188,18 @@ def udpCalls : List UdpEv → List UdpCall
   | .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: rest =>
     (udpCallOf call answer).toList ++ udpCalls rest
   | _ :: rest => udpCalls rest
+  | [] => []
+
+/-- What UDP was asked about the queues of a socket: their octets, and whether the socket has them. -/
+structure Refit where
+  slot : Nat
+  octets : Nat
+  done : Bool
+
+def refitsIn : List UdpEv → List Refit
+  | .above (.call (.inl (.inr (.refit slot octets)))) :: .up (.answer (.inl (.inr (.refitted done)))) :: rest =>
+    ⟨slot, octets, done⟩ :: refitsIn rest
+  | _ :: rest => refitsIn rest
   | [] => []
 
 end StackAccept

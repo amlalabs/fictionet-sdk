@@ -26,7 +26,8 @@ noncomputable def flightPlaces {E : Type} {eR : core.convert.AsRef E (Slice asse
   | some a => (lw.view a).length
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
+  {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
 
 theorem row_tables {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)

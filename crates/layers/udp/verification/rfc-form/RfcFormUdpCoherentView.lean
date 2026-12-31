@@ -2,7 +2,7 @@ import RfcFormUdp
 
 /-! # A named view of `Facts.Coherent`
 
-`Facts.Coherent` (`RfcFormUdp`) is one chain: eight facts about the
+`Facts.Coherent` (`RfcFormUdp`) is one chain: seven facts about the
 configuration, the last a chain of ten facts about the send facts of every
 port list, bootstrap list and send request. `CoherentView` and `SendCoherent`
 name each fact, in the definition's order, and `coherent_iff` says they are
@@ -24,8 +24,8 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
   /-- They use the host-level local fragmentation. -/
   local_fragmentation :
     (facts.sendFacts ports boots req).localFragmentation = facts.localFragmentation
-  /-- They use the configured send buffer. -/
-  send_buffer : (facts.sendFacts ports boots req).sendBuffer = facts.sendBuffer
+  /-- The buffers are the sockets' (`Run.sockets`), not theirs. -/
+  send_buffer : (facts.sendFacts ports boots req).sendBuffer = none
   /-- They use the configured IP options limit. -/
   max_options : (facts.sendFacts ports boots req).maxOptions = facts.maxSendOptions
   /-- A send from port 0 or a bound port owns its source port. -/
@@ -49,10 +49,8 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
 structure CoherentView (facts : Facts) : Prop where
   /-- One set of host addresses. -/
   host_addresses : facts.host.addresses = facts.hostAddresses
-  /-- A configured receive buffer holds at least the RFC minimum. -/
-  receive_buffer : ∀ cap, facts.settings.receiveBuffer = some cap → minReceiveBuffer false ≤ cap
-  /-- A configured send buffer holds at least the RFC minimum. -/
-  send_buffer : ∀ cap, facts.sendBuffer = some cap → minReceiveBuffer false ≤ cap
+  /-- Each queue holds at least the RFC minimum, or the socket has no memory; none is bound yet. -/
+  sockets : ∀ s ∈ facts.sockets, HoldsLeast s.octets ∧ s.port = none
   /-- Every host address is unicast and nonzero. -/
   unicast : ∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false
   /-- `GET_SRCADDR` answers one of the host's addresses. -/

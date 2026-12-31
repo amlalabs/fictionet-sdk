@@ -50,8 +50,9 @@ in the host's address lists (`A`). -/
 def checkSourcesBound (n A E : Nat) : Nat := n * (2 * A + 22 + E * (A + 12)) + 2 * A + 4
 
 /-- `new`: the configuration and the host's addresses checked, the arenas
-checked (one scan of the rows), every row closed (a second scan). -/
-def newBound (n A : Nat) : Nat := 11 * n + 6 * A + 60
+checked (one scan of the rows, the sizes of each row's two queues read), every
+row closed (a second scan). -/
+def newBound (n A : Nat) : Nat := 16 * n + 6 * A + 60
 
 /-- `permit_bootstrap`: one scan of the rows for a shared port, then, when the
 socket held no permission, each row's send queue of `E` entries walked once. -/
@@ -73,7 +74,7 @@ copying the `L` octets of data and moving the row's waiting runs, `T` octets
 and `E` entries, at most once), a receive (one copy into the caller's
 buffer of `O` octets), a close, a query or a bootstrap request. -/
 def callBound (n A T E L O : Nat) : Nat :=
-  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (T * 4 + E * 8 + 24 + L) + T * 4 + E * 8 + L + 2 * O +
+  64512 * (8 * n + 3) + 7 * n + 3 * A + 400 + E * (A + 12) + n * (T * 4 + E * 8 + 24 + L) + T * 4 + E * 8 + L + 2 * O +
     n * (E * 8 + 8)
 
 end StackWork.Udp

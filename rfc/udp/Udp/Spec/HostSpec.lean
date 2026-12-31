@@ -332,7 +332,7 @@ def Arrival.addrs (a : Arrival) : Option IpAddrs := ipAddrsOf a.source a.destina
   discarded or passed to the application."
 * `tunnelPorts`: the ports enabled to receive a zero IPv6 checksum (RFC 6936
   section 4, item 6).
-* `receiveBuffer`: optional per-socket receive buffer capacity in octets of
+* `receiveBuffer`: the receive buffer capacity of each receive port, in octets of
   received IP options plus UDP data (`none` for an unbounded buffer). When
   configured to at least the RFC minimum (`minReceiveBuffer`), a single
   arriving datagram whose options plus data exceed that capacity overflows
@@ -341,7 +341,7 @@ def Arrival.addrs (a : Arrival) : Option IpAddrs := ipAddrsOf a.source a.destina
 structure ReceiveSettings where
   refuseNoChecksum : Bool := false
   tunnelPorts : TunnelPorts := noTunnelPorts
-  receiveBuffer : Option Nat := none
+  receiveBuffer : ReceivePort → Option Nat := fun _ => none
 
 /-- The wire rules' receive context for an arrival, with `addrs` the source
 and destination of its IP header (`Arrival.addrs`). The source is invalid by
@@ -510,7 +510,7 @@ datagram:
 def minReceiveBuffer (isV4 : Bool) : Nat := if isV4 then 548 else 1452
 
 /-- An arriving datagram exceeds the configured per-socket receive buffer
-capacity (`s.receiveBuffer = some cap`), with `cap` at least the RFC minimum
+capacity (`s.receiveBuffer p = some cap`), with `cap` at least the RFC minimum
 for its IP family (`minReceiveBuffer`), so even an empty receive buffer of
 `cap` octets overflows on this single datagram.
 
@@ -520,13 +520,13 @@ RFC 8085 5: "It can also occur at the destination, where receive calls fail
 to return all the data that was sent when the application issues them too
 infrequently (i.e., such that the receive buffer overflows)."
 
-When `s.receiveBuffer = none`, this is `False` and a receive buffer
+When `s.receiveBuffer p = none`, this is `False` and a receive buffer
 overflows only when it holds an unconsumed datagram (`State.Waiting`).
 When `cap < minReceiveBuffer`, this is `False`: a host cannot drop
 mandatory minimum-size datagrams into an empty receive buffer by configuring
 an undersized buffer. -/
-def ReceiveSettings.ExceedsBuffer (s : ReceiveSettings) (a : Arrival) (d : Delivered) : Prop :=
-  match s.receiveBuffer with
+def ReceiveSettings.ExceedsBuffer (s : ReceiveSettings) (p : ReceivePort) (a : Arrival) (d : Delivered) : Prop :=
+  match s.receiveBuffer p with
   | none => False
   | some cap =>
       let isV4 := match d.addrs with | .v4 .. => true | .v6 .. => false
@@ -592,7 +592,7 @@ def ArrivalAllowedIn (st : State) (s : ReceiveSettings) (ctx : RecvCtx) (a : Arr
         options = a.options ∧ (tos = none ∨ tos = some a.tos)
   | .lost p d =>
       Receive ctx a.bytes (.accept d) ∧ p ∈ st.ports ∧ p.Receives d ∧
-        (st.Waiting p ∨ s.ExceedsBuffer a d)
+        (st.Waiting p ∨ s.ExceedsBuffer p a d)
   | .reject e logged zeroLogged => Receive ctx a.bytes (.reject e logged zeroLogged)
   | .unclaimed portUnreachable =>
       (∃ d, Receive ctx a.bytes (.accept d) ∧ ∀ p ∈ st.ports, ¬ p.Receives d) ∧

@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
@@ -124,6 +123,14 @@ instance of the same text. `StepOf` is the native one.
   as many as the program gave: a change of a size there is a change of this text.
 * A packet that IP or Link refuses to send has the reasons of their own rules (`SendRefusable`,
   `SendResultUp4`, `SendResultUp6`).
+* Where a socket takes its memory when it opens: that the storage was asked, and on which table, when a call answers that
+  it has no memory for a socket. Not proved, because a run shows the tables before and after a call, and neither the
+  requests to the storage nor the tables between. For one TCP socket, and for a listener with a backlog of one, `deniedBy`
+  says that the storage refuses on the table before the call. For a listener with a longer backlog it says only that there
+  is a table on which the storage refuses, so a stack that turns such a listener down while there was memory is not
+  refused here. For `accept`, and for a UDP socket opened while closed ones still have datagrams to send, it says also that
+  the refusal left the table that the call left. Where places keep the memory they came with, nothing of this is open: such
+  an answer means that all of them are taken or too small, whatever the backlog (`turned_down_refuted`).
 * The octets of the messages IP owes are read from the frames in the plain case alone (`MessagesAnswered`): Echo
   Replies, Port Unreachable and Protocol Unreachable over bare IPv4, in a poll that finds nothing owed and reads
   nothing else. Every other message is judged by IP's rules (`ControlRun`), and there nothing says that the
@@ -174,7 +181,7 @@ def TcpBusy (o : Offsets) (s : Settings) (log : List TcpLayerTopJoin.TcpSettleEv
     (b : CallsBelow fictionet_interface_datagrams.IcmpMessage) : Prop :=
   let log' := TcpLayerTopJoin.project log
   ¬ (tcpRules o s).Finished log ∧
-    (MayOweReset (tcpHost o s) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie) log' b ∨
+    (MayOweReset (tcpHost o (s.after log)) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie) log' b ∨
       ∃ st first, SynBehindResets log' b st first ∧ s.tcp.resets.val < st.replies.length + first.length)
 
 /-- The records meet the rules of the four layers. -/
@@ -310,9 +317,11 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
 
-/-- No socket changed: TCP took no segment and has no report, and UDP handed nothing up. -/
+/-- No socket changed: TCP took no segment and has no report, and UDP handed nothing up. Closed sockets that have nothing
+left to send may have given their queues back. -/
 def NoSocketChanged (more : Records) : Prop :=
-  belows more.tcpEvents = [] ∧ (∀ nm, reportsOn nm more.tcpEvents = []) ∧ ups (ordinaryIn more.udpLog) = []
+  belows more.tcpEvents = [] ∧ (∀ nm, reportsOn nm more.tcpEvents = []) ∧
+    ∀ told ∈ ups (ordinaryIn more.udpLog), told = .answer (.inl (.inr (.refitted true)))
 
 /-- What a poll, and a question for the next one, told the program. -/
 def PollSays (o : Offsets) (s : Settings) (r more : Records) (g : Program) (step : Step) : Prop :=
@@ -527,14 +536,25 @@ def packetsTaken (events : List LinkEv) : List (List U8) :=
 def CallsOnly (more : Records) : Prop := ∀ x ∈ more.tcpEvents, (∃ call, x = .above (.call call)) ∨ ∃ answer, x = .up (.answer answer)
 
 /-- A place for a UDP socket is made only when the program adds one and every place is taken: that one place,
-for the new socket. -/
+for the new socket. It stays when the memory for the socket's queues is refused. -/
 def MakesPlace (s : Settings) (r more : Records) (g : Program) (call : ProgramCall) : Prop :=
-  more.udpMade = 0 ∨ more.udpMade = 1 ∧ ∃ h, call = .udpAdd (.Ok h) ∧ h.row.val = udpPlacesNow s r ∧
-    ∀ row : U32, row.val < h.row.val → UdpPlaceTaken r g row
+  more.udpMade = 0 ∨ more.udpMade = 1 ∧ ∃ buffers answer, call = .udpAdd buffers answer ∧
+    (∀ h, answer = .Ok h → h.row.val = udpPlacesNow s r) ∧ ∀ row : U32, row.val < udpPlacesNow s r → UdpPlaceTaken r g row
+
+/-- Places for TCP sockets are made only when the program opens one, itself or with a listener, and each when all others are
+taken: by a socket from before, or by one that this call added. So each new one is for a socket of this call. `told` is what the program knows after the call. -/
+def MakesTcpPlace (s : Settings) (r more : Records) (g told : Program) (call : ProgramCall) : Prop :=
+  tcpPlacesNow s (r.and more) = tcpPlacesNow s r ∨ tcpPlacesNow s r < tcpPlacesNow s (r.and more) ∧
+    (∃ given, told.tcpRows = given ++ g.tcpRows ∧
+      ∀ row : U32, row.val < tcpPlacesNow s (r.and more) → TcpPlaceTaken g row ∨ row ∈ given) ∧
+    match call with
+    | .tcpAdd _ (.Ok h) => h.row.val + 1 = tcpPlacesNow s (r.and more)
+    | .tcpAccept .. | .listenerOpen .. => True
+    | _ => False
 
 /-- What came on record in the call, `more`, is what the program, the device and the clock saw.
-`r` is the record before it and `g` what the program knew; `tcpNow` is the time TCP has after it. -/
-structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) (tcpNow : Nat) : Prop where
+`r` is the record before it, `g` what the program knew, and `told` what the sockets told it since; `tcpNow` is the time TCP has after it. -/
+structure CallShows (o : Offsets) (s : Settings) (g told : Program) (r more : Records) (step : Step) (tcpNow : Nat) : Prop where
   /-- A frame past the receive limit, and no other, is not read. -/
   frames : framesPassed more.linkEvents = (step.read.filter (·.length ≤ g.limit.val)).map .came ++ step.wrote.map .went
   /-- Each packet Link took is in a frame of its own, in order. -/
@@ -568,6 +588,7 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   that Link asked for on record it asked for on the device, or tried to. -/
   refusedOwn : step.refused = [] → ∀ why frame, .rule (.deviceRefusedOwn why frame) ∉ more.linkLog
   places : MakesPlace s r more g step.call
+  tcpPlaces : MakesTcpPlace s r more g told step.call
   clock : Clocked g step
   tcpClock : TcpClock g step tcpNow
   /-- In a call that leaves TCP its clock only calls and answers pass between the program and TCP. A notice that the program refuses
@@ -602,8 +623,8 @@ inductive Replay (o : Offsets) (s : Settings) : List Step → Program → Record
   | nil : Replay o s [] { limit := s.receiveLimit, now := s.started } {}
   | next {steps : List Step} {g : Program} {r : Records} (before : Replay o s steps g r)
       (step : Step) (more : Records) (told : Program) (tcpNow : Nat)
-      (hold : RecordsHold o s (r.and more)) (shown : CallShows o s g r more step tcpNow)
-      (tells : Tells o s (r.and more) more g told step)
+      (hold : RecordsHold o s (r.and more)) (shown : CallShows o s g told r more step tcpNow)
+      (tells : Tells o s r more g told step)
       (does : sends step.call = true →
         PollDoes o s (told.after o s step (r.and more) more tcpNow) r more step) :
       Replay o s (steps ++ [step]) (told.after o s step (r.and more) more tcpNow) (r.and more)
@@ -636,8 +657,9 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   /-- Link has as many places for neighbours as the program gave. -/
   neighbours : s.neighbours = (_root_.Link.Calls.placesOf p.link.neighboursRef start.linkArenas.neighbours).length
   neighbours6 : s.neighbours6 = (_root_.Link.Calls.placesOf p.link.neighbours6Ref start.linkArenas.neighbours6).length
-  /-- The rows are the ones given: each has as many places for runs of reported text as its run table. -/
+  /-- The rows are the ones given, each with its own buffers and run tables. -/
   tcp : s.tcp = tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
+  tcpAtOpen : p.tcp.AT_OPEN = ok s.tcpAtOpen
   tcpKey : s.tcpKey = start.tcpKey
   cookieKey : s.cookieKey = start.cookieKey
   udp : s.udp = start.udpCfg
@@ -654,10 +676,19 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   udpSizes : s.udpStart.z4 = start.udpHost.size4_max ∧ s.udpStart.z6 = start.udpHost.size6_max
   /-- Whether a socket may send from 0.0.0.0 while the host has no address, as DHCP does. -/
   udpBootstrap : p.udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok s.udpStart.boot
-  udpBuffer : s.udpStart.cap = start.udpCfg.payload_bytes.val
-  udpRows : s.udpStart.slotCount = s.udpPlaces
+  udpAtOpen : p.udp.AT_OPEN = ok s.udpAtOpen
+  /-- Each place begins with the queues of the row given for it. -/
+  udpQueues : ∀ row : Usize, row.val < s.udpPlaces → ∃ socket,
+    p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row start.udpArenas.rows row =
+      ok (some socket) ∧
+    fictionet_layer_udp.Queue.sizes p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst socket.rx =
+      ok (s.udpQueues row.val)
   udpKey : s.udpStart.ephemeralKey = start.udpHost.ephemeral_key
-  udpFacts : UdpFactsOf o s.udpStart s.udpFacts
+  udpFacts : UdpFactsOf o s.udpStart
+    (UdpLayerTop.socketsMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpArenas.rows) s.udpFacts
   receiveLimit : s.receiveLimit = start.receiveLimit
   started : s.started = start.now.micros.val
 

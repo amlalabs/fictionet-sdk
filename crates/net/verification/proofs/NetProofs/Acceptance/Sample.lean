@@ -40,22 +40,26 @@ def zeroSecrets : NetSecrets :=
 abbrev sample (acquire : Bool) (caps : device.DeviceCapabilities) : PublicProfile :=
   heapOf acquire (quiet caps) (noHeap_grows Unit)
 
-/-- One connection, one UDP socket, three neighbours of each family, packets of 1500 octets and four ICMP messages. -/
-def few : NetLimits where
-  tcp := { connections := 1#usize, receive_bytes := 1024#usize, send_bytes := 512#usize, runs := 4#usize,
-           early_runs := 4#usize, resets := 4#usize }
-  udp := { sockets := 1#usize, entries := 2#usize, payload_bytes := 1500#usize }
+/-- Places for one connection and for one UDP socket, three neighbours of each family, packets of 1500 octets and four
+ICMP messages. -/
+def fewPlaces : NetCapacity Unit where
+  tcp := 1#usize
+  udp := 1#usize
+  resets := 4#usize
   neighbors := .Set 3#usize
   packet_bytes := 1500#usize
   icmp_messages := 4#usize
+  allocator := ()
 
-abbrev sizes : sockets.layout.SocketConfig := sizesOf few
+/-- The limits of such a network. -/
+def few : NetLimits := limitsOf fewPlaces
 
-/-- A builder on bare IP, with these secrets and limits. -/
-def plain (acquire : Bool) : Builder Unit acquire := ⟨.Ip, zeroSecrets, few, none, 1500#usize, ()⟩
-abbrev addressed (hardware : fictionet_net.address.HardwareAddress) : Builder Unit false :=
+/-- A builder on bare IP, with these secrets and places, and one for lent memory. -/
+def plain (acquire : Bool) : Builder (NetCapacity Unit) acquire := ⟨.Ip, zeroSecrets, none, 1500#usize, fewPlaces⟩
+def lentPlain : Builder NetLimits false := ⟨.Ip, zeroSecrets, none, 1500#usize, few⟩
+abbrev addressed (hardware : fictionet_net.address.HardwareAddress) : Builder (NetCapacity Unit) false :=
   { plain false with hardware := hardware }
-abbrev limited (limits : NetLimits) : Builder Unit false := { plain false with limits := limits }
+abbrev limited (places : NetCapacity Unit) : Builder (NetCapacity Unit) false := { plain false with memory := places }
 
 theorem keys_differ : key 0#u8 ≠ key 1#u8 := by
   intro same
@@ -96,13 +100,16 @@ theorem serves_no_ether_bare : ¬ Serves (etherCaps 1000#usize) .Ip := by
 structure Good (limits : NetLimits) : Prop where
   taken : Taken limits
   fits : Fits limits
-  numbered : RowsNumbered (sizesOf limits)
+  numbered : RowsNumbered limits
 
 theorem few_good : Good few := by
   refine ⟨?_, ?_, ?_⟩
   · unfold Taken neighboursFor few fictionet_layer_link.nd.ROUTERS6; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
   · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
   · unfold RowsNumbered sizesOf few; simp only [UScalar.ofNatCore_val_eq]; scalar_tac
+
+/-- `fewPlaces`, with none for a UDP socket. -/
+def noUdp : NetCapacity Unit := { fewPlaces with udp := 0#usize }
 
 /-! ## The heap -/
 
@@ -112,6 +119,7 @@ abbrev Grants := { events : List Event // .refused ∉ events }
 /-- A heap that grants every request. Its state is its log, and has no place for a refusal: so none is in the log
 of any builder's run on it. -/
 def generous : fictionet_net.iface.heap.Heap Grants Unit where
+  LATER := ok true
   places := fun {T} _ h n value => ok (some (same value n), ⟨h.1 ++ [.granted T n], by simp [h.2]⟩)
   room := fun {T} h n => ok (some ⟨alloc.vec.Vec.new T, n⟩, ⟨h.1 ++ [.granted T n], by simp [h.2]⟩)
   grow := fun h table _ => ok (false, h, table)
@@ -135,7 +143,7 @@ theorem none_refused {h : Grants} {events : List Event} (logged : h.1 = nothing.
 
 section
 variable {A : Type} {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder A acquire}
-  {events : List Event} {T : Type} {answer : core.result.Result T NetError}
+  {limits : NetLimits} {events : List Event} {T : Type} {answer : core.result.Result T NetError}
 
 /-- A device that does not serve is told, whatever else is wrong. -/
 theorem no_device (right : Answers caps b events answer) (no : ¬ Serves caps b.hardware) : answer = .Err .Device := by
@@ -189,11 +197,12 @@ theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder
   exact ⟨link, ip, memory, newLink, newIp, new, start, on⟩
 
 /-- One state that is a start on both settings, at both times. -/
-def Twice (caps : device.DeviceCapabilities) (one two : Builder Unit false) (then_ after : time.Instant) : Prop :=
+def Twice (caps : device.DeviceCapabilities) (one two : Builder (NetCapacity Unit) false) (then_ after : time.Instant) : Prop :=
   ∃ (state : (sample false caps).State) (link link' : HeapLink) (ip ip' : HeapIp)
     (first second : MemoryOf (sample false caps))
     (a b : PublicNetStart (sample false caps) state),
-    OnSettings one link ip first false then_ a ∧ OnSettings two link' ip' second false after b
+    OnSettings one (limitsOf one.memory) link ip first false then_ a ∧
+      OnSettings two (limitsOf two.memory) link' ip' second false after b
 
 omit meets in
 /-- Two settings with one run give one state. -/

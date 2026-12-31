@@ -221,20 +221,21 @@ section
 variable {p : PublicProfile}
 
 /-- A UDP bind to `address` and `port`, a number or any. -/
-def bindTo (n : NetOf p) (address : addresses.Address) (port : fictionet_net.socket.LocalPort) :
+def bindTo (n : NetOf p) (address : addresses.Address) (port : fictionet_net.socket.LocalPort) (buffers : UdpBuffers)
+    (options : UdpOptions) :
     Result (Refusable fictionet_net.net.handles.UdpSocket fictionet_net.error.BindError × NetOf p) :=
-  fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem p.ip.mem ⟨ok⟩ n { address := some address, port }
+  fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem p.ip.mem ⟨ok⟩ n { address := some address, port } buffers options
 
 /-- The program can use `address` as its own: a send that names it as the source has a source the host holds, and no
 bind to it is refused as one to another's address. -/
 structure Usable (n : NetOf p) (address : addresses.Address) : Prop where
   sends : Stack.holds_source p.link.mem p.ip.mem n.iface.core.stack address = ok true
-  binds : ∀ port left, bindTo n address port ≠ ok (.Err .NotLocal, left)
+  binds : ∀ port buffers options left, bindTo n address port buffers options ≠ ok (.Err .NotLocal, left)
 
 /-- It cannot: a send that names it is refused, and no bind to it is taken. -/
 structure Unusable (n : NetOf p) (address : addresses.Address) : Prop where
   sends : Stack.holds_source p.link.mem p.ip.mem n.iface.core.stack address = ok false
-  binds : ∀ port left socket, bindTo n address port ≠ ok (.Ok socket, left)
+  binds : ∀ port buffers options left socket, bindTo n address port buffers options ≠ ok (.Ok socket, left)
 
 /-- The link tests an IPv6 address before the host uses it (RFC 4862 5.4): Ethernet, with one probe or more. -/
 def Tests (n : NetOf p) : Prop :=

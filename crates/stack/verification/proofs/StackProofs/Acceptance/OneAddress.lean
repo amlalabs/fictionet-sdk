@@ -108,7 +108,7 @@ def OutwardCall : ProgramCall → Prop
   | .addresses asked _ => (∀ given ∈ askedOf asked false, given.1 = 3221225985) ∧ askedOf asked true = []
   | .tcpConnect _ remote _ _ => Elsewhere remote.address
   | .udpSend _ _ to_ _ | .udpRoom _ _ to_ _ => Elsewhere to_.remote.address
-  | .anyIp _ | .tcpListen .. | .tcpAccept .. => False
+  | .anyIp _ | .tcpListen .. | .listenerOpen .. | .tcpAccept .. => False
   | _ => True
 
 /-- Such a call, in which only IPv4 packets of other hosts come, each in a frame of that type. -/

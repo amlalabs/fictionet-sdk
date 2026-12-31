@@ -106,7 +106,7 @@ def wakeBound (n R F S : Nat) : Nat := 13 + n * (9 + planBound R F S) + 3 * n
 /-! ## Calls lane -/
 
 /-- `new`: the configuration checked, the arenas checked (one scan of the
-`n` rows, two window shifts a row) and every row reset (a second scan). -/
+`n` rows, the lengths of the buffers of each) and every row reset (a second scan). -/
 def newBound (n : Nat) : Nat := 57 * n + 20
 
 /-- `host_call`: the clock stepped, then one request;

@@ -1,7 +1,7 @@
 import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.GivenUpRow
 import LayerTcpAcceptance.ReadsTags
-import LayerTcpAcceptance.SendBuffers
+import LayerTcpAcceptance.PlaceMemory
 import LayerTcpAcceptance.SettleAnswer
 import TcpLayer.Effect.Tcp.InUse
 
@@ -124,12 +124,5 @@ theorem in_use_says (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
         exact noneHeld ⟨_, last, held, isLast, fun answer => left (says_.mp answer)⟩
       · obtain ⟨-, len, fin, ended⟩ := row_of_given_up rel slot numbered owned gone
         exact ⟨len, fin, .inl ended⟩
-
-/-- The clause of `ReadsOk` on `in_use`. -/
-theorem SizedRel.inUse {c : TcpInit M Bf Rn Rw Ow} (given : SizedRel mem laws c s l h) :
-    ∃ said, stream.Tcp.in_use mem s = ok said ∧ ∀ cs, Reads c l cs → InUseOk cs l said := by
-  obtain ⟨count, counted⟩ := counted_of_rel given.1.1
-  obtain ⟨said, run⟩ := TcpEffect.Tcp.in_use_answers mem laws.rows counted
-  exact ⟨said, run, fun _ reads => in_use_says given.1.1 given.1.2.unheld run reads.tags⟩
 
 end TcpLayerAcceptance

@@ -2,13 +2,11 @@ import CoreProofs.Lemmas.StorageSliceVec
 import TcpLayer.Acceptance.SliceFixtures
 import TcpLayer.Effect.Tcp.New
 import TcpLayer.Effect.Memory.BuffersFit
-import TcpLayer.Effect.Memory.Layout
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
 import TcpLayer.Effect.Memory.RowFits
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Clear
-import TcpLayer.Effect.Assemble.RunsCapacity
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Conn.ResetClosedInPlace
@@ -28,8 +26,7 @@ The hosts the checks in `LayerTcpAcceptanceRelease` give
 * `borrowMem`, `borrowConfig`, `borrowArenas`: the TCP layer on borrowed
   `&mut [T]` storage, as `net`'s `BorrowTcp` instantiates it
   (`crates/net/src/iface/arenas.rs`), with the limits of `net`'s crate example (one
-  connection, 4096-octet buffers, 4 runs, 4 early runs, 4 resets) and one row
-  on its own buffers and run tables. `borrow_starts`: `Tcp::new` accepts them.
+  connection, 4 resets) and one row on 4096-octet buffers and run tables of 4 places. `borrow_starts`: `Tcp::new` accepts them.
 * `topConfig`, `topArenas`: the layer on the examples' storage with no
   connection, whose constructor answers `topHost` (`top_new`), the host the
   whole-layer checks in `LayerTcpAcceptanceTop` start from. -/
@@ -83,15 +80,9 @@ theorem borrow_owed_lawful :
       borrowMem.coreconvertAsMutSelf_OwedSliceOwedInst :=
   Machines.Storage.sliceLawful_mutSlice _
 
-/-- The limits of `net`'s crate example: one connection, 4096-octet buffers,
-4 runs, 4 early runs, 4 resets. -/
+/-- The limits of `net`'s crate example: one connection, 4 resets. -/
 def borrowConfig : memory.Config :=
-  { connections := 1#usize
-    receive_bytes := 4096#usize
-    send_bytes := 4096#usize
-    runs := 4#usize
-    early_runs := 4#usize
-    resets := 4#usize }
+  { connections := 1#usize, resets := 4#usize }
 
 /-- A buffer of 4096 octets. -/
 def buffer4096 : Slice U8 :=
@@ -128,18 +119,6 @@ theorem one_add : (0#usize : Usize) + 1#usize = ok 1#usize := by
     (UScalar.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have : r = 1#usize := UScalar.eq_of_val_eq (by simpa using hrv)
   exact hr.trans (congrArg ok this)
-
-theorem noRuns_capacity :
-    assemble.Runs.capacity borrowMem.coreconvertAsRefSelf_RunsSliceRunInst
-      borrowMem.coreconvertAsMutSelf_RunsSliceRunInst noRuns = ok 4#usize := by
-  have len : Slice.len noRuns.rows = 4#usize := by
-    apply UScalar.eq_of_val_eq
-    rw [Slice.len_val]
-    rw [Slice.length, noRuns, runRows, Slice.from_val, List.length_replicate]
-    rfl
-  rw [TcpEffect.runs_capacity_eq,
-    show borrowMem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref noRuns.rows = ok noRuns.rows from rfl,
-    bind_ok, len]
 
 theorem borrowRow_fits :
     memory.row_fits borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -259,12 +238,7 @@ theorem borrow_new : Tcp.new borrowMem borrowConfig borrowArenas borrowKey = ok 
 
 /-- No connection, one owed-reset place. -/
 def topConfig : memory.Config :=
-  { connections := 0#usize
-    receive_bytes := 0#usize
-    send_bytes := 0#usize
-    runs := 0#usize
-    early_runs := 0#usize
-    resets := 1#usize }
+  { connections := 0#usize, resets := 1#usize }
 
 def topArenas : memory.Arenas Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
   { rows := (), owed := sl1 owedRst }

@@ -12,7 +12,7 @@ below lets go (`Layer::unblocked`). So `LetGo` says it of the host. From the mom
 * asked for its segments until it has none left, it owes no ACK of 500 ms or more.
 
 The time the layer below takes is not TCP's delay; that is the deviation to write down in
-`rfc/tcp/DEVIATIONS.md`. To prove: `LetGo tcpTakes Tcp.settle`. Not in it: the answers to segments that TCP
+`rfc/tcp/DEVIATIONS.md`. To prove: `LetGo tcpTakes Tcp.settle Tcp.refit`. Not in it: the answers to segments that TCP
 does not accept, which `PawsAndRetry` bounds only while nothing is put off. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -32,26 +32,26 @@ def OwesAck (a : Agreed) (tr : List Event) (x : Rx) : Prop :=
 def NoneLate (a : Agreed) (tr : List Event) (now : Nat) : Prop :=
   ∀ x, OwesAck a tr x → now < x.t + ackDelayMs
 
-/-- The layer `takes` with the settlement `settle` meets RFC 9293, and no ACK is late by more than the time
+/-- The layer `takes` with the settlements `settle` and `refit` meets RFC 9293, and no ACK is late by more than the time
 the layer below took. -/
 def LetGo
     (takes : ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow →
       fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
-    (settle : Settle) : Prop :=
+    (settle : Settle) (refit : Refit) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (_ : TcpStorageLaws mem)
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
-      ∀ c, let form := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
-        MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem)) form tcpReadingWithSettle
+      ∀ memoryOf c, let form := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
+        MeetsRfc (takes mem) (settlesBy mem memoryOf c.deviceMtu.val settle refit) form tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → ∀ free, (takes mem).LayerInst.unblocked s = ok free →
           (∀ w, (takes mem).LayerInst.wake free = ok w → w.val ≤ form.latest l ∨
-            ∀ cs, Reads c l cs → ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
+            ∀ cs, Reads mem c l cs → ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
               NoneLate i.agreed (proj (entries i.log)) w.val) ∧
           ∀ now s' es, (takes mem).LayerInst.prepare free now = ok (none, s') → Rel c s' (l ++ es) h →
-            ∀ cs, Reads c (l ++ es) cs → ∀ nm ∈ names (toHostLog (project (l ++ es))), ∀ i ∈ cs nm,
+            ∀ cs, Reads mem c (l ++ es) cs → ∀ nm ∈ names (toHostLog (project (l ++ es))), ∀ i ∈ cs nm,
               NoneLate i.agreed (proj (entries i.log)) (form.clock l now)
 
 /-! ## Late ACKs -/

@@ -1,4 +1,5 @@
 import RfcRefines
+import RfcFormUdp.Sockets
 import Udp.Facts.HostSpec
 
 /-! # `rfc/udp` read as core's `Rfc`
@@ -9,7 +10,9 @@ with no receive port and nothing held, under a coherent configuration
 (`Facts.Coherent`). Each event comes with facts from IP and the application
 (`ReceiveSettings`, the host's addresses, `TunnelPorts`, `SendFacts`,
 `HostView`, the host's facts for selecting ephemeral ports); here they are
-the configuration's (`Facts`), so the engine does not choose them per event.
+the configuration's (`Facts`), so the engine does not choose them per event. The
+sizes of the sockets' queues are part of the state (`Run.sockets`): a BIND's
+answer names the socket it took, and that socket's size counts for its port.
 
 * Below: what IP hands up: an arrival, an ICMP error (a Packet Too Big or
   Fragmentation Needed among them), a probe notice, or an error result for a SEND IP could not carry out (RFC 1122 3.4
@@ -29,7 +32,7 @@ the configuration's (`Facts`), so the engine does not choose them per event.
   exposing the refusal on `Ev.up`.
 * Accepted sends in a queued layer split in two events: `take` takes the
   application's send and answers with `reportedSource`, holding `(req,
-  reportedSource)` in `Run.sending`; `send` applies `rfc/udp`'s `Step` on
+  reportedSource)` in `Run.sending` with the socket it waits in; `send` applies `rfc/udp`'s `Step` on
   `.send` with `SendOutcome.sent o reportedSource` when UDP hands `o` to IP
   (checking both `SendAllowed` and that any reported source equals `o`'s
   source). The RFCs fix no order among datagrams (RFC 8085 5), so `send` may
@@ -65,14 +68,14 @@ namespace Udp.Host
 * `localFragmentation` is a host-level capability flag (RFC 1122 3.3.3), not a
   per-request toggle.
 * `ephemeralDraw` supplies the environment draw for ephemeral port selection
-  (RFC 6056 3.3.1, 3.3.3). -/
+  (RFC 6056 3.3.1, 3.3.3).
+* `sockets` are the sockets a run begins with, none of them bound. -/
 structure Facts where
+  sockets : Sockets
   settings : ReceiveSettings
   hostAddresses : List Address
   sendTunnelPorts : TunnelPorts := noTunnelPorts
   localFragmentation : Bool := false
-  maxPorts : Option Nat := none
-  sendBuffer : Option Nat := none
   maxSendOptions : Option Nat := none
   sendFacts : List ReceivePort → List ReceivePort → SendRequest → SendFacts
   host : HostView
@@ -131,8 +134,7 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
     `mmsS` for the resolved source (RFC 1122 3.3.3, 3.4, 4.1.4). -/
 def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.addresses = facts.hostAddresses ∧
-  (∀ cap, facts.settings.receiveBuffer = some cap → minReceiveBuffer false ≤ cap) ∧
-  (∀ cap, facts.sendBuffer = some cap → minReceiveBuffer false ≤ cap) ∧
+  (∀ s ∈ facts.sockets, HoldsLeast s.octets ∧ s.port = none) ∧
   (∀ a ∈ facts.hostAddresses, a.groupAddress = false ∧ a.zero = false) ∧
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧
@@ -142,7 +144,7 @@ def Facts.Coherent (facts : Facts) : Prop :=
     f.hostAddresses = facts.hostAddresses ∧
     f.tunnelPorts = facts.sendTunnelPorts ∧
     f.localFragmentation = facts.localFragmentation ∧
-    f.sendBuffer = facts.sendBuffer ∧
+    f.sendBuffer = none ∧
     f.maxOptions = facts.maxSendOptions ∧
     ((req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) → f.ownsSourcePort = true) ∧
     f.bootstrap = boots.any (fun p => p.port == req.srcPort) ∧
@@ -155,8 +157,9 @@ def Facts.Coherent (facts : Facts) : Prop :=
 * `step`: an event of `rfc/udp` carried out in one step (arrivals, ICMP
   errors, probe notices, queries, binds, closes, receives, synchronous
   send refusals or sends, synchronous send-error pass-ups);
-* `take`: an application's send validated against `SendAllowed` and queued,
-  reporting `reportedSource`;
+* `bound`: a BIND that creates the receive port `p` at the socket `slot`;
+* `take`: an application's send validated against `SendAllowed` and queued at
+  the socket `slot`, whose queue is long enough, reporting `reportedSource`;
 * `send`: a queued send handed to IP under `rfc/udp`'s send rule;
 * `failSend`: a queued send that can no longer be sent (e.g., after IP's
   MMS_S decreased, RFC 1191 6.2 / RFC 8201 5.2), popped and refused
@@ -172,7 +175,9 @@ def Facts.Coherent (facts : Facts) : Prop :=
   without changing UDP's host state. -/
 inductive Ev (Message : Type) where
   | step (event : Event Message) (result : Result Message)
-  | take (f : SendFacts) (req : SendRequest) (reportedSource : Option Address)
+  | bound (h : List Address) (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest) (places : Option Nat)
+      (p : ReceivePort) (slot : Nat)
+  | take (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (slot : Nat)
   | send (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (o : IpSend)
   | failSend (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (r : SendRefusal)
   | failEnded (f : SendFacts) (req : SendRequest) (reportedSource : Option Address) (r : SendRefusal)
@@ -181,7 +186,7 @@ inductive Ev (Message : Type) where
   | upperRefusal
 
 /-- A send taken and not yet given to IP: the application's request, the
-source reported for it, and whether the bootstrap permission it was made
+source reported for it, the socket whose queue it waits in, and whether the bootstrap permission it was made
 under has ended (`ended`). RFC 1122 3.2.1.3 (a): 0.0.0.0 "MUST NOT be sent,
 except as a source address as part of an initialization procedure by which
 the host learns its own IP address". A send made from 0.0.0.0 is part of the
@@ -191,6 +196,7 @@ never goes from 0.0.0.0. -/
 structure Taken where
   req : SendRequest
   source : Option Address
+  slot : Nat
   ended : Bool := false
 
 /-- The send `req` names the unspecified IPv4 address from port `port`: what
@@ -237,28 +243,32 @@ theorem sending_after_eq_self {Message : Type} {st : State} {e : Event Message}
 
 /-- The reading's state: the host's state, the sends taken and not yet given
 to IP, IP's SEND error indications taken from below and not yet handed up
-to the application, and the count of RFC 6056 ephemeral port selections run. -/
+to the application, the count of RFC 6056 ephemeral port selections run, and
+the sockets with their memory. -/
 structure Run where
   host : State
   sending : List Taken := []
   errors : List StackBoundary.SendRefusal := []
   ephemeralBinds : Nat := 0
+  sockets : Sockets := []
 
 /-- The event comes with the configuration's facts (including the bound-port
-dependent `sendFacts` and environment-supplied ephemeral draw for `.bind`). -/
+dependent `sendFacts` and environment-supplied ephemeral draw for `.bind`), and
+with the sizes of the sockets as they are (`Run.sockets`). -/
 def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
-  | .step (.arrival s _) _ => s = facts.settings
-  | .step (.acquiredArrival s _) _ => s = facts.settings
+  | .step (.arrival s _) _ | .step (.acquiredArrival s _) _ =>
+      s = { facts.settings with receiveBuffer := q.sockets.receiveBuffer }
   | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
   | .step (.send f req) _ =>
       f = { facts.sendFacts q.host.ports q.host.bootstrap req with
-            sendQueueBusy := !q.sending.isEmpty || facts.maxPorts == some 0 }
+            sendQueueBusy := !q.sending.isEmpty || q.sockets.places == 0
+            sendBuffer := q.sockets.sendBuffer q.host.bootstrap req }
   | .step (.query host _) _ => host = facts.host
-  | .step (.bind h f d req mp) _ =>
+  | .step (.bind h f d req mp) _ | .bound h f d req mp _ _ =>
       h = facts.hostAddresses ∧ f = facts.ephemeral ∧
       d = facts.ephemeralDraw q.ephemeralBinds q.host.ports req ∧
-      mp = facts.maxPorts
-  | .take f req _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
+      mp = some q.sockets.places
+  | .take f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | .send f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | .failSend f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | .failEnded f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
@@ -272,7 +282,14 @@ def nextEphemeralBinds {Message : Type} (n : Nat) : Event Message → Result Mes
   | .bind _ _ _ req _, .bind (.refused .noEphemeralPort) => if req.port = 0 then n + 1 else n
   | _, _ => n
 
+/-- The sockets after an event in one step: a closed receive port leaves its socket free. -/
+def nextSockets {Message : Type} (sockets : Sockets) : Event Message → Sockets
+  | .close p => sockets.close p
+  | _ => sockets
+
 /-- One event, over the reading's state, by the rules of `rfc/udp`.
+* A BIND that succeeds is no `step`: it is `bound`, which names a socket that
+  has memory and was free.
 * Synchronous `.step (.sendError _)` requires `q.errors.length < q.host.sent`,
   preserving `q.errors.length ≤ q.host.sent` so synchronous and queued SEND
   error paths can never double-consume `q.host.sent` (RFC 1122 3.4; RFC 791 3.3).
@@ -288,33 +305,42 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
       (∀ reason, e = .sendError reason → q.errors.length < q.host.sent) ∧
       (∀ s a pu, e = .arrival s a → r = .arrival (.unclaimed pu) →
         ∀ ctx, a.ctx s = some ctx → ¬ IcmpErrorForbidden a ctx.addrs → pu = true) ∧
+      (∀ p, r ≠ .bind (.bound p)) ∧
       Step q.host e r q'.host ∧ q'.sending = q.sending.map (Taken.after q.host e r) ∧
-      q'.errors = q.errors ∧ q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r
-  | .take f req rep, q' =>
-      (∃ o, SendAllowed f req (.sent o rep)) ∧
-      q'.host = q.host ∧ q'.sending = q.sending ++ [⟨req, rep, false⟩] ∧ q'.errors = q.errors ∧
-      q'.ephemeralBinds = q.ephemeralBinds
+      q'.errors = q.errors ∧ q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r ∧
+      q'.sockets = nextSockets q.sockets e
+  | .bound h f d req mp p slot, q' =>
+      q.sockets.Free slot ∧
+      Step q.host (Event.bind (Message := Message) h f d req mp) (.bind (.bound p)) q'.host ∧
+      q'.sending = q.sending ∧ q'.errors = q.errors ∧
+      q'.ephemeralBinds =
+        nextEphemeralBinds (Message := Message) q.ephemeralBinds (.bind h f d req mp) (.bind (.bound p)) ∧
+      q'.sockets = q.sockets.bind slot p
+  | .take f req rep slot, q' =>
+      (∃ o, SendAllowed f req (.sent o rep)) ∧ q.sockets.Holds slot req.data.length ∧
+      q'.host = q.host ∧ q'.sending = q.sending ++ [⟨req, rep, slot, false⟩] ∧ q'.errors = q.errors ∧
+      q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .send f req rep o, q' =>
-      (∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
+      (∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host ∧
-      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
+      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .failSend f req rep r, q' =>
-      (∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
+      (∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, false⟩ :: post ∧ q'.sending = pre ++ post) ∧
       Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host ∧
-      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
+      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .failEnded f req rep r, q' =>
-      (∃ pre post, q.sending = pre ++ ⟨req, rep, true⟩ :: post ∧ q'.sending = pre ++ post) ∧
+      (∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, true⟩ :: post ∧ q'.sending = pre ++ post) ∧
       Step q.host (Event.send (Message := Message) { f with bootstrap := false } req)
         (.send (.refused r)) q'.host ∧
-      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds
+      q'.errors = q.errors ∧ q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .takeError reason, q' =>
       q.errors.length < q.host.sent ∧ q'.host = q.host ∧ q'.sending = q.sending ∧
-        q'.errors = q.errors ++ [reason] ∧ q'.ephemeralBinds = q.ephemeralBinds
+        q'.errors = q.errors ++ [reason] ∧ q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .deliverError reason, q' =>
       (∃ pre post, q.errors = pre ++ reason :: post ∧ q'.errors = pre ++ post) ∧
         Step q.host (Event.sendError (Message := Message) reason)
           (.sendError (.passedUp reason)) q'.host ∧
-        q'.sending = q.sending ∧ q'.ephemeralBinds = q.ephemeralBinds
+        q'.sending = q.sending ∧ q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .upperRefusal, q' => q' = q
 
 /-! ### The arms of `RunStep`, by name
@@ -336,6 +362,8 @@ structure RunAtStep (q : Run) (e : Event Message) (r : Result Message) (q' : Run
   /-- An unclaimed arrival not forbidden an ICMP error asks for Port Unreachable. -/
   unreachable : ∀ s a pu, e = .arrival s a → r = .arrival (.unclaimed pu) →
     ∀ ctx, a.ctx s = some ctx → ¬ IcmpErrorForbidden a ctx.addrs → pu = true
+  /-- A BIND that succeeds is `bound`. -/
+  not_bound : ∀ p, r ≠ .bind (.bound p)
   /-- The host steps by `rfc/udp`. -/
   step : Step q.host e r q'.host
   /-- The sends taken stay, those the event ends ended. -/
@@ -344,26 +372,50 @@ structure RunAtStep (q : Run) (e : Event Message) (r : Result Message) (q' : Run
   errors : q'.errors = q.errors
   /-- The ephemeral selections are counted. -/
   ephemeral_binds : q'.ephemeralBinds = nextEphemeralBinds q.ephemeralBinds e r
+  /-- A closed port leaves its socket free. -/
+  sockets : q'.sockets = nextSockets q.sockets e
 
 theorem runStep_step_iff {q q' : Run} {e : Event Message} {r : Result Message} :
     RunStep q (.step e r) q' ↔ RunAtStep q e r q' := by
   simp only [runAtStep_fields]
   exact Iff.rfl
 
-/-- `RunStep` at `.take f req rep`, by name. -/
+/-- `RunStep` at `.bound h f d req places p slot`, by name. -/
+@[mk_iff runAtBound_fields]
+structure RunAtBound (q : Run) (h : List Address) (f : Ephemeral.Facts) (d : Ephemeral.Draw) (req : BindRequest)
+    (places : Option Nat) (p : ReceivePort) (slot : Nat) (q' : Run) : Prop where
+  /-- The socket has memory and was free. -/
+  free : q.sockets.Free slot
+  /-- The host creates the receive port by `rfc/udp`. -/
+  step : Step q.host (Event.bind (Message := Message) h f d req places) (.bind (.bound p)) q'.host
+  /-- The sends taken stay. -/
+  sending : q'.sending = q.sending
+  /-- The SEND errors taken stay. -/
+  errors : q'.errors = q.errors
+  /-- The ephemeral selections are counted. -/
+  ephemeral_binds : q'.ephemeralBinds =
+    nextEphemeralBinds (Message := Message) q.ephemeralBinds (.bind h f d req places) (.bind (.bound p))
+  /-- The socket is bound to it. -/
+  sockets : q'.sockets = q.sockets.bind slot p
+
+/-- `RunStep` at `.take f req rep slot`, by name. -/
 @[mk_iff runAtTake_fields]
-structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (q' : Run) :
+structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (slot : Nat) (q' : Run) :
     Prop where
   /-- The send is allowed now. -/
   allowed : ∃ o, SendAllowed f req (.sent o rep)
+  /-- The queue of the socket is long enough. -/
+  holds : q.sockets.Holds slot req.data.length
   /-- The host's state stays. -/
   host : q'.host = q.host
   /-- The send is taken, after the others. -/
-  sending : q'.sending = q.sending ++ [⟨req, rep, false⟩]
+  sending : q'.sending = q.sending ++ [⟨req, rep, slot, false⟩]
   /-- The SEND errors taken stay. -/
   errors : q'.errors = q.errors
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address} :
     RunStep (Message := Message) q (.take f req rep) q' ↔ RunAtTake q f req rep q' := by
@@ -375,13 +427,15 @@ theorem runStep_take_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep :
 structure RunAtSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address) (o : IpSend)
     (q' : Run) : Prop where
   /-- The send was taken, its permission not ended, and leaves the sends taken. -/
-  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post
+  held : ∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, false⟩ :: post ∧ q'.sending = pre ++ post
   /-- The host sends it by `rfc/udp`. -/
   step : Step q.host (Event.send (Message := Message) f req) (.send (.sent o rep)) q'.host
   /-- The SEND errors taken stay. -/
   errors : q'.errors = q.errors
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_send_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep : Option Address}
     {o : IpSend} :
@@ -394,13 +448,15 @@ theorem runStep_send_iff {q q' : Run} {f : SendFacts} {req : SendRequest} {rep :
 structure RunAtFailSend (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address)
     (r : SendRefusal) (q' : Run) : Prop where
   /-- The send was taken, its permission not ended, and leaves the sends taken. -/
-  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, false⟩ :: post ∧ q'.sending = pre ++ post
+  held : ∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, false⟩ :: post ∧ q'.sending = pre ++ post
   /-- The host refuses it by `rfc/udp`. -/
   step : Step q.host (Event.send (Message := Message) f req) (.send (.refused r)) q'.host
   /-- The SEND errors taken stay. -/
   errors : q'.errors = q.errors
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_failSend_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
     {rep : Option Address} {r : SendRefusal} :
@@ -414,7 +470,7 @@ theorem runStep_failSend_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
 structure RunAtFailEnded (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option Address)
     (r : SendRefusal) (q' : Run) : Prop where
   /-- The send was taken, its permission ended, and leaves the sends taken. -/
-  held : ∃ pre post, q.sending = pre ++ ⟨req, rep, true⟩ :: post ∧ q'.sending = pre ++ post
+  held : ∃ pre slot post, q.sending = pre ++ ⟨req, rep, slot, true⟩ :: post ∧ q'.sending = pre ++ post
   /-- The host refuses it by `rfc/udp`, the permission off. -/
   step : Step q.host (Event.send (Message := Message) { f with bootstrap := false } req)
     (.send (.refused r)) q'.host
@@ -422,6 +478,8 @@ structure RunAtFailEnded (q : Run) (f : SendFacts) (req : SendRequest) (rep : Op
   errors : q'.errors = q.errors
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_failEnded_iff {q q' : Run} {f : SendFacts} {req : SendRequest}
     {rep : Option Address} {r : SendRefusal} :
@@ -443,6 +501,8 @@ structure RunAtTakeError (q : Run) (reason : StackBoundary.SendRefusal) (q' : Ru
   errors : q'.errors = q.errors ++ [reason]
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_takeError_iff {q q' : Run} {reason : StackBoundary.SendRefusal} :
     RunStep (Message := Message) q (.takeError reason) q' ↔ RunAtTakeError q reason q' := by
@@ -461,6 +521,8 @@ structure RunAtDeliverError (q : Run) (reason : StackBoundary.SendRefusal) (q' :
   sending : q'.sending = q.sending
   /-- The ephemeral count stays. -/
   ephemeral_binds : q'.ephemeralBinds = q.ephemeralBinds
+  /-- The sockets stay. -/
+  sockets : q'.sockets = q.sockets
 
 theorem runStep_deliverError_iff {q q' : Run} {reason : StackBoundary.SendRefusal} :
     RunStep (Message := Message) q (.deliverError reason) q' ↔
@@ -495,11 +557,13 @@ inductive Call where
   | endBootstrap (p : ReceivePort)
   | upperRefusal
 
-/-- What UDP gives the application: an event's result, or that a send was
-taken (with its reported source). -/
+/-- What UDP gives the application: an event's result, a receive port created
+at the socket `slot`, or that a send was taken (with its reported source) and
+waits in the queue of the socket `slot`. -/
 inductive Up (Message : Type) where
   | result (r : Result Message)
-  | taken (req : SendRequest) (reportedSource : Option Address)
+  | bound (p : ReceivePort) (slot : Nat)
+  | taken (req : SendRequest) (reportedSource : Option Address) (slot : Nat)
 
 /-- What UDP gives IP. -/
 inductive ToIp where
@@ -521,12 +585,12 @@ def Ev.below {Message : Type} : Ev Message → List (FromIp Message)
 def Ev.above {Message : Type} : Ev Message → List Call
   | .step (.send _ req) _ => [.send req]
   | .step (.query _ q) _ => [.query q]
-  | .step (.bind _ _ _ req _) _ => [.bind req]
+  | .step (.bind _ _ _ req _) _ | .bound _ _ _ req _ _ _ => [.bind req]
   | .step (.close p) _ => [.close p]
   | .step (.receive p cap) _ => [.receive p cap]
   | .step (.permitBootstrap p) _ => [.permitBootstrap p]
   | .step (.endBootstrap p) _ => [.endBootstrap p]
-  | .take _ req _ => [.send req]
+  | .take _ req _ _ => [.send req]
   | .upperRefusal => [.upperRefusal]
   | _ => []
 
@@ -542,7 +606,8 @@ def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .step (.probeDue _) (.probe (.notified n)) => [.result (.probe (.notified n))]
   | .step (.probeDue _) _ => []
   | .step _ r => [.result r]
-  | .take _ req rep => [.taken req rep]
+  | .bound _ _ _ _ _ p slot => [.bound p slot]
+  | .take _ req rep slot => [.taken req rep slot]
   | .send .. => []
   | .failSend _ _ _ r => [.result (.send (.refused r))]
   | .failEnded _ _ _ r => [.result (.send (.refused r))]
@@ -561,7 +626,7 @@ def Ev.down {Message : Type} : Ev Message → List ToIp
 configuration (`Facts.Coherent`). -/
 def form (Message : Type) (facts : Facts) :
     Rfc (Ev Message) (FromIp Message) (Up Message) Call ToIp :=
-  Rfc.ofSteps (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] } })
+  Rfc.ofSteps (fun q : Run => facts.Coherent ∧ q = { host := { ports := [] }, sockets := facts.sockets })
     (fun q e q' => e.Factual facts q ∧ RunStep q e q')
     (fun q => q.sending = [] ∧ q.errors = [])
     Ev.below Ev.above Ev.up Ev.down (fun _ => none)

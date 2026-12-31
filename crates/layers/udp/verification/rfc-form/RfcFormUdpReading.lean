@@ -316,12 +316,12 @@ def udpReading :
         u = .result (.send (.refused (udpSendRefusalOf r)))
     | .record (.Unsent _ r _) =>
         u = .result (.send (.refused (udpSendRefusalOf r)))
-    | .answer (some (.Bound (.Bound p) _), _) => u = .result (.bind (.bound (udpPortOfRec p)))
+    | .answer (some (.Bound (.Bound p) (some slot)), _) => u = .bound (udpPortOfRec p) slot.val
     | .answer (some (.Bound (.Refused r) _), _) =>
         u = .result (.bind (.refused (udpBindRefusalOf r)))
     | .answer (some (.Closed _), _) => u = .result .closed
-    | .answer (some (.Sent (.Sent o rep)), _) => ∃ req,
-        u = .taken req (rep.map udpToAddress) ∧
+    | .answer (some (.Sent (.Sent o rep)), _) => ∃ req slot,
+        u = .taken req (rep.map udpToAddress) slot ∧
         udpToAddress o.destination = req.destination ∧
         o.tos.val = Udp.Host.sendTos req.tos ∧
         o.hop_limit.map (·.val) = req.ttl.map UInt8.toNat ∧
@@ -412,6 +412,13 @@ theorem readOr_ok {α : Type} {r : Aeneas.Std.Result α} {a : α} (d : α) (h : 
     readOr r d = a := by
   subst h; rfl
 
+/-- The sockets a table begins with, bound to nothing, each with the octets of its queues. -/
+def udpSocketsMade {R T : Type} (rowsI : fictionet_core.layer.Rows R T) (payload : T → Aeneas.Std.Result (Slice U8))
+    (rows : R) : Sockets :=
+  (List.finRange (readOr (rowsI.count rows) 0#usize).val).map fun i =>
+    let socket := readOr (rowsI.row rows (UScalar.ofNatCore i.val (i.isLt.trans (UScalar.hBounds _)))) none
+    { octets := (socket.map fun s => (readOr (payload s) (Slice.new U8)).length).getD 0 }
+
 /-- The host addresses configured: the interface's `(source4, source6)`, and
 the host's other addresses `(other4, other6)`, any of which a datagram may go
 from (RFC 1122 3.3.4.2); `0` marks an empty place. -/
@@ -427,15 +434,14 @@ def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
 configuration (never from `s₀`). -/
 noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
-    (other4 : List U32) (other6 : List U128) (size4Max size6Max payloadBytes : Usize)
-    (ephemeralKey : Std.Array U8 32#usize) (slotCount : Nat)
+    (other4 : List U32) (other6 : List U128) (size4Max size6Max : Usize)
+    (ephemeralKey : Std.Array U8 32#usize) (sockets : Sockets)
     (drawFn : Std.Array U8 32#usize → U64 → Aeneas.Std.Result U32) : Udp.Host.Facts where
-  settings := { receiveBuffer := some payloadBytes.val }
+  sockets := sockets
+  settings := {}
   hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
   localFragmentation := false
-  maxPorts := some slotCount
-  sendBuffer := some payloadBytes.val
   maxSendOptions := some 0
   sendFacts := fun _ boots req =>
     { hostAddresses := udpHostAddresses source4 source6 other4 other6
@@ -450,7 +456,6 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
           else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
       mmsS := if req.destination.isV4 then size4Max.val else size6Max.val
       localFragmentation := false
-      sendBuffer := some payloadBytes.val
       maxOptions := some 0 }
   host :=
     { addresses := udpHostAddresses source4 source6 other4 other6

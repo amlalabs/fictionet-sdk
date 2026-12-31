@@ -20,31 +20,30 @@ local notation "Ur" => fictionet_interface_streams.tcp.TcpError
 local notation "Rd" => fictionet_interface_datagrams.IpSend U32 Unit
 local notation "Nr" => fictionet_interface_datagrams.SendRefusal
 
-/-- The form `calls`, given for each choice of settled names, over logs with settlements and
-addressed report pulls. The names settled at an entry are those a settlement before it cleared
-(`SettledBefore`); inputs from below and outputs down are those of `calls`. -/
+/-- The form `calls l`, which may read the settlements of the log `l`, over logs with settlements and addressed report
+pulls: which names they settled (`SettledBefore`) and what memory they gave (`placesAfter`). Inputs from below and
+outputs down are those of `calls`. -/
 def formWithSettle
-    (calls : (Nat → Nat → Prop) →
+    (calls : List TcpSettleEv →
       Rfc (CallsEv Msg) (CallsBelow Msg) HostForm.Up HostForm.Above HostForm.Down) :
     Rfc TcpSettleEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down :=
-  let base := calls fun _ _ => False
-  let settled := fun l => calls (SettledBefore l)
-  { Allowed := fun l => (settled l).Allowed (project l) ∧ SettleFlushTimeOk l
-    Finished := fun l => (settled l).Finished (project l) ∧ SettleFlushTimeOk l
+  let base := calls []
+  { Allowed := fun l => (calls l).Allowed (project l) ∧ SettleFlushTimeOk l
+    Finished := fun l => (calls l).Finished (project l) ∧ SettleFlushTimeOk l
     below := fun | .base e => base.below e | _ => []
     above := fun
       | .base e => (base.above e).map TcpSettleAbove.base
-      | .settleNoop s | .settleClean s | .settleFlush s _ _ => [.settle s]
+      | .settleNoop s sizes | .settleClean s sizes | .settleFlush s _ _ sizes => [.settle s sizes]
       | .pullReport _ => [.pullReport]
     up := fun
       | .base e => (base.up e).map TcpSettleUp.base
-      | .settleNoop _ => [.settled false]
-      | .settleClean _ | .settleFlush _ _ _ => [.settled true]
+      | .settleNoop .. => [.settled false]
+      | .settleClean .. | .settleFlush .. => [.settled true]
       | .pullReport empty => empty.toList.map TcpSettleUp.emptyReport
     down := fun | .base e => base.down e | _ => []
     time := fun | .base e => base.time e | _ => none
-    Due := fun l t => base.Due (project l) t
-    controlOnly := fun l b => base.controlOnly (project l) b
+    Due := fun l t => (calls l).Due (project l) t
+    controlOnly := fun l b => (calls l).controlOnly (project l) b
     Defers := fun | .base e => base.Defers e | _ => False
     Waits := fun | .base d, .base e => base.Waits d e | _, _ => False }
 
@@ -59,7 +58,7 @@ def tcpReadingWithSettle :
     match w with
     | .unit rq _ => nomatch rq | .request rq => nomatch rq
     | .call (.inl q) => .base (tcpReading.above [] (.call q))
-    | .call (.inr (.inl at_)) => .settle at_.val
+    | .call (.inr (.inl (at_, sizes))) => .settle at_.val sizes
     | .call (.inr (.inr ())) => .pullReport
     | .refusal why => .base (tcpReading.above [] (.refusal why))
   up := fun t u =>

@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.Builder
+import StackProofs.Acceptance.Refused
 
 /-! # The memory a network is made on
 
@@ -22,36 +23,79 @@ def Times {α : Type} (n : Usize) (x : α) (v : alloc.vec.Vec α) : Prop := v.sl
 def TimesFull {A α : Type} (n : Usize) (x : α) (table : fictionet_block.table.Table α A) : Prop :=
   Times n x table.written ∧ table.size = n
 
-/-- New heap memory for `cfg`: a CLOSED connection and an unbound UDP socket in each row, on
-zeroed buffers of the sizes asked for, and as many rows as asked for. The table of a connection's
-sent packets' boundaries has two empty places for each 17 octets of the send buffer and four more. The tables of the
-UDP sockets have no place to spare, and grow from `later`. -/
-structure NewMemory {A G : Type} (cfg : sockets.layout.SocketConfig) (later : G) (memory : HeapMemory A G) : Prop where
-  tcpRows : ∃ rx tx early sacked flights row, Times cfg.tcp.receive_bytes 0#u8 rx ∧ Times cfg.tcp.send_bytes 0#u8 tx ∧
-    Times cfg.tcp.early_runs fictionet_layer_tcp.assemble.Run.EMPTY early ∧
-    Times cfg.tcp.runs fictionet_layer_tcp.assemble.Run.EMPTY sacked ∧
-    flights.slice.val = List.replicate (2 * (cfg.tcp.send_bytes.val / 17 + 2)) fictionet_layer_tcp.assemble.Run.EMPTY ∧
-    closedRow rx tx early sacked flights = ok row ∧
-    Times cfg.tcp.connections row memory.tcp_rows
-  tcpOwed : Times cfg.tcp.resets fictionet_layer_tcp.NO_RESET memory.tcp_owed
-  tcpEntries : Times cfg.tcp.connections sockets.TcpEntry.EMPTY memory.tcp_entries
-  udpRows : ∃ rxMeta txMeta rx tx rxQueue txQueue,
-    Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY rxMeta ∧ Times cfg.udp.entries fictionet_layer_udp.Meta.EMPTY txMeta ∧
-    Times cfg.udp.payload_bytes 0#u8 rx ∧ Times cfg.udp.payload_bytes 0#u8 tx ∧
-    newQueue rxMeta rx = ok rxQueue ∧ newQueue txMeta tx = ok txQueue ∧
-    TimesFull cfg.udp.sockets (unboundRow rxQueue txQueue) memory.udp_rows.table
-  later : memory.udp_rows.heap = later
+/-- `places` is the memory of a TCP socket that asks for `asked`. The scoreboard has a run for each two segments of 536
+octets (RFC 9293 3.7.1) that fit the send buffer, and one more. The table of a connection's sent packets' boundaries has
+two places for each 17 octets of the send buffer and four more. -/
+structure PlacesFor (asked : sockets.layout.TcpBuffers) (places : sockets.layout.TcpPlaces) : Prop where
+  receive : places.receive = asked.receive_bytes
+  send : places.send = asked.send_bytes
+  early : places.early = asked.early_runs
+  scoreboard : places.scoreboard.val = asked.send_bytes.val / 1072 + 1
+  flights : places.flights.val = 2 * (asked.send_bytes.val / 17 + 2)
+
+/-- Each socket of the groups, the first group's first, with its sizes. -/
+def eachOf {B : Type} (groups : Slice (Usize × B)) : List B :=
+  groups.val.flatMap fun group => List.replicate group.1.val group.2
+
+/-- The memory that a new network gives a TCP socket: what it asks for, or, when the heap has memory to give later, none.
+A socket then takes its own when it opens. -/
+def StartPlaces {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (asked : sockets.layout.TcpBuffers)
+    (places : sockets.layout.TcpPlaces) : Prop :=
+  heap.LATER = ok true ∧ places = ⟨0#usize, 0#usize, 0#usize, 0#usize, 0#usize⟩ ∨
+    heap.LATER = ok false ∧ PlacesFor asked places
+
+/-- The same for a UDP socket: the size of each of its two queues. -/
+def StartQueues {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (asked : sockets.layout.UdpBuffers)
+    (sizes : fictionet_layer_udp.memory.QueueSizes) : Prop :=
+  heap.LATER = ok true ∧ sizes = ⟨0#usize, 0#usize⟩ ∨ heap.LATER = ok false ∧ sizes = ⟨asked.datagrams, asked.bytes⟩
+
+/-- `row` is a CLOSED connection on new memory for a socket that asks for `asked`. -/
+def NewTcpRow {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (asked : sockets.layout.TcpBuffers)
+    (row : HeapTcpRow) : Prop :=
+  ∃ places rx tx early sacked flights, StartPlaces heap asked places ∧
+    Times places.receive 0#u8 rx ∧ Times places.send 0#u8 tx ∧
+    Times places.early fictionet_layer_tcp.assemble.Run.EMPTY early ∧
+    Times places.scoreboard fictionet_layer_tcp.assemble.Run.EMPTY sacked ∧
+    Times places.flights fictionet_layer_tcp.assemble.Run.EMPTY flights ∧
+    closedRow rx tx early sacked flights = ok row
+
+/-- `row` is an unbound UDP socket on two new queues, for a socket that asks for `asked`. -/
+def NewUdpRow {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (asked : sockets.layout.UdpBuffers)
+    (row : HeapUdpRow) : Prop :=
+  ∃ sizes rxMeta txMeta rx tx rxQueue txQueue, StartQueues heap asked sizes ∧
+    Times sizes.entries fictionet_layer_udp.Meta.EMPTY rxMeta ∧ Times sizes.entries fictionet_layer_udp.Meta.EMPTY txMeta ∧
+    Times sizes.payload_bytes 0#u8 rx ∧ Times sizes.payload_bytes 0#u8 tx ∧
+    newQueue rxMeta rx = ok rxQueue ∧ newQueue txMeta tx = ok txQueue ∧ row = unboundRow rxQueue txQueue
+
+/-- New heap memory for `limits`: a CLOSED connection and an unbound UDP socket for each that is asked for, in the order
+of the groups. The tables of the sockets have no place to spare, and grow from `later`, that of TCP from the first and that
+of UDP from the second. -/
+structure NewMemory {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (limits : NetLimits)
+    (later : G × G) (memory : HeapMemory A G) : Prop where
+  tcpRows : List.Forall₂ (NewTcpRow heap) (eachOf limits.tcp) memory.tcp_rows.table.written.slice.val ∧
+    IsFull memory.tcp_rows.table
+  tcpOwed : Times limits.resets fictionet_layer_tcp.NO_RESET memory.tcp_owed
+  tcpEntries : ∃ count : Usize, count.val = (eachOf limits.tcp).length ∧
+    TimesFull count sockets.TcpEntry.EMPTY memory.tcp_entries
+  udpRows : List.Forall₂ (NewUdpRow heap) (eachOf limits.udp) memory.udp_rows.table.written.slice.val ∧
+    IsFull memory.udp_rows.table
+  later : (memory.tcp_rows.heap, memory.udp_rows.heap) = later
   udpAddresses : memory.udp_addresses = fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
-  udpEntries : TimesFull cfg.udp.sockets sockets.UdpEntry.EMPTY memory.udp_entries
+  udpEntries : ∃ count : Usize, count.val = (eachOf limits.udp).length ∧
+    TimesFull count sockets.UdpEntry.EMPTY memory.udp_entries
 
 /-! ## The places for neighbours -/
 
-/-- The places for neighbours of each family: as many as `Limits::neighbors` set; and when it set none, one for each
+/-- The most datagrams that one queue of a group has places for. -/
+def mostDatagrams (groups : Slice (Usize × UdpSizes)) : Nat :=
+  groups.val.foldr (fun group most => max group.2.datagrams.val most) 0
+
+/-- The places for neighbours of each family: as many as were asked for; and when none were, one for each
 socket or for each datagram in one socket's queue, whichever is more, and 64 at least. -/
 def neighboursFor (limits : NetLimits) : Nat :=
   match limits.neighbors with
   | .Set count => count.val
-  | .ForSockets => max 64 (max (limits.tcp.connections.val + limits.udp.sockets.val) limits.udp.entries.val)
+  | .ForSockets => max 64 (max ((eachOf limits.tcp).length + (eachOf limits.udp).length) (mostDatagrams limits.udp))
 
 /-- The places for what the link has to tell IP: one for each neighbour that does not answer, and 16 more. -/
 def noticesFor (limits : NetLimits) : Nat := 16 + 2 * neighboursFor limits
@@ -103,26 +147,21 @@ Ethernet frame of 1500 octets, 1452 octets of data over IPv6; more places for ne
 for default routers; packets that every link carries (RFC 791 section 3.2, 68 octets); and a place for an ICMP message
 for each of the four datagrams that can be in reassembly. -/
 def Taken (limits : NetLimits) : Prop :=
-  limits.tcp.resets.val ≠ 0 ∧ limits.tcp.receive_bytes.val ≤ Usize.max / 2 ∧ limits.tcp.send_bytes.val ≤ Usize.max / 2 ∧
-    limits.udp.entries.val ≠ 0 ∧ 1452 ≤ limits.udp.payload_bytes.val ∧
+  limits.resets.val ≠ 0 ∧
+    (∀ group ∈ limits.tcp.val, group.2.receive_bytes.val ≤ Usize.max / 2 ∧ group.2.send_bytes.val ≤ Usize.max / 2) ∧
+    (∀ group ∈ limits.udp.val, StackAccept.UdpBuffersFit group.2) ∧
     fictionet_layer_link.nd.ROUTERS6.val < neighboursFor limits ∧
     68 ≤ limits.packet_bytes.val ∧ 4 ≤ limits.icmp_messages.val
 
-/-- The sums and products of `Limits::layout`: what all the rows have of octets and of runs, and what
-one row has; the queues of all the UDP sockets, their entries and their octets; the places for
+/-- The sums and products of `Limits::layout`: how many sockets there are of each kind; the places for
 what the link has to tell IP, which are more than its places for neighbours; and the octets for IP packets. -/
 def Fits (limits : NetLimits) : Prop :=
-  limits.tcp.connections.val * (limits.tcp.receive_bytes.val + limits.tcp.send_bytes.val) ≤ Usize.max ∧
-    limits.tcp.connections.val * (limits.tcp.early_runs.val + limits.tcp.runs.val + 2 * (limits.tcp.send_bytes.val / 17 + 2)) ≤ Usize.max ∧
-    limits.tcp.receive_bytes.val + limits.tcp.send_bytes.val ≤ Usize.max ∧
-    limits.tcp.early_runs.val + limits.tcp.runs.val + 2 * (limits.tcp.send_bytes.val / 17 + 2) ≤ Usize.max ∧
-    2 * limits.udp.sockets.val ≤ Usize.max ∧ 2 * limits.udp.sockets.val * limits.udp.entries.val ≤ Usize.max ∧
-    2 * limits.udp.sockets.val * limits.udp.payload_bytes.val ≤ Usize.max ∧
+  (eachOf limits.tcp).length ≤ Usize.max ∧ (eachOf limits.udp).length ≤ Usize.max ∧
     noticesFor limits ≤ Usize.max ∧ reassemblyFor limits ≤ Usize.max ∧ messageBytesFor limits ≤ Usize.max
 
 /-- The rows can be numbered: a handle names its row with a `u32`; and the ring of owed
 resets is at most half of what a `usize` counts. -/
-def RowsNumbered (cfg : sockets.layout.SocketConfig) : Prop :=
-  cfg.tcp.connections.val ≤ U32.max ∧ cfg.udp.sockets.val ≤ U32.max ∧ cfg.tcp.resets.val ≤ Usize.max / 2
+def RowsNumbered (limits : NetLimits) : Prop :=
+  (eachOf limits.tcp).length ≤ U32.max ∧ (eachOf limits.udp).length ≤ U32.max ∧ limits.resets.val ≤ Usize.max / 2
 
 end NetAccept

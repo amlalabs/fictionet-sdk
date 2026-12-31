@@ -1,9 +1,10 @@
 import CoreProofs.Lemmas.StorageSliceVec
 import FictionetStack
 import StackProofs.Acceptance.OnMemory
+import StackProofs.Acceptance.TcpTableMemory
+import StackProofs.Acceptance.UdpTableMemory
 import TcpLayer.Inv.TopInv.OfFrame
 import UdpLayer.Top.AddressList
-import UdpLayer.Top.RowsGrown
 import UdpLayer.Top.UnboundRow
 
 /-! # The network a public trace runs on
@@ -57,24 +58,6 @@ def EgressState.toTuple (s : EgressState m im D TM UM TE UE B G C O U P Rows Add
     ifaceOn! m im × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
   (s.ifaceState, s.dev, s.sockets)
 
-/-- What `UdpMemory::grow` leaves of the rows and the entries, asked for one with queues of the sizes in `config`:
-one more unbound row and one more empty entry when it answers `more`, and otherwise what there was. -/
-structure UdpGrown {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (config : fictionet_layer_udp.memory.Config) (rows : Rows) (entries : UE) (more : Bool) (rows' : Rows) (entries' : UE) :
-    Prop where
-  rows : ∃ added, added.length = more.toNat ∧
-    UdpLayerSim.RowsGrown udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst rows rows' added ∧
-    ∀ row ∈ added, UdpLayerSim.UnboundRow udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst config row
-  entries : ∀ old, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref entries = ok old →
-    ∃ new, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref entries' = ok new ∧
-      new.val = old.val ++ List.replicate more.toNat sockets.UdpEntry.EMPTY
-
-/-- A table of UDP sockets may grow, or refuse to, at any request. -/
-def UdpGrowLawful {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop :=
-  ∀ config rows entries, ∃ more rows' entries', udp.grow rows entries config = ok (more, rows', entries') ∧
-    UdpGrown udp config rows entries more rows' entries'
-
 /-- What the storage of the two tables keeps. `setAddresses` is the native list of
 addresses UDP reads, written by the interface. -/
 structure PublicStorageLaws {TM UM TE UE B G C O U P Rows Addr : Type}
@@ -86,10 +69,11 @@ structure PublicStorageLaws {TM UM TE UE B G C O U P Rows Addr : Type}
   tcpBuffers : ∀ {a b : B} {octets : Slice U8},
     tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref a = ok octets →
     tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref b = ok octets → a = b
+  tcpMemory : TcpMemoryLaws tcp
   udpLayer : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst
   udpEntries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
     udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
-  udpGrow : UdpGrowLawful udp
+  udpMemory : UdpMemoryLaws udp
   setAddresses : ∀ prev (next : StackEffect.StorageSliceVec.UdpAddresses) addrs, udp.set_addresses prev next = ok addrs →
     UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs ⟨next.v4.to_slice, next.v6.to_slice, next.any_ip⟩
 

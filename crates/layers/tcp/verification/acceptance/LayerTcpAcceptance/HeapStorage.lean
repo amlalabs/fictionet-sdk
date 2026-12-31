@@ -11,6 +11,7 @@ import LayerTcpAcceptance.Discharged
 on a device of IP MTU 1500. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open TcpProtoSpec.HostCalls (RowPlaces)
 
 set_option autoImplicit false
 
@@ -58,6 +59,10 @@ def heapArenas :
     memory.Arenas Unit (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run) (alloc.vec.Vec HeapRow)
       (alloc.vec.Vec Owed) :=
   { rows := { slice := Slice.from [heapRow] (by simp; scalar_tac) }, owed := { slice := owed4 } }
+
+/-- Memory without an octet, whatever is asked for: for runs in which no settlement names a size. -/
+def heapMemoryOf (_ : RowPlaces) : Option (memory.RowMemory (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)) :=
+  some { receive := ⟨.new _⟩, send := ⟨.new _⟩, early := ⟨.new _⟩, scoreboard := ⟨.new _⟩, flights := ⟨.new _⟩ }
 
 /-- What `net`'s crate example gives a new TCP host, on a device of IP MTU 1500. -/
 def heapInit : TcpTop.TcpInit Unit (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run)

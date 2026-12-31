@@ -54,7 +54,7 @@ theorem keyedTop_overflow :
     (.unbound rfl (top_slot_none _ _ _))
 
 
-def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
+def topCfgOf : Unit → TcpProtoSpec.HostForm.NamedConfig := fun _ => .all testLocalCfg
 
 
 def topEndpointCfg : TcpProtoSpec.EndpointConfig where

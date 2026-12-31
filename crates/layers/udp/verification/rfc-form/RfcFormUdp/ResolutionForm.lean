@@ -21,7 +21,7 @@ def pendingSendsStep {Message : Type} (host : State) (event : Ev Message)
     (before after : List PendingSend) : Prop :=
   match event with
   | .step e r => after = before.map (PendingSend.after host e r)
-  | .take _ req source => after = before ++ [⟨req, source, .ready, false⟩]
+  | .take _ req source slot => after = before ++ [⟨req, source, slot, .ready, false⟩]
   | .send _ req source _ | .failSend _ req source _ =>
       ∃ earlier packet later, before = earlier ++ packet :: later ∧
         packet.requestAndSource = (req, source) ∧ packet.ended = false ∧
@@ -75,7 +75,8 @@ def formWithResolution (Message : Type) (facts : Facts) :
     Machines.Rfc (ResolutionEvent Message) (Sum (FromIp Message) ResolutionInput)
       (Up Message) Call ToIp :=
   Machines.Rfc.ofSteps
-    (fun q : RunWithResolution => facts.Coherent ∧ q = { udp := { host := { ports := [] } } })
+    (fun q : RunWithResolution => facts.Coherent ∧
+      q = { udp := { host := { ports := [] }, sockets := facts.sockets } })
     (ResolutionEvent.step facts)
     (fun q => q.pending = [] ∧ q.udp.errors = [])
     ResolutionEvent.below ResolutionEvent.above ResolutionEvent.up ResolutionEvent.down (fun _ => none)

@@ -8,7 +8,7 @@ import UdpLayer.Record.Build.Memory
 import UdpLayer.Record.Build.Queue
 import UdpLayer.Record.Build.Socket
 import UdpLayer.Record.Build.Udp
-import UdpLayer.Lemmas.Sim.New
+import UdpLayer.Top.NewOnClosed
 
 /-! # RFC acceptance of the UDP layer: `net`'s default configuration
 
@@ -38,9 +38,8 @@ def sock53Bound : Sock := UdpBuild.socket 53#u16 netQueue8192 netQueue8192
 def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
   (UdpBuild.memoryDict (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow listAd)
 
-/-- `net`'s real default UDP queue configuration: 1 socket, 8 `Meta` entries,
-8192-octet payload buffers. -/
-def defaultConfig : memory.Config := UdpBuild.config 1#usize 8#usize 8192#usize
+/-- `net`'s configuration for one socket. -/
+def defaultConfig : memory.Config := UdpBuild.config 1#usize
 
 /-- `net`'s real default UDP host configuration: IPv4 source `10.0.0.1`
 (`0x0a000001`), no IPv6 source, `MMS_S = 1480/1460` (MTU 1500), the ephemeral
@@ -53,11 +52,11 @@ def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) Ads
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
 def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32) (config := defaultConfig))
+  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
 def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32) (config := defaultConfig))
+  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨RowsLaw.of_chain _ oneRow_law, ?_, ?_⟩

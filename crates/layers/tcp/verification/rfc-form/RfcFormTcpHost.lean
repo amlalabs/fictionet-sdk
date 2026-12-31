@@ -992,31 +992,55 @@ def HostRules (mmsS : IpVersion → Nat) (log : List (HostEv Message)) (cs : Nat
   HandOffsOk log cs ∧
   CookieOpensOk (cookies.map Cookie.Keyed.tag) log cs
 
+/-- The receive buffer of one connection (RFC 9293 §3.8.6.2.2, RCV.BUFF): its octets, and the
+window shift the host asks for with it (RFC 7323 §2.2). -/
+structure ReceiveBuffer where
+  octets : Nat
+  shiftWanted : Nat
+
+/-- What a host chooses: one value for all its connections in everything (`host`) but the receive
+buffer, which each has of its own (`buffer`, by the connection's name). The receive buffer `host`
+has is no connection's. -/
+structure NamedConfig where
+  host : LocalConfig
+  buffer : Nat → ReceiveBuffer
+
+/-- What the host chose for the connection `nm`. -/
+def NamedConfig.of (config : NamedConfig) (nm : Nat) : LocalConfig :=
+  { config.host with rcvBuff := (config.buffer nm).octets, rcvShiftWanted := (config.buffer nm).shiftWanted }
+
+/-- A host whose connections all have the receive buffer that `config` says. -/
+def NamedConfig.all (config : LocalConfig) : NamedConfig := ⟨config, fun _ => ⟨config.rcvBuff, config.rcvShiftWanted⟩⟩
+
+/-- `cfgOf` as the connection `nm` reads it. -/
+abbrev ownConfig {Secret : Type} (cfgOf : Secret → NamedConfig) (nm : Nat) : Secret → LocalConfig :=
+  fun secret => (cfgOf secret).of nm
+
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`, with host-supplied RFC 6191 Timestamps offer
 observations (`hostStaleOffer`) tied to the exact first matching live listener
 (`firstMatchingListener`, `tsForNewAt`) and host-supplied TIME-WAIT hand-off
 observations (`hostHandedOff`) derived from completed `HandOffsOk` pairs. -/
-def HostReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+def HostReads {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
     (cookies : Option Cookie.Tag := none) : Prop :=
-  (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
+  (∀ nm ∈ names log, RecReads (ownConfig cfgOf nm) secret tolPpm cfg (subLog nm log) (cs nm)
     (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
-    HostRules (cfgOf secret).mmsSAtOpen log cs (cfgOf secret).dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩)
+    HostRules (cfgOf secret).host.mmsSAtOpen log cs (cfgOf secret).host.dropListenSynFin
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).host.mmsR⟩)
 
 /-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
 rules of every record's connection logs, and the host rules between them.
 `cookies` is the keyed tag of a host that answers SYNs with SYN cookies
 (RFC 4987 §3.6); with `none` no cookie event and no rebuilt entry is
 allowed. -/
-def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
+def form {Secret : Type} (Message : Type) (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
     Rfc (HostEv Message) (Below Message) Up Above Down where
   Allowed log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs cookies
   Finished log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs cookies ∧
     (∀ nm ∈ names log, ∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
-    ∀ nm ∈ names log, IncLive (fun c => Inc.Finished cfgOf secret tolPpm cfg c
+    ∀ nm ∈ names log, IncLive (fun c => Inc.Finished (ownConfig cfgOf nm) secret tolPpm cfg c
       (hostStaleOffer log cs nm c) (hostHandedOff log cs nm c)) (cs nm)
   below := HostEv.below
   above := HostEv.above

@@ -39,11 +39,6 @@ def nativeReads : ReadsThrough where
     let got ← read (mutRef _).derefInst (sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst) view
     ok (got, back view)
 
-/-- The stack's answer as the program gets it, with what the call was lent as it was. -/
-def lentBy {E α β κ : Type} (run : Result (core.result.Result α E)) (shown : α → β) (kept : κ) :
-    Result (SocketAnswer β E × κ) :=
-  showing run fun answer => (told shown answer, kept)
-
 /-- As `ReadsMeet`, `StreamMeets` and `DatagramsMeet` have it for the views that only read. -/
 structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
   tcpStatus : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream),
@@ -75,21 +70,22 @@ structure ReadsThroughMeet (reads : ReadsThrough) : Prop where
     (out : Slice U8), bound.privateUdpInst.handle socket () = ok h →
       reads.datagrams p bound (fun table view => fictionet_net.net.view.Udp.peek_slice p.udp table view out) n socket =
         showing (sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out) (·, n)
-  /-- A listener that waits for a free row. -/
-  waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
+  /-- A listener that waits for memory. -/
+  waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.first = none →
     reads.listener p (fictionet_net.net.view.Listener.status p.tcp) n listener = ok (.Ok none, n, listener) ∧
     reads.listener p (fictionet_net.net.view.Listener.is_listening p.tcp) n listener = ok (.Ok false, n, listener) ∧
     reads.listener p (fictionet_net.net.view.Listener.options p.tcp) n listener =
       ok (.Ok listener.listening.options, n, listener)
-  listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.status p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) some (n, listener)
-  isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.is_listening p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (takes ·.state) (n, listener)
-  listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → reads.listener p (fictionet_net.net.view.Listener.options p.tcp) n listener =
-      lentBy (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) (fun _ => listener.listening.options) (n, listener)
+  listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener),
+    reads.listener p (fictionet_net.net.view.Listener.status p.tcp) n listener =
+      showing (sockets.listener.TcpSockets.listener_status p.tcp n.sockets.tcp listener.listening) (·, n, listener)
+  isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener),
+    reads.listener p (fictionet_net.net.view.Listener.is_listening p.tcp) n listener =
+      showing (sockets.listener.TcpSockets.listener_status p.tcp n.sockets.tcp listener.listening) fun answer =>
+        (told (fun status => status.any (takes ·.state)) answer, n, listener)
+  listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener),
+    reads.listener p (fictionet_net.net.view.Listener.options p.tcp) n listener =
+      showing (sockets.listener.TcpSockets.listener_options p.tcp n.sockets.tcp listener.listening) (·, n, listener)
 
 /-- The views that can write read as the others do. -/
 def ReadsThroughAreTheSame : Prop := ReadsThroughMeet nativeReads

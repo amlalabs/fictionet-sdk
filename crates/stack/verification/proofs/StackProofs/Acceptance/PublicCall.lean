@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.PublicProfile
+import StackProofs.Acceptance.TcpMisfit
 
 /-! # The public calls of a network
 
@@ -15,6 +15,7 @@ the row is the call made on the view.
 
 A caller gets a handle only from the sockets, or as a clone of one it has: its fields
 are private, and the sockets give out none with tag zero. `minted` says so. The handle may be stale, or of another set.
+So may the handles in a listener (`ListenerMinted`): it can be a copy from before the last `accept`.
 
 Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
 `setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
@@ -36,6 +37,16 @@ def loanReturned {E : Type} (answer : core.result.Result (Slice U8) E) (written 
   match answer with
   | .Ok _ => .Ok written
   | .Err e => .Err e
+
+/-- `minted` for a listener: the handles it has. And it has a port, no hop limit of zero, and buffers that a socket can have,
+for its fields are private too, and `listen` and `set_listener_options` make no other. Every listener that a program gets is so
+(`listener_minted`). -/
+structure ListenerMinted (listener : sockets.listener.Listening) : Prop where
+  first : ∀ h, listener.first = some h → h.tag ≠ 0#u64
+  last : ∀ h, listener.last = some h → h.tag ≠ 0#u64
+  port : listener.«local».port ≠ 0#u16
+  hop : listener.options.hop_limit ≠ some 0#u8
+  buffers : ¬ StackAccept.TcpMisfit listener.buffers
 
 inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type where
   -- Polls and the wake reads.
@@ -141,8 +152,9 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : iface.settings.InterfaceOf.udp_max_sizes p.link.mem p.ip.mem before.ifaceState source remote tos = ok answer) :
       PublicCall p before before
   -- TCP sockets: their life, options and reports.
-  | addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
-      (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
+  | addTcp (buffers : sockets.layout.TcpBuffers) (answer : core.result.Result sockets.TcpHandle sockets.Full)
+    (next : p.Sockets)
+      (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
       PublicCall p before (before.withSockets next)
   | removeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)
@@ -152,12 +164,31 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)
       (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)) :
       PublicCall p before (before.withSockets next)
-  | accept (listener : sockets.listener.Listening)
-    (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
+  /-- A listener: as many sockets as `backlog` says, each in LISTEN on `local`. -/
+  | openListener («local» : sockets.ListenEndpoint) (backlog : Usize) (buffers : sockets.layout.TcpBuffers)
+    (options : sockets.tcp.TcpOptions)
+    (answer : core.result.Result sockets.listener.Listening sockets.listener.OpenError) (next : p.Sockets)
+      (ran : sockets.listener.SocketSet.listen p.tcp p.udp before.sockets «local» backlog buffers options = ok (answer, next)) :
+      PublicCall p before (before.withSockets next)
+  | accept (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
     (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError)
     (next : p.Sockets) (kept : sockets.listener.Listening)
       (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
       PublicCall p before (before.withSockets next)
+  | closeListener (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)
+      (ran : sockets.listener.SocketSet.close_listener p.tcp p.udp before.sockets listener = ok (answer, next)) :
+      PublicCall p before (before.withSockets next)
+  | abortListener (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)
+      (ran : sockets.listener.SocketSet.abort_listener p.tcp p.udp before.sockets listener = ok (answer, next)) :
+      PublicCall p before (before.withSockets next)
+  | setListenerOptions (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (options : sockets.tcp.TcpOptions) (answer : core.result.Result Unit sockets.tcp.OptionsError) (next : p.TcpTable)
+    (kept : sockets.listener.Listening)
+      (ran : sockets.calls.TcpCallsMutATcpSockets.set_listener_options p.tcp before.sockets.tcp listener options =
+        ok (answer, next, kept)) :
+      PublicCall p before (before.withTcp next)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable)
       (ran : sockets.calls.TcpCallsMutATcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
@@ -226,13 +257,22 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
       (ran : sockets.tcp.TcpSockets.options p.tcp before.sockets.tcp handle = ok answer) :
       PublicCall p before before
+  | listenerStatus (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (answer : core.result.Result (Option sockets.tcp.TcpStatus) sockets.InvalidHandle)
+      (ran : sockets.listener.TcpSockets.listener_status p.tcp before.sockets.tcp listener = ok answer) :
+      PublicCall p before before
+  | listenerOptions (listener : sockets.listener.Listening) (minted : ListenerMinted listener)
+    (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
+      (ran : sockets.listener.TcpSockets.listener_options p.tcp before.sockets.tcp listener = ok answer) :
+      PublicCall p before before
   | tcpPeek (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (max : Usize) (answer : core.result.Result
     (Slice U8) sockets.tcp.RecvError)
       (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle max = ok answer) :
       PublicCall p before before
   -- UDP sockets: their life, options and reports.
-  | addUdp (answer : core.result.Result sockets.UdpHandle sockets.Full) (next : p.Sockets)
-      (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)) :
+  | addUdp (buffers : sockets.layout.UdpBuffers) (answer : core.result.Result sockets.UdpHandle sockets.Full)
+    (next : p.Sockets)
+      (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets buffers = ok (answer, next)) :
       PublicCall p before (before.withSockets next)
   | removeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)

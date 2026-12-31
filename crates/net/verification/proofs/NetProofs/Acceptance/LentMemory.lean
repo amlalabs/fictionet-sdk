@@ -27,41 +27,50 @@ def EnoughForAll : List (Usize × Type × Usize) → Nat → Prop
   | (count, T, places) :: rest, total =>
     ∃ one more, EnoughFor T fictionet_block.region.Borrowed places one ∧ EnoughForAll rest more ∧ total = count.val * one.val + more
 
+/-- The blocks of the TCP sockets of one group, when `places` is the memory of each. -/
+def tcpBlocks (group : Usize × TcpSizes) (places : sockets.layout.TcpPlaces) : List (Usize × Type × Usize) :=
+  [(group.1, U8, places.receive),
+    (group.1, U8, places.send),
+    (group.1, fictionet_layer_tcp.assemble.Run, places.early),
+    (group.1, fictionet_layer_tcp.assemble.Run, places.scoreboard),
+    (group.1, fictionet_layer_tcp.assemble.Run, places.flights)]
+
+/-- The blocks of the UDP sockets of one group. -/
+def udpBlocks (group : Usize × UdpSizes) : List (Usize × Type × Usize) :=
+  [(group.1, fictionet_layer_udp.Meta, group.2.datagrams),
+    (group.1, fictionet_layer_udp.Meta, group.2.datagrams),
+    (group.1, U8, group.2.bytes),
+    (group.1, U8, group.2.bytes)]
+
 /-- `octets` is what the blocks of a network on `limits` need together, with nothing added: the memory `NewLinkMemory`,
 `NewIpMemory` and `NewMemory` speak of, block by block. -/
 def Needs (limits : NetLimits) (octets : Nat) : Prop :=
-  ∃ flights neighbours notices reassembly messageBytes : Usize, flights.val = 2 * (limits.tcp.send_bytes.val / 17 + 2) ∧
+  ∃ (places : List sockets.layout.TcpPlaces) (tcp udp neighbours notices reassembly messageBytes : Usize),
+    List.Forall₂ (fun group row => PlacesFor group.2 row) limits.tcp.val places ∧
+    tcp.val = (eachOf limits.tcp).length ∧ udp.val = (eachOf limits.udp).length ∧
     neighbours.val = neighboursFor limits ∧ notices.val = noticesFor limits ∧
     reassembly.val = reassemblyFor limits ∧ messageBytes.val = messageBytesFor limits ∧
-    let row := limits.tcp.connections
-    let socket := limits.udp.sockets
-    EnoughForAll [
+    EnoughForAll ([
       (1#usize, fictionet_layer_link.Neighbour, neighbours),
       (1#usize, fictionet_layer_link.nd.Neighbour6, neighbours),
       (1#usize, fictionet_layer_link.OwedUp, notices),
       (1#usize, U8, reassembly),
       (1#usize, fictionet_layer_ip.icmp.Message, limits.icmp_messages),
       (1#usize, U8, messageBytes),
-      (1#usize, HeapTcpRow, limits.tcp.connections),
-      (row, U8, limits.tcp.receive_bytes),
-      (row, U8, limits.tcp.send_bytes),
-      (row, fictionet_layer_tcp.assemble.Run, limits.tcp.early_runs),
-      (row, fictionet_layer_tcp.assemble.Run, limits.tcp.runs),
-      (row, fictionet_layer_tcp.assemble.Run, flights),
-      (1#usize, fictionet_layer_tcp.Owed, limits.tcp.resets),
-      (1#usize, sockets.TcpEntry, limits.tcp.connections),
-      (1#usize, HeapUdpRow, limits.udp.sockets),
-      (socket, fictionet_layer_udp.Meta, limits.udp.entries),
-      (socket, fictionet_layer_udp.Meta, limits.udp.entries),
-      (socket, U8, limits.udp.payload_bytes),
-      (socket, U8, limits.udp.payload_bytes),
-      (1#usize, sockets.UdpEntry, limits.udp.sockets)] octets
+      (1#usize, HeapTcpRow, tcp),
+      (1#usize, fictionet_layer_tcp.Owed, limits.resets),
+      (1#usize, sockets.TcpEntry, tcp),
+      (1#usize, HeapUdpRow, udp),
+      (1#usize, sockets.UdpEntry, udp)] ++
+      (limits.tcp.val.zip places).flatMap (fun (group, row) => tcpBlocks group row) ++
+      limits.udp.val.flatMap udpBlocks) octets
 
-/-- What `Limits::try_memory_bytes` answers: the octets needed, or what is wrong with the limits. -/
+/-- What `Limits::try_memory_bytes` answers: the octets needed, or what is wrong with the limits. When a size is refused
+and there are too many sockets as well, it is either. -/
 def Sizes (limits : NetLimits) : core.result.Result Usize sockets.layout.LayoutError → Prop
   | .Ok octets => Taken limits ∧ Fits limits ∧ Needs limits octets.val
   | .Err .InvalidConfig => ¬ Taken limits
-  | .Err .Overflow => Taken limits ∧ (Fits limits → ∀ octets, Needs limits octets → Usize.max < octets)
+  | .Err .Overflow => Fits limits → Taken limits ∧ ∀ octets, Needs limits octets → Usize.max < octets
 
 /-! ## The heap on lent octets -/
 

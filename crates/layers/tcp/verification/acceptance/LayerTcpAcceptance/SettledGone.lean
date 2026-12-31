@@ -1,11 +1,11 @@
 import LayerTcpAcceptance.SettleAnswers
-import TcpLayer.Lemmas.NoHangs.Fixed.Place
-import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Join.CallFree
 import TcpLayer.Top.Join.ListenEmpty
 import TcpLayer.Top.Join.NamesSteps
+import TcpLayer.Top.Join.PlacesAfter
 import TcpLayer.Top.Join.ProjectCrossed
 import TcpLayer.Top.Join.Seated
+import TcpLayer.Top.Join.SeatsKept
 import TcpLayer.Top.Join.Unheld
 
 /-! # After a settlement answered `true`, the names of its place are gone -/
@@ -18,7 +18,8 @@ set_option autoImplicit false
 
 namespace TcpLayerAcceptance
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
@@ -43,18 +44,26 @@ theorem SettledGone.append (gone : SettledGone l) (quiet : ∀ e ∈ es, e.clear
       obtain ⟨rfl, rfl⟩ := List.cons.inj rest
       exact gone early e more rfl nm ask answer settled asked answered
 
+/-- The next connection of a place without a row gets no memory. -/
+def VacantEmpty (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s : Tcp M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) : Prop :=
+  ∀ at_ : Usize, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok none →
+    ¬ ((config.after l).places (tcpNameId ⟨at_, 0#u64⟩)).HasMemory
+
 /-- What the host's rows and its log keep besides the relation of the release theorem. -/
-structure Gives (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop where
+structure Gives (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s : Tcp M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) : Prop where
   unheld : Unheld mem s l
   gone : SettledGone l
   seated : Seated mem s (project l)
   listens : ListensEmpty mem s
+  vacant : VacantEmpty mem config s l
 
 /-- The relation of the release theorem, with them. -/
 def GivesRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
-  OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h ∧ Gives mem s l
+  OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h ∧ Gives mem config s l
 
 theorem below_of_rel (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h) :
     GivenBelow s l := by

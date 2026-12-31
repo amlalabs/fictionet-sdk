@@ -230,7 +230,7 @@ def HostIpOptionsIgnored (runs : List (HostEv Message) → Prop) : Prop :=
 
 section Facts
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → HostForm.NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 /-- A finished log is an allowed one. -/

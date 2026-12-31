@@ -15,6 +15,7 @@ namespace NetClone
 
 /-- The heap of the global allocator, while there is memory. It has no state: every `Global` is the same allocator. -/
 def global : fictionet_net.iface.heap.Heap Unit Unit where
+  LATER := ok true
   places := fun _ g n value => ok (some (same value n), g)
   room := fun {T} g n => ok (some ⟨alloc.vec.Vec.new T, n⟩, g)
   grow := fun g table places => ok (true, g, { table with size := places })

@@ -6,6 +6,7 @@ import TcpLayer.Effect.Tcp.LowerLesson
 import TcpLayer.Effect.Tcp.MarkKept
 import TcpLayer.Lemmas.Queue.PrepareLesson
 import TcpLayer.Top.Join.SettleRel
+import TcpLayer.Top.Join.SettleWith
 
 /-! # The lesson the host keeps was taught by an ICMP error that arrived
 
@@ -21,14 +22,15 @@ set_option autoImplicit false
 
 namespace TcpLayerAcceptance
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {now : U64}
 
 /-- The lesson the host keeps was the lesson of an ICMP error that arrived. -/
-def LessonKept (c : TcpInit M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv)
-    (h : List LayerEvSettle) : Prop :=
-  ∀ t, s.too_big = some t → Taught c l h t
+def LessonKept (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
+  ∀ t, s.too_big = some t → Taught mem c l h t
 
 theorem Taught.append {t : TooBig} (taught : Taught c l h t) (es : List TcpSettleEv)
     (xs : List LayerEvSettle) : Taught c (l ++ es) (h ++ xs) t := by

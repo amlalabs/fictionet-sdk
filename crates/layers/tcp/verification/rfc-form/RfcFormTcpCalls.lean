@@ -718,7 +718,7 @@ host sets aside as matching no connection record (`unmatchedIcmp`) quotes a
 TCP packet whose 4-tuple (`icmpQuotedPair`) no TCB holds, under every reading
 of the log before it. An error about a connection's own packet goes to that
 connection (`HostForm.EvOk`), never aside. -/
-def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=
   ∀ i t e, log[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
@@ -744,13 +744,13 @@ def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : S
 /-- The time of the arrival a host event logs, if a connection answered it
 with a challenge ACK (`challengeAnswered`, read in the state of the
 connection log the record was in when it arrived). -/
-def hostChallengeAt (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+def hostChallengeAt (config : NamedConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) : HostEv Message → Option Nat
   | .conn nm x =>
     match x.ev with
     | .entry (.received y _) =>
       match current (cs nm) (subLog nm pre).length with
-      | some (c, evs) => if challengeAnswered lcfg c.agreed (proj (entries evs)) y then some y.t else none
+      | some (c, evs) => if challengeAnswered (config.of nm) c.agreed (proj (entries evs)) y then some y.t else none
       | none => none
     | _ => none
   | _ => none
@@ -765,14 +765,14 @@ on any of its connections, were answered with a challenge ACK less than
 `ms` before it, under every reading of the log. Below that number the
 challenge ACK of RFC 5961 §3.2 step 3 and §4.2 step 1 ("TCP MUST send an
 acknowledgment") is sent, unless the connection's own limit applies. -/
-def HostChallengeThrottleOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def HostChallengeThrottleOk {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=
   let hl := toHostLog log
   ∀ cs, HostReads cfgOf secret tolPpm cfg hl cs cookies →
     ∀ i nm x r m, hl[i]? = some (.conn nm x) → x.ev = .entry (.received r m) →
       r.d.hostThrottled = true →
-      ∃ n ms, (cfgOf secret).hostChallengeLimit = some (n, ms) ∧
+      ∃ n ms, (cfgOf secret).host.hostChallengeLimit = some (n, ms) ∧
         n ≤ ((List.range i).filter fun j =>
           match hl[j]? with
           | some e =>
@@ -797,13 +797,13 @@ it: at least the fixed header and what the smallest device leaves
 (`leastDeviceMss`) and below the connection's `pathLimit`. The floor of a
 peer's MSS option (`minSendMss`) does not bound it: RFC 9293 3.7.1 (MUST-16)
 takes "the largest transmission size permitted by the IP layer" as it is. -/
-def lowersPath (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+def lowersPath (config : NamedConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) (nm : Nat) (pair : Lookup.Pair Address)
     (limit : Nat) : Bool :=
   match current (cs nm) (subLog nm pre).length with
   | some (_, evs) =>
     decide (fixedHeaderLen + leastDeviceMss ≤ limit ∧
-      limit < pathLimit (lcfg.pathVersion (pairVersion pair)) (proj (entries evs)))
+      limit < pathLimit ((config.of nm).pathVersion (pairVersion pair)) (proj (entries evs)))
   | none => false
 
 /-- A timer runs that R2 ends the connection by (RFC 9293 §3.8.3): the retransmission timer, for a segment that is
@@ -821,10 +821,10 @@ the path reduction exactly when its limit lowers the connection's path
 limit. A segment IP refused is not lost only when the host had no route for it,
 or refused its arguments, as it does while it does not send from the source
 address: both can change at any time. -/
-def sizeRefusalOk (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+def sizeRefusalOk (config : NamedConfig) (cs : Nat → List (Inc Message))
     (pre : List (HostEv Message)) : CallsEv Message → Prop
-  | .pathLimited nm pair _ limit _ _ _ => lowersPath lcfg cs pre nm pair limit = true
-  | .unsentSeg nm pair _ _ (.tooLarge limit) lost => lost = true ∧ lowersPath lcfg cs pre nm pair limit = false
+  | .pathLimited nm pair _ limit _ _ _ => lowersPath config cs pre nm pair limit = true
+  | .unsentSeg nm pair _ _ (.tooLarge limit) lost => lost = true ∧ lowersPath config cs pre nm pair limit = false
   | .unsentSeg _ _ _ _ reason false => reason = .refused .noRoute ∨ reason = .refused .arguments
   | _ => True
 
@@ -841,7 +841,7 @@ size refusal whose limit lowers the connection's path limit is logged as a
 path reduction (`pathLimited`), under every reading of the log before it; a
 size refusal whose limit lowers none is a plain lost segment
 (`unsentSeg … (.tooLarge limit) true`). -/
-def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def PathLimitOk {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=
   ∀ i x, log[i]? = some x →
@@ -854,13 +854,12 @@ def nameRow (nm : Nat) : Nat := nm / 2 ^ 64
 
 /-- RFC 2018 §5, RFC 6675 §4 (`SackedSkipOk`): no connection of the host sends again text its
 peer has reported since the last retransmission timeout and the host holds, under every reading
-of the log. `sackRuns` is the number of runs of reported text each row of the host has places
-for; a connection has those of its own row. -/
-def HostSackedSkipOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+of the log. `sackRuns nm` is the number of runs of reported text the connection `nm` has places for. -/
+def HostSackedSkipOk {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat → Nat) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=
   ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
-    ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk (sackRuns (nameRow nm)) c.agreed (entries c.log)
+    ∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm, SackedSkipOk (sackRuns nm) c.agreed (entries c.log)
 
 /-- The application gave the record of the events `log` up and did not open it
 again: an event that gives it up (`Entry.discards`: its ABORT, its RELEASE, the
@@ -896,8 +895,8 @@ def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat �
 ports, a LISTEN ACK or a LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB whose
 close or timeout timer may close it on `tick`: the probes of a closed window that go unanswered end the
 connection at R2 (RFC 9293 §3.8.3). -/
-def MayOweReset {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig)
-    (cookies : Option Cookie.Tag) (log : List (CallsEv Message)) (b : CallsBelow Message) : Prop :=
+def MayOweReset {Secret Message : Type} (cfgOf : Secret → NamedConfig) (secret : Secret) (tolPpm : Nat)
+    (cfg : EndpointConfig) (cookies : Option Cookie.Tag) (log : List (CallsEv Message)) (b : CallsBelow Message) : Prop :=
   match b with
   | .host (.segment src dst s) =>
       let hdr := parseHeader s.bytes
@@ -913,8 +912,8 @@ def MayOweReset {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret
                 p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
            ∃ w ∈ (held cs (toHostLog log)).listening,
              w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
-          (listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s ∨
-           synSentSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst s)) ∨
+          (listenSynNeedsReset (cfgOf secret).host.mmsSAtOpen cs (toHostLog log) src dst s ∨
+           synSentSynNeedsReset (cfgOf secret).host.mmsSAtOpen cs (toHostLog log) src dst s)) ∨
          (hdr.flags.rst = false ∧
           ∃ nm ∈ names (toHostLog log), ∃ c evs,
             current (cs nm) (subLog nm (toHostLog log)).length = some (c, evs) ∧
@@ -953,7 +952,7 @@ An event that puts a RELEASE in the host log and no CLOSE with it, whatever its
 constructor, is of a name with no live connection, or one on which the
 application called CLOSE before, under every reading of the log before it.
 ABORT ends the connection by itself (`AbortCallOk`). -/
-def ReleaseClosesOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def ReleaseClosesOk {Secret : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
     (cookies : Option Cookie.Tag) : Prop :=
   ∀ i e t nm x, log[i]? = some e → toHostLog [e] = [.conn nm x] → x.ev = .entry (.user t .release) →
@@ -979,7 +978,7 @@ def ReleaseClosesOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : S
   been pulled (`pendingReports log = some []`).
 * `controlOnly` covers the segments that TCP may leave when its queue of resets has no room: one that may
   owe a reset (`MayOweReset`), and a SYN behind resets of its pair that are not in the queue yet (`SynBehindResets`). -/
-def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
+def form {Secret : Type} (Message : Type) (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none)
     (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down where
@@ -998,7 +997,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
         AckDeadlinesOkCalls log nm c.agreed c.proto) ∧
       ∀ nm ∈ names (toHostLog log),
-        IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg log nm c
+        IncLive (fun c => IncFinishedCalls (ownConfig cfgOf nm) secret tolPpm cfg log nm c
           (hostStaleOffer (toHostLog log) cs nm c) (hostHandedOff (toHostLog log) cs nm c)) (cs nm)) ∧
     owedState log = some OwedState.empty ∧
     pendingReports log = some [] ∧
@@ -1023,9 +1022,9 @@ def resolutions (log : List (CallsEv Message)) : List ResolutionEvent :=
 
 /-- TCP's call form when the lower layer delivers resolution callbacks.
 The report queue can change only on a trace with the corresponding waits.
-`sackRuns` is the number of places for runs of reported text that each of the
-host's own rows has (`HostSackedSkipOk`). -/
-def formWithResolution {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig)
+`sackRuns` is the number of places for runs of reported text that each connection
+has (`HostSackedSkipOk`). -/
+def formWithResolution {Secret : Type} (Message : Type) (cfgOf : Secret → NamedConfig)
     (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (sackRuns : Nat → Nat)
     (cookies : Option Cookie.Tag := none) (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down :=

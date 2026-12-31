@@ -25,6 +25,8 @@ may occupy different positions and have different resolution histories. -/
 structure PendingSend where
   request : SendRequest
   reportedSource : Option Address
+  /-- The socket whose queue it waits in. -/
+  slot : Nat
   resolution : SendResolution
   /-- The bootstrap permission it was made under has ended (`Taken.ended`). -/
   ended : Bool := false
@@ -34,7 +36,7 @@ def PendingSend.requestAndSource (packet : PendingSend) : SendRequest × Option 
 
 /-- The send taken this occurrence stands for. -/
 def PendingSend.taken (packet : PendingSend) : Taken :=
-  ⟨packet.request, packet.reportedSource, packet.ended⟩
+  ⟨packet.request, packet.reportedSource, packet.slot, packet.ended⟩
 
 /-- An occurrence after the event `e` with result `r` on the host `st`: ended
 when it was, or when `e` ends it (`EndsSend`, as `Taken.after`). -/

@@ -4,10 +4,7 @@ import StackProofs.Acceptance.Sent
 
 A program asks which groups, addresses, routes and settings the interface has, and for the options
 and the status of a socket. `ReadsTrue` says that each answer is what the program itself set, or, for
-the status of a connection, what TCP's and UDP's records say of it.
-
-The state of a connection is the one of RFC 9293 3.3.2, read from the record by the functions `rfc/tcp`
-has for each state (`stateOf`). -/
+the status of a connection, what TCP's and UDP's records say of it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)
@@ -40,23 +37,6 @@ structure SameOptions (asked read : sockets.tcp.TcpOptions) : Prop where
 
 /-! ## The status of a TCP socket -/
 
-/-- The state of a connection with this log (RFC 9293 3.3.2). -/
-def stateOf (a : Agreed) (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : sockets.tcp.State :=
-  let trace := proj (entries log)
-  if ended trace then .Closed
-  else match phase a trace with
-    | .start => if pastListen log then .SynSent else .Listen
-    | .synSent => .SynSent
-    | .synReceived => .SynReceived
-    | .synchronized =>
-      if timeWait a trace then .TimeWait
-      else if TcpProtoSpec.closing a trace then .Closing
-      else if finWait2 a trace then .FinWait2
-      else if activeClose a trace then .FinWait1
-      else if lastAck a trace then .LastAck
-      else if (peerFinSeq a trace).isSome then .CloseWait
-      else .Established
-
 /-- `shown` is the end `socket` of a connection. -/
 def IsEnd (socket : TcpProtoSpec.Lookup.Socket AddressesRoutes.Address) (shown : Option addresses.Endpoint) : Prop :=
   ∃ e, shown = some e ∧ e.port.val = socket.port.toNat ∧
@@ -67,12 +47,7 @@ def IsEnd (socket : TcpProtoSpec.Lookup.Socket AddressesRoutes.Address) (shown :
 
 /-- The status of a TCP socket the program has. Quoted is what the documentation says of each field. -/
 structure TcpStatusOf (h : sockets.TcpHandle) (status : sockets.tcp.TcpStatus) : Prop where
-  /-- A socket that never opened a connection is CLOSED. One that owes the reset that ends it (RFC 1122
-  4.2.2.13) is over already. -/
-  state : match g.nm h with
-    | none => status.state = .Closed
-    | some nm => ConnectionNow o s r nm fun c log => status.state = stateOf c.agreed log ∨
-        (awaitingRstClose (proj (entries log)) = true ∧ status.state = .Closed)
+  state : TcpStateNow o s r g h status.state
   /-- "Neither CLOSED nor TIME-WAIT." -/
   isOpen : status.is_open = true ↔ status.state ≠ .Closed ∧ status.state ≠ .TimeWait
   /-- "In LISTEN." -/
@@ -89,8 +64,8 @@ structure TcpStatusOf (h : sockets.TcpHandle) (status : sockets.tcp.TcpStatus) :
   canSend : status.can_send = true ↔ status.may_send = true ∧ ¬ BufferFull o s r g h
   /-- "Octets are ready to read." -/
   canRecv : status.can_recv = true ↔ ∃ nm, g.nm h = some nm ∧ ¬ NoneWaits o s r nm
-  receives : status.recv_capacity = s.tcp.receive_bytes
-  sends : status.send_capacity = s.tcp.send_bytes
+  receives : status.recv_capacity = (g.tcpMemory h).receive_bytes
+  sends : status.send_capacity = (g.tcpMemory h).send_bytes
   /-- "Octets ready to read": as many as a RECEIVE may give, and no more. -/
   ready : (status.recv_queue = 0#usize ↔ status.can_recv = false) ∧ ∀ nm, g.nm h = some nm →
     (∀ octets, Receivable o s r nm octets → octets.length ≤ status.recv_queue.val) ∧
@@ -107,6 +82,22 @@ structure TcpStatusOf (h : sockets.TcpHandle) (status : sockets.tcp.TcpStatus) :
   /-- "What the socket listens on, or listened on for its connection." -/
   listen : status.listen = if status.state = .Closed then ⟨none, 0#u16⟩ else (g.listens h).getD ⟨none, 0#u16⟩
 
+/-- The status of a listener: that of its first socket that can take a client or is taking one, in LISTEN or SYN-RECEIVED. When it
+has none, that of its first socket. An error says that the socket it has to look at is closed. A copy of a listener can count
+no socket and still name a first one. -/
+def ListenerStatusOf (listener : sockets.listener.Listening) :
+    core.result.Result (Option sockets.tcp.TcpStatus) sockets.InvalidHandle → Prop
+  | .Ok none => listener.first = none
+  | .Ok (some status) => ∃ h, h ∈ g.tcps ∧ TcpStatusOf o s r g h status ∧
+      ((∃ passed rest, g.socketsOf listener = passed ++ h :: rest ∧ TakesClients status.state ∧ ∀ k ∈ passed, NoClientFor k) ∨
+        (listener.first = some h ∧ ∀ k ∈ g.socketsOf listener, NoClientFor k))
+  | .Err _ => ∃ h, h ∉ g.tcps ∧
+      ((∃ passed rest, g.socketsOf listener = passed ++ h :: rest ∧ ∀ k ∈ passed, NoClientFor k) ∨
+        (listener.first = some h ∧ ∀ k ∈ g.socketsOf listener, NoClientFor k))
+where
+  TakesClients (state : sockets.tcp.State) : Prop := state = .Listen ∨ state = .SynReceived
+  NoClientFor (k : sockets.TcpHandle) : Prop := k ∈ g.tcps ∧ ∃ state, TcpStateNow o s r g k state ∧ ¬ TakesClients state
+
 /-! ## The status of a UDP socket -/
 
 structure UdpStatusOf (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) : Prop where
@@ -121,11 +112,13 @@ structure UdpStatusOf (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) :
     ReceivableDatagram s r slot octets options from_ →
     octets.length ≤ status.recv_queue.val
   /-- "The send queue has room for another datagram's entry", and the "octets queued to send". -/
-  canSend : status.can_send = true ↔ ∀ slot port, g.port h = some (slot, port) → (waiting r slot).length < s.udp.entries.val
+  canSend : status.can_send = true ↔ ∀ slot port, g.port h = some (slot, port) → (waiting r slot).length < (g.udpQueues h).entries.val
   queued : ∀ slot port, g.port h = some (slot, port) →
     status.send_queue.val = ((waiting r slot).map (·.2.data.length)).sum
-  capacity : status.packet_recv_capacity = s.udp.entries ∧ status.packet_send_capacity = s.udp.entries ∧
-    status.payload_recv_capacity = s.udp.payload_bytes ∧ status.payload_send_capacity = s.udp.payload_bytes
+  capacity : status.packet_recv_capacity = (g.udpQueues h).entries ∧
+    status.packet_send_capacity = (g.udpQueues h).entries ∧
+    status.payload_recv_capacity = (g.udpQueues h).payload_bytes ∧
+    status.payload_send_capacity = (g.udpQueues h).payload_bytes
 
 /-! ## All -/
 
@@ -149,6 +142,9 @@ def ReadsTrue (step : Step) : Reading → Prop
   | .tcpOptions h (.Err _) => h ∉ g.tcps
   | .tcpStatus h (.Ok status) => h ∈ g.tcps ∧ TcpStatusOf o s r g h status
   | .tcpStatus h (.Err _) => h ∉ g.tcps
+  | .listenerOptions listener (.Ok options) => options = listener.options ∧ ∀ h, listener.first = some h → h ∈ g.tcps
+  | .listenerOptions listener (.Err _) => ∃ h, listener.first = some h ∧ h ∉ g.tcps
+  | .listenerStatus listener answer => ListenerStatusOf o s r g listener answer
   | .udpOptions h (.Ok options) => h ∈ g.udps ∧ options = g.udpOptions h
   | .udpOptions h (.Err _) => h ∉ g.udps
   | .udpStatus h (.Ok status) => h ∈ g.udps ∧ UdpStatusOf s r g h status

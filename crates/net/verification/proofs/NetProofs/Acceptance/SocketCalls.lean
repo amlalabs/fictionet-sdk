@@ -183,20 +183,19 @@ structure ReadsMeet (calls : SocketCalls) : Prop where
   udpOptions : ∀ (p : PublicProfile) {S : Type} (bound : BoundUdp S) (n : NetOf p) (socket : S) (h : sockets.UdpHandle),
     bound.privateUdpInst.handle socket () = ok h →
       calls.udpOptions p bound n socket = sockets.udp_calls.UdpSockets.options p.udp n.sockets.udp h
-  /-- A listener that waits for a free row has no status, and takes nothing. -/
-  waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
+  /-- A listener that waits for memory has no socket, so no status, and takes nothing. -/
+  waiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.first = none →
     calls.listenerStatus p n listener = ok (.Ok none) ∧ calls.isListening p n listener = ok (.Ok false) ∧
       calls.listenerOptions p n listener = ok (.Ok listener.listening.options)
-  listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → calls.listenerStatus p n listener =
-      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told some)
-  isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → calls.isListening p n listener =
-      showing (sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h) (told (takes ·.state))
+  /-- Which of its sockets the stack shows, `ListenerStatusOf` of the stack's text says. -/
+  listenerStatus : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.listenerStatus p n listener =
+    sockets.listener.TcpSockets.listener_status p.tcp n.sockets.tcp listener.listening
+  isListening : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.isListening p n listener =
+    showing (sockets.listener.TcpSockets.listener_status p.tcp n.sockets.tcp listener.listening)
+      (told fun status => status.any (takes ·.state))
   /-- The options every connection starts with, which the listener keeps. -/
-  listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → calls.listenerOptions p n listener =
-      showing (sockets.tcp.TcpSockets.options p.tcp n.sockets.tcp h) (told fun _ => listener.listening.options)
+  listenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.listenerOptions p n listener =
+    sockets.listener.TcpSockets.listener_options p.tcp n.sockets.tcp listener.listening
 
 /-- What the other calls answer and leave. -/
 structure ChangesMeet (calls : SocketCalls) : Prop where
@@ -224,29 +223,26 @@ structure ChangesMeet (calls : SocketCalls) : Prop where
     (h : sockets.UdpHandle), bound.privateUdpInst.handle socket () = ok h → calls.takeUdpError p bound n socket = do
       let (answer, udp) ← sockets.udp_calls.UdpSockets.take_error p.udp n.sockets.udp h
       ok (answer, withUdp n udp)
-  /-- A listener with no row has only its own options to change. -/
+  /-- A listener with no socket has only its own options to change. -/
   setWaitingOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (options : sockets.tcp.TcpOptions),
-    listener.listening.row = none → calls.setListenerOptions p n listener options =
+    listener.listening.first = none → calls.setListenerOptions p n listener options =
       if NoHops options then ok (.Err .InvalidOption, n, listener)
       else ok (.Ok (), n, { listening := { listener.listening with options } })
-  /-- One with a row changes both, or on a refusal neither. -/
-  setListenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle)
-    (options : sockets.tcp.TcpOptions), listener.listening.row = some h →
-      calls.setListenerOptions p n listener options = do
-        let (answer, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp n.sockets.tcp h options
-        ok (answer, withTcp n tcp, match answer with
-          | .Ok _ => { listening := { listener.listening with options } }
-          | .Err _ => listener)
+  /-- One with sockets changes theirs too. -/
+  setListenerOptions : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (options : sockets.tcp.TcpOptions),
+    calls.setListenerOptions p n listener options = do
+      let (answer, tcp, listening) ←
+        sockets.listener.TcpSockets.set_listener_options p.tcp n.sockets.tcp listener.listening options
+      ok (answer, withTcp n tcp, { listening })
   /-- `abort` resets the connection and frees its row. -/
   abortStream : ∀ (p : PublicProfile) (n : NetOf p) (stream : TcpStream), calls.abortStream p n stream = do
     let (answer, next) ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets stream.h
     ok (gives stream () answer, { n with sockets := next })
-  abortWaiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.row = none →
+  abortWaiting : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), listener.listening.first = none →
     calls.abortListener p n listener = ok (.Ok (), n)
-  abortListener : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener) (h : sockets.TcpHandle),
-    listener.listening.row = some h → calls.abortListener p n listener = do
-      let (answer, next) ← sockets.SocketSet.remove_tcp p.tcp p.udp n.sockets h
-      ok (gives listener () answer, { n with sockets := next })
+  abortListener : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.abortListener p n listener = do
+    let (answer, next) ← sockets.listener.SocketSet.abort_listener p.tcp p.udp n.sockets listener.listening
+    ok (gives listener () answer, { n with sockets := next })
   startBootstrap : ∀ (p : PublicProfile) (n : NetOf p) (socket : fictionet_net.net.handles.UdpSocket),
     calls.startBootstrap p n socket = do
       let (answer, next) ← sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp n.sockets socket.h

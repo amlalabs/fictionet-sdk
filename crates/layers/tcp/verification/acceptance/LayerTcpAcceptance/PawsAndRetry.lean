@@ -23,7 +23,7 @@ Why octets go again is not a clause of its own here. The form asks `RetransmitTi
 for a smaller path that this host uses, of every connection of every reading, and `MeetsRfc` asks that a
 reading exists: a host that sends octets again without a cause has none. `PawsAndRetryMutants` has such hosts.
 
-To prove: `PawsAndRetry tcpTakes Tcp.settle`. How many segments go before an ACK is not in it: the RFC
+To prove: `PawsAndRetry tcpTakes Tcp.settle Tcp.refit`. How many segments go before an ACK is not in it: the RFC
 says "should", and this TCP sends more than one. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -81,26 +81,26 @@ end Rules
 noncomputable def pawsForm {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :=
   let base := settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
   { base with
-    Finished := fun l => base.Finished l ∧ ∀ cs, Reads c l cs →
+    Finished := fun l => base.Finished l ∧ ∀ cs, Reads mem c l cs →
       ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
-        RefusalAnswered (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val c.key) (project l) nm
+        RefusalAnswered (tcpLocalConfigOf (((c.host mem).after l).receive_bytes nm) c.deviceMtu.val c.key) (project l) nm
           i.agreed (proj (entries i.log)) }
 
-/-- The layer `takes` with the settlement `settle` meets RFC 9293, PAWS refuses what RFC 7323 says on
+/-- The layer `takes` with the settlements `settle` and `refit` meets RFC 9293, PAWS refuses what RFC 7323 says on
 every reading, and answers it. -/
 def PawsAndRetry
     (takes : ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow →
       fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
-    (settle : Settle) : Prop :=
+    (settle : Settle) (refit : Refit) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (_ : TcpStorageLaws mem)
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
-      ∀ c, MeetsRfc (takes mem) (settlesBy mem c.deviceMtu.val (settle mem))
+      ∀ memoryOf c, MeetsRfc (takes mem) (settlesBy mem memoryOf c.deviceMtu.val settle refit)
           (pawsForm mem c) tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
-        ∀ s l h, Rel c s l h → ∀ cs, Reads c l cs →
+        ∀ s l h, Rel c s l h → ∀ cs, Reads mem c l cs →
           ∀ nm ∈ names (toHostLog (project l)), ∀ i ∈ cs nm,
             PawsExact i.agreed (proj (entries i.log))
 

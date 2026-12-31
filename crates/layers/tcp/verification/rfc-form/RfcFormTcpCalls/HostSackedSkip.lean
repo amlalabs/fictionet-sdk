@@ -38,7 +38,7 @@ theorem record_sends_no_text {nm : Nat} {L : List (HostEv Message)} (quiet : L.a
         exact ih quiet.2
     | _ => exact ih quiet.2
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log es : List (CallsEv Message)}
   {cs : Nat → List (Inc Message)} {sackRuns : Nat → Nat}
 

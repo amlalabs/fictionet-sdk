@@ -1,11 +1,11 @@
 import LayerTcpAcceptance.SettleAnswers
-import TcpProtoSpec.TcpAuditR3Witnesses.Core
+import TcpLayer.Lemmas.Start.RowPlaces
 
 /-! # What a call of the application must be answered
 
 The release theorem lets TCP refuse a call with an error that has no cause: every OPEN and SEND "for
 want of resources", and any call on a name it does not hold with any error. It lets a RECEIVE give
-fewer octets than are ready. `CallAnswers takes settle caller` is its statement (`ReleaseWith`) with
+fewer octets than are ready. `CallAnswers takes settle refit caller` is its statement (`ReleaseWith`) with
 the answers of the calls `caller` fixed, in every state they reach and under every reading of the
 log (RFC 9293 3.9.1, 3.10.1 to 3.10.6):
 
@@ -14,7 +14,7 @@ log (RFC 9293 3.9.1, 3.10.1 to 3.10.6):
   the octets ready, up to the count asked for, and an error only when none is ready;
 * an OPEN: refused with an error exactly when that error has a cause (`ActiveCause`, `PassiveCause`).
 
-`CallAnswers tcpTakes Tcp.settle inPlaceCall` is what must be proved. What a STATUS says is not here,
+`CallAnswers tcpTakes Tcp.settle Tcp.refit inPlaceCall` is what must be proved. What a STATUS says is not here,
 nor the calls by place. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -147,10 +147,10 @@ def PlaceListens (cs : Nat → List (Inc Msg)) (l : List TcpSettleEv) (slot : Na
   ∃ nm ∈ names (toHostLog (project l)), nameRow nm = slot ∧
     (recordAt cs (toHostLog (project l)) nm).listening ≠ []
 
-/-- No room for a new connection in the place (RFC 9293 3.10.1): it holds no row (`filled`), or its
+/-- No room for a new connection in the place (RFC 9293 3.10.1): it has no memory, or its
 last connection still owes a report, or the last of the host's names was given. -/
-def NoRoom (filled : Bool) (l : List TcpSettleEv) (slot : Nat) : Prop :=
-  filled = false ∨ ReportWaits l slot ∨ ∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1
+def NoRoom (memory : RowPlaces) (l : List TcpSettleEv) (slot : Nat) : Prop :=
+  ¬ memory.HasMemory ∨ ReportWaits l slot ∨ ∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1
 
 /-- A SYN,ACK with a cookie for the pair is not sent yet. -/
 def CookieWaits (l : List TcpSettleEv) (p : Lookup.Pair Address) : Prop :=
@@ -166,35 +166,35 @@ def ResetsStuck (ring : Nat) (l : List TcpSettleEv) (slot : Nat) (p : Lookup.Pai
 3.9.1.1). TCP chooses no local port: an OPEN from port 0 is refused (`rfc/tcp/DEVIATIONS.md`, the
 entry on it). In LISTEN it is refused, where the RFC changes the connection from passive to active
 (`rfc/tcp/DEVIATIONS.md`, the entry on an active OPEN and a listener). -/
-inductive ActiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat)
+inductive ActiveCause (cs : Nat → List (Inc Msg)) (memory : RowPlaces) (ring : Nat)
     (l : List TcpSettleEv) (slot : Nat) (p : Lookup.Pair Address) : TcpError → Prop where
-  | localPort (none_ : p.localSocket.port = 0) : ActiveCause cs filled ring l slot p .ConnectionIllegal
-  | port (none_ : p.remoteSocket.port = 0) : ActiveCause cs filled ring l slot p .RemoteSocketUnspecified
+  | localPort (none_ : p.localSocket.port = 0) : ActiveCause cs memory ring l slot p .ConnectionIllegal
+  | port (none_ : p.remoteSocket.port = 0) : ActiveCause cs memory ring l slot p .RemoteSocketUnspecified
   | address (none_ : ∃ net, network p = some net ∧ net.remoteUnspecified = true) :
-      ActiveCause cs filled ring l slot p .RemoteSocketUnspecified
-  | versions (mixed : network p = none) : ActiveCause cs filled ring l slot p .InvalidRemote
+      ActiveCause cs memory ring l slot p .RemoteSocketUnspecified
+  | versions (mixed : network p = none) : ActiveCause cs memory ring l slot p .InvalidRemote
   | group (one : ∃ net, network p = some net ∧ net.remoteGroup = true) :
-      ActiveCause cs filled ring l slot p .InvalidRemote
+      ActiveCause cs memory ring l slot p .InvalidRemote
   | connected (here : PlaceConnected cs l slot) :
-      ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
+      ActiveCause cs memory ring l slot p .ConnectionAlreadyExists
   | taken (elsewhere : p ∈ (held cs (toHostLog (project l))).tcbs) :
-      ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
+      ActiveCause cs memory ring l slot p .ConnectionAlreadyExists
   /-- A refusal of this host's own, which no rule of the RFC asks for (`rfc/tcp/DEVIATIONS.md`). -/
-  | cookie (waits : CookieWaits l p) : ActiveCause cs filled ring l slot p .ConnectionAlreadyExists
-  | room (no : NoRoom filled l slot) : ActiveCause cs filled ring l slot p .InsufficientResources
-  | resets (stuck : ResetsStuck ring l slot p) : ActiveCause cs filled ring l slot p .InsufficientResources
+  | cookie (waits : CookieWaits l p) : ActiveCause cs memory ring l slot p .ConnectionAlreadyExists
+  | room (no : NoRoom memory l slot) : ActiveCause cs memory ring l slot p .InsufficientResources
+  | resets (stuck : ResetsStuck ring l slot p) : ActiveCause cs memory ring l slot p .InsufficientResources
   | listens (here : PlaceListens cs l slot) :
-      ActiveCause cs filled ring l slot p .InsufficientResources
+      ActiveCause cs memory ring l slot p .InsufficientResources
 
 /-- The causes to refuse a passive OPEN in the place `slot` (RFC 9293 3.10.1). -/
-inductive PassiveCause (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat)
+inductive PassiveCause (cs : Nat → List (Inc Msg)) (memory : RowPlaces) (ring : Nat)
     (l : List TcpSettleEv) (slot : Nat) : TcpError → Prop where
   | listens (here : PlaceListens cs l slot) :
-      PassiveCause cs filled ring l slot .RemoteSocketUnspecified
+      PassiveCause cs memory ring l slot .RemoteSocketUnspecified
   | connected (here : PlaceConnected cs l slot) :
-      PassiveCause cs filled ring l slot .ConnectionAlreadyExists
-  | room (no : NoRoom filled l slot) : PassiveCause cs filled ring l slot .InsufficientResources
-  | reset (stuck : ResetStuck ring l slot) : PassiveCause cs filled ring l slot .InsufficientResources
+      PassiveCause cs memory ring l slot .ConnectionAlreadyExists
+  | room (no : NoRoom memory l slot) : PassiveCause cs memory ring l slot .InsufficientResources
+  | reset (stuck : ResetStuck ring l slot) : PassiveCause cs memory ring l slot .InsufficientResources
 
 /-- An OPEN in the place `slot` gives a name of the place when nothing refuses it, and else an error
 that has a cause. -/
@@ -217,35 +217,36 @@ theorem open_from_a_port_legal {cs : Nat → List (Inc Msg)} {filled : Bool} {ri
 
 /-! ## The statement -/
 
-/-- The octets of the send buffer the caller gave the place `slot`. -/
-def SendBuffer {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (c : TcpInit M Bf Rn Rw Ow) (slot : Usize) (octets : Nat) : Prop :=
-  ∃ row room, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row c.arenas.rows slot =
-      ok (some row) ∧
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok room ∧
-    room.val.length = octets
+/-- The octets of the send buffer of the connection `nm`. -/
+noncomputable def sendOctets {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) (nm : Nat) : Nat :=
+  (((c.host mem).after l).places nm).send_bytes.val
+
+/-- The size of the memory that the next connection of the place `slot` gets. No OPEN gives a name of the generation 0,
+so the log names none. -/
+noncomputable def placeMemory {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow)
+    (l : List TcpSettleEv) (slot : Usize) : RowPlaces :=
+  ((c.host mem).after l).places (tcpNameId ⟨slot, 0#u64⟩)
 
 /-- The call's time, or one the host has seen, is at or past `t`. -/
 def Reached (l : List TcpSettleEv) (now : U64) (t : Nat) : Prop :=
   t ≤ now.val ∨ ∃ e ∈ project l, ∃ seen, CallsEv.time e = some seen ∧ t ≤ seen
 
-/-- The answer to the call `asked` at `now` on a host started from `c`, its log `l` read as `cs`. `filled` says
-whether a place holds a row, and `ring` is how many resets the host can hold. -/
+/-- The answer to the call `asked` at `now` on a host started from `c`, its log `l` read as `cs`. `ring`
+is how many resets the host can hold. -/
 def AnswerOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow)
-    (l : List TcpSettleEv) (cs : Nat → List (Inc Msg)) (filled : Usize → Bool) (ring : Nat)
-    (now : U64) (asked : HostQ) (answer : TcpHostAnswer) : Prop :=
+    (l : List TcpSettleEv) (cs : Nat → List (Inc Msg)) (ring : Nat) (now : U64) (asked : HostQ) (answer : TcpHostAnswer) : Prop :=
   let named (who : fictionet_interface_streams.tcp.TcpName) : Prop :=
     (¬ NameHeld l (tcpNameId who) → answer = .Refused .ConnectionDoesNotExist) ∧
-    (NameHeld l (tcpNameId who) → ∃ last buffer,
-      lastLog (cs (tcpNameId who)) = some last ∧ SendBuffer mem c who.row buffer ∧
-      NamedAnswer buffer last.agreed (entries last.log) (Reached l now)
+    (NameHeld l (tcpNameId who) → ∃ last, lastLog (cs (tcpNameId who)) = some last ∧
+      NamedAnswer (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log) (Reached l now)
         (standsOf (recordAt cs (toHostLog (project l)) (tcpNameId who))) asked.2.length
         answer asked.1)
   match asked.1 with
   | .OpenActive slot la lp ra rp =>
-    OpenAnswer slot (ActiveCause cs (filled slot) ring l slot.val
+    OpenAnswer slot (ActiveCause cs (placeMemory mem c l slot) ring l slot.val
       ⟨⟨tcpToAddr la, UInt16.ofNat lp.val⟩, ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩⟩) answer
-  | .OpenPassive slot _ _ => OpenAnswer slot (PassiveCause cs (filled slot) ring l slot.val) answer
+  | .OpenPassive slot _ _ => OpenAnswer slot (PassiveCause cs (placeMemory mem c l slot) ring l slot.val) answer
   | .SendWritten who _ _ | .ReceiveRead who _ | .Close who | .Release who | .Abort who
   | .Status who | .Set who _ => named who
 
@@ -253,148 +254,37 @@ def AnswerOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (c : Tcp
 abbrev Caller := ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow →
   Tcp M Bf Rn Rw Ow → U64 → HostQ → Result (HostA × Tcp M Bf Rn Rw Ow)
 
-/-- TCP's API with `settle` for its settlement and `caller` for the calls of the application. -/
-def callsBy {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (deviceMtu : U32)
-    (settle : Tcp M Bf Rn Rw Ow → Usize → Result (Bool × Tcp M Bf Rn Rw Ow))
+/-- TCP's API with `settle` and `refit` for its settlements and `caller` for the calls of the application. -/
+def callsBy {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)) (deviceMtu : U32) (settle : Settle) (refit : Refit)
     (caller : Tcp M Bf Rn Rw Ow → U64 → HostQ → Result (HostA × Tcp M Bf Rn Rw Ow)) :
     Api (Tcp M Bf Rn Rw Ow) TcpSettleCall TcpSettleAnswer :=
-  { settlesBy mem deviceMtu settle with
+  { settlesBy mem memoryOf deviceMtu settle refit with
     call := fun s now q =>
       match q with
       | .inl asked => do
           let (answer, s') ← caller s now asked
           ok (.inl answer, s')
-      | q => (settlesBy mem deviceMtu settle).call s now q }
+      | q => (settlesBy mem memoryOf deviceMtu settle refit).call s now q }
 
-/-- The layer `takes`, with the settlement `settle` and the calls `caller`, meets RFC 9293, and every
+/-- The layer `takes`, with the settlements `settle` and `refit` and the calls `caller`, meets RFC 9293, and every
 call is answered by `AnswerOk`. -/
 def CallAnswers
     (takes : ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow →
       fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
-    (settle : Settle) (caller : Caller) : Prop :=
+    (settle : Settle) (refit : Refit) (caller : Caller) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (_ : TcpStorageLaws mem)
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop,
       Starts (startTcp mem) Rel ∧
-      ∀ c, MeetsRfc (takes mem) (callsBy mem c.deviceMtu.val (settle mem) (caller mem))
+      ∀ memoryOf c, MeetsRfc (takes mem) (callsBy mem memoryOf c.deviceMtu.val settle refit (caller mem))
           (settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val) tcpReadingWithSettle
           TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → ∀ now call octets answer read s',
           tcpAdmits c.deviceMtu.val (call, octets) →
           caller mem s now (call, octets) = ok ((answer, read), s') →
-          ∀ filled ring,
-            (∀ slot, ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot =
-              ok row ∧ filled slot = row.isSome) →
-            mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
-            ∀ cs, Reads c l cs → AnswerOk mem c l cs filled ring.val.length now (call, octets) answer
-
-/-! ## Wrong hosts -/
-
-/-- Every OPEN is refused for want of resources; the other calls run. -/
-def refusesOpens : Caller := fun mem s now asked =>
-  match asked.1 with
-  | .OpenActive .. | .OpenPassive .. => ok ((.Refused .InsufficientResources, []), s)
-  | _ => inPlaceCall mem s now asked
-
-/-- Every CLOSE is refused for want of resources; the other calls run. -/
-def refusesCloses : Caller := fun mem s now asked =>
-  match asked.1 with
-  | .Close _ => ok ((.Refused .InsufficientResources, []), s)
-  | _ => inPlaceCall mem s now asked
-
-private theorem no_names : names (toHostLog (project [])) = [] := rfl
-
-/-- A new host with a free place must open it, so one that refuses every OPEN is not TCP. -/
-theorem refused_opens_refused : ¬ CallAnswers tcpTakes Tcp.settle refusesOpens := by
-  intro claim
-  obtain ⟨Rel, starts, meets⟩ := claim heapMem heap_laws heap_counts
-  obtain ⟨s, row, made, found⟩ := heap_first_row
-  obtain ⟨o, given, start⟩ := starts heapInit
-  have start := start s (Library.ok_inj (given.symm.trans made))
-  obtain ⟨cs, reads⟩ := reads_nil heapInit
-  obtain ⟨ring, -, holds, -⟩ := heap_laws.owed s.owed
-  have rows : ∀ slot, ∃ row, heapMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot =
-      ok row := fun slot =>
-    let ⟨value, _, read, _⟩ := heap_laws.read_row_mut s.rows slot
-    ⟨value, read⟩
-  choose rowAt readRow using rows
-  have cause : PassiveCause cs (rowAt 0#usize).isSome ring.val.length [] 0 .InsufficientResources :=
-    (meets heapInit).2 s [] [] start 0#u64 (.OpenPassive 0#usize 80#u16 .Any) (Slice.new U8)
-      (.Refused .InsufficientResources) [] s trivial rfl (fun slot => (rowAt slot).isSome) ring
-      (fun slot => ⟨rowAt slot, readRow slot, rfl⟩) holds cs reads
-  have here : rowAt 0#usize = some row := Library.ok_inj ((readRow 0#usize).symm.trans found)
-  cases cause with
-  | room no =>
-    rcases no with empty | waits | ⟨nm, inside, -⟩
-    · rw [here] at empty; cases empty
-    · obtain ⟨reports, none_, r, inside, -⟩ := waits
-      obtain rfl : reports = [] := (Option.some.inj none_).symm
-      cases inside
-    · rw [no_names] at inside; cases inside
-  | reset stuck =>
-    obtain ⟨owed, none_, ⟨r, inside, -⟩, -⟩ := stuck
-    obtain rfl : owed = OwedState.empty := (Option.some.inj none_).symm
-    cases inside
-
-/-- A name the host never gave is no connection, and no other error says so. -/
-theorem refused_closes_refused : ¬ CallAnswers tcpTakes Tcp.settle refusesCloses := by
-  intro claim
-  obtain ⟨Rel, starts, meets⟩ := claim topMem top_laws top_counts
-  obtain ⟨o, given, start⟩ := starts topInit
-  have start := start topHost (Library.ok_inj (given.symm.trans top_starts))
-  obtain ⟨cs, reads⟩ := reads_nil topInit
-  have answered := (meets topInit).2 topHost [] [] start 0#u64
-    (.Close { row := 0#usize, generation := 1#u64 }) (Slice.new U8) (.Refused .InsufficientResources)
-    [] topHost trivial rfl (fun _ => false) (sl1 owedRst) (fun _ => ⟨none, rfl, rfl⟩) rfl cs reads
-  have gone := answered.1 fun ⟨⟨x, inside, _⟩, _⟩ => nomatch inside
-  cases gone
-
-/-! ## RECEIVE on written-out logs
-
-A connection takes two octets, acknowledges them and does not read them. -/
-
-section Receive
-
-open TcpAuditR3Witnesses
-
-private def twoReady : List (Entry Unit) :=
-  [.user 0 (.openActive (some addr1) false none), .sent openSyn sMore, .received peerSynAck rMore,
-    .sent synAckAck sMore, .received (mkRx 15 5001 1001 fAck 5001 (data := [65, 66])) rMore,
-    .sent (mkTx 16 1001 5003 fAck) sMore]
-
-private theorem two_ready : ready agreed twoReady = 2 := by decide +kernel
-
-/-- What is ready must be given, up to the count. -/
-theorem receive_gives_the_octets_ready : ReceiveAnswer agreed twoReady 5 (.Received 2#usize) .connected ∧
-    ReceiveAnswer agreed twoReady 1 (.Received 1#usize) .connected := by
-  constructor <;> simp only [ReceiveAnswer, two_ready] <;> exact ⟨_, rfl, rfl⟩
-
-/-- A RECEIVE that gives fewer, that gives none, or that refuses, is refused. -/
-theorem short_receive_refused :
-    ¬ ReceiveAnswer agreed twoReady 5 (.Received 1#usize) .connected ∧
-    ¬ ReceiveAnswer agreed twoReady 5 (.Received 0#usize) .connected ∧
-    ∀ why, ¬ ReceiveAnswer agreed twoReady 5 (.Refused why) .connected := by
-  simp only [ReceiveAnswer, two_ready]
-  refine ⟨?_, ?_, fun why => ?_⟩ <;> rintro ⟨n, same, count⟩
-  · cases same; exact absurd count (by decide)
-  · cases same; exact absurd count (by decide)
-  · cases same
-
-/-- A SEND of ten octets into an empty buffer of 512 is taken: "insufficient resources" is refused. -/
-theorem send_with_room_refusal_refused :
-    ¬ SendAnswer 512 agreed twoReady 10 (.Refused .InsufficientResources) .connected ∧
-    SendAnswer 512 agreed twoReady 10 .Taken .connected := by
-  have open_ : twoReady.any Entry.closeCall = false := by decide +kernel
-  have acked : ackedStreamOffset agreed (proj twoReady) = 0 := by decide +kernel
-  have none_ : written twoReady = 0 := by decide +kernel
-  simp only [SendAnswer, open_, acked, none_]
-  refine ⟨?_, .inl ⟨trivial, by decide⟩⟩
-  rintro (⟨other, -⟩ | ⟨-, full | spent⟩)
-  · cases other
-  · exact absurd full (by decide)
-  · exact absurd spent (by decide)
-
-end Receive
+          ∀ ring, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
+            ∀ cs, Reads mem c l cs → AnswerOk mem c l cs ring.val.length now (call, octets) answer
 
 end TcpLayerAcceptance

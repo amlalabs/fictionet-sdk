@@ -79,19 +79,19 @@ abbrev ownedIp (A : Type) : core.clone.Clone IpMemory.owned.State :=
 
 end
 
-/-- `clone` of an `OwnedNet`: its link, its IP layer and its connections are on vectors, its UDP sockets are in tables that grow. -/
+/-- `clone` of an `OwnedNet`: its link and its IP layer are on vectors, its sockets of both kinds are in tables that grow. -/
 abbrev ownedNetClone {A G : Type} (acquire : Bool) (later : Heap G A) (heap : core.clone.Clone G) :=
-  let tcpMemory := vecTcpSocketsMemory
+  let tcpMemory := NetCalls.ownedTcp later
   let udpMemory := NetCalls.ownedUdp acquire later
   fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
     (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory
       (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory
         (fictionet_layer_tcp.Tcp.Insts.CoreCloneClone tcpMemory.fictionet_layer_tcpmemoryMemoryInst
-          (core.clone.CloneallocvecVec (fictionet_layer_tcp.conn.Conn.Insts.CoreCloneClone
+          (onHeapClone (A := A) (fictionet_layer_tcp.conn.Conn.Insts.CoreCloneClone
             (core.clone.CloneallocvecVec core.clone.CloneU8)
-            (core.clone.CloneallocvecVec fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone)))
+            (core.clone.CloneallocvecVec fictionet_layer_tcp.assemble.Run.Insts.CoreCloneClone)) heap)
           (core.clone.CloneallocvecVec fictionet_layer_tcp.Owed.Insts.CoreCloneClone))
-        (core.clone.CloneallocvecVec sockets.TcpEntry.Insts.CoreCloneClone))
+        (tableClone (A := A) sockets.TcpEntry.Insts.CoreCloneClone))
       (sockets.udp.UdpSockets.Insts.CoreCloneClone udpMemory
         (fictionet_layer_udp.Udp.Insts.CoreCloneClone udpMemory.fictionet_layer_udpmemoryMemoryInst
           (onHeapClone (A := A) (fictionet_layer_udp.Socket.Insts.CoreCloneClone

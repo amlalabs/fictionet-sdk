@@ -1,5 +1,5 @@
 import IpLayer.Top.Form.ExceptIds4
-import RfcFormTcpRowRuns
+import RfcFormTcpSettle.Form
 import StackProofs.Acceptance.Answered
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Acceptance.LinkRules
@@ -49,8 +49,10 @@ structure Settings where
   /-- The places Link has for IPv6 neighbours. -/
   neighbours6 : Nat
   ip : fictionet_layer_ip.Config
-  /-- TCP's configuration, and the places each row has for runs of reported text. -/
+  /-- TCP's configuration, and the memory that each row was made with. -/
   tcp : TcpHostConfig
+  /-- A TCP socket gets its memory when it is opened, and its place gives it back. If not, each place keeps what it came with. -/
+  tcpAtOpen : Bool
   /-- The rows of TCP's table: as many sockets as it has places for. -/
   tcpPlaces : Nat
   tcpKey : Secret
@@ -58,7 +60,11 @@ structure Settings where
   cookieKey : Option Secret
   udp : fictionet_layer_udp.memory.Config
   udpPlaces : Nat
-  /-- What UDP starts with: no address, the sizes, the buffer and the key it was given. -/
+  /-- A UDP socket gets queues of the size asked for when it is opened. If not, each place keeps those it came with. -/
+  udpAtOpen : Bool
+  /-- The sizes of the queues that each place came with, by its number. -/
+  udpQueues : Nat → fictionet_layer_udp.memory.QueueSizes
+  /-- What UDP starts with: no address, the sizes and the key it was given. -/
   udpStart : UdpLayerSim.Cfg
   udpFacts : Udp.Host.Facts
   /-- The longest frame it takes from the device, till a call sets another. -/
@@ -163,80 +169,58 @@ noncomputable abbrev ipRules (s : Settings) :=
 abbrev ipStart (s : Settings) : IpEvolvedState → Prop :=
   ipEvolvedStart s.ip [] [] [] noSix fun _ => True
 
-/-- What `rfc/tcp` asks to know of a host: its sizes, its clocks, and the choices RFC 9293 and
+/-- What `rfc/tcp` asks to know of a host: its clocks, the receive buffer of each connection, and the choices RFC 9293 and
 the later RFCs leave open. Every clock counts milliseconds, but for the one of initial sequence
 numbers: it reads microseconds, and goes up every four (RFC 9293 3.4.1). -/
-def tcpHost (o : Offsets) (s : Settings) (secret : Secret) : LocalConfig where
-  initialPathLimit := tcpDeviceMms .v4 s.mtu.val
-  initialIpv6PathLimit := some (tcpDeviceMms .v6 s.mtu.val)
-  mmsR := tcpDeviceMms .v4 s.mtu.val
-  rcvBuff := s.tcp.receive_bytes.val
-  rcvShiftWanted := tcpShiftFor s.tcp.receive_bytes.val
-  clock := { ticks := id, offset := 0 }
-  tsOffset := o.timestamp secret
-  isnClock := fun t => t / 4
-  isnOffset := o.isn secret
-  rfc5961Rst := true
-  rfc5961Syn := true
-  rfc5961Ack := true
-  maxSndWndCap := none
-  boundAckByAcknowledged := true
-  checkSynSentTsEcho := true
-  ackThrottle := true
-  rfc6191 := true
-  dropListenSynFin := true
-  keepAliveAbortRst := true
-  acceptWindowOverlap := true
-  acceptRightEdgeEmpty := true
-  invalidAckPaceMs := some 500
-  delayedPathMtuRetry := true
+def tcpHost (o : Offsets) (s : Settings) (secret : Secret) : NamedConfig where
+  buffer nm := ⟨(s.tcp.receive_bytes nm).val, tcpShiftFor (s.tcp.receive_bytes nm).val⟩
+  host := {
+    initialPathLimit := tcpDeviceMms .v4 s.mtu.val
+    initialIpv6PathLimit := some (tcpDeviceMms .v6 s.mtu.val)
+    mmsR := tcpDeviceMms .v4 s.mtu.val
+    rcvBuff := 0
+    rcvShiftWanted := tcpShiftFor 0
+    clock := { ticks := id, offset := 0 }
+    tsOffset := o.timestamp secret
+    isnClock := fun t => t / 4
+    isnOffset := o.isn secret
+    rfc5961Rst := true
+    rfc5961Syn := true
+    rfc5961Ack := true
+    maxSndWndCap := none
+    boundAckByAcknowledged := true
+    checkSynSentTsEcho := true
+    ackThrottle := true
+    rfc6191 := true
+    dropListenSynFin := true
+    keepAliveAbortRst := true
+    acceptWindowOverlap := true
+    acceptRightEdgeEmpty := true
+    invalidAckPaceMs := some 500
+    delayedPathMtuRetry := true }
 
 /-- The rules of one TCP host. `settled i nm`: the program had given the connection `nm` up, and its
 row was cleared, before entry `i`. -/
 def tcpBase (o : Offsets) (s : Settings) (settled : Nat → Nat → Prop := fun _ _ => False) :=
-  formWithResolution fictionet_interface_datagrams.IcmpMessage (tcpHost o s) s.tcpKey 0 tcpEndpointConfig s.tcp.rowRuns (s.cookieKey.map o.cookie) settled
+  formWithResolution fictionet_interface_datagrams.IcmpMessage (tcpHost o s) s.tcpKey 0 tcpEndpointConfig s.tcp.runs
+    (s.cookieKey.map o.cookie) settled
 
-open TcpLayerTopJoin in
-/-- TCP's rules, with the two calls that carry nothing of the protocol: a row is cleared, and a
-report is asked for. -/
-def tcpRules (o : Offsets) (s : Settings) : Rfc TcpSettleEv (CallsBelow Msg) TcpSettleUp TcpSettleAbove HostForm.Down where
-  Allowed l := (tcpBase o s (SettledBefore l)).Allowed (project l) ∧ SettleFlushTimeOk l
-  Finished l := (tcpBase o s (SettledBefore l)).Finished (project l) ∧ SettleFlushTimeOk l
-  below
-    | .base e => (tcpBase o s).below e
-    | _ => []
-  above
-    | .base e => ((tcpBase o s).above e).map TcpSettleAbove.base
-    | .settleNoop row | .settleClean row | .settleFlush row _ _ => [.settle row]
-    | .pullReport _ => [.pullReport]
-  up
-    | .base e => ((tcpBase o s).up e).map TcpSettleUp.base
-    | .settleNoop _ => [.settled false]
-    | .settleClean _ | .settleFlush _ _ _ => [.settled true]
-    | .pullReport empty => empty.toList.map TcpSettleUp.emptyReport
-  down
-    | .base e => (tcpBase o s).down e
-    | _ => []
-  time
-    | .base e => (tcpBase o s).time e
-    | _ => none
-  Due l t := (tcpBase o s).Due (project l) t
-  controlOnly l b := (tcpBase o s).controlOnly (project l) b
-  Defers
-    | .base e => (tcpBase o s).Defers e
-    | _ => False
-  Waits
-    | .base d, .base e => (tcpBase o s).Waits d e
-    | _, _ => False
+/-- The settings with the memory that TCP's places were given up to the end of the log `l`. -/
+def Settings.after (s : Settings) (l : List TcpLayerTopJoin.TcpSettleEv) : Settings := { s with tcp := s.tcp.after l }
+
+/-- TCP's rules, with the two calls that carry nothing of the protocol: a row is cleared, and may be given other memory,
+and a report is asked for. -/
+def tcpRules (o : Offsets) (s : Settings) :=
+  TcpLayerTopJoin.formWithSettle fun l => tcpBase o (s.after l) (TcpLayerTopJoin.SettledBefore l)
 
 abbrev udpRules (s : Settings) := retainedUdpForm s.udpFacts s.udpStart
 
-/-- What `rfc/udp` asks to know of the host, read off its settings. -/
-structure UdpFactsOf (o : Offsets) (c : UdpLayerSim.Cfg) (facts : Udp.Host.Facts) : Prop where
-  settings : facts.settings = { receiveBuffer := some c.cap }
-  sendBuffer : facts.sendBuffer = some c.cap
+/-- What `rfc/udp` asks to know of the host, read off its settings. `sockets` are the sockets it begins with. -/
+structure UdpFactsOf (o : Offsets) (c : UdpLayerSim.Cfg) (sockets : Udp.Host.Sockets) (facts : Udp.Host.Facts) :
+    Prop where
+  sockets : facts.sockets = sockets
+  settings : facts.settings = {}
   noOptions : facts.maxSendOptions = some 0
-  ports : facts.maxPorts = some c.slotCount
   addresses : facts.hostAddresses = hostAddressesOf c
   noTunnels : facts.sendTunnelPorts = Udp.noTunnelPorts
   noFragments : facts.localFragmentation = false

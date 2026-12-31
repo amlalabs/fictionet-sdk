@@ -1,5 +1,7 @@
 import StackProofs.Acceptance.ControlOwed
 import StackProofs.Acceptance.Program
+import StackProofs.Acceptance.TcpMisfit
+import StackProofs.Acceptance.TcpTableMemory
 
 /-! # When a call may be refused
 
@@ -18,6 +20,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackEffect.StorageSliceVec (memoryPlaces)
 
 /-! ## Addresses, as the interface shows them -/
 
@@ -126,11 +129,34 @@ def HasWay (now : Nat) (source remote : addresses.Address) (st : IpEvolvedState)
 
 /-! ## Sockets -/
 
-/-- Every place for a TCP socket is taken: by a socket the program has, by the connection of one
+/-- The places for TCP sockets: those of the start, and up to the last one that memory was put in since. -/
+def tcpPlacesNow : Nat :=
+  (r.tcpLog.filterMap fun
+    | .settleClean row (some _) | .settleFlush row _ _ (some _) => some (row + 1)
+    | _ => none).foldl max s.tcpPlaces
+
+/-- The place for a TCP socket is taken: by a socket the program has, by the connection of one
 it gave up that is not over, or because it was given out as often as a handle can count. -/
-def NoTcpPlace : Prop :=
-  ∀ row : U32, row.val < s.tcpPlaces →
-    (∃ h ∈ g.tcps, h.row = row) ∨ (∃ x ∈ g.leaving, x.1 = row) ∨ U32.max ≤ g.tcpRows.count row
+def TcpPlaceTaken (row : U32) : Prop :=
+  (∃ h ∈ g.tcps, h.row = row) ∨ (∃ x ∈ g.leaving, x.1 = row) ∨ U32.max ≤ g.tcpRows.count row
+
+/-- The place `row` has memory of the size `memory` for a new TCP socket with `buffers`: of the size asked for, or, when places
+keep what they came with, its own, which is no smaller. -/
+def TcpMemoryAt (row : U32) (buffers : sockets.layout.TcpBuffers) (memory : RowPlaces) : Prop :=
+  if s.tcpAtOpen then ∃ places, sockets.layout.TcpPlaces.of buffers = ok places ∧ memory = memoryPlaces places
+  else memory = placeMemory s r row ∧ buffers.receive_bytes ≤ memory.receive_bytes ∧ buffers.send_bytes ≤ memory.send_bytes
+
+/-- Why there is no place for a new TCP socket with `buffers`. `denied` is what the storage refused in the call. -/
+inductive NoTcpPlace (denied : Denied → Prop) (buffers : sockets.layout.TcpBuffers) : Prop where
+  /-- Each place is taken or has smaller buffers. Where places can be made, the storage refused one more, or a handle could
+  not name it. -/
+  | taken (all : ∀ row : U32, row.val < tcpPlacesNow s r → TcpPlaceTaken g row ∨ ¬ ∃ memory, TcpMemoryAt s r row buffers memory)
+      (stays : s.tcpAtOpen = true → denied .place ∨ U32.max < tcpPlacesNow s r)
+  /-- Places take their memory from the storage, and it refused what was asked for. -/
+  | memory (atOpen : s.tcpAtOpen = true) (places : sockets.layout.TcpPlaces) (asked : sockets.layout.TcpPlaces.of buffers = ok places)
+      (no : denied (.buffers places))
+  /-- No socket can have such buffers. -/
+  | misfit (no : TcpMisfit buffers)
 
 /-- The accepted datagrams of a slot that have not ended, each with its number, in order. -/
 def waiting (slot : Usize) : List (Nat × Datagram) :=
@@ -149,8 +175,34 @@ def UdpPlaceTaken (row : U32) : Prop :=
   (∃ h ∈ g.udps, h.row = row) ∨ (∃ slot : Usize, slot.val = row.val ∧ waiting r slot ≠ []) ∨
     U32.max ≤ g.udpRows.count row
 
-/-- Every place for a UDP socket is taken. -/
-def NoUdpPlace : Prop := ∀ row : U32, row.val < udpPlacesNow s r → UdpPlaceTaken r g row
+/-- The place `row` has the queues `sizes` for a new UDP socket: those asked for, or, when places keep what they came
+with, its own, which are no smaller. -/
+def UdpQueuesAt (row : U32) (buffers : sockets.layout.UdpBuffers) (sizes : fictionet_layer_udp.memory.QueueSizes) : Prop :=
+  if s.udpAtOpen then sizes = ⟨buffers.datagrams, buffers.bytes⟩
+  else sizes = s.udpQueues row.val ∧ buffers.datagrams.val ≤ sizes.entries.val ∧ buffers.bytes.val ≤ sizes.payload_bytes.val
+
+/-- A UDP socket can have queues of this size: they hold a datagram, and one of 1452 octets if it is alone. -/
+def UdpBuffersFit (buffers : sockets.layout.UdpBuffers) : Prop :=
+  0 < buffers.datagrams.val ∧ buffers.datagrams.val ≤ Usize.max / 2 ∧
+    1452 ≤ buffers.bytes.val ∧ buffers.bytes.val ≤ Usize.max / 2
+
+/-- Why there is no place for a UDP socket with the queues asked for. `denied` is what the storage refused in the call. -/
+inductive NoUdpPlace (denied : Denied → Prop) (buffers : sockets.layout.UdpBuffers) : Prop where
+  /-- Each place is taken or has smaller queues. Where places can be made, the storage refused one more, or a handle
+  could not name it. -/
+  | taken (all : ∀ row : U32, row.val < udpPlacesNow s r →
+        UdpPlaceTaken r g row ∨ ¬ ∃ sizes, UdpQueuesAt s row buffers sizes)
+      (stays : s.udpAtOpen = true → denied .place ∨ U32.max < udpPlacesNow s r)
+  /-- Places take their queues from the storage, and it refused what was asked for. -/
+  | memory (atOpen : s.udpAtOpen = true) (fit : UdpBuffersFit buffers)
+      (no : denied (.queues ⟨buffers.datagrams, buffers.bytes⟩))
+  /-- No socket can have such queues. -/
+  | misfit (no : ¬ UdpBuffersFit buffers)
+
+/-- The queues of the socket on the place `row` have the octets of `sizes` after the run of UDP. By them `rfc/udp` judges
+it (`UdpLayerTop.octets_of_run`). -/
+def UdpSizesInForce (row : U32) (sizes : fictionet_layer_udp.memory.QueueSizes) : Prop :=
+  (UdpLayerTop.octetsNow s.udpFacts.sockets r.udpRun)[row.val]? = some sizes.payload_bytes.val
 
 /-! ## TCP -/
 
@@ -250,13 +302,13 @@ def TakesNoData (h : sockets.TcpHandle) : Prop :=
 /-- The send buffer is full: it holds the octets written and not acknowledged. -/
 def BufferFull (h : sockets.TcpHandle) : Prop :=
   ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun c log =>
-    s.tcp.send_bytes.val + ackedStreamOffset c.agreed (proj (entries log)) ≤ written (entries log)
+    (connectionMemory s r nm).send_bytes.val + ackedStreamOffset c.agreed (proj (entries log)) ≤ written (entries log)
 
 /-- The connection can number no more octets: TCP counts what was acknowledged in 2^62 positions and keeps three cycles
 of the sequence numbers free (`SendAnswer` of `LayerTcpAcceptance`). -/
 def PositionsUsed (h : sockets.TcpHandle) : Prop :=
   ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun c log =>
-    2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + s.tcp.send_bytes.val
+    2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + (connectionMemory s r nm).send_bytes.val
 
 /-- Which reason a send may have; `count` is what was said written, if it was. -/
 inductive SendRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.tcp.SendError → Prop where
@@ -346,12 +398,12 @@ inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ :
   /-- The datagram may not be fragmented and the path is known to take less (RFC 1191 6.1). -/
   | whole (asked : (g.udpOptions h).df_mode = .Do) (from_ : addresses.Address)
       (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused now h len to_ .TooLarge
-  /-- The queue holds as many datagrams as it can, or no run of octets as long as this one is free:
+  /-- The socket's own queue holds as many datagrams as it can, or no run of octets as long as this one is free:
   one is, when twice as many are. -/
   | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port))
-      (no : s.udp.entries.val ≤ (waiting r slot).length ∨ s.udp.payload_bytes.val < len ∨
+      (no : (g.udpQueues h).entries.val ≤ (waiting r slot).length ∨ (g.udpQueues h).payload_bytes.val < len ∨
         (waiting r slot ≠ [] ∧
-          s.udp.payload_bytes.val < ((waiting r slot).map (·.2.data.length)).sum + 2 * len)) :
+          (g.udpQueues h).payload_bytes.val < ((waiting r slot).map (·.2.data.length)).sum + 2 * len)) :
       DatagramRefused now h len to_ .WouldBlock
 
 /-- Which reason `send_written` may have at `now`. -/

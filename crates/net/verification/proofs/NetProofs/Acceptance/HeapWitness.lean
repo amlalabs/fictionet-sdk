@@ -16,6 +16,7 @@ namespace NetAccept
 
 /-- The heap that refuses a request when `refuses` says so of the log. Its state is the log. -/
 def heapThat (refuses : List Event → Bool) : fictionet_net.iface.heap.Heap (List Event) Unit where
+  LATER := ok true
   places := fun {T} _ log n value =>
     ok (if refuses log then (none, log ++ [.refused]) else (some (same value n), log ++ [.granted T n]))
   room := fun {T} log n =>
@@ -34,9 +35,11 @@ theorem heapThat_keeps (refuses : List Event → Bool) : Keeps (heapThat refuses
     · exact .inr ⟨_, by simp [heapThat, no], rfl⟩
   give_back _ _ := ⟨_, rfl, rfl⟩
 
-/-- The heap that grants as many requests as the first number of its state says. The second counts what it refused. -/
+/-- The heap that grants as many requests as the first number of its state says, and every one for no places. The second
+counts what it refused. -/
 def counted : fictionet_net.iface.heap.Heap (Nat × Nat) Unit where
-  places := fun _ g n value => ok (match g with
+  LATER := ok true
+  places := fun _ g n value => ok (if n = 0#usize then (some (same value n), g) else match g with
     | (left + 1, refused) => (some (same value n), left, refused)
     | (0, refused) => (none, 0, refused + 1))
   room := fun {T} g n => ok (match g with
@@ -60,5 +63,9 @@ theorem counted_counts : CountsRefusals counted (·.2) where
   places {_ _ g} _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
   grow {_ g} _ _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
   give_back run := by cases Library.ok_inj run; rfl
+
+/-- The heap that says it has nothing to give later. -/
+def shut {G A : Type} (heap : fictionet_net.iface.heap.Heap G A) : fictionet_net.iface.heap.Heap G A :=
+  { heap with LATER := ok false }
 
 end NetAccept

@@ -23,19 +23,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 noncomputable abbrev settleFormOf (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :=
   settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val
 
-/-- The relation of `tcp_meets_settle_form` for the host that `c` starts. -/
-abbrev GivesOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (c : TcpInit M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List LayerEvSettle → Prop :=
-  GivesRel mem laws (c.host mem) c.key c.cookieKey c.deviceMtu.val
-
 /-- The answers to segments PAWS refused, due at `t`, in the log of the host that `c` starts. -/
-abbrev AnswersDue (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) (t : Nat) : Prop :=
-  RefusalsDue (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig (project l)
+abbrev AnswersDue (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) (t : Nat) : Prop :=
+  RefusalsDue (tcpNamedConfigOf ((c.host mem).after l).receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig (project l)
     (tcpCookieTags c.cookieKey) t
 
 /-- All of them answered. -/
-abbrev AllAnswered (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
-  RefusalsAnswered (tcpLocalConfigOf c.config.receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig
+abbrev AllAnswered (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
+  RefusalsAnswered (tcpNamedConfigOf ((c.host mem).after l).receive_bytes c.deviceMtu.val) c.key 0 tcpEndpointConfig
     (project l) (tcpCookieTags c.cookieKey)
 
 theorem pawsForm_latest (l : List TcpSettleEv) : (pawsForm mem c).latest l = (settleFormOf mem c).latest l := by

@@ -1,4 +1,5 @@
 import FictionetNet
+import Library
 import RfcFormIpCalls.Memory
 import RfcFormLinkCalls.Memory
 
@@ -14,8 +15,8 @@ A heap here has a log of what it granted, what it refused and what came back. No
 log. It is there to say what a run of `build` did with the heap.
 
 **Trusted, not proved:** that `HeapOf`, the heap `build` makes of the program's `Allocator`, keeps
-both promises when the allocator keeps the contract of Rust's `Allocator`. `docs/proofs.md` says
-what stands behind that. -/
+`Keeps`, and is the heap of `HeapOfAllocator.lean`, when the allocator keeps the contract of Rust's
+`Allocator`. `docs/proofs.md` says what stands behind that. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Link.Calls (LinkMemory)
@@ -64,7 +65,7 @@ structure Keeps {A : Type} {H : Type u} (heap : fictionet_net.iface.heap.Heap H 
 
 /-- `heap` answers every request for a table that is to grow, and may refuse it. It has no log: a network keeps its
 state, which is then of a type too small to tell all the types that were asked for. -/
-structure Grows {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) : Prop where
+structure AnswersRequests {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) : Prop where
   /-- `n` places of `value`, when `clone` copies it, or a refusal. -/
   places : ∀ {T : Type} (clone : core.clone.Clone T), (∀ x, clone.clone x = ok x) → ∀ (g : G) (n : Usize) (value : T),
     ∃ answer g', heap.places clone g n value = ok (answer, g') ∧
@@ -74,6 +75,23 @@ structure Grows {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) : Prop w
     heap.grow g table places = ok (grown, g', table') ∧ table'.written = table.written ∧
       (grown = true → places.val ≤ table'.size.val) ∧ (grown = false → table' = table)
   give_back : ∀ {T : Type} (g : G) (held : T), ∃ g', heap.give_back g held = ok g'
+
+/-- `heap` is one that a network grows from. `HeapOf` is, whatever its allocator refuses
+(`on_allocator_grows`). -/
+structure Grows {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) : Prop extends AnswersRequests heap where
+  /-- Whether it has memory to give once the network is made is one answer. -/
+  later : ∃ whether, heap.LATER = ok whether
+  /-- No places need no memory: a heap that has any to give later grants them and stays as it is. -/
+  nothing : heap.LATER = ok true → ∀ {T : Type} (clone : core.clone.Clone T), (∀ x, clone.clone x = ok x) →
+    ∀ (g : G) (value : T), ∃ block, heap.places clone g 0#usize value = ok (some block, g)
+
+/-- `HeapOf` of `iface/heap.rs`, on the allocator that answers its requests as `asks` does. It hands each request on, but
+one for no places, which it answers itself: `Room::new` takes no block for a layout without octets. -/
+def onAllocator {G A : Type} (asks : fictionet_net.iface.heap.Heap G A) : fictionet_net.iface.heap.Heap G A :=
+  { asks with
+    LATER := ok true
+    places := fun {T} clone g n value =>
+      if n = 0#usize then ok (some (alloc.vec.Vec.new T), g) else asks.places clone g n value }
 
 /-- `refusals` counts what `heap` refused of the requests that a table which grows makes. -/
 structure CountsRefusals {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (refusals : G → Nat) : Prop where
@@ -124,9 +142,9 @@ def unboundRow (rx tx : fictionet_layer_udp.Queue (alloc.vec.Vec fictionet_layer
   rx := rx
   tx := tx
 
-/-- The memory of a socket set on the heap. The two tables of UDP grow, from a heap `G`. -/
-abbrev HeapMemory (A G : Type) := fictionet_net.iface.build.SetMemory Unit Unit (alloc.vec.Vec sockets.TcpEntry)
-  (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec HeapTcpRow)
+/-- The memory of a socket set on the heap. The tables of its sockets grow, each from a heap `G`. -/
+abbrev HeapMemory (A G : Type) := fictionet_net.iface.build.SetMemory Unit Unit (fictionet_block.table.Table sockets.TcpEntry A)
+  (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (fictionet_net.iface.heap.OnHeap HeapTcpRow A G)
   (alloc.vec.Vec fictionet_layer_tcp.Owed) (fictionet_block.table.Table sockets.UdpEntry A)
   (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8) (fictionet_net.iface.heap.OnHeap HeapUdpRow A G)
   (fictionet_layer_udp.memory.Addresses (Std.Array U32 4#usize) (Std.Array U128 4#usize))
@@ -176,9 +194,10 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
       Owns entries a → Owns octets b → newQueue entries octets = ok queue → Owns queue (a + b)
   | udpRow {rx tx} {a b : Multiset (Type × Usize)} : Owns rx a → Owns tx b → Owns (unboundRow rx tx) (a + b)
   | memory {A G : Type} {memory : HeapMemory A G} {a b c d e : Multiset (Type × Usize)} :
-      Owns memory.tcp_rows a → Owns memory.tcp_owed b → Owns memory.tcp_entries c →
+      Owns memory.tcp_rows.table.written a → Owns memory.tcp_owed b → Owns memory.tcp_entries.written c →
       Owns memory.udp_rows.table.written d → Owns memory.udp_entries.written e →
-      IsFull memory.udp_rows.table → IsFull memory.udp_entries → Owns memory (a + b + c + d + e)
+      IsFull memory.tcp_rows.table → IsFull memory.tcp_entries → IsFull memory.udp_rows.table →
+      IsFull memory.udp_entries → Owns memory (a + b + c + d + e)
   /-- The other tables of a link are its own, and no blocks. -/
   | link {link : HeapLink} {a b c : Multiset (Type × Usize)} :
       Owns link.neighbours a → Owns link.neighbours6 b → Owns link.owed_up c → Owns link (a + b + c)

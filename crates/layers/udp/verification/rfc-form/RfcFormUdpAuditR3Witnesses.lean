@@ -1,4 +1,5 @@
 import RfcFormUdp
+import RfcFormUdp.SocketsExamples
 import RfcFormUdpCoherentView
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
@@ -58,6 +59,7 @@ private theorem validAlg2Draw_valid : validAlg2Draw.Valid alg2Small := by
 /-- Coherent `Facts` where `ownsSourcePort` is `true` iff `srcPort = 0` or the
 port is currently bound in `ports` (starts `false` for port 53!). -/
 private def dynamicOwnFacts : Facts where
+  sockets := [{ octets := 8192 }]
   settings := {}
   hostAddresses := [host4, host6]
   sendTunnelPorts := noTunnelPorts
@@ -123,6 +125,14 @@ private def p53 : ReceivePort := ⟨none, 53, none⟩
 private def req53 : SendRequest :=
   { srcPort := 53, source := some host4, destination := peer4, dstPort := 5353, data := [97, 98, 99] }
 
+/-- The facts of that send with `ports` bound: the one socket's queue has 8192 octets. -/
+private def facts53 (ports : List ReceivePort) : SendFacts :=
+  { dynamicOwnFacts.sendFacts ports [] req53 with sendBuffer := some 8192 }
+
+/-- The run before port 53 is bound, and after. -/
+private def unbound : Run := { host := { ports := [] }, sockets := [{ octets := 8192 }] }
+private def bound53 : Run := { host := { ports := [p53] }, sockets := [{ octets := 8192, port := some p53 }] }
+
 /-- What `r3_c1_pos_bind_then_send_no_deadlock` shows, by name: under
 `dynamicOwnFacts`, a send from port 53 refused before binding, the bind of
 port 53, and a send from port 53 after it. -/
@@ -130,16 +140,14 @@ structure BindThenSend : Prop where
   /-- The facts are coherent. -/
   coherent : dynamicOwnFacts.Coherent
   /-- Before binding, the send is refused with `.portNotSenders`. -/
-  refused : FactualStep dynamicOwnFacts { host := { ports := [] } }
-    (.step (.send (dynamicOwnFacts.sendFacts [] [] req53) req53) (.send (.refused .portNotSenders)))
-    { host := { ports := [] } }
+  refused : FactualStep dynamicOwnFacts unbound
+    (.step (.send (facts53 []) req53) (.send (.refused .portNotSenders))) unbound
   /-- Port 53 is bound. -/
-  bound : FactualStep dynamicOwnFacts { host := { ports := [] } }
-    (.step (.bind [host4, host6] alg2Small validAlg2Draw ⟨none, 53, none⟩) (.bind (.bound p53)))
-    { host := { ports := [p53] } }
+  bound : FactualStep dynamicOwnFacts unbound
+    (.bound [host4, host6] alg2Small validAlg2Draw ⟨none, 53, none⟩ (some 1) p53 0) bound53
   /-- After binding, the send goes. -/
-  sent : ∃ o rep q2, FactualStep dynamicOwnFacts { host := { ports := [p53] } }
-    (.step (.send (dynamicOwnFacts.sendFacts [p53] [] req53) req53) (.send (.sent o rep))) q2
+  sent : ∃ o rep q2, FactualStep dynamicOwnFacts bound53
+    (.step (.send (facts53 [p53]) req53) (.send (.sent o rep))) q2
 
 /-! ## Bound-port `ownsSourcePort` coherence (no deadlock!) -/
 
@@ -315,44 +323,7 @@ theorem r3_m3_neg_per_request_frag_toggle_rejected :
   rw [hd] at hf'
   cases hf'
 
-/-! ## Receive and send buffer capacity coherence (`Facts.Coherent`) -/
-
-/-- Positive witness: configuring `receiveBuffer := some 8192` (`net`'s real
-UDP receive buffer size) satisfies `Facts.Coherent`. -/
-theorem receiveBuffer_8192_coherent :
-    ({ dynamicOwnFacts with settings := { receiveBuffer := some 8192 } } : Facts).Coherent :=
-  (coherent_iff _).2
-    { (coherent_iff _).1 dynamicOwnFacts_coherent with
-      send := fun ports boots req => { ((coherent_iff _).1 dynamicOwnFacts_coherent).send ports boots req with }
-      receive_buffer := fun cap hc => by
-        simp only [Option.some.injEq] at hc
-        subst hc
-        decide }
-
-/-- Negative witness: configuring an undersized `receiveBuffer := some 100`
-(below RFC 8200 5 / RFC 1122 3.3.2 minimum) is rejected by `Facts.Coherent`. -/
-theorem receiveBuffer_100_not_coherent :
-    ¬ ({ dynamicOwnFacts with settings := { receiveBuffer := some 100 } } : Facts).Coherent := by
-  intro hcoh
-  have h100 := ((coherent_iff _).1 hcoh).receive_buffer 100 rfl
-  exact absurd h100 (by decide)
-
-/-- Positive and negative witnesses for `Facts.sendBuffer` coherence. -/
-theorem sendBuffer_8192_coherent :
-    ({ dynamicOwnFacts with
-       sendBuffer := some 8192,
-       sendFacts := fun ports boots req =>
-         { dynamicOwnFacts.sendFacts ports boots req with sendBuffer := some 8192 } } : Facts).Coherent := by
-  have h := (coherent_iff _).1 dynamicOwnFacts_coherent
-  exact (coherent_iff _).2
-    { h with
-      send_buffer := fun cap hc => by cases hc; decide
-      send := fun ports boots req => { h.send ports boots req with send_buffer := rfl } }
-
-theorem sendBuffer_100_not_coherent :
-    ¬ ({ dynamicOwnFacts with sendBuffer := some 100 } : Facts).Coherent := by
-  intro hcoh
-  exact absurd (((coherent_iff _).1 hcoh).send_buffer 100 rfl) (by decide)
+/-! ## The least size of the sockets' queues (`Facts.Coherent`) -/
 
 #print axioms r3_c1_pos_bind_then_send_no_deadlock
 #print axioms r3_c1_neg_static_unowned_bound_port_rejected

@@ -13,13 +13,19 @@ import LayerTcpAcceptance.PlaceCallsProof
 import LayerTcpAcceptance.SettleAnswersHold
 import LayerTcpAcceptance.StackCallsMutants
 import LayerTcpAcceptance.StackCallsProof
+import LayerTcpAcceptance.MemoryOfEachCall
+import LayerTcpAcceptance.OneSizeHolds
+import LayerTcpAcceptance.WrongSizes
+import LayerTcpAcceptance.CallAnswersWrong
+import LayerTcpAcceptance.RefitKeepsBuffer
+import LayerTcpAcceptance.ConstructorWrong
 
 /-! # RFC acceptance: TCP's release theorem
 
 `TcpTop.tcp_meets_rfc`: from any configuration and arenas the constructor takes, on lawful storage
 whose row table can say how many places it has, what the translated layer does in its two traits,
 in the host calls of RFC 9293 3.9.1 and in the pull of the reports TCP owes is allowed by RFC 9293.
-It does not cover when the constructor gives a host, the answer of `Tcp::settle`, a device MTU
+It does not cover when the constructor gives a host, the answer of `Tcp::settle` and `Tcp::refit`, a device MTU
 changed after the start, CLOSE and ABORT as the stack makes them, nor the other calls, reads and
 answers listed at the head of `TcpLayer/Top/Calls/MeetsRfc.lean`.
 
@@ -30,9 +36,13 @@ answers listed at the head of `TcpLayer/Top/Calls/MeetsRfc.lean`.
 * The mutant drops every arrival without a word.
 * `startTcp_gives_hosts` says when the constructor gives a host (`LayerTcpAcceptance/Constructor.lean`).
 
-`LayerTcpAcceptance/ReleaseMutants.lean` proves more about what the theorem sees of `Tcp::settle`:
-false of one that does not return (`failing_settle_refused`), still true of one that answers `true`
-and clears nothing (`settle_yes_unchecked`) or always answers `false` (`settle_no_unchecked`).
+`LayerTcpAcceptance/ReleaseMutants.lean` proves more about what the theorem sees of `Tcp::settle`
+and `Tcp::refit`: false when one of them does not return (`failing_settle_refused`, `failing_refit_refused`), still true
+of a `Tcp::settle` that answers `true` and clears nothing (`settle_yes_unchecked`), and when both always answer `false`
+(`settle_no_unchecked`).
+A `Tcp::refit` that answers `true` and leaves the old memory in the place is refused by the answers of the calls
+(`kept_memory_refused`, in `LayerTcpAcceptance/RefitKeepsMemory.lean`), and so is one that keeps only the send or only the
+receive buffer (`kept_send_buffer_refused`, `kept_receive_buffer_refused`, in `LayerTcpAcceptance/RefitKeepsBuffer.lean`).
 
 `#stack_shape` refuses the theorem; `#guard_msgs` fails this file if what it says changes. -/
 
@@ -96,7 +106,7 @@ end TcpLayerAcceptance
       (TcpTop.written_out_iff mem (TcpLayerAcceptance.dropsArrivals mem)
         (TcpLayerTopJoin.tcpHostApiWithSettleOn mem)).mpr
           (claim mem laws.buf laws.runs laws.rows laws.owed counts))
-  (pin := 10611159076264051020)
+  (pin := 2067622073274874842)
 
 /-- `borrow_gives_host`, as `#stack_shape` takes it. -/
 theorem TcpLayerAcceptance.release_starts :

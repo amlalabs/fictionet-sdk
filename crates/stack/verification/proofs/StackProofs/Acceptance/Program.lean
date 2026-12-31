@@ -57,6 +57,8 @@ def NextDatagram.Of (shown : NextDatagram) (octets options : List U8) (from_ : s
 structure Program where
   /-- The TCP sockets it has: added and not yet given up. -/
   tcps : List sockets.TcpHandle := []
+  /-- The one after it in the list of its listener. -/
+  follows : sockets.TcpHandle → Option sockets.TcpHandle := fun _ => none
   /-- The connection it last opened on a handle. -/
   nm : sockets.TcpHandle → Option TcpName := fun _ => none
   /-- That OPEN was a LISTEN, on this. -/
@@ -71,6 +73,8 @@ structure Program where
   /-- What it was shown of the stream and has not taken. -/
   shown : sockets.TcpHandle → List U8 := fun _ => []
   options : sockets.TcpHandle → sockets.tcp.TcpOptions := fun _ => newTcpOptions
+  /-- The size of the memory the socket was opened with. -/
+  tcpMemory : sockets.TcpHandle → RowPlaces := fun _ => ⟨0#usize, 0#usize, 0#usize, 0#usize⟩
   /-- The user timeout of that connection; once it is over, the one it had when it ended. -/
   timeout : sockets.TcpHandle → Option time.Duration := fun _ => none
   udps : List sockets.UdpHandle := []
@@ -85,6 +89,8 @@ structure Program where
   /-- What it was shown of the next datagram and has not taken. -/
   next : sockets.UdpHandle → NextDatagram := fun _ => {}
   udpOptions : sockets.UdpHandle → sockets.udp.UdpOptions := fun _ => newUdpOptions
+  /-- The sizes of each of the socket's two queues. -/
+  udpQueues : sockets.UdpHandle → fictionet_layer_udp.memory.QueueSizes := fun _ => ⟨0#usize, 0#usize⟩
   /-- The connections it dialled and has not ended. -/
   dials : List Dial := []
   /-- The rows of the TCP sockets it gave up, each with its connection, till a poll finds that one
@@ -165,6 +171,7 @@ def Program.withoutTcp (g : Program) (h : sockets.TcpHandle) : Program :=
     room := put g.room h [], shown := put g.shown h [], options := put g.options h newTcpOptions
     over := put g.over h none
     dials := g.dials.filter (g.nm h ≠ some ·.nm), icmp := put g.icmp h none, abandoned := put g.abandoned h 0
+    follows := put g.follows h none
     leaving := g.leaving ++ ((g.nm h).map (h.row, ·)).toList }
 
 open Classical in
@@ -180,6 +187,16 @@ the room it was given is gone. -/
 def Program.ending (g : Program) (h : sockets.TcpHandle) (how : Option Ending) : Program :=
   { g with
     room := put g.room h [], dials := g.dials.filter (g.nm h ≠ some ·.nm), over := put g.over h (how.orElse fun _ => g.over h) }
+
+open Classical in
+/-- The sockets of a list that begins with `first`, `most` at most. One the program no longer has ends it. -/
+def Program.socketsFrom (g : Program) (first : Option sockets.TcpHandle) : Nat → List sockets.TcpHandle
+  | 0 => []
+  | most + 1 => first.elim [] fun h => h :: g.socketsFrom (if h ∈ g.tcps then g.follows h else none) most
+
+/-- The sockets of a listener, the one that waited longest first. -/
+def Program.socketsOf (g : Program) (listener : sockets.listener.Listening) : List sockets.TcpHandle :=
+  g.socketsFrom listener.first listener.held.val
 
 /-- The interface's addresses of one family, each with its prefix length. -/
 def heldBy (addressing : iface.Addressing) (v6 : Bool) : List (Nat × Nat) :=
@@ -209,9 +226,20 @@ def ConnectionNow (o : Offsets) (s : Settings) (r : Records) (nm : TcpName)
   ∃ cs c log,
     let whole := toHostLog (TcpLayerTopJoin.project r.tcpLog)
     tcpNameId nm ∈ names whole ∧
-    HostReads (tcpHost o s) s.tcpKey 0 tcpEndpointConfig whole cs (s.cookieKey.map o.cookie) ∧
+    HostReads (tcpHost o (s.after r.tcpLog)) s.tcpKey 0 tcpEndpointConfig whole cs (s.cookieKey.map o.cookie) ∧
     current (cs (tcpNameId nm)) (subLog (tcpNameId nm) whole).length = some (c, log) ∧
     Took o c.agreed (proj (entries log)) ∧ P c log
+
+/-- The memory of the connection `nm`. -/
+def connectionMemory (s : Settings) (r : Records) (nm : TcpName) : RowPlaces := (s.after r.tcpLog).tcp.places (tcpNameId nm)
+
+/-- The memory that is in the place `row` now: that of a name of the place which no connection has. TCP counts the names of a
+place from 1 (`tcpNameId`). -/
+def placeMemory (s : Settings) (r : Records) (row : U32) : RowPlaces := (s.after r.tcpLog).tcp.places (row.val * 2 ^ 64)
+
+/-- The memory of the socket `h`: that of its connection, or while it has none that of its place. -/
+def Program.memory (g : Program) (s : Settings) (r : Records) (h : sockets.TcpHandle) : RowPlaces :=
+  (g.nm h).elim (placeMemory s r h.row) (connectionMemory s r)
 
 /-- The user closed or aborted the connection. -/
 def userEnded (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
@@ -309,7 +337,7 @@ the refusal of one it queued, by IP or by UDP itself. A failed address lookup re
 (RFC 4861 7.2.2: "address unreachable", type 1 code 3). -/
 def errorsOn (mtu : Nat) (slot : Usize) (items : List UdpEv) : List sockets.udp.UdpError :=
   items.filterMap fun
-    | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => match report with
+    | .up (.record report) | .up (.answer (.inl (.inr (.pulled (.Up report))))) => match report with
       | .Icmp row _ e => if row = slot then some (.Icmp e.message) else none
       | .IpResult (some row) (.Refused why) =>
         if row = slot then some (match why with

@@ -464,6 +464,13 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize) (mtu : U32)
   invalidAckPaceMs := some 500
   delayedPathMtuRetry := true
 
+/-- What the host chose for each connection, when the connection `nm` has a receive buffer of
+`receiveBytes nm` octets: `tcpLocalConfigOf` of that size. -/
+noncomputable def tcpNamedConfigOf (receiveBytes : Nat → Usize) (mtu : U32) (key : Std.Array U8 32#usize) :
+    HostForm.NamedConfig where
+  host := tcpLocalConfigOf 0#usize mtu key
+  buffer := fun nm => ⟨(receiveBytes nm).val, tcpShiftFor (receiveBytes nm).val⟩
+
 /-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
 theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (net : Network) (src dst : UInt16) (time : Nat) :
@@ -511,7 +518,7 @@ def tcpEndpointConfig : EndpointConfig where
   challengeIntervalMs := 1000
 
 /-- Shared RFC form for `crates/layers/tcp` determined purely from the constructor's
-binders (`receiveBytes`, the device's IP MTU `mtu`, `key`, and the cookie tag of a host that answers with
+binders (`receiveBytes`, the receive buffer of each connection by its name, the device's IP MTU `mtu`, `key`, and the cookie tag of a host that answers with
 SYN cookies, `cookies`), with zero fixed configuration literals in the top
 theorem statement. With no cookie tag (the default) the form allows no cookie
 event and no rebuilt entry (`HostForm.cookieOpensOk_none_iff`,
@@ -523,25 +530,25 @@ Every name counts as settled here: of a RECEIVE the host refuses by itself the
 form asks only the error, not that the name was given up. The host's relation
 is kept over this form. A statement about TCP itself takes `tcpHostFormStrict`,
 or a form that says which names were settled. -/
-noncomputable def tcpHostForm (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+noncomputable def tcpHostForm (receiveBytes : Nat → Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (cookies : Option Cookie.Tag := none) :
     Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
       (CallsBelow fictionet_interface_datagrams.IcmpMessage)
       HostForm.Up HostForm.Above HostForm.Down :=
   form fictionet_interface_datagrams.IcmpMessage
-    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies fun _ _ => True
+    (tcpNamedConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies fun _ _ => True
 
 /-- `tcpHostForm` with no name settled unless `settled` says which:
 `HostReceiveRefusedOk` asks in full that a name the host refuses a RECEIVE on
 was given up. A name is settled when its row was cleared (`Tcp::settle`,
 `SettledFrom`), and `settled` is "no name" by default. -/
-noncomputable def tcpHostFormStrict (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+noncomputable def tcpHostFormStrict (receiveBytes : Nat → Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (cookies : Option Cookie.Tag := none) (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
       (CallsBelow fictionet_interface_datagrams.IcmpMessage)
       HostForm.Up HostForm.Above HostForm.Down :=
   form fictionet_interface_datagrams.IcmpMessage
-    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies settled
+    (tcpNamedConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies settled
 
 /-- A native active OPEN read from the layer calls names a local address. -/
 theorem tookAbove_activeOpen_local

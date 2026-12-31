@@ -16,13 +16,13 @@ namespace HostCalls
 
 open HostForm
 
-variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+variable {Message Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret}
   {tolPpm : Nat} {cfg : EndpointConfig} {cookies : Option Cookie.Tag}
   {settled : Nat → Nat → Prop}
 
 /-- The last three rules of `form`, with every name settled unless `settled` says
 which. -/
-abbrev LastRulesOk (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
+abbrev LastRulesOk (cfgOf : Secret → NamedConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (log : List (CallsEv Message)) (cookies : Option Cookie.Tag)
     (settled : Nat → Nat → Prop := fun _ _ => True) : Prop :=
   PathLimitOk cfgOf secret tolPpm cfg log cookies ∧

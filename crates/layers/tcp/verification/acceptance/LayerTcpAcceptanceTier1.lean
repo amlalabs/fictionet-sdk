@@ -179,7 +179,7 @@ namespace TcpLayerAcceptance
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 6274336644645155600)
+  (pin := 11838401921908848351)
 
 
 /-! ## Several passive OPENs on one port -/
@@ -212,9 +212,17 @@ section SeveralListeners
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       pairRows_lawful
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
-      rfl pair_reusable pair_ring
+      rfl pair_reusable pair_ring pair_memory
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
-  (pin := 17178589973167095237)
+  (pin := 241203021289152607)
+
+/-- A row in CLOSED that has given its memory back. -/
+def bareRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { closedSliceRow with sacked := { noRuns with rows := runRows [] } }
+
+def bareHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))))
+    (Slice Owed) :=
+  { testHost with rows := sl1 (some bareRow) }
 
 /-- Of the two like listeners on port 80 the one in row 0 comes first. -/
 private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice assemble.Run)) (other : j ≠ (0#usize : Usize).val)
@@ -272,7 +280,7 @@ private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice as
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 11981304780545369961)
+  (pin := 15900258070269784789)
 
 
 

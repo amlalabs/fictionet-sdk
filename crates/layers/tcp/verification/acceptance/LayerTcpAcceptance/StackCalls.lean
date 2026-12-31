@@ -5,7 +5,7 @@ import TcpLayer.Top.Join.Learned
 
 The stack calls more of TCP than the release theorem has calls for: it reads by name and by place, writes,
 reads, closes and aborts by place, and passes on what the layers below say.
-`StackCalls takes settle caller fns` is the release theorem's statement with these functions, for one relation
+`StackCalls takes settle refit caller fns` is the release theorem's statement with these functions, for one relation
 `Rel` between a host and its log, in every state the calls reach:
 
 * the reads by name and by place say what the log says (`NameReads.Say`, `PlaceReads.Say`, `InUse`, `NamesLeft`);
@@ -17,7 +17,7 @@ reads, closes and aborts by place, and passes on what the layers below say.
   asked after each arrival, as the stack asks (`teach`); a lesson not taken yet is one that arrived (`Taught`);
 * the connection whose segment waits for a next hop is told when that fails (`ToldOk`, RFC 1122 4.2.4.1, RFC 4861 7.2.2).
 
-`StackCalls tcpTakes Tcp.settle inPlaceCall stackFns` is what must be proved. Not here:
+`StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall stackFns` is what must be proved. Not here:
 `Tcp::set_device_mtu` with another MTU after the start, a reset put off
 in the last two milliseconds of the 64-bit clock, which is dropped, and `Tcp::memory_mut`, which nothing calls. The log does not say which connection's segment `prepare` chose, so
 `StackCalls` does not say that the connection told to wait is that one. -/
@@ -179,10 +179,10 @@ def NameOf (l : List TcpSettleEv) (slot : Usize) (who : TcpName) : Prop :=
   who.row = slot ∧ ∀ other : TcpName, other.row = slot → NameHeld l (tcpNameId other) → other = who
 
 /-- `t` was the lesson of an ICMP error that arrived. -/
-def Taught (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) (h : List LayerEvSettle)
+def Taught (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) (l : List TcpSettleEv) (h : List LayerEvSettle)
     (t : fictionet_interface_datagrams.TooBig) : Prop :=
-  ∃ l₀ l₁ h₀ h₁ b, l = l₀ ++ l₁ ∧ h = h₀ ++ .below b :: h₁ ∧ (∃ cs, Reads c l₀ cs) ∧
-    ∀ cs, Reads c l₀ cs → Lesson cs l₀ b t
+  ∃ l₀ l₁ h₀ h₁ b, l = l₀ ++ l₁ ∧ h = h₀ ++ .below b :: h₁ ∧ (∃ cs, Reads mem c l₀ cs) ∧
+    ∀ cs, Reads mem c l₀ cs → Lesson cs l₀ b t
 
 /-- The host has no work earlier in `s'` than in `s`. -/
 def NoSooner (m : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr
@@ -195,33 +195,30 @@ def Answered (mem : memory.Memory M Bf Rn Rw Ow)
     (c : TcpInit M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
   ∀ now call octets answer read s', tcpAdmits c.deviceMtu.val (call, octets) →
     caller s now (call, octets) = ok ((answer, read), s') →
-    ∀ filled ring,
-      (∀ slot, ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok row ∧
-        filled slot = row.isSome) →
-      mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
-      ∀ cs, Reads c l cs → AnswerOk mem c l cs filled ring.val.length now (call, octets) answer
+    ∀ ring, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
+      ∀ cs, Reads mem c l cs → AnswerOk mem c l cs ring.val.length now (call, octets) answer
 
 /-- What the reads say. -/
 def ReadsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
     (m : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
     (c : TcpInit M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) : Prop :=
   (∀ who, ∃ r, f.names s who = ok r ∧ (¬ NameHeld l (tcpNameId who) → r.Nothing) ∧
-    (NameHeld l (tcpNameId who) → ∀ cs, Reads c l cs → ∃ last buffer,
-      lastLog (cs (tcpNameId who)) = some last ∧ SendBuffer mem c who.row buffer ∧
-      r.Say buffer last.agreed (entries last.log)
+    (NameHeld l (tcpNameId who) → ∀ cs, Reads mem c l cs → ∃ last,
+      lastLog (cs (tcpNameId who)) = some last ∧
+      r.Say (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log)
         (recordAt cs (toHostLog (project l)) (tcpNameId who)))) ∧
   (∀ slot, ∃ r, f.places s slot = ok r ∧
     ((∀ nm, NameGiven l nm → nameRow nm ≠ slot.val) → r.Nothing) ∧
     ∀ nm, NameGiven l nm → nameRow nm = slot.val →
       (∀ later, NameGiven l later → nameRow later = slot.val → later ≤ nm) →
       (Aborted l nm → r.Nothing) ∧
-      ∀ cs, Reads c l cs → ∃ last buffer,
-        lastLog (cs nm) = some last ∧ SendBuffer mem c slot buffer ∧
+      ∀ cs, Reads mem c l cs → ∃ last,
+        lastLog (cs nm) = some last ∧
         r.state = stateNow last.agreed (entries last.log)
           (standsOf (recordAt cs (toHostLog (project l)) nm)) ∧
-        (NameHeld l nm → r.Say buffer last.agreed (entries last.log)
+        (NameHeld l nm → r.Say (sendOctets mem c l nm) last.agreed (entries last.log)
           (standsOf (recordAt cs (toHostLog (project l)) nm)))) ∧
-  (∃ said, f.inUse s = ok said ∧ ∀ cs, Reads c l cs → InUseOk cs l said) ∧
+  (∃ said, f.inUse s = ok said ∧ ∀ cs, Reads mem c l cs → InUseOk cs l said) ∧
   (∃ said, f.namesLeft s = ok said ∧ (said = true ↔ NamesLeft l)) ∧
   -- A nonzero quick wake is the wake.
   (∃ w, f.idleWake s = ok w ∧ (w.val ≠ 0 → m.LayerInst.wake s = ok w)) ∧
@@ -243,8 +240,8 @@ def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow
     (m : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
     (c : TcpInit M Bf Rn Rw Ow) (Rel : HostRel M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
-  let right now call answer := ∀ cs, Reads c l cs →
-    AnswerOk mem c l cs (fun _ => true) 0 now (call, Slice.new U8) answer
+  let right now call answer := ∀ cs, Reads mem c l cs →
+    AnswerOk mem c l cs 0 now (call, Slice.new U8) answer
   (∀ now slot, ∃ o s' who, f.closeAt s now slot = ok (o, s') ∧ NameOf l slot who ∧
     let said : TcpHostAnswer := match o with
       | some (.Ok _) => .Taken
@@ -263,8 +260,8 @@ def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow
           (n.val = 0 → NoSooner m s s')
         | .Err why => Made mem c Rel l h 0#u64 (.SendWritten who (Slice.len data) false, data)
             (.Refused why, []) s') ∧
-      ∀ cs, Reads c l cs → ∃ last buffer, lastLog (cs (tcpNameId who)) = some last ∧
-        SendBuffer mem c slot buffer ∧ WriteAnswer buffer last.agreed (entries last.log) data.length o
+      ∀ cs, Reads mem c l cs → ∃ last, lastLog (cs (tcpNameId who)) = some last ∧
+        WriteAnswer (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log) data.length o
           (standsOf (recordAt cs (toHostLog (project l)) (tcpNameId who)))) ∧
   (∀ now slot out, ∃ o s' out', f.readAt s now slot out = ok (o, s', out') ∧ out'.length = out.length ∧
     ((∀ who : TcpName, who.row = slot → ¬ NameHeld l (tcpNameId who)) →
@@ -294,11 +291,11 @@ def BelowOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
         second'.length = second.length → Rel (back (some (first', second'))) l h) ∧
   (∃ s', f.setMtu s c.deviceMtu.val = ok s' ∧ Rel s' l h) ∧
   (∃ o s', f.learned s = ok (o, s') ∧ Rel s' l h ∧ f.learned s' = ok (none, s') ∧
-    (∀ t, o = some t → Taught c l h t) ∧
+    (∀ t, o = some t → Taught mem c l h t) ∧
     -- With no lesson left from before, an arrival's lesson is the next one told.
     (o = none → ∀ now b a s₁, tcpArrivalEvidence c.deviceMtu.val b → m.arrive s now b = ok (a, s₁) →
       ∃ told s₂, f.learned s₁ = ok (told, s₂) ∧
-        ∀ cs, Reads c l cs → ∀ t, told = some t ↔ Lesson cs l b t)) ∧
+        ∀ cs, Reads mem c l cs → ∀ t, told = some t ↔ Lesson cs l b t)) ∧
   (∀ now, ∃ s' es, f.textWaits s now = ok s' ∧ Rel s' (l ++ es) h ∧
     (formOf mem c).At ((formOf mem c).clock l now) es ∧
     OnTime (formOf mem c) l es ((formOf mem c).clock l now) ((formOf mem c).clock l now)) ∧
@@ -311,21 +308,21 @@ def BelowOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
       (row = true ↔ ∃ nm, .base (.resolution (.waiting token.val (some nm))) ∈ es)) ∧
   ∀ (now : U64) (token : U128), token ≠ 0#u128 → ∃ s' told, m.LayerInst.failed_v6 s now token = ok s' ∧
     Rel s' (l ++ [.base (.resolution (.failed token.val told))]) (h ++ [.failed token.val]) ∧
-    ∀ cs, Reads c l cs → ToldOk cs l token.val told
+    ∀ cs, Reads mem c l cs → ToldOk cs l token.val told
 
 end Statement
 
-/-- The layer `takes`, with the settlement `settle`, the calls `caller` and the functions `fns`, meets RFC
+/-- The layer `takes`, with the settlements `settle` and `refit`, the calls `caller` and the functions `fns`, meets RFC
 9293, answers every call by `AnswerOk`, and does for the stack what the head of this file says. -/
 def StackCalls
     (takes : ∀ {M Bf Rn Rw Ow : Type}, memory.Memory M Bf Rn Rw Ow →
       fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
-    (settle : Settle) (caller : Caller) (fns : Fns) : Prop :=
+    (settle : Settle) (refit : Refit) (caller : Caller) (fns : Fns) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (_ : TcpStorageLaws mem)
     (_ : Counts mem),
     ∃ Rel : TcpInit M Bf Rn Rw Ow → HostRel M Bf Rn Rw Ow,
       Starts (startTcp mem) Rel ∧
-      ∀ c, MeetsRfc (takes mem) (callsBy mem c.deviceMtu.val (settle mem) (caller mem)) (formOf mem c)
+      ∀ memoryOf c, MeetsRfc (takes mem) (callsBy mem memoryOf c.deviceMtu.val settle refit (caller mem)) (formOf mem c)
           tcpReadingWithSettle TcpProtoSpec.maxIpPayload tcpBack (fun _ _ => True) (Rel c)
           (arrivalEvidence := some (tcpArrivalEvidence c.deviceMtu.val)) ∧
         ∀ s l h, Rel c s l h → Answered mem (caller mem) c s l ∧ ReadsOk mem (fns mem) (takes mem) c s l ∧

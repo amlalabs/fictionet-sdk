@@ -1,10 +1,10 @@
 import LayerTcpAcceptance.LessonTaught
-import LayerTcpAcceptance.SendBuffers
+import LayerTcpAcceptance.PlaceMemory
 import TcpLayer.Top.Calls.NewHost
 
 /-! # `Tcp::learned` tells each lesson once, and only one an ICMP error taught
 
-`LessonRel` is `SizedRel` and `LessonKept`; `learned_answers` is what `BelowOk` says of `learned`. -/
+`LessonRel` is `GivesOf` and `LessonKept`; `learned_answers` is what `BelowOk` says of `learned`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -14,13 +14,14 @@ set_option autoImplicit false
 
 namespace TcpLayerAcceptance
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {laws : TcpStorageLaws mem}
   {c : TcpInit M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
-/-- The relation of `sized_meets`, and the lesson the host keeps was taught by an ICMP error. -/
+/-- The relation of `tcp_meets_settle_form`, and the lesson the host keeps was taught by an ICMP error. -/
 def LessonRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (c : TcpInit M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List TcpSettleEv) (h : List LayerEvSettle) : Prop :=
-  SizedRel mem laws c s l h ∧ LessonKept c s l h
+  GivesOf mem laws c s l h ∧ LessonKept mem c s l h
 
 theorem lesson_meets (laws : TcpStorageLaws mem) (c : TcpInit M Bf Rn Rw Ow) :
     MeetsRfc (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf mem c) tcpReadingWithSettle

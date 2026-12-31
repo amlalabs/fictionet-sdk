@@ -67,6 +67,10 @@ inductive Reading where
   | source (remote : addresses.Address) (answer : Option addresses.Address)
   | tcpOptions (handle : sockets.TcpHandle) (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
   | tcpStatus (handle : sockets.TcpHandle) (answer : core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
+  | listenerOptions (listener : sockets.listener.Listening)
+      (answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle)
+  | listenerStatus (listener : sockets.listener.Listening)
+      (answer : core.result.Result (Option sockets.tcp.TcpStatus) sockets.InvalidHandle)
   | udpOptions (handle : sockets.UdpHandle) (answer : core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle)
   | udpStatus (handle : sockets.UdpHandle) (answer : core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle)
 
@@ -89,7 +93,7 @@ inductive ProgramCall where
   | receiveLimit (limit : Usize)
   | hardware (address : Option (Std.Array U8 6#usize)) (answer : Bool)
   | learn4 (address : U32) (link : Std.Array U8 6#usize)
-  | tcpAdd (answer : core.result.Result sockets.TcpHandle sockets.Full)
+  | tcpAdd (buffers : sockets.layout.TcpBuffers) (answer : core.result.Result sockets.TcpHandle sockets.Full)
   | tcpListen (handle : sockets.TcpHandle) (at_ : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.tcp.ListenError)
   | tcpConnect (handle : sockets.TcpHandle) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
@@ -97,6 +101,15 @@ inductive ProgramCall where
   | tcpAccept (listener : sockets.listener.Listening)
       (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError)
       (kept : sockets.listener.Listening)
+  /-- A listener on `at_`, with `backlog` sockets that listen. -/
+  | listenerOpen (at_ : sockets.ListenEndpoint) (backlog : Usize) (buffers : sockets.layout.TcpBuffers)
+      (options : sockets.tcp.TcpOptions)
+      (answer : core.result.Result sockets.listener.Listening sockets.listener.OpenError)
+  /-- The listener closed: `gently`, a connection it was taking closes as a stream does, and else it is aborted too. -/
+  | listenerClose (gently : Bool) (listener : sockets.listener.Listening)
+      (answer : core.result.Result Unit sockets.InvalidHandle)
+  | listenerOptions (listener : sockets.listener.Listening) (options : sockets.tcp.TcpOptions)
+      (answer : core.result.Result Unit sockets.tcp.OptionsError) (kept : sockets.listener.Listening)
   | tcpClose (handle : sockets.TcpHandle) (answer : Closing)
   | tcpAbort (handle : sockets.TcpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
   | tcpRelease (handle : sockets.TcpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
@@ -117,7 +130,7 @@ inductive ProgramCall where
       (answer : core.result.Result (Option fictionet_interface_datagrams.IcmpMessage) sockets.InvalidHandle)
   /-- The octets the connection gave up, counted since the last such call. -/
   | tcpAbandoned (handle : sockets.TcpHandle) (answer : core.result.Result U64 sockets.InvalidHandle)
-  | udpAdd (answer : core.result.Result sockets.UdpHandle sockets.Full)
+  | udpAdd (buffers : sockets.layout.UdpBuffers) (answer : core.result.Result sockets.UdpHandle sockets.Full)
   | udpBind (handle : sockets.UdpHandle) (at_ : sockets.ListenEndpoint)
       (answer : core.result.Result Unit sockets.udp.BindError)
   | udpClose (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
@@ -167,10 +180,14 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .setReceiveLimit limit _ _ => .receiveLimit limit
   | .setHardwareAddr address answer _ _ => .hardware address answer
   | .learnNeighbour4 address link _ _ _ => .learn4 address link
-  | .addTcp answer _ _ => .tcpAdd answer
+  | .addTcp buffers answer _ _ => .tcpAdd buffers answer
   | .listen handle _ at_ answer _ _ => .tcpListen handle at_ answer
   | .connect handle _ remote from_ answer _ _ _ => .tcpConnect handle remote from_ answer
   | .accept listener _ answer _ kept _ => .tcpAccept listener answer kept
+  | .openListener at_ backlog buffers options answer _ _ => .listenerOpen at_ backlog buffers options answer
+  | .closeListener listener _ answer _ _ => .listenerClose true listener answer
+  | .abortListener listener _ answer _ _ => .listenerClose false listener answer
+  | .setListenerOptions listener _ options answer _ kept _ => .listenerOptions listener options answer kept
   | .closeTcp handle _ answer _ _ => .tcpClose handle (match answer with
       | .Ok _ => .closed | .Err .InvalidHandle => .unknownHandle | .Err .InvalidState => .noConnection)
   | .takeTcpIcmpError handle _ answer _ _ => .tcpError handle answer
@@ -186,7 +203,7 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .tcpPeekSlice handle _ out answer _ filled _ => .tcpShown handle out.length (octetsRead answer filled)
   | .tcpRecvSlice handle _ out answer _ filled _ => .tcpTaken handle out.length (octetsRead answer filled)
   | .tcpConsume handle _ count answer _ _ => .tcpConsume handle count answer
-  | .addUdp answer _ _ => .udpAdd answer
+  | .addUdp buffers answer _ _ => .udpAdd buffers answer
   | .takeUdpError handle _ answer _ _ => .udpError handle answer
   | .permitBootstrap handle _ answer _ _ => .udpPermission handle true (match answer with | .Ok _ => true | .Err _ => false)
   | .endBootstrap handle _ answer _ _ => .udpPermission handle false (match answer with | .Ok _ => true | .Err _ => false)
@@ -217,11 +234,20 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .sourceFor remote answer _ => .reads (.source remote answer)
   | .tcpOptions handle _ answer _ => .reads (.tcpOptions handle answer)
   | .tcpStatus handle _ answer _ => .reads (.tcpStatus handle answer)
+  | .listenerOptions listener _ answer _ => .reads (.listenerOptions listener answer)
+  | .listenerStatus listener _ answer _ => .reads (.listenerStatus listener answer)
   | .udpOptions handle _ answer _ => .reads (.udpOptions handle answer)
   | .udpStatus handle _ answer _ => .reads (.udpStatus handle answer)
   | .udpMaxSizes .. => .other
 
-/-- One call, as the program, its device and its clock see it. -/
+/-- What the storage refuses an opening: one place more, the two queues of a UDP socket, or the memory for one TCP
+connection. -/
+inductive Denied where
+  | place
+  | queues (sizes : fictionet_layer_udp.memory.QueueSizes)
+  | buffers (places : sockets.layout.TcpPlaces)
+
+/-- One call, as the program, its device, its clock and its storage see it. -/
 structure Step where
   call : ProgramCall
   /-- The interface's clock after the call, in microseconds. -/
@@ -231,6 +257,8 @@ structure Step where
   wrote : List (List U8)
   /-- The lengths the device lent no room for in the call. -/
   refused : List Nat
+  /-- What the storage refused the call, by its own answer. -/
+  denied : Denied → Prop := fun _ => False
   /-- The interface's addresses and routes after the call. -/
   addressing : iface.Addressing
 
@@ -251,12 +279,52 @@ def OnTheDevice {p : PublicProfile} {before after : p.State} (call : PublicCall 
           p.driver.release taken = ok next.dev ∧ read = [frame.val])
   | _ => read = [] ∧ refused = [] ∧ wrote = []
 
+/-- The storage of the UDP sockets answered no to an opening that found the table `asked` and left `next`: it did not
+make one place more, or it gave no queues of the size asked for, on the places there were or with one more. -/
+inductive UdpStorageDenies {p : PublicProfile} (asked next : p.UdpTable) : Denied → Prop where
+  | place (atOpen : p.udp.AT_OPEN = ok true)
+      (ran : p.udp.grow asked.udp.rows asked.entries = ok (false, next.udp.rows, next.entries)) :
+      UdpStorageDenies asked next .place
+  | queues (atOpen : p.udp.AT_OPEN = ok true) {rows : p.Rows} {sizes : fictionet_layer_udp.memory.QueueSizes}
+      (places : rows = asked.udp.rows ∨ ∃ entries, p.udp.grow asked.udp.rows asked.entries = ok (true, rows, entries))
+      (ran : p.udp.row_memory rows sizes = ok (none, next.udp.rows)) :
+      UdpStorageDenies asked next (.queues sizes)
+
+/-- The storage of the TCP sockets answered no to an opening that found the table `asked` and left `next`: it did not
+make one place more, or it gave no memory of the size asked for, on the places there were or with one more. -/
+inductive TcpStorageDenies {p : PublicProfile} (asked next : p.TcpTable) : Denied → Prop where
+  | place (atOpen : p.tcp.AT_OPEN = ok true)
+      (ran : p.tcp.grow asked.host.rows asked.entries = ok (false, next.host.rows, next.entries)) :
+      TcpStorageDenies asked next .place
+  | buffers (atOpen : p.tcp.AT_OPEN = ok true) {rows : p.C} {places : sockets.layout.TcpPlaces}
+      (table : rows = asked.host.rows ∨ ∃ entries, p.tcp.grow asked.host.rows asked.entries = ok (true, rows, entries))
+      (ran : p.tcp.row_memory rows places = ok (none, next.host.rows)) :
+      TcpStorageDenies asked next (.buffers places)
+
+/-- What the storage refused a call. Only the opening of a socket asks it for anything: one of the program, or one that a
+listener takes. A call shows the tables before and after it. So the table that the storage was asked on is known where nothing
+came before the request, and the table that it left where nothing came after its answer. Of any other table this says only that
+there is one on which the storage refuses. Not proved: that it is the table of the call, and that the call did ask, because a
+run shows neither (`WholeStack.lean`). -/
+def deniedBy {p : PublicProfile} {before after : p.State} : PublicCall p before after → Denied → Prop
+  | .addTcp _ _ next _ => TcpStorageDenies before.sockets.tcp next.tcp
+  -- Closed sockets with nothing left to send give their queues back before the request.
+  | .addUdp _ _ next _ => fun no => ∃ asked, (before.sockets.udp.leaving = 0#usize → asked = before.sockets.udp) ∧
+      UdpStorageDenies asked next.udp no
+  -- After a refusal the sockets it has by then are given up, and with a backlog of one there are none.
+  | .openListener _ backlog _ _ _ next _ => fun no => ∃ asked left,
+      (backlog = 1#usize → asked = before.sockets.tcp ∧ left = next.tcp) ∧ TcpStorageDenies asked left no
+  -- The request that is refused is the last thing it does.
+  | .accept _ _ _ next _ _ => fun no => ∃ asked, TcpStorageDenies asked next.tcp no
+  | _ => fun _ => False
+
 /-- `step` is what a native run shows. It reads the clock and the addresses by the calls a program
 has for them. -/
 structure StepOf {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) (step : Step) : Prop where
   said : step.call = shownBy call
   device : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem after.ifaceState = ok clock ∧ step.now = clock.micros.val ∧
     OnTheDevice call clock step.read step.refused step.wrote
+  denied : step.denied = deniedBy call
   addressing : iface.InterfaceOf.addressing p.link.mem p.ip.mem after.ifaceState = ok step.addressing
 
 /-- One call of TCP's user, as TCP's record has it with its answer. -/

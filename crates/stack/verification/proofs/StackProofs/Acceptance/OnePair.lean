@@ -95,11 +95,11 @@ structure OnRecord (o : Offsets) {shows : ∀ p, Shows p} (run : Run) (e : Side)
   made : MadeAsAsked o ran.start host.settings
   replay : ∀ i ≤ run.length, Replay o host.settings (callsOf (run.take i) e) (host.before i).1 (host.before i).2
   next : ∀ i step, run[i]? = some (e, step) → ∃ more told now, let r := (host.before i).2.and more
-    Tells o host.settings r more (host.before i).1 told step ∧ (setsTcpClock step.call = false → CallsOnly more) ∧
+    Tells o host.settings (host.before i).2 more (host.before i).1 told step ∧ (setsTcpClock step.call = false → CallsOnly more) ∧
       host.before (i + 1) = (told.after o host.settings step r more now, r)
   opens : ∀ nm k x, (subLog nm (host.tcp run.length))[k]? = some x → x.ev.isOpen = true → k = 0
   other : ∀ i step, run[i]? = some (e.other, step) → host.before (i + 1) = host.before i
-  reads : HostReads (tcpHost o host.settings) host.settings.tcpKey 0 tcpEndpointConfig (host.tcp run.length) host.conns
+  reads : HostReads (tcpHost o (host.settings.after (host.before run.length).2.tcpLog)) host.settings.tcpKey 0 tcpEndpointConfig (host.tcp run.length) host.conns
     (host.settings.cookieKey.map o.cookie)
 
 /-! ## One connection -/

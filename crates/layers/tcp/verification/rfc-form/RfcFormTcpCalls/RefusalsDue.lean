@@ -15,7 +15,7 @@ set_option autoImplicit false
 namespace TcpProtoSpec.HostCalls
 
 /-- Every segment PAWS refused and TCP does not drop was answered in time, in every reading. -/
-def RefusalsAnswered {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def RefusalsAnswered {Secret Message : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) (cookies : Option Cookie.Tag) :
     Prop :=
   ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
@@ -23,7 +23,7 @@ def RefusalsAnswered {Secret Message : Type} (cfgOf : Secret → LocalConfig) (s
       x.d.verdict = .rejectSendAck → x.d.action ≠ .dropSilent → AnsweredInTime log nm c.proto i x
 
 /-- `RefusalDue` in every reading. -/
-def RefusalsDue {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+def RefusalsDue {Secret Message : Type} (cfgOf : Secret → NamedConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) (cookies : Option Cookie.Tag)
     (T : Nat) : Prop :=
   ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies →
@@ -33,7 +33,7 @@ def RefusalsDue {Secret Message : Type} (cfgOf : Secret → LocalConfig) (secret
 def CleanStarts {Message : Type} (log : List (CallsEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   ∀ nm ∈ names (toHostLog log), AllReopenClean (cs nm) ∧ AllListenStartClean (cs nm)
 
-variable {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret Message : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log es : List (CallsEv Message)}
   {cs : Nat → List (Inc Message)} {T : Nat}
 

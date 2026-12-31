@@ -362,7 +362,7 @@ theorem pathLimitOk_of_quiet {Secret : Type} {cfgOf : Secret → LocalConfig} {s
 
 section Bridge
 
-variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+variable {Secret : Type} {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
 variable {settled : Nat → Nat → Prop}

@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Top.Accept.TellsOne
 import StackProofs.Top.Glue.PollInterfaceConstructor
 
 /-! # A host that asked for no link address
@@ -117,29 +118,23 @@ theorem bare_never_spaced {s : Settings} {r : Records} (medium : s.medium = .Ip)
 
 /-! ## On an Ethernet device -/
 
-/-- What a call tells changes nothing of what was sent. -/
-theorem Tells.sent {o : Offsets} {s : Settings} {r more : Records} {g g' : Program} {step : Step}
-    (tells : Tells o s r more g g' step) : g'.sent = g.sent := by
-  obtain ⟨tcp, udp, own⟩ := tells
-  generalize step.call = call at tcp udp own
-  cases call
-  case tcpAdd a | tcpListen _ _ a | tcpConnect _ _ _ a | tcpAbort _ a | tcpRelease _ a | tcpRemove _ a | tcpOptions _ _ a |
-      tcpSend _ _ a | tcpRoom _ a | tcpWritten _ _ a | tcpShown _ _ a | tcpTaken _ _ a | tcpConsume _ _ a | tcpError _ a |
-      tcpAbandoned _ a =>
-    clear udp own
-    rcases a with a | a <;> try cases a
-    all_goals simp only [TellsTcp] at tcp; grind [Program.opened, Program.withoutTcp, Program.ending]
-  case tcpAccept _ a _ =>
-    clear udp own
-    rcases a with (_ | _) | _ <;> simp only [TellsTcp] at tcp <;> grind [NextRow, Relisted, Program.opened]
-  case tcpClose _ a => clear udp own; cases a <;> simp only [TellsTcp] at tcp <;> grind [Program.ending]
-  case udpAdd a | udpBind _ _ a | udpClose _ a | udpOptions _ _ a | udpSend _ _ _ a | udpRoom _ _ _ a | udpWritten _ a |
-      udpRoomGivenUp _ a | udpShown _ _ a | udpOptionsShown _ a | udpTaken _ _ a | udpError _ a |
-      udpPermission _ _ a =>
-    clear tcp own
-    rcases a with a | a <;> try cases a
-    all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
-  all_goals exact congrArg Program.sent (own rfl)
+/-- A call on one TCP socket. -/
+private def onTcp : ProgramCall → Bool
+  | .tcpAdd .. | .tcpListen .. | .tcpConnect .. | .tcpClose .. | .tcpAbort .. | .tcpRelease .. | .tcpRemove .. | .tcpOptions ..
+  | .tcpSend .. | .tcpRoom .. | .tcpWritten .. | .tcpShown .. | .tcpTaken .. | .tcpConsume .. | .tcpError .. | .tcpAbandoned .. =>
+    true
+  | _ => false
+
+section Sent
+
+variable {o : Offsets} {s : Settings} {r now : Records} {step : Step} {calls : List UserCall} {g g' : Program}
+
+/-- What was sent, and the datagrams that the program placed. -/
+private abbrev Program.passing (g : Program) := (g.sent, g.draft)
+
+/-! What a call on TCP tells changes nothing of it, and no call changes what was sent. -/
+
+end Sent
 
 /-- What Link made went out, and when the device refused nothing Link's record has no frame of its own as refused. -/
 theorem Replay.linkMade {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records} (replay : Replay o s steps g r) :

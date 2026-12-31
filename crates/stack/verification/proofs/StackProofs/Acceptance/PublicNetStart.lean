@@ -36,7 +36,6 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   udpArenas : fictionet_layer_udp.memory.Arenas p.UM p.U p.P p.Rows p.Addr
   udp : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
   udpEntries : p.UE
-  caps : sockets.Capacities
   ifaceNew : iface.InterfaceOf.new p.link.mem p.ip.mem p.driver linkArenas ipArenas address linkSources ports ipv4Ids packetBytes device now =
     ok (some fresh, state.dev)
   /-- IP has as many places for ICMP messages as the program asked for, four at least: the builder refuses fewer,
@@ -48,7 +47,7 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   installed : TcpLayerTopStart.InstallsCookieKey p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpFresh tcpHost cookieKey
   udpNew : fictionet_layer_udp.Udp.new p.udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpHost udpArenas =
     ok (some udp)
-  socketsNew : sockets.SocketSet.new p.tcp p.udp id (tcpHost, tcpEntries) (udp, udpEntries) caps =
+  socketsNew : sockets.SocketSet.new p.tcp p.udp id (tcpHost, tcpEntries) (udp, udpEntries) =
     ok (.Ok state.sockets)
 
 end StackGlue.Poll
