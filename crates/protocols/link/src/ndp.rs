@@ -84,8 +84,10 @@ pub trait ReceiverView {
     fn configured_mtu(&self) -> Option<u32>;
 }
 
+#[cfg(test)]
 struct RawReceiver;
 
+#[cfg(test)]
 impl ReceiverView for RawReceiver {
     fn role(&self) -> Role {
         Role::Host
@@ -692,6 +694,7 @@ impl<R: ReceiverView> Message<R> {
     }
 }
 
+#[cfg(test)]
 impl Message<RawReceiver> {
     fn raw(envelope: Envelope) -> Result<Self, Error> {
         Self::with_receiver(envelope, None)
@@ -1168,12 +1171,27 @@ impl Emit for PutOption<'_> {
     }
 }
 
-struct Ignore;
-
-impl View for Ignore {
-    fn open(&mut self, _: Name, _: Span) {}
-    fn field(&mut self, _: Name, _: Span, _: ViewValue<'_>) {}
-    fn close(&mut self) {}
+/// Check the options in wire order. Even a short Redirected Header can
+/// have a complete reserved field, which is checked before the payload.
+fn check_options(
+    envelope: Envelope,
+    header: Header,
+    total: usize,
+    mut options: &[u8],
+) -> Result<(), Error> {
+    if envelope.hop_limit != HOP_LIMIT {
+        return Err(Error::HopLimit);
+    }
+    while !options.is_empty() {
+        let kind = options[0];
+        let started = option_started(envelope.source, header, kind)?;
+        let units = *options.get(1).ok_or(Error::Cut)?;
+        let start = total - options.len();
+        let (option, size) = option_sized(true, header, started, start, kind, units)?;
+        option_fixed::whole(option, &options[2..], true).ok_or(Error::Cut)??;
+        options = options.get(size..).ok_or(Error::Cut)?;
+    }
+    Ok(())
 }
 
 /// A whole message encoder, borrowing its encoded options. Options may be
@@ -1206,14 +1224,9 @@ impl<'a> PutMessage<'a> {
         let total = length.checked_add(options.len()).ok_or(Error::Length)?;
         let mut sum = checksum(envelope);
         sum.run(b.get(..length).ok_or(Error::Length)?);
-        let mut parser = Message::raw(envelope)?;
-        parser.header = header;
-        parser.header_done = true;
-        parser.total = length;
-        parser.sum = sum;
-        parser.sending = true;
-        fictionet_codec::view::read(&mut parser, options, 0, &mut Ignore)?;
-        let check = checksum_value(parser.sum, total)?;
+        check_options(envelope, header, total, options)?;
+        sum.run(options);
+        let check = checksum_value(sum, total)?;
         fixed::emit(header, check, &mut b)?;
         Ok(Self {
             header: b,
