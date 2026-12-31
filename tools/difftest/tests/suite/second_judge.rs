@@ -508,6 +508,16 @@ fn each_departure_has_a_run_that_is_refused_without_it() {
     }
 }
 
+/// The peer's window update at our right window edge is accepted, so it draws
+/// no ACK and starts no pace: the ACK for an old timestamp does, and an old
+/// timestamp 212 ms later gets none.
+#[test]
+fn a_segment_at_the_right_edge_does_not_start_the_pace() {
+    let only = "cfg:duplex-all-impairments buf4096 ts1 nagle1 ack200 cubic ka1 hldefault v6";
+    let said = judged(&run("configs", only, 300_021_249_500), &[]);
+    assert_eq!(said.ran, Ran::Passed, "{}", said.text);
+}
+
 #[test]
 fn each_cause_to_give_up_has_a_run() {
     for (cause, name) in [
