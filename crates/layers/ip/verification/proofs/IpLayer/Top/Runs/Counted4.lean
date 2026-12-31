@@ -43,7 +43,7 @@ private theorem counted_plain {H : Hosts} {cfg : HostConfig} {e : Ev} (ordinary 
     (step : StepAnyIds4 cfg ipChoices q e q') (places : Places4 ipChoices q a) (ids : IdsStep c₀ q i e q' i')
     (h : i.Counted clockCap (counterOf c₀) a) :
     i'.Counted clockCap (counterOf c₀) (a.next H ipChoices q e q') := by
-  let fixed (q : State) : State := { q with six := (Hosts.fixed cfg).six₀ }
+  let fixed (st : State) : State := { st with six := q.six.onlyHeld }
   rw [← draws4_next_plain (H := .fixed cfg) (q := q) (q' := q') (q₁ := fixed q) (q₁' := fixed q') ordinary rfl rfl rfl rfl]
   exact h.step places (step.hostFixed ordinary) ids
 

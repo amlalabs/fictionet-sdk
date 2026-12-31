@@ -25,7 +25,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-- Letting the held datagram go leaves the IPv4 path MTU cache alone
-under `transportValidatedPmtu`. -/
+under `restrictPmtuToTransportOrEchoReply`. -/
 theorem V4HeldData.released_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}

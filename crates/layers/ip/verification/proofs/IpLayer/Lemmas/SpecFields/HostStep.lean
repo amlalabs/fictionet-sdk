@@ -21,15 +21,17 @@ about one call's events read it through these; what reads the runs (`Allowed`,
 `Recoverable`, `Finished`) reads them under the host's own `Hosts`. -/
 def Hosts.fixed (cfg : HostConfig) : Hosts := ⟨fun _ _ _ _ _ => cfg, ⟨[], [], none, none⟩, none, false, 0, 1⟩
 
-/-- `Hosts.fixed cfg` has the configuration `cfg` in a state with the IPv6 addresses it starts with: none. -/
-theorem Hosts.fixed_now (cfg : HostConfig) (q : State) :
-    (Hosts.fixed cfg).now { q with six := (Hosts.fixed cfg).six₀ } = cfg := by
-  simp [Hosts.now, Hosts.fixed]
+/-- Keep the held addresses for checking quotes. With no configured prefixes,
+the fixed host reads its on-link rule straight from the configuration. -/
+def Six.onlyHeld (six : Six) : Six := { six with configured := [] }
 
-/-- Between states with the IPv6 addresses `Hosts.fixed cfg` starts with, its steps are those under `cfg`. -/
-theorem hostStep_fixed {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev} (he : ¬ e.Reconfig) :
-    HostStep (.fixed cfg) ch { q with six := (Hosts.fixed cfg).six₀ } e { q' with six := (Hosts.fixed cfg).six₀ } ↔
-      Step cfg ch { q with six := (Hosts.fixed cfg).six₀ } e { q' with six := (Hosts.fixed cfg).six₀ } := by
+theorem Hosts.fixed_now (cfg : HostConfig) (q : State) (six : Six) :
+    (Hosts.fixed cfg).now { q with six := six.onlyHeld } = cfg := by
+  simp [Hosts.now, Hosts.fixed, Six.onlyHeld]
+
+theorem hostStep_fixed {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev} {six : Six} (he : ¬ e.Reconfig) :
+    HostStep (.fixed cfg) ch { q with six := six.onlyHeld } e { q' with six := six.onlyHeld } ↔
+      Step cfg ch { q with six := six.onlyHeld } e { q' with six := six.onlyHeld } := by
   rw [hostStep_iff he, Hosts.fixed_now]
 
 /-- A reconfiguring event keeps the reassembly table, the held key, the

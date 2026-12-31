@@ -14,7 +14,7 @@ import IpWork.TimeoutQueueBound
 
 /-! # What the calls for a packet that stays inside leave of the host's sizes
 
-The bounds on their work read the lengths of the host's tables and the places of its queue. No such call writes a table, and a queue
+The bounds on their work read the lengths of the host's tables and the places of its queue. These calls keep the lengths, and a queue
 that owes no more messages than it has places stays such a queue. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -160,6 +160,13 @@ private theorem v6.echo_sizes {header at_ request p}
     | have ⟨own4, own6, r4, r6, g4, g6⟩ := v6.send_table_sizes _ _ _ _ _ _ _ h
       exact ⟨fun fits => v6.send_keeps_capacity fits h, v6.send_queue_size _ _ _ _ _ _ _ h, own4, r4, g4, own6, r6, g6⟩
 
+private theorem v6.echo_path_sizes {header at_ p mtu}
+    (h : (v6.echo_path mem host now header at_ p mtu).run = ok (after, cost)) : HostSizes host after := by
+  unfold v6.echo_path Host.too_big6 at h
+  run_walk h
+  all_goals rw [(Counted.run_pure_value_ok h).1]
+  all_goals exact ⟨fun fits => ⟨rfl, fits⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 private theorem v6.icmp_sizes {fragments p answer}
     (h : (v6.icmp mem host now fragments p).run = ok ((answer, after), cost)) : HostSizes host after := by
   unfold v6.icmp at h
@@ -169,6 +176,7 @@ private theorem v6.icmp_sizes {fragments p answer}
     first
     | exact .refl
     | exact v6.echo_sizes (by assumption)
+    | exact v6.echo_path_sizes (by assumption)
 
 private theorem v6.deliver_sizes {header link fragments p answer}
     (h : (v6.deliver mem host now header link fragments p).run = ok ((answer, after), cost)) : HostSizes host after := by

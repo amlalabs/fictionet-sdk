@@ -41,7 +41,7 @@ structure V6ReassembledStaticPost
       fictionet_interface_packets.Taken)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   reassembled_ok : v6.reassembled mem s now atIdx = ok ((a, none), s')
-  core : HostSameCore { s.host with ident6 := s'.host.ident6 } s'.host
+  core : AnswerCore6 s.host s'.host
   outcome : ((a = .Held ∧ Nonempty (V6HeldStoredData mem c e4 e6 g4 g6 s' { q with held := some k } storedProtocol)) ∨
        (a = .Done ∧ ∃ ag qa ev q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ev ∧
          SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Stored storedProtocol) qa ev q'))
@@ -443,7 +443,8 @@ theorem v6_reassembled_static_spec
             (∀ (q : Whole.State) now st sent6 sent6Frag,
               Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
                   (wire unit1.val) pos
-                (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+                (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots
+                  (heldSource := fun src => q.six.held.any (fun a => src == a.1))) ∧
             Icmp6Reads (wire unit1.val) pos x) := by
         rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u⟩ | hright
         · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_⟩
@@ -560,7 +561,7 @@ theorem v6_reassembled_static_spec
             simp [Whole.State.owe, qrRest, hhn]
           exact .inl ⟨.Done, { s with host := h', reasm := r2 },
             { reassembled_ok := hrun_par
-              core := { hcore' with ident6 := rfl }
+              core := { hcore' with ident6 := rfl, pmtu6 := rfl, has_pmtu6 := rfl }
               outcome := Or.inr ⟨rfl, _, { q with held := some k, owed := left.owed },
                   .completeReasmReject6 now.val k (wire unit1.val) (sl.cast != .Unicast) e owe, q',
                   SilentRun6.nil.with_room (room.frame id) False.elim,
@@ -594,7 +595,7 @@ theorem v6_reassembled_static_spec
               simp [qrRest, hhn]
           exact .inl ⟨.Done, { s with host := { s.host with icmp := ring }, reasm := r2 },
             { reassembled_ok := hrun_par
-              core := { hcore' with ident6 := rfl }
+              core := { hcore' with ident6 := rfl, pmtu6 := rfl, has_pmtu6 := rfl }
               outcome := Or.inr ⟨rfl, _, { q with held := some k, owed := left.owed },
                   .dropReasm6 k, { q with owed := left.owed, reasm := qrRest },
                   SilentRun6.nil.with_room (room.frame id) (fun refused =>

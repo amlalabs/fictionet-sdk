@@ -138,7 +138,8 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     rcases x with up | _
     swap
     · exact (read.elim id id).elim
-    have room := (ready.kept (arrive_local_paths run) kept.1.clock (congrArg _ clock).le atSt.inv.owed record.inv.owed
+    have paths := arrive_local_paths run (by rw [is]; nofun)
+    have room := (ready.kept paths kept.1.clock (congrArg _ clock).le atSt.inv.owed record.inv.owed
       (UScalar.eq_of_val_eq (record.inv.ringFrozen.symm.trans atSt.inv.ringFrozen))).fits record.inv.owed
     obtain ⟨told, q, ran, handed, errs, home, -⟩ := record.back_inside tail within clock (record := up)
       (fun same => ⟨turned (by rw [is, same]), room, _, (arrives.handed (by rw [is, same])).1⟩)

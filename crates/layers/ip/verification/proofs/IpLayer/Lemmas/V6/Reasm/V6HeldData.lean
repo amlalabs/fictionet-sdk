@@ -72,7 +72,8 @@ structure V6HeldStoredData
       (∀ (q : Whole.State) now st sent6 sent6Frag,
         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
             (wire unit.val) pos
-          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots
+            (heldSource := fun src => q.six.held.any (fun a => src == a.1))) ∧
       Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Stored : ReasmV6Stored protocol (q.reasm.filter (fun e => decide (e.1 ≠ k)))

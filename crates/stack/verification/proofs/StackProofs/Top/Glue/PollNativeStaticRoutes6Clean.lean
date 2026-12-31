@@ -70,6 +70,7 @@ import StackProofs.Top.Glue.PollAnyIpSendEvent
 import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.RefusedOwedOnly
 import IpLayer.Top.Join.HostParts
+import IpLayer.Top.Runs.CachedRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 
 /-! IPv6 persistent route-cache cleanliness across evolved traces, unconditional
@@ -201,24 +202,6 @@ private theorem tooBigReceived4_routes_eq {cfg : HostConfig} {st st' : HostPaths
   · obtain ⟨_, _, _, _, hupd⟩ := h; exact hupd.2.2.1
   · rw [h]
 
-private theorem tooBigReceived6_routes_eq {cfg : HostConfig} {st st' : HostPaths}
-    {now : Nat} {k : PathKey} {rep : Nat} {sent : Bool}
-    (h : TooBigReceived6 cfg st now k rep sent st') : st'.routes = st.routes := by
-  unfold TooBigReceived6 at h
-  split_ifs at h
-  · rcases h with ⟨_, rfl⟩ | ⟨_, _, hupd⟩
-    · rfl
-    · exact hupd.2.2.1
-  · rw [h]
-
-private theorem cachedTooBig6_routes_eq {slots : Nat} {cfg : HostConfig} {st st' : HostPaths}
-    {now : Nat} {k : PathKey} {rep : Nat} {sent : Bool}
-    (h : Whole.cachedTooBig6 slots cfg st now k rep sent st') : st'.routes = st.routes := by
-  unfold Whole.cachedTooBig6 at h
-  split_ifs at h
-  · rw [h]
-  · exact tooBigReceived6_routes_eq h
-
 private theorem redirectReceived4_routes_subset {cfg : HostConfig} {st st' : HostPaths}
     {sender : List UInt8} {k : PathKey} {g : List UInt8}
     (hk : k.ipv6 = false) (h : RedirectReceived4 cfg st sender k g st') :
@@ -258,43 +241,6 @@ private theorem answer4_routes_subset {cfg : HostConfig} {ch : Whole.Choices} {n
       | _ => rw [hact.2]; exact fun _ hm => Or.inl hm
   · rw [(h.2 hacc).2.2]; exact fun _ hm => Or.inl hm
 
-private theorem answer6_routes_eq {cfg : HostConfig} {ch : Whole.Choices} {now : Nat}
-    {st st' : HostPaths} {sent6 : List (List UInt8 × List UInt8)}
-    {sent6Frag sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
-    {p : List UInt8} {pos : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
-    {hadFrag : Bool} {slots : Nat}
-    {room : Nat} (h : Whole.Answer6 cfg ch now st sent6 sent6Frag room p pos act owe sent6Frag' st' hadFrag slots) :
-    st'.routes = st.routes := by
-  by_cases herr : ∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
-      (slice p pos (limit6 p - pos)) e
-  · rw [(h.2 herr).2.2.2]
-  · have hno : ∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
-        (slice p pos (limit6 p - pos)) e := fun e he => herr ⟨e, he⟩
-    obtain ⟨x, refused, _, _, _, hact⟩ := h.1 hno
-    cases act with
-    | reply _ => rw [hact.2]
-    | toUpperLayer _ cause =>
-      cases cause with
-      | packetTooBig _ _ =>
-        have h2 := hact.2.2
-        split_ifs at h2
-        · rw [h2]
-        · exact cachedTooBig6_routes_eq h2
-      | _ => rw [hact.2.2]
-    | discard =>
-      have h2 := hact.2.2
-      split_ifs at h2
-      · rw [h2]
-      · unfold Whole.discardPaths6 at h2
-        cases x with
-        | packetTooBig _ _ =>
-          dsimp only at h2
-          split_ifs at h2
-          · exact cachedTooBig6_routes_eq h2
-          · rw [h2]
-        | _ => rw [h2]
-    | _ => rw [hact.2.2]
-
 private theorem sendAtCachedLimit4_routes_subset {cfg : HostConfig} {st st' : HostPaths}
     {cache : Whole.Pmtu4Cache} {now clockMs : Nat} {req : Send} {r : Ipv4SendResult}
     (h : Whole.SendAtCachedLimit4 cfg st cache now clockMs req r st') :
@@ -325,7 +271,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     exact answer4_routes_subset hans
   | icmp6 _ _ _ _ _ _ =>
     obtain ⟨_, _, paths, _, _, hans, rfl⟩ := hstep
-    rw [answer6_routes_eq hans]; exact fun _ hm => Or.inl hm
+    rw [answer6_routes hans]; exact fun _ hm => Or.inl hm
   | handBack4 _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | handBack6 _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | send4 _ _ _ _ _ _ =>
@@ -363,7 +309,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
       exact fun _ hm => Or.inl hm
   | completeReasmIcmp6 _ _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, paths, _, _, hans, rfl⟩ := hstep
-    rw [answer6_routes_eq hans]; exact fun _ hm => Or.inl hm
+    rw [answer6_routes hans]; exact fun _ hm => Or.inl hm
   | completeReasmReject6 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | dropReasm6 _ => obtain ⟨_, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
@@ -375,7 +321,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
       | v4 _ _ _ _ => rw [hrel]; exact fun _ hm => Or.inl hm
       | v6 _ _ _ =>
         obtain ⟨_, _, _, _, ⟨_, _, _, htb⟩ | ⟨_, rfl⟩⟩ := hrel
-        · rw [cachedTooBig6_routes_eq htb]; exact fun _ hm => Or.inl hm
+        · rw [cachedTooBig6_routes htb]; exact fun _ hm => Or.inl hm
         · exact fun _ hm => Or.inl hm
   | expireReasm6 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
   | advice _ _ =>
@@ -404,7 +350,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     unfold Whole.PathReported at hrep
     split_ifs at hrep
     · rw [hrep.2]; exact fun _ hm => Or.inl hm
-    · rw [cachedTooBig6_routes_eq hrep.2]; exact fun _ hm => Or.inl hm
+    · rw [cachedTooBig6_routes hrep.2]; exact fun _ hm => Or.inl hm
     · rw [hrep.1]; exact fun _ hm => Or.inl hm
     · rw [hrep.1]; exact fun _ hm => Or.inl hm
   | age _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm

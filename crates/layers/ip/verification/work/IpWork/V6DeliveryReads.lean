@@ -13,6 +13,8 @@ open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
+counted_work fictionet_layer_ip.Counted.v6.echo_path
+
 namespace fictionet_layer_ip.Counted
 
 theorem v6.echo_capacity_work

@@ -79,12 +79,12 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     (message : Message6 p header offset)
     (accepted : Accepted6 (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) (wire p.val) 58 offset.val)
     {group : Bool} {out : Host.Upward} {act : Icmp6Action} {owe : List StackBoundary.Frame} {router : Option U128}
-    {fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
+    {estimates : List PathEntry} {fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
     (selected : ∀ gw, router = some gw →
       ∃ dst, LongestPrefixRoute6 (h.routes6.map toSpecRoute6) dst now.val (some gw.bv))
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic h.host none router) (st.takenFor6 c₀ now (wire p.val)))
       ipChoices q (.icmp6 now.val (wire p.val) group out act owe)
-          { q with owed := q.owed ++ owe, sent6Frag := fragmented })
+          { q with owed := q.owed ++ owe, sent6Frag := fragmented, paths := { q.paths with paths := estimates } })
     (told : let cfg := hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))
       let answer : PathKey := ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩
       EchoRequest6 cfg (wire p.val) →
@@ -92,11 +92,11 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
           (wire p.val)))
     (goes : ∀ f ∈ owe, OrderedFirstHopWithStatic (hostConfigTaking h.host (st.takenFor6 c₀ now (wire p.val))) h.routes4
       h.routes6 q.paths q.aged (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop)
-    (left : RoutedAt mem c₀ h { s with host := host' } { st with q := { q with owed := q.owed ++ owe, sent6Frag := fragmented } })
+    (left : RoutedAt mem c₀ h { s with host := host' } { st with q := { q with owed := q.owed ++ owe, sent6Frag := fragmented, paths := { q.paths with paths := estimates } } })
     (kept : redirOf host' = redirOf host) (ids : hostIds host' = hostIds host) (late : host'.now = now) :
     Answered6 mem c₀ h now s0 st (.icmp6 now.val (wire p.val) group out act owe) (st.takenFor6 c₀ now (wire p.val)) router
       { st with q } { s with host := host' }
-          { st with q := { q with owed := q.owed ++ owe, sent6Frag := fragmented } } := by
+          { st with q := { q with owed := q.owed ++ owe, sent6Frag := fragmented, paths := { q.paths with paths := estimates } } } := by
   have taken := quiet.taken at_ now (wire p.val)
   have there : destination6 (wire p.val) = natBytes 16 header.destination.val := by
     rw [destination6_eq _ (by simpa [wire_length] using message.long), message.destination]

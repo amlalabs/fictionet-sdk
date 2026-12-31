@@ -108,7 +108,7 @@ structure StepIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
   answer : Answer4 cfg ch now q.paths q.pmtu4 (emtu4Of cfg q.reassembly_data4 - 20) p link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'
   state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
-                           pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
+                           pmtu4 := if ch.restrictPmtuToTransportOrEchoReply then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
 
 /-- `Step` on `.icmp4`, read by name. -/
 theorem step_icmp4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
@@ -142,6 +142,7 @@ structure StepIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Na
             | _ => out = .none)
   accepted : Accepted6 cfg p 58 position
   answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) p position act owe sent6Frag' paths (cacheSlots := q.pmtu6Slots)
+    (heldSource := fun src => q.six.held.any (fun a => src == a.1))
   state_eq : q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
 
 /-- `Step` on `.icmp6`, read by name. -/

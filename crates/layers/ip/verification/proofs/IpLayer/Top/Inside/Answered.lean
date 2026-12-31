@@ -250,6 +250,7 @@ theorem CameInside.brings_error_about (inside : CameInside mem c₀ h s st now (
       cases accepted.2.2.symm.trans facts.accepted.2.2
       obtain ⟨_, _, again, -, allowed, -⟩ := facts.answer.1 valid
       cases means.symm.trans again
+      rw [ite_eq_right (by rcases error with rfl | rfl <;> simp)] at allowed
       obtain rfl := goes_up_of_allowed error (by rw [deliveredQuotedProtocol6_of_upper long version names, ite_eq_left eligible])
         allowed
       have receives : RecvIcmp6 _ f.bytes out := facts.upward

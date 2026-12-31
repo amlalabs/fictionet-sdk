@@ -107,18 +107,20 @@ theorem cachedTooBig6_routes {slots : Nat} {k : PathKey} {reported : Nat} {sent 
 private theorem answer6_routing {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
-    {slots : Nat} {room : Nat} (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots) : SameRouting st st' := by
+    {slots : Nat} {room : Nat} {heldSource : List UInt8 → Bool}
+    (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots heldSource) : SameRouting st st' := by
   by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
       (slice p position (limit6 p - position)) e
   · exact (is.2 wrong).2.2.2 ▸ .refl st
   · obtain ⟨x, _, -, -, -, is⟩ := is.1 (not_exists.mp wrong)
-    unfold discardPaths6 at is
+    unfold discardPaths6 echoReplyTooBigPaths6 at is
     grind [cachedTooBig6_routing, SameRouting.refl]
 
 theorem answer6_routes {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
-    {slots : Nat} {room : Nat} (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots) :
+    {slots : Nat} {room : Nat} {heldSource : List UInt8 → Bool}
+    (is : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots heldSource) :
     st'.routes = st.routes := (answer6_routing is).routes
 
 /-- The host event may change the cached routes, or the routers that count as failed. -/

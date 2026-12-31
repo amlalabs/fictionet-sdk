@@ -127,7 +127,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     dsimp only at run
     rw [bind_ok] at run
     refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none .discard [], none,
-      quiet.answered (host' := host) at1 redirect idle message accepted nofun
+      quiet.answered (estimates := q.paths.paths) (host' := host) at1 redirect idle message accepted nofun
         (StepIcmp6Facts.step { upward := rfl, accepted, state_eq := rfl
                                answer := ⟨fun no => absurd error.choose_spec (no _), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ })
         (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl rfl time, .inr ⟨_, _, rfl⟩⟩⟩
@@ -148,7 +148,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   dsimp only at run
   rw [ran, bind_ok, bind_ok] at run
   refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none act owe,
-    selectRoute6 h.routes6 header.source (callNow now), quiet.answered at1 redirect idle message accepted
+    selectRoute6 h.routes6 header.source (callNow now), quiet.answered (estimates := q.paths.paths) at1 redirect idle message accepted
       (fun gw picked => ⟨header.source.bv, by
         have := selectRoute6_longest h.routes6 header.source (callNow now); rwa [picked] at this⟩)
       (StepIcmp6Facts.step

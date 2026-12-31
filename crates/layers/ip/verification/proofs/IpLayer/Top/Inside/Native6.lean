@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V6.Icmp.EchoPathRead
 import IpLayer.Top.Inside.Accept6
 import IpLayer.Top.Routed.Deliver6
 import IpLayer.Top.Routed.Ticks4
@@ -7,7 +8,8 @@ import FictionetLayerIp.Groups.v6_arrive_local
 /-! # An IPv6 packet of the host arrives inside
 
 `v6.arrive_local` takes a packet that the host sent to an address of its own. What becomes of it is a step of
-the rules inside the host. Only the clock of the host moves. -/
+the rules inside the host. The messages owed to the host itself include neither
+an Echo Request nor a Packet Too Big, so only the clock moves. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
@@ -35,11 +37,11 @@ private theorem icmp6_no_transport {cfg : HostConfig} {q' : Whole.State} {t : Na
     cases act <;> first | exact recv | cases recv
   | _ => exact read
 
-/-- **A whole packet with an upper layer, no Echo Request.** -/
+/-- **A whole packet with an upper layer, no Echo Request or Packet Too Big.** -/
 theorem RoutedInv.arrive_local6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (upper : header.tail = .Upper protocol offset) (short : header.end.val ≤ U32.max)
-    (quiet : protocol = 58#u8 → byteAt (wire p.val) offset.val ≠ 128) :
+    (quiet : protocol = 58#u8 → byteAt (wire p.val) offset.val ≠ 128 ∧ byteAt (wire p.val) offset.val ≠ 2) :
     let t := max (callNow now).val s.host.now.val
     let cfg := insideHost (hostConfigTaking (hostOf c e4 e6 g4 g6) ((hostView c e4 e6 r4 r6 s.host).taken header.destination))
     ∃ a host ev out, v6.arrive_local mem s.host now p = ok (a, host) ∧
@@ -80,18 +82,25 @@ theorem RoutedInv.arrive_local6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (n
   by_cases icmp : protocol = 58#u8
   · subst icmp
     obtain ⟨asks, means, delivers⟩ := deliver_icmp6 (mem := mem) (host := s.host) (now := now) (link := .Unicast) decode upper
-    have silent : asks = false := Bool.eq_false_iff.mpr fun is => quiet rfl (means.mp is).1
+    have silent : asks = false := Bool.eq_false_iff.mpr fun is => (quiet rfl).1 (means.mp is).1
     obtain ⟨time, host, tick⟩ := host_tick_val mem s.host now
     have below := inv.nowBelowMax
     have value := tick.eff_val
-    obtain ⟨a, out, act, told, step, up⟩ := v6_icmp_told mem (cfg := cfg) (fun _ => rfl) host q time false
-      (.of_decode decode upper short) within (quiet rfl)
+    have none_ : Reports mem host cfg q time header offset p (fun after paths => after = host ∧ paths = q.paths) := by
+      intro mtu _ read
+      have type := (packet_too_big_type read).1
+      simp only [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop, Nat.add_zero] at type
+      split at type
+      · exact absurd type (quiet rfl).2
+      · cases type
+    obtain ⟨a, out, act, _, _, told, ⟨rfl, rfl⟩, step, up⟩ := v6_icmp_told mem (cfg := cfg) (fun _ => rfl) host q
+      time false (.of_decode decode upper short) within (.inl (quiet rfl).1) ⟨rfl, rfl⟩ none_
     obtain rfl := tick.host_eq
     have late : time.val = t := by rw [value]; show _ = max _ _; rw [callNow_val, max_comm]
     rw [late] at step
     rw [delivers, ite_eq_right (by omega), silent, ite_eq_right (by simp)]
     refine ⟨a, _, _, out, by simpa [tick.run] using told, inv.withNow (now := time) (by omega) (by omega), rfl, rfl, step, .inr ⟨late, act, rfl⟩, ?_,
-      .inr ⟨nofun, kept, within.not_echo (quiet rfl)⟩⟩
+      .inr ⟨nofun, kept, within.not_echo (quiet rfl).1⟩⟩
     cases a with
     | Done => exact .inl ⟨rfl, up⟩
     | Up above => exact .inr ⟨above, rfl, up, fun is => by subst is; exact (icmp6_no_transport step up).elim⟩

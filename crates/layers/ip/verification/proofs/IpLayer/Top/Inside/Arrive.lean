@@ -212,14 +212,14 @@ theorem RoutedAt.arrive_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
     rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩
     exacts [.recv4 named, .icmp4 named]
 
-/-- **A whole IPv6 packet to an address of the host arrives inside**, when it has an upper layer and is no Echo Request.
+/-- **A whole IPv6 packet to an address of the host arrives inside**, when it has an upper layer and is neither an Echo Request nor a Packet Too Big.
 A datagram for a transport comes from an address of the host. -/
 theorem RoutedAt.arrive_inside6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (forward : s.host.now.val ≤ (callNow now).val)
     {header : fictionet_proto_ip.ipv6.Packet} {protocol : U8} {offset : Usize}
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (upper : header.tail = .Upper protocol offset) (short : header.end.val ≤ U32.max)
     (self : st.ToSelf c₀ (callNow now).val (destination6 (wire p.val)))
-    (quiet : protocol = 58#u8 → byteAt (wire p.val) offset.val ≠ 128)
+    (quiet : protocol = 58#u8 → byteAt (wire p.val) offset.val ≠ 128 ∧ byteAt (wire p.val) offset.val ≠ 2)
     (back : protocol ≠ 58#u8 → st.ToSelf c₀ (callNow now).val (source6 (wire p.val))) :
     ∃ a host ev address, Host.arrive_local mem s.host now p = ok (a, host) ∧
       CameInside mem c₀ h s st (callNow now) (.input (.ipv6 (wire p.val) false)) a host ev address ∧

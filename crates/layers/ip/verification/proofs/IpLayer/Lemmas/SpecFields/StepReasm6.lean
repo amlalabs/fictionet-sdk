@@ -211,6 +211,7 @@ structure StepCompleteReasmIcmp6Facts (cfg : HostConfig) (ch : Choices) (q : Sta
   sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   accepted : Accepted6 cfg full 58 position
   answer : Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag (room6 cfg q) full position act owe sent6Frag' paths true q.pmtu6Slots
+    (heldSource := fun src => q.six.held.any (fun a => src == a.1))
   state_eq : q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                            reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
@@ -415,9 +416,9 @@ structure StepReleaseHeldFacts (cfg : HostConfig) (ch : Choices) (q : State) (no
   cache4 : Pmtu4Cache
   mem : (k, r) ∈ q.reasm
   finished : Finished r n z
-  released : if ch.transportValidatedPmtu then paths = q.paths
+  released : if ch.restrictPmtuToTransportOrEchoReply then paths = q.paths
              else HeldReleased (q.cfg6 cfg) q now k r n z paths
-  cache : if ch.transportValidatedPmtu then cache4 = q.pmtu4
+  cache : if ch.restrictPmtuToTransportOrEchoReply then cache4 = q.pmtu4
           else HeldReleasedCache4 cfg ch.timestampOption q now k r n z packet4 cache4
   state_eq : q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            pmtu4 := cache4, held := none }

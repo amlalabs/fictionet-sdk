@@ -1,3 +1,4 @@
+import IpLayer.Top.Routed.Learned6
 import IpLayer.Lemmas.V6.Icmp.EchoWhole6
 import IpLayer.Top.Fragment.Ends6
 import IpLayer.Top.Fragment.Held6
@@ -5,7 +6,7 @@ import IpLayer.Top.Routed.Echo6
 
 /-! # The packet put together from fragments has an ICMPv6 message
 
-An Echo Request is answered, or the ring of owed messages is full. Any other message leaves nothing. -/
+An Echo Request is answered, or the ring of owed messages is full. A Packet Too Big can lower an estimate without leaving a reply. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
@@ -43,23 +44,27 @@ private theorem HeldAt.unanswered (held : HeldAt k entry stx sty) (at_ : RoutedA
     (to_ : destination6 p = natBytes 16 destination.val)
     (accepted : Accepted6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p 58 position)
     (kept : ¬ Dropped6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) sty.q.loopback p) {act : Icmp6Action}
+    {out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {paths : HostPaths}
+    (learned : IpLayerPathReport.Learned6 mem s.host sty.q out paths)
     (answer : Answer6 (sty.q.cfg6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p))) ipChoices now.val sty.q.paths
-      sty.q.sent6 sty.q.sent6Frag (room6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) sty.q) p position act [] sty.q.sent6Frag sty.q.paths true sty.q.pmtu6Slots)
+      sty.q.sent6 sty.q.sent6Frag (room6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) sty.q) p position act [] sty.q.sent6Frag paths true sty.q.pmtu6Slots
+        (heldSource := fun src => sty.q.six.held.any (fun a => src == a.1)))
     (up : ∀ protocol y, act = .toUpperLayer protocol y →
       RecvIcmp6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p .none true)
     (other : ¬ EchoRequest6 (hostConfigTaking h.host (sty.takenFor6 c₀ now p)) p) :
-    Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s s := by
+    Ended6 mem c₀ h now (sty.takenFor6 c₀ now p) stx sty s { s with host := out } := by
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, same, link⟩ := done
-  refine held.ends at_ (.start at_) aged to_ (ev := .completeReasmIcmp6 now.val k p group .none act []) (router := none)
+  refine held.ends (q' := { sty.q with paths }) at_ (.start at_) aged to_ (ev := .completeReasmIcmp6 now.val k p group .none act []) (router := none)
     nofun (by not_sets_host) id rfl rfl rfl
     (fun qx with_ => takenStep_of_plain rfl ⟨entry, n, z, body, code, with_.mem, key, live, fits, finished, bytes, ecn,
-      same, link, ?_, position, sty.q.paths, sty.q.sent6Frag, accepted, ?_, ?_⟩)
-    (fun qx with_ host_ => ?_) (fun _ owed => none_owed owed) at_ rfl clock rfl rfl rfl
+      same, link, ?_, position, paths, sty.q.sent6Frag, accepted, ?_, ?_⟩)
+    (fun qx with_ host_ => ?_) (fun _ owed => none_owed owed) (at_.learned6 learned)
+      (by rw [learned.1]; rfl) (by rw [learned.1]; exact clock) (by rw [learned.1]; rfl) (by rw [learned.2.1]) rfl
   · cases act <;> first | rfl | exact up _ _ rfl
   · rw [with_.state_eq]; exact answer
-  · have after := with_.released
-    rw [with_.state_eq] at after ⊢
-    simpa using after.symm
+  · rw [with_.state_eq]
+    simp
+    exact ⟨by simpa using with_.rest.symm, with_.none_held⟩
   · unfold Reasoned6
     dsimp only [IpNativeRoutedEv.rule, Told6]
     rw [host_, with_.state_eq]
@@ -88,7 +93,6 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       rw [← message.limit]
       omega)
-  have unanswered := fun act => held.unanswered (act := act) at_ clock aged done to_ accepted (kept at_.inv.loopback)
   obtain ⟨read, reads, facts⟩ := v6_message_of_spec header offset made message.long message.fits message.inside
     message.source message.destination message.limit
   have run := v6_echo_whole_reads mem s.host now reads
@@ -97,7 +101,8 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   cases read with
   | none =>
     obtain ⟨error, has⟩ := facts
-    refine ⟨s.host, run, unanswered .discard ⟨fun no => absurd has (no error), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ nofun ?_⟩
+    refine ⟨s.host, run, held.unanswered (act := .discard) at_ clock aged done to_ accepted
+      (kept at_.inv.loopback) at_.inv.unchanged6 ⟨fun no => absurd has (no error), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ nofun ?_⟩
     rintro ⟨position, walk, -, clean, -⟩
     cases place walk
     exact clean error has
@@ -105,26 +110,14 @@ theorem HeldAt.message (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ 
   obtain ⟨clean, -, means⟩ := facts
   by_cases request : ∃ code echo, read = .V6EchoRequest code echo
   case neg =>
-    have other : ∀ {x}, icmp6Meaning (slice (wire made.val) offset.val (limit6 (wire made.val) - offset.val)) = some x →
-        ∀ code ident sequence data, x ≠ .echoRequest code ident sequence data := by
-      rintro x reads code ident sequence data rfl
-      rw [reads] at means
-      cases read with
-      | V6EchoRequest code echo => exact request ⟨code, echo, rfl⟩
-      | V6Unknown => dsimp only at means; split at means <;> cases means
-      | _ => cases means
-    obtain ⟨x, reads⟩ : ∃ x,
-        icmp6Meaning (slice (wire made.val) offset.val (limit6 (wire made.val) - offset.val)) = some x :=
-      Option.ne_none_iff_exists'.mp (icmp6Meaning_ne_none_of_no_error _ _ _ clean)
-    obtain ⟨act, answer, up⟩ := unanswered6 (cfg := hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val)))
-      sty.q
-      now.val clean reads (other reads) quiet
-    refine ⟨s.host, ?_, unanswered act answer up ?_⟩
-    · rw [run]
-      cases read <;> first | rfl | exact absurd ⟨_, _, rfl⟩ request
-    · rintro ⟨position, walk, -, -, _, _, _, _, asks⟩
-      cases place walk
-      exact other asks _ _ _ _ rfl
+    obtain ⟨out, paths, act, applied, learned, answer, up, other⟩ :=
+      unanswered_whole6 mem s.host now message.toPlaced6 reads request quiet at_.inv.unchanged6
+        (at_.inv.reports clock.symm aged rfl rfl rfl message.inside message.limit)
+    refine ⟨out, applied, held.unanswered at_ clock aged done to_ accepted (kept at_.inv.loopback)
+      learned answer up ?_⟩
+    rintro ⟨position, walk, -, -, _, _, _, _, asks⟩
+    cases place walk
+    exact other _ _ _ _ asks
   obtain ⟨type, echo, rfl⟩ := request
   dsimp only at means run
   obtain ⟨host, q, quieted, time, aged', room⟩ := at_.echo_room again clock

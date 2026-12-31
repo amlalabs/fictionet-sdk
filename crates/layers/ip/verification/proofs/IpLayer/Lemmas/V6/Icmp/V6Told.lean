@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V6.Icmp.Reported
 import IpLayer.Lemmas.V6.Base.DecodeRead
 import IpLayer.Lemmas.V6.Icmp.MessageType
 import IpLayer.Lemmas.V6.Icmp.V6MessageOf
@@ -6,7 +7,7 @@ import IpLayer.Effect.Constants
 
 /-! # An ICMPv6 message that is no Echo Request (`v6.icmp`)
 
-The host answers none and stays as it is. What it hands up is what the rules' event hands up, for any host that takes
+Only an Echo Reply quote can change the path estimates. What it hands up is what the rules' event hands up, for any host that takes
 the packet in. -/
 
 open Aeneas Aeneas.Std Result
@@ -67,8 +68,9 @@ theorem v6_icmp_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | some (.V6PacketTooBig mtu) =>
         do let i ← lift (UScalar.cast .Usize mtu)
            if i < v6.MTU_MIN then ok (.Done, host)
-           else do let o1 ← v6.quoted h at_ fragments p
-                   match o1 with | none => ok (.Done, host) | some e => ok (.Up e, host)
+           else do let host1 ← v6.echo_path mem host now h at_ p mtu
+                   let o1 ← v6.quoted h at_ fragments p
+                   match o1 with | none => ok (.Done, host1) | some e => ok (.Up e, host1)
       | some (.V6EchoRequest _ req) =>
         do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
       | some (.V6EchoReply _) => ok (.Done, host)
@@ -117,14 +119,17 @@ theorem valid_error {b : List UInt8} {position : Nat} (header : 40 ≤ b.length)
     rfl
   exact ⟨by unfold ValidChecksum; rw [summed]; exact sum, long, fun _ => not_discovery_of_lt low, .inl low⟩
 
-/-- **A message that is no Echo Request.** Nothing is owed, and neither side changes. -/
+/-- **A message that is no Echo Request.** Nothing is owed. Only the path estimates can change. -/
 theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg : HostConfig}
     (transports : ∀ n, cfg.upper6 n = decide (n ≠ 58 ∧ n ≠ 50 ∧ n ≠ 51))
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (group : Bool) {p : Slice U8}
     {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} (message : Message6 p h at_)
-    (accepted : Accepted6 cfg (wire p.val) 58 at_.val) (other : byteAt (wire p.val) at_.val ≠ 128) :
-    ∃ a out act, v6.icmp mem host now false p = ok (a, host) ∧
-      Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) q ∧
+    (accepted : Accepted6 cfg (wire p.val) 58 at_.val) (other : byteAt (wire p.val) at_.val ≠ 128 ∨
+      ∀ code request, v6.message_of h at_ p ≠ ok (some (.V6EchoRequest code request)))
+    {post : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → HostPaths → Prop}
+    (keep : post host q.paths) (reports : Reports mem host cfg q now h at_ p post) :
+    ∃ a out act after paths, v6.icmp mem host now false p = ok (a, after) ∧ post after paths ∧
+      Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) { q with paths } ∧
       (match a with
         | .Done => out = .none
         | .Up above => ReadUp6 above (.upward out)
@@ -133,16 +138,17 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
   obtain ⟨read, reads, facts⟩ := v6_message_of_spec h at_ p message.long message.fits message.inside message.source
     message.destination message.limit
   have run := v6_icmp_reads mem host now false message reads
-  have step : ∀ {out act}, (match act with | .toUpperLayer _ _ => RecvIcmp6 cfg (wire p.val) out | _ => out = .none) →
+  have step : ∀ {out act paths}, (match act with | .toUpperLayer _ _ => RecvIcmp6 cfg (wire p.val) out | _ => out = .none) →
       Answer6 (q.cfg6 cfg) ipChoices now.val q.paths q.sent6 q.sent6Frag (room6 cfg q)
-          (wire p.val) at_.val act [] q.sent6Frag q.paths
-        (cacheSlots := q.pmtu6Slots) →
-      Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) q := fun up answer =>
+          (wire p.val) at_.val act [] q.sent6Frag paths
+        (cacheSlots := q.pmtu6Slots)
+          (heldSource := fun src => q.six.held.any (fun a => src == a.1)) →
+      Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) { q with paths } := fun up answer =>
     StepIcmp6Facts.step { upward := up, accepted, answer, state_eq := by simp }
   cases read with
   | none =>
     obtain ⟨error, has⟩ := facts
-    exact ⟨.Done, .none, .discard, run, step rfl ⟨fun no => absurd has (no error), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩, rfl⟩
+    exact ⟨.Done, .none, .discard, _, _, run, keep, step rfl ⟨fun no => absurd has (no error), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩, rfl⟩
   | some read =>
   obtain ⟨clean, sum, means⟩ := facts
   have quiet : ∀ {x act refused}, icmp6Meaning m = some x → v6.icmp mem host now false p = ok (.Done, host) →
@@ -152,28 +158,31 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
         (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val))) m x act false
         (hasFragmentHeader6 (wire p.val)) →
       (act = .discard ∨ act = .toIcmpUser x) →
-      ∃ a out act, v6.icmp mem host now false p = ok (a, host) ∧
-        Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) q ∧
+      (∀ mtu quote, x = .packetTooBig mtu quote → deliveredQuotedProtocol6 quote = some 58 →
+        act = .discard ∧ mtu.toNat < ipv6MinMtu) →
+      ∃ a out act after paths, v6.icmp mem host now false p = ok (a, after) ∧ post after paths ∧
+        Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) { q with paths } ∧
         (match a with
           | .Done => out = .none
           | .Up above => ReadUp6 above (.upward out)
           | .Held | .Refused _ => False) := by
-    intro x act refused reads run small allowed silent
-    refine ⟨.Done, .none, act, run, step (by rcases silent with rfl | rfl <;> rfl)
-      ⟨fun _ => ⟨x, refused, reads, small, allowed, ?_⟩, fun ⟨e, has⟩ => absurd has (clean e)⟩, rfl⟩
-    rcases silent with rfl | rfl <;> exact ⟨rfl, rfl, rfl⟩
+    intro x act refused reads run small allowed silent untouched
+    refine ⟨.Done, .none, act, _, _, run, keep, step (by rcases silent with rfl | rfl <;> rfl)
+      (answer_unchanged clean reads small allowed ?_ untouched), rfl⟩
+    rcases silent with rfl | rfl <;> exact fun _ => nofun
   have error : ∀ {x}, icmp6Meaning m = some x → errorQuote6 x = some (m.drop 8) →
       (∀ mtu q, x = .packetTooBig mtu q → ipv6MinMtu ≤ mtu.toNat) →
+      (∀ mtu q, x = .packetTooBig mtu q → deliveredQuotedProtocol6 q ≠ some 58) →
       v6.icmp mem host now false p =
         (do let above ← v6.quoted h at_ false p
             match above with | none => ok (.Done, host) | some e => ok (.Up e, host)) →
-      ∃ a out act, v6.icmp mem host now false p = ok (a, host) ∧
-        Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) q ∧
+      ∃ a out act after paths, v6.icmp mem host now false p = ok (a, after) ∧ post after paths ∧
+        Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out act []) { q with paths } ∧
         (match a with
           | .Done => out = .none
           | .Up above => ReadUp6 above (.upward out)
           | .Held | .Refused _ => False) := by
-    intro x reads about size run
+    intro x reads about size untouched run
     have allowed := error_allowed (cfg := protocolConfig6 cfg) (n := nodeAddresses cfg)
       (source := addr6 (source6 (wire p.val))) (destination := addr6 (destination6 (wire p.val)))
       (fragments := hasFragmentHeader6 (wire p.val)) reads about size
@@ -186,8 +195,8 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
         Whole.Step cfg ipChoices q (.icmp6 now.val (wire p.val) group out (.toUpperLayer protocol x) []) q := by
       intro protocol out selected up
       rw [selected] at allowed
-      refine step up ⟨fun _ => ⟨x, false, reads, nofun, allowed, ?_⟩, fun ⟨e, has⟩ => absurd has (clean e)⟩
-      cases x <;> exact ⟨rfl, rfl, by simp [ipChoices, RfcFormIpReading.ipHostChoices]⟩
+      exact step up (answer_unchanged (refused := false) clean reads nofun allowed (fun _ => nofun)
+        fun mtu quote is icmp => absurd icmp (untouched mtu quote is))
     cases above with
     | some above =>
       obtain ⟨protocol, upper, up⟩ := finds
@@ -198,7 +207,7 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
       have selected : deliveredQuotedProtocol6 (m.drop 8) = some protocol := by
         rw [deliveredQuotedProtocol6_of_upper up.len_ge_40 up.version_6 up.chain_upper, ite_eq_left up.eligible]
       refine ⟨.Up above, .error protocol (error6 (wire p.val) at_.val (some (destination6 (wire p.val))) (m.drop 8) protocol upper),
-        _, run, goes selected ⟨at_.val, accepted, valid_error (wire_length p.val ▸ message.long) sum reads about long, ?_, m.drop 8,
+        _, _, _, run, keep, goes selected ⟨at_.val, accepted, valid_error (wire_length p.val ▸ message.long) sum reads about long, ?_, m.drop 8,
             upper, ?_,
         up.len_ge_40, up.version_6, up.chain_upper, up.eligible, some (destination6 (wire p.val)), rfl, rfl⟩, up.read⟩
       · simp [transports, up.not_icmp, up.not_esp, up.not_ah]
@@ -208,8 +217,9 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
       | none =>
         rw [selected] at allowed
         exact quiet (refused := false) reads run nofun allowed (.inl rfl)
+          fun mtu quote is icmp => absurd icmp (untouched mtu quote is)
       | some protocol =>
-        refine ⟨.Done, .none, _, run, goes selected ?_, rfl⟩
+        refine ⟨.Done, .none, _, _, _, run, keep, goes selected ?_, rfl⟩
         have named := invokingProtocol_of_delivered6 selected
         rintro ⟨position, quote, transport, upper, takes, -, registered, quotes, longer, version, chain, eligible⟩
         obtain rfl : position = at_.val := by
@@ -226,17 +236,18 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
         cases chain
         rw [transports, decide_eq_true_eq] at registered
         exact refused.excluded.elim (by omega) fun no => by rw [eligible] at no; cases no
-  have type : icmpType m ≠ 128 := by
-    intro asks
-    simp only [icmpType, byteAt, m, slice, List.getElem?_take, List.getElem?_drop, Nat.add_zero] at asks
-    split at asks
-    · exact other asks
-    · cases asks
   cases read with
-  | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ => exact error means rfl nofun run
-  | V6EchoRequest _ _ => exact absurd (type_of_meaning means).1 type
+  | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ => exact error means rfl nofun nofun run
+  | V6EchoRequest code request =>
+    rcases other with other | other
+    · have asks := (type_of_meaning means).1
+      simp only [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop, Nat.add_zero] at asks
+      split at asks
+      · exact absurd asks other
+      · cases asks
+    · exact absurd reads (other code request)
   | V6EchoReply _ =>
-    refine quiet (refused := false) means run nofun ?_ (.inr rfl)
+    refine quiet (refused := false) means run nofun ?_ (.inr rfl) nofun
     have other : icmp6NdNoFragmentType (icmpType m) = false := by rw [type_of_meaning means]; decide
     simp [m, Icmp6AllowedAction, Icmp6MessageAction, means, other]
   | V6PacketTooBig mtu =>
@@ -250,20 +261,36 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
       have small : (BitVec.ofNat 32 mtu.val).toNat < ipv6MinMtu := by
         rw [octets]; exact (show mtu.val < 1280 by scalar_tac)
       exact quiet (refused := true) means run (fun _ => ⟨_, _, rfl, .inl small⟩)
-        (by simp [m, Icmp6AllowedAction, means]) (.inl rfl)
-    · refine error means rfl ?_ run
-      rintro _ _ ⟨⟩
-      rw [octets]
-      exact (show 1280 ≤ mtu.val by scalar_tac)
+        (by simp [m, Icmp6AllowedAction, means]) (.inl rfl) (by rintro _ _ ⟨⟩ _; exact ⟨rfl, small⟩)
+    · have large : 1280 ≤ mtu.val := by scalar_tac
+      have report := reports mtu large means
+      by_cases icmp : deliveredQuotedProtocol6 (m.drop 8) = some 58
+      · rw [ite_eq_left icmp] at report
+        obtain ⟨after, paths, learned, left, effect⟩ := report
+        obtain ⟨above, quoted, finds⟩ := v6_quoted_spec h at_ false p message.long message.version message.after
+          message.fits message.inside message.bound message.limit message.source message.destination
+        rw [learned, bind_ok, quoted, bind_ok] at run
+        cases above with
+        | none =>
+          exact ⟨.Done, .none, .discard, _, _, run, left, step rfl (answer_report clean means icmp effect), rfl⟩
+        | some above =>
+          obtain ⟨protocol, upper, up⟩ := finds
+          rw [deliveredQuotedProtocol6_of_upper up.len_ge_40 up.version_6 up.chain_upper, ite_eq_left up.eligible] at icmp
+          exact absurd (Option.some.inj icmp) up.not_icmp
+      · rw [ite_eq_right icmp] at report
+        rw [report, bind_ok] at run
+        refine error means rfl ?_ ?_ run
+        · rintro _ _ ⟨⟩; rw [octets]; exact large
+        · rintro _ _ ⟨⟩; exact icmp
   | V6Unknown kind code =>
     dsimp only at run means
     split at run
     · rename_i low
       rw [ite_eq_left (show kind.val < 128 by scalar_tac)] at means
-      exact error means (by simp [m, errorQuote6, List.drop_drop]) nofun run
+      exact error means (by simp [m, errorQuote6, List.drop_drop]) nofun nofun run
     · rename_i high
       rw [ite_eq_right (show ¬ kind.val < 128 by scalar_tac)] at means
-      refine quiet (refused := false) means run nofun ?_ (.inl rfl)
+      refine quiet (refused := false) means run nofun ?_ (.inl rfl) nofun
       simp [m, Icmp6AllowedAction, Icmp6MessageAction, means, ipChoices, RfcFormIpReading.ipHostChoices]
   | _ => exact absurd means (icmp6Meaning_ne_none_of_no_error _ _ _ clean)
 

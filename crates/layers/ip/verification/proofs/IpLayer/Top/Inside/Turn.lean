@@ -64,7 +64,7 @@ private theorem RoutedAt.arrive_icmp6 (at_ : RoutedAt mem c₀ h s st) (forward 
   obtain ⟨whole, quiet⟩ := own.answer icmp
   obtain ⟨header, offset, decode, upper, there, short⟩ := decode6_upper (protocol := 58#u8) whole icmp (by decide)
   obtain ⟨a, host, ev, address, run, came, other⟩ :=
-    at_.arrive_inside6 forward decode upper short self (fun _ => there ▸ quiet.1) (absurd rfl ·)
+    at_.arrive_inside6 forward decode upper short self (fun _ => there ▸ quiet) (absurd rfl ·)
   exact ⟨a, host, ev, address, run, came, came.brings_error (other rfl) nofun fun _ _ is => by cases is; exact ⟨icmp, quiet.2⟩⟩
 
 /-- A message owed that has not begun to leave is a plain packet. -/

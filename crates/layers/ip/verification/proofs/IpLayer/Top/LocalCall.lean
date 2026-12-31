@@ -1,3 +1,4 @@
+import IpLayer.Top.LocalPaths
 import IpLayer.Effect.Settled.Host
 import IpLayer.Lemmas.FitsPath6
 import IpLayer.Lemmas.Arrive.ClockMoves
@@ -161,36 +162,31 @@ theorem _root_.IpLayerTop.arrive_local_rests {packet : Slice U8} {answer}
     Rests now h h' (answer = .Done ∧ LearnedFrom (wire packet.val) h') ∧ h'.limit4 = h.limit4 :=
   ⟨(arrive_local_moves run).rests, (arrive_local_moves run).limit4⟩
 
-/-- What paths take is as before a packet of the host's own arrived. -/
-theorem _root_.IpLayerTop.arrive_local_paths {packet : Slice U8} {answer}
-    (run : Host.arrive_local mem h now packet = ok (answer, h')) : paths6 h' = paths6 h :=
-  congrArg (fun s => (s.1, s.2.2.2.2.2.2.2.2.2.2)) (arrive_local_moves run).settings
-
 /-- A refusal moves the clock, and writes only what the host owes. -/
 private theorem refused_local_owes {why} (run : Host.refused_local mem h now why = ok h') :
-    ∃ t, HostMoves now h t ∧ h' = withOwed t (hostOwed h') := by
+    ∃ t, HostMoves now h t ∧ paths6 t = paths6 h ∧ h' = withOwed t (hostOwed h') := by
   walk run h'
   unfold Host.refused_local
   answer_steps
   all_goals first
-    | exact ⟨_, .refl h, rfl⟩
-    | exact fun _ ran => ⟨_, (host_tick_moves (by assumption)).1,
+    | exact ⟨_, .refl h, rfl, rfl⟩
+    | exact fun _ ran => ⟨_, (host_tick_moves (by assumption)).1, tick_paths6 (by assumption),
         owes (v6_refused_owed (clock := host_tick_reached (by assumption)) ..) ran⟩
-    | exact fun _ ran => ⟨_, (host_tick_moves (by assumption)).1,
+    | exact fun _ ran => ⟨_, (host_tick_moves (by assumption)).1, tick_paths6 (by assumption),
         owes (v4_refused_owed (clock := host_tick_reached (by assumption)) ..) ran⟩
 
 theorem _root_.IpLayerTop.refused_local_rests {why} (run : Host.refused_local mem h now why = ok h') :
     Rests now h h' False := by
-  obtain ⟨_, moves, same⟩ := refused_local_owes run
+  obtain ⟨_, moves, -, same⟩ := refused_local_owes run
   rw [same]
   exact moves.rests.write rfl rfl rfl rfl rfl ⟨rfl, rfl⟩
 
 /-- What paths take is as before the refusal. -/
 theorem _root_.IpLayerTop.refused_local_paths {why} (run : Host.refused_local mem h now why = ok h') :
     paths6 h' = paths6 h := by
-  obtain ⟨_, moves, same⟩ := refused_local_owes run
+  obtain ⟨_, -, paths, same⟩ := refused_local_owes run
   rw [same]
-  exact congrArg (fun s => (s.1, s.2.2.2.2.2.2.2.2.2.2)) moves.settings
+  exact paths
 
 theorem _root_.IpLayerTop.path_too_big_local_rests {told} (run : Host.path_too_big_local mem h now told = ok h') :
     Rests now h h' False := by

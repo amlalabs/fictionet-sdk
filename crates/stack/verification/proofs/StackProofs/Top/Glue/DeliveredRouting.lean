@@ -70,7 +70,9 @@ theorem delivered_paths (run : tx.deliver_local_packet above im.mem host upper n
     (datagram : ∀ {a taken}, fictionet_layer_ip.Host.arrive_local (StackEffect.Tx.ipMem im) host now packet = ok (a, taken) →
       ∃ protocol d, a = .Up (.Upward (.Transport protocol d))) :
     IpLayerFrontFitting.paths6 last = IpLayerFrontFitting.paths6 host :=
-  delivered_keeps IpLayerFrontFitting.paths6 run (fun ran => ⟨arrive_local_paths ran, .inl (datagram ran)⟩) refused_local_paths
+  delivered_keeps IpLayerFrontFitting.paths6 run (fun ran => by
+    obtain ⟨protocol, d, up⟩ := datagram ran
+    exact ⟨arrive_local_paths ran (by rw [up]; nofun), .inl ⟨protocol, d, up⟩⟩) refused_local_paths
 
 #print axioms delivered_routing
 #print axioms delivered_paths

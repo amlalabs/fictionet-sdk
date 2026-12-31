@@ -1,3 +1,4 @@
+import IpLayer.Top.Routed.Learned6
 import IpLayer.Top.Routed.Deliver6
 
 /-! # An ICMPv6 message that is no Echo Request arrives -/
@@ -12,8 +13,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-/-- **Any other ICMPv6 message in a whole IPv6 packet arrives.** The host answers none of them. It is dropped, or it
-is an error that goes to the transport it quotes, and then the call hands that up. -/
+/-- **Any other ICMPv6 message in a whole IPv6 packet arrives.** The host sends no reply. It can lower an estimate for a quoted Echo Reply or hand an error to a transport. -/
 theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st)
     (now : U64) (forward : s.host.now.val ≤ (callNow now).val) (p : Slice U8) (group : Bool)
@@ -32,13 +32,20 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
     ⟨s1, host, q, at1, redirect, idle, message, accepted, quiet, ⟨time, aged, -, run⟩ | ⟨asks, -⟩⟩
   · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, .inl rfl⟩⟩
   on_goal 2 => exact absurd asks.1 other
-  obtain ⟨a, out, act, ran, step, told⟩ := v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
-    (callNow now) group message accepted other
+  obtain ⟨a, out, act, after, paths, ran, learned, step, told⟩ :=
+    v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
+      (callNow now) group message accepted (.inl other) quiet.left.inv.unchanged6
+      (quiet.left.inv.reports time.symm aged rfl rfl rfl message.inside message.limit)
   rw [ran, bind_ok] at run
-  have none_ : ({ q with owed := q.owed ++ [] } : Whole.State) = q := by simp
-  refine ⟨a, { s1 with host }, { st with q }, _, .icmp6 (callNow now).val (wire p.val) group out act [], none, run,
-    quiet.answered (host' := host) at1 redirect idle message accepted nofun (by rw [none_]; exact step)
-      (fun request => (accepted.not_echo other request).elim) (by simp) (by rw [none_]; exact quiet.left) rfl rfl time, by simp, ?_⟩
+  have left := quiet.left.learned6 learned
+  have shape := learned.2.1
+  generalize paths.paths = estimates at shape
+  subst shape
+  refine ⟨a, { s1 with host := after }, { st with q }, _, .icmp6 (callNow now).val (wire p.val) group out act [], none, run,
+    quiet.answered (host' := after) (estimates := estimates) (fragmented := q.sent6Frag) at1 redirect idle
+      message accepted nofun (by simpa [hostConfigWithStatic] using step)
+      (fun request => (accepted.not_echo other request).elim) (by simp) (by simpa only [List.append_nil] using left)
+      (by rw [learned.1]; rfl) (by rw [learned.1]; rfl) (by rw [learned.1]; exact time), by simp, ?_⟩
   cases a with
   | Done => cases told; exact .inl ⟨rfl, .inr ⟨act, rfl⟩⟩
   | Up above =>

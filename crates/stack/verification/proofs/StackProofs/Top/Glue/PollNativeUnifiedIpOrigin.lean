@@ -17,8 +17,8 @@ private theorem _root_.IpLayerTop.InsideMove.host {c : Config} {st : IpEvolvedSt
     {taken : TakenAddress} {start : InsideStart} {q : Whole.State} (move : InsideMove c st now ev taken start q)
     (plain : sendsError6 ev = false) :
     let hosts := Whole.Hosts.fixed (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c) taken)))
-    Whole.HostStepAnyIds4 hosts IpLayerHost.ipChoices { start.state st.q with six := hosts.six₀ } ev
-      { q with sent4 := (start.state st.q).sent4 ++ q.sent4, six := hosts.six₀ } := by
+    Whole.HostStepAnyIds4 hosts IpLayerHost.ipChoices { start.state st.q with six := (start.state st.q).six.onlyHeld } ev
+      { q with sent4 := (start.state st.q).sent4 ++ q.sent4, six := (start.state st.q).six.onlyHeld } := by
   have ordinary : ¬ ev.Reconfig := by
     have about := move.about
     cases ev <;> first | exact id | exact False.elim (about.elim (absurd rfl) (absurd rfl))

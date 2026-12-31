@@ -49,7 +49,8 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List
           (∀ (q : Whole.State) now st sent6 sent6Frag,
             Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
                 (wire unit.val) pos
-              (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+              (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots
+                (heldSource := fun src => q.six.held.any (fun a => src == a.1))) ∧
           Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
   cases dec with
@@ -203,7 +204,8 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
                       (∀ (q : Whole.State) now st sent6 sent6Frag,
                         Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (room6 (hostOf c e4 e6 g4 g6) q) (wire unit.val) pos
-                          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+                          (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots
+                            (heldSource := fun src => q.six.held.any (fun a => src == a.1))) ∧
                       Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hheq
               obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim hsrc_eq hdst_eq
@@ -278,8 +280,16 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List
                     hq40, hqv6, hcu0, eligible, some (destination6 (wire unit.val)), rfl, rfl⟩
                 refine ⟨some u, hou_ok, Or.inr ⟨at_.val, _, pr_q, x, hacc58, hrec, hread,
                   fun q now st sent6 sent6Frag => ?_, hx, hno_err⟩⟩
-                refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact pr_q selected, ?_⟩,
+                refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), ?_, ?_⟩,
                   fun ⟨e, he⟩ => absurd he (hno_err e)⟩
+                · have allowed := hact pr_q selected
+                  cases x with
+                  | packetTooBig mtu quote =>
+                    have same : quote = mm.drop 8 := Option.some.inj hxq
+                    simp [same, selected, hne58_q]
+                    rw [same] at allowed
+                    exact allowed
+                  | _ => exact allowed
                 cases x <;> exact ⟨rfl, rfl, by simp [ipChoices, RfcFormIpReading.ipHostChoices]⟩
             have hnd_lt128 : ∀ k, k < 128 → icmp6NdNoFragmentType k = false := by
               intro k hk; unfold icmp6NdNoFragmentType

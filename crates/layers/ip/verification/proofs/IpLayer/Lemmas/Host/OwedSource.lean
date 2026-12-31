@@ -528,7 +528,8 @@ theorem answer6_reply {c : HostConfig} {ch : Choices} {now : Nat} {st st' : Host
     {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
-    {had : Bool} {slots : Nat} {room : Nat} (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots)
+    {had : Bool} {slots : Nat} {room : Nat} {heldSource : List UInt8 → Bool}
+    (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots heldSource)
     (member : f ∈ owe) : ∃ limit out ident, Icmp6EchoReplyFor (protocolConfig6 c) (nodeAddresses c) (addr6 (source6 p))
       (addr6 (destination6 p)) (slice p position (limit6 p - position)) out ∧ Carries6Reply c limit out owe ident := by
   have some_ : owe ≠ [] := List.ne_nil_of_mem member
@@ -543,6 +544,7 @@ theorem answer6_reply {c : HostConfig} {ch : Choices} {now : Nat} {st st' : Host
       have echoes : Icmp6MessageAction (protocolConfig6 c) ch.recognizes6 (nodeAddresses c)
           (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position))
           x (.reply out) false had := by
+        split_ifs at allowed
         unfold Icmp6AllowedAction at allowed
         split at allowed
         · split at allowed
@@ -569,7 +571,8 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
     {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
     {had : Bool} {slots : Nat} (formed : WellFormed6 p) (addressed : Addressed6 cfg p)
     (same : nodeAddresses c = nodeAddresses cfg)
-    {room : Nat} (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots) :
+    {room : Nat} {heldSource : List UInt8 → Bool}
+    (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots heldSource) :
     ∀ f ∈ owe, Sent6 cfg f := by
   intro f member
   obtain ⟨_, out, _, echo, carries⟩ := answer6_reply answer member

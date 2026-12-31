@@ -36,10 +36,12 @@ theorem answer6_up_withTaken6 {taken : TakenAddress} {q : Whole.State} {now : Na
     {pos pr : Nat} {x : Icmp6Message}
     (answer : Answer6 (q.cfg6 (hostOf c' e4 (withTaken6 e6 taken) g4 g6)) ipChoices now st sent6
       sent6Frag (room6 (hostOf c' e4 (withTaken6 e6 taken) g4 g6) q) p pos (.toUpperLayer pr x)
-          [] sent6Frag st true q.pmtu6Slots) :
+          [] sent6Frag st true q.pmtu6Slots
+            (heldSource := fun src => q.six.held.any (fun a => src == a.1))) :
     Answer6 (q.cfg6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices now st sent6
       sent6Frag (room6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) q) p pos (.toUpperLayer pr x)
-          [] sent6Frag st true q.pmtu6Slots := by
+          [] sent6Frag st true q.pmtu6Slots
+            (heldSource := fun src => q.six.held.any (fun a => src == a.1)) := by
   obtain ⟨whole, wrong⟩ := answer
   refine ⟨fun none => ?_, wrong⟩
   obtain ⟨y, refused, meaning, small, action, rest⟩ := whole none
@@ -79,7 +81,8 @@ theorem v6_held_taking {taken : TakenAddress}
           ReadUp6 u (.upward out) ∧
           (∀ (q : Whole.State) now st sent6 sent6Frag,
             Answer6 (q.cfg6 wide) ipChoices now st sent6 sent6Frag (room6 wide q) (wire unit.val) pos
-              (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
+              (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots
+                (heldSource := fun src => q.six.held.any (fun a => src == a.1))) ∧
           Icmp6Reads (wire unit.val) pos x) := by
   dsimp only
   have same {protocol pos : Nat} := accepted6_withTaken6 (c' := c') accepted loopback (protocol := protocol)

@@ -24,6 +24,7 @@ structure V6EchoAnswered
     (fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)) : Prop where
   answer : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag (room6 (hostOf c e4 e6 g4 g6) q)
             (wire p.val) at_.val act owe fragmented q.paths hadFrag q.pmtu6Slots
+              (heldSource := fun src => q.six.held.any (fun a => src == a.1))
   alone : ∀ protocol message, act ≠ .toUpperLayer protocol message
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented }
 

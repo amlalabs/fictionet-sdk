@@ -35,26 +35,29 @@ theorem step_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
-/-- No rule of `Step` reads the IPv6 addresses and router of the state: a step is one with any others too. -/
+/-- An IPv6 answer reads the held addresses. The rest of the address table can be replaced. -/
 theorem step_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev}
-    (step : Step cfg ch q e q') (six : Six) : Step cfg ch { q with six } e { q' with six } := by
+    (step : Step cfg ch q e q') (six : Six) (held : six.held = q.six.held) :
+    Step cfg ch { q with six } e { q' with six } := by
   have same := step_six step
   cases q
   cases q'
   subst same
+  dsimp only at held
   cases e
   all_goals
-    simp [Step, State.owe, State.cfg6, room6, Aged, FragDrop4, FragDrop6, Queued6, PathReported, HeldReleased,
+    simp [held, Step, State.owe, State.cfg6, room6, Aged, FragDrop4, FragDrop6, Queued6, PathReported, HeldReleased,
       HeldReleasedCache4] at step ⊢
     exact step
 
 /-- A step with other IPv6 addresses and router in the state is one with the state's own. -/
 theorem step_of_set_six {cfg : HostConfig} {ch : Choices} {q q' : State} {e : Ev} {six : Six}
-    (step : Step cfg ch { q with six } e { q' with six }) (same : q'.six = q.six) : Step cfg ch q e q' := by
+    (step : Step cfg ch { q with six } e { q' with six }) (same : q'.six = q.six)
+    (held : six.held = q.six.held) : Step cfg ch q e q' := by
   cases q
   cases q'
   subst same
-  exact step_set_six step _
+  exact step_set_six step _ held.symm
 
 /-- The calls that set the host's loopback setting, IPv4 reassembly timeout and
 IPv4 default gateway. -/

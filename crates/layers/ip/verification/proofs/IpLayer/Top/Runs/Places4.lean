@@ -38,7 +38,7 @@ theorem places4_same {H H' : Hosts} {ch : Choices} {q₁ q₁' : State} {e : Ev}
 /-- A step that does not set the host keeps the places, whatever its configuration. -/
 theorem places4_plain {H : Hosts} {cfg : HostConfig} {ch : Choices} {e : Ev} (ordinary : ¬ e.Reconfig)
     (step : StepAnyIds4 cfg ch q e q') (inv : Places4 ch q a) : Places4 ch q' (a.next H ch q e q') := by
-  let fixed (q : State) : State := { q with six := (Hosts.fixed cfg).six₀ }
+  let fixed (st : State) : State := { st with six := q.six.onlyHeld }
   have kept : Places4 ch (fixed q') (a.next (.fixed cfg) ch (fixed q) e (fixed q')) :=
     places4_step (keeps := fun _ _ => True) (q := fixed q) inv ⟨step.hostFixed ordinary, rfl, fun _ => trivial⟩
   exact places4_same kept ordinary rfl rfl rfl rfl

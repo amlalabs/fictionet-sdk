@@ -474,7 +474,7 @@ theorem heldThen_v6_entries
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
     have hnge_idx : ¬ (hd.idx >= s.reasm.count) := by have := hd.idxLt; scalar_tac
     simp only [hd.holdingEq, hnge_idx, ↓reduceIte, hss, bind_ok, hidx_ok, hd.unitOk, hv6_sl, hcast_sl, hd.heldOk]
-  -- Under `transportValidatedPmtu`, releasing a held IPv6 datagram leaves the
+  -- Under `restrictPmtuToTransportOrEchoReply`, releasing a held IPv6 datagram leaves the
   -- host and its PMTU table unchanged.
   obtain ⟨ev_comp, u', hstep_comp, hcomp_bel, hcomp_abv, hcomp_up, hcomp_dwn, hcomp_tm,
       hcomp_silent, hru_comp, hstep_drop, htr6_opt⟩ :

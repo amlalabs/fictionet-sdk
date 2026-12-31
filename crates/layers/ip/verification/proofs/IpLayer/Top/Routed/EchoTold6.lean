@@ -91,6 +91,7 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
     Answer6 (q.cfg6 cfg) ipChoices s.host.now.val q.paths q.sent6 q.sent6Frag (room6 cfg q)
         (wire p.val) offset.val act owe
       fragmented q.paths fragments q.pmtu6Slots
+        (heldSource := fun src => q.six.held.any (fun a => src == a.1))
   alone : ∀ protocol message, act ≠ .toUpperLayer protocol message
   sent : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of (router6 c r6 header.source s.host.now) e6 header.source)
       header.source f
@@ -143,7 +144,8 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (room : q.mes
         (act = .discard ∧ owe = [] ∧ fragmented = q.sent6Frag ∧
           (v6IsMulticast header.destination.val = true ∨ header.source.val = 0))) →
       Answer6 (q.cfg6 cfg) ipChoices s.host.now.val q.paths q.sent6 q.sent6Frag (room6 cfg q) (wire p.val) offset.val act
-        owe fragmented q.paths fragments q.pmtu6Slots := by
+        owe fragmented q.paths fragments q.pmtu6Slots
+          (heldSource := fun src => q.six.held.any (fun a => src == a.1)) := by
     intro act owe fragmented why
     refine ⟨fun _ => ⟨_, false, means, nofun, ⟨means, ?_⟩, ?_⟩, fun ⟨e, has⟩ => absurd has (clean e)⟩
     · rw [ite_eq_right (by rw [← m_, type]; exact fun both => absurd both.2 (by decide)), from_, to_, addr6_natBytes, addr6_natBytes]
