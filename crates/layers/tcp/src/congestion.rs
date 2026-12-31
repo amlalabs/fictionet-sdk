@@ -22,9 +22,10 @@ pub struct Congestion {
     /// In fast recovery (section 3.2).
     pub(crate) recovery: Recovery,
     /// SND.NXT when congestion avoidance last raised cwnd: the next raise
-    /// waits for an ACK at or past it, so cwnd grows once per RTT there
-    /// (section 3.1, "SHOULD increment cwnd per equation (2) once per RTT";
-    /// "MUST NOT be increased by more than SMSS bytes per RTT").
+    /// waits for an ACK that finds SND.UNA at or past it, so one of a segment
+    /// sent after the raise, and cwnd grows once per RTT there (section 3.1,
+    /// "SHOULD increment cwnd per equation (2) once per RTT"; "MUST NOT be
+    /// increased by more than SMSS bytes per RTT").
     pub(crate) round_end: u64,
     /// RFC 6582 `recover`: the highest sequence number transmitted when fast
     /// retransmit was last entered or the retransmission timer last expired
