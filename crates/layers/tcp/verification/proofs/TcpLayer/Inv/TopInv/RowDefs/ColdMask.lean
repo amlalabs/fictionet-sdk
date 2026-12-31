@@ -28,8 +28,7 @@ def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   (match row.congestion.recovery with | .Fast | .Timeout => true | .None => false) ||
   ((match row.state with | .Closed | .Listen | .SynSent => false | _ => true) &&
     (row.send.window == 0#u64)) ||
-  (0 < row.early.len.val) ||
-  (match row.settings.algorithm with | .Reno => false | .Cubic => true)
+  (0 < row.early.len.val)
 
 /-- Hot-line `COLD_RX` condition matching `Conn::refresh_cold_mask`
 (`crates/layers/tcp/src/conn.rs`). -/
