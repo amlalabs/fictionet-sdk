@@ -43,7 +43,7 @@ theorem TellsOne.kept {o : Offsets} {s : Settings} {r more : Records} {g told : 
     · exact congrArg Program.kept tt.2.2
   case tcpConnect h remote from_ answer =>
     rcases answer with ⟨⟨⟩⟩ | e
-    · obtain ⟨-, c, n, source, port, -, -, -, -, rfl, -⟩ := tt
+    · obtain ⟨-, c, n, source, port, -, -, -, -, -, rfl, -⟩ := tt
       rfl
     · exact congrArg Program.kept tt.2.1
   case udpBind h at_ answer =>

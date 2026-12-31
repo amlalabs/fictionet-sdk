@@ -52,7 +52,7 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
     (set' := (before.withTcp next).sockets) minted row entries entries' length others epoch
   have told_ := tells.1
   rw [shown.said] at told_
-  obtain ⟨-, _, _, _, _, once, -, -, -, toldIs, runs⟩ := told_
+  obtain ⟨-, _, _, _, _, once, -, -, -, -, toldIs, runs⟩ := told_
   exact stands.keeps_opened (listens := none) reached (by exact named) made.grew stands.tableFrom made made.1.within shown tells clock rfl (.refl g)
     stands.program.tcpTable (.refl _ _) split rfl onRow
     (fun c mem => TcpUnopened.onRow <| tcpUnopened_iff.mpr <|

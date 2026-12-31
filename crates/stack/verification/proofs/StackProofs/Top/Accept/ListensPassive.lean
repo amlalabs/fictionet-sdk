@@ -61,7 +61,7 @@ private theorem TellsOne.listening {step : Step} (tells : TellsOne o s r more g 
     · exact .inl (tcp.2.2 ▸ ⟨listens, has⟩)
   case tcpConnect _ _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, -, -, -, -, rfl, -⟩ := tcp
+    · obtain ⟨-, _, _, _, _, -, -, -, -, -, rfl, -⟩ := tcp
       exact .inl (listening_of_stopped listens has)
     · exact .inl (tcp.2.1 ▸ ⟨listens, has⟩)
   all_goals

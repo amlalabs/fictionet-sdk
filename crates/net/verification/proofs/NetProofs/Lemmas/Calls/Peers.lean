@@ -37,11 +37,14 @@ theorem peer_of_good {a : addresses.Address} (good : sockets.tcp_calls.bad_remot
   | V4 a =>
     simp only [lift, Std.bind_ok, Result.ok.injEq, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
       decide_eq_false_iff_not] at good
-    rintro (zero | ones | ⟨o, first, group⟩)
+    rintro (zero | ones | linkLocal | ⟨o, first, group⟩)
     · obtain rfl := all_octets zero
       exact absurd good (by decide)
     · obtain rfl := all_octets ones
       exact absurd good (by decide)
+    · have value := u32_from_be_bytes_val a
+      rw [show wire a.val = [169, 254, 255, 255] from beq_iff_eq.mp linkLocal] at value
+      exact good.2 (UScalar.eq_of_val_eq (value.trans (by rw [IpEffect.link_local_broadcast_eq]; decide)))
     · have value := first_octet (wire a.val) 3
       rw [← u32_from_be_bytes_val, byteAt_wire _ _ (by simp)] at value
       rw [List.getElem_of_getElem? first |>.2] at value

@@ -6,7 +6,7 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpState,
 };
-use fictionet_layer_ip::Memory as IpMemory;
+use fictionet_layer_ip::{LINK_LOCAL_BROADCAST, Memory as IpMemory};
 
 use super::tcp::{
     CloseError, ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of,
@@ -308,9 +308,9 @@ impl<TM: TcpMemory> TcpSockets<TM> {
 
 /// Whether `remote` is one no connection may be opened to (RFC 9293 MUST-46):
 /// in 0.0.0.0/8 or 127.0.0.0/8, where no datagram may go over the network
-/// (RFC 1122 3.2.1.3 (b) and (g)), IPv4 multicast or limited broadcast, or
-/// the unspecified, the loopback (RFC 4291 2.5.3) or a multicast address of
-/// IPv6.
+/// (RFC 1122 3.2.1.3 (b) and (g)), IPv4 multicast, limited broadcast or the
+/// broadcast address of the Link-Local prefix (RFC 3927 2.6.2), or the
+/// unspecified, the loopback (RFC 4291 2.5.3) or a multicast address of IPv6.
 const fn bad_remote(remote: Address) -> bool {
     match remote {
         Address::V4(o) => {
@@ -319,6 +319,7 @@ const fn bad_remote(remote: Address) -> bool {
                 | ((0x7f00_0000 <= d) & (d < 0x8000_0000))
                 | ((0xe000_0000 <= d) & (d < 0xf000_0000))
                 | (d == 0xffff_ffff)
+                | (d == LINK_LOCAL_BROADCAST)
         }
         Address::V6(o) => {
             let d = u128::from_be_bytes(o);

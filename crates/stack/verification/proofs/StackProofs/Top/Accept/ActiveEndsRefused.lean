@@ -22,31 +22,18 @@ variable {im : IpMemory} {stack : stackOn! lm im}
 
 open StackGlue.Poll
 
-/-- An address `bad_remote` refuses is one no connection goes to. -/
-theorem noRemote_of_bad_remote {a : addresses.Address} (run : sockets.tcp_calls.bad_remote a = ok true) :
-    NoRemote a := by
-  unfold sockets.tcp_calls.bad_remote at run
+/-- `bad_remote` refuses exactly the addresses no connection goes to. -/
+theorem bad_remote_iff {a : addresses.Address} : sockets.tcp_calls.bad_remote a = ok true ↔ NoRemote a := by
   cases a with
   | V4 octets =>
-    simp only [lift, Std.bind_ok] at run
-    have bad := Library.ok_inj run
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at bad
-    unfold NoRemote
-    dsimp only
-    generalize core.num.U32.from_be_bytes octets = d at bad ⊢
-    have bad : ((d.val < 16777216 ∨ 2130706432 ≤ d.val ∧ d.val < 2147483648) ∨
-        3758096384 ≤ d.val ∧ d.val < 4026531840) ∨ d.val = 4294967295 := by scalar_tac
-    omega
+    simp only [sockets.tcp_calls.bad_remote, NoRemote, lift, Std.bind_ok, ok.injEq, Bool.or_eq_true, Bool.and_eq_true,
+      decide_eq_true_eq, IpEffect.link_local_broadcast_eq, IpLayerV4.linkLocalBroadcast4_natBytes]
+    generalize core.num.U32.from_be_bytes octets = d
+    scalar_tac
   | V6 octets =>
-    simp only [lift, Std.bind_ok] at run
-    have bad := Library.ok_inj run
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at bad
-    unfold NoRemote
-    dsimp only
-    generalize core.num.U128.from_be_bytes octets = d at bad ⊢
-    have bad : d.val ≤ 1 ∨ 338953138925153547590470800371487866880 ≤ d.val := by scalar_tac
-    have high : d.val < 2 ^ 128 := d.hBounds
-    omega
+    simp only [sockets.tcp_calls.bad_remote, NoRemote, lift, Std.bind_ok, ok.injEq, Bool.or_eq_true, decide_eq_true_eq]
+    generalize core.num.U128.from_be_bytes octets = d
+    scalar_tac
 
 theorem unspecified_of_run {a : addresses.Address} (run : sockets.udp_calls.unspecified a = ok true) :
     Unspecified a := by
@@ -115,7 +102,7 @@ private theorem refused_of_tests {source : addresses.Address} {e : sockets.tcp.C
     cases Library.ok_inj run
     rcases Bool.or_eq_true_iff.mp why with zero | rfl
     · exact .remote (.inr (.inr (of_decide_eq_true zero)))
-    · exact .remote (.inl (noRemote_of_bad_remote badRun))
+    · exact .remote (.inl (bad_remote_iff.mp badRun))
   next =>
   obtain ⟨way, wayRun, run⟩ := Library.bind_ok_inv run
   cases way <;> cases Library.ok_inj run

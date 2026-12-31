@@ -59,7 +59,9 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   have addressing : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads _).addressing.symm.trans shown.addressing)).symm.trans
       (by rw [context])
-  refine ⟨_, held, _, nm, source, port, once, ?_, ?_, ⟨slot, rfl⟩, rfl, runs⟩ <;> rw [addressing]
+  have away : ¬ NoRemote remote.address := fun no =>
+    Bool.false_ne_true (Library.ok_inj ((StackEffect.active_ends_passed ends).2.1.symm.trans (bad_remote_iff.mpr no)))
+  refine ⟨_, held, _, nm, source, port, once, ?_, away, ?_, ⟨slot, rfl⟩, rfl, runs⟩ <;> rw [addressing]
   · exact connectsTo_of_active_ends ends
       (fun picked => holdsNow_of_ipHas stands.reached (ipHas_of_picked stands.reached (source_for_iff.mp picked)))
       (fun is => (chosen is).elim (fun ⟨_, drew⟩ => draw_port_ne_zero drew) fun ⟨_, next⟩ => next_ephemeral_ne_zero next) fixed

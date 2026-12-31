@@ -257,7 +257,7 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
       exact held.trans asked_here
   have tcp₃ := tells₃.1.1
   rw [callC] at tcp₃
-  obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, _, ⟨_, is⟩, is₃, _⟩ := tcp₃
+  obtain ⟨has, call, nm, source, port, _, ⟨_, address, port', ports, addr, family, some_, fixed⟩, _, _, ⟨_, is⟩, is₃, _⟩ := tcp₃
   rw [ports] at is
   injection is with _ sameA sameP
   subst sameA sameP

@@ -127,7 +127,7 @@ private theorem TellsOne.connects_local {step : Step} (tells : TellsOne o s r mo
   cases call
   case tcpConnect h remote from_ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, once, connects, -, ⟨_, rfl⟩, -⟩ := tcp
+    · obtain ⟨-, _, _, _, _, once, connects, -, -, ⟨_, rfl⟩, -⟩ := tcp
       cases (once.eq_of_mem opened).1
       obtain ⟨_, _, _, sameCall, fromSource, -⟩ := connects
       cases sameCall

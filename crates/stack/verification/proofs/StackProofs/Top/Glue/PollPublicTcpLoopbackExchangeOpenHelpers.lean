@@ -319,7 +319,7 @@ theorem loopback_active_ends (cx : iface.context.Context)
   have hBad : sockets.tcp_calls.bad_remote (.V4 loopbackIpv4Octets) = ok false := by
     unfold sockets.tcp_calls.bad_remote
     simp only [lift, Std.bind_ok, loopback_ipv4_u32]
-    unfold bareIpLoopbackCidr; rfl
+    unfold bareIpLoopbackCidr fictionet_layer_ip.LINK_LOCAL_BROADCAST; rfl
   rw [hUnspec, Std.bind_ok, ite_eq_right (by decide), hBad, Std.bind_ok]
   have way : Stack.reaches lm.mem im.mem stack (.V4 loopbackIpv4Octets) (.V4 loopbackIpv4Octets) = ok true := by
     simp only [Stack.reaches, lift, Std.bind_ok, loopback_ipv4_u32, fictionet_layer_ip.Host.reaches4]

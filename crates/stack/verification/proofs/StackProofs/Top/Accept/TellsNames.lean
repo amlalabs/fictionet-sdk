@@ -60,7 +60,7 @@ private theorem TellsOne.sameUdp {step : Step} (tells : TellsOne o s r more g to
     | Ok _ => obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.2
   | tcpConnect _ _ _ answer => cases answer with
-    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    | Ok _ => obtain ⟨-, _, _, _, _, -, -, -, -, -, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
     | Err _ => exact same tcp.2.1
   | tcpClose _ answer => cases answer with
     | closed => obtain ⟨-, rfl, -⟩ := tcp; exact ⟨⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩

@@ -19,7 +19,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::LINK_LOCAL_BROADCAST]
-    Source: 'crates/layers/ip/src/lib.rs' -/
+    Source: 'crates/layers/ip/src/lib.rs'
+    Visibility: public -/
 @[global_simps, irreducible]
 def LINK_LOCAL_BROADCAST : Std.U32 := 2852061183#u32
 

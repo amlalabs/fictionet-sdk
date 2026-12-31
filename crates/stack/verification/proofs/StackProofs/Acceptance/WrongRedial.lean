@@ -88,7 +88,7 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
       exact held.trans held₂
     have tcpC := tellsC.1.1
     rw [callC] at tcpC
-    obtain ⟨_, call, new, source, port, _, ⟨_, address, _, ports, addr, _⟩, _, ⟨_, is⟩, is₃, _⟩ := tcpC
+    obtain ⟨_, call, new, source, port, _, ⟨_, address, _, ports, addr, _⟩, _, _, ⟨_, is⟩, is₃, _⟩ := tcpC
     rw [ports] at is
     injection is with _ sameA _
     obtain rfl : address = here := addr

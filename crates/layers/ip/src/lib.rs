@@ -118,7 +118,7 @@ const UDP: u8 = 17;
 
 /// 169.254.255.255, "the broadcast address for the Link-Local prefix" (RFC
 /// 3927 section 2.6.2).
-const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
+pub const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
 
 /// The most octets a 16-bit length field says.
 ///

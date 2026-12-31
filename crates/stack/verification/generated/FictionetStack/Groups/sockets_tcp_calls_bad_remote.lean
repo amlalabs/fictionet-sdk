@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerIp.Groups.LINK_LOCAL_BROADCAST
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,9 +27,9 @@ def sockets.tcp_calls.bad_remote
   match remote with
   | fictionet_core.addresses.Address.V4 o =>
     let d ← lift (core.num.U32.from_be_bytes o)
-    ok ((((d < 16777216#u32) || ((2130706432#u32 <= d) && (d <
+    ok (((((d < 16777216#u32) || ((2130706432#u32 <= d) && (d <
       2147483648#u32))) || ((3758096384#u32 <= d) && (d < 4026531840#u32))) ||
-      (d = 4294967295#u32))
+      (d = 4294967295#u32)) || (d = fictionet_layer_ip.LINK_LOCAL_BROADCAST))
   | fictionet_core.addresses.Address.V6 o =>
     let d ← lift (core.num.U128.from_be_bytes o)
     ok ((d <= 1#u128) || (338953138925153547590470800371487866880#u128 <= d))

@@ -140,7 +140,7 @@ private theorem opens {step : Step} (c : CallRan codeOffsets s n call m next see
     ∃ nm flow, DialOpened (DialClock Mem after.sockets.tcp.host) told (r.and (recordsSeen seen items)) h remote from_ nm flow := by
   have told_ := tells.1
   rw [connects] at told_
-  obtain ⟨-, _, nm, source, port, ⟨_, _, split, -⟩, ⟨_, _, _, is, held, -, -, same⟩, -, ⟨row, rfl⟩, rfl, -⟩ := told_
+  obtain ⟨-, _, nm, source, port, ⟨_, _, split, -⟩, ⟨_, _, _, is, held, -, -, same⟩, -, -, ⟨row, rfl⟩, rfl, -⟩ := told_
   cases is
   obtain ⟨-, ⟨_, new, starts⟩, past, later, grown, free, _, _, _, _, ⟨_, _, larger, ran⟩, asked⟩ :=
     opened_quiet (flow := ⟨source, port, remote⟩) (nm := nm) c.saw c.ran.shown tells

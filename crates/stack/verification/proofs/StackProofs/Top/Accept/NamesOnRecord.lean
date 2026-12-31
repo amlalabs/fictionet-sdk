@@ -137,7 +137,7 @@ private theorem TellsSockets.named_in (tells : TellsSockets o s r more g told st
     | Err => exact fun _ _ => user.2.1 ▸ .inl
   case tcpConnect answer =>
     cases answer with
-    | Ok => obtain ⟨-, _, _, _, _, opens, -, -, -, rfl, -⟩ := user; exact named_of_open opens rfl
+    | Ok => obtain ⟨-, _, _, _, _, opens, -, -, -, -, rfl, -⟩ := user; exact named_of_open opens rfl
     | Err => exact fun _ _ => user.2.1 ▸ .inl
   case tcpRelease answer =>
     cases answer with

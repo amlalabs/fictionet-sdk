@@ -59,7 +59,7 @@ theorem TellsTcp.opens {step : Step} {calls : List UserCall} {call : ProgramCall
   cases call
   case tcpConnect _ _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, once, -, -, ⟨_, rfl⟩, -⟩ := tcp
+    · obtain ⟨-, _, _, _, _, once, -, -, -, ⟨_, rfl⟩, -⟩ := tcp
       exact .inl ⟨_, _, _, _, _, _, rfl, (once.eq_of_mem opened).1.symm⟩
     · exact none_ fun c inside => (tcp.1 c inside).no_open
   case tcpListen _ _ answer =>
