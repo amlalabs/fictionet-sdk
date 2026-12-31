@@ -240,7 +240,7 @@
 //!
 //! | The other machine | `timeout` | `keep_alive` |
 //! |---|---|---|
-//! | does not answer `connect`, or does not confirm your data | ends after the timeout | no change |
+//! | does not answer `connect`, or does not confirm your data | ends after the timeout, and after about 3 minutes even if the timeout is longer | no change |
 //! | is gone, and you have nothing to send | no change | asks 9 times, then ends: after 5 minutes if you ask every 30 seconds |
 //!
 //! With both, a connection with nothing to send ends sooner: when two questions or
