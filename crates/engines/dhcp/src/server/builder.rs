@@ -304,8 +304,8 @@ impl<'a, A> Builder<'a, A> {
         }
     }
 
-    /// Makes the server, its clock at `now`. The server takes all its memory
-    /// here, and none later.
+    /// Makes the server, its clock at `now`, in milliseconds. The server takes
+    /// all its memory here, and none later.
     ///
     /// After a restart, give a `now` on the clock of the stored
     /// [`bindings`](Self::bindings) (RFC 2131 section 3.3).

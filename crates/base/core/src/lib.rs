@@ -70,7 +70,8 @@ pub fn clone_option<T: Clone>(value: &Option<T>) -> Option<T> {
     }
 }
 
-/// A moment on the caller's clock.
+/// A moment on the caller's clock. Each engine says in its docs in which unit
+/// it counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time(pub u64);
 

@@ -663,11 +663,12 @@ impl<
 > Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     /// A connection established at `now` on the same clock as `step` and
-    /// `wake`. The first idle interval starts here. The smallest queues
-    /// have one pending exchange, six application events and six queued
-    /// writes. In general `PENDING >= 1`, `USER >= PENDING + 5` and
-    /// `WIRE >= 6`. While HTTP is live, three to five free places in either
-    /// queue still mean `Busy`. A six-place queue must be empty.
+    /// `wake`. The unit is yours: [`Config`]'s `idle_timeout` and
+    /// `continue_wait` count in it too. The first idle interval starts here.
+    /// The smallest queues have one pending exchange, six application events
+    /// and six queued writes. In general `PENDING >= 1`, `USER >= PENDING + 5`
+    /// and `WIRE >= 6`. While HTTP is live, three to five free places in
+    /// either queue still mean `Busy`. A six-place queue must be empty.
     ///
     /// Returns `None` if the queues or decoder do not fit, a content piece
     /// cannot fit, or a server cannot send an error for an unreadable request.
