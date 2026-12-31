@@ -34,6 +34,7 @@ extern crate alloc;
 extern crate std;
 
 mod connection;
+mod date;
 mod fields;
 mod rules;
 #[cfg(test)]
@@ -47,6 +48,7 @@ use fictionet_interface_byte_stream::{Command as StreamCommand, Event as StreamE
 use fictionet_proto_http1::http1 as proto;
 use fictionet_proto_http1::http1::{BodyKind, Field, RequestHead, ResponseHead, Version};
 
+pub use date::http_date;
 pub use fields::Head;
 
 /// UTC readings for HTTP date fields.
@@ -56,6 +58,7 @@ pub use fields::Head;
 /// not a civil date. The clock provider is responsible for UTC accuracy.
 pub trait Clock {
     /// Returns the current HTTP date when a UTC reading is available.
+    /// Use [`http_date`] to format a reading in Unix seconds.
     fn date(&self, now: Time) -> Option<[u8; 29]>;
 }
 
@@ -339,7 +342,8 @@ pub enum Command<B, H> {
         status: u16,
         /// Reason-phrase span in the head storage.
         reason: Span,
-        /// Buffer to receive the encoded head.
+        /// Buffer to receive the encoded head. [`Http1::response_length`]
+        /// tells how many octets to provide.
         room: B,
         /// Framing of the body to follow.
         kind: BodyKind,
@@ -778,6 +782,28 @@ impl<
             _ => index,
         };
         self.decoder.field(source)
+    }
+
+    /// The first value of `name` in the current head or trailer section.
+    /// Field names compare without regard to ASCII case. An empty value
+    /// gives `Some(&[])`. To read every occurrence in order use
+    /// [`Self::field`] at indices `0..self.fields()` and [`Self::octets`].
+    #[must_use]
+    pub fn field_value(&self, name: &[u8]) -> Option<&[u8]> {
+        let count = self.fields();
+        let octets = self.octets();
+        let mut i = 0;
+        while i < count {
+            let Some(line) = self.field(i) else {
+                return None;
+            };
+            let label = fields::part(octets, line.name.start, line.name.end);
+            if fields::same(label, name) {
+                return Some(fields::part(octets, line.value.start, line.value.end));
+            }
+            i += 1;
+        }
+        None
     }
 
     /// The octets the spans of the current head or trailer section name.

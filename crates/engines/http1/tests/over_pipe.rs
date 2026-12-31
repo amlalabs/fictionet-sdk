@@ -378,3 +378,130 @@ fn a_cut_request_after_the_close_ends_the_connection() {
     assert!(!server.live());
     assert!(!server.overrun(), "a rule found no room");
 }
+
+#[test]
+fn field_lookup_uses_the_visible_lines_in_wire_order() {
+    use fictionet_engine_http1::Event;
+    let request = b"GET http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nX-Note:  One \t\r\nx-note: Two\r\nX-Empty:\r\n\r\n";
+    for width in [1, request.len()] {
+        let mut server = engine(true);
+        for bytes in request.chunks(width) {
+            let event = StreamEvent::Data {
+                span: Octets::new(Buf(Rc::from(bytes))),
+            };
+            assert!(server.take_below(Time(1), event).is_ok());
+        }
+        assert!(matches!(
+            server.give_above(),
+            Some(Event::RequestHead { .. })
+        ));
+        assert_eq!(server.field_value(b"x-nOtE"), Some(&b"One"[..]));
+        assert_eq!(server.field_value(b"X-EMPTY"), Some(&b""[..]));
+        assert_eq!(server.field_value(b"Host"), None);
+        assert_eq!(server.field_value(b"X-No"), None);
+        assert_eq!(server.field_value(b"X-Note:"), None);
+        let second = server.field(1).unwrap().value;
+        assert_eq!(&server.octets()[second.start..second.end], b"Two");
+    }
+}
+
+#[test]
+fn response_length_matches_a_long_redirect_and_only_sending_reads_the_clock() {
+    use fictionet_engine_http1::{Clock, Http1};
+    use fictionet_interface_byte_stream::Command as StreamCommand;
+    use std::cell::Cell;
+
+    struct Utc<'a>(&'a Cell<usize>);
+    impl Clock for Utc<'_> {
+        fn date(&self, _: Time) -> Option<[u8; 29]> {
+            self.0.set(self.0.get() + 1);
+            fictionet_engine_http1::http_date(784111777)
+        }
+    }
+    type Server<'a> = Http1<Buf, Parts, 2048, 512, 4, 12, 6, common::Knowledge, Utc<'a>>;
+    let long = format!("https://example.test/{}", "a".repeat(680));
+    let date = b"Sun, 06 Nov 1994 08:49:37 GMT";
+    for (requested, supplied) in [(false, false), (true, false), (true, true)] {
+        let calls = Cell::new(0);
+        let mut config = common::config();
+        config.decoder.limits.max_header = 1024;
+        config.decoder.limits.max_field_line = 960;
+        let mut server =
+            Server::new(Time(1), config, true, common::Knowledge, Utc(&calls)).unwrap();
+        let extra = if requested {
+            "Connection: close\r\n"
+        } else {
+            ""
+        };
+        let request = format!("GET / HTTP/1.1\r\nHost: example.test\r\n{extra}\r\n");
+        let data = StreamEvent::Data {
+            span: Octets::new(Buf(Rc::from(request.as_bytes()))),
+        };
+        assert!(server.take_below(Time(1), data).is_ok());
+        while server.give_above().is_some() {}
+        let _ = server.step(Time(1));
+        while server.give_above().is_some() {}
+        let mut lines: Vec<(&[u8], &[u8])> = vec![
+            (b"Location", long.as_bytes()),
+            (b"Date", date),
+            (b"Content-Length", b"0"),
+        ];
+        if supplied {
+            lines.push((b"Connection", b"close"));
+        }
+        let (head, spans) = Parts::new(&[b"Found"], &lines);
+        let kind = BodyKind::Length(0);
+        let before = calls.get();
+        let length = server
+            .response_length(&head, Version::HTTP_11, 302, spans[0], kind, true)
+            .unwrap();
+        assert_eq!(calls.get(), before);
+        let expected = format!(
+            "HTTP/1.1 302 Found\r\nLocation: {long}\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\nContent-Length: 0\r\n{extra}\r\n"
+        );
+        assert_eq!(length, expected.len());
+        assert!(length > 512);
+        let command = Command::Response {
+            head,
+            context: ResponseContext {
+                get_length: Some(0),
+                upgrade_acceptable: Span { start: 0, end: 0 },
+                client_needs_downgrade: false,
+            },
+            version: Version::HTTP_11,
+            status: 302,
+            reason: spans[0],
+            room: Buf(Rc::from(vec![0; length])),
+            kind,
+            drain: true,
+        };
+        assert!(server.take_above(Time(2), command).is_ok());
+        assert_eq!(calls.get(), before + 1);
+        assert!(
+            matches!(server.give_below(), Some(StreamCommand::Write { span }) if span.bytes() == expected.as_bytes())
+        );
+    }
+}
+
+#[test]
+fn http_dates_cover_the_calendar_the_encoder_accepts() {
+    use fictionet_engine_http1::http_date;
+    for (seconds, expected) in [
+        (-2_208_988_800, b"Mon, 01 Jan 1900 00:00:00 GMT"),
+        (-1, b"Wed, 31 Dec 1969 23:59:59 GMT"),
+        (0, b"Thu, 01 Jan 1970 00:00:00 GMT"),
+        (784_111_777, b"Sun, 06 Nov 1994 08:49:37 GMT"),
+        (951_782_400, b"Tue, 29 Feb 2000 00:00:00 GMT"),
+        (4_107_542_400, b"Mon, 01 Mar 2100 00:00:00 GMT"),
+        (253_402_300_799, b"Fri, 31 Dec 9999 23:59:59 GMT"),
+    ] {
+        assert_eq!(http_date(seconds), Some(*expected));
+    }
+    for outside in [i64::MIN, -2_208_988_801, 253_402_300_800, i64::MAX] {
+        assert_eq!(http_date(outside), None);
+    }
+    for day in 0..146_097 {
+        let date = http_date(day * 86400).unwrap();
+        assert!(fictionet_proto_http1::http1::imf_fixdate(&date));
+    }
+}

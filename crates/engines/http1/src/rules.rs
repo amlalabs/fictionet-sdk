@@ -1680,12 +1680,56 @@ impl<
 
     // ---- From above ----
 
+    /// Octets to provide in `room` for the next [`Command::Response`],
+    /// including the final empty line and any Connection line the engine
+    /// adds. Pass the same arguments to the command before advancing the
+    /// connection. Include Date in `head` when required. This call counts
+    /// the supplied fields without reading the clock.
+    ///
+    /// Returns `None` for too many or missing field lines or a length that
+    /// does not fit in `usize`. The encoder still checks the response when
+    /// the command is taken.
+    #[must_use]
+    pub fn response_length(
+        &self,
+        head: &H,
+        version: Version,
+        status: u16,
+        reason: Span,
+        kind: BodyKind,
+        drain: bool,
+    ) -> Option<usize> {
+        let octets = head.octets();
+        let reason = part(octets, reason.start, reason.end);
+        let facts = facts_of(head);
+        let extra = match self.rules.oldest() {
+            Some(exchange)
+                if status >= 200
+                    && !(matches!(exchange.asked, Asked::Connect) && status <= 299)
+                    && !facts.connection.close
+                    && closes_response(exchange, facts, kind, version, drain) =>
+            {
+                b"Connection: close\r\n".len()
+            }
+            _ => 0,
+        };
+        let lines = LINES.saturating_sub(usize::from(extra != 0));
+        let prefix = b"HTTP/1.1 000 \r\n"
+            .len()
+            .saturating_add(reason.len())
+            .saturating_add(extra);
+        let Some(fields) = fields_room(head, lines) else {
+            return None;
+        };
+        prefix.checked_add(fields)
+    }
+
     /// Whether an outgoing command needs a larger buffer before it can run.
     pub(crate) fn short_room(&self, command: &Command<B, H>) -> Option<usize> {
         if !self.connection.live {
             return None;
         }
-        let (room, prefix, head, lines) = match command {
+        let (room, needed) = match command {
             Command::Request {
                 head,
                 method,
@@ -1700,7 +1744,10 @@ impl<
                     .len()
                     .saturating_add(method.len())
                     .saturating_add(target.len());
-                (room, prefix, head, LINES)
+                let Some(fields) = fields_room(head, LINES) else {
+                    return None;
+                };
+                (room, prefix.checked_add(fields))
             }
             Command::Response {
                 head,
@@ -1711,35 +1758,19 @@ impl<
                 version,
                 drain,
                 ..
-            } => {
-                let octets = head.octets();
-                let reason = part(octets, reason.start, reason.end);
-                let facts = facts_of(head);
-                let extra = match self.rules.oldest() {
-                    Some(exchange)
-                        if *status >= 200
-                            && !(matches!(exchange.asked, Asked::Connect) && *status <= 299)
-                            && !facts.connection.close
-                            && closes_response(exchange, facts, *kind, *version, *drain) =>
-                    {
-                        b"Connection: close\r\n".len()
-                    }
-                    _ => 0,
+            } => (
+                room,
+                self.response_length(head, *version, *status, *reason, *kind, *drain),
+            ),
+            Command::FinishWith { trailers, room } => {
+                let Some(fields) = fields_room(trailers, LINES) else {
+                    return None;
                 };
-                let lines = LINES.saturating_sub(usize::from(extra != 0));
-                let prefix = b"HTTP/1.1 000 \r\n"
-                    .len()
-                    .saturating_add(reason.len())
-                    .saturating_add(extra);
-                (room, prefix, head, lines)
+                (room, b"0\r\n".len().checked_add(fields))
             }
-            Command::FinishWith { trailers, room } => (room, b"0\r\n".len(), trailers, LINES),
             _ => return None,
         };
-        let Some(fields) = fields_room(head, lines) else {
-            return None;
-        };
-        let Some(needed) = prefix.checked_add(fields) else {
+        let Some(needed) = needed else {
             return None;
         };
         if room.as_ref().len() < needed {
