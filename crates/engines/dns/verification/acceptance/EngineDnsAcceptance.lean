@@ -121,15 +121,15 @@ set_option linter.unusedTactic false
 
 #rfc_acceptance DnsResponderNames.limit_rfc
   (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, 1232#u16,
-    1232#u16, trivial⟩)
-  (mutant responder.write.limit := fun _ _ _ _ => ok 512#usize)
+    trivial⟩)
+  (mutant responder.write.limit := fun _ _ _ => ok 512#usize)
   (refutes := by
     intro h
     obtain ⟨l, hl, hv⟩ := h .Tcp ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩
-      1232#u16 1232#u16
+      1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 9552215066979500374)
+  (pin := 15884020186604590373)
 
 /-! ## Section 3: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
 

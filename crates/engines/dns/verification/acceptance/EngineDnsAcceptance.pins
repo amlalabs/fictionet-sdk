@@ -320,7 +320,7 @@ spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 spec Dns.Spec.ProtoSpec Dns.Endpoint.port 12981951981541126999
 
 theorem DnsResponderNames.limit_rfc
-statement 4077687572
+statement 2738682379
 spec Dns.Spec.ProtoSpec Dns.tcpMessageLimit 17451260764069285307
 spec Dns.Spec.ProtoSpec Dns.udpMaxPayload 3459425689074164553
 own DnsEngine.Lemmas.Responder.Names.Limit DnsResponderNames.limit_rfc.match_1 8285157847029387789
