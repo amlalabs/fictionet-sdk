@@ -19,6 +19,9 @@ link, IP, UDP and TCP that start empty and for which, after every call:
   (`ControlRun`), and the answers to plain Echo Requests and to packets that nobody takes are read from the frames too (`MessagesAnswered`);
 * a packet that the host sends to an address of its own crosses no link: it arrives at once, as it was sent, and neither the frames
   nor Link's record have it (`Crossed.inside`; RFC 1122 3.2.1.3). Only a bare IP device that is a loopback carries it;
+* no connection and no listener ends because a resource manager asked for it: this host has none
+  (`RecordsHold.unreclaimed`);
+* a listener that no SYN reached is over only when its program ended it (`RecordsHold.listens`);
 * the frames on record are the ones the device gave and took in that very call, and a packet that
   Link took is in a frame that went out (`CallShows.frames`, `carried`);
 * an IPv4 frame on Ethernet goes to the hardware address of the next hop, by the addresses and the routes the
@@ -157,6 +160,7 @@ take every IPv6 address shown. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
+open TcpProtoSpec (ended entries proj)
 open TcpProtoSpec.HostForm (names)
 open TcpProtoSpec.HostCalls
   (CallsBelow MayOweReset SynBehindResets tcpEndpointConfig tcpHostConfig tcpNameId toHostLog)
@@ -192,6 +196,17 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   `ConnectionNow` is false for ever, and no duty would bind it. -/
   read : ∀ nm, tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)) →
     ConnectionNow o s r nm fun _ _ => True
+  /-- No connection and no listener ends because a resource manager asked for it (`Entry.reclaimed`, RFC 6429 1): this host has none.
+  With that entry on record one could end for no cause outside the record, and its program would not be told of any.
+  This is a promise of this host beyond the RFC: RFC 6429 lets a system that runs short of memory abort connections, those behind
+  a closed window too ("in the same way as any other connection"). -/
+  unreclaimed : ∀ nm x t, .conn nm x ∈ toHostLog (TcpLayerTopJoin.project r.tcpLog) → x.ev ≠ .entry (.reclaimed t)
+  /-- A listener that no SYN reached is not over unless its user closed, aborted or released it: LISTEN has no timer, and only a
+  segment moves it on (RFC 9293 3.3.2, Figure 5). The RFC has one call that does so too: a SEND on a listener whose passive OPEN named
+  the remote socket makes it active (3.10.2). Here a passive OPEN names none, so a SEND on a listener is answered "error: remote
+  socket unspecified" and the listener stays (`rfc/tcp/DEVIATIONS.md`, "A passive OPEN names no remote socket"). -/
+  listens : ∀ nm, ¬ ConnectionNow o s r nm fun _ log =>
+    ended (proj (entries log)) = true ∧ pastListen log = false ∧ userEnded log = false
   /-- UDP takes every packet. -/
   udpLeft : ∀ b, .offered b ∉ (ordinaryIn r.udpLog)
 

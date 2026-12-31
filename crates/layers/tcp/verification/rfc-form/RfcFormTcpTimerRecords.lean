@@ -61,6 +61,15 @@ theorem awaiting_snoc (p : List Event) (e : Event) :
   rw [awaiting_append]
   cases e <;> rfl
 
+/-- The event is a segment or the end of the connection. The others, a new path MTU or congestion window and the call to
+close, begin and end no connection. -/
+def moves : Event → Bool
+  | .sent _ | .received _ | .closed .. => true
+  | _ => false
+
+/-- No segment came or went, and no connection ended. -/
+abbrev Unmoved (p : List Event) : Prop := p.filter moves = []
+
 /-- A log that has ended owes no reset. -/
 theorem settled_of_ended {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {a : Agreed} {p : List Event} (valid : ValidTraceUntimed cfgOf secret net tolPpm a p)
@@ -225,8 +234,8 @@ def ofTimer {Message : Type} : Ev Message → Bool
 
 /-- A connection is there: an active OPEN or a segment began one, and nothing has ended it. -/
 def Begun {Message : Type} (tl : List (Tagged Message)) : Prop :=
-  over (proj (entries (tl.map Tagged.ev))) = false ∧
-    (proj (entries (tl.map Tagged.ev)) = [] →
+  over ((proj (entries (tl.map Tagged.ev))).filter moves) = false ∧
+    (Unmoved (proj (entries (tl.map Tagged.ev))) →
       ∃ x ∈ tl, ∃ t la b r, x.ev = .entry (.user t (.openActive la b r)))
 
 /-- Every record of the timer is of a connection that is there. -/

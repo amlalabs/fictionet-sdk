@@ -1295,6 +1295,24 @@ Kinds:
   `connect` on a listening socket fails (`EISCONN`, `__inet_stream_connect`, Linux 6.12).
 - **Goes away:** no.
 
+## A passive OPEN names no remote socket
+
+- **Does:** a passive OPEN takes the local port and address only and waits for
+  any peer. A SEND on a listener is answered "error: remote socket unspecified"
+  and the row stays in LISTEN; the stack tells its program `InvalidState`.
+- **RFC 9293 3.9.1.1:** "A passive OPEN may have either a fully specified remote
+  socket to wait for a particular connection or an unspecified remote socket to
+  wait for any call. A fully specified passive call can be made active by the
+  subsequent execution of a SEND."
+- **RFC 9293 3.10.2:** in LISTEN, "If the remote socket was not specified, then
+  return "error: remote socket unspecified"."
+- **Kind:** Departs. The first form of passive OPEN is not offered, so no SEND
+  makes a listener active. The answer to a SEND is the one RFC 9293 3.10.2 asks for.
+- **Why:** Linux's `listen` takes no remote socket either, and a `send` on a
+  listening socket fails there (`EPIPE`, `sk_stream_wait_connect`, Linux 6.12).
+  Tests: `crates/layers/tcp/tests/suite/stack_calls.rs` and `call_answers.rs`.
+- **Goes away:** no.
+
 ## An active OPEN from port 0 is refused
 
 - **Does:** TCP refuses an active OPEN whose local port is 0 with "error:
