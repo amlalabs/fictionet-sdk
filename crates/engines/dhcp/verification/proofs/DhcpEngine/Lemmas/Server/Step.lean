@@ -245,7 +245,7 @@ def InformContract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Prop 
 def TickContract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Prop :=
   ∀ config s ms s', Laws inst → Inv inst config s →
     server.State.tick inst s config ms = ok (true, s') →
-    Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
+    Inv inst config s' ∧ s'.now_ms.val = s.now_ms.val + ms.val ∧
     Dhcp.ServerTickStep (specCfg config) (nowOf s') (dbOf inst s config) (dbOf inst s' config) ∧
     ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 

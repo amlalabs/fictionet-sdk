@@ -29,12 +29,22 @@ structure Laws (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Prop wher
   joined : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
     inst.coreconvertAsMutSelf_JoinedSliceU8Inst
 
+/-- The clock after a call, in milliseconds. Only a `tick` that reports `true` moves it. -/
+def clockAfter (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) : Call → Returned → Nat
+  | .tick ms, .ticked true => s.now_ms.val + ms.val
+  | _, _ => s.now_ms.val
+
+theorem now_le_clockAfter (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (c : Call)
+    (a : Returned) : s.now_ms.val ≤ clockAfter s c a := by
+  unfold clockAfter
+  split <;> omega
+
 /-- What one call keeps and does: a refused datagram is refused for a
 `Refusal`. -/
 def CallOk (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (c : Call) (a : Returned)
         (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) : Prop :=
-  Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
+  Inv inst config s' ∧ s'.now_ms.val = clockAfter s c a ∧
   (∀ payload iface out out', c = .recv payload iface out → a = .received .Refused out' →
     Refusal inst config s payload out) ∧
   match stepOf inst s config c a s' with
@@ -69,7 +79,9 @@ theorem prefix_ok (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
       fun r h => by simp [traceOf] at h⟩
   | succ n ih =>
     obtain ⟨hinv, ⟨hchain, hmono, hall⟩, hrefs, hlast⟩ := ih (fun i hi => hcalls i (by omega))
-    obtain ⟨hinv', hnow, hrefn, hstep⟩ := hc _ _ _ _ hinv (hcalls n (by omega))
+    obtain ⟨hinv', hclock, hrefn, hstep⟩ := hc _ _ _ _ hinv (hcalls n (by omega))
+    have hnow : nowOf (st n) ≤ nowOf (st (n + 1)) :=
+      Nat.div_le_div_right (hclock ▸ now_le_clockAfter _ _ _)
     have hrefs' : ∀ i < n + 1, ∀ payload iface out out', call i = .recv payload iface out →
         ans i = .received .Refused out' → Refusal inst config (st i) payload out := by
       intro i hi

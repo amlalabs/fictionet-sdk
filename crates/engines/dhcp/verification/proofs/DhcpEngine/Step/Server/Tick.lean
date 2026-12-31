@@ -13,7 +13,7 @@ import DhcpEngine.Lemmas.Server.Places.Inv
 the held offers whose hold has ended (`table::drop_offers`) and of the
 declined addresses whose probation is over (`table::drop_declined`), and
 keeps every binding. `tick_contract`: from an invariant state it keeps the
-invariant and the clock's order, and makes a step `Dhcp.ServerTickStep`
+invariant, moves the clock on by the time that passed, and makes a step `Dhcp.ServerTickStep`
 (RFC 2131 sections 4.3.1 to 4.3.3) allows at the new clock. `tick_false`: a
 refused tick changes nothing. -/
 
@@ -236,7 +236,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Ti
           exact le_trans List.filter_sublist.countP_le hinv.outsideRows
         | placesGeom => exact ⟨hgeom3.sum, hgeom3.len, hgeom3.links⟩
         | placesCounts => exact ⟨hcnt3.recorded, hcnt3.live⟩
-        | _ => exact absurd hf (by decide)), hmono, ?step, ?sub⟩
+        | _ => exact absurd hf (by decide)), hnow, ?step, ?sub⟩
   case sub =>
     intro o ho
     rw [hoff] at ho

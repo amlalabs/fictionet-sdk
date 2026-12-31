@@ -135,6 +135,22 @@ theorem now_val {s : server.State M B O D Pl J Po Va Pa Cl Cs Su} {ms left now :
   obtain ⟨-, hzv, -⟩ := hz
   omega
 
+/-- `tick` moves the clock when it stays within `LIMIT`, and at no other time. -/
+theorem TickRun.moved_iff {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
+    {s s' : server.State M B O D Pl J Po Va Pa Cl Cs Su} {config : server.config.Config} {ms : U64}
+    {moved : Bool} (run : TickRun inst s config ms moved s') :
+    moved = true ↔ s.now_ms.val + ms.val ≤ 2 ^ 62 := by
+  cases run with
+  | late room past =>
+    have := (UScalar.lt_equiv _ _).1 past
+    have := DhcpEffect.sub_val room
+    have := DhcpEngineClient.limit_val
+    simp
+    omega
+  | moves room within _ clock =>
+    obtain ⟨sum, most⟩ := now_val room within clock
+    simpa [sum] using most
+
 /-- The seconds a moving tick compacts the declined rows at. -/
 theorem seconds_val {now secs : U64} (seconds : now / 1000#u64 = ok secs) :
     secs.val = now.val / 1000 := by

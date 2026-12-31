@@ -49,7 +49,28 @@ structure Runs (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (s : server
   view : server.Kept.view inst (st n).kept = ok config
   calls : ∀ i < n, Called inst (st i).state config (call i) (ans i) (st (i + 1)).state
 
-/-- A call of the server is one of its state, and leaves what the server keeps as it was. -/
+/-- A `tick` of the server is one of its state, and leaves what the server keeps as it was. -/
+theorem tick_state {x x' : server.Server M B O D Pl J Po Va Pa Cl Cs Su} {ms : U64} {d : Bool}
+    (view : server.Kept.view inst x.kept = ok config)
+    (run : server.Server.tick inst x ms = ok (d, x')) :
+    Called inst x.state config (.tick ms) (.ticked d) x'.state ∧ x'.kept = x.kept := by
+  rw [server.Server.tick, view, bind_ok] at run
+  obtain ⟨⟨d', s'⟩, ran, same⟩ := bind_ok_iff.1 run
+  obtain ⟨rfl, rfl⟩ : d' = _ ∧ _ = x' := by simpa using same
+  exact ⟨ran, rfl⟩
+
+/-- So is a `receive`. -/
+theorem receive_state {x x' : server.Server M B O D Pl J Po Va Pa Cl Cs Su}
+    {payload out out' : Slice U8} {iface : core.net.ip_addr.Ipv4Addr} {o : server.Outcome}
+    (view : server.Kept.view inst x.kept = ok config)
+    (run : server.Server.receive inst x payload iface out = ok (o, x', out')) :
+    Called inst x.state config (.recv payload iface out) (.received o out') x'.state ∧
+      x'.kept = x.kept := by
+  rw [server.Server.receive, view, bind_ok] at run
+  obtain ⟨⟨o1, s', out1⟩, ran, same⟩ := bind_ok_iff.1 run
+  obtain ⟨rfl, rfl, rfl⟩ : o1 = _ ∧ _ = x' ∧ out1 = _ := by simpa using same
+  exact ⟨ran, rfl⟩
+
 private theorem call_state {x x' : server.Server M B O D Pl J Po Va Pa Cl Cs Su} {i : Nat}
     (view : server.Kept.view inst x.kept = ok config)
     (call : if ticks i then server.Server.tick inst x (ms i) = ok (done i, x')
@@ -59,14 +80,8 @@ private theorem call_state {x x' : server.Server M B O D Pl J Po Va Pa Cl Cs Su}
       (returnOf ticks done outcome out' i) x'.state ∧ x'.kept = x.kept := by
   unfold callOf returnOf
   cases kind : ticks i <;> simp only [kind, Bool.false_eq_true, ↓reduceIte] at call ⊢
-  · rw [server.Server.receive, view, bind_ok] at call
-    obtain ⟨⟨o, s', out1⟩, run, same⟩ := bind_ok_iff.1 call
-    obtain ⟨rfl, rfl, rfl⟩ : o = _ ∧ _ = x' ∧ out1 = _ := by simpa using same
-    exact ⟨run, rfl⟩
-  · rw [server.Server.tick, view, bind_ok] at call
-    obtain ⟨⟨d, s'⟩, run, same⟩ := bind_ok_iff.1 call
-    obtain ⟨rfl, rfl⟩ : d = _ ∧ _ = x' := by simpa using same
-    exact ⟨run, rfl⟩
+  · exact receive_state view call
+  · exact tick_state view call
 
 theorem runs_of (lawful : srvLawful inst) {b : server.builder.Builder A} {now : U64}
     {arenas : server.Arenas M B O D Pl J Po Va Pa Cl Cs Su} {s0 :

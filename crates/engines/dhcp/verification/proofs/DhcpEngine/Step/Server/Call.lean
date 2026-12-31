@@ -210,7 +210,7 @@ theorem call_ok_of_answers (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     CallOk inst config s (.recv payload iface out) (.received o out') s' := by
   obtain ⟨hinv, hnow, hrefused, hstep⟩ := h
   have hn : nowOf s' = nowOf s := by simp only [nowOf, hnow]
-  refine ⟨hinv, le_of_eq hn.symm, ?_, ?_⟩
+  refine ⟨hinv, congrArg (·.val) hnow, ?_, ?_⟩
   · intro p f ob ob' hc ha
     simp only [Call.recv.injEq, Returned.received.injEq] at hc ha
     obtain ⟨rfl, rfl, rfl⟩ := hc
@@ -247,7 +247,7 @@ theorem call_contract {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
       | false =>
         have hs : s' = s := htf config s ms s' hcall
         subst hs
-        exact ⟨hinv, le_refl _, (fun _ _ _ _ h _ => by cases h), ⟨rfl, rfl⟩⟩
+        exact ⟨hinv, rfl, (fun _ _ _ _ h _ => by cases h), ⟨rfl, rfl⟩⟩
       | true =>
         obtain ⟨hinv', hnow, htick, -⟩ := ht config s ms s' laws hinv hcall
         exact ⟨hinv', hnow, (fun _ _ _ _ h _ => by cases h), ⟨htick, rfl, rfl, rfl⟩⟩

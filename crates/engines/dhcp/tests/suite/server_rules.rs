@@ -8,12 +8,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use fictionet_core::{Address, Cidr, Time};
-use fictionet_engine_dhcp::LeaseTime;
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, BindingError, BuildError, Builder, ClassParamRow, ClientParamRow,
     Declined, KeyKind, LeaseState, Limits, Link, Memory, Offer, Outcome, Owned, ParamRow, Place,
     Pool, PoolError, PoolRow, REPLY_BYTES_MAX, Server, SubnetParamRow,
 };
+use fictionet_engine_dhcp::{LIMIT, LeaseTime};
 use fictionet_proto_dhcp::dhcp;
 
 const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
@@ -991,4 +991,41 @@ fn a_fork_keeps_an_outstanding_offer() {
     assert_eq!(original_ack.got, fork_ack.got);
     assert_eq!(original_ack.dest, fork_ack.dest);
     assert_eq!(original_ack.bytes, fork_ack.bytes);
+}
+
+#[test]
+fn the_clock_is_the_time_the_program_gives() {
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = config(&pools).build(Time(5_000)).expect("sound settings");
+    let mut now = 5_000;
+    for (client, passed) in (1..).zip([0, 1, 999, 1_000, 61_000, 3_700_000, 1 << 40]) {
+        assert!(s.tick(passed));
+        now += passed;
+        assert_eq!(s.now_ms(), now);
+        dora(&mut s, client % 3, u32::from(client));
+        assert_eq!(
+            s.receive(&[], Ipv4Addr::from_bits(SERVER), &mut []),
+            Outcome::Refused
+        );
+        assert_eq!(s.now_ms(), now);
+    }
+    // A copy has the time of the original, and each goes on by itself.
+    let held = s.clone();
+    let mut copy = s.clone();
+    assert!(copy.tick(7));
+    assert_eq!(copy.now_ms(), now + 7);
+    assert_eq!(s.now_ms(), now);
+    // A tick past the limit changes nothing. One up to it is taken.
+    for passed in [LIMIT - now + 1, u64::MAX] {
+        assert!(!s.tick(passed));
+        assert_eq!(s.now_ms(), now);
+        assert_eq!(
+            format!("{:?}", s.bindings()),
+            format!("{:?}", held.bindings())
+        );
+    }
+    assert!(s.tick(LIMIT - now));
+    assert_eq!(s.now_ms(), LIMIT);
+    assert!(!s.tick(1));
+    assert!(s.tick(0));
 }
