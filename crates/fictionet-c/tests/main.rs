@@ -12,6 +12,7 @@ mod suite {
     mod heap;
     mod net;
     mod sizes;
+    mod stack;
     mod tcp;
     mod udp;
 }
