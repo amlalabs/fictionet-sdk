@@ -96,13 +96,15 @@ int main(void) {
         /* ethernetif_input and sys_check_timeouts. */
         CHECK(fnet_poll(net, &device, ms * 1000, NULL));
 
-        /* on_accept. */
-        fnet_tcp_stream_t conn;
-        fnet_err_t e = fnet_accept(net, listener, &conn);
-        if (e == FNET_OK && nconns < MAX_CONNS) {
-            conns[nconns++] = conn;
-        } else if (e != FNET_ERR_WOULD_BLOCK) {
-            CHECK(e);
+        /* on_accept. Leave a waiting connection on the listener until there is room. */
+        fnet_err_t e;
+        if (nconns < MAX_CONNS) {
+            e = fnet_accept(net, listener, &conns[nconns]);
+            if (e == FNET_OK) {
+                nconns++;
+            } else if (e != FNET_ERR_WOULD_BLOCK) {
+                CHECK(e);
+            }
         }
 
         /* on_recv, for each connection. */
