@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]

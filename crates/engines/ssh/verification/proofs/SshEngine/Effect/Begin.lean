@@ -10,15 +10,15 @@ open ReceiveBufferProofs (bind_ok_inv)
 namespace SshEngine.StrictRun
 
 variable {B W A N M : Type} {buf : world.Bytes B} {w : world.World W B N M}
-  {a : world.Accounts A B} {s next : engine.Ssh B W A N M}
+  {a : world.Accounts A B} {s next : engine.Server B W A N M}
   {outs sent : List (types.Msg B N)}
 
 theorem identify (h : Output s outs sent) {now}
-    (call : step.Ssh.take_above buf w a s now .Identify = ok (.Ok (), next)) :
+    (call : step.Server.take_above buf w a s now .Identify = ok (.Ok (), next)) :
     Output next outs sent ∧ ∃ offer,
       identifiedOffer w s none .Identify (.Ok ()) = some offer ∧
       next = {s with identification_sent := true, first_offer := some offer, now := next.now, output := next.output} := by
-  rw [step.Ssh.take_above] at call
+  rw [step.Server.take_above] at call
   obtain ⟨room, -, call⟩ := bind_ok_inv call
   cases room with
   | false => simp at call
@@ -27,7 +27,7 @@ theorem identify (h : Output s outs sent) {now}
     cases d with
     | Refused | Disabled => simp at call
     | Accepted =>
-      rw [step.Ssh.command] at act
+      rw [step.Server.command] at act
       obtain ⟨offer, props⟩ := identified buf w a s t act
       obtain ⟨v, added, push⟩ := props.pushed
       obtain ⟨time, -, done⟩ := bind_ok_inv call
@@ -39,7 +39,7 @@ theorem identify (h : Output s outs sent) {now}
 
 /-- The random cookie can change. The algorithms that control strict
 sending are the same in the transcript and the negotiation copy. -/
-structure Started (s next : engine.Ssh B W A N M) (read : B → Slice U8)
+structure Started (s next : engine.Server B W A N M) (read : B → Slice U8)
     (offer msg : types.KexInit B) (x : engine.Exchange B N M) : Prop where
   sentLists : algorithms read msg = algorithms read offer
   keptLists : algorithms read x.own = algorithms read offer
@@ -57,9 +57,9 @@ structure Started (s next : engine.Ssh B W A N M) (read : B → Slice U8)
 theorem begin_first (read : B → Slice U8)
     (copies : ∀ b copy, buf.corecloneCloneInst.clone b = ok copy → read copy = read b)
     {offer : types.KexInit B} (saved : s.first_offer = some offer)
-    (call : engine.Ssh.begin_exchange buf w a s = ok next) :
+    (call : engine.Server.begin_exchange buf w a s = ok next) :
     ∃ msg x, Started s next read offer msg x := by
-  rw [engine.Ssh.begin_exchange] at call
+  rw [engine.Server.begin_exchange] at call
   obtain ⟨⟨msg, t⟩, fresh, call⟩ := bind_ok_inv call
   obtain ⟨same, rfl⟩ := first_lists buf w a s offer msg t saved fresh
   obtain ⟨kept, clone, call⟩ := bind_ok_inv call

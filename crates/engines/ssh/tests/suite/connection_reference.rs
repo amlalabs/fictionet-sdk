@@ -68,8 +68,8 @@ fn delivered(notices: &[Notice<Buf>], id: u32) -> Vec<u8> {
 #[test]
 fn unauthenticated_connection_ends_at_the_timeout() {
     let mut e = auth_started();
-    let timeout = settings().auth_timeout;
-    e.step(Time(e.now().0 + (timeout - 1) * 1000));
+    let timeout = 600_000_000;
+    e.step(Time(e.now().0 + timeout - 1000));
     flush(&mut e);
     assert!(!e.is_closed(), "not before the timeout");
     e.step(Time(e.now().0 + 1000));
@@ -83,8 +83,8 @@ fn unauthenticated_connection_ends_at_the_timeout() {
 #[test]
 fn authenticated_connection_outlives_the_timeout() {
     let mut e = connected();
-    let timeout = settings().auth_timeout;
-    e.step(Time(e.now().0 + timeout * 1000));
+    let timeout = 600_000_000;
+    e.step(Time(e.now().0 + timeout));
     flush(&mut e);
     assert!(!e.is_closed());
 }
@@ -94,15 +94,15 @@ fn authenticated_connection_outlives_the_timeout() {
 /// of them. The last is answered with USERAUTH_FAILURE and a DISCONNECT.
 #[test]
 fn as_many_attempts_fail_as_the_limit_says() {
-    let limit = 3;
+    const LIMIT: u32 = 3;
     let mut s = server();
-    s.settings.max_failures = limit;
+    s.set = |s| s.failed_logins(LIMIT);
     let mut e = s.auth_started();
     failure(
         &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
         false,
     );
-    for failed in 2..=limit {
+    for failed in 2..=LIMIT {
         assert!(!e.is_closed());
         let wrong = AuthMethod::Password {
             password: b(b"wrong"),
@@ -111,7 +111,7 @@ fn as_many_attempts_fail_as_the_limit_says() {
         failure(&out, false);
         assert_eq!(
             out.iter().any(|m| matches!(m, Msg::Disconnect { .. })),
-            failed == limit
+            failed == LIMIT
         );
     }
     assert!(e.is_closed());
@@ -410,7 +410,7 @@ fn data_for_an_unknown_channel_reaches_no_application() {
 #[test]
 fn opens_past_the_channel_limit_fail_and_room_returns() {
     let mut e = connected();
-    let limit = settings().channel_limit as u32;
+    let limit = CHANNELS as u32;
     let ids: Vec<u32> = (0..limit)
         .map(|n| channel(&mut e, 100 + n, 64, 32))
         .collect();

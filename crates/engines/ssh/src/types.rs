@@ -335,7 +335,7 @@ pub enum Msg<B, N> {
 /// answers to the peer's requests, opens and closes, and the window
 /// adjustments and EOFs. During a key re-exchange they cannot be sent, and
 /// the peer may have any number of requests in flight (RFC 4253 section
-/// 7.1), so the queue has room for many of them (`Settings::ready_limit`).
+/// 7.1), so the queue has room for many of them (`Settings::replies`).
 ///
 /// A message that carries byte strings (`SshSpec.Message.held`) is kept
 /// whole in a separate queue, oldest first. The k-th `Held` here marks the

@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use fictionet_core::byte_stream::Credit;
 
 use crate::engine::{
-    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Spare, Ssh,
+    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Server, Spare,
 };
 use crate::names;
 use crate::ring::Ring;
@@ -87,7 +87,7 @@ fn owed_to<B, N>(m: &Msg<B, N>, peer: u32) -> bool {
     }
 }
 
-impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
+impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     /// RFC 4254 sections 5.1, 5.3 (`SshSpec.allocate`): the least number
     /// that no channel or open holds, among one more than their count.
     pub(crate) fn allocate(&self) -> Option<u32> {
@@ -108,7 +108,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4254 section 5.1 (`SshSpec.channelRoom`): room for one more
     /// channel or pending open.
     pub(crate) fn channel_room(&self) -> bool {
-        let limit = self.settings.channel_limit;
+        let limit = self.settings.channels;
         if self.channels.len() >= limit {
             return false;
         }
@@ -117,7 +117,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4254 sections 5.2, 6.6 (`SshSpec.bufferFull`): the oldest packet
     /// is data `process` would append to a channel already holding
-    /// `buffer_limit` segments: admitted for the connection service while
+    /// `channel_segments` segments: admitted for the connection service while
     /// it is active, for a confirmed channel that has received neither EOF
     /// nor CLOSE, within the channel's maximum packet, with window left.
     /// Data `process` would refuse as a protocol error never waits.
@@ -142,7 +142,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// Whether `data` for channel `id` would be appended to its buffer
-    /// (`SshSpec.receiveData`) and the buffer holds `buffer_limit` segments.
+    /// (`SshSpec.receiveData`) and the buffer holds `channel_segments` segments.
     fn buffer_full_for(&self, id: u32, data: &B) -> bool {
         let Some(key) = self.find_channel(id) else {
             return false;
@@ -157,7 +157,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             & (length <= ch.own_max as usize)
             & (0 < length)
             & (0 < ch.receive_window)
-            & (self.settings.buffer_limit <= ch.buffered.len())
+            & (self.settings.channel_segments <= ch.buffered.len())
     }
 
     /// RFC 4254 sections 4, 5.4 (`SshSpec.requestFull`): the oldest packet
@@ -177,7 +177,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return false;
         }
         match &p.message {
-            Msg::GlobalRequest { .. } => self.settings.global_limit <= self.global_in.len(),
+            Msg::GlobalRequest { .. } => self.settings.global_requests <= self.global_in.len(),
             Msg::ChannelRequest {
                 recipient, request, ..
             } => self.channel_requests_full(*recipient, request),
@@ -186,7 +186,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// Whether channel `id` is confirmed, has neither received nor sent
-    /// CLOSE, and holds `request_limit` undecided requests, with `r` a
+    /// CLOSE, and holds `channel_requests` undecided requests, with `r` a
     /// request that waits for a decision.
     fn channel_requests_full(&self, id: u32, r: &ChanReq<B>) -> bool {
         let Some(key) = self.find_channel(id) else {
@@ -195,7 +195,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some(ch) = self.channels.get(key) else {
             return false;
         };
-        let limit = self.settings.request_limit;
+        let limit = self.settings.channel_requests;
         !ch.received_close
             & ch.confirmed
             & !ch.closing
@@ -414,8 +414,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         match self.spare.pop() {
             Some(storage) => storage,
             None => Spare {
-                buffered: Ring::new(self.settings.buffer_limit),
-                requests_in: Ring::new(self.settings.request_limit),
+                buffered: Ring::new(self.settings.channel_segments),
+                requests_in: Ring::new(self.settings.channel_requests),
                 requests_out: Ring::new(0),
             },
         }
@@ -423,7 +423,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// Keeps a retired channel's storage, emptied, for the next channel.
     /// The push fits: every `Spare` is here or in a live channel, at most
-    /// `channel_limit` in all, and `ch` was live.
+    /// `channels` in all, and `ch` was live.
     pub(crate) fn recycle(&mut self, ch: Channel<B>) {
         let mut buffered = ch.buffered;
         let mut requests_in = ch.requests_in;
@@ -452,9 +452,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             id: o.id,
             peer,
             send_window: window,
-            receive_window: self.settings.receive_window,
+            receive_window: self.settings.window_bytes,
             peer_max: max_packet,
-            own_max: self.settings.receive_max_packet,
+            own_max: self.settings.data_bytes,
             local_session,
             confirmed: local_session,
             sent_eof: false,
@@ -921,7 +921,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// (`request_full`), so a processed request always finds room.
     #[inline(never)]
     fn queue_channel_request(&mut self, pos: usize, reply: bool, request: ChanReq<B>) {
-        let limit = self.settings.request_limit;
+        let limit = self.settings.channel_requests;
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
         };
@@ -1020,7 +1020,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4254 section 4 (`SshSpec.queueGlobal`).
     #[inline(never)]
     fn queue_global(&mut self, reply: bool, request: GlobalReq<B>) {
-        if self.global_in.len() >= self.settings.global_limit {
+        if self.global_in.len() >= self.settings.global_requests {
             return;
         }
         let shown = request.clone();

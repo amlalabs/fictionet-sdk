@@ -12,13 +12,13 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 theorem service_receive_channel {pos m}
-    (h : connection.Ssh.receive_channel buf w a s pos m = ok next) : Service s next := by
-  rw [connection.Ssh.receive_channel.eq_def] at h
+    (h : connection.Server.receive_channel buf w a s pos m = ok next) : Service s next := by
+  rw [connection.Server.receive_channel.eq_def] at h
   service_cases h
 
   all_goals first
@@ -33,8 +33,8 @@ theorem service_receive_channel {pos m}
       exact kept
 
 theorem service_connection_message {m}
-    (h : connection.Ssh.connection_message buf w a s m = ok next) : Service s next := by
-  rw [connection.Ssh.connection_message.eq_def] at h
+    (h : connection.Server.connection_message buf w a s m = ok next) : Service s next := by
+  rw [connection.Server.connection_message.eq_def] at h
   service_cases h
 
   all_goals first

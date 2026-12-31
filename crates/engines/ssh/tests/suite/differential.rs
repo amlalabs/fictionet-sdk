@@ -497,7 +497,7 @@ fn banner_is_limited_to_authentication() {
     ));
 }
 
-fn public_keys() -> Server {
+fn public_keys() -> Setup {
     let mut s = server();
     s.accounts.keys = true;
     s.world.plans = vec![vec![Method::Publickey]];
@@ -1661,7 +1661,7 @@ fn signed_public_key_can_authenticate_without_probe() {
     );
 }
 
-fn two_factors(plan: [Method; 2]) -> Server {
+fn two_factors(plan: [Method; 2]) -> Setup {
     let mut s = public_keys();
     s.world.plans = vec![plan.to_vec()];
     s
@@ -1759,7 +1759,7 @@ fn password_can_replace_public_key_continuation() {
 fn public_key_probes_do_not_consume_failure_budget() {
     let mut s = server();
     s.accounts.keys = true;
-    s.settings.max_failures = 1;
+    s.set = |s| s.failed_logins(1);
     let mut e = s.auth_started();
     for _ in 0..3 {
         let out = auth(

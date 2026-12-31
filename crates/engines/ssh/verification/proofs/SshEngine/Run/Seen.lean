@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -55,8 +55,7 @@ theorem Seen.correct (h : Seen read peer chosen first s outs) :
   obtain ⟨_, out, stage⟩ := h
   exact stage.correct.prefix out.isPrefix
 
-theorem Seen.new {now settings services store}
-    (run : engine.Ssh.new buf w a now settings services store = ok (some s)) :
+theorem Seen.new {setup now} (run : builder.Builder.build buf w a setup now = ok (.Ok s)) :
     Seen read peer none none s [] := by
   have fresh := opening run
   obtain ⟨_, inbox⟩ := fresh.inbox
@@ -66,7 +65,7 @@ theorem Seen.new {now settings services store}
 
 theorem Seen.frame (h : Seen read peer chosen first s outs)
     (same : view next = view s) (queue : next.output = s.output)
-    (limit : next.settings.output_limit = s.settings.output_limit) :
+    (limit : next.settings.outputs = s.settings.outputs) :
     Seen read peer chosen first next outs := by
   obtain ⟨_, output, stage⟩ := h
   exact ⟨_, output.frame queue limit, same.symm ▸ stage⟩

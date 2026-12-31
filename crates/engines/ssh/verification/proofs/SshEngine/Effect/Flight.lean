@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -43,7 +43,7 @@ theorem Stage.commit (stage : Stage read peer v chosen first sent)
     (same : view s = {v with queue := q})
     (out : Output s outs (sent ++ [m]))
     (sentOf : engine.sent_of buf.corecloneCloneInst m = ok effect)
-    (run : engine.Ssh.sent_effects buf w a s effect = ok next) :
+    (run : engine.Server.sent_effects buf w a s effect = ok next) :
     Seen read peer chosen first next outs := by
   have qeq : s.transport_ready = q := congrArg View.queue same
   cases stage with
@@ -69,10 +69,10 @@ theorem Stage.commit (stage : Stage read peer v chosen first sent)
     exact after_send out (safe.append _) ((congrArg View.closed same).trans live) run
 
 theorem Seen.transport (h : Seen read peer chosen first s outs) (live : s.closed = false)
-    (space : s.send_material = none → s.output.len.val < s.settings.output_limit.val)
-    (run : engine.Ssh.flush_transport buf w a s = ok next) :
+    (space : s.send_material = none → s.output.len.val < s.settings.outputs.val)
+    (run : engine.Server.flush_transport buf w a s = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.flush_transport] at run
+  rw [engine.Server.flush_transport] at run
   obtain ⟨m, q, pop, act⟩ := pair_ok run
   obtain ⟨sent, out, stage⟩ := h
   have open_ : (view s).closed = false := live

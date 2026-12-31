@@ -12,16 +12,16 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
 theorem Seen.finish (h : Seen read peer chosen first s outs)
-    (run : engine.Ssh.finish_exchange buf w a s = ok next) :
+    (run : engine.Server.finish_exchange buf w a s = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.finish_exchange] at run
+  rw [engine.Server.finish_exchange] at run
   obtain ⟨o, done, check, run⟩ := pair_ok run
   have checked : o = s.exchange ∧ (done = true →
       ∃ x, s.exchange = some x ∧ x.sent_newkeys = true) := by
@@ -58,9 +58,9 @@ theorem Seen.finish (h : Seen read peer chosen first s outs)
       exact absurd sent (by simp [talk.keys])
 
 theorem Seen.newkeys (h : Seen read peer chosen first s outs) (live : s.closed = false)
-    (run : engine.Ssh.receive_newkeys buf w a s = ok next) :
+    (run : engine.Server.receive_newkeys buf w a s = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.receive_newkeys] at run
+  rw [engine.Server.receive_newkeys] at run
   obtain ⟨o, keys, check, run⟩ := pair_ok run
   have same : o = s.exchange := by
     split at check

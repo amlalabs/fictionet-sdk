@@ -12,20 +12,20 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
 theorem Seen.due {deadline} (h : Seen read peer chosen first s outs) (live : s.closed = false)
-    (time : engine.Ssh.rekey_deadline buf w a s = ok deadline)
+    (time : engine.Server.rekey_deadline buf w a s = ok deadline)
     (due : fictionet_core.Time.due deadline s.now = ok true)
-    (start : engine.Ssh.begin_exchange buf w a s = ok next) :
+    (start : engine.Server.begin_exchange buf w a s = ok next) :
     Seen read peer chosen first next outs := by
   have keyed : ¬ (view s).plain := by
     intro plain
-    rw [engine.Ssh.rekey_deadline, show s.send_material = none from plain] at time
+    rw [engine.Server.rekey_deadline, show s.send_material = none from plain] at time
     have no : ok none = ok deadline := time
     cases Result.ok.injEq.mp no
     cases Result.ok.injEq.mp due
@@ -37,9 +37,9 @@ theorem Seen.due {deadline} (h : Seen read peer chosen first s outs) (live : s.c
   | free safe => exact .extend (output.begin start).1 safe
 
 theorem Seen.tick {did} (h : Seen read peer chosen first s outs) (live : s.closed = false)
-    (run : engine.Ssh.tick buf w a s = ok (did, next)) :
+    (run : engine.Server.tick buf w a s = ok (did, next)) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.tick] at run
+  rw [engine.Server.tick] at run
   obtain ⟨_, -, run⟩ := bind_ok_inv run
   obtain ⟨expired, -, run⟩ := bind_ok_inv run
   cases expired with
@@ -59,9 +59,9 @@ theorem Seen.tick {did} (h : Seen read peer chosen first s outs) (live : s.close
 
 theorem Seen.transmitted {epoch bytes}
     (h : Seen read peer chosen first s outs) (live : s.closed = false)
-    (run : engine.Ssh.impl.transmitted buf w a s epoch bytes = ok next) :
+    (run : engine.Server.impl.transmitted buf w a s epoch bytes = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.impl.transmitted] at run
+  rw [engine.Server.impl.transmitted] at run
   obtain ⟨n, -, run⟩ := bind_ok_inv run
   obtain ⟨deadline, time, run⟩ := bind_ok_inv run
   obtain ⟨due, check, run⟩ := bind_ok_inv run
@@ -74,17 +74,17 @@ theorem Seen.transmitted {epoch bytes}
 theorem Seen.receive {m payload} (h : Seen read peer chosen first s outs)
     (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
     (copies : ∀ b copy, buf.corecloneCloneInst.clone b = ok copy → read copy = read b)
-    (enabled : step.Ssh.packets_enabled buf w a s = ok true)
+    (enabled : step.Server.packets_enabled buf w a s = ok true)
     (possible : incoming first m = none ∨ incoming first m = some peer)
-    (run : engine.Ssh.receive buf w a s m payload = ok next) :
+    (run : engine.Server.receive buf w a s m payload = ok next) :
     Seen read peer chosen (incoming first m) next outs := by
-  rw [step.Ssh.packets_enabled] at enabled
+  rw [step.Server.packets_enabled] at enabled
   split at enabled
   · simp at enabled
   split at enabled
   case isFalse => simp at enabled
   rename_i live id
-  rw [engine.Ssh.receive] at run
+  rw [engine.Server.receive] at run
   obtain ⟨mid, packet, run⟩ := bind_ok_inv run
   have after := h.packet hr copies (Bool.eq_false_iff.mpr live) id possible packet
   split at run

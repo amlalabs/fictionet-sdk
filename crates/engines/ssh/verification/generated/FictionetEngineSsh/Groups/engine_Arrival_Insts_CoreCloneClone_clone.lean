@@ -31,17 +31,11 @@ def engine.Arrival.Insts.CoreCloneClone.clone
   let ar ←
     types.AuthRequest.Insts.CoreCloneClone.clone corecloneCloneInst
       self.request
-  let i ← lift (core.clone.impls.CloneU32.clone self.sequence)
   let b ← lift (core.clone.impls.CloneBool.clone self.service_allowed)
-  let i1 ← lift (core.clone.impls.CloneU32.clone self.payload_bytes)
-  let i2 ← lift (core.clone.impls.CloneU32.clone self.kept_ahead)
+  let i ← lift (core.clone.impls.CloneU32.clone self.payload_bytes)
+  let i1 ← lift (core.clone.impls.CloneU32.clone self.kept_ahead)
   ok
-    {
-      request := ar,
-      sequence := i,
-      service_allowed := b,
-      payload_bytes := i1,
-      kept_ahead := i2
+    { request := ar, service_allowed := b, payload_bytes := i, kept_ahead := i1
     }
 
 /-- Trait implementation: [fictionet_engine_ssh::engine::{impl core::clone::Clone for fictionet_engine_ssh::engine::Arrival<B>}]

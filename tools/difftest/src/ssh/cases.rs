@@ -171,12 +171,12 @@ fn uses(much: &[u8]) -> Vec<Case> {
         exec("killed", "kill -TERM $$", b"", Expect::Killed),
         echo("empty input", b""),
         echo("full windows both ways", much),
-        exec("full window in", "wc -c", much, exit(0, b"2000000\n", b"")),
+        exec("full window in", "wc -c", much, exit(0, b"2400000\n", b"")),
         exec(
             "full window out",
-            "head -c 2000000 /dev/zero",
+            "head -c 2400000 /dev/zero",
             b"",
-            exit(0, &vec![0; 2_000_000], b""),
+            exit(0, &vec![0; 2_400_000], b""),
         ),
         exec("ends with input left", "exit 4", much, exit(4, b"", b"")),
         Case {
@@ -240,7 +240,7 @@ fn algorithms(much: &[u8]) -> Vec<Case> {
 
 pub fn all() -> Vec<Case> {
     // More than any window, and no two parts of it alike.
-    let much: Vec<u8> = (0u32..500_000).flat_map(u32::to_be_bytes).collect();
+    let much: Vec<u8> = (0u32..600_000).flat_map(u32::to_be_bytes).collect();
     let mut cases = uses(&much);
     cases.extend(algorithms(&much));
     cases

@@ -15,7 +15,7 @@ fn data(id: u32, bytes: &[u8]) -> Command<Buf, u64> {
 fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
     let mut ssh = connected();
     let id = channel(&mut ssh, 7, 64, 32);
-    for _ in 0..settings().inbox_limit {
+    for _ in 0..RECEIVED_PACKETS {
         assert!(ssh.room_below());
         let adjust = Msg::ChannelWindowAdjust {
             recipient: id,
@@ -64,7 +64,7 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
 #[test]
 fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
     let mut ssh = engine();
-    for i in 0..settings().output_limit {
+    for i in 0..OUTPUTS {
         assert!(ssh.room_above());
         assert!(
             ssh.take_above(
@@ -89,7 +89,7 @@ fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
     assert!(matches!(ssh.give_below(), Some(TransportOutput::Preamble(t)) if t.as_ref() == b"a"));
     assert!(ssh.room_above());
     assert!(ssh.take_above(Time(9), command).is_ok());
-    for i in 1..settings().output_limit {
+    for i in 1..OUTPUTS {
         assert!(
             matches!(ssh.give_below(), Some(TransportOutput::Preamble(t))
             if t.as_ref() == [b'a' + i as u8])
@@ -154,7 +154,7 @@ fn a_decoded_packet_and_a_command_can_arrive_in_either_order() {
 fn the_authentication_timer_starts_at_opening_and_the_clock_never_rewinds() {
     let start = Time(7_000_000_123);
     let mut ssh = engine_at(start);
-    let due = Time(start.0 + settings().auth_timeout * 1000);
+    let due = Time(start.0 + 600_000_000);
     assert_eq!(ssh.wake(), Some(due));
     assert!(!ssh.step(Time(due.0 - 1)));
     assert!(ssh.take_above(start, Command::Identify).is_ok());
@@ -189,7 +189,7 @@ fn full_service_and_packet_queues_still_allow_progress() {
     let mut ssh = connected();
     let id = channel(&mut ssh, 7, 64, 32);
     let now = Time(42);
-    for i in 0..settings().held_limit {
+    for i in 0..MESSAGES {
         assert!(ssh.take_above(now, data(id, &[i as u8])).is_ok());
     }
     assert!(!ssh.room_above());
@@ -211,7 +211,7 @@ fn full_service_and_packet_queues_still_allow_progress() {
     assert!(matches!(first.message, Msg::ChannelData { data, .. } if data.as_ref() == [0]));
     // A close can need one reply per pending request plus its own record.
     assert!(!ssh.room_above());
-    for _ in 0..settings().inbox_limit {
+    for _ in 0..RECEIVED_PACKETS {
         let adjust = Msg::ChannelWindowAdjust {
             recipient: id,
             bytes: 1,
@@ -247,13 +247,13 @@ fn full_service_and_packet_queues_still_allow_progress() {
         );
         data
     };
-    for i in 1..=settings().request_limit {
+    for i in 1..=CHANNEL_REQUESTS {
         assert!(!ssh.room_above());
         assert_eq!(send(&mut ssh).as_ref(), [i as u8]);
     }
     assert!(ssh.room_above());
     assert!(ssh.take_above(now, command).is_ok());
-    for i in settings().request_limit + 1..settings().held_limit {
+    for i in CHANNEL_REQUESTS + 1..MESSAGES {
         assert_eq!(send(&mut ssh).as_ref(), [i as u8]);
     }
     let last = send(&mut ssh);

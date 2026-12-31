@@ -12,17 +12,17 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
 /-- The translation returns the fields separately from this loop. -/
-private def fields (s : engine.Ssh B W A N M) :=
+private def fields (s : engine.Server B W A N M) :=
   (s.closed, s.identification_sent, s.send_sequence, s.receive_sequence,
    s.unaccounted, s.send_epoch, s.receive_epoch, s.transmitted, s.sent_under_keys,
-   s.receive_keys_at, s.first_offer, s.strict, s.ext_info, s.started, s.now,
+   s.receive_keys_at, s.first_offer, s.strict, s.ext_info, s.login_ends, s.now,
    s.key_since, s.random_index, s.output, s.ready, s.held, s.transport_ready,
    s.inbox, s.arrivals, s.kept_before, s.inbox_payload, s.notices, s.channels,
    s.send_material, s.receive_material, s.exchange, s.session_id, s.peer_identification,
@@ -30,9 +30,9 @@ private def fields (s : engine.Ssh B W A N M) :=
    s.global_out, s.spare, s.settings, s.world, s.accounts)
 
 private theorem drop_loop (address : B) (port : U32) :
-    ∀ s pos r, connection.Ssh.drop_remote_forwards_loop buf w a s address port pos = ok r →
+    ∀ s pos r, connection.Server.drop_remote_forwards_loop buf w a s address port pos = ok r →
       ∃ t, Frame s t ∧ r = fields t := by
-  apply connection.Ssh.drop_remote_forwards_loop.fixpoint_induct buf w a address port
+  apply connection.Server.drop_remote_forwards_loop.fixpoint_induct buf w a address port
     (motive := fun f => ∀ s pos r, f s pos = ok r → ∃ t, Frame s t ∧ r = fields t)
   · exact Loop.answers_admissible2 (fun s _ r => ∃ t, Frame s t ∧ r = fields t)
   intro f ih s pos r run
@@ -50,16 +50,16 @@ private theorem drop_loop (address : B) (port : U32) :
     exact ⟨s, by exact ⟨rfl, rfl, rfl⟩, rfl⟩
 
 theorem frame_remote {address port}
-    (h : connection.Ssh.drop_remote_forwards buf w a s address port = ok next) : Frame s next := by
-  rw [connection.Ssh.drop_remote_forwards] at h
+    (h : connection.Server.drop_remote_forwards buf w a s address port = ok next) : Frame s next := by
+  rw [connection.Server.drop_remote_forwards] at h
   obtain ⟨_, loop, done⟩ := bind_ok_inv h
   obtain ⟨_, kept, rfl⟩ := drop_loop _ _ _ _ _ loop
   cases Result.ok.injEq.mp done
   exact kept
 
 private theorem close_loop (peer : U32) :
-    ∀ s left t, connection.Ssh.receive_close_loop buf w a s peer left = ok t → Frame s t := by
-  apply connection.Ssh.receive_close_loop.fixpoint_induct buf w a peer
+    ∀ s left t, connection.Server.receive_close_loop buf w a s peer left = ok t → Frame s t := by
+  apply connection.Server.receive_close_loop.fixpoint_induct buf w a peer
     (motive := fun f => ∀ s left t, f s left = ok t → Frame s t)
   · exact Loop.answers_admissible2 (fun s _ t => Frame s t)
   intro f ih s left t run
@@ -77,8 +77,8 @@ private theorem close_loop (peer : U32) :
     exact ⟨rfl, rfl, rfl⟩
 
 theorem frame_receive_close {pos}
-    (h : connection.Ssh.receive_close buf w a s pos = ok next) : Frame s next := by
-  rw [connection.Ssh.receive_close] at h
+    (h : connection.Server.receive_close buf w a s pos = ok next) : Frame s next := by
+  rw [connection.Server.receive_close] at h
   obtain ⟨ch, _, -, call⟩ := pair_ok h
   cases ch with
   | none => cases Result.ok.injEq.mp call; exact ⟨rfl, rfl, rfl⟩
@@ -89,28 +89,28 @@ theorem frame_receive_close {pos}
     exact kept.then_keep (frame_close_channel close)
 
 theorem frame_drop_newest_remote_forward {addr port}
-    (h : connection.Ssh.drop_newest_remote_forward buf w a s addr port = ok next) : Frame s next := by
-  rw [connection.Ssh.drop_newest_remote_forward] at h
+    (h : connection.Server.drop_newest_remote_forward buf w a s addr port = ok next) : Frame s next := by
+  rw [connection.Server.drop_newest_remote_forward] at h
   local_frame h
 
 theorem frame_drop_openings {id}
-    (h : connection.Ssh.drop_openings buf w a s id = ok next) : Frame s next := by
-  rw [connection.Ssh.drop_openings] at h
+    (h : connection.Server.drop_openings buf w a s id = ok next) : Frame s next := by
+  rw [connection.Server.drop_openings] at h
   local_frame h
 
 theorem frame_queue_global {reply req}
-    (h : connection.Ssh.queue_global buf w a s reply req = ok next) : Frame s next := by
-  rw [connection.Ssh.queue_global] at h
+    (h : connection.Server.queue_global buf w a s reply req = ok next) : Frame s next := by
+  rw [connection.Server.queue_global] at h
   local_frame h
 
 theorem frame_open_failure {who reason}
-    (h : connection.Ssh.open_failure buf w a s who reason = ok next) : Frame s next := by
-  rw [connection.Ssh.open_failure] at h
+    (h : connection.Server.open_failure buf w a s who reason = ok next) : Frame s next := by
+  rw [connection.Server.open_failure] at h
   local_frame h
 
 theorem frame_queue_channel_request {pos reply req}
-    (h : connection.Ssh.queue_channel_request buf w a s pos reply req = ok next) : Frame s next := by
-  rw [connection.Ssh.queue_channel_request] at h
+    (h : connection.Server.queue_channel_request buf w a s pos reply req = ok next) : Frame s next := by
+  rw [connection.Server.queue_channel_request] at h
   local_frame h
 
 end SshEngine.StrictRun

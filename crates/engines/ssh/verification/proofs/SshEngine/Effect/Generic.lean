@@ -13,7 +13,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -25,7 +25,7 @@ include hr in
 theorem Talking.sending {x : engine.Exchange B N M}
     (state : Talking read peer own (view s) first sent xs x) (strict : Strict read peer own)
     (w : world.World W B N M) (a : world.Accounts A B) :
-    engine.Ssh.strict_sending buf w a s = ok true := by
+    engine.Server.strict_sending buf w a s = ok true := by
   by_cases waiting : first = none
   · have lists : Strict read peer x.own := by unfold Strict; rw [state.same]; exact strict
     have pendingNow : SshEngine.pending s x.own := by
@@ -39,7 +39,7 @@ theorem Talking.sending {x : engine.Exchange B N M}
 include hr in
 theorem Seen.generic (h : Seen read peer chosen first s outs)
     {m : types.Msg B N} {added q} (id : s.identification_sent = true)
-    (allowed : engine.Ssh.strict_sending buf w a s = ok false)
+    (allowed : engine.Server.strict_sending buf w a s = ok false)
     (other : Other m) (push : ring.Ring.push s.transport_ready m = ok (added, q)) :
     Seen read peer chosen first {s with transport_ready := q} outs := by
   obtain ⟨sent, out, stage⟩ := h
@@ -74,9 +74,9 @@ theorem Seen.generic (h : Seen read peer chosen first s outs)
 
 include hr in
 theorem Seen.send_generic (h : Seen read peer chosen first s outs) {m answer}
-    (run : step.Ssh.on_send_generic buf w a s m = ok (answer, next)) :
+    (run : step.Server.on_send_generic buf w a s m = ok (answer, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.on_send_generic] at run
+  rw [step.Server.on_send_generic] at run
   split at run
   · cases (Prod.mk.inj (Result.ok.injEq.mp run)).2
     exact h

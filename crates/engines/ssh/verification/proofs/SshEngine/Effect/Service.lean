@@ -13,15 +13,15 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
 theorem service_request {label allowed}
-    (h : auth.Ssh.service_request buf w a s label allowed = ok next) : Service s next := by
-  rw [auth.Ssh.service_request] at h
+    (h : auth.Server.service_request buf w a s label allowed = ok next) : Service s next := by
+  rw [auth.Server.service_request] at h
   service_cases h
   all_goals
     have kept := frame_hold (by assumption)
@@ -29,16 +29,16 @@ theorem service_request {label allowed}
     exact kept
 
 theorem service_auth {request allowed}
-    (h : auth.Ssh.userauth_request buf w a s request allowed = ok next) : Service s next := by
-  rw [auth.Ssh.userauth_request] at h
+    (h : auth.Server.userauth_request buf w a s request allowed = ok next) : Service s next := by
+  rw [auth.Server.userauth_request] at h
   service_cases h
   exact (frame_authenticate h).service
 
 /-- Only UNIMPLEMENTED goes to the transport queue. -/
-theorem served {p number} (run : auth.Ssh.process_message buf w a s p number = ok next) :
+theorem served {p number} (run : auth.Server.process_message buf w a s p number = ok next) :
     Service s next ∨ (step.is_unsupported p.message = ok true ∧
-      ∃ seq, auth.Ssh.unimplemented buf w a s seq = ok next) := by
-  rw [auth.Ssh.process_message.eq_def] at run
+      ∃ seq, auth.Server.unimplemented buf w a s seq = ok next) := by
+  rw [auth.Server.process_message.eq_def] at run
   split at run
   all_goals
     rename_i kind
@@ -55,10 +55,10 @@ variable (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b)
 
 include hr in
 theorem Seen.unimplemented (h : Seen read peer chosen first s outs) (known : chosen ≠ none)
-    (allowed : engine.Ssh.strict_sending buf w a s = ok false)
-    {seq} (run : auth.Ssh.unimplemented buf w a s seq = ok next) :
+    (allowed : engine.Server.strict_sending buf w a s = ok false)
+    {seq} (run : auth.Server.unimplemented buf w a s seq = ok next) :
     Seen read peer chosen first next outs := by
-  rw [auth.Ssh.unimplemented] at run
+  rw [auth.Server.unimplemented] at run
   obtain ⟨added, q, push, done⟩ := pair_ok run
   cases Result.ok.injEq.mp done
   by_cases id : s.identification_sent = true

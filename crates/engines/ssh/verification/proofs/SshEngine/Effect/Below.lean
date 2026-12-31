@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -24,11 +24,11 @@ theorem Seen.take_below {T : Type} {convert : core.convert.Into T (step.Below B 
     (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
     (copies : ∀ b copy, buf.corecloneCloneInst.clone b = ok copy → read copy = read b)
     (input : convert.into arg = ok item)
-    (run : step.Ssh.take_below buf w a convert s now arg = ok (result, next))
+    (run : step.Server.take_below buf w a convert s now arg = ok (result, next))
     (possible : firstOffer (ins ++ received item result) = none ∨
       firstOffer (ins ++ received item result) = some peer) :
     Seen read peer chosen (firstOffer (ins ++ received item result)) next outs := by
-  rw [step.Ssh.take_below] at run
+  rw [step.Server.take_below] at run
   obtain ⟨_, eq, call⟩ := bind_ok_inv run
   clear run
   cases Result.ok.injEq.mp (eq.symm.trans input)

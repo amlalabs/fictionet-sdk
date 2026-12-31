@@ -12,14 +12,14 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
 /-- Taking a received packet out changes only the fields that hold them. -/
-def Taken (s next : engine.Ssh B W A N M) : Prop :=
+def Taken (s next : engine.Server B W A N M) : Prop :=
   next = {s with
     inbox := next.inbox, arrivals := next.arrivals,
     kept_before := next.kept_before, inbox_payload := next.inbox_payload}
@@ -31,14 +31,14 @@ theorem Taken.queue (taken : Taken s next) : next.transport_ready = s.transport_
   rw [taken]
 
 theorem Taken.sending (taken : Taken s next) :
-    engine.Ssh.strict_sending buf w a next = engine.Ssh.strict_sending buf w a s := by
+    engine.Server.strict_sending buf w a next = engine.Server.strict_sending buf w a s := by
   rw [taken]
-  simp only [engine.Ssh.strict_sending]
+  simp only [engine.Server.strict_sending]
 
 theorem Taken.precedes (taken : Taken s next) (n : U8) :
-    auth.Ssh.precedes_service buf w a next n = auth.Ssh.precedes_service buf w a s n := by
+    auth.Server.precedes_service buf w a next n = auth.Server.precedes_service buf w a s n := by
   rw [taken]
-  simp only [auth.Ssh.precedes_service, engine.Ssh.active_is_none]
+  simp only [auth.Server.precedes_service, engine.Server.active_is_none]
 
 theorem Seen.taken (h : Seen read peer chosen first s outs) (known : chosen ≠ none)
     (taken : Taken s next) : Seen read peer chosen first next outs := by
@@ -57,38 +57,38 @@ theorem Seen.taken (h : Seen read peer chosen first s outs) (known : chosen ≠ 
   | free safe => exact .free safe
   | stopped closed safe => exact .stopped closed safe
 
-theorem taken_arrival {item} (take : engine.Ssh.take_arrival buf w a s = ok (item, next)) :
+theorem taken_arrival {item} (take : engine.Server.take_arrival buf w a s = ok (item, next)) :
     Taken s next := by
-  rw [engine.Ssh.take_arrival] at take
+  rw [engine.Server.take_arrival] at take
   local_frame take
   all_goals rfl
 
 theorem taken_kept {inbox}
-    (take : engine.Ssh.kept_taken buf w a {s with inbox := inbox} = ok next) : Taken s next := by
-  rw [engine.Ssh.kept_taken] at take
+    (take : engine.Server.kept_taken buf w a {s with inbox := inbox} = ok next) : Taken s next := by
+  rw [engine.Server.kept_taken] at take
   local_frame take
   all_goals rfl
 
-theorem next_work {what} (ready : step.Ssh.next_process buf w a s = ok (some what)) :
-    (what = .Packet ∧ step.Ssh.answer_waits buf w a s = ok false) ∨
-      (what = .ExcessData ∧ connection.Ssh.excess_head buf w a s = ok true) := by
-  rw [step.Ssh.next_process] at ready
+theorem next_work {what} (ready : step.Server.next_process buf w a s = ok (some what)) :
+    (what = .Packet ∧ step.Server.answer_waits buf w a s = ok false) ∨
+      (what = .ExcessData ∧ connection.Server.excess_head buf w a s = ok true) := by
+  rw [step.Server.next_process] at ready
   local_frame ready
   all_goals simp_all
 
 /-- One packet goes to its service, or gets the UNIMPLEMENTED that strict
 exchange allows now. -/
 inductive Processed (buf : world.Bytes B) (w : world.World W B N M) (a : world.Accounts A B)
-    (s next : engine.Ssh B W A N M) : Prop where
+    (s next : engine.Server B W A N M) : Prop where
   | served {mid} (taken : Taken s mid) (act : Service mid next)
   | answered {mid seq} (taken : Taken s mid)
-      (allowed : engine.Ssh.strict_sending buf w a mid = ok false)
-      (run : auth.Ssh.unimplemented buf w a mid seq = ok next)
+      (allowed : engine.Server.strict_sending buf w a mid = ok false)
+      (run : auth.Server.unimplemented buf w a mid seq = ok next)
 
-theorem processed (ready : step.Ssh.next_process buf w a s = ok (some .Packet))
-    (run : auth.Ssh.process buf w a s = ok next) : Processed buf w a s next := by
+theorem processed (ready : step.Server.next_process buf w a s = ok (some .Packet))
+    (run : auth.Server.process buf w a s = ok next) : Processed buf w a s next := by
   have waits := (next_work ready).resolve_right (by simp) |>.2
-  rw [auth.Ssh.process] at run
+  rw [auth.Server.process] at run
   obtain ⟨kept, oldest, act⟩ := bind_ok_inv run
   cases kept with
   | false =>
@@ -111,16 +111,16 @@ theorem processed (ready : step.Ssh.next_process buf w a s = ok (some .Packet))
       | true => exact .served taken (.close dispatch)
       | false =>
         have answer (owed : step.is_unsupported p.message = ok true) :
-            engine.Ssh.strict_sending buf w a mid = ok false := by
+            engine.Server.strict_sending buf w a mid = ok false := by
           rw [taken.precedes] at precedes
-          rw [step.Ssh.answer_waits] at waits
+          rw [step.Server.answer_waits] at waits
           obtain ⟨strict, sending, rest⟩ := bind_ok_inv waits
           cases strict with
           | false => exact taken.sending.trans sending
-          | true => simp [engine.Ssh.oldest_kept, oldest, Holds.front_of_pop pop, owed, number,
+          | true => simp [engine.Server.oldest_kept, oldest, Holds.front_of_pop pop, owed, number,
               precedes] at rest
         rw [ite_eq_right Bool.false_ne_true] at dispatch
-        have dispatched (call : auth.Ssh.process_message buf w a mid p n = ok next) :
+        have dispatched (call : auth.Server.process_message buf w a mid p n = ok next) :
             Processed buf w a s next := by
           rcases served call with act | ⟨owed, _, run⟩
           · exact .served taken act
@@ -131,9 +131,9 @@ theorem processed (ready : step.Ssh.next_process buf w a s = ok (some .Packet))
           | exact dispatched dispatch
 
 theorem Seen.active (h : Seen read peer chosen first s outs) {what}
-    (ready : step.Ssh.next_process buf w a s = ok (some what)) :
+    (ready : step.Server.next_process buf w a s = ok (some what)) :
     s.closed = false ∧ chosen ≠ none := by
-  rw [step.Ssh.next_process] at ready
+  rw [step.Server.next_process] at ready
   split at ready
   · simp at ready
   rename_i live
@@ -148,8 +148,8 @@ theorem Seen.active (h : Seen read peer chosen first s outs) {what}
     obtain ⟨noInbox, noArrivals⟩ := vacant id
     have inbox : s.inbox.len = 0#usize := UScalar.eq_of_val_eq noInbox
     have arrivals : s.arrivals.len = 0#usize := UScalar.eq_of_val_eq noArrivals
-    have size : engine.Ssh.inbox_len buf w a s = ok 0#usize := by
-      simp only [engine.Ssh.inbox_len, ring.Ring.impl.len, inbox, arrivals, bind_ok]
+    have size : engine.Server.inbox_len buf w a s = ok 0#usize := by
+      simp only [engine.Server.inbox_len, ring.Ring.impl.len, inbox, arrivals, bind_ok]
       have sum := UScalar.add_spec (x := 0#usize) (y := 0#usize) (by scalar_tac)
       cases eq : (0#usize + 0#usize) <;> simp [eq] at sum ⊢
       exact UScalar.eq_of_val_eq sum
@@ -159,9 +159,9 @@ variable (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b)
 
 include hr in
 theorem Seen.process_one (h : Seen read peer chosen first s outs) {did}
-    (run : step.Ssh.process_one buf w a s = ok (did, next)) :
+    (run : step.Server.process_one buf w a s = ok (did, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.process_one] at run
+  rw [step.Server.process_one] at run
   obtain ⟨what, ready, act⟩ := bind_ok_inv run
   cases what with
   | none => cases (Prod.mk.inj (Result.ok.injEq.mp act)).2; exact h
@@ -185,10 +185,10 @@ theorem Seen.process_one (h : Seen read peer chosen first s outs) {did}
 
 /-- While strict exchange restricts the server, processing a packet gives the
 transport queue nothing. -/
-theorem process_quiet (strict : engine.Ssh.strict_sending buf w a s = ok true) {did}
-    (run : step.Ssh.process_one buf w a s = ok (did, next)) :
+theorem process_quiet (strict : engine.Server.strict_sending buf w a s = ok true) {did}
+    (run : step.Server.process_one buf w a s = ok (did, next)) :
     next.transport_ready = s.transport_ready ∨ next.closed = true := by
-  rw [step.Ssh.process_one] at run
+  rw [step.Server.process_one] at run
   obtain ⟨what, ready, act⟩ := bind_ok_inv run
   cases what with
   | none => cases (Prod.mk.inj (Result.ok.injEq.mp act)).2; exact .inl rfl
@@ -210,14 +210,14 @@ theorem process_quiet (strict : engine.Ssh.strict_sending buf w a s = ok true) {
       exact .inr (disconnect_closed close)
 
 /-- An unknown transport message stays at the head of the inbox meanwhile. -/
-theorem process_waits (strict : engine.Ssh.strict_sending buf w a s = ok true) {p n body}
-    (oldest : engine.Ssh.oldest_kept buf w a s = ok (some p))
+theorem process_waits (strict : engine.Server.strict_sending buf w a s = ok true) {p n body}
+    (oldest : engine.Server.oldest_kept buf w a s = ok (some p))
     (kind : p.message = .Unrecognized n body) (transport : n.val < 80) {did}
-    (run : step.Ssh.process_one buf w a s = ok (did, next)) : did = false ∧ next = s := by
-  have waits : step.Ssh.answer_waits buf w a s = ok true := by
-    simp [step.Ssh.answer_waits, oldest, kind, step.is_unsupported, types.Msg.number,
-      auth.Ssh.precedes_service, strict, Nat.not_le.mpr transport]
-  rw [step.Ssh.process_one] at run
+    (run : step.Server.process_one buf w a s = ok (did, next)) : did = false ∧ next = s := by
+  have waits : step.Server.answer_waits buf w a s = ok true := by
+    simp [step.Server.answer_waits, oldest, kind, step.is_unsupported, types.Msg.number,
+      auth.Server.precedes_service, strict, Nat.not_le.mpr transport]
+  rw [step.Server.process_one] at run
   obtain ⟨what, ready, act⟩ := bind_ok_inv run
   cases what with
   | none => simpa [eq_comm] using act
@@ -225,7 +225,7 @@ theorem process_waits (strict : engine.Ssh.strict_sending buf w a s = ok true) {
     exfalso
     rcases next_work ready with ⟨-, answer⟩ | ⟨-, excess⟩
     · simp [waits] at answer
-    · rw [connection.Ssh.excess_head, oldest, bind_ok] at excess
+    · rw [connection.Server.excess_head, oldest, bind_ok] at excess
       local_frame excess
       all_goals simp_all
 

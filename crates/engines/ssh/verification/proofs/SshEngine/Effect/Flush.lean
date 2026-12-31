@@ -12,19 +12,19 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
-structure Settled (read : B → Slice U8) (peer own : types.KexInit B) (s : engine.Ssh B W A N M)
+structure Settled (read : B → Slice U8) (peer own : types.KexInit B) (s : engine.Server B W A N M)
     (outs sent : List (types.Msg B N)) : Prop where
   out : Output s outs sent
   safe : Free read peer own sent
 
 theorem Seen.released (h : Seen read peer chosen first s outs) {plan}
-    (selected : step.Ssh.flush_plan buf w a s = ok (some plan))
+    (selected : step.Server.flush_plan buf w a s = ok (some plan))
     (other : plan ≠ .Transport) (sends : ¬ aborts plan) (live : s.closed = false) :
     ∃ own sent, chosen = some own ∧ Settled read peer own s outs sent := by
   have keys : ¬ (view s).plain := by
@@ -39,9 +39,9 @@ theorem Seen.released (h : Seen read peer chosen first s outs) {plan}
   | free safe => exact ⟨_, sent, rfl, {out := out, safe := safe}⟩
 
 theorem Seen.flush (h : Seen read peer chosen first s outs) {did}
-    (run : step.Ssh.flush_one buf w a s = ok (did, next)) :
+    (run : step.Server.flush_one buf w a s = ok (did, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.flush_one] at run
+  rw [step.Server.flush_one] at run
   obtain ⟨plan, choose, act⟩ := bind_ok_inv run
   cases plan with
   | none => cases (Prod.mk.inj (Result.ok.injEq.mp act)).2; exact h
@@ -49,7 +49,7 @@ theorem Seen.flush (h : Seen read peer chosen first s outs) {did}
     have live : s.closed = false := by
       cases closed : s.closed with
       | false => rfl
-      | true => simp [step.Ssh.flush_plan, closed] at choose
+      | true => simp [step.Server.flush_plan, closed] at choose
     cases plan with
     | Disconnect reason =>
       obtain ⟨_, stop, done⟩ := bind_ok_inv act

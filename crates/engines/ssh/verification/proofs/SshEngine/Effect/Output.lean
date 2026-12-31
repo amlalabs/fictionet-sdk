@@ -14,36 +14,36 @@ variable {B W A N M : Type}
 def packets (xs : List (types.TransportOutput B N M)) : List (types.Msg B N) :=
   xs.flatMap (fun x => delivered (some x))
 
-structure AtCut (s : engine.Ssh B W A N M) (outs sent : List (types.Msg B N))
+structure AtCut (s : engine.Server B W A N M) (outs sent : List (types.Msg B N))
     (n : Nat) (xs : List (types.TransportOutput B N M)) : Prop where
   held : Holds s.output n xs
-  fit : s.settings.output_limit.val ≤ n
+  fit : s.settings.outputs.val ≤ n
   sent_eq : sent = outs ++ packets xs
 
 /-- The transcript accounts for committed packets even when the program
 has yet to poll. A call to give changes the cut through this list. -/
-def Output (s : engine.Ssh B W A N M) (outs sent : List (types.Msg B N)) : Prop :=
+def Output (s : engine.Server B W A N M) (outs sent : List (types.Msg B N)) : Prop :=
   ∃ n xs, AtCut s outs sent n xs
 
 namespace Output
 
-variable {s next : engine.Ssh B W A N M} {outs sent : List (types.Msg B N)}
+variable {s next : engine.Server B W A N M} {outs sent : List (types.Msg B N)}
 
 theorem isPrefix (h : Output s outs sent) : outs <+: sent := by
   obtain ⟨_, xs, cut⟩ := h
   exact ⟨packets xs, cut.sent_eq.symm⟩
 
 theorem frame (h : Output s outs sent) (q : next.output = s.output)
-    (limit : next.settings.output_limit = s.settings.output_limit) : Output next outs sent := by
+    (limit : next.settings.outputs = s.settings.outputs) : Output next outs sent := by
   obtain ⟨n, xs, cut⟩ := h
   exact ⟨n, xs, { held := q.symm ▸ cut.held, fit := limit ▸ cut.fit, sent_eq := cut.sent_eq }⟩
 
 theorem give (h : Output s outs sent) {buf : world.Bytes B} {w : world.World W B N M}
     {a : world.Accounts A B} {out : Option (types.TransportOutput B N M)}
-    (call : step.Ssh.give_below buf w a s = ok (out, next)) :
+    (call : step.Server.give_below buf w a s = ok (out, next)) :
     Output next (outs ++ delivered out) sent := by
   obtain ⟨n, xs, cut⟩ := h
-  rw [step.Ssh.give_below] at call
+  rw [step.Server.give_below] at call
   obtain ⟨⟨result, q⟩, pop, done⟩ := bind_ok_inv call
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok.injEq.mp done)
   cases xs with
@@ -56,10 +56,10 @@ theorem give (h : Output s outs sent) {buf : world.Bytes B} {w : world.World W B
     exact ⟨n, rest, { held := tail, fit := cut.fit, sent_eq := by simpa [packets] using cut.sent_eq }⟩
 
 theorem push (h : Output s outs sent) {item : types.TransportOutput B N M} {added : Bool}
-    (limit : next.settings.output_limit = s.settings.output_limit)
+    (limit : next.settings.outputs = s.settings.outputs)
     (run : ring.Ring.push s.output item = ok (added, next.output)) :
     Output next outs (sent ++ delivered (some item)) ∨
-      (s.settings.output_limit.val ≤ s.output.len.val ∧ Output next outs sent) := by
+      (s.settings.outputs.val ≤ s.output.len.val ∧ Output next outs sent) := by
   obtain ⟨n, xs, cut⟩ := h
   have after := cut.held.push run
   cases added with
@@ -75,7 +75,7 @@ theorem push (h : Output s outs sent) {item : types.TransportOutput B N M} {adde
     exact frame ⟨n, xs, cut⟩ after.2 limit
 
 theorem control (h : Output s outs sent) {item : types.TransportOutput B N M} {added : Bool}
-    (limit : next.settings.output_limit = s.settings.output_limit)
+    (limit : next.settings.outputs = s.settings.outputs)
     (run : ring.Ring.push s.output item = ok (added, next.output))
     (noPacket : delivered (some item) = []) : Output next outs sent := by
   rcases h.push limit run with pushed | ⟨_, same⟩

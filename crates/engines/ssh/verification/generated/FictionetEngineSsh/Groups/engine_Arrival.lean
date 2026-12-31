@@ -24,7 +24,6 @@ namespace fictionet_engine_ssh
     Visibility: public -/
 structure engine.Arrival (B : Type _) where
   request : types.AuthRequest B
-  sequence : Std.U32
   service_allowed : Bool
   payload_bytes : Std.U32
   kept_ahead : Std.U32

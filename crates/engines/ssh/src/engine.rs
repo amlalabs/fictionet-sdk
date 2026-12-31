@@ -71,115 +71,33 @@ pub enum ExtInfo {
     Past,
 }
 
-/// The engine's numeric configuration: the spec `Config`'s numbers.
+/// The numbers of the spec's `Config`. The setters of [`crate::Builder`],
+/// which have the same names, say what each is.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
-    /// Milliseconds allowed for authentication from the opening time, not
-    /// 0. If the clock cannot name the moment they end, its last one is the
-    /// end.
-    pub auth_timeout: u64,
-    /// How many login requests may fail. The last of them ends the
-    /// connection, and so does the first when this is 0.
-    ///
-    /// Every request that USERAUTH_FAILURE answers counts, the method "none"
-    /// too. One that completes a method while the plan asks for more does
-    /// not count, nor does a query for a key that is accepted.
-    pub max_failures: u64,
-    /// RFC 4254 section 5.2: the octets of data a client may send on a new
-    /// channel. With 0 it waits for a [`crate::Command::GrantWindow`].
-    pub receive_window: u32,
-    /// RFC 4254 section 5.1: the most octets of data in one packet from the
-    /// client, not 0.
-    pub receive_max_packet: u32,
-    /// `Config.inboxLimit` counts both whole service packets waiting to be
-    /// processed and authentication requests kept as small records.
-    ///
-    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
-    /// "MUST be prepared to process an arbitrary number of messages that may
-    /// be in-flight". While an authentication reply waits to be sent,
-    /// processing waits (RFC 4252 section 5.1), and during the exchange the
-    /// reply cannot be sent, so the peer's in-flight packets wait here. With
-    /// this many waiting, `kept_limit` kept whole, or `inbox_payload_limit`
-    /// octets of the records' payload, no further packet is taken; if the
-    /// peer's KEXINIT is behind them, the connection makes no progress until
-    /// it is closed. The spec's default is 65536.
-    pub inbox_limit: usize,
-    /// `Config.keptLimit`: of the waiting received packets, those kept
-    /// whole (`Inbound`): every message but a USERAUTH_REQUEST.
-    ///
-    /// RFC 4253 section 11.4 says that an unknown message MUST be answered,
-    /// not when. Strict key exchange (draft-miller-sshm-strict-kex-01)
-    /// allows no such answer in the first exchange. So when our first
-    /// KEXINIT offers it, an unknown message that arrives before the
-    /// client's KEXINIT waits here, and so do the packets behind it. If
-    /// that KEXINIT rules strict exchange out, they are processed at once,
-    /// in order; if it agrees to it, the connection ends. With `kept_limit`
-    /// waiting, the KEXINIT itself is not taken and only `auth_timeout`
-    /// ends the connection.
-    pub kept_limit: usize,
-    /// `Config.inboxPayloadLimit`: the payload octets of the waiting
-    /// authentication requests (`Arrival`). A record holds parts of its
-    /// packet, so this bounds the peer's bytes the records keep. At most
-    /// `u32::MAX`; the spec's default is 1048576.
-    pub inbox_payload_limit: u64,
-    pub notice_limit: usize,
-    pub transport_limit: usize,
-    pub output_limit: usize,
-    /// `Config.readyLimit`: service messages waiting to be sent, one
-    /// twelve-octet record each (`Ready`).
-    ///
-    /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
-    /// "MUST be prepared to process an arbitrary number of messages that may
-    /// be in-flight". The answers to those messages wait in this queue until
-    /// the exchange ends, so this is the engine's limit on that number.
-    /// With fewer than `request_limit + 1` records free, processing waits;
-    /// if the peer's KEXINIT is behind the waiting packets, the connection
-    /// makes no progress until it is closed. The spec's default is 65536,
-    /// under a megabyte of records.
-    pub ready_limit: usize,
-    /// `Config.heldLimit` counts waiting service messages that carry
-    /// byte strings and are kept whole. These include the
-    /// application's data, requests and opens, and the authentication
-    /// protocol's replies. No answer to a connection-protocol message is
-    /// one of them.
-    pub held_limit: usize,
-    /// RFC 4254 section 4: the global requests that wait for an answer, as
-    /// many of the client as of the application. Not 0.
-    pub global_limit: usize,
-    /// RFC 4254 section 5.4: the requests on one channel that wait for the
-    /// application, fewer than `ready_limit`. With 0 each of them fails, so
-    /// no command starts, and channels only carry data.
-    pub request_limit: usize,
-    /// RFC 4254 section 5.1 (`Config.channelLimit`): channels and pending
-    /// opens held at once.
-    pub channel_limit: usize,
-    /// RFC 4254 sections 5.2, 6.6 (`Config.bufferLimit`): received data
-    /// segments held per channel.
-    pub buffer_limit: usize,
-}
-
-/// The largest limit `Settings` may give any table: 2^20 entries. Every
-/// table is allocated at setup with one slot per entry. With entries under
-/// 2 KiB (the engine's items are under 200 bytes for a handle-sized `B`),
-/// each table stays within `isize::MAX` bytes even on a 32-bit target, so
-/// allocating it cannot overflow.
-pub const LIMIT_MAX: usize = 1048576;
-
-impl Settings {
-    /// Whether every table limit is at most `LIMIT_MAX`.
-    pub const fn addressable(&self) -> bool {
-        (self.inbox_limit <= LIMIT_MAX)
-            & (self.kept_limit <= LIMIT_MAX)
-            & (self.notice_limit <= LIMIT_MAX)
-            & (self.transport_limit <= LIMIT_MAX)
-            & (self.output_limit <= LIMIT_MAX)
-            & (self.ready_limit <= LIMIT_MAX)
-            & (self.held_limit <= LIMIT_MAX)
-            & (self.global_limit <= LIMIT_MAX)
-            & (self.request_limit <= LIMIT_MAX)
-            & (self.channel_limit <= LIMIT_MAX)
-            & (self.buffer_limit <= LIMIT_MAX)
-    }
+    pub failed_logins: u32,
+    pub window_bytes: u32,
+    pub data_bytes: u32,
+    /// `Config.channelLimit`.
+    pub channels: usize,
+    /// `Config.bufferLimit`.
+    pub channel_segments: usize,
+    pub channel_requests: usize,
+    pub global_requests: usize,
+    /// `Config.inboxLimit`.
+    pub received_packets: usize,
+    /// `Config.keptLimit`.
+    pub received_whole: usize,
+    /// `Config.inboxPayloadLimit`, in the 32 bits of
+    /// `Arrival::payload_bytes`.
+    pub received_login_bytes: u32,
+    pub notices: usize,
+    /// `Config.readyLimit`.
+    pub replies: usize,
+    /// `Config.heldLimit`.
+    pub messages: usize,
+    pub transport_messages: usize,
+    pub outputs: usize,
 }
 
 /// RFC 4253 sections 7.1-7.3, 8-9: the exchange in progress.
@@ -308,15 +226,14 @@ pub struct Inbound<B, N> {
 /// 4252 section 5.1), and during a key re-exchange that reply cannot be
 /// sent until the exchange ends. The client may have any number of
 /// requests in flight then (RFC 4253 section 7.1), so there is room for many
-/// (`Settings::inbox_limit`). Processing reads nothing of a request but the
+/// (`Settings::received_packets`). Processing reads nothing of a request but the
 /// request the decoder boxed, so the record keeps that and not the payload.
 #[derive(Clone)]
 pub struct Arrival<B> {
     pub request: Box<AuthRequest<B>>,
-    pub sequence: u32,
     pub service_allowed: bool,
     /// The octets of the payload, counted against
-    /// `Settings::inbox_payload_limit` while the record waits; at most
+    /// `Settings::received_login_bytes` while the record waits; at most
     /// `u32::MAX`, which no limit exceeds.
     pub payload_bytes: u32,
     /// The number of whole packets that arrived between the previous
@@ -341,7 +258,7 @@ pub enum Place {
 /// may drive the live connection because its packet sequence numbers and
 /// key epochs are part of the snapshot.
 #[derive(Clone)]
-pub struct Ssh<B, W: World<B>, A> {
+pub struct Server<B, W: World<B>, A> {
     pub(crate) closed: bool,
     pub(crate) identification_sent: bool,
     pub(crate) send_sequence: u32,
@@ -363,7 +280,8 @@ pub struct Ssh<B, W: World<B>, A> {
     strict: Strict,
     /// RFC 8308 section 2.4: where the client's EXT_INFO may arrive.
     ext_info: ExtInfo,
-    started: Time,
+    /// RFC 4252 section 4: when the time to log in is over.
+    login_ends: Time,
     /// The latest time accepted on the caller's clock.
     pub(crate) now: Time,
     /// When the current sending keys took effect.
@@ -407,8 +325,8 @@ pub struct Ssh<B, W: World<B>, A> {
     pub(crate) global_in: Ring<PendingGlobal<B>>,
     pub(crate) global_out: Ring<PendingGlobal<B>>,
     /// Storage of retired channels. Each `Spare` is either here or in a
-    /// live channel, and no more than `channel_limit` channels are ever
-    /// live at once, so this never holds more than `channel_limit`.
+    /// live channel, and no more than `channels` channels are ever
+    /// live at once, so this never holds more than `channels`.
     pub(crate) spare: Ring<Spare<B>>,
     pub(crate) settings: Settings,
     pub(crate) world: W,
@@ -736,68 +654,24 @@ fn same_first<B: AsRef<[u8]>>(a: &[B], b: &[B]) -> bool {
     }
 }
 
-impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
+impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
-    /// received, no keys. Refuses room for fewer replies than a channel
-    /// close can owe, a table past `LIMIT_MAX`, an `inbox_payload_limit`
-    /// past `u32::MAX`, and every 0 but those that [`Settings`] gives a
-    /// meaning.
-    /// The authentication interval starts at `now` on the caller's microsecond clock.
-    pub fn new(now: Time, settings: Settings, services: W, store: A) -> Option<Self> {
-        if settings.auth_timeout == 0 {
-            return None;
-        }
-        if settings.receive_max_packet == 0 {
-            return None;
-        }
-        if settings.inbox_limit == 0 {
-            return None;
-        }
-        if settings.kept_limit == 0 {
-            return None;
-        }
-        // A record counts its payload in 32 bits (`Arrival::payload_bytes`).
-        if (settings.inbox_payload_limit == 0)
-            | (settings.inbox_payload_limit > u64::from(u32::MAX))
-        {
-            return None;
-        }
-        if settings.notice_limit == 0 {
-            return None;
-        }
-        if settings.transport_limit == 0 {
-            return None;
-        }
-        if settings.output_limit == 0 {
-            return None;
-        }
-        if settings.global_limit == 0 {
-            return None;
-        }
-        if settings.request_limit >= settings.ready_limit {
-            return None;
-        }
-        if settings.held_limit == 0 {
-            return None;
-        }
-        if settings.channel_limit == 0 {
-            return None;
-        }
-        if settings.buffer_limit == 0 {
-            return None;
-        }
-        // Each table is allocated now, one slot per entry; a limit past
-        // `LIMIT_MAX` could not be laid out in memory.
-        if !settings.addressable() {
-            return None;
-        }
+    /// received, no keys. The settings are within the bounds that
+    /// [`crate::Builder::build`] checks.
+    pub(crate) fn new(
+        now: Time,
+        login_ends: Time,
+        settings: Settings,
+        services: W,
+        accounts: A,
+    ) -> Self {
         // The reachable bounds of `SshSpec.Memory`: output and notices keep
         // two places for failure, the transport queue three for the
         // exchange.
-        let output = settings.output_limit.saturating_add(2);
-        let notices = settings.notice_limit.saturating_add(2);
-        let transport = settings.transport_limit.saturating_add(3);
-        Some(Self {
+        let output = settings.outputs.saturating_add(2);
+        let notices = settings.notices.saturating_add(2);
+        let transport = settings.transport_messages.saturating_add(3);
+        Self {
             closed: false,
             identification_sent: false,
             send_sequence: 0,
@@ -811,20 +685,20 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             first_offer: None,
             strict: Strict::Off,
             ext_info: ExtInfo::NotOffered,
-            started: now,
+            login_ends,
             now,
             key_since: now,
             random_index: 0,
             output: Ring::new(output),
-            ready: Ring::new(settings.ready_limit),
-            held: Ring::new(settings.held_limit),
+            ready: Ring::new(settings.replies),
+            held: Ring::new(settings.messages),
             transport_ready: Ring::new(transport),
-            inbox: Ring::new(settings.kept_limit),
-            arrivals: Ring::new(settings.inbox_limit),
+            inbox: Ring::new(settings.received_whole),
+            arrivals: Ring::new(settings.received_packets),
             kept_before: 0,
             inbox_payload: 0,
             notices: Ring::new(notices),
-            channels: Slab::new(settings.channel_limit),
+            channels: Slab::new(settings.channels),
             send_material: None,
             receive_material: None,
             exchange: None,
@@ -842,16 +716,16 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 accepted: false,
                 failures: 0,
             },
-            openings: Slab::new(settings.channel_limit),
+            openings: Slab::new(settings.channels),
             local_forwards: Ordered::new(0),
             remote_forwards: Ordered::new(0),
-            global_in: Ring::new(settings.global_limit),
-            global_out: Ring::new(settings.global_limit),
-            spare: Ring::new(settings.channel_limit),
+            global_in: Ring::new(settings.global_requests),
+            global_out: Ring::new(settings.global_requests),
+            spare: Ring::new(settings.channels),
             settings,
             world: services,
-            accounts: store,
-        })
+            accounts,
+        }
     }
 
     /// Whether the connection has ended, even if its last outputs are still queued.
@@ -1031,10 +905,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.active_is_none() {
             return None;
         }
-        let Some(micros) = self.settings.auth_timeout.checked_mul(1000) else {
-            return Some(Time(u64::MAX));
-        };
-        Some(Time(self.started.0.saturating_add(micros)))
+        Some(self.login_ends)
     }
 
     /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.maySendService`).
@@ -1372,7 +1243,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Kexinit(k) => self.receive_kexinit(*k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
-            Msg::UserauthRequest(request) => self.queue_request(request, &payload, sequence),
+            Msg::UserauthRequest(request) => self.queue_request(request, &payload),
             message => self.receive_other(message, payload, sequence, ext_info),
         }
     }
@@ -1411,7 +1282,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4252 section 5 (`SshSpec.receive`): a USERAUTH_REQUEST waits as
     /// a record in `arrivals` (`SshSpec.Message.kept` is false for it),
     /// marked with whether service traffic was allowed when it arrived.
-    fn queue_request(&mut self, request: Box<AuthRequest<B>>, payload: &B, sequence: u32) {
+    fn queue_request(&mut self, request: Box<AuthRequest<B>>, payload: &B) {
         let service_allowed = self.may_receive_service();
         let length = payload.as_ref().len();
         let payload_bytes = if length > u32::MAX as usize {
@@ -1420,12 +1291,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             length as u32
         };
         // The packets of `inbox` after those ahead of earlier records;
-        // `inbox` holds at most `LIMIT_MAX`, so the count fits.
+        // `inbox` holds at most 2^20 packets, so the count fits.
         let waiting = self.inbox.len();
         let kept_ahead = waiting.saturating_sub(self.kept_before) as u32;
         let pushed = self.arrivals.push(Arrival {
             request,
-            sequence,
             service_allowed,
             payload_bytes,
             kept_ahead,
@@ -1519,7 +1389,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 self.auth.continuation = false;
                 if !partial_success {
                     self.auth.failures += 1;
-                    if self.auth.failures >= self.settings.max_failures {
+                    if self.auth.failures >= u64::from(self.settings.failed_logins) {
                         self.disconnect(NO_MORE_AUTH_METHODS);
                     }
                 }
@@ -1648,8 +1518,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Ready::OpenConfirmation { recipient, sender } => Some(Msg::ChannelOpenConfirmation {
                 recipient,
                 sender,
-                window: self.settings.receive_window,
-                max_packet: self.settings.receive_max_packet,
+                window: self.settings.window_bytes,
+                max_packet: self.settings.data_bytes,
                 data: B::empty(),
             }),
             Ready::OpenFailure { recipient, reason } => Some(Msg::ChannelOpenFailure {

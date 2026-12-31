@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -42,9 +42,9 @@ structure Ready (x : engine.Exchange B N M) (b : Bool) : Prop where
   sent : x.own_sent = b
 
 theorem Seen.method (h : Seen read peer chosen first s outs) {e}
-    (live : s.closed = false) (run : engine.Ssh.receive_dh buf w a s e = ok next) :
+    (live : s.closed = false) (run : engine.Server.receive_dh buf w a s e = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.receive_dh] at run
+  rw [engine.Server.receive_dh] at run
   obtain ⟨o, ready, check, run⟩ := pair_ok run
   have checked : o = s.exchange ∧ ∀ b, ready = .Ok b →
       ∃ x, s.exchange = some x ∧ Ready x b := by

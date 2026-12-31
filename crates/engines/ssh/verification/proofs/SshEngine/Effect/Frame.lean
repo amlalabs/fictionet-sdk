@@ -13,14 +13,14 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
 open ReceiveBufferProofs (bind_ok_inv)
 
-abbrev Frame (s next : engine.Ssh B W A N M) : Prop :=
-  view next = view s ∧ next.output = s.output ∧ next.settings.output_limit = s.settings.output_limit
+abbrev Frame (s next : engine.Server B W A N M) : Prop :=
+  view next = view s ∧ next.output = s.output ∧ next.settings.outputs = s.settings.outputs
 
 theorem Frame.keep (frame : Frame s next) (h : Seen read peer chosen first s outs) :
     Seen read peer chosen first next outs :=
@@ -49,58 +49,58 @@ macro "local_frame " h:ident : tactic =>
         | dsimp only [Aeneas.Std.uncurry] at $h:ident
         | split at $h:ident)
 
-theorem frame_hold {m} (h : engine.Ssh.hold buf w a s m = ok next) : Frame s next := by
-  rw [engine.Ssh.hold] at h
+theorem frame_hold {m} (h : engine.Server.hold buf w a s m = ok next) : Frame s next := by
+  rw [engine.Server.hold] at h
   local_frame h
 
 theorem frame_end_output {id d}
-    (h : step.Ssh.on_end_output buf w a s id = ok (d, next)) : Frame s next := by
-  rw [step.Ssh.on_end_output] at h
+    (h : step.Server.on_end_output buf w a s id = ok (d, next)) : Frame s next := by
+  rw [step.Server.on_end_output] at h
   local_frame h
 
 theorem frame_read {id n d}
-    (h : step.Ssh.on_read buf w a s id n = ok (d, next)) : Frame s next := by
-  rw [step.Ssh.on_read] at h
+    (h : step.Server.on_read buf w a s id n = ok (d, next)) : Frame s next := by
+  rw [step.Server.on_read] at h
   local_frame h
 
 theorem frame_channel_storage {d}
-    (h : connection.Ssh.channel_storage buf w a s = ok (d, next)) : Frame s next := by
-  rw [connection.Ssh.channel_storage] at h
+    (h : connection.Server.channel_storage buf w a s = ok (d, next)) : Frame s next := by
+  rw [connection.Server.channel_storage] at h
   local_frame h
 
 theorem frame_apply_request {pos req}
-    (h : connection.Ssh.apply_request buf w a s pos req = ok next) : Frame s next := by
-  rw [connection.Ssh.apply_request] at h
+    (h : connection.Server.apply_request buf w a s pos req = ok next) : Frame s next := by
+  rw [connection.Server.apply_request] at h
   local_frame h
 
 theorem frame_close_channel {pos}
-    (h : connection.Ssh.close_channel buf w a s pos = ok next) : Frame s next := by
-  rw [connection.Ssh.close_channel] at h
+    (h : connection.Server.close_channel buf w a s pos = ok next) : Frame s next := by
+  rw [connection.Server.close_channel] at h
   local_frame h
 
 theorem frame_channel_at {key ch back}
-    (h : engine.Ssh.channel_at buf w a s key = ok (ch, back)) (val) : Frame s (back val) := by
-  rw [engine.Ssh.channel_at.eq_def] at h
+    (h : engine.Server.channel_at buf w a s key = ok (ch, back)) (val) : Frame s (back val) := by
+  rw [engine.Server.channel_at.eq_def] at h
   local_frame h
 
 theorem frame_spend_x11 {kind localSession}
-    (h : connection.Ssh.spend_x11 buf w a s kind localSession = ok next) : Frame s next := by
-  rw [connection.Ssh.spend_x11.eq_def] at h
+    (h : connection.Server.spend_x11 buf w a s kind localSession = ok next) : Frame s next := by
+  rw [connection.Server.spend_x11.eq_def] at h
   local_frame h
   all_goals
     rename_i hback
     exact frame_channel_at hback _
 
 theorem frame_recycle {ch}
-    (h : connection.Ssh.recycle buf w a s ch = ok next) : Frame s next := by
-  rw [connection.Ssh.recycle] at h
+    (h : connection.Server.recycle buf w a s ch = ok next) : Frame s next := by
+  rw [connection.Server.recycle] at h
   local_frame h
 
 
 theorem frame_drop {port address}
-    (h : connection.Ssh.drop_local_forwards buf w a s address port = ok next) : Frame s next := by
+    (h : connection.Server.drop_local_forwards buf w a s address port = ok next) : Frame s next := by
   revert s next
-  apply connection.Ssh.drop_local_forwards_loop.fixpoint_induct buf w a port address
+  apply connection.Server.drop_local_forwards_loop.fixpoint_induct buf w a port address
     (motive := fun f => ∀ s next, f s = ok next → Frame s next)
   · exact Loop.answers_admissible1 (fun s next => Frame s next)
   · intro f ih s next h
@@ -110,14 +110,14 @@ theorem frame_drop {port address}
     exact kept
 
 theorem frame_new_channel {o peer window maxPacket d}
-    (h : connection.Ssh.new_channel buf w a s o peer window maxPacket = ok (d, next)) : Frame s next := by
-  rw [connection.Ssh.new_channel] at h
+    (h : connection.Server.new_channel buf w a s o peer window maxPacket = ok (d, next)) : Frame s next := by
+  rw [connection.Server.new_channel] at h
   local_frame h
   exact frame_channel_storage (by assumption)
 
 theorem frame_forward_result {q accepted alloc d}
-    (h : connection.Ssh.forward_result buf w a s q accepted alloc = ok (d, next)) : Frame s next := by
-  rw [connection.Ssh.forward_result] at h
+    (h : connection.Server.forward_result buf w a s q accepted alloc = ok (d, next)) : Frame s next := by
+  rw [connection.Server.forward_result] at h
   local_frame h
   exact frame_drop (by assumption)
 

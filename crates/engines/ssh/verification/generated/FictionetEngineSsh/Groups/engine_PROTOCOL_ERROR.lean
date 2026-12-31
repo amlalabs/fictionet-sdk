@@ -8,9 +8,9 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.engine_Ssh_hold
+public import FictionetEngineSsh.Groups.engine_Server_hold
 public import FictionetEngineSsh.Groups.names_is_userauth
-public import FictionetEngineSsh.Groups.engine_Ssh_disconnect
+public import FictionetEngineSsh.Groups.engine_Server_disconnect
 public import FictionetEngineSsh.Groups.engine_SERVICE_NOT_AVAILABLE
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,22 +34,22 @@ namespace fictionet_engine_ssh
     Visibility: public -/
 @[global_simps, irreducible] def engine.PROTOCOL_ERROR : Std.U32 := 2#u32
 
-/-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::service_request]:
+/-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::service_request]:
     Source: 'crates/engines/ssh/src/auth.rs' -/
-def auth.Ssh.service_request
+def auth.Server.service_request
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
+  world.Accounts A B) (self : engine.Server B W A Clause1_Num Clause1_Material)
   (label : B) (allowed : Bool) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
+  Result (engine.Server B W A Clause1_Num Clause1_Material)
   := do
   if allowed
   then
     let b := core.option.Option.is_some self.service
     if b
     then
-      engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
+      engine.Server.disconnect worldBytesInst worldWorldInst worldAccountsInst
         self engine.PROTOCOL_ERROR
     else
       let b1 ← worldWorldInst.transport_service_permitted self.world label
@@ -59,7 +59,7 @@ def auth.Ssh.service_request
         let userauth ← names.is_userauth s
         let t ← worldBytesInst.corecloneCloneInst.clone label
         let self1 ←
-          engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+          engine.Server.hold worldBytesInst worldWorldInst worldAccountsInst
             { self with service := (some t) } (types.Msg.ServiceAccept t)
         if userauth
         then ok self1
@@ -68,10 +68,10 @@ def auth.Ssh.service_request
             ring.Ring.push self1.notices (types.Notice.ServiceStarted label)
           ok { self1 with notices := r }
       else
-        engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-          self engine.SERVICE_NOT_AVAILABLE
+        engine.Server.disconnect worldBytesInst worldWorldInst
+          worldAccountsInst self engine.SERVICE_NOT_AVAILABLE
   else
-    engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst self
-      engine.PROTOCOL_ERROR
+    engine.Server.disconnect worldBytesInst worldWorldInst worldAccountsInst
+      self engine.PROTOCOL_ERROR
 
 end fictionet_engine_ssh

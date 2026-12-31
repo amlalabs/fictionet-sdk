@@ -45,10 +45,10 @@ inductive engine.Strict where
 | Off : engine.Strict
 | On : engine.Strict
 
-/-- [fictionet_engine_ssh::engine::Ssh]
+/-- [fictionet_engine_ssh::engine::Server]
     Source: 'crates/engines/ssh/src/engine.rs'
     Visibility: public -/
-structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
+structure engine.Server (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   Type _) (Clause0_Material : Type _) where
   closed : Bool
   identification_sent : Bool
@@ -63,7 +63,7 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   first_offer : Option (types.KexInit B)
   strict : engine.Strict
   ext_info : engine.ExtInfo
-  started : fictionet_core.Time
+  login_ends : fictionet_core.Time
   now : fictionet_core.Time
   key_since : fictionet_core.Time
   random_index : Std.U64

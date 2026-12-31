@@ -11,7 +11,7 @@ use std::thread::ScopedJoinHandle;
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use ed25519_dalek::SigningKey;
-use fictionet_engine_ssh::{Method, Settings};
+use fictionet_engine_ssh::Method;
 
 use super::folder::Folder;
 use super::judge::{failures, judge};
@@ -20,7 +20,7 @@ use super::play::play;
 use super::rivals::Rival;
 use super::rules::ATTEMPTS;
 use super::script::Script;
-use super::server::{Config, SETTINGS};
+use super::server::Config;
 use super::sorts::{Class, Played, Sort, sorts};
 use super::step::Login;
 use super::transcript::Transcript;
@@ -45,8 +45,8 @@ impl Login {
     }
 }
 
-/// Fictionet's server, which lets `login` in and `max_failures` logins fail.
-fn ours(login: &Login, max_failures: u64) -> io::Result<Ours> {
+/// Fictionet's server, which lets `login` in and `failed_logins` logins fail.
+fn ours(login: &Login, failed_logins: u32) -> io::Result<Ours> {
     let user = User {
         name: login.user.clone(),
         keys: vec![keys::blob(&login.key.verifying_key())],
@@ -59,11 +59,8 @@ fn ours(login: &Login, max_failures: u64) -> io::Result<Ours> {
             user,
             secret: secret()?,
         },
-        settings: Settings {
-            max_failures,
-            channel_limit: 16,
-            ..SETTINGS
-        },
+        failed_logins,
+        channels: 16,
         begins: true,
         rekeys_after: None,
         asks: false,
@@ -103,7 +100,7 @@ impl Setting {
             judged: judge(script, &seen),
             seen,
         };
-        let mut ours = ours(&self.login, ATTEMPTS)?;
+        let mut ours = ours(&self.login, ATTEMPTS as u32)?;
         let ours = play(script, &mut ours, &self.login, secret()?);
         let mut all = vec![played("ours", ours)];
         for rival in self.rivals.iter().filter(|rival| rival.has(script.suite)) {
@@ -241,7 +238,7 @@ mod tests {
 
     /// Plays `script` to Fictionet's server, which must break no rule.
     fn right(script: &Script, login: &Login) -> io::Result<Transcript> {
-        let seen = play(script, &mut ours(login, ATTEMPTS)?, login, secret()?);
+        let seen = play(script, &mut ours(login, ATTEMPTS as u32)?, login, secret()?);
         for (place, verdict) in judge(script, &seen).verdicts {
             let outcome = &verdict.outcome;
             assert!(
@@ -270,7 +267,7 @@ mod tests {
         let scripts: Vec<_> = (1..=500).map(Script::new).filter(must_end).collect();
         assert_ne!(scripts.len(), 0);
         for script in scripts {
-            let seen = play(&script, &mut ours(&login, u64::MAX)?, &login, secret()?);
+            let seen = play(&script, &mut ours(&login, u32::MAX)?, &login, secret()?);
             let verdicts = judge(&script, &seen).verdicts;
             let wrong = |verdict: &Verdict| !verdict.fine && verdict.passage == AUTH_ATTEMPTS;
             assert!(verdicts.values().any(wrong), "{script:?}");

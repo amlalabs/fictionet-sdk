@@ -30,8 +30,8 @@ use std::rc::Rc;
 
 use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
-    Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered, Settings, Ssh,
-    TerminalMode, TransportOutput, World,
+    Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered, Server, TerminalMode,
+    TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -281,7 +281,7 @@ impl Accounts<Buf> for Store {
     fn set_password(&mut self, _: &Buf, _: Buf) {}
 }
 
-type Engine = Ssh<Buf, Stand, Store>;
+type Engine = Server<Buf, Stand, Store>;
 
 fn taken(e: &mut Engine, command: Command<Buf, u64>) {
     assert!(e.take_above(e.now(), command).is_ok());
@@ -419,7 +419,7 @@ fn setup(e: &mut Engine) -> u32 {
 /// byte handle and world.
 fn sizes() {
     use std::mem::size_of;
-    println!("Ssh: {}", size_of::<Ssh<Buf, Stand, Store>>());
+    println!("Server: {}", size_of::<Engine>());
     println!("Msg: {}", size_of::<Msg<Buf, u64>>());
     println!("Command: {}", size_of::<Command<Buf, u64>>());
     println!("Below: {}", size_of::<Below<Buf, u64>>());
@@ -427,14 +427,6 @@ fn sizes() {
     println!(
         "TransportOutput: {}",
         size_of::<TransportOutput<Buf, u64, u64>>()
-    );
-    println!(
-        "Inbound: {}",
-        size_of::<fictionet_engine_ssh::Inbound<Buf, u64>>()
-    );
-    println!(
-        "Arrival: {}",
-        size_of::<fictionet_engine_ssh::Arrival<Buf>>()
     );
     println!(
         "Channel: {}",
@@ -471,28 +463,24 @@ fn main() {
     let iterations: u64 = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(100_000);
     let (kind, size) = workload.split_once('-').expect("workload-size");
     let size: usize = size.parse().expect("size");
-    let settings = Settings {
-        auth_timeout: u64::MAX,
-        max_failures: 20,
-        receive_window: u32::MAX,
-        receive_max_packet: 32768,
-        inbox_limit: 32,
-        kept_limit: 32,
-        inbox_payload_limit: 1_048_576,
-        notice_limit: 32,
-        transport_limit: 32,
-        output_limit: 32,
-        ready_limit: 64,
-        held_limit: 64,
-        global_limit: 32,
-        request_limit: 32,
-        channel_limit: 32,
-        buffer_limit: 32,
-    };
     let stand = Stand {
         plans: vec![vec![Method::Password]],
     };
-    let mut e = Ssh::new(Time(0), settings, stand, Store).expect("valid settings");
+    let mut e = Server::builder(stand, Store)
+        .window_bytes(u32::MAX)
+        .data_bytes(32768)
+        .channels(32)
+        .channel_segments(32)
+        .channel_requests(32)
+        .global_requests(32)
+        .received_packets(32)
+        .received_whole(32)
+        .notices(32)
+        .replies(64)
+        .transport_messages(32)
+        .outputs(32)
+        .build(Time(0))
+        .expect("valid settings");
     let id = setup(&mut e);
     // Both windows (ours and the peer's) start at 2^32 - 1 and nothing
     // grants more, so every message measured must fit in them: otherwise

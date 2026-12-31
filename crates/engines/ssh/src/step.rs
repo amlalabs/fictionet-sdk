@@ -3,7 +3,7 @@
 use alloc::boxed::Box;
 use fictionet_core::Time;
 
-use crate::engine::{Ssh, VERSION_NOT_SUPPORTED};
+use crate::engine::{Server, VERSION_NOT_SUPPORTED};
 use crate::names;
 use crate::types::{ChanReq, ChanType, GlobalReq, Ident, Msg, Notice, Ready, TransportOutput};
 use crate::world::{Accounts, Bytes, World};
@@ -343,33 +343,33 @@ fn is_exit<B>(r: &ChanReq<B>) -> bool {
     }
 }
 
-impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
+impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     fn output_room(&self) -> bool {
-        self.output.len() < self.settings.output_limit
+        self.output.len() < self.settings.outputs
     }
 
     fn notice_room(&self) -> bool {
-        self.notices.len() < self.settings.notice_limit
+        self.notices.len() < self.settings.notices
     }
 
     fn ready_room(&self) -> bool {
-        self.ready.len() < self.settings.ready_limit
+        self.ready.len() < self.settings.replies
     }
 
     /// `SshSpec.readyBatchRoom`: room for every reply a close can owe.
     fn ready_batch_room(&self) -> bool {
-        // `request_limit < ready_limit` since `new`.
-        self.ready.len() < self.settings.ready_limit - self.settings.request_limit
+        // `channel_requests < replies` since `Builder::build`.
+        self.ready.len() < self.settings.replies - self.settings.channel_requests
     }
 
     /// `SshSpec.heldRoom`: room for one more waiting message kept whole.
     fn held_room(&self) -> bool {
-        self.held.len() < self.settings.held_limit
+        self.held.len() < self.settings.messages
     }
 
     /// `SshSpec.heldFull`: the oldest packet is one `process` answers with
     /// a message kept whole (a SERVICE_REQUEST or a USERAUTH_REQUEST) while
-    /// `held_limit` such messages wait. Every other packet is answered with
+    /// `messages` such messages wait. Every other packet is answered with
     /// records only, so it never waits for this.
     fn held_full(&self) -> bool {
         if !self.oldest_is_kept() {
@@ -404,14 +404,14 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// limit. Admission comes before the packet is taken, so it does not
     /// depend on which packet comes next.
     fn receive_room(&self) -> bool {
-        (self.inbox_len() < self.settings.inbox_limit)
-            & (self.inbox.len() < self.settings.kept_limit)
-            & (self.inbox_payload < self.settings.inbox_payload_limit)
+        (self.inbox_len() < self.settings.received_packets)
+            & (self.inbox.len() < self.settings.received_whole)
+            & (self.inbox_payload < u64::from(self.settings.received_login_bytes))
             & self.notice_room()
     }
 
     fn transport_room(&self) -> bool {
-        self.transport_ready.len() < self.settings.transport_limit
+        self.transport_ready.len() < self.settings.transport_messages
     }
 
     /// `Codec.sendFits` under the current sending keys.
@@ -444,7 +444,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             && self.ready_batch_room()
             && self.held_room()
             && self.channel_room()
-            && self.pending_global_replies() < self.settings.global_limit
+            && self.pending_global_replies() < self.settings.global_requests
     }
 
     /// A reply kept as a record needs no space in the queue of whole
@@ -468,7 +468,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Command::GlobalRequest { .. } => {
                 self.ready_room()
                     && self.held_room()
-                    && self.pending_global_replies() < self.settings.global_limit
+                    && self.pending_global_replies() < self.settings.global_requests
             }
             Command::Banner { .. } | Command::SendData { .. } | Command::ProgramExit { .. } => {
                 self.ready_room() && self.held_room()
@@ -1035,8 +1035,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         {
             return Decision::Refused;
         }
-        let window = self.settings.receive_window;
-        let max_packet = self.settings.receive_max_packet;
+        let window = self.settings.window_bytes;
+        let max_packet = self.settings.data_bytes;
         let m = Msg::ChannelOpen {
             sender: id,
             window,

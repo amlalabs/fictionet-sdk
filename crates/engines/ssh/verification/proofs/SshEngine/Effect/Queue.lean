@@ -13,7 +13,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -74,10 +74,10 @@ theorem Waiting.add_offer (order : Waiting read peer own false sent xs)
       exact ⟨empty, Or.inr ⟨rfl, item⟩⟩
 
 theorem Output.begin (out : Output s outs sent)
-    (run : engine.Ssh.begin_exchange buf w a s = ok next) : Output next outs sent ∧ next.closed = s.closed := by
-  rw [engine.Ssh.begin_exchange] at run
+    (run : engine.Server.begin_exchange buf w a s = ok next) : Output next outs sent ∧ next.closed = s.closed := by
+  rw [engine.Server.begin_exchange] at run
   obtain ⟨⟨_, mid⟩, fresh, run⟩ := bind_ok_inv run
-  rw [engine.Ssh.fresh_offer] at fresh
+  rw [engine.Server.fresh_offer] at fresh
   iterate 2 obtain ⟨_, -, fresh⟩ := bind_ok_inv fresh
   cases (Prod.mk.inj (Result.ok.injEq.mp fresh)).2
   iterate 3 obtain ⟨_, -, run⟩ := bind_ok_inv run
@@ -88,7 +88,7 @@ theorem Output.begin (out : Output s outs sent)
 theorem Seen.begin (h : Seen read peer chosen first s outs)
     (copies : ∀ b copy, buf.corecloneCloneInst.clone b = ok copy → read copy = read b)
     (live : s.closed = false) (id : s.identification_sent = true) (idle : s.exchange = none)
-    (run : engine.Ssh.begin_exchange buf w a s = ok next) :
+    (run : engine.Server.begin_exchange buf w a s = ok next) :
     Seen read peer chosen first next outs := by
   obtain ⟨sent, out, stage⟩ := h
   refine ⟨sent, (out.begin run).1, ?_⟩

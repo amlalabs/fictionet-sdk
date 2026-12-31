@@ -11,7 +11,7 @@ open fictionet_engine_ssh
 namespace SshEngine
 
 variable {B W A N M : Type} (buf : world.Bytes B) (w : world.World W B N M)
-  (a : world.Accounts A B) (s : engine.Ssh B W A N M)
+  (a : world.Accounts A B) (s : engine.Server B W A N M)
 
 inductive StrictOffer (read : B → Slice U8) : Prop where
   | waiting (own : types.KexInit B) (client : List Ssh.Bytes) (ho : pending s own)
@@ -27,17 +27,17 @@ and then a server exchange message. -/
 theorem strict_send (read : B → Slice U8)
     (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
     (hm : s.send_material = none) (hs : StrictOffer s read) :
-    (∀ m now, step.Ssh.take_above buf w a s now (.SendGeneric m) =
-      ok (.Err (if s.transport_ready.len < s.settings.transport_limit then .Refused
+    (∀ m now, step.Server.take_above buf w a s now (.SendGeneric m) =
+      ok (.Err (if s.transport_ready.len < s.settings.transport_messages then .Refused
         else .Busy (.SendGeneric m)), s)) ∧
-    (∀ did next, step.Ssh.process_one buf w a s = ok (did, next) →
+    (∀ did next, step.Server.process_one buf w a s = ok (did, next) →
       next.transport_ready = s.transport_ready ∨ next.closed = true) ∧
-    (∀ p n body, engine.Ssh.oldest_kept buf w a s = ok (some p) →
+    (∀ p n body, engine.Server.oldest_kept buf w a s = ok (some p) →
       p.message = .Unrecognized n body → n.val < 80 →
-      ∀ did next, step.Ssh.process_one buf w a s = ok (did, next) → did = false ∧ next = s) ∧
-    (∀ plan, step.Ssh.flush_plan buf w a s = ok (some plan) → ¬ aborts plan →
+      ∀ did next, step.Server.process_one buf w a s = ok (did, next) → did = false ∧ next = s) ∧
+    (∀ plan, step.Server.flush_plan buf w a s = ok (some plan) → ¬ aborts plan →
       plan = .Transport ∧ ∃ n, frontNumber s n ∧ allowed (sent s) n.val = true) := by
-  have guard : engine.Ssh.strict_sending buf w a s = ok true := by
+  have guard : engine.Server.strict_sending buf w a s = ok true := by
     cases hs with
     | waiting own client ho hc => exact before_peer buf w a s read hr hm own ho client hc
     | agreed x hx hp hon => rw [after_peer buf w a s hm x hx hp, hon]

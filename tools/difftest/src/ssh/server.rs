@@ -6,8 +6,7 @@ use std::sync::Arc;
 
 use fictionet_core::Time;
 use fictionet_engine_ssh::{
-    Below, Bytes, ChanReq, ChanType, Command, GlobalReq, Notice, Settings, Ssh, Strict, TakeError,
-    TransportOutput,
+    Below, Bytes, ChanReq, ChanType, Command, GlobalReq, Notice, Strict, TakeError, TransportOutput,
 };
 use fictionet_proto_ssh::ident::{IdentError, IdentMode, MAX_LINE, ident_line, recv_client_ident};
 use fictionet_proto_ssh::ssh::MAX_PACKET;
@@ -28,7 +27,10 @@ const MAC_ERROR: u32 = 5;
 #[derive(Clone)]
 pub struct Config {
     pub services: Services,
-    pub settings: Settings,
+    /// The logins that may fail.
+    pub failed_logins: u32,
+    /// The channels at once. A connection to a forwarded port takes two.
+    pub channels: usize,
     /// Sends its KEXINIT at once, not only after the client's.
     pub begins: bool,
     /// Starts a key exchange after so many octets sent under the same keys.
@@ -51,27 +53,7 @@ pub struct Tally {
 /// section 5.2), what every implementation takes (RFC 4253 section 6.1).
 const MOST_DATA: u32 = 32_768 - 13;
 
-/// Room for everything a client of the tests has in flight.
-pub const SETTINGS: Settings = Settings {
-    auth_timeout: 120_000,
-    max_failures: 20,
-    receive_window: 65_536,
-    receive_max_packet: MOST_DATA,
-    inbox_limit: 1024,
-    kept_limit: 1024,
-    inbox_payload_limit: 1 << 20,
-    notice_limit: 1024,
-    transport_limit: 64,
-    output_limit: 64,
-    ready_limit: 4096,
-    held_limit: 64,
-    global_limit: 16,
-    request_limit: 16,
-    channel_limit: 10,
-    buffer_limit: 1024,
-};
-
-type Engine = Ssh<Buf, Services, User>;
+type Engine = fictionet_engine_ssh::Server<Buf, Services, User>;
 
 pub struct Server {
     ssh: Engine,
@@ -119,13 +101,16 @@ fn protection(material: Option<&Arc<Material>>, letters: [u8; 3]) -> Protection 
 impl Server {
     pub fn new(config: Config, now: Time) -> Self {
         let user = config.services.user.clone();
-        let ssh = Ssh::new(now, config.settings, config.services, user);
+        let ssh = Engine::builder(config.services, user)
+            .failed_logins(config.failed_logins)
+            .channels(config.channels)
+            .build(now);
         let mut commands = VecDeque::from([Command::Identify]);
         if config.begins {
             commands.push_back(Command::Rekey);
         }
         let mut server = Self {
-            ssh: ssh.expect("the limits are not zero"),
+            ssh: ssh.expect("the settings are valid"),
             now,
             rekeys_after: config.rekeys_after,
             asks: config.asks,

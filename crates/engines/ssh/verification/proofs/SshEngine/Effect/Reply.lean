@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -54,9 +54,9 @@ theorem Holds.pair {n key f sig i j} {q mid after : ring.Ring (types.Msg B N)}
 theorem Seen.answer (h : Seen read peer chosen first s outs) {x : engine.Exchange B N M} {e}
     (live : s.closed = false) (current : s.exchange = some x)
     (ready : x.own_sent = true) (fresh : x.material = none) (client : x.peer ≠ none)
-    (run : engine.Ssh.answer_dh buf w a s e = ok next) :
+    (run : engine.Server.answer_dh buf w a s e = ok next) :
     Seen read peer chosen first next outs := by
-  rw [engine.Ssh.answer_dh, current] at run
+  rw [engine.Server.answer_dh, current] at run
   obtain ⟨reply, -, run⟩ := bind_ok_inv run
   cases reply with
   | Err reason => exact h.disconnect live run

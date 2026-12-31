@@ -8,8 +8,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use std::collections::VecDeque;
 
+use crate::builder::Builder;
 use crate::engine::{
-    CONNECTION_LOST, KEY_EXCHANGE_FAILED, NO_MORE_AUTH_METHODS, Settings, Ssh, negotiate,
+    CONNECTION_LOST, KEY_EXCHANGE_FAILED, NO_MORE_AUTH_METHODS, Server, negotiate,
 };
 use crate::ring::{Ordered, Ring, Slab};
 use crate::step::{Below, Command, TakeError, preamble_ok};
@@ -374,139 +375,37 @@ impl Accounts<Buf> for Store {
     }
 }
 
-fn settings() -> Settings {
-    Settings {
-        auth_timeout: 600_000,
-        max_failures: 20,
-        receive_window: 64,
-        receive_max_packet: 32,
-        inbox_limit: 8,
-        kept_limit: 8,
-        inbox_payload_limit: 1_048_576,
-        notice_limit: 8,
-        transport_limit: 8,
-        output_limit: 8,
-        ready_limit: 16,
-        held_limit: 16,
-        global_limit: 4,
-        request_limit: 4,
-        channel_limit: 4,
-        buffer_limit: 4,
-    }
-}
-
-type Engine = Ssh<Buf, TestWorld, Store>;
+type Engine = Server<Buf, TestWorld, Store>;
 type Out = TransportOutput<Buf, u64, Material>;
 
-fn engine() -> Engine {
-    Ssh::new(
-        Time(0),
-        settings(),
-        TestWorld {
-            plans: vec![vec![Method::Password]],
-            payload_limit_bytes: 32768,
-        },
-        Store::default(),
-    )
-    .expect("valid settings")
-}
-
-fn builds(s: Settings) -> bool {
+/// A server with small tables, which a test can fill.
+fn small() -> Builder<Buf, TestWorld, Store> {
     let world = TestWorld {
-        plans: vec![],
+        plans: vec![vec![Method::Password]],
         payload_limit_bytes: 32768,
     };
-    Ssh::<Buf, TestWorld, Store>::new(Time(0), s, world, Store::default()).is_some()
+    Server::builder(world, Store::default())
+        .window_bytes(64)
+        .data_bytes(32)
+        .channels(4)
+        .channel_segments(4)
+        .channel_requests(4)
+        .global_requests(4)
+        .received_packets(8)
+        .received_whole(8)
+        .notices(8)
+        .replies(16)
+        .messages(16)
+        .transport_messages(8)
+        .outputs(8)
 }
 
-#[test]
-fn new_refuses_a_zero_channel_or_buffer_limit() {
-    assert!(builds(settings()));
-    assert!(!builds(Settings {
-        channel_limit: 0,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        buffer_limit: 0,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        held_limit: 0,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        kept_limit: 0,
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        inbox_payload_limit: 0,
-        ..settings()
-    }));
-    // A record counts its payload in 32 bits.
-    assert!(builds(Settings {
-        inbox_payload_limit: u64::from(u32::MAX),
-        ..settings()
-    }));
-    assert!(!builds(Settings {
-        inbox_payload_limit: u64::from(u32::MAX) + 1,
-        ..settings()
-    }));
+fn made(builder: Builder<Buf, TestWorld, Store>) -> Engine {
+    builder.build(Time(0)).expect("valid settings")
 }
 
-/// Every table is allocated by `new`; a limit no table could be laid out
-/// with is refused instead of panicking in `Vec::with_capacity`.
-#[test]
-fn new_refuses_limits_past_limit_max() {
-    let over: [fn(usize) -> Settings; 11] = [
-        |n| Settings {
-            inbox_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            kept_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            notice_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            transport_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            output_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            ready_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            held_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            global_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            request_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            channel_limit: n,
-            ..settings()
-        },
-        |n| Settings {
-            buffer_limit: n,
-            ..settings()
-        },
-    ];
-    for with in over {
-        assert!(!builds(with(usize::MAX)));
-        assert!(!builds(with(crate::engine::LIMIT_MAX + 1)));
-    }
+fn engine() -> Engine {
+    made(small())
 }
 
 /// Drains every committed output.
@@ -1019,7 +918,7 @@ fn buffered(e: &Engine, id: u32) -> usize {
 fn received_data_never_exceeds_the_window() {
     let mut e = engine();
     let id = session(&mut e);
-    let window = settings().receive_window as usize;
+    let window = engine().settings.window_bytes as usize;
     let mut offered = 0;
     for size in [10usize, 25, 0, 31, 30] {
         let data = vec![b'x'; size];
@@ -1056,7 +955,7 @@ fn received_data_never_exceeds_the_window() {
 fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
     let mut e = engine();
     session(&mut e);
-    let limit = settings().channel_limit;
+    let limit = engine().settings.channels;
     for peer in 0..limit as u32 {
         receive(
             &mut e,
@@ -1092,7 +991,7 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
 fn small_data_waits_at_the_buffer_limit_until_read() {
     let mut e = engine();
     let id = session(&mut e);
-    let limit = settings().buffer_limit;
+    let limit = engine().settings.channel_segments;
     let one = |e: &mut Engine| {
         receive(
             e,
@@ -1127,7 +1026,7 @@ fn small_data_waits_at_the_buffer_limit_until_read() {
 fn process_all_stops_at_the_first_packet_that_waits() {
     let mut e = engine();
     let id = session(&mut e);
-    let limit = settings().buffer_limit;
+    let limit = engine().settings.channel_segments;
     for _ in 0..=limit {
         receive(
             &mut e,
@@ -1152,7 +1051,7 @@ fn process_all_stops_at_the_first_packet_that_waits() {
 fn data_larger_than_the_advertised_packet_disconnects() {
     let mut e = engine();
     let id = session(&mut e);
-    let size = settings().receive_max_packet as usize + 1;
+    let size = engine().settings.data_bytes as usize + 1;
     receive(
         &mut e,
         Msg::ChannelData {
@@ -1338,19 +1237,7 @@ fn data_that_no_longer_fits_is_sent_in_pieces() {
 
 #[test]
 fn split_needs_no_spare_ready_entry() {
-    let mut e = Ssh::new(
-        Time(0),
-        Settings {
-            held_limit: 5,
-            ..settings()
-        },
-        TestWorld {
-            plans: vec![vec![Method::Password]],
-            payload_limit_bytes: 32768,
-        },
-        Store::default(),
-    )
-    .expect("valid settings");
+    let mut e = made(small().messages(5));
     let id = session(&mut e);
     let mut expected: Vec<u8> = (0..450u32).map(|i| (i * 3) as u8).collect();
     let mut queued = vec![b(&expected)];
@@ -1369,7 +1256,7 @@ fn split_needs_no_spare_ready_entry() {
         );
         assert!(matches!(r, Ok(())));
     }
-    assert_eq!(e.held.len(), e.settings.held_limit);
+    assert_eq!(e.held.len(), e.settings.messages);
     e.world.payload_limit_bytes = 113;
     let pieces: Vec<Vec<u8>> = sent_data(&flush(&mut e))
         .into_iter()
@@ -1486,7 +1373,7 @@ fn a_lost_transport_keeps_nothing_to_write() {
 fn a_full_request_queue_waits_for_the_applications_answer() {
     let mut e = engine();
     let id = session(&mut e);
-    let limit = settings().request_limit;
+    let limit = engine().settings.channel_requests;
     let exec = |e: &mut Engine, command: &[u8]| {
         receive(
             e,
@@ -1541,7 +1428,7 @@ fn a_full_request_queue_waits_for_the_applications_answer() {
 fn a_full_global_queue_waits_for_the_applications_answer() {
     let mut e = engine();
     session(&mut e);
-    let limit = settings().global_limit;
+    let limit = engine().settings.global_requests;
     let global = |e: &mut Engine| {
         receive(
             e,
@@ -1581,7 +1468,7 @@ fn a_full_global_queue_waits_for_the_applications_answer() {
 fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
     let mut e = engine();
     session(&mut e);
-    let limit = settings().global_limit;
+    let limit = engine().settings.global_requests;
     let global = |e: &mut Engine| {
         receive(
             e,
@@ -1610,8 +1497,8 @@ fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
 /// Fills every segment of channel `id` and spends its whole window, each
 /// packet within the advertised maximum.
 fn fill_window(e: &mut Engine, id: u32) {
-    let limit = settings().buffer_limit;
-    let window = settings().receive_window as usize;
+    let limit = engine().settings.channel_segments;
+    let window = engine().settings.window_bytes as usize;
     let sizes = [32, window - 34, 1, 1];
     assert_eq!(sizes.len(), limit);
     for size in sizes {
@@ -1646,7 +1533,7 @@ fn data_past_the_window_is_processed_while_the_buffer_is_full() {
     assert!(e.process_one());
     assert!(!e.is_closed());
     assert!(e.inbox.is_empty());
-    assert_eq!(buffered(&e, id), settings().receive_window as usize);
+    assert_eq!(buffered(&e, id), engine().settings.window_bytes as usize);
 }
 
 /// RFC 4254 section 5.3: data after EOF is a protocol error, and a full
@@ -1655,7 +1542,7 @@ fn data_past_the_window_is_processed_while_the_buffer_is_full() {
 fn data_after_eof_disconnects_while_the_buffer_is_full() {
     let mut e = engine();
     let id = session(&mut e);
-    let limit = settings().buffer_limit;
+    let limit = engine().settings.channel_segments;
     for _ in 0..limit {
         receive(
             &mut e,
@@ -1687,8 +1574,8 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
 fn data_past_the_window_disconnects_while_process_waits() {
     let mut e = engine();
     let id = session(&mut e);
-    let limit = settings().buffer_limit;
-    let window = settings().receive_window as usize;
+    let limit = engine().settings.channel_segments;
+    let window = engine().settings.window_bytes as usize;
     // Fill every segment and leave 6 octets of window, each packet within
     // the advertised maximum.
     let sizes = [32, window - 40, 1, 1];
@@ -1770,20 +1657,7 @@ fn request_and_answer(e: &mut Engine, id: u32, accepted: bool) {
 fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     let held_limit = 4;
     let requests = 40;
-    let mut e = Ssh::new(
-        Time(0),
-        Settings {
-            ready_limit: 64,
-            held_limit,
-            ..settings()
-        },
-        TestWorld {
-            plans: vec![vec![Method::Password]],
-            payload_limit_bytes: 32768,
-        },
-        Store::default(),
-    )
-    .expect("valid settings");
+    let mut e = made(small().replies(64).messages(held_limit));
     let id = session(&mut e);
     begin_rekey(&mut e);
     // What waits, in order: 94 for CHANNEL_DATA, 99 for CHANNEL_SUCCESS, 100 for
@@ -1825,30 +1699,18 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
 }
 
 /// The engine's limit on RFC 4253 section 7.1's in-flight messages
-/// (`Settings::ready_limit`): with no room for the answers one more packet
+/// (`Builder::replies`): with no room for the answers one more packet
 /// can add, processing waits and the packet stays in the inbox. Nothing is
 /// dropped or refused, and processing goes on once the exchange has ended
 /// and the answers have left.
 #[test]
 fn processing_waits_at_the_ready_limit_during_a_rekey() {
-    let mut e = Ssh::new(
-        Time(0),
-        Settings {
-            ready_limit: 8,
-            ..settings()
-        },
-        TestWorld {
-            plans: vec![vec![Method::Password]],
-            payload_limit_bytes: 32768,
-        },
-        Store::default(),
-    )
-    .expect("valid settings");
+    let mut e = made(small().replies(8));
     let id = session(&mut e);
     begin_rekey(&mut e);
-    // A close can owe `request_limit` replies and a CLOSE, so processing
+    // A close can owe `channel_requests` replies and a CLOSE, so processing
     // needs that many free records.
-    let room = e.settings.ready_limit - e.settings.request_limit;
+    let room = e.settings.replies - e.settings.channel_requests;
     for _ in 0..room {
         request_and_answer(&mut e, id, false);
     }
@@ -1917,19 +1779,6 @@ fn a_bound_port_reply_waits_as_a_record() {
     assert_eq!(data, vec![e.world.bound_port_data(40000).as_ref().to_vec()]);
 }
 
-fn engine_with(settings: Settings) -> Engine {
-    Ssh::new(
-        Time(0),
-        settings,
-        TestWorld {
-            plans: vec![vec![Method::Password]],
-            payload_limit_bytes: 32768,
-        },
-        Store::default(),
-    )
-    .expect("valid settings")
-}
-
 /// The client's password request, as `userauth` sends it.
 fn password_request(password: &[u8]) -> Msg<Buf, u64> {
     Msg::UserauthRequest(Box::new(AuthRequest {
@@ -1949,11 +1798,7 @@ fn password_request(password: &[u8]) -> Msg<Buf, u64> {
 #[test]
 fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     let requests = 16;
-    let mut e = engine_with(Settings {
-        inbox_limit: 64,
-        kept_limit: 4,
-        ..settings()
-    });
+    let mut e = made(small().received_packets(64).received_whole(4));
     keyed(&mut e);
     // The reply to this one cannot be sent before the exchange ends.
     userauth(&mut e, b"guess");
@@ -1987,16 +1832,13 @@ fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
 }
 
 /// The limit on the payload the waiting authentication requests keep
-/// (`Settings::inbox_payload_limit`): at it no further packet is taken.
+/// (`Builder::received_login_bytes`): at it no further packet is taken.
 /// Nothing is dropped, and once the waiting reply has been sent and a
 /// record processed, packets are taken again.
 #[test]
 fn receiving_waits_at_the_inbox_payload_limit() {
     // Each packet `receive` gives has a payload of seven octets.
-    let mut e = engine_with(Settings {
-        inbox_payload_limit: 20,
-        ..settings()
-    });
+    let mut e = made(small().received_login_bytes(20));
     keyed(&mut e);
     userauth(&mut e, b"guess");
     for _ in 0..3 {
@@ -2055,15 +1897,12 @@ fn records_and_kept_packets_are_processed_in_arrival_order() {
     assert!(!e.is_closed());
 }
 
-/// The packets kept whole have their own limit (`Settings::kept_limit`):
+/// The packets kept whole have their own limit (`Builder::received_whole`):
 /// at it no further packet is taken, a USERAUTH_REQUEST included, until
 /// one is processed.
 #[test]
 fn receiving_waits_at_the_kept_limit() {
-    let mut e = engine_with(Settings {
-        kept_limit: 2,
-        ..settings()
-    });
+    let mut e = made(small().received_whole(2));
     keyed(&mut e);
     userauth(&mut e, b"guess");
     let unknown = || Msg::Unrecognized {

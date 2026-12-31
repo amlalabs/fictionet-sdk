@@ -13,7 +13,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -26,9 +26,9 @@ private def answer (B N : Type) : step.Decision →
   | .Refused => .Err .Refused
 
 theorem Seen.identification (h : Seen read peer chosen first s outs) {d}
-    (run : step.Ssh.on_identify buf w a s = ok (d, next)) :
+    (run : step.Server.on_identify buf w a s = ok (d, next)) :
     Seen read peer (identifiedOffer w s chosen .Identify (answer B N d)) first next outs := by
-  rw [step.Ssh.on_identify] at run
+  rw [step.Server.on_identify] at run
   split at run
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok.injEq.mp run)
     cases chosen <;> exact h
@@ -54,9 +54,9 @@ theorem Seen.identification (h : Seen read peer chosen first s outs) {d}
   | free safe => exact .free safe
 
 theorem Seen.preamble (h : Seen read peer chosen first s outs) {d text}
-    (run : step.Ssh.on_preamble buf w a s text = ok (d, next)) :
+    (run : step.Server.on_preamble buf w a s text = ok (d, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.on_preamble] at run
+  rw [step.Server.on_preamble] at run
   local_frame run
   all_goals try exact h
   rename_i push
@@ -64,9 +64,9 @@ theorem Seen.preamble (h : Seen read peer chosen first s outs) {d text}
   exact ⟨sent, out.control rfl push rfl, stage⟩
 
 theorem Seen.on_disconnect (h : Seen read peer chosen first s outs) {d reason}
-    (run : step.Ssh.on_disconnect buf w a s reason = ok (d, next)) :
+    (run : step.Server.on_disconnect buf w a s reason = ok (d, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.on_disconnect] at run
+  rw [step.Server.on_disconnect] at run
   local_frame run
   all_goals
     first
@@ -77,9 +77,9 @@ variable (copies : ∀ b copy, buf.corecloneCloneInst.clone b = ok copy → read
 
 include copies in
 theorem Seen.rekey (h : Seen read peer chosen first s outs) {d}
-    (run : step.Ssh.on_rekey buf w a s = ok (d, next)) :
+    (run : step.Server.on_rekey buf w a s = ok (d, next)) :
     Seen read peer chosen first next outs := by
-  rw [step.Ssh.on_rekey] at run
+  rw [step.Server.on_rekey] at run
   local_frame run
   all_goals try exact h
   rename_i live id idle begin
@@ -90,14 +90,14 @@ variable (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b)
 
 include hr copies in
 theorem Seen.command (h : Seen read peer chosen first s outs) {d cmd}
-    (run : step.Ssh.command buf w a s cmd = ok (d, next)) :
+    (run : step.Server.command buf w a s cmd = ok (d, next)) :
     Seen read peer (identifiedOffer w s chosen cmd (answer B N d)) first next outs := by
   have recorded : identifiedOffer w s chosen cmd (answer B N d) =
       (match cmd with
        | .Identify => identifiedOffer w s chosen .Identify (answer B N d)
        | _ => chosen) := by cases cmd <;> cases chosen <;> rfl
   rw [recorded]
-  cases cmd <;> simp only [step.Ssh.command] at run
+  cases cmd <;> simp only [step.Server.command] at run
   case Identify => exact h.identification run
   case Preamble => exact h.preamble run
   case Rekey => exact h.rekey copies run
@@ -122,9 +122,9 @@ theorem Seen.command (h : Seen read peer chosen first s outs) {d cmd}
 
 include hr copies in
 theorem Seen.take_above (h : Seen read peer chosen first s outs) {now cmd result}
-    (run : step.Ssh.take_above buf w a s now cmd = ok (result, next)) :
+    (run : step.Server.take_above buf w a s now cmd = ok (result, next)) :
     Seen read peer (identifiedOffer w s chosen cmd result) first next outs := by
-  rw [step.Ssh.take_above] at run
+  rw [step.Server.take_above] at run
   obtain ⟨ready, -, run⟩ := bind_ok_inv run
   cases ready with
   | false =>

@@ -13,7 +13,7 @@ use super::cases::{Case, Expect, PASSWORD, USER};
 use super::clients::Client;
 use super::folder::{Folder, done};
 use super::serve;
-use super::server::{Config, SETTINGS, Tally};
+use super::server::{Config, Tally};
 use super::world::{Offer, Services, User};
 
 /// How long a client may take.
@@ -87,7 +87,8 @@ fn config(case: &Case, folder: &Folder) -> io::Result<Config> {
             },
             secret: super::secret()?,
         },
-        settings: SETTINGS,
+        failed_logins: 20,
+        channels: 10,
         begins: case.begins,
         rekeys_after: case.server_rekeys,
         asks: case.server_asks,

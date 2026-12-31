@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -49,7 +49,7 @@ theorem Talking.started (talk : Talking read peer own (view s) first sent (.Kexi
     (order : Waiting read peer own true sent (.Kexinit msg :: xs))
     (fresh : x.material = none) (same : algorithms read msg = algorithms read own)
     (out : Output s outs (sent ++ [.Kexinit msg]))
-    (run : engine.Ssh.sent_effects buf w a s .Kexinit = ok next) :
+    (run : engine.Server.sent_effects buf w a s .Kexinit = ok next) :
     Seen read peer (some own) first next outs := by
   by_cases strict : Strict read peer own
   case neg => exact after_send out (ordinary same order.absent strict) talk.live run
@@ -57,7 +57,7 @@ theorem Talking.started (talk : Talking read peer own (view s) first sent (.Kexi
   have nil : xs = [] := by simpa using rest
   subst xs
   have cur : s.exchange = some x := talk.current
-  rw [engine.Ssh.sent_effects, cur] at run
+  rw [engine.Server.sent_effects, cur] at run
   obtain ⟨pending, o, update, call⟩ := pair_ok run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok.injEq.mp update)
   have after : Seen read peer (some own) first
@@ -78,10 +78,10 @@ theorem Talking.reply {key f sig mat}
     (yes : x.own_sent = true) (material : x.material = some mat)
     (tail : xs = [] ∨ xs = [.Newkeys])
     (out : Output s outs [.Kexinit msg, .KexdhReply key f sig])
-    (run : engine.Ssh.sent_effects buf w a s .KexdhReply = ok next) :
+    (run : engine.Server.sent_effects buf w a s .KexdhReply = ok next) :
     Seen read peer (some own) first next outs := by
   have cur : s.exchange = some x := talk.current
-  rw [engine.Ssh.sent_effects, cur] at run
+  rw [engine.Server.sent_effects, cur] at run
   cases Result.ok.injEq.mp run
   exact ⟨_, out.frame rfl rfl, .talking holds {
     live := talk.live, identified := talk.identified, plain := talk.plain,
@@ -92,7 +92,7 @@ theorem Talking.commit (talk : Talking read peer own (view s) first sent (m :: x
     (holds : Holds s.transport_ready n xs)
     (out : Output s outs (sent ++ [m]))
     (sentOf : engine.sent_of buf.corecloneCloneInst m = ok effect)
-    (run : engine.Ssh.sent_effects buf w a s effect = ok next) :
+    (run : engine.Server.sent_effects buf w a s effect = ok next) :
     Seen read peer (some own) first next outs := by
   cases talk.flight with
   | waiting no mat order =>
@@ -123,7 +123,7 @@ theorem Talking.commit (talk : Talking read peer own (view s) first sent (m :: x
     cases eq
     rw [engine.sent_of] at sentOf
     cases Result.ok.injEq.mp sentOf
-    rw [engine.Ssh.sent_effects] at run
+    rw [engine.Server.sent_effects] at run
     exact sent_keys out (switched _ _ _) run
 
 end SshEngine.StrictRun

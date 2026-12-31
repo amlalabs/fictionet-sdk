@@ -22,21 +22,20 @@ namespace fictionet_engine_ssh
     Source: 'crates/engines/ssh/src/engine.rs'
     Visibility: public -/
 structure engine.Settings where
-  auth_timeout : Std.U64
-  max_failures : Std.U64
-  receive_window : Std.U32
-  receive_max_packet : Std.U32
-  inbox_limit : Std.Usize
-  kept_limit : Std.Usize
-  inbox_payload_limit : Std.U64
-  notice_limit : Std.Usize
-  transport_limit : Std.Usize
-  output_limit : Std.Usize
-  ready_limit : Std.Usize
-  held_limit : Std.Usize
-  global_limit : Std.Usize
-  request_limit : Std.Usize
-  channel_limit : Std.Usize
-  buffer_limit : Std.Usize
+  failed_logins : Std.U32
+  window_bytes : Std.U32
+  data_bytes : Std.U32
+  channels : Std.Usize
+  channel_segments : Std.Usize
+  channel_requests : Std.Usize
+  global_requests : Std.Usize
+  received_packets : Std.Usize
+  received_whole : Std.Usize
+  received_login_bytes : Std.U32
+  notices : Std.Usize
+  replies : Std.Usize
+  messages : Std.Usize
+  transport_messages : Std.Usize
+  outputs : Std.Usize
 
 end fictionet_engine_ssh

@@ -12,7 +12,7 @@ namespace SshEngine.StrictRun
 variable {B W A N M : Type}
 variable {read : B → Slice U8} {peer own msg : types.KexInit B}
   {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
-  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {s next : engine.Server B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
   {a : world.Accounts A B}
 
 
@@ -54,16 +54,16 @@ theorem Seen.skip (h : Seen read peer chosen first s outs) {x : engine.Exchange 
         flight := talk.flight.copy rfl rfl }
 
 theorem frame_other (id : s.identification_sent = true) {m payload seq ext}
-    (run : engine.Ssh.receive_other buf w a s m payload seq ext = ok next) : Frame s next := by
-  rw [engine.Ssh.receive_other] at run
+    (run : engine.Server.receive_other buf w a s m payload seq ext = ok next) : Frame s next := by
+  rw [engine.Server.receive_other] at run
   iterate 2 obtain ⟨_, -, run⟩ := bind_ok_inv run
-  rw [engine.Ssh.queue_inbound] at run
+  rw [engine.Server.queue_inbound] at run
   local_frame run
   exact ⟨by simp [view, id], rfl, rfl⟩
 
-theorem frame_request (id : s.identification_sent = true) {req payload seq}
-    (run : engine.Ssh.queue_request buf w a s req payload seq = ok next) : Frame s next := by
-  rw [engine.Ssh.queue_request] at run
+theorem frame_request (id : s.identification_sent = true) {req payload}
+    (run : engine.Server.queue_request buf w a s req payload = ok next) : Frame s next := by
+  rw [engine.Server.queue_request] at run
   local_frame run
   all_goals exact ⟨by simp [view, id], rfl, rfl⟩
 
@@ -74,9 +74,9 @@ include hr copies in
 theorem Seen.message (h : Seen read peer chosen first s outs) {m payload seq ext}
     (live : s.closed = false) (id : s.identification_sent = true)
     (possible : incoming first m = none ∨ incoming first m = some peer)
-    (run : engine.Ssh.receive_message buf w a s m payload seq ext = ok next) :
+    (run : engine.Server.receive_message buf w a s m payload seq ext = ok next) :
     Seen read peer chosen (incoming first m) next outs := by
-  cases m <;> rw [engine.Ssh.receive_message] at run
+  cases m <;> rw [engine.Server.receive_message] at run
   case Kexinit k =>
     have matchPeer : incoming first (types.Msg.Kexinit (N := N) k) = some peer :=
       possible.resolve_left (by cases first <;> simp [incoming])
@@ -101,9 +101,9 @@ include hr copies in
 theorem Seen.packet (h : Seen read peer chosen first s outs) {m payload}
     (live : s.closed = false) (id : s.identification_sent = true)
     (possible : incoming first m = none ∨ incoming first m = some peer)
-    (run : engine.Ssh.receive_packet buf w a s m payload = ok next) :
+    (run : engine.Server.receive_packet buf w a s m payload = ok next) :
     Seen read peer chosen (incoming first m) next outs := by
-  rw [engine.Ssh.receive_packet] at run
+  rw [engine.Server.receive_packet] at run
   obtain ⟨i, -, run⟩ := bind_ok_inv run
   obtain ⟨_, -, run⟩ := bind_ok_inv run
   obtain ⟨bad, -, run⟩ := bind_ok_inv run

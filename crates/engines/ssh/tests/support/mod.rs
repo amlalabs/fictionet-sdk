@@ -8,9 +8,9 @@ pub use send::*;
 
 pub use fictionet_core::Time;
 pub use fictionet_engine_ssh::{
-    Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
-    GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered, Settings,
-    Ssh, TakeError, TerminalMode, TransportOutput, World, number,
+    Accounts, AuthMethod, AuthRequest, Below, Builder, Bytes, ChanReq, ChanType, Command, Field,
+    Forward, GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered,
+    Server, TakeError, TerminalMode, TransportOutput, World, number,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -400,28 +400,33 @@ impl Accounts<Buf> for Store {
     }
 }
 
-pub fn settings() -> Settings {
-    Settings {
-        auth_timeout: 600_000,
-        max_failures: 20,
-        receive_window: 64,
-        receive_max_packet: 32,
-        inbox_limit: 8,
-        kept_limit: 8,
-        inbox_payload_limit: 1_048_576,
-        notice_limit: 8,
-        transport_limit: 8,
-        output_limit: 8,
-        ready_limit: 16,
-        held_limit: 16,
-        global_limit: 4,
-        request_limit: 4,
-        channel_limit: 4,
-        buffer_limit: 4,
-    }
+pub type ServerBuilder = Builder<Buf, TestWorld, Store>;
+
+/// Tables of the harness's servers, small enough for a test to fill.
+pub const CHANNELS: usize = 4;
+pub const CHANNEL_REQUESTS: usize = 4;
+pub const RECEIVED_PACKETS: usize = 8;
+pub const MESSAGES: usize = 16;
+pub const OUTPUTS: usize = 8;
+
+fn small(builder: ServerBuilder) -> ServerBuilder {
+    builder
+        .window_bytes(64)
+        .data_bytes(32)
+        .channels(CHANNELS)
+        .channel_segments(4)
+        .channel_requests(CHANNEL_REQUESTS)
+        .global_requests(4)
+        .received_packets(RECEIVED_PACKETS)
+        .received_whole(8)
+        .notices(8)
+        .replies(16)
+        .messages(MESSAGES)
+        .transport_messages(8)
+        .outputs(OUTPUTS)
 }
 
-pub type Engine = Ssh<Buf, TestWorld, Store>;
+pub type Engine = Server<Buf, TestWorld, Store>;
 pub type Out = TransportOutput<Buf, u64, Material>;
 
 pub fn engine() -> Engine {
@@ -432,15 +437,17 @@ pub fn engine_at(now: Time) -> Engine {
     server().open(now)
 }
 
-pub struct Server {
-    pub settings: Settings,
+/// What a test opens a server with.
+pub struct Setup {
+    /// The settings the test is about, over those of `small`.
+    pub set: fn(ServerBuilder) -> ServerBuilder,
     pub world: TestWorld,
     pub accounts: Store,
 }
 
-pub fn server() -> Server {
-    Server {
-        settings: settings(),
+pub fn server() -> Setup {
+    Setup {
+        set: |builder| builder,
         world: TestWorld {
             plans: vec![vec![Method::Password]],
             group: Rc::new(Cell::new(None)),
@@ -456,9 +463,10 @@ pub fn server() -> Server {
     }
 }
 
-impl Server {
+impl Setup {
     pub fn open(self, now: Time) -> Engine {
-        Ssh::new(now, self.settings, self.world, self.accounts).expect("valid settings")
+        let builder = small(Server::builder(self.world, self.accounts));
+        (self.set)(builder).build(now).expect("valid settings")
     }
 
     pub fn identified(self) -> Engine {

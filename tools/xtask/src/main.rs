@@ -1093,7 +1093,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 24] = [
+const MODELED: [(&str, &str, &str); 27] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
@@ -1152,6 +1152,17 @@ const MODELED: [(&str, &str, &str); 24] = [
     (
         "engine-dhcp",
         "core.time.Duration.Insts.CoreCmpPartialEqDuration.eq",
+        "CoreModels.Duration",
+    ),
+    ("engine-ssh", "core.time.Duration", "CoreModels.Duration"),
+    (
+        "engine-ssh",
+        "core.time.Duration.as_secs",
+        "CoreModels.Duration",
+    ),
+    (
+        "engine-ssh",
+        "core.time.Duration.subsec_nanos",
         "CoreModels.Duration",
     ),
 ];

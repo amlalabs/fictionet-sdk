@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::engine::{Inbound, PROTOCOL_ERROR, Place, SERVICE_NOT_AVAILABLE, Ssh};
+use crate::engine::{Inbound, PROTOCOL_ERROR, Place, SERVICE_NOT_AVAILABLE, Server};
 use crate::names;
 use crate::types::{AuthMethod, AuthRequest, Method, Methods, Msg, Notice};
 use crate::world::{Accounts, Bytes, Field, World};
@@ -76,7 +76,7 @@ impl Methods {
     }
 }
 
-impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
+impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     /// RFC 4252 sections 4, 5.2 (`SshSpec.authComplete`).
     pub(crate) fn auth_complete(&self) -> bool {
         let plans = self.world.plans(&self.auth.account, &self.auth.service);
@@ -491,7 +491,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4253 section 11.4. A packet answered so is not processed while
-    /// strict key exchange forbids the answer (`Ssh::answer_waits`).
+    /// strict key exchange forbids the answer (`Server::answer_waits`).
     fn unimplemented(&mut self, sequence: u32) {
         let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
     }

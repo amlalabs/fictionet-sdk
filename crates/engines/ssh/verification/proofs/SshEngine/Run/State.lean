@@ -29,7 +29,7 @@ structure View (B N M : Type) where
   mode : engine.Strict
   queue : ring.Ring (types.Msg B N)
 
-def view (s : engine.Ssh B W A N M) : View B N M where
+def view (s : engine.Server B W A N M) : View B N M where
   closed := s.closed
   identified := s.identification_sent
   emptyBefore := s.identification_sent = false → s.inbox.len.val = 0 ∧ s.arrivals.len.val = 0
@@ -102,7 +102,7 @@ inductive Stage (v : View B N M) :
       (safe : Correct read peer chosen sent) : Stage v chosen first sent
   | free {offer first sent} (safe : Free read peer offer sent) : Stage v (some offer) first sent
 
-def Seen (chosen first : Option (types.KexInit B)) (s : engine.Ssh B W A N M)
+def Seen (chosen first : Option (types.KexInit B)) (s : engine.Server B W A N M)
     (outs : List (types.Msg B N)) : Prop :=
   ∃ sent, Output s outs sent ∧ Stage read peer (view s) chosen first sent
 
