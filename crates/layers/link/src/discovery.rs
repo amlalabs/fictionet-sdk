@@ -62,10 +62,16 @@ impl<M: Memory> Link<M> {
         if now >= self.due {
             self.timers(now);
         }
-        // Router Solicitations normally go to all routers (RFC 4861 section 4.1).
+        // Routers recognize ff02::2 (RFC 4291 section 2.8), including
+        // neighbor messages during duplicate detection (RFC 4862 section 5.4).
         let to_routers = M::IS_ROUTER
             && envelope.destination == ALL_ROUTERS
-            && p[envelope.start] == ndp::kind::ROUTER_SOLICITATION;
+            && matches!(
+                p[envelope.start],
+                ndp::kind::ROUTER_SOLICITATION
+                    | ndp::kind::NEIGHBOR_SOLICITATION
+                    | ndp::kind::NEIGHBOR_ADVERTISEMENT
+            );
         if !(self.nd.listens(envelope.destination) | to_routers)
             | (envelope.source == 1)
             | nd::is_multicast(envelope.source)
