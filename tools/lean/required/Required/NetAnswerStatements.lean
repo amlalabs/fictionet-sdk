@@ -48,11 +48,11 @@ info: BlockModels.Room 8429917742599781140
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageSliceVec 5916820506733741818
-NetProofs.Acceptance.Builder 14866700376583975270
-NetProofs.Acceptance.Heap 5766696622777603670
+NetProofs.Acceptance.Builder 10925815289101310880
+NetProofs.Acceptance.Heap 13685729391563319294
 NetProofs.Acceptance.HeapProfile 3017365113528378781
-NetProofs.Acceptance.LentMemory 13259384611974418115
-NetProofs.Acceptance.NewMemory 4528606389370981842
+NetProofs.Acceptance.LentMemory 4894599701985973981
+NetProofs.Acceptance.NewMemory 3492638280045848598
 NetProofs.Acceptance.NewNetwork 6603296336464007109
 NetProofs.Lemmas.Calls.OwnedMemory 15725694312749815355
 NetProofs.Top.NewNetwork 9235179224611108504

@@ -118,7 +118,7 @@ spec Link.Spec.NdHost Link.Nd.Host.OwnStatus.tentative 10843803736384709004
 spec Link.Spec.NdHost Link.Nd.Host.routerUpdate.match_1 11114646723335266861
 
 theorem LinkLayerTop.owned_link_meets_rfc
-statement 1277839636
+statement 4162973934
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
