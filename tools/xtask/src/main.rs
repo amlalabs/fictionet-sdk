@@ -874,11 +874,6 @@ fn used_files(
 /// Aeneas has no form for it. It also leaves out
 /// `rules::function`, a function as a rule, which gives back what it was given
 /// to change.
-///
-/// `engine-dns` leaves out the settings that take a `core::time::Duration`:
-/// Aeneas has no form for its count of nanoseconds. The builder keeps the span in
-/// a form of its own, and `build_in` goes on from there. `engine-dhcp` is
-/// translated with a model of the type (`MODELED`).
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -902,12 +897,6 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::block::_::cut"));
         items.push(format!("{krate}::table::_::grow"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
-    }
-    if name == "engine-dns" {
-        items.push(format!("{krate}::builder::milliseconds"));
-        items.push(format!("{krate}::builder::_::retry_least"));
-        items.push(format!("{krate}::builder::_::first_round_trip"));
-        items.push(format!("{krate}::builder::_::tcp_wait"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
@@ -1104,7 +1093,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 21] = [
+const MODELED: [(&str, &str, &str); 24] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
@@ -1128,31 +1117,42 @@ const MODELED: [(&str, &str, &str); 21] = [
         "BlockModels.DefaultAllocator",
     ),
     ("engine-dns", "core.str.Str.as_bytes", "DnsModels.AsBytes"),
+    ("engine-dns", "core.time.Duration", "CoreModels.Duration"),
+    (
+        "engine-dns",
+        "core.time.Duration.as_secs",
+        "CoreModels.Duration",
+    ),
+    (
+        "engine-dns",
+        "core.time.Duration.subsec_nanos",
+        "CoreModels.Duration",
+    ),
     (
         "engine-dhcp",
         "core.option.Option.Insts.CoreCloneClone.clone",
         "DhcpModels.OptionClone",
     ),
-    ("engine-dhcp", "core.time.Duration", "DhcpModels.Duration"),
+    ("engine-dhcp", "core.time.Duration", "CoreModels.Duration"),
     (
         "engine-dhcp",
         "core.time.Duration.ZERO",
-        "DhcpModels.Duration",
+        "CoreModels.Duration",
     ),
     (
         "engine-dhcp",
         "core.time.Duration.as_secs",
-        "DhcpModels.Duration",
+        "CoreModels.Duration",
     ),
     (
         "engine-dhcp",
         "core.time.Duration.subsec_nanos",
-        "DhcpModels.Duration",
+        "CoreModels.Duration",
     ),
     (
         "engine-dhcp",
         "core.time.Duration.Insts.CoreCmpPartialEqDuration.eq",
-        "DhcpModels.Duration",
+        "CoreModels.Duration",
     ),
 ];
 

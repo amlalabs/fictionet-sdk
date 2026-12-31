@@ -178,6 +178,13 @@ input_file codecAcceptancePins where
 @[default_target] lean_lib FictionetCore where
   srcDir := "crates/base/core/verification/generated"
 
+-- Models written by hand of Rust's own library, for the translations of more than one crate.
+@[default_target] lean_lib coreModels where
+  srcDir := "crates/base/core/verification/proofs"
+  roots := #[`CoreModels]
+  globs := #[.submodules `CoreModels]
+  plugins := #[`@fictionet/lintPlugin]
+
 -- Its counted twins (`cargo xtask counted`).
 @[default_target] lean_lib FictionetCoreCounted where
   srcDir := "crates/base/core/verification/counted"

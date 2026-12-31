@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import BlockModels.DefaultAllocator
-public import DhcpModels.Duration
+public import CoreModels.Duration
 public import FictionetEngineDhcp.Groups.builder_MESSAGE_LEAST
 public import FictionetEngineDhcp.Groups.builder_Limits
 public import FictionetEngineDhcp.Groups.ClientId

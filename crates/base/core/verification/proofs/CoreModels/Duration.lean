@@ -9,7 +9,7 @@ read these definitions in its place (`MODELED` in `tools/xtask/src/main.rs`). Th
 public section
 open Aeneas.Std Result
 
-namespace fictionet_engine_dhcp.core.time
+namespace core.time
 
 /-- `Duration`: whole seconds, and the nanoseconds of the last part of one. -/
 structure Duration where
@@ -30,4 +30,4 @@ structure Duration where
 @[expose] def Duration.Insts.CoreCmpPartialEqDuration.eq (a b : Duration) : Result Bool :=
   ok (a.secs = b.secs ∧ a.nanos = b.nanos)
 
-end fictionet_engine_dhcp.core.time
+end core.time

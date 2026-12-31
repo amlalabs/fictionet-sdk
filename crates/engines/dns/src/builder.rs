@@ -64,7 +64,10 @@ pub struct Layout {
 /// that does not fit ends at the largest number.
 const fn milliseconds(span: Duration) -> u64 {
     let part = (span.subsec_nanos() as u64).div_ceil(1_000_000);
-    span.as_secs().saturating_mul(1000).saturating_add(part)
+    match span.as_secs().checked_mul(1000) {
+        Some(whole) => whole.saturating_add(part),
+        None => u64::MAX,
+    }
 }
 
 /// A resolver to make, from [`Resolver::builder`].
