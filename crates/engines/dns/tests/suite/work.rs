@@ -225,6 +225,35 @@ fn reads_of_any(count: u16) -> u64 {
     counter.get()
 }
 
+/// The reads for one query of TYPE `*` over UDP for the zone cut `c.t.`, with
+/// `count` other TYPEs held at other names. Its name server `h.c.t.` has more
+/// addresses than a reply has room for, and serves `count` names below the cut
+/// too.
+fn reads_of_any_at_a_cut(count: u16) -> u64 {
+    const REPLY_RECORDS: u16 = 20;
+    let (mut server, zone, counter) = server(REPLY_RECORDS.into());
+    let [cut, host, elsewhere] =
+        ["c.t.", "h.c.t.", "e.t."].map(|text| Name::from_text(text).unwrap());
+    for i in 0..count {
+        let [high, low] = i.to_be_bytes();
+        let below = Name::from_text(&format!("d{i}.c.t.")).unwrap();
+        add(&mut server, zone, &below, NS, host.wire());
+        add(&mut server, zone, &elsewhere, 1000 + i, &[high, low]);
+    }
+    add(&mut server, zone, &cut, NS, host.wire());
+    for i in 0..REPLY_RECORDS {
+        let [high, low] = i.to_be_bytes();
+        add(&mut server, zone, &host, A, &[10, 0, high, low]);
+    }
+    let query = query(&cut, ANY);
+    let mut out = vec![0; 65535];
+    counter.set(0);
+    let outcome = server.answer(Transport::Udp, &query, &mut out, Ask::Never);
+    assert!(matches!(outcome, Outcome::Reply { .. }), "{outcome:?}");
+    assert_eq!(out[3] & 0xf, 2, "the reply is a server failure");
+    counter.get()
+}
+
 /// Records that share a host: twice as many of them, and twice as many
 /// addresses, are at most four times the work, and not eight.
 #[test]
@@ -253,5 +282,13 @@ fn a_host_below_a_cut_is_judged_once() {
 #[test]
 fn any_tries_only_the_types_of_the_name() {
     let (once, twice) = (reads_of_any(100), reads_of_any(200));
+    assert!(twice <= 4 * once + once / 2, "{once} reads, then {twice}");
+}
+
+/// A referral is the same for every TYPE, so a query of TYPE `*` for a zone cut
+/// is not tried again.
+#[test]
+fn any_at_a_cut_is_tried_once() {
+    let (once, twice) = (reads_of_any_at_a_cut(100), reads_of_any_at_a_cut(200));
     assert!(twice <= 4 * once + once / 2, "{once} reads, then {twice}");
 }
