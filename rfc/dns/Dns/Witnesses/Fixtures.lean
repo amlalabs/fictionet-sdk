@@ -9,9 +9,9 @@ open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
 /-- An AXFR query for the world's zone. -/
 @[simp] def qAxfr : Message := ⟨hdr 20 false 0 false false 0, [⟨exN, 252, 1⟩], [], [], []⟩
 
-/-! ## The responder's own maximum UDP payload -/
+/-! ## The responder's own limit on a reply over UDP -/
 
-/-- The world's server with a largest UDP payload of 1232 octets. -/
+/-- The world's server, whose longest reply over UDP has 1232 octets. -/
 def capped : Responder := { Satisfiable.responder with udpPayload := 1232 }
 
 /-- The forwarder's query offers 4096 octets; the capped server's channel

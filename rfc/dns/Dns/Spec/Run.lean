@@ -100,13 +100,15 @@ RFC 6891 6.2.4:
 -/
 /-- The size of the channel a response from responder `p` to the query `q`
 goes out on: over TCP the largest message a frame carries; over UDP the
-query's limit (`udpResponseLimit`), and no more than the responder's own
-maximum payload `p.udpPayload` (RFC 6891 6.2.4: "The responder's maximum
-payload size"), at least 512 (RFC 1035 4.2.1). The requestor's size may be
-more than the path carries (RFC 6891 6.2.3: "Note that path MTU, with or
-without fragmentation, could be smaller than this"); a longer response is
-truncated (RFC 1035 4.1.1: TC "specifies that this message was truncated due
-to length greater than that permitted on the transmission channel"). -/
+query's limit (`udpResponseLimit`), and no more than the longest response
+that the responder sends, `p.udpPayload`, at least 512 (RFC 1035 4.2.1).
+That one is the responder's own choice. The payload size in its OPT record
+does not bound it: it says what the responder takes (RFC 6891 6.2.4). The
+requestor's size may be more than the path carries (RFC 6891 6.2.3: "Note
+that path MTU, with or without fragmentation, could be smaller than this"); a
+longer response is truncated (RFC 1035 4.1.1: TC "specifies that this message
+was truncated due to length greater than that permitted on the transmission
+channel"). -/
 def responderLimit (p : Responder) (on : Transport) (q : Message) : Nat :=
   match on with
   | .udp => min (udpResponseLimit q) (max 512 p.udpPayload)

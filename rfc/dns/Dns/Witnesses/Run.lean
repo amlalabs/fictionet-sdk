@@ -38,8 +38,8 @@ allows, exercising the rule's own branch) and a negative witness (a concrete
 run or message aimed at the rule's requirement, which the rule refuses):
 
 * every query gets a reply (`ServedOk`, RFC 8906 1);
-* a UDP reply fits the responder's own maximum payload (`responderLimit`,
-  RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1);
+* a UDP reply is no longer than the responder's own limit (`responderLimit`,
+  RFC 6891 6.2.3, RFC 1035 4.1.1);
 * octets that do not decode with an OPCODE the responder does not implement
   get NOTIMP (`UndecodedReply`, `NotImpOctetsReply`, RFC 8906 3.1.4);
 * an AXFR is answered with an error or the zone's SOA first

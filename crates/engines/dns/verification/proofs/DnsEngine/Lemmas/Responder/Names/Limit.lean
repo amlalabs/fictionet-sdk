@@ -37,15 +37,14 @@ theorem asked_rfc (q : responder.read.Query) :
   | large opt above => rw [opt]; simp only [hudp]; omega
   | offered opt atLeast atMost size => rw [opt]; simp only [hudp]; omega
 
-/-- The channel a reply goes on bounds its size (`responderLimit`, RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891 6.2.3 to 6.2.5): over TCP a frame's 65,535 octets; over UDP the size the requestor can take (`asked_rfc`), no more than the server's own largest payload `own`, and no more than its no-cookie cap `nocookie`, each at least 512. -/
-theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (own nocookie : Std.U16) :
-    ∃ l, responder.write.limit on q own nocookie = ok l ∧
+/-- The channel a reply goes on bounds its size (`responderLimit`, RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891 6.2.3 and 6.2.5): over TCP a frame's
+65,535 octets; over UDP the size the requestor can take (`asked_rfc`), and no more than the server's longest reply `most`, at least 512. -/
+theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (most : Std.U16) :
+    ∃ l, responder.write.limit on q most = ok l ∧
       l.val = match on, q.opt with
         | .Tcp, _ => Dns.tcpMessageLimit
-        | .Udp, none => min 512 (min (max 512 own.val) (max 512 nocookie.val))
-        | .Udp, some o =>
-          min (min (max 512 o.payload.val) Dns.udpMaxPayload)
-            (min (max 512 own.val) (max 512 nocookie.val)) := by
+        | .Udp, none => 512
+        | .Udp, some o => min (min (max 512 o.payload.val) Dns.udpMaxPayload) (max 512 most.val) := by
   have htcp : Dns.tcpMessageLimit = 65535 := by
     unfold Dns.tcpMessageLimit; norm_num
   cases on with

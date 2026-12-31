@@ -156,14 +156,14 @@ does (the receiver RFC 3597 4 recommends, the one `read::read` runs: its
 `whole` is exactly `Dns.decodeLenient` accepting, `DnsResponderRead.read_rfc`),
 replies from the interface's addresses, implements QUERY only (the
 default), offers no recursion (the default), vouches for nothing, and
-offers `config.udp_payload` octets over UDP. Its zones and held RRs are
-each query's `dataOf`. -/
+sends at most `config.udp_reply_bytes` octets over UDP. Its zones and held
+RRs are each query's `dataOf`. -/
 def respOf (config : responder.Config) (addresses : Slice Address) : Dns.Run.Responder :=
   { opq := true
     authentic := fun _ => False
     permitted := fun a => a ∈ ownOf addresses
     addresses := ownOf addresses
-    udpPayload := min config.udp_payload.val config.udp_reply_bytes.val
+    udpPayload := config.udp_reply_bytes.val
     minimalAnyOnUdp := true }
 
 /-! ## Calls and runs -/

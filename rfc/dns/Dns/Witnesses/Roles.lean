@@ -4,7 +4,7 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-/-- RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1: a 1300-octet UDP reply from the
+/-- RFC 6891 6.2.3, RFC 1035 4.1.1: a 1300-octet UDP reply from the
 capped server fails `ServedOk`, though the query offered 4096 octets. -/
 theorem capped_oversized :
     ¬ ServedOk capped { f2 with reply := some (server, fwdOut, List.replicate 1300 0) } := by
