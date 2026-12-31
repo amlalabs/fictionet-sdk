@@ -51,11 +51,6 @@ impl<T> Ring<T> {
         self.len
     }
 
-    /// Whether the queue holds no item.
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
     /// Puts `item` after the newest. When every slot is held the queue
     /// refuses: it returns false and is left as it was.
     pub fn push(&mut self, item: T) -> bool {
@@ -120,23 +115,6 @@ impl<T> Ring<T> {
             Some(Some(item)) => Some(item),
             _ => None,
         }
-    }
-
-    /// Puts `item` before the oldest. Refuses like `push` when every slot
-    /// is held.
-    pub fn push_front(&mut self, item: T) -> bool {
-        let capacity = self.slots.len();
-        if self.len >= capacity {
-            return false;
-        }
-        self.head = if self.head == 0 {
-            capacity - 1
-        } else {
-            self.head - 1
-        };
-        self.slots[self.head] = Some(item);
-        self.len += 1;
-        true
     }
 
     /// Takes the oldest item out.

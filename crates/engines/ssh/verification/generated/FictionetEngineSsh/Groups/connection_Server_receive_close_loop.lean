@@ -12,6 +12,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Server_close_channel_loop
+public import FictionetEngineSsh.Groups.connection_Server_announce
 public import FictionetEngineSsh.Groups.connection_owed_to
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -128,7 +129,10 @@ def connection.Server.receive_close
     let self1 ←
       connection.Server.receive_close_loop worldBytesInst worldWorldInst
         worldAccountsInst { self with channels := s } ch.peer left
-    connection.Server.close_channel worldBytesInst worldWorldInst
-      worldAccountsInst self1 pos
+    let self2 ←
+      connection.Server.close_channel worldBytesInst worldWorldInst
+        worldAccountsInst self1 pos
+    connection.Server.announce worldBytesInst worldWorldInst worldAccountsInst
+      self2 pos
 
 end fictionet_engine_ssh

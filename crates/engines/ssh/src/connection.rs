@@ -1,12 +1,14 @@
 //! The connection protocol (RFC 4254 sections 4-8): global requests,
 //! channel opens, data, windows, requests and closing.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
+use fictionet_core::ByteRing;
 use fictionet_core::byte_stream::Credit;
 
 use crate::engine::{
-    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Server, Spare,
+    Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Server, Spare,
 };
 use crate::names;
 use crate::ring::Ring;
@@ -17,9 +19,8 @@ use crate::world::{Accounts, Bytes, Forward, World};
 pub const WINDOW_LIMIT: u64 = 0xFFFF_FFFF;
 
 /// RFC 4254 section 5.2: `window` grown by `bytes`, or `None` past
-/// `WINDOW_LIMIT`. Both window grants, the peer's WINDOW_ADJUST and the
-/// application's, go through it, and it is core's flow-control account
-/// (`Credit::grant`) with nothing counted against the window.
+/// `WINDOW_LIMIT`. It is core's flow-control account (`Credit::grant`) with
+/// nothing counted against the window.
 pub fn grant_window(window: u32, bytes: u32) -> Option<u32> {
     match Credit::new(window as i64).grant(bytes as u64, WINDOW_LIMIT) {
         Some(next) => Some(next.limit() as u32),
@@ -111,51 +112,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             return false;
         }
         self.openings.len() < limit - self.channels.len()
-    }
-
-    /// RFC 4254 sections 5.2, 6.6: the oldest packet is data `process` would
-    /// append to a channel already holding `channel_segments` segments:
-    /// admitted for the connection service while it is active, for a confirmed
-    /// channel that has received neither EOF nor CLOSE, within the channel's
-    /// maximum packet, with window left. Data `process` would refuse as a
-    /// protocol error never waits.
-    pub(crate) fn buffer_full(&self) -> bool {
-        // Data is kept whole, so only a kept packet can be data.
-        let Some(p) = self.oldest_kept() else {
-            return false;
-        };
-        if !p.service_allowed {
-            return false;
-        }
-        if !self.connection_active() {
-            return false;
-        }
-        match &p.message {
-            Msg::ChannelData { recipient, data } => self.buffer_full_for(*recipient, data),
-            Msg::ChannelExtendedData {
-                recipient, data, ..
-            } => self.buffer_full_for(*recipient, data),
-            _ => false,
-        }
-    }
-
-    /// Whether `data` for channel `id` would be appended to its buffer and the
-    /// buffer holds `channel_segments` segments.
-    fn buffer_full_for(&self, id: u32, data: &B) -> bool {
-        let Some(key) = self.find_channel(id) else {
-            return false;
-        };
-        let Some(ch) = self.channels.get(key) else {
-            return false;
-        };
-        let length = data.as_ref().len();
-        ch.confirmed
-            & !ch.received_eof
-            & !ch.received_close
-            & (length <= ch.own_max as usize)
-            & (0 < length)
-            & (0 < ch.receive_window)
-            & (self.settings.channel_segments <= ch.buffered.len())
     }
 
     /// RFC 4254 sections 4, 5.4: the oldest packet is a request `process`
@@ -411,7 +367,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         match self.spare.pop() {
             Some(storage) => storage,
             None => Spare {
-                buffered: Ring::new(self.settings.channel_segments),
+                unread: ByteRing::new(vec![0; self.settings.window_bytes as usize]),
                 requests_in: Ring::new(self.settings.channel_requests),
                 requests_out: Ring::new(0),
             },
@@ -422,14 +378,14 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     /// The push fits: every `Spare` is here or in a live channel, at most
     /// `channels` in all, and `ch` was live.
     pub(crate) fn recycle(&mut self, ch: Channel<B>) {
-        let mut buffered = ch.buffered;
+        let mut unread = ch.unread;
         let mut requests_in = ch.requests_in;
         let mut requests_out = ch.requests_out;
-        buffered.clear();
+        unread.keep(0);
         requests_in.clear();
         requests_out.clear();
         let _ = self.spare.push(Spare {
-            buffered,
+            unread,
             requests_in,
             requests_out,
         });
@@ -459,13 +415,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             sent_close: false,
             received_close: false,
             closing: false,
-            eof_delivered: false,
+            announced: false,
             started: false,
             x11_used: false,
             exit_reported: false,
-            local_flow: false,
             x11: None,
-            buffered: storage.buffered,
+            unread: storage.unread,
             kind: o.kind,
             requests_in: storage.requests_in,
             requests_out: storage.requests_out,
@@ -507,13 +462,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let id = match self.channels.get_mut(pos) {
             Some(ch) => {
                 ch.started = ch.started || program;
-                match r {
-                    ChanReq::X11Req { single, .. } => {
-                        ch.x11 = Some(*single);
-                        ch.x11_used = false;
-                    }
-                    ChanReq::XonXoff { can_do } => ch.local_flow = *can_do,
-                    _ => {}
+                if let ChanReq::X11Req { single, .. } = r {
+                    ch.x11 = Some(*single);
+                    ch.x11_used = false;
                 }
                 ch.id
             }
@@ -552,9 +503,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
     }
 
-    /// RFC 4254 sections 5.2, 6.6: keep what fits the window, in order, with
-    /// its type.
-    fn receive_data(&mut self, pos: usize, code: Option<u32>, data: B) {
+    /// RFC 4254 section 5.2: data takes its octets out of the window. The channel
+    /// keeps them when `keep`, up to the window's end; the rest is ignored.
+    fn receive_data(&mut self, pos: usize, keep: bool, data: &B) {
         let Some(ch) = self.channels.get_mut(pos) else {
             return;
         };
@@ -567,13 +518,61 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         let taken = if length <= window { length } else { window };
         // `taken <= window`, so the window cannot go below zero.
         ch.receive_window -= taken as u32;
-        if taken > 0 {
-            let bytes = if taken < length {
-                data.part(0, taken)
-            } else {
-                data
-            };
-            let _ = ch.buffered.push(Segment { code, bytes });
+        if !keep || taken == 0 {
+            return;
+        }
+        let first = ch.unread.is_empty();
+        // It fits: the window is never larger than the room left.
+        let _ = ch.unread.push(&data.as_ref()[..taken]);
+        if first {
+            self.announce(pos);
+        }
+    }
+
+    /// Tells the program that the channel at place `pos` has something to read,
+    /// unless that notice still waits.
+    fn announce(&mut self, pos: usize) {
+        let Some(ch) = self.channels.get_mut(pos) else {
+            return;
+        };
+        if !ch.announced {
+            ch.announced = true;
+            let _ = self.notices.push(Notice::Readable { id: ch.id });
+        }
+    }
+
+    /// The first channel, in the order of opening, that owes the client more
+    /// window, and how much.
+    pub(crate) fn next_adjust(&self) -> Option<(usize, u32)> {
+        let mut pos = 0;
+        while pos < self.channels.len() {
+            if let Some(key) = self.channels.key_at(pos) {
+                if let Some(ch) = self.channels.get(key) {
+                    let bytes = self.owed_window(ch);
+                    if bytes > 0 {
+                        return Some((key, bytes));
+                    }
+                }
+            }
+            pos += 1;
+        }
+        None
+    }
+
+    /// RFC 4254 section 5.2: the octets of window that the client used and the
+    /// program has read, once they are more than three of its largest packets or
+    /// half of the window, as OpenSSH does it; before that 0. A client that
+    /// sends no more needs none.
+    fn owed_window(&self, ch: &Channel<B>) -> u32 {
+        if ch.closing || ch.received_close || ch.received_eof {
+            return 0;
+        }
+        let window = self.settings.window_bytes;
+        let read = window - ch.unread.len() as u32 - ch.receive_window;
+        if read as u64 > 3 * ch.own_max as u64 || read >= window - read {
+            read
+        } else {
+            0
         }
     }
 
@@ -636,6 +635,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             left -= 1;
         }
         self.close_channel(pos);
+        self.announce(pos);
     }
 
     /// Whether the authenticated user is privileged.
@@ -951,8 +951,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             return;
         }
         match m {
-            Msg::ChannelData { data, .. } => self.receive_data(pos, None, data),
-            Msg::ChannelExtendedData { code, data, .. } => self.receive_data(pos, Some(code), data),
+            Msg::ChannelData { data, .. } => self.receive_data(pos, true, &data),
+            Msg::ChannelExtendedData { data, .. } => self.receive_data(pos, false, &data),
             Msg::ChannelWindowAdjust { bytes, .. } => match grant_window(ch.send_window, bytes) {
                 Some(next) => ch.send_window = next,
                 None => self.disconnect(PROTOCOL_ERROR),
@@ -962,6 +962,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
                     self.disconnect(PROTOCOL_ERROR);
                 } else {
                     ch.received_eof = true;
+                    self.announce(pos);
                 }
             }
             Msg::ChannelClose { .. } => self.receive_close(pos),

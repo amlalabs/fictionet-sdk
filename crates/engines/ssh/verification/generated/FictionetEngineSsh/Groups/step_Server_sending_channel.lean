@@ -7,6 +7,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.engine_Server_find_channel
+public import FictionetEngineSsh.Groups.step_may_send
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,14 +44,9 @@ def step.Server.sending_channel
     let o1 ← ring.Slab.get self.channels pos
     match o1 with
     | none => ok none
-    | some ch =>
-      if ch.closing
-      then ok none
-      else
-        if ch.received_close
-        then ok none
-        else if ch.sent_eof
-             then ok none
-             else ok o
+    | some ch => let b ← step.may_send ch
+                 if b
+                 then ok o
+                 else ok none
 
 end fictionet_engine_ssh

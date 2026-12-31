@@ -5,9 +5,6 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
-public import FictionetEngineSsh.Groups.ring_Slab_get
-public import FictionetEngineSsh.Groups.engine_Server_find_channel
-public import FictionetEngineSsh.Groups.ring_Ring_impl_len
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,32 +22,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::buffer_full_for]:
-    Source: 'crates/engines/ssh/src/connection.rs' -/
-def connection.Server.buffer_full_for
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::skips_packet]:
+    Source: 'crates/engines/ssh/src/engine.rs'
+    Visibility: public -/
+def engine.Server.skips_packet
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Server B W A Clause1_Num Clause1_Material)
-  (id : Std.U32) (data : B) :
+  :
   Result Bool
   := do
-  let o ←
-    engine.Server.find_channel worldBytesInst worldWorldInst worldAccountsInst
-      self id
-  match o with
+  match self.exchange with
   | none => ok false
-  | some key =>
-    let o1 ← ring.Slab.get self.channels key
-    match o1 with
-    | none => ok false
-    | some ch =>
-      let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref data
-      let length := Slice.len s
-      let i ← lift (UScalar.cast .Usize ch.own_max)
-      let i1 ← ring.Ring.impl.len ch.buffered
-      ok ((((((ch.confirmed && (¬ ch.received_eof)) && (¬ ch.received_close))
-        && (length <= i)) && (0#usize < length)) && (0#u32 <
-        ch.receive_window)) && (self.settings.channel_segments <= i1))
+  | some x => ok x.skip_next
 
 end fictionet_engine_ssh

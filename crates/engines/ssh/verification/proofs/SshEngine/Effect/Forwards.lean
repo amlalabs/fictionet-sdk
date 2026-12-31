@@ -84,9 +84,10 @@ theorem frame_receive_close {pos}
   | none => cases Result.ok.injEq.mp call; exact ⟨rfl, rfl, rfl⟩
   | some _ =>
     obtain ⟨_, -, call⟩ := bind_ok_inv call
-    obtain ⟨_, loop, close⟩ := bind_ok_inv call
+    obtain ⟨_, loop, call⟩ := bind_ok_inv call
+    obtain ⟨_, close, tell⟩ := bind_ok_inv call
     have kept := close_loop _ _ _ _ loop
-    exact kept.then_keep (frame_close_channel close)
+    exact (kept.then_keep (frame_close_channel close)).then_keep (frame_announce tell)
 
 theorem frame_drop_newest_remote_forward {addr port}
     (h : connection.Server.drop_newest_remote_forward buf w a s addr port = ok next) : Frame s next := by

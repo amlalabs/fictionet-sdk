@@ -1,111 +1,12 @@
-//! Octet storage allocated once, at setup: a byte ring for the octets the
-//! notices carry, and an arena of fixed chunks holding each stream's
-//! received content (RFC 9113 sections 5.2 and 6.1).
+//! Each stream's received content (RFC 9113 sections 5.2 and 6.1), in an arena
+//! of fixed chunks allocated once, at setup.
 //!
-//! The ring is first in, first out: notices drain in order, and each takes
-//! its octets from the front. Stream content is not: each stream delivers
-//! its own prefix at its own pace, so each stream's content is a chain of
-//! chunks with a start offset, and a freed chunk serves any stream.
+//! Each stream delivers its own prefix at its own pace, so its content is a
+//! chain of chunks with a start offset, and a freed chunk serves any stream.
 
+#[cfg(test)]
 use alloc::vec;
 use alloc::vec::Vec;
-
-/// A first-in first-out queue of octets in storage allocated once.
-#[derive(Clone)]
-pub(crate) struct ByteRing {
-    bytes: Vec<u8>,
-    head: usize,
-    len: usize,
-}
-
-impl ByteRing {
-    /// An empty ring with room for `capacity` octets.
-    pub(crate) fn with_capacity(capacity: usize) -> ByteRing {
-        ByteRing {
-            bytes: vec![0; capacity],
-            head: 0,
-            len: 0,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.len
-    }
-
-    /// The position in storage of the octet `index` places after the head.
-    fn place(&self, index: usize) -> usize {
-        let room = self.bytes.len() - self.head;
-        if index < room {
-            self.head + index
-        } else {
-            index - room
-        }
-    }
-
-    /// Appends `data`; false, changing nothing, when it does not fit.
-    pub(crate) fn push(&mut self, data: &[u8]) -> bool {
-        let capacity = self.bytes.len();
-        if capacity - self.len < data.len() {
-            return false;
-        }
-        if data.len() == 0 {
-            return true;
-        }
-        let at = self.place(self.len);
-        let first = capacity - at;
-        if data.len() <= first {
-            self.bytes[at..at + data.len()].copy_from_slice(data);
-        } else {
-            self.bytes[at..capacity].copy_from_slice(&data[..first]);
-            self.bytes[..data.len() - first].copy_from_slice(&data[first..]);
-        }
-        self.len += data.len();
-        true
-    }
-
-    /// Drops the first `count` octets, at most all of them.
-    pub(crate) fn pop(&mut self, count: usize) {
-        let gone = if count < self.len { count } else { self.len };
-        if gone == 0 {
-            return;
-        }
-        self.head = self.place(gone);
-        if self.head == self.bytes.len() {
-            self.head = 0;
-        }
-        self.len -= gone;
-    }
-
-    /// Drops every octet after the first `keep`.
-    pub(crate) fn keep(&mut self, keep: usize) {
-        if keep < self.len {
-            self.len = keep;
-        }
-    }
-
-    /// The octet `index` places after the head.
-    #[cfg(test)]
-    pub(crate) fn get(&self, index: usize) -> Option<u8> {
-        if index >= self.len {
-            return None;
-        }
-        Some(self.bytes[self.place(index)])
-    }
-
-    /// The octets from `index` places after the head up to the end of
-    /// storage or of the queue, whichever comes first: one contiguous run.
-    pub(crate) fn run(&self, index: usize) -> &[u8] {
-        if index >= self.len {
-            return &self.bytes[0..0];
-        }
-        let at = self.place(index);
-        let left = self.len - index;
-        let room = self.bytes.len() - at;
-        let end = if left < room { at + left } else { at + room };
-        &self.bytes[at..end]
-    }
-}
 
 /// Octets per arena chunk.
 pub const CHUNK: usize = 256;

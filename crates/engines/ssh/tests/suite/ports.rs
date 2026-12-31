@@ -52,12 +52,8 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
     assert!(ssh.room_below());
     assert!(ssh.take_below(Time(7), packet).is_ok());
     assert!(ssh.step(Time(7)));
-    assert!(
-        ssh.take_above(Time(7), Command::Read { id, bytes: 7 })
-            .is_ok()
-    );
-    assert!(matches!(ssh.give_above(), Some(Notice::Data { bytes, .. })
-        if Rc::ptr_eq(&owners.0, &bytes.data) && bytes.as_ref() == b"message"));
+    assert!(matches!(ssh.give_above(), Some(Notice::Readable { id: channel }) if channel == id));
+    assert_eq!(read(&mut ssh, id), b"message");
     assert!(ssh.give_above().is_none());
 }
 
@@ -134,10 +130,10 @@ fn a_decoded_packet_and_a_command_can_arrive_in_either_order() {
             assert!(ssh.take_below(at, packet).is_ok());
         }
         assert!(ssh.step(at));
-        assert!(ssh.take_above(at, Command::Read { id, bytes: 2 }).is_ok());
         assert!(
-            matches!(ssh.give_above(), Some(Notice::Data { bytes, .. }) if bytes.as_ref() == b"in")
+            matches!(ssh.give_above(), Some(Notice::Readable { id: channel }) if channel == id)
         );
+        assert_eq!(read(&mut ssh, id), b"in");
         let Some(TransportOutput::Packet(p)) = ssh.give_below() else {
             panic!("no output packet");
         };

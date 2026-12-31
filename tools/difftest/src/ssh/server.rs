@@ -1,12 +1,13 @@
 //! Fictionet's engine as a whole server over a stream of octets, with no I/O:
 //! the packets below it, and the programs above it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use fictionet_core::Time;
 use fictionet_engine_ssh::{
-    Below, Bytes, ChanReq, ChanType, Command, GlobalReq, Notice, Strict, TakeError, TransportOutput,
+    Below, Bytes, ChanReq, ChanType, ChannelState, Command, GlobalReq, Notice, Strict, TakeError,
+    TransportOutput,
 };
 use fictionet_proto_ssh::ident::{IdentError, IdentMode, MAX_LINE, ident_line, recv_client_ident};
 use fictionet_proto_ssh::ssh::MAX_PACKET;
@@ -49,10 +50,6 @@ pub struct Tally {
     pub answered: bool,
 }
 
-/// The most data in one packet: with the 13 octets before it (RFC 4254
-/// section 5.2), what every implementation takes (RFC 4253 section 6.1).
-const MOST_DATA: u32 = 32_768 - 13;
-
 type Engine = fictionet_engine_ssh::Server<Buf, Services, User>;
 
 pub struct Server {
@@ -69,6 +66,10 @@ pub struct Server {
     epochs: (u64, u64),
     /// Commands the engine had no room for yet, oldest first.
     commands: VecDeque<Command<Buf, BigUint>>,
+    /// The channels that are open or being opened.
+    open: BTreeSet<u32>,
+    /// Those of them whose own data ended.
+    ended: BTreeSet<u32>,
     /// The program of each channel that asked for one.
     programs: BTreeMap<u32, Program>,
     /// The channels of connections to a forwarded port, each with the one at
@@ -121,6 +122,8 @@ impl Server {
             sending: Protection::none(),
             epochs: (0, 0),
             commands,
+            open: BTreeSet::new(),
+            ended: BTreeSet::new(),
             programs: BTreeMap::new(),
             ends: BTreeMap::new(),
             dialing: VecDeque::new(),
@@ -191,12 +194,16 @@ impl Server {
                 id,
                 kind: ChanType::DirectTcpip { host, port, .. },
             } => self.connect(id, host, port),
-            Notice::Opened { id } => self.connected(id),
-            Notice::OpenRequested { id, .. } => self.commands.push_back(Command::AnswerOpen {
-                id,
-                accepted,
-                reason: 1,
-            }),
+            // The client's own channels are there since it asked for them.
+            Notice::Opened { id } if self.open.insert(id) => self.connected(id),
+            Notice::OpenRequested { id, .. } => {
+                self.open.insert(id);
+                self.commands.push_back(Command::AnswerOpen {
+                    id,
+                    accepted,
+                    reason: 1,
+                });
+            }
             Notice::Authenticated { .. } if self.asks => {
                 self.commands.push_back(Command::GlobalRequest {
                     want_reply: true,
@@ -215,16 +222,9 @@ impl Server {
             }
             Notice::GlobalResult { .. } => self.tally.answered = true,
             Notice::Request { id, request } => self.request(id, &request),
-            Notice::Data { id, code, bytes } => {
-                let to = self.ends.get(&id).map_or(Some(id), |&far| far);
-                let program = to.and_then(|to| self.programs.get_mut(&to));
-                if let Some(program) = program.filter(|_| code.is_none()) {
-                    program.input(bytes.as_ref());
-                }
-                let bytes = bytes.as_ref().len() as u32;
-                self.commands.push_back(Command::GrantWindow { id, bytes });
-            }
             Notice::Closed { id } => {
+                self.open.remove(&id);
+                self.ended.remove(&id);
                 self.programs.remove(&id);
                 if let Some(Some(far)) = self.ends.remove(&id) {
                     self.ends.insert(far, None);
@@ -261,7 +261,7 @@ impl Server {
         };
         // The engine refuses a program in the channel of a connection.
         let connection = self.ends.contains_key(&id);
-        if !connection && !self.channel(id).is_some_and(|channel| channel.started) {
+        if !connection && !self.ssh.channel(id).is_some_and(|channel| channel.started) {
             self.programs.insert(id, program);
         }
         self.commands
@@ -280,6 +280,7 @@ impl Server {
             reason: 2,
         });
         if accepted {
+            self.open.insert(id);
             self.dialing.push_back(id);
             self.commands
                 .push_back(Command::OpenLocal(ChanType::ForwardedTcpip {
@@ -291,13 +292,9 @@ impl Server {
         }
     }
 
-    /// The channel `id` is open. If it is the far end of a connection, both
-    /// ends are there now.
+    /// The channel `id`, the far end of a connection, is open: both ends are
+    /// there now.
     fn connected(&mut self, id: u32) {
-        let kind = self.channel(id).map(|channel| &channel.kind);
-        if !matches!(kind, Some(ChanType::ForwardedTcpip { .. })) {
-            return;
-        }
         let Some(near) = self.dialing.pop_front() else {
             return;
         };
@@ -305,10 +302,6 @@ impl Server {
             self.ends.insert(one, Some(other));
             self.programs.insert(one, Program::command("cat"));
         }
-    }
-
-    fn channel(&self, id: u32) -> Option<&fictionet_engine_ssh::Channel<Buf>> {
-        self.ssh.channels().get(id as usize)
     }
 
     fn report(&mut self, report: Below<Buf, BigUint>) {
@@ -365,8 +358,7 @@ impl Server {
     /// The packet with `payload`. A wrong guess is of a method that was not
     /// agreed on, so nothing can read it.
     fn decoded(&self, payload: &Buf) -> Below<Buf, BigUint> {
-        let guess = self.ssh.exchange().is_some_and(|x| x.skip_next);
-        if guess && !payload.as_ref().is_empty() {
+        if self.ssh.skips_packet() && !payload.as_ref().is_empty() {
             return Below::Packet(decode::unrecognized(payload), payload.clone());
         }
         match decode::message(payload) {
@@ -421,57 +413,67 @@ impl Server {
         if self.ssh.is_closed() || !self.commands.is_empty() {
             return false;
         }
-        let ids: Vec<usize> = (0..self.ssh.channels().len())
-            .filter_map(|at| self.ssh.channels().key_at(at))
-            .collect();
-        let before = self.commands.len();
-        for id in ids {
-            let next = self.next(id as u32);
-            self.commands.extend(next);
+        let mut moved = false;
+        for id in self.open.clone() {
+            moved |= self.next(id);
         }
-        let due = |after| self.ssh.transmitted_bytes() >= after && self.ssh.exchange().is_none();
+        let due = |after| self.ssh.transmitted_bytes() >= after && !self.ssh.is_exchanging();
         if self.ssh.send_epoch() > 0 && self.rekeys_after.is_some_and(due) {
             self.commands.push_back(Command::Rekey);
+            moved = true;
         }
-        self.commands.len() > before
+        moved
     }
 
-    /// What the channel `id` and its program need next.
-    fn next(&mut self, id: u32) -> Vec<Command<Buf, BigUint>> {
-        let Some(channel) = self.ssh.channels().get(id as usize) else {
-            return Vec::new();
+    /// Does what the channel `id` and its program need next; false when that is
+    /// nothing.
+    fn next(&mut self, id: u32) -> bool {
+        let Some(channel) = self.ssh.channel(id) else {
+            return false;
         };
-        let far = self.ends.get(&id);
+        let far = self.ends.get(&id).copied();
         let started = channel.started || far.is_some();
-        let mut program = self.programs.get_mut(&id).filter(|_| started);
-        let reads = far.is_some() || program.as_ref().is_some_and(|program| program.reads());
-        if channel.received_close || reads {
-            if let Some(segment) = channel.buffered.front() {
-                let bytes = segment.bytes.as_ref().len();
-                return vec![Command::Read { id, bytes }];
+        let reads = far.is_some()
+            || self
+                .programs
+                .get(&id)
+                .is_some_and(|program| started && program.reads());
+        if channel.unread > 0 && (channel.client_closed || reads) {
+            let mut octets = vec![0; channel.unread];
+            let read = self.ssh.recv(id, &mut octets);
+            assert_eq!(read, Ok(channel.unread), "all of it fits");
+            let to = far.unwrap_or(Some(id));
+            if let Some(program) = to.and_then(|to| self.programs.get_mut(&to)) {
+                program.input(&octets);
             }
-            if channel.received_eof && !channel.eof_delivered {
-                return vec![Command::DeliverEof { id }];
+            return true;
+        }
+        if channel.client_closed {
+            if channel.closed {
+                self.commands.push_back(Command::Retire { id });
             }
+            return channel.closed;
         }
-        if channel.received_close {
-            return if channel.sent_close {
-                vec![Command::Retire { id }]
-            } else {
-                Vec::new()
-            };
+        let finished = |channel: ChannelState| channel.client_ended && channel.unread == 0;
+        if self.ended.contains(&id) {
+            // A connection ends when both its directions have.
+            let closes = far.is_some() && finished(channel);
+            if closes && self.programs.remove(&id).is_some() {
+                self.commands.push_back(Command::CloseChannel { id });
+                return true;
+            }
+            return false;
         }
-        let Some(program) = program.as_mut().filter(|_| !channel.closing) else {
-            return Vec::new();
+        let Some(program) = self.programs.get_mut(&id).filter(|_| started) else {
+            return false;
         };
-        let far = far.map(|far| far.and_then(|far| self.ssh.channels().get(far as usize)));
-        let input = far.unwrap_or(Some(channel));
-        program.run(input.is_none_or(|channel| channel.eof_delivered));
+        let input = far.unwrap_or(Some(id));
+        let input = input.and_then(|input| self.ssh.channel(input));
+        program.run(input.is_none_or(finished));
         if let Some((code, text)) = program.output.front_mut() {
-            let most = channel.send_window.min(channel.peer_max).min(MOST_DATA) as usize;
-            let now = text.len().min(most);
+            let now = text.len().min(channel.send_room);
             if now == 0 {
-                return Vec::new();
+                return false;
             }
             let bytes = Buf::new(&text[..now]);
             let code = *code;
@@ -479,18 +481,23 @@ impl Server {
             if text.is_empty() {
                 program.output.pop_front();
             }
-            return vec![Command::SendData { id, code, bytes }];
+            self.commands
+                .push_back(Command::SendData { id, code, bytes });
+            return true;
         }
         let Some(exit) = program.exit else {
-            return Vec::new();
+            return false;
         };
-        if far.is_some() {
-            return match (channel.sent_eof, channel.eof_delivered) {
-                (false, _) => vec![Command::EndOutput { id }],
-                (true, true) => vec![Command::CloseChannel { id }],
-                (true, false) => Vec::new(),
-            };
+        self.ended.insert(id);
+        self.commands.push_back(Command::EndOutput { id });
+        if far.is_none() {
+            self.exited(id, exit);
         }
+        true
+    }
+
+    /// The program of the session `id` has ended.
+    fn exited(&mut self, id: u32, exit: Exit) {
         let exit = match exit {
             Exit::Status(status) => ChanReq::ExitStatus { status },
             Exit::Signal(name) => ChanReq::ExitSignal {
@@ -500,11 +507,8 @@ impl Server {
                 lang: Buf::empty(),
             },
         };
-        vec![
-            Command::EndOutput { id },
-            Command::ProgramExit { id, exit },
-            Command::CloseAfterExit { id },
-        ]
+        self.commands.push_back(Command::ProgramExit { id, exit });
+        self.commands.push_back(Command::CloseAfterExit { id });
     }
 
     /// The client closed the stream.

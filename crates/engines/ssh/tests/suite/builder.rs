@@ -20,9 +20,8 @@ fn refused(builder: ServerBuilder) -> Option<BuildError> {
 
 #[test]
 fn an_error_names_the_setting_and_its_bounds() {
-    let counts: [Case; 11] = [
+    let counts: [Case; 10] = [
         (Setting::Channels, |b, n| b.channels(n)),
-        (Setting::ChannelSegments, |b, n| b.channel_segments(n)),
         (Setting::GlobalRequests, |b, n| b.global_requests(n)),
         (Setting::ReceivedPackets, |b, n| b.received_packets(n)),
         (Setting::ReceivedWhole, |b, n| b.received_whole(n)),

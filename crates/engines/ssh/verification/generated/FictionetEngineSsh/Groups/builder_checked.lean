@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.builder_PLACES_MOST
+public import FictionetEngineSsh.Groups.builder_WINDOW_MOST
 public import FictionetEngineSsh.Groups.builder_Setting
 public import FictionetEngineSsh.Groups.builder_count
 public section
@@ -33,13 +34,15 @@ def builder.checked
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i ← lift (UScalar.cast .Usize settings.data_bytes)
-    let r1 ← builder.within builder.Setting.DataBytes i 1#usize octets
+    let window ← lift (UScalar.cast .Usize settings.window_bytes)
+    let r1 ←
+      builder.within builder.Setting.WindowBytes window 1#usize
+        builder.WINDOW_MOST
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ←
-        builder.count builder.Setting.ChannelSegments settings.channel_segments
+      let i ← lift (UScalar.cast .Usize settings.data_bytes)
+      let r2 ← builder.within builder.Setting.DataBytes i 1#usize octets
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>

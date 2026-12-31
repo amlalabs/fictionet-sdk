@@ -85,16 +85,9 @@ def types.Notice.Insts.CoreCloneClone.clone
     let b ← lift (core.clone.impls.CloneBool.clone __self_1)
     let t ← corecloneCloneInst.clone __self_2
     ok (types.Notice.GlobalResult gr b t)
-  | types.Notice.Data __self_0 __self_1 __self_2 =>
+  | types.Notice.Readable __self_0 =>
     let i ← lift (core.clone.impls.CloneU32.clone __self_0)
-    let o ←
-      core.option.Option.Insts.CoreCloneClone.clone core.clone.CloneU32
-        __self_1
-    let t ← corecloneCloneInst.clone __self_2
-    ok (types.Notice.Data i o t)
-  | types.Notice.Eof __self_0 =>
-    let i ← lift (core.clone.impls.CloneU32.clone __self_0)
-    ok (types.Notice.Eof i)
+    ok (types.Notice.Readable i)
   | types.Notice.Closed __self_0 =>
     let i ← lift (core.clone.impls.CloneU32.clone __self_0)
     ok (types.Notice.Closed i)

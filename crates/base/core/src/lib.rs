@@ -30,6 +30,7 @@
 extern crate alloc;
 
 mod addresses;
+mod byte_ring;
 pub mod byte_stream;
 mod clock;
 mod deque;
@@ -46,6 +47,7 @@ mod table;
 mod timers;
 
 pub use addresses::{Address, Cidr, Endpoint, PrefixTooLong};
+pub use byte_ring::ByteRing;
 pub use clock::micros_to_ms;
 pub use deque::Deque;
 pub use entropy::{

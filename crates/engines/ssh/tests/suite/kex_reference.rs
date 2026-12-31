@@ -340,7 +340,7 @@ fn strict_kex_allows_generic_messages_during_a_rekey() {
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
     assert!(!e.is_closed());
-    assert!(e.exchange().is_none(), "the rekey completes");
+    assert!(!e.is_exchanging(), "the rekey completes");
 }
 
 /// Strict KEX section 3.1: strict KEX is on only when both sides offer the
@@ -588,7 +588,7 @@ fn extension_markers_never_become_the_method() {
     client.kex = kex;
     exchange(&mut e, client);
     assert_eq!(group.get(), Some(Group::Fourteen));
-    assert!(e.exchange().is_none());
+    assert!(!e.is_exchanging());
 }
 
 /// RFC 8308 section 2.2 with RFC 4253 section 11.4: a client sends
@@ -679,16 +679,9 @@ fn group14_sha256_exchange_completes() {
 #[test]
 fn the_method_both_sides_prefer_is_used() {
     let mut e = identified_offering(group14_sha256_offer());
-    receive(&mut e, Msg::Kexinit(Box::new(group14_sha256_offer())));
-    flush(&mut e);
-    let chosen = e
-        .exchange()
-        .and_then(|x| x.negotiated.as_ref())
-        .map(|n| n.kex.as_ref().to_vec());
-    assert_eq!(
-        chosen.as_deref(),
-        Some(&b"diffie-hellman-group14-sha256"[..])
-    );
+    exchange(&mut e, group14_sha256_offer());
+    let chosen = e.receive_material().expect("the keys changed");
+    assert_eq!(chosen.kex.as_ref(), b"diffie-hellman-group14-sha256");
 }
 
 /// RFC 4253 section 7.1: a right guess means "key exchange MUST continue
@@ -707,15 +700,10 @@ fn a_right_guess_runs_under_the_guessed_method() {
     let replied = messages(&mut e)
         .iter()
         .any(|m| matches!(m, Msg::KexdhReply { .. }));
-    let method = e
-        .exchange()
-        .and_then(|x| x.negotiated.as_ref())
-        .map(|n| n.kex.as_ref().to_vec());
     assert!(replied);
-    assert_eq!(
-        method.as_deref(),
-        Some(&b"diffie-hellman-group14-sha256"[..])
-    );
+    receive(&mut e, Msg::Newkeys);
+    let chosen = e.receive_material().expect("the keys changed");
+    assert_eq!(chosen.kex.as_ref(), b"diffie-hellman-group14-sha256");
 }
 
 /// RFC 4253 section 7.1: a client that lists many methods the server does
@@ -838,7 +826,7 @@ fn openssh_default_client_completes_the_exchange() {
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
     assert!(!e.is_closed());
-    assert!(e.exchange().is_none(), "the exchange completes");
+    assert!(!e.is_exchanging(), "the exchange completes");
 }
 
 /// RFC 8332 section 3: a client that names only "rsa-sha2-512" and
@@ -853,14 +841,9 @@ fn rsa_sha2_host_key_algorithm_is_negotiated() {
     let mut e = identified_offering(server);
     let mut client = offer();
     client.host_key = bs(&[b"rsa-sha2-512", b"rsa-sha2-256"]);
-    receive(&mut e, Msg::Kexinit(Box::new(client)));
-    flush(&mut e);
-    assert!(!e.is_closed(), "rsa-sha2-512 is common to both lists");
-    let chosen = e
-        .exchange()
-        .and_then(|x| x.negotiated.as_ref())
-        .map(|n| n.host_key.as_ref().to_vec());
-    assert_eq!(chosen.as_deref(), Some(&b"rsa-sha2-512"[..]));
+    exchange(&mut e, client);
+    let chosen = e.receive_material().expect("the keys changed");
+    assert_eq!(chosen.host_key.as_ref(), b"rsa-sha2-512");
 }
 
 /// RFC 8308 section 2.2: "Implementations MUST NOT send an incorrect
@@ -878,7 +861,7 @@ fn an_indicator_negotiated_as_the_method_disconnects() {
     receive(&mut e, Msg::Kexinit(Box::new(client)));
     flush(&mut e);
     assert!(e.is_closed());
-    assert!(!e.exchange().is_some_and(|x| x.negotiated.is_some()));
+    assert!(e.receive_material().is_none());
 }
 
 /// RFC 4253 section 7.3: keys are taken into use at NEWKEYS, after the key
@@ -1016,16 +999,7 @@ fn data_survives_repeated_rekeys_in_order() {
                 data: b(&[round + 100; 4]),
             },
         );
-        accepted(&mut e, Command::Read { id, bytes: 4 });
-        let received: Vec<u8> = notices(&mut e)
-            .into_iter()
-            .filter_map(|n| match n {
-                Notice::Data { id: c, bytes, .. } if c == id => Some(bytes.as_ref().to_vec()),
-                _ => None,
-            })
-            .flatten()
-            .collect();
-        assert_eq!(received, [round + 100; 4]);
+        assert_eq!(read(&mut e, id), [round + 100; 4]);
     }
     for m in messages(&mut e) {
         if let Msg::ChannelData {

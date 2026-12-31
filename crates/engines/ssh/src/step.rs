@@ -3,7 +3,7 @@
 use alloc::boxed::Box;
 use fictionet_core::Time;
 
-use crate::engine::{Server, VERSION_NOT_SUPPORTED};
+use crate::engine::{Channel, Server, VERSION_NOT_SUPPORTED};
 use crate::names;
 use crate::types::{ChanReq, ChanType, GlobalReq, Ident, Msg, Notice, Ready, TransportOutput};
 use crate::world::{Accounts, Bytes, World};
@@ -38,6 +38,38 @@ pub enum TakeError<T> {
     Refused,
     /// There is no such transition in the current protocol state.
     Disabled,
+}
+
+/// Why [`Server::recv`] has nothing to give.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecvError {
+    /// No channel has this number.
+    UnknownChannel,
+    /// Everything is read, and the client sends no more.
+    Finished,
+}
+
+/// A channel, as [`Server::channel`] shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelState {
+    /// The octets that wait for [`Server::recv`].
+    pub unread: usize,
+    /// The most octets that one [`Command::SendData`] may carry now: what the
+    /// client's window, its largest packet and one packet of the connection
+    /// allow. 0 before the client confirms the channel, and once this side has
+    /// ended its data or closed the channel.
+    pub send_room: usize,
+    /// The server carried out a request for a shell, a command or a subsystem.
+    /// Your [`Command::AnswerRequest`] can accept one that it still refuses: a
+    /// second one, or one that [`World::authorize_request`] rules out.
+    pub started: bool,
+    /// The client sends no more data (RFC 4254 section 5.3, EOF).
+    pub client_ended: bool,
+    /// The client closed the channel.
+    pub client_closed: bool,
+    /// Both sides closed the channel. When everything is read too,
+    /// [`Command::Retire`] frees its number.
+    pub closed: bool,
 }
 
 /// A command from the application.
@@ -86,17 +118,6 @@ pub enum Command<B, N> {
         id: u32,
     },
     CloseChannel {
-        id: u32,
-    },
-    GrantWindow {
-        id: u32,
-        bytes: u32,
-    },
-    Read {
-        id: u32,
-        bytes: usize,
-    },
-    DeliverEof {
         id: u32,
     },
     ProgramExit {
@@ -262,6 +283,15 @@ fn is_unsupported<B, N>(m: &Msg<B, N>) -> bool {
 /// (message number, recipient, code and the data's length); ordinary data has
 /// fewer.
 const DATA_OVERHEAD_BYTES: u64 = 13;
+
+/// Whether this side may still send data on the channel.
+const fn may_send<B>(ch: &Channel<B>) -> bool {
+    !(ch.closing | ch.received_close | ch.sent_eof)
+}
+
+const fn least(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
 
 /// The payload limit less `DATA_OVERHEAD_BYTES`, or 0.
 fn split_cut(payload_limit_bytes: u64) -> u64 {
@@ -453,9 +483,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         match command {
             Command::Identify | Command::Preamble { .. } => self.output_room(),
             Command::SendGeneric(_) => self.transport_room(),
-            Command::Read { .. } | Command::DeliverEof { .. } | Command::Retire { .. } => {
-                self.notice_room()
-            }
+            Command::Retire { .. } => self.notice_room(),
             Command::CloseChannel { .. } | Command::CloseAfterExit { .. } => {
                 self.ready_batch_room()
             }
@@ -474,8 +502,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             }
             Command::AnswerOpen { .. }
             | Command::AnswerGlobal { .. }
-            | Command::EndOutput { .. }
-            | Command::GrantWindow { .. } => self.ready_room(),
+            | Command::EndOutput { .. } => self.ready_room(),
             // The transport and failure paths have reserved space.
             Command::Rekey | Command::Disconnect { .. } => true,
         }
@@ -543,7 +570,64 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
 
     /// Gives the oldest notice for the application.
     pub fn give_above(&mut self) -> Option<Notice<B>> {
-        self.notices.pop()
+        let notice = self.notices.pop();
+        if let Some(Notice::Readable { id }) = &notice {
+            if let Some(key) = self.find_channel(*id) {
+                if let Some(ch) = self.channels.get_mut(key) {
+                    ch.announced = false;
+                }
+            }
+        }
+        notice
+    }
+
+    /// Moves the client's next data on channel `id` into `out`, as much as is
+    /// there and fits, and answers how much that was: 0 when nothing waits. What
+    /// is still unread when the channel or the connection ends can still be read.
+    ///
+    /// Reading makes room for more: once enough is read, [`step`](Self::step)
+    /// gives the client that much more window. So a program slows a client down
+    /// by reading later.
+    ///
+    /// # Errors
+    /// [`RecvError::Finished`] when everything is read and the client sends no
+    /// more, [`RecvError::UnknownChannel`] when no channel has this number.
+    pub fn recv(&mut self, id: u32, out: &mut [u8]) -> Result<usize, RecvError> {
+        let Some(key) = self.find_channel(id) else {
+            return Err(RecvError::UnknownChannel);
+        };
+        let Some(ch) = self.channels.get_mut(key) else {
+            return Err(RecvError::UnknownChannel);
+        };
+        if ch.unread.is_empty() && (ch.received_eof || ch.received_close) {
+            return Err(RecvError::Finished);
+        }
+        Ok(ch.unread.read(out))
+    }
+
+    /// What a program can do with channel `id`; `None` when no channel has this
+    /// number.
+    pub fn channel(&self, id: u32) -> Option<ChannelState> {
+        let Some(key) = self.find_channel(id) else {
+            return None;
+        };
+        let Some(ch) = self.channels.get(key) else {
+            return None;
+        };
+        let send_room = if self.closed | !may_send(ch) | !ch.confirmed {
+            0
+        } else {
+            let packet = split_cut(self.world.send_payload_limit(&self.send_material));
+            least(packet, least(ch.send_window as u64, ch.peer_max as u64)) as usize
+        };
+        Some(ChannelState {
+            unread: ch.unread.len(),
+            send_room,
+            started: ch.started,
+            client_ended: ch.received_eof,
+            client_closed: ch.received_close,
+            closed: ch.sent_close & ch.received_close,
+        })
     }
 
     /// Takes a command using only the queues it needs.
@@ -599,9 +683,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             Command::SendData { id, code, bytes } => self.on_send_data(id, code, bytes),
             Command::EndOutput { id } => self.on_end_output(id),
             Command::CloseChannel { id } => self.on_close_channel(id),
-            Command::GrantWindow { id, bytes } => self.on_grant_window(id, bytes),
-            Command::Read { id, bytes } => self.on_read(id, bytes),
-            Command::DeliverEof { id } => self.on_deliver_eof(id),
             Command::ProgramExit { id, exit } => self.on_program_exit(id, exit),
             Command::CloseAfterExit { id } => self.on_close_after_exit(id),
             Command::Retire { id } => self.on_retire(id),
@@ -658,7 +739,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.now = self.now.max(now);
         let timed = self.tick();
         let processed = self.process_all();
-        self.flush_one() || processed != 0 || timed
+        let adjusted = self.adjust_window();
+        self.flush_one() || adjusted || processed != 0 || timed
     }
 
     /// When to step without new input. Zero means work is ready now.
@@ -667,10 +749,28 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         if self.closed {
             return None;
         }
-        if self.next_process().is_some() || self.flush_plan().is_some() {
+        let adjusts = self.ready_room() && self.next_adjust().is_some();
+        if adjusts || self.next_process().is_some() || self.flush_plan().is_some() {
             return Some(Time(0));
         }
         Time::earliest(self.auth_deadline(), self.rekey_deadline())
+    }
+
+    /// RFC 4254 section 5.2: gives one channel that is owed it more window.
+    fn adjust_window(&mut self) -> bool {
+        if !self.ready_room() {
+            return false;
+        }
+        let Some((key, bytes)) = self.next_adjust() else {
+            return false;
+        };
+        let Some(ch) = self.channels.get_mut(key) else {
+            return false;
+        };
+        ch.receive_window += bytes;
+        let recipient = ch.peer;
+        let _ = self.ready.push(Ready::WindowAdjust { recipient, bytes });
+        true
     }
 
     /// Processes received service packets in order without committing
@@ -690,7 +790,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         if self.transport_room()
             & self.ready_batch_room()
             & self.notice_room()
-            & !self.buffer_full()
             & !self.request_full()
             & !self.held_full()
             & !self.answer_waits()
@@ -1205,10 +1304,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         match self.find_channel(id) {
             Some(pos) => match self.channels.get(pos) {
                 Some(ch) => {
-                    if ch.closing || ch.received_close || ch.sent_eof {
-                        None
-                    } else {
+                    if may_send(ch) {
                         Some(pos)
+                    } else {
+                        None
                     }
                 }
                 None => None,
@@ -1285,94 +1384,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         Decision::Accepted
     }
 
-    /// RFC 4254 section 5.2: opens the receive window by `bytes`, never above
-    /// 2^32 - 1.
-    #[inline(never)]
-    fn on_grant_window(&mut self, id: u32, bytes: u32) -> Decision {
-        if self.closed {
-            return Decision::Refused;
-        }
-        let Some(pos) = self.open_channel(id) else {
-            return Decision::Refused;
-        };
-        let peer = match self.channels.get_mut(pos) {
-            Some(ch) => {
-                if ch.received_close {
-                    return Decision::Refused;
-                }
-                match crate::connection::grant_window(ch.receive_window, bytes) {
-                    Some(next) => ch.receive_window = next,
-                    None => return Decision::Refused,
-                }
-                ch.peer
-            }
-            None => return Decision::Refused,
-        };
-        let _ = self.ready.push(Ready::WindowAdjust {
-            recipient: peer,
-            bytes,
-        });
-        Decision::Accepted
-    }
-
-    /// Gives the application the first `n` octets of the oldest buffered
-    /// segment.
-    fn on_read(&mut self, id: u32, n: usize) -> Decision {
-        let Some(pos) = self.find_channel(id) else {
-            return Decision::Refused;
-        };
-        let taken = match self.channels.get_mut(pos) {
-            Some(ch) => {
-                let length = match ch.buffered.front() {
-                    Some(segment) => segment.bytes.as_ref().len(),
-                    None => return Decision::Refused,
-                };
-                if n == 0 || n > length {
-                    return Decision::Refused;
-                }
-                if n == length {
-                    match ch.buffered.pop() {
-                        Some(segment) => Some((segment.code, segment.bytes)),
-                        None => None,
-                    }
-                } else {
-                    match ch.buffered.front_mut() {
-                        Some(segment) => {
-                            let first = segment.bytes.part(0, n);
-                            segment.bytes = segment.bytes.part(n, length);
-                            Some((segment.code, first))
-                        }
-                        None => None,
-                    }
-                }
-            }
-            None => None,
-        };
-        let Some((code, bytes)) = taken else {
-            return Decision::Refused;
-        };
-        let _ = self.notices.push(Notice::Data { id, code, bytes });
-        Decision::Accepted
-    }
-
-    /// Tells the application of the peer's EOF, once the data before it is
-    /// read.
-    #[inline(never)]
-    fn on_deliver_eof(&mut self, id: u32) -> Decision {
-        let Some(pos) = self.find_channel(id) else {
-            return Decision::Disabled;
-        };
-        let Some(ch) = self.channels.get_mut(pos) else {
-            return Decision::Disabled;
-        };
-        if !ch.received_eof || ch.eof_delivered || !ch.buffered.is_empty() {
-            return Decision::Disabled;
-        }
-        ch.eof_delivered = true;
-        let _ = self.notices.push(Notice::Eof { id });
-        Decision::Accepted
-    }
-
     /// RFC 4254 section 6.10: reports how the program of a session ended,
     /// once.
     #[inline(never)]
@@ -1439,8 +1450,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             return Decision::Disabled;
         };
         let closed = ch.sent_close && ch.received_close;
-        let eof_first = !ch.received_eof || ch.eof_delivered;
-        if !closed || !ch.buffered.is_empty() || !eof_first {
+        if !closed || !ch.unread.is_empty() {
             return Decision::Disabled;
         }
         // Numbers are unique, so this removes every channel numbered `id`.

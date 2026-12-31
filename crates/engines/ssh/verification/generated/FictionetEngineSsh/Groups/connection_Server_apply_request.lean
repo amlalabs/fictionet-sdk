@@ -48,24 +48,20 @@ def connection.Server.apply_request
     let program1 ← if ch.started
                      then ok true
                      else ok program
-    let (b, b1, o1) ←
+    let (b, o1) ←
       match r with
-      | types.ChanReq.PtyReq _ _ _ _ _ _ =>
-        ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.X11Req single _ _ _ =>
-        ok (false, ch.local_flow, some single)
-      | types.ChanReq.Env _ _ => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.Shell => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.Exec _ => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.Subsystem _ => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.WindowChange _ _ _ _ =>
-        ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.XonXoff can_do => ok (ch.x11_used, can_do, ch.x11)
-      | types.ChanReq.Signal _ => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.ExitStatus _ => ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.ExitSignal _ _ _ _ =>
-        ok (ch.x11_used, ch.local_flow, ch.x11)
-      | types.ChanReq.Other _ _ => ok (ch.x11_used, ch.local_flow, ch.x11)
+      | types.ChanReq.PtyReq _ _ _ _ _ _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.X11Req single _ _ _ => ok (false, some single)
+      | types.ChanReq.Env _ _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.Shell => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.Exec _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.Subsystem _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.WindowChange _ _ _ _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.XonXoff _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.Signal _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.ExitStatus _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.ExitSignal _ _ _ _ => ok (ch.x11_used, ch.x11)
+      | types.ChanReq.Other _ _ => ok (ch.x11_used, ch.x11)
     match r with
     | types.ChanReq.PtyReq _ cols rows width height modes =>
       let o2 ← types.dimension cols width
@@ -75,56 +71,32 @@ def connection.Server.apply_request
         ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 v)
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with notices := r1, channels := s }
     | types.ChanReq.X11Req _ _ _ _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Env _ _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Shell =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Exec _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Subsystem _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.WindowChange cols rows width height =>
       let o2 ← types.dimension cols width
@@ -134,56 +106,32 @@ def connection.Server.apply_request
           (alloc.vec.Vec.new types.TerminalMode))
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with notices := r1, channels := s }
     | types.ChanReq.XonXoff _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Signal _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.ExitStatus _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.ExitSignal _ _ _ _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
     | types.ChanReq.Other _ _ =>
       let s :=
         get_mut_back (some
-          {
-            ch
-              with
-              started := program1, x11_used := b, local_flow := b1, x11 := o1
-          })
+          { ch with started := program1, x11_used := b, x11 := o1 })
       ok { self with channels := s }
 
 end fictionet_engine_ssh

@@ -112,9 +112,6 @@ theorem Seen.command (h : Seen read peer chosen first s outs) {d cmd}
   case SendData => exact (frame_send_data run).keep h
   case EndOutput => exact (frame_end_output run).keep h
   case CloseChannel => exact (frame_on_close_channel run).keep h
-  case GrantWindow => exact (frame_grant_window run).keep h
-  case Read => exact (frame_read run).keep h
-  case DeliverEof => exact (frame_deliver_eof run).keep h
   case ProgramExit => exact (frame_program_exit run).keep h
   case CloseAfterExit => exact (frame_close_after_exit run).keep h
   case Retire => exact (frame_retire run).keep h

@@ -46,8 +46,7 @@ inductive types.Notice (B : Type _) where
 | Request : Std.U32 → types.ChanReq B → types.Notice B
 | RequestResult : Std.U32 → types.ChanReq B → Bool → types.Notice B
 | GlobalResult : types.GlobalReq B → Bool → B → types.Notice B
-| Data : Std.U32 → Option Std.U32 → B → types.Notice B
-| Eof : Std.U32 → types.Notice B
+| Readable : Std.U32 → types.Notice B
 | Closed : Std.U32 → types.Notice B
 | Terminal :
   Std.U32 →

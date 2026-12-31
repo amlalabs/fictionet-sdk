@@ -11,9 +11,6 @@ public import FictionetEngineSsh.Groups.step_Server_on_disconnect
 public import FictionetEngineSsh.Groups.step_Server_on_retire
 public import FictionetEngineSsh.Groups.step_Server_on_close_after_exit
 public import FictionetEngineSsh.Groups.step_Server_on_program_exit
-public import FictionetEngineSsh.Groups.step_Server_on_deliver_eof
-public import FictionetEngineSsh.Groups.step_Server_on_read
-public import FictionetEngineSsh.Groups.step_Server_on_grant_window
 public import FictionetEngineSsh.Groups.step_Server_on_close_channel
 public import FictionetEngineSsh.Groups.step_Server_on_end_output
 public import FictionetEngineSsh.Groups.step_Server_on_send_data
@@ -97,15 +94,6 @@ def step.Server.command
   | step.Command.CloseChannel id =>
     step.Server.on_close_channel worldBytesInst worldWorldInst
       worldAccountsInst self id
-  | step.Command.GrantWindow id bytes =>
-    step.Server.on_grant_window worldBytesInst worldWorldInst worldAccountsInst
-      self id bytes
-  | step.Command.Read id bytes =>
-    step.Server.on_read worldBytesInst worldWorldInst worldAccountsInst self id
-      bytes
-  | step.Command.DeliverEof id =>
-    step.Server.on_deliver_eof worldBytesInst worldWorldInst worldAccountsInst
-      self id
   | step.Command.ProgramExit id exit =>
     step.Server.on_program_exit worldBytesInst worldWorldInst worldAccountsInst
       self id exit

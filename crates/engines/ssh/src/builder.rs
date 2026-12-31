@@ -15,6 +15,9 @@ use crate::world::{Accounts, Bytes, World};
 /// `B`) each table stays within `isize::MAX` bytes even on a 32-bit target.
 const PLACES_MOST: usize = 1_048_576;
 
+/// The largest window: a 32-bit target allocates no more at once.
+const WINDOW_MOST: usize = 0x7FFF_FFFF;
+
 /// A server to make, from [`Server::builder`].
 ///
 /// Each method is an optional setting; [`build`](Self::build) then makes the
@@ -73,11 +76,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
                 window_bytes: 2_097_152,
                 data_bytes: 32_755,
                 channels: 10,
-                channel_segments: 2_048,
                 channel_requests: 16,
                 global_requests: 16,
                 received_packets: 1_024,
-                received_whole: 1_024,
+                received_whole: 64,
                 received_login_bytes: 1_048_576,
                 notices: 1_024,
                 replies: 4_096,
@@ -120,17 +122,25 @@ impl<B, W, A> Builder<B, W, A> {
         self
     }
 
-    /// The octets of data a client may send on a new channel before you grant
-    /// it more with [`Command::GrantWindow`](crate::Command::GrantWindow) (RFC
-    /// 4254 section 5.2). With 0 it waits for the first grant. By default
+    /// The most octets of data that a client may have sent on a channel and you
+    /// have not read (RFC 4254 section 5.2): 1 to 2,147,483,647. By default
     /// 2 MiB, as OpenSSH.
     ///
-    /// A client gets at most this much through in each round trip. A window
-    /// takes no memory before data comes, but data you don't read stays in
-    /// memory. With every default, one client that has logged in can make its
-    /// connection hold about 54 MiB: 20 MiB in ten channels that you don't
-    /// read, 32 MiB in [`received_whole`](Self::received_whole) packets that
-    /// wait, and the tables.
+    /// Reading with [`Server::recv`] makes the room free, and the server then
+    /// lets the client send that much more. A client gets at most this much
+    /// through in each round trip. A channel that you don't read holds up no
+    /// other.
+    ///
+    /// Each channel takes this much memory when it opens, and keeps it for the
+    /// next one when it closes. Most systems hand it out only where data has
+    /// been. With every default, a client that has logged in can make its
+    /// connection hold about 23 MiB: 20 MiB in ten channels that you don't read,
+    /// and the rest in packets that wait and the tables.
+    ///
+    /// A client's extended data (RFC 4254 section 5.2), such as what a program
+    /// writes to stderr, uses up window too. No channel type has such data from
+    /// client to server, so the server drops it as OpenSSH's does, and counts it
+    /// as read.
     pub const fn window_bytes(mut self, bytes: u32) -> Self {
         self.settings.window_bytes = bytes;
         self
@@ -145,31 +155,19 @@ impl<B, W, A> Builder<B, W, A> {
         self
     }
 
-    /// The pieces of data that each channel holds until you read them, one for
-    /// each packet of data. By default 2,048, a full window of packets of 1,024
-    /// octets.
-    ///
-    /// When a channel's pieces run out before its window does, its next packet
-    /// waits, and so does every packet behind it, those of the other channels
-    /// too, until you read from that channel. So a channel that you don't read
-    /// can hold up all the others. [`window_bytes`](Self::window_bytes) tells
-    /// how much memory one connection can hold.
-    pub const fn channel_segments(mut self, most: usize) -> Self {
-        self.settings.channel_segments = most;
-        self
-    }
-
     /// The requests on one channel that wait for your answer (RFC 4254 section
     /// 5.4): at most 1,048,575, and fewer than [`replies`](Self::replies). With
     /// 0 each of them fails, so no command starts, and channels only carry
-    /// data. By default 16.
+    /// data. By default 16. One more waits, with every packet behind it, those of
+    /// the other channels too, until you answer.
     pub const fn channel_requests(mut self, most: usize) -> Self {
         self.settings.channel_requests = most;
         self
     }
 
     /// The global requests that wait for an answer (RFC 4254 section 4), as
-    /// many of the client as of yours. By default 16.
+    /// many of the client as of yours. By default 16. One more of the client
+    /// waits, with every packet behind it, until you answer.
     pub const fn global_requests(mut self, most: usize) -> Self {
         self.settings.global_requests = most;
         self
@@ -193,7 +191,13 @@ impl<B, W, A> Builder<B, W, A> {
     }
 
     /// Of [`received_packets`](Self::received_packets), those kept whole: all
-    /// but login requests. By default 1,024.
+    /// but login requests. By default 64.
+    ///
+    /// Few wait, since data goes to its channel at once. A request does when as
+    /// many as [`channel_requests`](Self::channel_requests) or
+    /// [`global_requests`](Self::global_requests) allow have no answer yet, and
+    /// every packet behind it waits too. With this many waiting, the client's
+    /// next packets stay in the connection below.
     ///
     /// RFC 4253 section 11.4 says that an unknown message MUST be answered,
     /// not when. Strict key exchange (draft-miller-sshm-strict-kex-01) allows
@@ -295,8 +299,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Builder<B, W, A> {
 fn checked(settings: &Settings) -> Result<(), BuildError> {
     let octets = u32::MAX as usize;
     count(Setting::Channels, settings.channels)?;
+    let window = settings.window_bytes as usize;
+    within(Setting::WindowBytes, window, 1, WINDOW_MOST)?;
     within(Setting::DataBytes, settings.data_bytes as usize, 1, octets)?;
-    count(Setting::ChannelSegments, settings.channel_segments)?;
     let requests = settings.channel_requests;
     within(Setting::ChannelRequests, requests, 0, PLACES_MOST - 1)?;
     count(Setting::GlobalRequests, settings.global_requests)?;
@@ -361,8 +366,8 @@ pub enum BuildError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
     Channels,
+    WindowBytes,
     DataBytes,
-    ChannelSegments,
     ChannelRequests,
     GlobalRequests,
     ReceivedPackets,
@@ -379,8 +384,8 @@ impl fmt::Display for Setting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Channels => "channels",
+            Self::WindowBytes => "window_bytes",
             Self::DataBytes => "data_bytes",
-            Self::ChannelSegments => "channel_segments",
             Self::ChannelRequests => "channel_requests",
             Self::GlobalRequests => "global_requests",
             Self::ReceivedPackets => "received_packets",

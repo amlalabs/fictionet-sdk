@@ -58,10 +58,11 @@ theorem Seen.step (h : Seen read peer chosen first s outs) {now progress}
   obtain ⟨t, -, run⟩ := bind_ok_inv run
   obtain ⟨_, _, tick, run⟩ := pair_ok run
   obtain ⟨_, _, process, run⟩ := pair_ok run
+  obtain ⟨_, _, adjust, run⟩ := pair_ok run
   obtain ⟨_, _, flush, done⟩ := pair_ok run
   have start : Seen read peer chosen first {s with now := t} outs := h.frame rfl rfl rfl
   have clocked := start.tick (Bool.eq_false_iff.mpr active) tick
-  have after := (clocked.process_all hr process).flush flush
+  have after := ((frame_adjust_window adjust).keep (clocked.process_all hr process)).flush flush
   local_frame done
   all_goals exact after
 

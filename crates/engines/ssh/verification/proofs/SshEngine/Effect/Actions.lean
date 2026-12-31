@@ -96,16 +96,6 @@ theorem frame_on_close_channel {id d}
   rename_i close
   exact frame_close_channel close
 
-theorem frame_grant_window {id n d}
-    (h : step.Server.on_grant_window buf w a s id n = ok (d, next)) : Frame s next := by
-  rw [step.Server.on_grant_window] at h
-  local_frame h
-
-theorem frame_deliver_eof {id d}
-    (h : step.Server.on_deliver_eof buf w a s id = ok (d, next)) : Frame s next := by
-  rw [step.Server.on_deliver_eof] at h
-  local_frame h
-
 theorem frame_program_exit {id reason d}
     (h : step.Server.on_program_exit buf w a s id reason = ok (d, next)) : Frame s next := by
   rw [step.Server.on_program_exit] at h

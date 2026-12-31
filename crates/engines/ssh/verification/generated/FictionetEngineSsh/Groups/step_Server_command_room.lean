@@ -135,14 +135,6 @@ def step.Server.command_room
   | step.Command.CloseChannel _ =>
     step.Server.ready_batch_room worldBytesInst worldWorldInst
       worldAccountsInst self
-  | step.Command.GrantWindow _ _ =>
-    step.Server.ready_room worldBytesInst worldWorldInst worldAccountsInst self
-  | step.Command.Read _ _ =>
-    step.Server.notice_room worldBytesInst worldWorldInst worldAccountsInst
-      self
-  | step.Command.DeliverEof _ =>
-    step.Server.notice_room worldBytesInst worldWorldInst worldAccountsInst
-      self
   | step.Command.ProgramExit _ _ =>
     let b ←
       step.Server.ready_room worldBytesInst worldWorldInst worldAccountsInst

@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.ring_Slab
-public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_Strict
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,17 +22,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::channels]:
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::is_exchanging]:
     Source: 'crates/engines/ssh/src/engine.rs'
     Visibility: public -/
-def engine.Server.impl.channels
+def engine.Server.is_exchanging
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Server B W A Clause1_Num Clause1_Material)
   :
-  Result (ring.Slab (engine.Channel B))
+  Result Bool
   := do
-  ok self.channels
+  ok (core.option.Option.is_some self.exchange)
 
 end fictionet_engine_ssh

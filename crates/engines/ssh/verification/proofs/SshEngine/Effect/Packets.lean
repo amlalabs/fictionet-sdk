@@ -27,7 +27,7 @@ theorem initial (sender : Ssh.Side) (n : U8) :
     split_ifs <;> simp_all
 
 theorem receiving (hs : s.strict = .On) (hm : s.receive_material = none)
-    (hg : engine.Server.skipping buf w a s = ok false) (n : U8) :
+    (hg : engine.Server.skips_packet buf w a s = ok false) (n : U8) :
     engine.Server.strict_refuses buf w a s n = ok (!Ssh.initialKexMessage .client n.val) := by
   simp only [engine.Server.strict_refuses, hs, hg, hm, bind_ok, Bool.false_eq_true, ite_false]
   rw [show engine.initial_kex_message n types.number.KEXDH_INIT = _ from initial .client n, bind_ok]

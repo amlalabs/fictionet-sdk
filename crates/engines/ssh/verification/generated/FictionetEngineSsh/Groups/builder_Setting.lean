@@ -24,8 +24,8 @@ namespace fictionet_engine_ssh
 @[discriminant isize]
 inductive builder.Setting where
 | Channels : builder.Setting
+| WindowBytes : builder.Setting
 | DataBytes : builder.Setting
-| ChannelSegments : builder.Setting
 | ChannelRequests : builder.Setting
 | GlobalRequests : builder.Setting
 | ReceivedPackets : builder.Setting

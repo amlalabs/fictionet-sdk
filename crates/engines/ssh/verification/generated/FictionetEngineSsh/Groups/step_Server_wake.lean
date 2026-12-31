@@ -7,8 +7,10 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
+public import FictionetEngineSsh.Groups.connection_Server_next_adjust_loop
 public import FictionetEngineSsh.Groups.engine_Server_rekey_deadline
 public import FictionetEngineSsh.Groups.engine_Server_auth_deadline
+public import FictionetEngineSsh.Groups.step_Server_ready_room
 public import FictionetEngineSsh.Groups.step_Server_flush_plan
 public import FictionetEngineSsh.Groups.step_Server_next_process
 public section
@@ -42,26 +44,41 @@ def step.Server.wake
   if self.closed
   then ok none
   else
-    let o ←
-      step.Server.next_process worldBytesInst worldWorldInst worldAccountsInst
+    let b ←
+      step.Server.ready_room worldBytesInst worldWorldInst worldAccountsInst
         self
-    let b := core.option.Option.is_some o
-    if b
+    let adjusts ←
+      if b
+      then
+        do
+        let o ←
+          connection.Server.next_adjust worldBytesInst worldWorldInst
+            worldAccountsInst self
+        ok (core.option.Option.is_some o)
+      else ok false
+    if adjusts
     then ok (some 0#u64)
     else
-      let o1 ←
-        step.Server.flush_plan worldBytesInst worldWorldInst worldAccountsInst
-          self
-      let b1 := core.option.Option.is_some o1
+      let o ←
+        step.Server.next_process worldBytesInst worldWorldInst
+          worldAccountsInst self
+      let b1 := core.option.Option.is_some o
       if b1
       then ok (some 0#u64)
       else
-        let o2 ←
-          engine.Server.auth_deadline worldBytesInst worldWorldInst
+        let o1 ←
+          step.Server.flush_plan worldBytesInst worldWorldInst
             worldAccountsInst self
-        let o3 ←
-          engine.Server.rekey_deadline worldBytesInst worldWorldInst
-            worldAccountsInst self
-        fictionet_core.Time.earliest o2 o3
+        let b2 := core.option.Option.is_some o1
+        if b2
+        then ok (some 0#u64)
+        else
+          let o2 ←
+            engine.Server.auth_deadline worldBytesInst worldWorldInst
+              worldAccountsInst self
+          let o3 ←
+            engine.Server.rekey_deadline worldBytesInst worldWorldInst
+              worldAccountsInst self
+          fictionet_core.Time.earliest o2 o3
 
 end fictionet_engine_ssh

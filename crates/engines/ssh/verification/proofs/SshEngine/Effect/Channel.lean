@@ -62,6 +62,8 @@ theorem service_receive_data {pos code bytes}
     (h : connection.Server.receive_data buf w a s pos code bytes = ok next) : Service s next := by
   rw [connection.Server.receive_data.eq_def] at h
   service_cases h
+  have kept := frame_announce h
+  apply Frame.service; exact kept
 
 theorem service_channel_notice {pos reply req}
     (h : connection.Server.channel_notice buf w a s pos reply req = ok next) : Service s next := by

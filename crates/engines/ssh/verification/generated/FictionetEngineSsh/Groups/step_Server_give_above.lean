@@ -7,6 +7,8 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_Server_find_channel
+public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,7 +38,43 @@ def step.Server.give_above
   Result ((Option (types.Notice B)) × (engine.Server B W A Clause1_Num
     Clause1_Material))
   := do
-  let (o, r) ← ring.Ring.pop self.notices
-  ok (o, { self with notices := r })
+  let (notice, r) ← ring.Ring.pop self.notices
+  match notice with
+  | none => ok (none, { self with notices := r })
+  | some n =>
+    match n with
+    | types.Notice.Authenticated _ _ => ok (notice, { self with notices := r })
+    | types.Notice.ServiceStarted _ => ok (notice, { self with notices := r })
+    | types.Notice.ServiceMessage _ _ =>
+      ok (notice, { self with notices := r })
+    | types.Notice.X11Cookie _ _ _ _ => ok (notice, { self with notices := r })
+    | types.Notice.Global _ => ok (notice, { self with notices := r })
+    | types.Notice.OpenRequested _ _ => ok (notice, { self with notices := r })
+    | types.Notice.Opened _ => ok (notice, { self with notices := r })
+    | types.Notice.OpenFailed _ _ => ok (notice, { self with notices := r })
+    | types.Notice.Request _ _ => ok (notice, { self with notices := r })
+    | types.Notice.RequestResult _ _ _ =>
+      ok (notice, { self with notices := r })
+    | types.Notice.GlobalResult _ _ _ =>
+      ok (notice, { self with notices := r })
+    | types.Notice.Readable id =>
+      let o ←
+        engine.Server.find_channel worldBytesInst worldWorldInst
+          worldAccountsInst { self with notices := r } id
+      match o with
+      | none => ok (notice, { self with notices := r })
+      | some key =>
+        let (o1, get_mut_back) ← ring.Slab.get_mut self.channels key
+        match o1 with
+        | none =>
+          let s := get_mut_back none
+          ok (notice, { self with notices := r, channels := s })
+        | some ch =>
+          let s := get_mut_back (some { ch with announced := false })
+          ok (notice, { self with notices := r, channels := s })
+    | types.Notice.Closed _ => ok (notice, { self with notices := r })
+    | types.Notice.Terminal _ _ _ _ => ok (notice, { self with notices := r })
+    | types.Notice.Display _ => ok (notice, { self with notices := r })
+    | types.Notice.Disconnected _ => ok (notice, { self with notices := r })
 
 end fictionet_engine_ssh

@@ -551,12 +551,11 @@ pub enum Notice<B> {
         accepted: bool,
         data: B,
     },
-    Data {
-        id: u32,
-        code: Option<u32>,
-        bytes: B,
-    },
-    Eof {
+    /// Data came for a channel that had nothing unread, or the channel's end:
+    /// the client sends no more, or it closed the channel. Read it with
+    /// [`Server::recv`](crate::Server::recv) until that answers 0 or an error.
+    /// Each channel has at most one of these waiting.
+    Readable {
         id: u32,
     },
     Closed {

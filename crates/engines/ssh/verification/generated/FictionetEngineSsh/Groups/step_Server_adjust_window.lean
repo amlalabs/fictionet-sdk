@@ -8,9 +8,8 @@ public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
-public import FictionetEngineSsh.Groups.connection_grant_window
-public import FictionetEngineSsh.Groups.step_Decision
-public import FictionetEngineSsh.Groups.step_Server_open_channel
+public import FictionetEngineSsh.Groups.connection_Server_next_adjust_loop
+public import FictionetEngineSsh.Groups.step_Server_ready_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,47 +27,38 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
-/-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::on_grant_window]:
+/-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::adjust_window]:
     Source: 'crates/engines/ssh/src/step.rs' -/
-def step.Server.on_grant_window
+def step.Server.adjust_window
   {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Server B W A Clause1_Num Clause1_Material)
-  (id : Std.U32) (bytes : Std.U32) :
-  Result (step.Decision × (engine.Server B W A Clause1_Num Clause1_Material))
+  :
+  Result (Bool × (engine.Server B W A Clause1_Num Clause1_Material))
   := do
-  if self.closed
-  then ok (step.Decision.Refused, self)
-  else
+  let b ←
+    step.Server.ready_room worldBytesInst worldWorldInst worldAccountsInst self
+  if b
+  then
     let o ←
-      step.Server.open_channel worldBytesInst worldWorldInst worldAccountsInst
-        self id
+      connection.Server.next_adjust worldBytesInst worldWorldInst
+        worldAccountsInst self
     match o with
-    | none => ok (step.Decision.Refused, self)
-    | some pos =>
-      let (o1, get_mut_back) ← ring.Slab.get_mut self.channels pos
+    | none => ok (false, self)
+    | some p =>
+      let (key, bytes) := p
+      let (o1, get_mut_back) ← ring.Slab.get_mut self.channels key
       match o1 with
       | none =>
         let s := get_mut_back none
-        ok (step.Decision.Refused, { self with channels := s })
+        ok (false, { self with channels := s })
       | some ch =>
-        if ch.received_close
-        then
-          let s := get_mut_back o1
-          ok (step.Decision.Refused, { self with channels := s })
-        else
-          let o2 ← connection.grant_window ch.receive_window bytes
-          match o2 with
-          | none =>
-            let s := get_mut_back o1
-            ok (step.Decision.Refused, { self with channels := s })
-          | some next =>
-            let (_, r) ←
-              ring.Ring.push self.ready (types.Ready.WindowAdjust ch.peer
-                bytes)
-            let s := get_mut_back (some { ch with receive_window := next })
-            ok (step.Decision.Accepted,
-              { self with ready := r, channels := s })
+        let i ← ch.receive_window + bytes
+        let (_, r) ←
+          ring.Ring.push self.ready (types.Ready.WindowAdjust ch.peer bytes)
+        let s := get_mut_back (some { ch with receive_window := i })
+        ok (true, { self with ready := r, channels := s })
+  else ok (false, self)
 
 end fictionet_engine_ssh

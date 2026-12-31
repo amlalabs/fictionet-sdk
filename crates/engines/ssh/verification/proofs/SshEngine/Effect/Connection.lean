@@ -28,6 +28,9 @@ theorem service_receive_channel {pos m}
     | have kept := frame_receive_close h
       apply Frame.service
       exact kept
+    | have kept := frame_announce h
+      apply Frame.service
+      exact kept
     | have kept := frame_queue_channel_request h
       apply Frame.service
       exact kept

@@ -41,9 +41,6 @@ inductive step.Command (B : Type _) (N : Type _) where
 | SendData : Std.U32 → Option Std.U32 → B → step.Command B N
 | EndOutput : Std.U32 → step.Command B N
 | CloseChannel : Std.U32 → step.Command B N
-| GrantWindow : Std.U32 → Std.U32 → step.Command B N
-| Read : Std.U32 → Std.Usize → step.Command B N
-| DeliverEof : Std.U32 → step.Command B N
 | ProgramExit : Std.U32 → types.ChanReq B → step.Command B N
 | CloseAfterExit : Std.U32 → step.Command B N
 | Retire : Std.U32 → step.Command B N

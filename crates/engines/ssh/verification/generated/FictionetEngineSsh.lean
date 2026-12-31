@@ -35,7 +35,6 @@ public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Arrival
 public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
-public import FictionetEngineSsh.Groups.engine_Segment
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Authentication
@@ -133,6 +132,7 @@ public import FictionetEngineSsh.Groups.connection_request_reply
 public import FictionetEngineSsh.Groups.connection_Server_queue_channel_request
 public import FictionetEngineSsh.Groups.connection_Server_receive_request_reply
 public import FictionetEngineSsh.Groups.connection_Server_close_channel_loop
+public import FictionetEngineSsh.Groups.connection_Server_announce
 public import FictionetEngineSsh.Groups.connection_owed_to
 public import FictionetEngineSsh.Groups.connection_Server_receive_close_loop
 public import FictionetEngineSsh.Groups.connection_Server_receive_data
@@ -187,6 +187,7 @@ public import FictionetEngineSsh.Groups.auth_Server_userauth_request
 public import FictionetEngineSsh.Groups.auth_Server_process_message
 public import FictionetEngineSsh.Groups.auth_Server_process
 public import FictionetEngineSsh.Groups.builder_PLACES_MOST
+public import FictionetEngineSsh.Groups.builder_WINDOW_MOST
 public import FictionetEngineSsh.Groups.builder_Builder
 public import FictionetEngineSsh.Groups.builder_microseconds
 public import FictionetEngineSsh.Groups.builder_Server_builder
@@ -195,7 +196,6 @@ public import FictionetEngineSsh.Groups.builder_Builder_failed_logins
 public import FictionetEngineSsh.Groups.builder_Builder_channels
 public import FictionetEngineSsh.Groups.builder_Builder_window_bytes
 public import FictionetEngineSsh.Groups.builder_Builder_data_bytes
-public import FictionetEngineSsh.Groups.builder_Builder_channel_segments
 public import FictionetEngineSsh.Groups.builder_Builder_channel_requests
 public import FictionetEngineSsh.Groups.builder_Builder_global_requests
 public import FictionetEngineSsh.Groups.builder_Builder_received_packets
@@ -222,8 +222,6 @@ public import FictionetEngineSsh.Groups.builder_Setting_Insts_CoreCloneClone_clo
 public import FictionetEngineSsh.Groups.builder_Setting_Insts_CoreMarkerStructuralPartialEq
 public import FictionetEngineSsh.Groups.builder_Setting_Insts_CoreCmpEq
 public import FictionetEngineSsh.Groups.engine_Server_oldest_kept
-public import FictionetEngineSsh.Groups.connection_Server_buffer_full_for
-public import FictionetEngineSsh.Groups.connection_Server_buffer_full
 public import FictionetEngineSsh.Groups.connection_Server_channel_requests_full
 public import FictionetEngineSsh.Groups.connection_Server_request_full
 public import FictionetEngineSsh.Groups.connection_Server_past_window
@@ -231,6 +229,8 @@ public import FictionetEngineSsh.Groups.connection_Server_excess_head
 public import FictionetEngineSsh.Groups.connection_Server_exit_reported_at
 public import FictionetEngineSsh.Groups.connection_Server_request_allowed_at
 public import FictionetEngineSsh.Groups.connection_Server_recycle
+public import FictionetEngineSsh.Groups.connection_Server_owed_window
+public import FictionetEngineSsh.Groups.connection_Server_next_adjust_loop
 public import FictionetEngineSsh.Groups.connection_Server_privileged
 public import FictionetEngineSsh.Groups.connection_Server_local_forward_loop
 public import FictionetEngineSsh.Groups.connection_Server_drop_local_forwards_loop
@@ -254,7 +254,6 @@ public import FictionetEngineSsh.Groups.engine_Exchange_Insts_CoreCloneClone_clo
 public import FictionetEngineSsh.Groups.engine_Authentication_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_PendingGlobal_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_PendingRequest_Insts_CoreCloneClone_clone
-public import FictionetEngineSsh.Groups.engine_Segment_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.ring_Ring_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Channel_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Spare_Insts_CoreCloneClone_clone
@@ -330,11 +329,9 @@ public import FictionetEngineSsh.Groups.engine_Server_impl_receive_epoch
 public import FictionetEngineSsh.Groups.engine_Server_impl_receive_material
 public import FictionetEngineSsh.Groups.engine_Server_impl_send_epoch
 public import FictionetEngineSsh.Groups.engine_Server_transmitted_bytes
-public import FictionetEngineSsh.Groups.engine_Server_impl_exchange
+public import FictionetEngineSsh.Groups.engine_Server_is_exchanging
+public import FictionetEngineSsh.Groups.engine_Server_skips_packet
 public import FictionetEngineSsh.Groups.engine_Server_impl_session_id
-public import FictionetEngineSsh.Groups.engine_Server_authentication
-public import FictionetEngineSsh.Groups.engine_Server_impl_openings
-public import FictionetEngineSsh.Groups.engine_Server_impl_channels
 public import FictionetEngineSsh.Groups.engine_Server_impl_local_forwards
 public import FictionetEngineSsh.Groups.engine_Server_keys_spent
 public import FictionetEngineSsh.Groups.engine_Server_fresh_offer
@@ -361,7 +358,6 @@ public import FictionetEngineSsh.Groups.engine_Server_queue_request
 public import FictionetEngineSsh.Groups.engine_Server_queue_inbound
 public import FictionetEngineSsh.Groups.engine_Server_receive_other
 public import FictionetEngineSsh.Groups.engine_Server_receive_message
-public import FictionetEngineSsh.Groups.engine_Server_skipping
 public import FictionetEngineSsh.Groups.engine_Server_strict_refuses
 public import FictionetEngineSsh.Groups.engine_Server_receive_packet
 public import FictionetEngineSsh.Groups.engine_Server_receive
@@ -385,14 +381,17 @@ public import FictionetEngineSsh.Groups.names_SSH_PREFIX
 public import FictionetEngineSsh.Groups.names_is_version_2
 public import FictionetEngineSsh.Groups.names_starts_ssh
 public import FictionetEngineSsh.Groups.ring_Ring_Insts_CoreCloneClone
-public import FictionetEngineSsh.Groups.ring_Ring_is_empty
-public import FictionetEngineSsh.Groups.ring_Ring_push_front
 public import FictionetEngineSsh.Groups.ring_Ring_get
 public import FictionetEngineSsh.Groups.ring_Slab_Insts_CoreCloneClone
 public import FictionetEngineSsh.Groups.ring_Ordered_Insts_CoreCloneClone
 public import FictionetEngineSsh.Groups.ring_Ordered_get_mut
 public import FictionetEngineSsh.Groups.step_Below
 public import FictionetEngineSsh.Groups.step_TakeError
+public import FictionetEngineSsh.Groups.step_RecvError
+public import FictionetEngineSsh.Groups.step_RecvError_Insts_CoreCmpPartialEqRecvError_eq
+public import FictionetEngineSsh.Groups.step_ChannelState
+public import FictionetEngineSsh.Groups.step_ChannelState_Insts_CoreCmpPartialEqChannelState_eq
+public import FictionetEngineSsh.Groups.step_ChannelState_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetEngineSsh.Groups.step_Command
 public import FictionetEngineSsh.Groups.step_Decision
 public import FictionetEngineSsh.Groups.step_Process
@@ -407,6 +406,9 @@ public import FictionetEngineSsh.Groups.step_is_generic
 public import FictionetEngineSsh.Groups.step_is_data
 public import FictionetEngineSsh.Groups.step_is_unsupported
 public import FictionetEngineSsh.Groups.step_DATA_OVERHEAD_BYTES
+public import FictionetEngineSsh.Groups.step_may_send
+public import FictionetEngineSsh.Groups.step_least
+public import FictionetEngineSsh.Groups.step_split_cut
 public import FictionetEngineSsh.Groups.step_data_prefix
 public import FictionetEngineSsh.Groups.step_data_after
 public import FictionetEngineSsh.Groups.step_drop_data_prefix
@@ -432,14 +434,13 @@ public import FictionetEngineSsh.Groups.step_Server_on_transport_lost
 public import FictionetEngineSsh.Groups.step_Server_take_below
 public import FictionetEngineSsh.Groups.step_Server_give_below
 public import FictionetEngineSsh.Groups.step_Server_give_above
+public import FictionetEngineSsh.Groups.step_Server_recv
+public import FictionetEngineSsh.Groups.step_Server_channel
 public import FictionetEngineSsh.Groups.step_Server_on_disconnect
 public import FictionetEngineSsh.Groups.step_Server_on_retire
 public import FictionetEngineSsh.Groups.step_Server_open_channel
 public import FictionetEngineSsh.Groups.step_Server_on_close_after_exit
 public import FictionetEngineSsh.Groups.step_Server_on_program_exit
-public import FictionetEngineSsh.Groups.step_Server_on_deliver_eof
-public import FictionetEngineSsh.Groups.step_Server_on_read
-public import FictionetEngineSsh.Groups.step_Server_on_grant_window
 public import FictionetEngineSsh.Groups.step_Server_on_close_channel
 public import FictionetEngineSsh.Groups.step_Server_sending_channel
 public import FictionetEngineSsh.Groups.step_Server_on_end_output
@@ -470,6 +471,7 @@ public import FictionetEngineSsh.Groups.step_Server_flush_one
 public import FictionetEngineSsh.Groups.step_Server_next_process
 public import FictionetEngineSsh.Groups.step_Server_process_one
 public import FictionetEngineSsh.Groups.step_Server_process_all_loop
+public import FictionetEngineSsh.Groups.step_Server_adjust_window
 public import FictionetEngineSsh.Groups.step_Server_step
 public import FictionetEngineSsh.Groups.step_Server_wake
 public import FictionetEngineSsh.Groups.types_AuthMethod_Insts_CoreCloneClone

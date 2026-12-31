@@ -397,45 +397,6 @@ fn arena_content_matches_a_list_per_stream() {
     }
 }
 
-/// The notice octet ring against a queue.
-#[test]
-fn byte_ring_is_first_in_first_out() {
-    use octets::ByteRing;
-    let mut ring = ByteRing::with_capacity(37);
-    let mut model = std::collections::VecDeque::new();
-    let mut seed = 3u32;
-    for round in 0..3000u32 {
-        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-        if (seed >> 9).is_multiple_of(2) {
-            let size = (seed >> 16) as usize % 20;
-            let data: std::vec::Vec<u8> =
-                (0..size).map(|i| (round as usize * 3 + i) as u8).collect();
-            let fitted = ring.push(&data);
-            assert_eq!(fitted, model.len() + size <= 37);
-            if fitted {
-                model.extend(data);
-            }
-        } else {
-            let count = (seed >> 16) as usize % 20;
-            ring.pop(count);
-            for _ in 0..count.min(model.len()) {
-                model.pop_front();
-            }
-        }
-        assert_eq!(ring.len(), model.len());
-        let mut index = 0;
-        while index < model.len() {
-            let run = ring.run(index);
-            assert!(!run.is_empty());
-            for octet in run {
-                assert_eq!(*octet, model[index]);
-                assert_eq!(ring.get(index), Some(*octet));
-                index += 1;
-            }
-        }
-    }
-}
-
 #[test]
 fn stream_notices_follow_their_conditions() {
     let mut engine = engine(Role::Server);

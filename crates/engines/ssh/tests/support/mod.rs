@@ -8,9 +8,9 @@ pub use send::*;
 
 pub use fictionet_core::Time;
 pub use fictionet_engine_ssh::{
-    Accounts, AuthMethod, AuthRequest, Below, Builder, Bytes, ChanReq, ChanType, Command, Field,
-    Forward, GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered,
-    Server, TakeError, TerminalMode, TransportOutput, World, number,
+    Accounts, AuthMethod, AuthRequest, Below, Builder, Bytes, ChanReq, ChanType, ChannelState,
+    Command, Field, Forward, GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated,
+    Notice, Ordered, RecvError, Server, TakeError, TerminalMode, TransportOutput, World, number,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -414,7 +414,6 @@ fn small(builder: ServerBuilder) -> ServerBuilder {
         .window_bytes(64)
         .data_bytes(32)
         .channels(CHANNELS)
-        .channel_segments(4)
         .channel_requests(CHANNEL_REQUESTS)
         .global_requests(4)
         .received_packets(RECEIVED_PACKETS)
@@ -564,6 +563,16 @@ pub fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
     result
 }
 
+/// Everything channel `id` has to read.
+pub fn read(e: &mut Engine, id: u32) -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut part = [0; 7];
+    while let Ok(count @ 1..) = e.recv(id, &mut part) {
+        data.extend_from_slice(&part[..count]);
+    }
+    data
+}
+
 pub fn receive(e: &mut Engine, message: Msg<Buf, u64>) {
     assert!(e.take_below(e.now(), (message, b(b"payload"))).is_ok());
 }
@@ -659,6 +668,11 @@ pub fn channel(e: &mut Engine, peer: u32, window: u32, max_packet: u32) -> u32 {
         Msg::ChannelOpenConfirmation { recipient, sender, .. } if *recipient == peer && *sender == id)));
     notices(e);
     id
+}
+
+/// The channel's state; it is there.
+pub fn state(e: &Engine, id: u32) -> ChannelState {
+    e.channel(id).expect("the channel is there")
 }
 
 pub fn request(e: &mut Engine, id: u32, want_reply: bool, request: ChanReq<Buf>) {

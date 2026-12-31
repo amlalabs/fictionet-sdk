@@ -57,7 +57,7 @@ extern crate std;
 mod fields;
 pub mod hpack;
 // Received DATA and field blocks are the first callers of the arena's
-// append, drop_front and get, and of the notice ring's push.
+// append, drop_front and get.
 mod octets;
 mod ring;
 mod send;
@@ -67,7 +67,8 @@ mod tests;
 
 use alloc::vec;
 use alloc::vec::Vec;
-use octets::{Arena, ByteRing};
+use fictionet_core::ByteRing;
+use octets::Arena;
 use ring::Ring;
 use streams::{Place, Streams};
 
@@ -420,7 +421,7 @@ pub struct FieldLengths {
 /// What the queued notices carry beyond their numbers, in notice order.
 #[derive(Clone)]
 struct Notices {
-    octets: ByteRing,
+    octets: ByteRing<Vec<u8>>,
     fields: Ring<FieldLengths>,
     ids: Ring<u32>,
 }
@@ -483,7 +484,7 @@ impl Notices {
 /// queue order: each field's lengths, and its name and value octets.
 #[derive(Clone)]
 struct WireFields {
-    octets: ByteRing,
+    octets: ByteRing<Vec<u8>>,
     fields: Ring<FieldLengths>,
 }
 
@@ -762,12 +763,12 @@ impl<B> Http2<B> {
             arena: Arena::with_chunks(arena_chunks(config.receive_buffer_limit as usize, streams)),
             wire,
             wire_fields: WireFields {
-                octets: ByteRing::with_capacity(output_bytes),
+                octets: ByteRing::new(vec![0; output_bytes]),
                 fields: Ring::with_capacity(output_bytes / 32),
             },
             events: Ring::with_capacity(queues),
             notices: Notices {
-                octets: ByteRing::with_capacity(output_bytes),
+                octets: ByteRing::new(vec![0; output_bytes]),
                 fields: Ring::with_capacity(output_bytes / 32),
                 ids: Ring::with_capacity(streams),
             },

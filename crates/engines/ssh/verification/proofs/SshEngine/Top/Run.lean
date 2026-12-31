@@ -39,7 +39,8 @@ theorem Calls.seen
     exact (ih (possible_prefix possible)).take_below hr copies input call possible
   | giveBelow _ call ih => exact (ih possible).give_below call
   | takeAbove _ call ih => exact (ih possible).take_above copies hr call
-  | giveAbove _ call ih => exact (ih possible).give_above call
+  | giveAbove _ call ih => exact (frame_give_above call).keep (ih possible)
+  | recv _ call ih => exact (frame_recv call).keep (ih possible)
   | advance _ call ih => exact (ih possible).step hr call
   | processAll _ call ih => exact (ih possible).process_all hr call
   | roomBelow _ _ ih | roomAbove _ _ ih | wake _ _ ih => exact ih possible

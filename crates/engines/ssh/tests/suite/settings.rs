@@ -31,22 +31,7 @@ fn data(e: &mut Engine, id: u32) -> Vec<u8> {
             data: b(b"x"),
         },
     );
-    let _ = e.take_above(e.now(), Command::Read { id, bytes: 1 });
-    let arrived = notices(e).into_iter().filter_map(|n| match n {
-        Notice::Data { bytes, .. } => Some(bytes.as_ref().to_vec()),
-        _ => None,
-    });
-    arrived.flatten().collect()
-}
-
-/// RFC 4254 section 5.2: the window is what the client may send.
-#[test]
-fn with_no_first_window_data_waits_for_a_grant() {
-    let mut e = with(|s| s.window_bytes(0)).connected();
-    let id = channel(&mut e, 7, 64, 32);
-    assert!(data(&mut e, id).is_empty());
-    accepted(&mut e, Command::GrantWindow { id, bytes: 1 });
-    assert_eq!(data(&mut e, id), b"x");
+    read(e, id)
 }
 
 /// RFC 4254 section 5.4: a request that is not carried out is answered with

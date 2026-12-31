@@ -3,7 +3,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use fictionet_core::Time;
+use fictionet_core::{ByteRing, Time};
 
 use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
@@ -78,7 +78,6 @@ pub struct Settings {
     pub window_bytes: u32,
     pub data_bytes: u32,
     pub channels: usize,
-    pub channel_segments: usize,
     pub channel_requests: usize,
     pub global_requests: usize,
     pub received_packets: usize,
@@ -139,14 +138,6 @@ pub struct PendingRequest<B> {
     pub request: ChanReq<B>,
 }
 
-/// RFC 4254 sections 5.2, 6.6: received data not yet read, with its
-/// extended data type.
-#[derive(Clone)]
-pub struct Segment<B> {
-    pub code: Option<u32>,
-    pub bytes: B,
-}
-
 /// RFC 4254 sections 5.1-5.4, 6. Windows are within `0 ..= 2^32 - 1`. The hot
 /// fields (numbers, windows, flags) come first.
 #[derive(Clone)]
@@ -164,13 +155,15 @@ pub struct Channel<B> {
     pub sent_close: bool,
     pub received_close: bool,
     pub closing: bool,
-    pub eof_delivered: bool,
+    /// Whether a `Notice::Readable` of this channel waits.
+    pub announced: bool,
     pub started: bool,
     pub x11_used: bool,
     pub exit_reported: bool,
-    pub local_flow: bool,
     pub x11: Option<bool>,
-    pub buffered: Ring<Segment<B>>,
+    /// The client's data that the program has not read, in `window_bytes`
+    /// octets of memory.
+    pub unread: ByteRing<Vec<u8>>,
     pub kind: ChanType<B>,
     /// The requests waiting for an answer: the peer's, then this side's.
     pub requests_in: Ring<PendingRequest<B>>,
@@ -182,7 +175,7 @@ pub struct Channel<B> {
 /// retired.
 #[derive(Clone)]
 pub struct Spare<B> {
-    pub buffered: Ring<Segment<B>>,
+    pub unread: ByteRing<Vec<u8>>,
     pub requests_in: Ring<PendingRequest<B>>,
     pub requests_out: Ring<PendingRequest<B>>,
 }
@@ -753,29 +746,24 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         self.transmitted
     }
 
-    /// The exchange in progress, including whether to skip the peer's guessed packet.
-    pub const fn exchange(&self) -> Option<&Exchange<B, W::Num, W::Material>> {
-        borrowed(&self.exchange)
+    /// Whether a key exchange is in progress.
+    pub const fn is_exchanging(&self) -> bool {
+        self.exchange.is_some()
+    }
+
+    /// Whether the client's next packet belongs to a wrong guess of the key
+    /// exchange method (RFC 4253 section 7.1). The server drops it whatever it
+    /// says, so give it as an unknown message without decoding it.
+    pub const fn skips_packet(&self) -> bool {
+        match &self.exchange {
+            Some(x) => x.skip_next,
+            None => false,
+        }
     }
 
     /// The session identifier established by the first exchange and kept across rekeys.
     pub const fn session_id(&self) -> Option<&B> {
         borrowed(&self.session_id)
-    }
-
-    /// The current authentication attempt and the factors completed so far.
-    pub const fn authentication(&self) -> &Authentication<B> {
-        &self.auth
-    }
-
-    /// Channel opens awaiting a decision, indexed by local channel number.
-    pub const fn openings(&self) -> &Slab<Opening<B>> {
-        &self.openings
-    }
-
-    /// Live channels, including their flow control windows and unread data.
-    pub const fn channels(&self) -> &Slab<Channel<B>> {
-        &self.channels
     }
 
     /// The listeners granted on this server for forwarding to the peer.
@@ -1188,22 +1176,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         match self.strict {
             Strict::Off => false,
             Strict::On => {
-                let permitted = if self.skipping() {
+                let permitted = if self.skips_packet() {
                     kex_method_message(number)
                 } else {
                     initial_kex_message(number, number::KEXDH_INIT)
                 };
                 self.receive_material.is_none() && !permitted
             }
-        }
-    }
-
-    /// RFC 4253 section 7.1: the next received packet is the discarded wrong
-    /// guess.
-    fn skipping(&self) -> bool {
-        match &self.exchange {
-            Some(x) => x.skip_next,
-            None => false,
         }
     }
 

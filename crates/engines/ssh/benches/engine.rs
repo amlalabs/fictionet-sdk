@@ -287,20 +287,16 @@ fn taken(e: &mut Engine, command: Command<Buf, u64>) {
     assert!(e.take_above(e.now(), command).is_ok());
 }
 
-/// Reads one whole buffered segment of `size` octets on channel `id` and
-/// drains its data notice.
-fn drain_data(e: &mut Engine, id: u32, size: usize) {
-    taken(e, Command::Read { id, bytes: size });
-    match e.give_above() {
-        Some(Notice::Data {
-            id: seen,
-            code: None,
-            bytes,
-        }) => {
-            assert_eq!(seen, id);
-            assert_eq!(black_box(bytes).as_ref().len(), size);
-        }
-        _ => panic!("expected one application DATA notice"),
+/// Drains the notice of channel `id`'s data and reads its `size` octets into
+/// `out`.
+fn drain_data(e: &mut Engine, id: u32, size: usize, out: &mut [u8]) {
+    assert!(matches!(e.give_above(), Some(Notice::Readable { id: seen }) if seen == id));
+    let mut left = size;
+    while left != 0 {
+        let count = e.recv(id, out).expect("the channel is open");
+        assert!((1..=left).contains(&count));
+        black_box(&*out);
+        left -= count;
     }
 }
 
@@ -352,7 +348,7 @@ fn exchange(e: &mut Engine) {
     flush(e);
     assert!(e.take_below(e.now(), (Msg::Newkeys, b(b""))).is_ok());
     flush(e);
-    assert!(e.exchange().is_none());
+    assert!(!e.is_exchanging());
     assert_eq!(e.send_epoch(), epoch + 1);
 }
 
@@ -428,18 +424,6 @@ fn sizes() {
         "TransportOutput: {}",
         size_of::<TransportOutput<Buf, u64, u64>>()
     );
-    println!(
-        "Channel: {}",
-        size_of::<fictionet_engine_ssh::Channel<Buf>>()
-    );
-    println!(
-        "Opening: {}",
-        size_of::<fictionet_engine_ssh::Opening<Buf>>()
-    );
-    println!(
-        "Segment: {}",
-        size_of::<fictionet_engine_ssh::Segment<Buf>>()
-    );
     // The boxed message parts: inline, each would set the size of every
     // message slot on the data path.
     println!("ChanReq: {}", size_of::<ChanReq<Buf>>());
@@ -467,10 +451,8 @@ fn main() {
         plans: vec![vec![Method::Password]],
     };
     let mut e = Server::builder(stand, Store)
-        .window_bytes(u32::MAX)
         .data_bytes(32768)
         .channels(32)
-        .channel_segments(32)
         .channel_requests(32)
         .global_requests(32)
         .received_packets(32)
@@ -482,15 +464,15 @@ fn main() {
         .build(Time(0))
         .expect("valid settings");
     let id = setup(&mut e);
-    // Both windows (ours and the peer's) start at 2^32 - 1 and nothing
-    // grants more, so every message measured must fit in them: otherwise
-    // the engine would refuse the later ones and the run would count work
-    // it did not do.
+    // The peer's window starts at 2^32 - 1 and it grants no more, so every
+    // message measured must fit in it: otherwise the engine would refuse the
+    // later ones and the run would count work it did not do.
     assert!(
         iterations * size as u64 <= u64::from(u32::MAX),
         "iterations times size passes the 2^32 - 1 window: use fewer iterations"
     );
     let data = b(&vec![0x5a; size]);
+    let mut out = vec![0; 32_768];
     let arrive = |e: &mut Engine| {
         let message = Msg::ChannelData {
             recipient: id,
@@ -503,12 +485,13 @@ fn main() {
             for _ in 0..iterations {
                 arrive(&mut e);
                 assert!(e.step(e.now()));
-                drain_data(&mut e, id, size);
+                drain_data(&mut e, id, size, &mut out);
+                flush(&mut e);
             }
         }
         "flood" => {
             // Up to sixteen messages received back to back, processed in
-            // one `process_all`, then read and their notices drained;
+            // one `process_all`, then read together;
             // `iterations` counts messages.
             const BATCH: u64 = 16;
             let mut left = iterations;
@@ -518,9 +501,8 @@ fn main() {
                     arrive(&mut e);
                 }
                 assert_eq!(e.process_all() as u64, batch);
-                for _ in 0..batch {
-                    drain_data(&mut e, id, size);
-                }
+                drain_data(&mut e, id, batch as usize * size, &mut out);
+                flush(&mut e);
                 left -= batch;
             }
         }
@@ -556,7 +538,7 @@ fn main() {
                     )
                     .is_ok()
                 );
-                if e.exchange().is_some() {
+                if e.is_exchanging() {
                     exchange(&mut e);
                 }
             }

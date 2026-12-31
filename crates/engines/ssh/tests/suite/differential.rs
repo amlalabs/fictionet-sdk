@@ -213,14 +213,9 @@ fn in_flight_service_data_survives_local_rekey() {
             data: b(b"data"),
         },
     );
-    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 60);
+    assert_eq!(state(&e, id).unread, 4);
     exchange(&mut e, offer());
-    accepted(&mut e, Command::Read { id, bytes: 4 });
-    assert!(
-        notices(&mut e)
-            .iter()
-            .any(|n| matches!(n, Notice::Data { .. }))
-    );
+    assert_eq!(read(&mut e, id), b"data");
 }
 
 /// OpenSSH regress/rekey.sh; RFC 4253 sections 7.1 and 9: queue service traffic until our NEWKEYS is sent.
@@ -250,7 +245,6 @@ fn rekey_blocks_service_output_then_resumes() {
         .unwrap();
     let data = out.iter().position(|o| matches!(o, TransportOutput::Packet(p) if matches!(p.message, Msg::ChannelData { .. }))).unwrap();
     assert!(newkeys < data);
-    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 60);
 }
 
 /// russh src/tests.rs:raw_no_crypto::ignore_after_peer_kexinit_during_rekey_is_allowed; RFC 4253 section 7.1.
@@ -359,6 +353,14 @@ fn none_succeeds_for_an_empty_authentication_plan() {
     );
 }
 
+/// Whether the engine has told the program of a login.
+fn logged_in(e: &mut Engine) -> bool {
+    let notices = notices(e);
+    notices
+        .iter()
+        .any(|n| matches!(n, Notice::Authenticated { .. }))
+}
+
 /// RFC 4252 section 5: nonexistent users and services must never authenticate.
 #[test]
 fn nonexistent_principals_never_authenticate() {
@@ -368,7 +370,7 @@ fn nonexistent_principals_never_authenticate() {
     ] {
         let mut e = auth_started();
         failure(&auth(&mut e, user, service, password()), false);
-        assert!(!e.authentication().accepted);
+        assert!(!logged_in(&mut e));
     }
 }
 
@@ -416,12 +418,12 @@ fn changing_principal_resets_completed_factors() {
         let mut e = s.auth_started();
         failure(&auth(&mut e, b"alice", b"ssh-connection", password()), true);
         failure(&auth(&mut e, user, service, AuthMethod::None), false);
-        assert!(e.authentication().completed.is_empty());
         failure(
             &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
             false,
         );
-        assert!(e.authentication().completed.is_empty());
+        // The password counts as a new factor: the earlier one is forgotten.
+        failure(&auth(&mut e, b"alice", b"ssh-connection", password()), true);
     }
 }
 
@@ -518,8 +520,7 @@ fn public_key_probe_does_not_complete_a_factor() {
         },
     );
     assert!(out.iter().any(|m| matches!(m, Msg::UserauthPkOk { .. })));
-    assert!(!e.authentication().accepted);
-    assert!(e.authentication().completed.is_empty());
+    assert!(!logged_in(&mut e));
     failure(
         &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
         false,
@@ -565,7 +566,7 @@ fn expired_password_requires_change() {
             .iter()
             .any(|m| matches!(m, Msg::UserauthPasswdChangereq { .. }))
     );
-    assert!(!e.authentication().accepted);
+    assert!(!logged_in(&mut e));
     assert!(
         auth(
             &mut e,
@@ -938,8 +939,7 @@ fn unknown_channel_type_has_open_failure_reason() {
             ..
         }
     )));
-    assert_eq!(e.channels().len(), 0);
-    assert_eq!(e.openings().len(), 0);
+    assert!(notices(&mut e).is_empty());
 }
 
 /// RFC 4254 section 5.1: the application may reject an open without creating a channel.
@@ -963,8 +963,9 @@ fn rejected_channel_open_releases_pending_state() {
             ..
         }
     )));
-    assert!(e.openings().get(id as usize).is_none());
-    assert!(e.channels().get(id as usize).is_none());
+    assert_eq!(e.channel(id), None);
+    // Its number is free again.
+    assert_eq!(pending_open(&mut e, 18, 64, 32), id);
 }
 
 /// RFC 4254 section 5.1: a local open becomes a channel on peer confirmation.
@@ -989,10 +990,17 @@ fn local_open_confirmation_installs_peer_limits() {
             data: b(b""),
         },
     );
-    let ch = e.channels().get(id as usize).unwrap();
-    assert_eq!(ch.peer, 17);
-    assert_eq!(ch.send_window, 23);
-    assert_eq!(ch.peer_max, 11);
+    // The largest packet, twice, and then what is left of the window.
+    for size in [11, 11, 1] {
+        assert_eq!(state(&e, id).send_room, size);
+        let bytes = b(&vec![0; size]);
+        let code = None;
+        accepted(&mut e, Command::SendData { id, code, bytes });
+    }
+    assert_eq!(state(&e, id).send_room, 0);
+    let out = messages(&mut e);
+    let to_peer = |m: &&Msg<Buf, u64>| matches!(m, Msg::ChannelData { recipient: 17, .. });
+    assert_eq!(out.iter().filter(to_peer).count(), 3);
     assert!(
         notices(&mut e)
             .iter()
@@ -1021,54 +1029,12 @@ fn local_open_failure_releases_number() {
             lang: b(b""),
         },
     );
-    assert!(e.channels().get(id as usize).is_none());
-    assert!(e.openings().get(id as usize).is_none());
+    assert_eq!(e.channel(id), None);
     assert!(
         notices(&mut e)
             .iter()
             .any(|n| matches!(n, Notice::OpenFailed { id: failed, reason: 4 } if *failed == id))
     );
-}
-
-/// RFC 4254 section 5.2: normal and extended data consume the same receive window.
-#[test]
-fn ordinary_and_extended_data_share_window() {
-    let mut e = connected();
-    let id = channel(&mut e, 17, 64, 32);
-    process(
-        &mut e,
-        Msg::ChannelData {
-            recipient: id,
-            data: b(&[0; 32]),
-        },
-    );
-    process(
-        &mut e,
-        Msg::ChannelExtendedData {
-            recipient: id,
-            code: 1,
-            data: b(&[0; 32]),
-        },
-    );
-    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 0);
-    accepted(&mut e, Command::Read { id, bytes: 32 });
-    accepted(&mut e, Command::Read { id, bytes: 32 });
-    let out = notices(&mut e);
-    assert!(out.iter().any(
-        |n| matches!(n, Notice::Data { code: None, bytes, .. } if bytes.as_ref().len() == 32)
-    ));
-    assert!(out.iter().any(
-        |n| matches!(n, Notice::Data { code: Some(1), bytes, .. } if bytes.as_ref().len() == 32)
-    ));
-    accepted(&mut e, Command::GrantWindow { id, bytes: 64 });
-    assert!(messages(&mut e).iter().any(|m| matches!(
-        m,
-        Msg::ChannelWindowAdjust {
-            recipient: 17,
-            bytes: 64
-        }
-    )));
-    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 64);
 }
 
 /// RFC 4254 section 5.2: queued normal and extended output both reserve peer window.
@@ -1103,7 +1069,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
             bytes: b(&[0; 16]),
         },
     );
-    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 0);
+    assert_eq!(state(&e, id).send_room, 0);
     assert!(matches!(
         e.take_above(
             e.now(),
@@ -1132,7 +1098,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
             bytes: 8,
         },
     );
-    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 8);
+    assert_eq!(state(&e, id).send_room, 8);
     accepted(
         &mut e,
         Command::SendData {
@@ -1140,29 +1106,6 @@ fn outgoing_data_respects_window_and_maximum_packet() {
             code: None,
             bytes: b(&[0; 8]),
         },
-    );
-}
-
-/// RFC 4254 section 5.2: local grants cannot increase a receive window past the uint32 limit.
-#[test]
-fn window_grants_do_not_wrap() {
-    let mut e = connected();
-    let id = channel(&mut e, 17, 64, 32);
-    accepted(
-        &mut e,
-        Command::GrantWindow {
-            id,
-            bytes: u32::MAX - 64,
-        },
-    );
-    messages(&mut e);
-    assert!(matches!(
-        e.take_above(e.now(), Command::GrantWindow { id, bytes: 1 }),
-        Err(TakeError::Refused)
-    ));
-    assert_eq!(
-        e.channels().get(id as usize).unwrap().receive_window,
-        u32::MAX
     );
 }
 
@@ -1186,18 +1129,8 @@ fn peer_eof_preserves_reverse_direction_at_zero_window() {
         },
     );
     process(&mut e, Msg::ChannelEof { recipient: id });
-    assert!(matches!(
-        e.take_above(e.now(), Command::DeliverEof { id }),
-        Err(TakeError::Disabled)
-    ));
-    accepted(&mut e, Command::Read { id, bytes: 32 });
-    accepted(&mut e, Command::Read { id, bytes: 32 });
-    accepted(&mut e, Command::DeliverEof { id });
-    assert!(
-        notices(&mut e)
-            .iter()
-            .any(|n| matches!(n, Notice::Eof { id: eof } if *eof == id))
-    );
+    assert_eq!(read(&mut e, id), [0; 64]);
+    assert_eq!(e.recv(id, &mut [0]), Err(RecvError::Finished));
     accepted(
         &mut e,
         Command::SendData {
@@ -1244,12 +1177,7 @@ fn local_eof_stops_output_but_keeps_input() {
             data: b(b"reverse"),
         },
     );
-    accepted(&mut e, Command::Read { id, bytes: 7 });
-    assert!(
-        notices(&mut e)
-            .iter()
-            .any(|n| matches!(n, Notice::Data { .. }))
-    );
+    assert_eq!(read(&mut e, id), b"reverse");
 }
 
 /// RFC 4254 section 5.3: peer CLOSE requires a response even without preceding EOF.
@@ -1264,7 +1192,7 @@ fn peer_close_without_eof_is_answered_and_retires() {
             .any(|m| matches!(m, Msg::ChannelClose { recipient: 17 }))
     );
     accepted(&mut e, Command::Retire { id });
-    assert!(e.channels().get(id as usize).is_none());
+    assert_eq!(e.channel(id), None);
 }
 
 /// RFC 4254 section 5.3: crossed close messages need no second response.
@@ -1289,7 +1217,7 @@ fn crossed_close_is_not_sent_twice() {
             .any(|m| matches!(m, Msg::ChannelClose { .. }))
     );
     accepted(&mut e, Command::Retire { id });
-    assert!(e.channels().get(id as usize).is_none());
+    assert_eq!(e.channel(id), None);
 }
 
 /// RFC 4254 section 5.3: CLOSE must terminate local channel output.
@@ -2205,6 +2133,5 @@ fn closing_session_does_not_close_direct_tcp_channel() {
             data: b(b"reply"),
         },
     );
-    accepted(&mut e, Command::Read { id, bytes: 5 });
-    assert!(notices(&mut e).iter().any(|n| matches!(n, Notice::Data { id: channel, bytes, .. } if *channel == id && bytes.as_ref().len() == 5)));
+    assert_eq!(read(&mut e, id), b"reply");
 }

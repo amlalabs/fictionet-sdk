@@ -22,11 +22,4 @@ namespace fictionet_engine_ssh
     Source: 'crates/engines/ssh/src/step.rs' -/
 @[global_simps, irreducible] def step.DATA_OVERHEAD_BYTES : Std.U64 := 13#u64
 
-/-- [fictionet_engine_ssh::step::split_cut]:
-    Source: 'crates/engines/ssh/src/step.rs' -/
-def step.split_cut (payload_limit_bytes : Std.U64) : Result Std.U64 := do
-  if payload_limit_bytes > step.DATA_OVERHEAD_BYTES
-  then payload_limit_bytes - step.DATA_OVERHEAD_BYTES
-  else ok 0#u64
-
 end fictionet_engine_ssh

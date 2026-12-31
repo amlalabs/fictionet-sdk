@@ -26,7 +26,6 @@ structure engine.Settings where
   window_bytes : Std.U32
   data_bytes : Std.U32
   channels : Std.Usize
-  channel_segments : Std.Usize
   channel_requests : Std.Usize
   global_requests : Std.Usize
   received_packets : Std.Usize

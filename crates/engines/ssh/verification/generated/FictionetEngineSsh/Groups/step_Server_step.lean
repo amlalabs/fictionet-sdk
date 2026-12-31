@@ -10,6 +10,7 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Server_tick
 public import FictionetEngineSsh.Groups.step_Server_flush_one
 public import FictionetEngineSsh.Groups.step_Server_process_all_loop
+public import FictionetEngineSsh.Groups.step_Server_adjust_window
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,13 +51,19 @@ def step.Server.step
     let (processed, self2) ←
       step.Server.process_all worldBytesInst worldWorldInst worldAccountsInst
         self1
-    let (b, self3) ←
-      step.Server.flush_one worldBytesInst worldWorldInst worldAccountsInst
+    let (adjusted, self3) ←
+      step.Server.adjust_window worldBytesInst worldWorldInst worldAccountsInst
         self2
+    let (b, self4) ←
+      step.Server.flush_one worldBytesInst worldWorldInst worldAccountsInst
+        self3
     if b
-    then ok (true, self3)
-    else if processed != 0#usize
-         then ok (true, self3)
-         else ok (timed, self3)
+    then ok (true, self4)
+    else
+      if adjusted
+      then ok (true, self4)
+      else if processed != 0#usize
+           then ok (true, self4)
+           else ok (timed, self4)
 
 end fictionet_engine_ssh

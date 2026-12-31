@@ -28,15 +28,6 @@ theorem Seen.give_below (h : Seen read peer chosen first s outs)
   cases (Prod.mk.inj (Result.ok.injEq.mp done)).2
   exact stage
 
-theorem Seen.give_above (h : Seen read peer chosen first s outs)
-    {out : Option (types.Notice B)}
-    (run : step.Server.give_above buf w a s = ok (out, next)) :
-    Seen read peer chosen first next outs := by
-  rw [step.Server.give_above] at run
-  obtain ⟨⟨_, _⟩, -, done⟩ := bind_ok_inv run
-  cases (Prod.mk.inj (Result.ok.injEq.mp done)).2
-  exact h.frame rfl rfl rfl
-
 theorem Output.stop (h : Output s outs sent) {reason}
     (run : engine.Server.stop buf w a s reason = ok next) :
     Output next outs sent ∧ next.closed = true := by

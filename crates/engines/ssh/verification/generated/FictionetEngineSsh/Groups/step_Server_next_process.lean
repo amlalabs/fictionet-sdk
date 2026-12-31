@@ -5,7 +5,6 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
-public import FictionetEngineSsh.Groups.connection_Server_buffer_full
 public import FictionetEngineSsh.Groups.connection_Server_request_full
 public import FictionetEngineSsh.Groups.connection_Server_excess_head
 public import FictionetEngineSsh.Groups.engine_Server_inbox_len
@@ -64,24 +63,21 @@ def step.Server.next_process
           step.Server.notice_room worldBytesInst worldWorldInst
             worldAccountsInst self
         let b3 ←
-          connection.Server.buffer_full worldBytesInst worldWorldInst
-            worldAccountsInst self
-        let b4 ←
           connection.Server.request_full worldBytesInst worldWorldInst
             worldAccountsInst self
-        let b5 ←
+        let b4 ←
           step.Server.held_full worldBytesInst worldWorldInst worldAccountsInst
             self
-        let b6 ←
+        let b5 ←
           step.Server.answer_waits worldBytesInst worldWorldInst
             worldAccountsInst self
-        if (((((b && b1) && b2) && (¬ b3)) && (¬ b4)) && (¬ b5)) && (¬ b6)
+        if ((((b && b1) && b2) && (¬ b3)) && (¬ b4)) && (¬ b5)
         then ok (some step.Process.Packet)
         else
-          let b7 ←
+          let b6 ←
             connection.Server.excess_head worldBytesInst worldWorldInst
               worldAccountsInst self
-          if b7
+          if b6
           then ok (some step.Process.ExcessData)
           else ok none
 

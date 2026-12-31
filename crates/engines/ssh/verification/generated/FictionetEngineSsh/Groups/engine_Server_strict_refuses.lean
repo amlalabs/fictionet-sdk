@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.types_number_KEXDH_INIT
 public import FictionetEngineSsh.Groups.engine_initial_kex_message
 public import FictionetEngineSsh.Groups.engine_kex_method_message
-public import FictionetEngineSsh.Groups.engine_Server_skipping
+public import FictionetEngineSsh.Groups.engine_Server_skips_packet
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,8 +40,8 @@ def engine.Server.strict_refuses
   | engine.Strict.Off => ok false
   | engine.Strict.On =>
     let b ←
-      engine.Server.skipping worldBytesInst worldWorldInst worldAccountsInst
-        self
+      engine.Server.skips_packet worldBytesInst worldWorldInst
+        worldAccountsInst self
     let permitted ←
       if b
       then engine.kex_method_message number

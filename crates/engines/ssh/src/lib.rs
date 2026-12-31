@@ -21,7 +21,7 @@
 //! [`Server::room_below`] checks admission for a decoded packet. Adapter
 //! reports, including the sent size, have their own ordering checks.
 //! [`Server::room_above`] checks space for the most demanding command.
-//! A read or an answer can still make progress when a send would wait.
+//! An answer can still make progress when a send would wait.
 //!
 //! Both ports return the original item on [`TakeError::Busy`]. Keep
 //! that item for retry before offering a later one on the same port.
@@ -46,7 +46,8 @@
 //!
 //! Performance: every queue is allocated at setup, and nothing in a data step
 //! allocates. Message bytes are owned ranges `B` of the adapter's buffers,
-//! moved from input to output without copying. There is no dynamic dispatch.
+//! moved from input to output without copying. Only a client's data is copied,
+//! into its channel's memory. There is no dynamic dispatch.
 
 extern crate alloc;
 
@@ -64,11 +65,9 @@ mod types;
 mod world;
 
 pub use builder::{BuildError, Builder, Setting};
-pub use engine::{
-    Authentication, Channel, Exchange, Opening, PendingRequest, Segment, Server, Strict,
-};
-pub use ring::{Ordered, Ring, Slab};
-pub use step::{Below, Command, TakeError, preamble_ok, reason_sendable};
+pub use engine::{Server, Strict};
+pub use ring::Ordered;
+pub use step::{Below, ChannelState, Command, RecvError, TakeError, preamble_ok, reason_sendable};
 pub use types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, Dimension, GlobalReq, Ident, KexInit, Method,
     Methods, Msg, Negotiated, Notice, Packet, TerminalMode, TransportOutput, number,

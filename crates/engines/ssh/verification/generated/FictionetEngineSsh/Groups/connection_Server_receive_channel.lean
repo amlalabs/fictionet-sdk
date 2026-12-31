@@ -12,6 +12,7 @@ public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Server_channel_notice
 public import FictionetEngineSsh.Groups.connection_Server_queue_channel_request
 public import FictionetEngineSsh.Groups.connection_Server_receive_request_reply
+public import FictionetEngineSsh.Groups.connection_Server_announce
 public import FictionetEngineSsh.Groups.connection_Server_receive_close_loop
 public import FictionetEngineSsh.Groups.connection_Server_receive_data
 public import FictionetEngineSsh.Groups.connection_is_notice
@@ -163,11 +164,11 @@ def connection.Server.receive_channel
         | types.Msg.ChannelData _ data =>
           let s := get_mut_back o
           connection.Server.receive_data worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := s } pos none data
-        | types.Msg.ChannelExtendedData _ code data =>
+            worldAccountsInst { self with channels := s } pos true data
+        | types.Msg.ChannelExtendedData _ _ data =>
           let s := get_mut_back o
           connection.Server.receive_data worldBytesInst worldWorldInst
-            worldAccountsInst { self with channels := s } pos (some code) data
+            worldAccountsInst { self with channels := s } pos false data
         | types.Msg.ChannelEof _ =>
           if ch.received_eof
           then
@@ -177,7 +178,8 @@ def connection.Server.receive_channel
               engine.PROTOCOL_ERROR
           else
             let s := get_mut_back (some { ch with received_eof := true })
-            ok { self with channels := s }
+            connection.Server.announce worldBytesInst worldWorldInst
+              worldAccountsInst { self with channels := s } pos
         | types.Msg.ChannelClose _ =>
           let s := get_mut_back o
           connection.Server.receive_close worldBytesInst worldWorldInst

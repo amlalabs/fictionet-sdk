@@ -58,9 +58,24 @@ theorem frame_end_output {id d}
   rw [step.Server.on_end_output] at h
   local_frame h
 
-theorem frame_read {id n d}
-    (h : step.Server.on_read buf w a s id n = ok (d, next)) : Frame s next := by
-  rw [step.Server.on_read] at h
+theorem frame_give_above {out}
+    (h : step.Server.give_above buf w a s = ok (out, next)) : Frame s next := by
+  rw [step.Server.give_above] at h
+  local_frame h
+
+theorem frame_recv {id out answer back}
+    (h : step.Server.recv buf w a s id out = ok (answer, next, back)) : Frame s next := by
+  rw [step.Server.recv] at h
+  local_frame h
+
+theorem frame_adjust_window {d}
+    (h : step.Server.adjust_window buf w a s = ok (d, next)) : Frame s next := by
+  rw [step.Server.adjust_window] at h
+  local_frame h
+
+theorem frame_announce {pos}
+    (h : connection.Server.announce buf w a s pos = ok next) : Frame s next := by
+  rw [connection.Server.announce] at h
   local_frame h
 
 theorem frame_channel_storage {d}

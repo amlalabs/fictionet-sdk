@@ -8,11 +8,6 @@ use crate::support;
 
 use support::*;
 
-/// The channel's state in the engine.
-fn chan(e: &Engine, id: u32) -> &fictionet_engine_ssh::Channel<Buf> {
-    e.channels().get(id as usize).expect("the channel is open")
-}
-
 /// The bytes of every CHANNEL_DATA to `peer` in `out`.
 fn data_to(out: &[Msg<Buf, u64>], peer: u32) -> Vec<u8> {
     out.iter()
@@ -20,37 +15,6 @@ fn data_to(out: &[Msg<Buf, u64>], peer: u32) -> Vec<u8> {
             Msg::ChannelData { recipient, data } if *recipient == peer => {
                 Some(data.as_ref().to_vec())
             }
-            _ => None,
-        })
-        .flatten()
-        .collect()
-}
-
-/// Reads every buffered segment of channel `id`, each whole, and returns the
-/// bytes the application was given.
-fn read_all(e: &mut Engine, id: u32) -> Vec<u8> {
-    let mut got = Vec::new();
-    while !e.is_closed() {
-        let front = e
-            .channels()
-            .get(id as usize)
-            .and_then(|c| c.buffered.front())
-            .map(|s| s.bytes.as_ref().len());
-        match front {
-            Some(n) if n > 0 => accepted(e, Command::Read { id, bytes: n }),
-            _ => break,
-        }
-        got.extend(delivered(&notices(e), id));
-    }
-    got
-}
-
-/// The data notices for channel `id`, joined.
-fn delivered(notices: &[Notice<Buf>], id: u32) -> Vec<u8> {
-    notices
-        .iter()
-        .filter_map(|n| match n {
-            Notice::Data { id: c, bytes, .. } if *c == id => Some(bytes.as_ref().to_vec()),
             _ => None,
         })
         .flatten()
@@ -177,7 +141,7 @@ fn closing_a_channel_with_its_window_used_up_does_not_stall_the_session() {
         },
     );
     messages(&mut e);
-    assert_eq!(chan(&e, full).send_window, 0);
+    assert_eq!(state(&e, full).send_room, 0);
     process(&mut e, Msg::ChannelClose { recipient: full });
     let out = messages(&mut e);
     assert!(
@@ -215,9 +179,19 @@ fn the_largest_window_is_handled() {
             },
         );
         sent += 32;
-        assert_eq!(chan(&e, id).send_window, u32::MAX - sent);
     }
     assert_eq!(data_to(&messages(&mut e), 17).len(), 128);
+    // The window goes back to 2^32 - 1 and not one octet further.
+    for (bytes, past) in [(sent, false), (1, true)] {
+        process(
+            &mut e,
+            Msg::ChannelWindowAdjust {
+                recipient: id,
+                bytes,
+            },
+        );
+        assert_eq!(e.is_closed(), past);
+    }
 }
 
 /// RFC 4254 section 5.2: "The window MUST NOT be increased above 2^32 - 1
@@ -237,7 +211,7 @@ fn window_adjust_past_the_limit_does_not_wrap() {
         },
     );
     flush(&mut e);
-    assert!(e.is_closed() || chan(&e, id).send_window >= u32::MAX - 10);
+    assert!(e.is_closed() || state(&e, id).send_room == 32);
 }
 
 /// russh test_channel_window_size: output blocked by an empty window goes
@@ -308,13 +282,7 @@ fn received_data_is_delivered_in_order() {
             },
         );
         sent.extend_from_slice(&chunk);
-        let mut got = Vec::new();
-        for _ in 0..4 {
-            accepted(&mut e, Command::Read { id, bytes: 5 });
-            got.extend(delivered(&notices(&mut e), id));
-        }
-        assert_eq!(got, chunk);
-        accepted(&mut e, Command::GrantWindow { id, bytes: 20 });
+        assert_eq!(read(&mut e, id), chunk);
         messages(&mut e);
     }
     assert_eq!(sent.len(), 60);
@@ -351,7 +319,7 @@ fn data_past_the_window_never_reaches_the_application() {
             },
         );
     }
-    let got = read_all(&mut e, id);
+    let got = read(&mut e, id);
     assert!(got.len() <= 64);
     if !e.is_closed() {
         assert_eq!(&got[..62], &[[1u8; 32].as_slice(), &[2u8; 30]].concat()[..]);
@@ -366,17 +334,17 @@ fn data_past_the_window_never_reaches_the_application() {
 fn data_larger_than_the_announced_maximum_is_refused() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
-    let own_max = chan(&e, id).own_max;
+    let own_max = 32;
     process(
         &mut e,
         Msg::ChannelData {
             recipient: id,
-            data: b(&vec![9; own_max as usize + 1]),
+            data: b(&[9; 33]),
         },
     );
     flush(&mut e);
-    let got = read_all(&mut e, id);
-    assert!(got.len() <= own_max as usize);
+    let got = read(&mut e, id);
+    assert!(got.len() <= own_max);
 }
 
 /// OpenSSH channels.c (channel_lookup, "unknown channel"): CHANNEL_DATA for a
@@ -395,11 +363,11 @@ fn data_for_an_unknown_channel_reaches_no_application() {
         },
     );
     flush(&mut e);
-    assert!(read_all(&mut e, id).is_empty());
+    assert!(read(&mut e, id).is_empty());
     assert!(
         !notices(&mut e)
             .iter()
-            .any(|n| matches!(n, Notice::Data { .. }))
+            .any(|n| matches!(n, Notice::Readable { .. }))
     );
 }
 
@@ -617,7 +585,8 @@ fn client_close_reaches_the_application() {
     let mut e = connected();
     let id = channel(&mut e, 17, 64, 32);
     process(&mut e, Msg::ChannelEof { recipient: id });
-    accepted(&mut e, Command::DeliverEof { id });
+    assert!(matches!(notices(&mut e)[..], [Notice::Readable { id: c }] if c == id));
+    assert!(state(&e, id).client_ended);
     process(&mut e, Msg::ChannelClose { recipient: id });
     let out = messages(&mut e);
     accepted(&mut e, Command::Retire { id });
@@ -630,7 +599,7 @@ fn client_close_reaches_the_application() {
     assert!(
         shown
             .iter()
-            .any(|n| matches!(n, Notice::Eof { id: c } if *c == id))
+            .any(|n| matches!(n, Notice::Readable { id: c } if *c == id))
     );
     assert!(
         shown
