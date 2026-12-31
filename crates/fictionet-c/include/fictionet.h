@@ -311,7 +311,9 @@ fnet_err_t fnet_poll(fnet_net_t *net, const fnet_device_t *device, int64_t now_u
 /* How long until the network needs a poll; -1 for no deadline. */
 fnet_err_t fnet_poll_delay(fnet_net_t *net, int64_t now_us, int64_t *delay_us);
 
-/* Replaces the interface's addresses (lwIP's netif_set_addr). */
+/* Replaces the interface's addresses (lwIP's netif_set_addr).
+ * More than four addresses of either family gives FNET_ERR_ADDRESS.
+ * On refusal the old addresses stay. */
 fnet_err_t fnet_set_addresses(fnet_net_t *net, const fnet_cidr_t *cidrs, size_t count);
 /* Sets the default route of the router's family (netif_set_gw). */
 fnet_err_t fnet_set_default_route(fnet_net_t *net, const fnet_ip_t *router);

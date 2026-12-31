@@ -330,7 +330,7 @@ pub unsafe extern "C" fn fnet_set_addresses(
         let mut held = 0;
         for c in cidrs {
             let cidr = c.rust()?;
-            *list.get_mut(held).ok_or(Code::Full)? = cidr;
+            *list.get_mut(held).ok_or(Code::Address)? = cidr;
             held += 1;
         }
         s.net().set_addresses(&list[..held])
