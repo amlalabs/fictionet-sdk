@@ -50,3 +50,14 @@ SshStrictKex 3297991481943509698
 -/
 #guard_msgs in
 #statement_pin SshEngine.strict_send
+
+/-! The pins of a channel's window: how much the client may send, over public
+calls. -/
+
+/--
+info: SshEngine.Top.StrictRun 7392996393854318244
+SshEngine.Top.Window 7487493823473196420
+SshEngine.Top.WindowRun 12140473490306526747
+-/
+#guard_msgs in
+#statement_pin SshEngine.window_run
