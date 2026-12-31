@@ -2044,6 +2044,23 @@ mod tests {
     }
 
     #[test]
+    fn a_short_option_preserves_the_first_error() {
+        let mut env = envelope();
+        env.source = 0;
+        let refused = |bytes: &[u8]| PutMessage::new(env, Header::RouterSolicitation, bytes).err();
+        assert_eq!(
+            refused(&[option::SOURCE_LINK_LAYER]),
+            Some(Error::SourceLinkLayer)
+        );
+
+        let mut bytes = [option::REDIRECTED_HEADER, 2, 1, 0, 0, 0, 0, 0];
+        assert_eq!(refused(&bytes[..7]), Some(Error::Cut));
+        assert_eq!(refused(&bytes), Some(Error::Reserved));
+        bytes[2] = 0;
+        assert_eq!(refused(&bytes), Some(Error::Cut));
+    }
+
+    #[test]
     fn checksum_length_uses_all_four_pseudo_header_octets() -> Result<(), Error> {
         let mut options = Vec::new();
         for _ in 0..33 {
