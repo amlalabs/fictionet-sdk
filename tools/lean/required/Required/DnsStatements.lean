@@ -6,6 +6,7 @@ import DnsEngine.Top.Loaded.OutOfRoom
 import DnsEngine.Top.Loaded.Refused
 import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
+import DnsEngine.Top.Loaded.ServesAnswers
 import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.Truncated
 import DnsEngine.Top.Loaded.TruncatedLength
@@ -126,6 +127,28 @@ DnsEngine.Top.Loaded.Returns 3220806622221257395
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.ReturnsFromEveryLoad
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 12535128364861534539
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 15605390033911518284
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.ServesAnswers 8256514660183626982
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.ServesWhatItAnswers
 
 /--
 info: Dns.Spec.Encode 1407680822421274666
