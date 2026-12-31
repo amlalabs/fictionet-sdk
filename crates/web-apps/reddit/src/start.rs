@@ -565,7 +565,7 @@ mod tests {
         initial["posts"][0]["comments"][0]["ups"] = 2.into();
         initial["posts"][0]["comments"][0]["votes"] = serde_json::json!({"cy": true});
         let mut site = load(initial.clone()).unwrap();
-        assert!(site.events().is_empty());
+        assert_eq!(site.events(), &[]);
         assert_eq!(site.posts()[0].created, 964_000);
         let post = &site.posts()[0].votes;
         assert_eq!((post.score(), post.of("cy")), (3, Some(false)));
@@ -593,7 +593,7 @@ mod tests {
             {"user":"ann","time":1_000_001,"action":{"mail":{"reply":{"id":conversation,"text":"Answer","voice":"community"}}}}
         ]);
         let mut site = load(initial).unwrap();
-        assert!(site.events().is_empty());
+        assert_eq!(site.events(), &[]);
         assert_eq!(site.conversation(conversation).unwrap().entries.len(), 2);
         assert_eq!(site.inbox(site.user("sam").unwrap()).len(), 1);
         site.act("sam", 0, Action::Read).unwrap();

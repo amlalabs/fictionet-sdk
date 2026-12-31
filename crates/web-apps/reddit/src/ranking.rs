@@ -52,7 +52,7 @@ impl Orders {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Ranking {
+pub struct Ranking {
     all: Orders,
     local: BTreeMap<String, Orders>,
 }

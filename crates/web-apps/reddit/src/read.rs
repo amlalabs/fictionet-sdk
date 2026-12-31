@@ -100,7 +100,7 @@ impl Page {
     }
 }
 
-pub(crate) fn missing(name: &str, id: &impl core::fmt::Display) -> Mistake {
+pub fn missing(name: &str, id: &impl core::fmt::Display) -> Mistake {
     Mistake::bad(format!(
         "nothing in this list is named {id}, as {name} says"
     ))
@@ -168,7 +168,7 @@ impl Reddit {
 impl<'a> Reader<'a> {
     /// When this viewer sees `item` as created, including before the first arrival.
     #[must_use]
-    pub fn created(self, item: Thing<'_>) -> i64 {
+    pub const fn created(self, item: Thing<'_>) -> i64 {
         self.site.date_at(self.now, item.created())
     }
 

@@ -9,7 +9,7 @@ use crate::shared::Shared;
 use crate::{Comment, Community, DELETED, Id, Reddit, User};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Index {
+pub struct Index {
     pub users: Shared<BTreeMap<String, usize>>,
     pub communities: Shared<BTreeMap<String, usize>>,
     pub discussions: Shared<Vec<Shared<Vec<usize>>>>,

@@ -3,12 +3,12 @@
 use core::ops::{Deref, DerefMut};
 
 #[cfg(not(target_has_atomic = "ptr"))]
-pub(crate) use alloc::rc::Rc as Ref;
+pub use alloc::rc::Rc as Ref;
 #[cfg(target_has_atomic = "ptr")]
-pub(crate) use alloc::sync::Arc as Ref;
+pub use alloc::sync::Arc as Ref;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Shared<T>(Ref<T>);
+pub struct Shared<T>(Ref<T>);
 
 impl<T> From<T> for Shared<T> {
     fn from(value: T) -> Self {

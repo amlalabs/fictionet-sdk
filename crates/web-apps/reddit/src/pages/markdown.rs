@@ -120,15 +120,8 @@ impl Markup<'_> {
                 html.extend(["<", level, ">", &self.marks(text), "</", level, ">"]);
                 1
             } else if let Some(level) = after.first().and_then(|line| underline(line)) {
-                html.extend([
-                    "<",
-                    level,
-                    ">",
-                    &self.marks(bare.trim_end()),
-                    "</",
-                    level,
-                    ">",
-                ]);
+                let title = self.marks(bare.trim_end());
+                html.extend(["<", level, ">", &title, "</", level, ">"]);
                 2
             } else if is_table(rest) {
                 let count = run(&|line| line.contains('|'));
@@ -272,11 +265,7 @@ impl Markup<'_> {
             (*self.links.get(&id.to_lowercase())?, key.len())
         };
         let shown = self.marked(label, depth, true);
-        let mut html = link(target.url, &shown);
-        if let Some(title) = target.title {
-            html.insert_str(2, &format!(" title=\"{}\"", escape(title)));
-        }
-        Some((html, end + length + 3))
+        Some((link(target.url, &shown, target.title), end + length + 3))
     }
 
     /// The name of a community or user at the start of `text`, like `r/all`,
@@ -295,7 +284,7 @@ impl Markup<'_> {
         };
         let length = text.len() - bare.len() + 2 + name.len();
         let path = format!("/{}/", &bare[..2 + name.len()]);
-        there.then(|| (link(&path, &text[..length]), length))
+        there.then(|| (link(&path, &text[..length], None), length))
     }
 }
 
@@ -434,7 +423,7 @@ fn bare_link(text: &str) -> Option<(String, usize)> {
     let end = text.find(|c| outside(c) || no_address(c) || "<>\"`".contains(c));
     let url = text[..end.unwrap_or(text.len())].trim_end_matches(|c| ".,;:!?*_'".contains(c));
     host(url)?;
-    Some((link(url, &escape(url)), url.len()))
+    Some((link(url, &escape(url), None), url.len()))
 }
 
 /// The code between backticks at the start of `text`, and its length. Without
@@ -626,7 +615,7 @@ fn item(line: &str) -> Option<(bool, &str)> {
 
 /// A link to `url`, a path or what [`host`] can read. An address of this site
 /// becomes a path, so that whoever looks at the page stays on it.
-fn link(url: &str, shown: &str) -> String {
+fn link(url: &str, shown: &str, title: Option<&str>) -> String {
     let own = host(url).filter(|name| serves(name));
     let path = own
         .and_then(|name| url.split_once(name))
@@ -636,8 +625,9 @@ fn link(url: &str, shown: &str) -> String {
         Some(path) if path.starts_with('/') && !path.starts_with("//") => path,
         _ => url,
     };
+    let title = title.map_or_else(String::new, |text| format!(" title=\"{}\"", escape(text)));
     format!(
-        "<a href=\"{}\" rel=\"nofollow noreferrer\">{shown}</a>",
+        "<a{title} href=\"{}\" rel=\"nofollow noreferrer\">{shown}</a>",
         escape(path)
     )
 }
@@ -649,5 +639,5 @@ pub fn outside(url: &str, class: &str) -> String {
         "" => format!("{shown}{}", icon("outside")),
         _ => format!("{}<span>{shown}</span>", icon("link")),
     };
-    link(url, &shown).replacen("<a ", &format!("<a class=\"outside{class}\" "), 1)
+    link(url, &shown, None).replacen("<a ", &format!("<a class=\"outside{class}\" "), 1)
 }

@@ -272,7 +272,7 @@ impl Reddit {
 
     /// Until an account arrives, the initial ages count back from the
     /// viewer's time. Reading a page leaves the stored times alone.
-    pub(crate) fn date_at(&self, now: i64, stored: i64) -> i64 {
+    pub(crate) const fn date_at(&self, now: i64, stored: i64) -> i64 {
         if self.origin.is_some() {
             stored
         } else {

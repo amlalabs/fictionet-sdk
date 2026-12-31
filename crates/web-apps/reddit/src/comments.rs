@@ -17,7 +17,7 @@ type Snapshot = once_cell::race::OnceBox<Vec<Comment>>;
 type Snapshot = core::cell::OnceCell<Box<Vec<Comment>>>;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Comments {
+pub struct Comments {
     blocks: Shared<Vec<Shared<Vec<Comment>>>>,
     snapshot: Ref<Snapshot>,
 }
