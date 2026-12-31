@@ -155,14 +155,10 @@ theorem ra_pre {q' : State} (h : Step kb (State.initial kb) eRa q') : Pre q' [.p
     rfl, rfl, ha.cache, ha.routers, ha.owedUp, by simp [ha.missed]⟩
 
 theorem up_pre {q q' : State} {u : Up} (hq : Pre q [u]) (h : Step kb q (.up u) q') : Pre q' [] := by
-  obtain ⟨pre, post, hpp, rfl⟩ := h
+  obtain ⟨post, hpp, rfl⟩ := h
   rw [hq.owedUp] at hpp
-  have hnil : pre ++ post = [] := by
-    rcases pre with _ | ⟨x, pre⟩
-    · simp at hpp; simp [hpp]
-    · simp at hpp
   exact ⟨hq.own, hq.enabled, hq.retransChangedAt, hq.deferrals, hq.owedNs, hq.owedNa, hq.mtu,
-    hq.owed, hq.table, hq.clock, hq.cache, hq.routers, hnil, hq.missed⟩
+    hq.owed, hq.table, hq.clock, hq.cache, hq.routers, (List.cons.inj hpp).2.symm, hq.missed⟩
 
 theorem rx_wellFormedB : ((State.initial kb).nd.rx kb 0).WellFormed := by
   refine ⟨fun a h => ?_, fun a h => ?_⟩ <;>
@@ -186,7 +182,7 @@ theorem ex_ra : ∃ q', Step kb (State.initial kb) eRa q' := by
   · rw [ha.enabled]; rfl
 
 theorem ex_up {q : State} {u : Up} (hq : Pre q [u]) : ∃ q', Step kb q (.up u) q' :=
-  ⟨_, [], [], hq.owedUp, rfl⟩
+  ⟨_, [], hq.owedUp, rfl⟩
 
 /-- **`Rfc.Worth` fails for `kb`.** -/
 theorem worth_fails_bound : ¬ (rfc kb).Worth := by

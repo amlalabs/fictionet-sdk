@@ -174,8 +174,8 @@ theorem one_solicitation_refused {last rt : Nat} {es : List Ev} {router : Option
   | snoc run step =>
     obtain ⟨rfl, lastEq⟩ := List.append_inj' whole rfl
     obtain rfl := List.cons.inj lastEq |>.1
-    obtain ⟨pre, post, told, -⟩ := step
-    exact (kept between run).untold _ (told ▸ List.mem_append_right _ List.mem_cons_self)
+    obtain ⟨post, told, -⟩ := step
+    exact (kept between run).untold _ (told ▸ List.mem_cons_self)
 
 end ClassWitnesses
 end Calls

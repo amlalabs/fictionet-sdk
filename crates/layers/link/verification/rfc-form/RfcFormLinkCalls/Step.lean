@@ -385,8 +385,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assignedUnicast a = true) ∧
       q' = { q.at t with nd := { q.nd.withDeferral t src with missedDeadline := m } }
-  | .up u selected, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
-      let popped := { q.nd with owedUp := pre ++ post }
+  | .up u selected, q' => ∃ post, q.nd.owedUp = u :: post ∧
+      let popped := { q.nd with owedUp := post }
       if c.bareIp = false ∧ c.maxOwedUp = some q.nd.owedUp.length then
         q.nd.DefaultRouter selected ∧
           q' = { q with nd :=

@@ -2,6 +2,7 @@ import RfcFormLinkCalls.Routers
 import RfcTags
 import RfcFormLinkClassWitnesses.Arp
 import RfcFormLinkClassWitnesses.LookupEnds
+import RfcFormLinkClassWitnesses.ReportOrder
 import RfcFormLinkClassWitnesses.RoutersAndDad
 
 /-! # Witnesses for rules of the link reading

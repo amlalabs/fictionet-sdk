@@ -368,11 +368,11 @@ theorem step_up_frame {c : Config} {q q' : State} {notice : Up} {selected : Opti
     (step : Step c q (.up notice selected) q') :
     ∃ owed router,
       q' = { q with nd := { q.nd with owedUp := owed, routerTold := router } } := by
-  obtain ⟨pre, post, _, after⟩ := step
+  obtain ⟨post, _, after⟩ := step
   split at after
   · obtain ⟨_, rfl⟩ := after
     obtain ⟨owed, router, frame⟩ := NdState.eq_of_tellUnless
-      (n := { q.nd with owedUp := pre ++ post }) (p := selected = q.nd.routerTold)
+      (n := { q.nd with owedUp := post }) (p := selected = q.nd.routerTold)
       (cap := c.maxOwedUp) (d := selected) rfl
     exact ⟨owed, router, congrArg (fun nd => { q with nd := nd }) frame⟩
   · subst q'
@@ -384,20 +384,20 @@ theorem up_reports_replacement_router {c : Config} {q q' : State} {notice : Up} 
     (step : Step c q (.up notice selected) q')
     (ethernet : c.bareIp = false) (full : c.maxOwedUp = some q.nd.owedUp.length)
     (stale : ¬ q.nd.DefaultRouter q.nd.routerTold) :
-    ∃ pre post,
-      q.nd.owedUp = pre ++ notice :: post ∧ q.nd.DefaultRouter selected ∧
+    ∃ post,
+      q.nd.owedUp = notice :: post ∧ q.nd.DefaultRouter selected ∧
       q'.nd.routerTold = selected ∧
-      q'.nd.owedUp = (pre ++ post) ++ [.parameters (q.nd.vars.parameters selected)] := by
+      q'.nd.owedUp = post ++ [.parameters (q.nd.vars.parameters selected)] := by
   simp only [Step, ethernet, full, true_and, ↓reduceIte] at step
-  obtain ⟨pre, post, queue, allowed, next⟩ := step
+  obtain ⟨post, queue, allowed, next⟩ := step
   have changed : selected ≠ q.nd.routerTold := fun same => stale (same ▸ allowed)
-  have room : ¬ q.nd.owedUp.length ≤ (pre ++ post).length := by
+  have room : ¬ q.nd.owedUp.length ≤ post.length := by
     rw [queue]
     simp
   simp only [ite_eq_right changed, NdState.tell, Option.any_some, room, decide_false,
     Bool.false_eq_true, ↓reduceIte] at next
   subst q'
-  exact ⟨pre, post, queue, allowed, rfl, rfl⟩
+  exact ⟨post, queue, allowed, rfl, rfl⟩
 
 end Calls
 end Link

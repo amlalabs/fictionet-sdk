@@ -171,7 +171,7 @@ open Link.Examples in
 theorem arp_failure_reports_and_refuses :
     (∃ q', Step Checks.y arpCooling (.up (.unreachable xIp true)) q' ∧ q'.nd.owedUp = []) ∧
     Step Checks.y arpCooling (.sendRefused xIp 64 .localNetwork) arpCooling := by
-  refine ⟨⟨_, ⟨[], [], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
+  refine ⟨⟨_, ⟨[], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
   apply Or.inr
   apply Or.inl
   exact ⟨rfl, rfl, by decide, by decide, by simp [arpCooling, arpProbing, State.initial],

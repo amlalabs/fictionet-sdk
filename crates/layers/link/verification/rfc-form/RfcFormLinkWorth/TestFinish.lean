@@ -103,7 +103,7 @@ theorem step_age (hc : TestCfg c) {q : State} (h : Good c q) :
 
 /-- The state once the report went up. -/
 def qU (c : Config) (q : State) : State :=
-  { qA c q with nd := { (qA c q).nd with owedUp := [] ++ [] } }
+  { qA c q with nd := { (qA c q).nd with owedUp := [] } }
 
 theorem step_up (hc : TestCfg c) {q : State} (h : Good c q) :
     Step c (qA c q) (.up (.report rep)) (qU c q) := by
@@ -111,7 +111,7 @@ theorem step_up (hc : TestCfg c) {q : State} (h : Good c q) :
     show pushOwedUp c.maxOwedUp q.nd.owedUp ([rep].map Up.report) = _
     rw [h.owedUp, hc.owedUp]
     rfl
-  refine ⟨[], [], queued, ?_⟩
+  refine ⟨[], queued, ?_⟩
   simp [hc.owedUp, qU]
 
 theorem done_up {q : State} (h : Good c q) : Done c (qU c q) := by

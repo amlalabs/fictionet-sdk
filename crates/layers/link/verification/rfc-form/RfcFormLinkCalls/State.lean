@@ -250,7 +250,7 @@ structure NdState where
   ras : List Nat
   /-- When the interface was enabled: its first address installed. -/
   enabled : Option Nat
-  /-- What is owed to IP. -/
+  /-- What is owed to IP, in the order in which it goes up (`Step`, `.up`). -/
   owedUp : List Up
   /-- The default router IP was last told of (`Up.parameters`), `none` for
   none, `parametersUntold` while the parameters wait for a place

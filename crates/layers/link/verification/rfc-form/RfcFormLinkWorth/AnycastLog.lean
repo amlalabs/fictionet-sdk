@@ -107,13 +107,9 @@ theorem install_p1 {q' : State} (h : Step ka (State.initial ka) eInstall q') : P
 
 theorem up_p2 {q q' : State} (hq : P1 q) (h : Step ka q eUp q') : P2 q' := by
   obtain ⟨hb, hclk, hup, hna, hc⟩ := hq
-  obtain ⟨pre, post, hpp, rfl⟩ := h
+  obtain ⟨post, hpp, rfl⟩ := h
   rw [hup] at hpp
-  have hnil : pre ++ post = [] := by
-    rcases pre with _ | ⟨x, pre⟩
-    · simp at hpp; simp [hpp]
-    · simp at hpp
-  exact ⟨hb, hclk, hnil, hna, hc⟩
+  exact ⟨hb, hclk, (List.cons.inj hpp).2.symm, hna, hc⟩
 
 theorem ns_p3 {q q' : State} (hq : P2 q) (h : Step ka q eNs q') : P3 q' := by
   obtain ⟨hb, hclk, hup, hna, hc⟩ := hq
@@ -156,7 +152,7 @@ theorem ex_install : ∃ q', Step ka (State.initial ka) eInstall q' := by
   decide
 
 theorem ex_up {q : State} (hq : P1 q) : ∃ q', Step ka q eUp q' :=
-  ⟨_, [], [], hq.2.2.1, rfl⟩
+  ⟨_, [], hq.2.2.1, rfl⟩
 
 /-- Y's solicitation decodes from its frame. -/
 theorem carries1 : CarriesNd (Model.frame nsFrame) nsF nsIp1 ns1 := by
@@ -296,10 +292,10 @@ theorem step_age {q : State} (h : P3 q) : Step ka (qD q) (.age 1001 [] [rep]) (q
 
 /-- The state once the report went up. -/
 def qU (q : State) : State :=
-  { qA q with nd := { (qA q).nd with owedUp := [] ++ [] } }
+  { qA q with nd := { (qA q).nd with owedUp := [] } }
 
 theorem step_up {q : State} (h : P3 q) : Step ka (qA q) (.up (.report rep)) (qU q) := by
-  refine ⟨[], [], ?_, rfl⟩
+  refine ⟨[], ?_, rfl⟩
   show pushOwedUp ka.maxOwedUp q.nd.owedUp ([rep].map Up.report) = _
   rw [h.2.2.1]
   rfl
