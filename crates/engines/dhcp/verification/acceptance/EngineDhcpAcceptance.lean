@@ -482,23 +482,23 @@ open DhcpEngineCheck
     cases hp')
   (pin := 5802498353096496371)
 
-/-! ## 5. The server (`Server::new`, `receive`, `tick`)
+/-! ## 5. The server (`Builder::build_in`, `receive`, `tick`)
 
 `DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
-translated server from `Server::new`, on every configuration and every
-lawful memory (its five arenas: bindings, offers, declined addresses, places
-and the joined values of the options read), is a trace `Dhcp.ServerRunOk`
-allows, and that a datagram it refuses (no step of the trace) is refused
-only for a `srvRefusal`: a reply buffer under 548 octets, a payload the
-spec does not read or reads with 'op' against its type, a DHCPINFORM whose
-client identifier is longer than `client_id_bytes_max`, or a DHCPDECLINE of
-an unmarked address outside every pool when the declined rows past one per
-pool address are all in use. Its witness and its
-refutation are proved in `DhcpEngineServerCheck`: `DhcpServerCheck.witness`
-is a server `Server::new` makes from one pool and one restored binding, run
-through one real `tick` (past `LIMIT`, so it reports no change), and
-`DhcpServerCheck.refutes_forget` shows that a `tick` that forgets every
-binding breaks the statement (RFC 2131: a tick keeps every active binding,
+translated server from `Builder::build_in`, on every setting and every
+lawful memory, is a trace `Dhcp.ServerRunOk` allows, and that a datagram it
+refuses (no step of the trace) is refused only for a `srvRefusal`: a reply
+buffer under 548 octets, a payload the spec does not read or reads with 'op'
+against its type, a DHCPINFORM whose client identifier is longer than
+`client_id_bytes`, or a DHCPDECLINE of an unmarked address outside every pool
+when the declined rows past one per pool address are all in use. The spec's
+configuration is read from the settings the program gave the builder, not from
+the server's copy of them. Its witness and its refutation are proved in
+`DhcpEngine.Top.Server.Check`: `DhcpServerCheck.witness` is a server
+`Builder::build_in` makes of one pool and one restored binding, run through one
+real `tick` by a millisecond, which reports `true`, and
+`DhcpServerCheck.refutes_forget` shows that a `tick` that forgets every binding
+breaks the statement (RFC 2131: a tick keeps every active binding,
 `Dhcp.ServerTickStep`). -/
 
 #rfc_acceptance DhcpEngineRfc.server_meets_rfc_rfc
@@ -510,12 +510,12 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
 /-! ## 5b. Panic freedom of the server
 
 `DhcpEngineRfc.server_never_panics_rfc` adds panic freedom to the same
-runs: every run from `Server::new` is a trace `Dhcp.ServerRunOk` allows, and
+runs: every run from `Builder::build_in` is a trace `Dhcp.ServerRunOk` allows, and
 from every state a run reaches every `tick` and every `receive` returns (no
 overflow, no index or slice out of bounds). Its witness is the server one;
 `DhcpServerTotalCheck.refutes_overflow` shows that a `tick` without its test
-that the milliseconds fit before `LIMIT` panics on the state `Server::new`
-returns, which breaks the statement. -/
+that the milliseconds fit before `LIMIT` panics on the server
+`Builder::build_in` returns, which breaks the statement. -/
 
 #rfc_acceptance DhcpEngineRfc.server_never_panics_rfc
   (witness := DhcpServerCheck.witness)
@@ -529,13 +529,13 @@ has ended (`Dhcp.OfferReclaimShould`, RFC 2131 sections 3.1 and 4.3.2), and
 that every reply keeps the administrator's order of the address lists and
 static routes the RFC 2131 section 4.3.1 rules select for the client
 (`Dhcp.PreferenceOrderShould`, `Dhcp.StaticRouteOrderShould`, RFC 2132
-sections 3.5 to 3.13, 5.8 and 8). Its witness, `DhcpServerShouldCheck.witness`,
-is the one-call run of `DhcpServerCheck.witness`; `DhcpServerShouldCheck.refutes_keep`
-shows that a `tick` keeping an offer row whose hold has ended (an arena row
-`Offer::EMPTY`, held until 0 ms) breaks the statement. -/
+sections 3.5 to 3.13, 5.8 and 8). Its witness is `DhcpServerCheck.witness`;
+`DhcpServerShouldCheck.refutes_keep` shows that a `tick` keeping an offer row
+whose hold has ended (an arena row `Offer::EMPTY`, held until 0 ms) breaks the
+statement. -/
 
 #rfc_acceptance DhcpEngineRfc.server_shoulds_rfc
-  (witness := DhcpServerShouldCheck.witness)
+  (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
   (pin := 4630121378783351680)
@@ -553,7 +553,7 @@ binding. The address must match both that source and option
 50 of the request (sections 3.1, 4.1 and 4.3.2). Its witness is the
 server one; `DhcpServerSendCheck.refutes_nomsg` shows that a `receive`
 answering with an offer of the message type alone (no option 56) breaks the
-statement on the one-call run from the server `Server::new` makes. -/
+statement on the one-call run from the server `Builder::build_in` makes. -/
 
 #rfc_acceptance DhcpEngineRfc.server_send_should_rfc
   (witness := DhcpServerCheck.witness)
@@ -571,7 +571,7 @@ every MUST and carries both (`Dhcp.TimersBothPossible`). It follows from
 is the server one; `DhcpServerBothCheck.refutes_timers` shows that a
 `receive` answering with an hour's offer that carries no T1 and no T2, where
 the same offer with both meets every MUST, breaks the statement on the
-one-call run from the server `Server::new` makes. -/
+one-call run from the server `Builder::build_in` makes. -/
 
 #rfc_acceptance DhcpEngineRfc.server_send_both_rfc
   (witness := DhcpServerCheck.witness)
@@ -582,11 +582,11 @@ one-call run from the server `Server::new` makes. -/
 /-! ## 6. The vendor SHOULDs on the server's replies
 
 `DhcpEngineRfc.server_vendor_rfc` states that every reply of every run of
-the translated server from `Server::new`, on every configuration and every
+the translated server from `Builder::build_in`, on every setting and every
 lawful memory, meets `Dhcp.VendorReplyShould` (RFC 2132 §9.13: vendor
 information only in option 43) and `Dhcp.VendorEncapsulationShould` (RFC
 2132 §8.4: with several items, option 43 is encapsulated vendor-specific
-options). Its witness is `DhcpServerCheck.witness`, whose configuration says
+options). Its witness is `DhcpServerCheck.witness`, whose settings say
 option 43 holds several items; `DhcpServerVendorCheck.refutes_raw` shows that
 a `receive` answering with option 43 the one octet 1 (an option with no
 length octet) breaks the statement. -/
