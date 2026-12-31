@@ -2,7 +2,9 @@
 //! it does not configure (`CONFIGURED6`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::layer::{Arrival, Takes};
+use fictionet_core::Address;
+use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal};
 use fictionet_interface_packets::{AddressReport, ToIp};
 use fictionet_layer_ip::{
     Arenas, CONFIGURED6, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -144,4 +146,78 @@ fn ipv6_addresses_past_the_configured_ones_are_never_held() {
         &nine[1..CONFIGURED6],
         "a report drops only the duplicate"
     );
+}
+
+/// Under `any_ip`, a static route to the host itself does not make a duplicate
+/// IPv6 address usable as a source or destination (RFC 4862 section 5.4.5),
+/// whereas an address whose valid lifetime ended (`Invalid`) may still be
+/// taken in like any other unheld address.
+#[test]
+fn any_ip_refuses_a_duplicate_but_still_takes_an_invalid_address() {
+    let limits = Limits::new(1504);
+    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    let held = at(1);
+    let dup = Cidr6 {
+        address: 0x2001_0db8_0001_0000_0000_0000_0000_0002,
+        prefix: 64,
+    };
+    let expired = Cidr6 {
+        address: 0x2001_0db8_0002_0000_0000_0000_0000_0003,
+        prefix: 64,
+    };
+    let peer = 0x2001_0db8_0000_0000_0000_0000_0000_0099;
+    l.configure6(0, &[held, dup, expired], 0);
+    let _ = l.arrive(0, ToIp::Address(AddressReport::Assigned(held.address)));
+    let _ = l.arrive(0, ToIp::Address(AddressReport::Assigned(expired.address)));
+    l.set_any_ip(0, true);
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: dup.address,
+            prefix_len: 128,
+            gateway: held.address,
+            expires_at: u64::MAX,
+        }
+    ));
+    assert!(l.host.add_route6(
+        0,
+        Route6 {
+            prefix: expired.address,
+            prefix_len: 128,
+            gateway: held.address,
+            expires_at: u64::MAX,
+        }
+    ));
+    let _ = l.arrive(
+        0,
+        ToIp::Address(AddressReport::Duplicate {
+            address: dup.address,
+            ipv6_disabled: false,
+        }),
+    );
+    let _ = l.arrive(0, ToIp::Address(AddressReport::Invalid(expired.address)));
+
+    let send_from = |source: u128| IpSend {
+        source: Address::v6(source),
+        destination: Address::v6(peer),
+        protocol: 17,
+        tos: 0,
+        hop_limit: None,
+        df_mode: DfMode::Dont,
+        options: (),
+        payload: 4,
+        receiver_limit: None,
+        initializing: false,
+    };
+
+    assert!(!l.host.for_us6(dup.address));
+    assert!(matches!(
+        l.header(&send_from(dup.address)),
+        Sending::Never(SendRefusal::Arguments)
+    ));
+    assert!(l.host.for_us6(expired.address));
+    assert!(matches!(
+        l.header(&send_from(expired.address)),
+        Sending::Now(_)
+    ));
 }
