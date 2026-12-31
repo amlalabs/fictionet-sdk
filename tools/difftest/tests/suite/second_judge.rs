@@ -187,9 +187,7 @@ impl planted::Fault for Silent {
 const EDGE: u32 = 1 + 4096;
 
 /// Has room for more than its window says, and takes a FIN past it.
-struct TakesPast {
-    iss: u32,
-}
+struct TakesPast;
 
 impl planted::Fault for TakesPast {
     fn makes(&self, options: &mut TcpOptions) {
@@ -198,7 +196,7 @@ impl planted::Fault for TakesPast {
     fn says(&mut self, sent: &mut Vec<Vec<u8>>) {
         for frame in sent {
             changed(frame, |segment, t| {
-                let left = self.iss.wrapping_add(EDGE).wrapping_sub(t.ack);
+                let left = ISS.wrapping_add(EDGE).wrapping_sub(t.ack);
                 let window = u16::try_from(left).unwrap_or(0);
                 segment[14..16].copy_from_slice(&window.to_be_bytes());
             });
@@ -288,20 +286,37 @@ fn an_old_timestamp_without_its_ack_is_refused() {
     assert!(said.text.contains(why), "{}", said.text);
 }
 
-/// What the judge says of a host with `fault` that gets a FIN alone right past
-/// its window, while some of the octets before the edge are missing, and then
-/// those.
-fn fin_past_edge<F: planted::Fault + 'static>(iss: u32, fault: F) -> Report {
+/// The peer's ISS in the scripts.
+const ISS: u32 = 1_000_000;
+
+/// The peer's segment `at` octets after its ISS.
+fn segment(at: u32, flags: u8, octets: u32) -> wire::Segment {
+    wire::Segment {
+        seq: ISS + at,
+        flags,
+        payload: vec![b'x'; octets as usize],
+        ..wire::Segment::default()
+    }
+}
+
+/// What the judge says of a host with `fault` and the socket options `tcp` that
+/// gets `segments`, and after each `polls` polls 50 ms apart.
+fn scripted<F: planted::Fault + 'static>(
+    name: &str,
+    fault: F,
+    tcp: TcpOptions,
+    polls: u32,
+    segments: Vec<wire::Segment>,
+) -> Report {
     const PORTS: (u16, u16) = (40_000, 24_000);
     let judge = judge(&[]);
-    let mut config = subject_host(1);
-    config.tcp.rx_bytes = 4096;
+    let config = subject_host(1);
     let host = Planted {
         stack: Box::new(ours::Host::new(&config, 0)),
         fault,
     };
-    let mut host = judge.watch("fin-past-edge", &config, Box::new(host));
-    let socket = host.tcp_socket(&config.tcp);
+    let mut host = judge.watch(name, &config, Box::new(host));
+    let socket = host.tcp_socket(&tcp);
     host.tcp_listen(socket, PORTS.1).unwrap();
     let (IpAddr::V4(peer), IpAddr::V4(subject)) = (peer_ip(false), subject_ip(false)) else {
         unreachable!("asked for IPv4")
@@ -312,31 +327,16 @@ fn fin_past_edge<F: planted::Fault + 'static>(iss: u32, fault: F) -> Report {
     host.poll(now, &mut Vec::new());
     host.receive(wire::build_arp_reply(macs.0, peer, macs.1, subject));
     let mut their_next = 0;
-    let last = EDGE - 96;
-    for (at, flags, octets) in [
-        (0, flag::SYN, 0),
-        (1, flag::ACK, 0),
-        (1, flag::ACK, 1000),
-        (1001, flag::ACK, 1000),
-        (2001, flag::ACK, 1000),
-        (3001, flag::ACK, last - 3001),
-        (EDGE - 40, flag::ACK, 40),
-        (EDGE, flag::ACK | flag::FIN, 0),
-        (last, flag::ACK, 56),
-    ] {
+    for segment in segments {
         let segment = wire::Segment {
             sport: PORTS.0,
             dport: PORTS.1,
-            seq: iss + at,
             ack: their_next,
-            flags,
             window: 65535,
-            payload: vec![b'x'; octets as usize],
-            ..wire::Segment::default()
+            ..segment
         };
         host.receive(wire::build_tcp4(macs, peer, subject, &segment));
-        // Longer than an ACK is delayed.
-        for _ in 0..20 {
+        for _ in 0..polls {
             let mut sent = Vec::new();
             host.poll(now, &mut sent);
             now += 50_000;
@@ -352,15 +352,76 @@ fn fin_past_edge<F: planted::Fault + 'static>(iss: u32, fault: F) -> Report {
     judge.report().unwrap()
 }
 
+/// What the judge says of a host with `fault` that gets a FIN alone right past
+/// its window, while some of the octets before the edge are missing, and then
+/// those.
+fn fin_past_edge<F: planted::Fault + 'static>(fault: F) -> Report {
+    let last = EDGE - 96;
+    let segments = vec![
+        segment(0, flag::SYN, 0),
+        segment(1, flag::ACK, 0),
+        segment(1, flag::ACK, 1000),
+        segment(1001, flag::ACK, 1000),
+        segment(2001, flag::ACK, 1000),
+        segment(3001, flag::ACK, last - 3001),
+        segment(EDGE - 40, flag::ACK, 40),
+        segment(EDGE, flag::ACK | flag::FIN, 0),
+        segment(last, flag::ACK, 56),
+    ];
+    let mut tcp = subject_host(1).tcp;
+    tcp.rx_bytes = 4096;
+    // Longer than an ACK is delayed.
+    scripted("fin-past-edge", fault, tcp, 20, segments)
+}
+
 #[test]
 fn a_fin_taken_past_the_window_is_refused() {
-    let iss = 1_000_000;
-    let said = fin_past_edge(iss, Sound);
+    let said = fin_past_edge(Sound);
     assert_eq!(said.ran, Ran::Passed, "{}", said.text);
-    let said = fin_past_edge(iss, TakesPast { iss });
+    let said = fin_past_edge(TakesPast);
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
-    let ack = format!("ACK=(some {})", iss + EDGE + 1);
+    let ack = format!("ACK=(some {})", ISS + EDGE + 1);
     assert!(said.text.contains(&ack), "{}", said.text);
+}
+
+/// Sends nothing but its SYN,ACK.
+struct Mute;
+
+impl planted::Fault for Mute {
+    fn says(&mut self, sent: &mut Vec<Vec<u8>>) {
+        sent.retain(|f| planted::tcp(f).is_none_or(|t| t.has(flag::SYN)));
+    }
+}
+
+/// An empty segment before the window comes, and 100 ms later one with an old
+/// timestamp. The ACK for the first paces that for the second, so a stack that
+/// sends neither owes one.
+#[test]
+fn a_pace_without_its_ack_is_refused() {
+    let segments = || {
+        [
+            (0, flag::SYN, 1000),
+            (1, flag::ACK, 1001),
+            (0, flag::ACK, 1002),
+            (1, flag::ACK, 1),
+        ]
+        .map(|(at, flags, stamp): (u32, u8, u32)| wire::Segment {
+            // Two NOPs, then Timestamps.
+            options: [&[1, 1, 8, 10][..], &stamp.to_be_bytes(), &[0; 4]].concat(),
+            ..segment(at, flags, 0)
+        })
+        .to_vec()
+    };
+    let mut tcp = subject_host(1).tcp;
+    tcp.timestamps = true;
+    let said = scripted("pace-no-ack", Sound, tcp, 2, segments());
+    assert_eq!(said.ran, Ran::Passed, "{}", said.text);
+    let pace = "read with: Answers to unacceptable segments are paced per connection (";
+    assert!(said.text.contains(pace), "{}", said.text);
+    let said = scripted("pace-no-ack", Mute, tcp, 2, segments());
+    assert_eq!(said.ran, Ran::Failed, "{}", said.text);
+    let why = "no ACK for a segment with an old timestamp";
+    assert!(said.text.contains(why), "{}", said.text);
 }
 
 /// A run of the difftest.
