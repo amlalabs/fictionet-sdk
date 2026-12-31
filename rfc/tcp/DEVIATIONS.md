@@ -64,10 +64,22 @@ Kinds:
   (`crates/layers/tcp/tests/suite/connection_setup.rs`).
 - **Goes away:** no.
 
+## No user timeout unless one is set
+
+- **Does:** a connection has no user timeout until the application sets one
+  (`userTimeoutNow`). Without one, R2 ends a connection whose segments go
+  unanswered.
+- **RFC 9293 3.9.1.1 (OPEN):** "The present global default is five minutes."
+- **Linux:** has none either (`TCP_USER_TIMEOUT` is 0 until it is set).
+- **Kind:** Reads (the sentence tells of a default, with no MUST or SHOULD).
+- **Why:** as Linux. A connection that gets no answer ends by R2 all the same
+  (RFC 9293 3.8.3).
+- **Goes away:** no.
+
 ## An R2 below R1 takes effect after R1
 
-- **Does:** R1 is three retransmission timeouts and R2 is a time the
-  application can set. When R2 has passed before R1 is reached, the connection
+- **Does:** R1 is three retransmission timeouts and R2 is a time, a setting of
+  the connection. When R2 has passed before R1 is reached, the connection
   closes at the first timeout after R1, the fourth (`r2AboveR1`).
 - **RFC 9293 3.8.3:** "When the number of transmissions of the same segment
   reaches a threshold R2 greater than R1, close the connection." and "An
@@ -486,6 +498,24 @@ Kinds:
 - **Kind:** Reads.
 - **Goes away:** no.
 
+## Slow start grows by at most one segment for each ACK
+
+- **Does:** HyStart++'s limit L is 1: an ACK of N new octets adds min(N, SMSS)
+  to cwnd in slow start, and a quarter of that in Conservative Slow Start
+  (`SlowStartOk`, `cssIncrease`).
+- **RFC 9406 4.3:** "L = infinity if paced, L = 8 if non-paced", and "An
+  implementation MAY tune them for different network characteristics." We do not
+  pace. **RFC 5681 3.1:** "During slow start, a TCP increments cwnd by at most
+  SMSS bytes for each ACK received that cumulatively acknowledges new data."
+- **Linux:** adds all that the ACK covers, up to ssthresh (`tcp_slow_start`).
+- **Kind:** Chooses.
+- **Why:** with L = 8, a CUBIC transfer at 1 Gbit/s with a round trip of 1 ms and
+  a queue of 84 packets fell from 849 to 12 Mbit/s in our benchmark, in stalls
+  that each ended with the retransmission timer. On most clean paths we measured,
+  L = 8 is the faster one.
+- **Goes away:** yes, once a faster growth no longer brings such stalls. Not yet
+  done.
+
 ## CUBIC updates its Reno-friendly estimate on advancing ACKs
 
 - **Does** In congestion avoidance, CUBIC updates its Reno-friendly
@@ -517,21 +547,6 @@ Kinds:
   RFC's MUST leaves that time out too.
 - **Goes away:** no.
 
-## Idle time after an ACK with ECN-Echo counts in CUBIC's elapsed time
-
-- **Does:** an ACK with ECN-Echo in a window that was already reduced does not
-  begin an application-limited period. If it is the last ACK before an idle
-  time shorter than the retransmission timeout, while a congestion avoidance
-  stage runs, the idle time counts in `t`, and so does the round trip after it.
-- **RFC 9438 section 4.2:** "The elapsed time _t_ in Figure 1 MUST NOT include
-  periods during which _cwnd_ has not been updated due to application-limited
-  behavior".
-- **Kind:** Departs.
-- **Why:** such an ACK does not reach CUBIC's window update, where the period
-  is noted.
-- **Goes away:** yes, once the idle time after such an ACK is left out of `t`.
-  This is a difference of our own and a bug; the RFC does not leave it open.
-
 ## Initial window counts toward MAX.SND.WND on a passive open
 
 - **Does:** a listener accepting a SYN records the SYN's window in
@@ -549,14 +564,19 @@ Kinds:
   acknowledged after the SYN, so never below ISS + 1. An ACK below it is
   answered with an ACK and the segment dropped. Duplicate ACKs for data that
   was sent and acknowledged are still accepted. In SYN-RECEIVED the bound is
-  SND.UNA - MAX.SND.WND, so an unacceptable ACK is still answered with a
-  reset. The states after a CLOSE in SYN-RECEIVED have the next entry.
+  SND.UNA - MAX.SND.WND: an ACK from there up to SND.UNA is answered with a
+  reset, and one below the bound or above SND.NXT with an ACK (`ackAction`).
+  The states after a CLOSE in SYN-RECEIVED have the next entry.
 - **RFC 5961 5.2:** uses `SND.UNA - MAX.SND.WND` as the lower bound.
 - **Kind:** Adds a limit.
 - **Why:** Linux `tcp_ack` caps the backward ACK window by the octets already
   acknowledged ("do not accept ACK for bytes we never sent"), so the initial
   window cannot admit an ACK of octets this end never sent.
-- **Goes away:** no.
+- **Goes away:** no, but for the ACK that answers in SYN-RECEIVED. RFC 9293
+  3.5.2 asks for a reset there when "the incoming segment acknowledges something
+  not yet sent", and Linux sends one (`tcp_check_req`). Every ACK that does not
+  cover our SYN, or is above SND.NXT, is to be answered with a reset. Not yet
+  done.
 
 ## After a CLOSE in SYN-RECEIVED, an ACK that does not cover our SYN is refused
 
@@ -589,6 +609,28 @@ Kinds:
 - **Kind:** Adds a limit.
 - **Why:** matches the Linux LISTEN input check (`tcp_rcv_state_process`,
   `TCP_LISTEN`).
+- **Goes away:** no.
+
+## After a CLOSE, SYN-RECEIVED does not go back to LISTEN
+
+- **Does:** when a reset, the R2 timeout or a hard ICMP error ends a connection
+  in SYN-RECEIVED that came from a passive OPEN, it goes back to LISTEN only if
+  the user has not called CLOSE (`relistens`). After a CLOSE it is ended like an
+  actively opened one: CLOSED, and the user is told. A SYN in its window gets a
+  challenge ACK.
+- **RFC 9293 3.10.7.4:** "If this connection was initiated with a passive OPEN
+  (i.e., came from the LISTEN state), then return this connection to LISTEN state
+  and return."
+- **Linux:** has no such case. The listener is a socket of its own, and a program
+  is given a connection only when its handshake is done.
+- **Kind:** Departs.
+- **Why:** after the CLOSE no user is left to take a connection on the port. In a
+  run the peer's next SYN made a connection on the closed socket, which stayed in
+  CLOSE-WAIT for good. Shown by
+  `passive_syn_received_reset_after_close_closes`,
+  `passive_syn_received_syn_after_close_is_challenged` and
+  `passive_syn_received_r2_after_close_closes`
+  (`crates/layers/tcp/tests/suite/connection_setup.rs`).
 - **Goes away:** no.
 
 ## Send MSS floor of 48
@@ -664,8 +706,8 @@ Kinds:
 - **RFC 2018 4:** "The first SACK block (i.e., the one immediately following
   the kind and length fields in the option) MUST specify the contiguous block
   of data containing the segment which triggered this ACK". **RFC 2018 8:**
-  the first block reports the newest segment "even if that data will be
-  discarded". **RFC 9293 3.10.7.4:** after a FIN, subsequent text cannot
+  "The first SACK block MUST reflect the newest segment.  Even if the newest
+  segment is going to be discarded". **RFC 9293 3.10.7.4:** after a FIN, subsequent text cannot
   extend the stream.
 - **Kind:** Reads ("the segment which triggered this ACK" taken as the octets
   the receive rule accepts). If section 8 is read to cover octets past a kept
@@ -771,9 +813,11 @@ Kinds:
   in it. The same section processes "the idealized segment that begins at
   RCV.NXT and does not exceed the window".
 - **Kind:** Departs.
-- **Why:** Linux `tcp_sequence` drops only a segment that ends before RCV.WUP
-  or starts past the window limit. Fictionet requires nonempty text to reach
-  RCV.NXT and start before the right edge. A sender that repacketizes a retransmission
+- **Why:** Linux 6.12 `tcp_sequence` drops only a segment that ends before
+  RCV.WUP or starts past the window limit. Linux 7.3 also drops one whose text
+  ends past the limit while octets wait unread (both by their source, not run);
+  we take what fits, whether octets wait or not. Fictionet requires nonempty
+  text to reach RCV.NXT and start before the right edge. A sender that repacketizes a retransmission
   across the window otherwise stalls until its next retransmission timeout.
 - **Goes away:** no.
 
@@ -908,17 +952,41 @@ Kinds:
   a closed window, an empty segment at SND.UNA - 1, is an unacceptable segment
   too: a probe that comes within 500 ms of another answered unacceptable
   segment goes unanswered, and a later probe draws the answer.
-- **RFC 9293 3.10.7.4 / RFC 5961 5.2 / RFC 7323 5.3:** require sending an
-  ACK in reply to every unacceptable segment.
+- **RFC 9293 3.10.7.4:** for a segment outside the window, "an acknowledgment
+  should be sent in reply (unless the RST bit is set, if so drop the segment and
+  return)", with a "should" in small letters. **RFC 5961 5.2:** a segment with an
+  ACK number out of range "MUST be discarded and an ACK sent back". **RFC 7323
+  5.3:** for one that PAWS rejects, "Send an acknowledgment in reply". None of
+  them speaks of a pace. **RFC 5961 7** recommends one.
 - **Kind:** Departs.
 - **Why:** follows Linux `tcp_invalid_ratelimit` (`__tcp_oow_rate_limited`,
   500 ms) so two endpoints that disagree on sequence or acknowledgment numbers
   cannot answer each other in an unbounded ACK loop while retransmitted data
-  and FIN segments still draw immediate feedback.
+  and FIN segments still draw immediate feedback. For an ACK number out of range
+  Linux keeps the pace for a segment with text or FIN too
+  (`tcp_send_challenge_ack`, 6.12, by its source, not run); we answer each at
+  once.
   For the empty segment past a closed window Linux paces the same answer: it
   drops the segment as out of window and answers through `tcp_oow_rate_limited`
   (6.12, by its source, not run). We still read that segment's ACK field, which
   Linux does not.
+- **Goes away:** no.
+
+## Only a segment that is processed gives a return route
+
+- **Does:** the rules take a return route from a segment that is processed and
+  has no RST (`returnRoutes`), not from one that is dropped or rejected. The
+  stack never has one: its IP discards a datagram with a source route
+  (`rfc/ip/DEVIATIONS.md`, "IPv4 source routes are discarded on ingress").
+- **RFC 9293 3.9.2.1:** "When a TCP connection is OPENed passively and a packet
+  arrives with a completed IP Source Route Option (containing a return route),
+  TCP implementations MUST save the return route and use it for all segments sent
+  on this connection (MUST-53)."
+- **Linux:** takes the route from the SYN (`tcp_v4_save_options`, 6.12, by its
+  source, not run).
+- **Kind:** Reads ("a packet arrives" taken as one that TCP accepts).
+- **Why:** otherwise a forged segment that TCP drops could turn the connection's
+  segments to another way.
 - **Goes away:** no.
 
 ## Octets received in order outlive a reset or a timeout

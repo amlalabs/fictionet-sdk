@@ -139,11 +139,7 @@ instance of the same text. `StepOf` is the native one.
 * `Given6` counts an address that Link was asked to take and refused, as after four duplicates: such an
   address is shown by the interface and never tested.
 
-## What the code or a pinned rule must change before it can be met
-
-* A poll that comes more than a second after an IPv6 address was given: `RsTimes` in `rfc/link` allows
-  no first Router Solicitation any more, and `Late.solicitation` asks for one (RFC 4861 6.3.7).
-* The open bugs that the native run shows: its tests that fail.
+## What it refuses
 
 `WholeStackWrong.lean` and the `Wrong*.lean` files beside it have the wrong stacks this refuses, and
 `real_use` is a real use. Three of them end a poll too early: `neverSends`, in which the device refused nothing;

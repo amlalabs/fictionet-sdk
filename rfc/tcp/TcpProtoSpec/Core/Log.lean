@@ -470,8 +470,9 @@ inductive CloseCause where
   | abort
   /-- The user timeout or the retransmission limit (§3.8.3, §3.10.8). -/
   | timeout
-  /-- Resource management deletes an orphan in FIN-WAIT-2 after its deadline
-  (§3.10.7.4, RFC 1122 §4.2.3.5). -/
+  /-- Resource management deletes an orphan in FIN-WAIT-2 after its deadline. No
+  RFC has this timer (`DEVIATIONS.md`, "A connection given up in FIN-WAIT-2 is
+  dropped after a timer"). -/
   | orphanExpired
   /-- LAST-ACK: "If our FIN is now acknowledged, delete the TCB" (§3.10.7.4
   fifth check). -/
