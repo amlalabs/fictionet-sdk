@@ -1,6 +1,8 @@
 import DnsEngine.Top.Loaded.Answer
+import DnsEngine.Top.Loaded.Errors
 import DnsEngine.Top.Loaded.Given
 import DnsEngine.Top.Loaded.Loads
+import DnsEngine.Top.Loaded.OutOfRoom
 import DnsEngine.Top.Loaded.Refused
 import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
@@ -9,7 +11,7 @@ import DnsEngine.Top.Loaded.Truncated
 import DnsName.Top.FromText
 import StatementPin
 
-/-! The pins of the eight statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
+/-! The pins of the ten statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
 file that has a part of their text, the hash of the definitions they rest on there, outside the translation of the Rust. A change to one of
 them fails this file, and the new pin goes in with the commit that changes the text. -/
 
@@ -45,6 +47,53 @@ DnsEngine.Top.Loaded.Given 6623858636718377671
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.AnswersFromWhatWasLoaded
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 17172402653293737531
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 15605390033911518284
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Errors 13293901272343952413
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.Loop 2029847733509001957
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.ErrsForAReason
+
+/--
+info: Dns.Spec.Encode 1407680822421274666
+Dns.Spec.LastName 15093828076305363885
+Dns.Spec.ProtoSpec 17172402653293737531
+Dns.Spec.Referral 15345991262179494564
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 15605390033911518284
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+Dns.Spec.ZoneCutData 2863494973006813264
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 484904042929685159
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Errors 15403529562665140725
+DnsEngine.Top.Loaded.Given 4613086683596388199
+DnsEngine.Top.Loaded.Loop 2029847733509001957
+DnsEngine.Top.Loaded.OutOfRoom 8407289504098632394
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.ErrsForLoopOrRoom
 
 /--
 info: Dns.Spec.ProtoSpec 11361387064437136307
