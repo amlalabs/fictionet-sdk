@@ -24,7 +24,7 @@ def memory.limits_valid
   then _root_.Counted.C.pure false
   else
     let i ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
-    if (limits.messages = 0#usize) || (limits.messages > i)
+    if (limits.messages <= limits.slots) || (limits.messages > i)
     then _root_.Counted.C.pure false
     else memory.reassembles limits mtu
 

@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 public import FictionetLayerIpCounted.icmp_Icmp_pop
+public import FictionetLayerIpCounted.reports_GroupReports_drop_first_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,8 +34,13 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← icmp.Icmp.pop memoryMemoryInst self.host.icmp
-  _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
+  if self.host.reports.len != 0#usize
+  then
+    let gr ← reports.GroupReports.drop_first self.host.reports
+    _root_.Counted.C.pure { self with host := { self.host with reports := gr } }
+  else
+    let i ← icmp.Icmp.pop memoryMemoryInst self.host.icmp
+    _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -50,6 +56,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsen
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (_now : Std.U64)
   (_why : fictionet_interface_datagrams.SendRefusal)  :
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why) := by
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.drop_first.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
   count_walk
@@ -68,6 +75,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsen
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (_now : Std.U64)
   (_why : fictionet_interface_datagrams.SendRefusal)  :
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent memoryMemoryInst self _now _why) := by
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.drop_first.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
   count_walk
@@ -89,5 +97,3 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsen
   Erases.of (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.up memoryMemoryInst self _now _why) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.down memoryMemoryInst self _now _why)
 
 end fictionet_layer_ip.Counted
-
-counted_cost fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent

@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v6_echo_whole
 import all FictionetLayerIp.Groups.v6_echo_whole
-public import FictionetLayerIpCounted.Host_settle_owed
+public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.v6_echo
 public import FictionetLayerIpCounted.v6_message_of
 public import CoreProofs.Lemmas.CountedBound
@@ -57,11 +57,10 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let host1 ←
-        if host.icmp.len >= host.icmp.count
-        then Host.settle_owed memoryMemoryInst host now
-        else _root_.Counted.C.pure host
-      v6.echo memoryMemoryInst host1 h «at» request d
+      let (b, host1) ← Host.room_for_answer memoryMemoryInst host now
+      if b
+      then v6.echo memoryMemoryInst host1 h «at» request d
+      else _root_.Counted.C.pure host1
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure host
@@ -82,7 +81,7 @@ theorem v6.echo_whole.up
    :
     Up (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.up
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.v6.echo.up
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole
   count_walk
@@ -103,7 +102,7 @@ theorem v6.echo_whole.down
    :
     Down (fictionet_layer_ip.v6.echo_whole memoryMemoryInst host now h «at» d) (v6.echo_whole memoryMemoryInst host now h «at» d) := by
   have := @fictionet_layer_ip.Counted.v6.message_of.down
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.v6.echo.down
   unfold fictionet_layer_ip.v6.echo_whole v6.echo_whole
   count_walk

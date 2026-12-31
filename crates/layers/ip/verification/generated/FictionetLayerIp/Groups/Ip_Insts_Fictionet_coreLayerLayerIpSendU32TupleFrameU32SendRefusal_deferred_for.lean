@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Retry
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front
+public import FictionetLayerIp.Groups.Host_front
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
 public section
@@ -47,7 +47,7 @@ def
   let self1 ←
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
       memoryMemoryInst self now
-  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+  let o ← Host.front memoryMemoryInst self1.host
   match o with
   | none => ok self1
   | some unit =>

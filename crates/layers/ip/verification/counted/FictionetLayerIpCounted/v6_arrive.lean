@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v6_arrive
 import all FictionetLayerIp.Groups.v6_arrive
-public import FictionetLayerIpCounted.Host_settle_owed
+public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.v6_Host_for_us6_loop
 public import FictionetLayerIpCounted.v6_Problem
@@ -83,19 +83,13 @@ def v6.arrive
           | core.result.Result.Err _ =>
             _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
         | some problem =>
-          if ip.host.icmp.len >= ip.host.icmp.count
+          let (b2, h) ← Host.room_for_answer memoryMemoryInst ip.host now
+          if b2
           then
-            let h ← Host.settle_owed memoryMemoryInst ip.host now
-            if h.icmp.len >= h.icmp.count
-            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h })
-            else
-              let (now1, h1) ← Host.tick memoryMemoryInst h now
-              let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
-          else
-            let (now1, h) ← Host.tick memoryMemoryInst ip.host now
-            let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
-            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+            let (now1, h1) ← Host.tick memoryMemoryInst h now
+            let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
     else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
 
@@ -120,7 +114,7 @@ theorem v6.arrive.up
   have := @fictionet_layer_ip.Counted.v6.problem_of.up
   have := @fictionet_layer_ip.Counted.v6.deliver.up
   have := @fictionet_layer_ip.Counted.v6.gather.up
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.Host.tick.up
   have := @fictionet_layer_ip.Counted.v6.parameter.up
   unfold fictionet_layer_ip.v6.arrive v6.arrive
@@ -147,7 +141,7 @@ theorem v6.arrive.down
   have := @fictionet_layer_ip.Counted.v6.problem_of.down
   have := @fictionet_layer_ip.Counted.v6.deliver.down
   have := @fictionet_layer_ip.Counted.v6.gather.down
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.Host.tick.down
   have := @fictionet_layer_ip.Counted.v6.parameter.down
   unfold fictionet_layer_ip.v6.arrive v6.arrive

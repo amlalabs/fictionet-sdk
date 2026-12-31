@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v6_keep
 import all FictionetLayerIp.Groups.v6_keep
 public import FictionetLayerIpCounted.Ip_expire_key
+public import FictionetLayerIpCounted.Ip_unplaced
 public import FictionetLayerIpCounted.reasm_Overlaps
 public import FictionetLayerIpCounted.reasm_Placed
 public import FictionetLayerIpCounted.v4_slot_for
@@ -47,34 +48,40 @@ def v6.keep
                 then _root_.Counted.C.pure now
                 else _root_.Counted.C.pure ip.host.now
     let ip1 ← Ip.expire_key memoryMemoryInst ip key eff
-    let («at», r) ←
-      v4.slot_for memoryMemoryInst ip1.reasm key eff v6.REASSEMBLY_MS
-    if «at» = r.count
-    then
-      _root_.Counted.C.pure (none, { ip1 with host := { ip1.host with now := eff }, reasm := r })
+    let b ← Ip.unplaced memoryMemoryInst ip1 key
+    if b
+    then _root_.Counted.C.pure (none, ip1)
     else
-      let i ← _root_.Counted.lift (lift (UScalar.cast .Usize f.offset))
-      let start ← _root_.Counted.lift (i * 8#usize)
-      let i1 ← _root_.Counted.lift (at_f + 8#usize)
-      let data ←
-        _root_.Counted.lift (core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
-          { start := i1, «end» := h.end })
-      let (placed, r1) ←
-        reasm.Reassembly.place memoryMemoryInst r «at» start data
-          reasm.Overlaps.Refused
-      let head ←
-        _root_.Counted.lift (core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-          { «end» := i1 })
-      let (b, r2) ← v6.join memoryMemoryInst r1 «at» placed f h cast head
-      if b
+      let («at», r) ←
+        v4.slot_for memoryMemoryInst ip1.reasm key eff v6.REASSEMBLY_MS
+      if «at» = r.count
       then
-        _root_.Counted.C.pure (some «at»,
-          { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
-      else
         _root_.Counted.C.pure (none,
-          { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
+          { ip1 with host := { ip1.host with now := eff }, reasm := r })
+      else
+        let i ← _root_.Counted.lift (lift (UScalar.cast .Usize f.offset))
+        let start ← _root_.Counted.lift (i * 8#usize)
+        let i1 ← _root_.Counted.lift (at_f + 8#usize)
+        let data ←
+          _root_.Counted.lift (core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := i1, «end» := h.end })
+        let (placed, r1) ←
+          reasm.Reassembly.place memoryMemoryInst r «at» start data
+            reasm.Overlaps.Refused
+        let head ←
+          _root_.Counted.lift (core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+            { «end» := i1 })
+        let (b1, r2) ←
+          v6.join memoryMemoryInst r1 «at» placed f h cast head
+        if b1
+        then
+          _root_.Counted.C.pure (some «at»,
+            { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
+        else
+          _root_.Counted.C.pure (none,
+            { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
 
 theorem v6.keep.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -93,6 +100,7 @@ theorem v6.keep.up
     Up (fictionet_layer_ip.v6.keep memoryMemoryInst ip now cast p h at_f) (v6.keep memoryMemoryInst ip now cast p h at_f) := by
   have := @fictionet_layer_ip.Counted.v6.fragment_of.up
   have := @fictionet_layer_ip.Counted.Ip.expire_key.up
+  have := @fictionet_layer_ip.Counted.Ip.unplaced.up
   have := @fictionet_layer_ip.Counted.v4.slot_for.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.place.up
   have := @fictionet_layer_ip.Counted.v6.join.up
@@ -116,6 +124,7 @@ theorem v6.keep.down
     Down (fictionet_layer_ip.v6.keep memoryMemoryInst ip now cast p h at_f) (v6.keep memoryMemoryInst ip now cast p h at_f) := by
   have := @fictionet_layer_ip.Counted.v6.fragment_of.down
   have := @fictionet_layer_ip.Counted.Ip.expire_key.down
+  have := @fictionet_layer_ip.Counted.Ip.unplaced.down
   have := @fictionet_layer_ip.Counted.v4.slot_for.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.place.down
   have := @fictionet_layer_ip.Counted.v6.join.down

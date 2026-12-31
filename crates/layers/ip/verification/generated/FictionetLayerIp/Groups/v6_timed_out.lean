@@ -66,7 +66,8 @@ def v6.timed_out
       (Array.make 3#usize [ invoking, s, tail ])
       {
         error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
-        group := false
+        group := false,
+        timeout := true
       }
   | some p =>
     let (i1, upper) := p
@@ -84,7 +85,8 @@ def v6.timed_out
             (Array.make 3#usize [ invoking, s, tail ])
             {
               error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
-              group := false
+              group := false,
+              timeout := true
             }
       else
         let s ← lift (Array.to_slice slot.zero_quote)
@@ -92,7 +94,8 @@ def v6.timed_out
           (Array.make 3#usize [ invoking, s, tail ])
           {
             error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
-            group := false
+            group := false,
+            timeout := true
           }
     | _ =>
       let s ← lift (Array.to_slice slot.zero_quote)
@@ -100,7 +103,8 @@ def v6.timed_out
         (Array.make 3#usize [ invoking, s, tail ])
         {
           error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
-          group := false
+          group := false,
+          timeout := true
         }
 
 end fictionet_layer_ip

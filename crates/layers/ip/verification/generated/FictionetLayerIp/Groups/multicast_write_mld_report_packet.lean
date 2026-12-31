@@ -6,10 +6,10 @@ public import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
 public import FictionetProtoIp.Groups.ipv6_write
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.multicast_is_reportable_group6
-public import FictionetLayerIp.Groups.multicast_MLD_HOP_BY_HOP
-public import FictionetLayerIp.Groups.multicast_valid_mld_report_source
 public import FictionetLayerIp.Groups.multicast_MLD_REPORT_AT
 public import FictionetLayerIp.Groups.mld_SINGLE_REPORT_LEN
+public import FictionetLayerIp.Groups.multicast_MLD_HOP_BY_HOP
+public import FictionetLayerIp.Groups.multicast_valid_mld_report_source
 public import FictionetLayerIp.Groups.mld_RecordType
 public import FictionetLayerIp.Groups.mld_V2_REPORT_TYPE
 public section

@@ -3,8 +3,8 @@ module
 public import FictionetLayerIp.Groups.v4_icmp
 import all FictionetLayerIp.Groups.v4_icmp
 public import FictionetCodecCounted.checksum_internet
+public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.Host_set_now
-public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_echo
@@ -74,37 +74,14 @@ def v4.icmp
           | v4.Cast4.Acquiring => _root_.Counted.C.pure false
         if b
         then
-          if host.icmp.len >= host.icmp.count
+          let (b1, host1) ← Host.room_for_answer memoryMemoryInst host now
+          if b1
           then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len >= host1.icmp.count
-            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else _root_.Counted.C.pure host2
-              let i2 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
-              let i3 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
-              let i4 ←
-                _root_.Counted.lift (lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i2, i3 ])))
-              let i5 ← _root_.Counted.lift (Slice.index_usize message 6#usize)
-              let i6 ← _root_.Counted.lift (Slice.index_usize message 7#usize)
-              let i7 ←
-                _root_.Counted.lift (lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i5, i6 ])))
-              let host4 ←
-                v4.echo memoryMemoryInst host3 h
-                  { identifier := i4, sequence := i7 } d
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else _root_.Counted.C.pure host1
+            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+            let host3 ←
+              if host2.routes4_len != 0#usize
+              then Host.set_now memoryMemoryInst host2 now1
+              else _root_.Counted.C.pure host2
             let i2 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
             let i3 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
             let i4 ←
@@ -113,10 +90,11 @@ def v4.icmp
             let i6 ← _root_.Counted.lift (Slice.index_usize message 7#usize)
             let i7 ←
               _root_.Counted.lift (lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i5, i6 ])))
-            let host3 ←
-              v4.echo memoryMemoryInst host2 h
+            let host4 ←
+              v4.echo memoryMemoryInst host3 h
                 { identifier := i4, sequence := i7 } d
-            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host3)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host4)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           if host1.routes4_len != 0#usize
@@ -167,7 +145,7 @@ theorem v4.icmp.up
   have := @fictionet_codec.Counted.checksum.internet.up
   have := @fictionet_layer_ip.Counted.Host.tick.up
   have := @fictionet_layer_ip.Counted.Host.set_now.up
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.v4.echo.up
   have := @fictionet_layer_ip.Counted.v4.handle_redirect.up
   have := @fictionet_layer_ip.Counted.v4.quoted.up
@@ -192,7 +170,7 @@ theorem v4.icmp.down
   have := @fictionet_codec.Counted.checksum.internet.down
   have := @fictionet_layer_ip.Counted.Host.tick.down
   have := @fictionet_layer_ip.Counted.Host.set_now.down
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.v4.echo.down
   have := @fictionet_layer_ip.Counted.v4.handle_redirect.down
   have := @fictionet_layer_ip.Counted.v4.quoted.down

@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Retry
 public import FictionetCore.Groups.layer_call_time
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front
 public import FictionetLayerIp.Groups.icmp_same_hop
+public import FictionetLayerIp.Groups.Host_front
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +41,7 @@ def Ip.ready
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) :
   Result Bool
   := do
-  let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
+  let o ← Host.front memoryMemoryInst self.host
   match o with
   | none => ok false
   | some unit =>

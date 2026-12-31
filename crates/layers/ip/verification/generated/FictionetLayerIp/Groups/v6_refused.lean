@@ -74,7 +74,8 @@ def v6.refused
         let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
         let s2 ← lift (Array.to_slice (Std.Array.empty Std.U8))
         v6.report memoryMemoryInst host now cast
-          (Array.make 3#usize [ s, s1, s2 ]) { error, group := false }
+          (Array.make 3#usize [ s, s1, s2 ])
+          { error, group := false, timeout := false }
     | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok host
     | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok host
     | fictionet_proto_ip.ipv6.Tail.Fragment _ => ok host

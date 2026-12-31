@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_free
 public import FictionetLayerIp.Groups.Ip_expire_key
+public import FictionetLayerIp.Groups.Ip_unplaced
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.v6_fragment_of
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
@@ -74,24 +75,28 @@ def v6.nested
       reasm.Reassembly.position memoryMemoryInst ip.reasm «at» data_at
     let r ← reasm.Reassembly.free memoryMemoryInst ip.reasm «at»
     let ip1 ← Ip.expire_key memoryMemoryInst { ip with reasm := r } key now
-    let («to», r1) ←
-      v4.slot_for memoryMemoryInst ip1.reasm key now v6.REASSEMBLY_MS
-    if «to» = r1.count
-    then ok (none, { ip1 with reasm := r1 })
+    let b ← Ip.unplaced memoryMemoryInst ip1 key
+    if b
+    then ok (none, ip1)
     else
-      let i ← lift (UScalar.cast .Usize f.offset)
-      let start ← i * 8#usize
-      let i1 ← h.end - data_at
-      let (placed, r2) ←
-        reasm.Reassembly.bring memoryMemoryInst r1 «to» start «from» i1
-      let head1 := index_mut_back s2
-      let s3 ←
-        core.array.Array.index (core.ops.index.IndexSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) head1
-          { «end» := data_at }
-      let (b, r3) ← v6.join memoryMemoryInst r2 «to» placed f h cast s3
-      if b
-      then ok (some «to», { ip1 with reasm := r3 })
-      else ok (none, { ip1 with reasm := r3 })
+      let («to», r1) ←
+        v4.slot_for memoryMemoryInst ip1.reasm key now v6.REASSEMBLY_MS
+      if «to» = r1.count
+      then ok (none, { ip1 with reasm := r1 })
+      else
+        let i ← lift (UScalar.cast .Usize f.offset)
+        let start ← i * 8#usize
+        let i1 ← h.end - data_at
+        let (placed, r2) ←
+          reasm.Reassembly.bring memoryMemoryInst r1 «to» start «from» i1
+        let head1 := index_mut_back s2
+        let s3 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) head1
+            { «end» := data_at }
+        let (b1, r3) ← v6.join memoryMemoryInst r2 «to» placed f h cast s3
+        if b1
+        then ok (some «to», { ip1 with reasm := r3 })
+        else ok (none, { ip1 with reasm := r3 })
 
 end fictionet_layer_ip

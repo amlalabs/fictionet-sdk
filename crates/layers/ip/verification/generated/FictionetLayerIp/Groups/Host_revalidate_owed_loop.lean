@@ -11,6 +11,7 @@ public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
+public import FictionetLayerIp.Groups.reports_GroupReport
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_revalidated_owed_hop
 public section
@@ -56,14 +57,15 @@ def Host.revalidate_owed_loop
   (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U8) (b : Bool) (i14 : Std.U32)
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
-  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (gr : reports.GroupReports) (t5 : Clause0_PathMtu6)
+  (p2 : (Std.Usize × Std.Usize)) (b1 : Bool) (b2 : Bool)
+  (i18 : id4.Identifications) (i19 : id6.Identifications) (i20 : Std.U32)
+  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (family : reasm.Version) (now : Std.U64) (kept : Std.Usize)
   (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := do
   if index < i2.len
   then
@@ -106,6 +108,7 @@ def Host.revalidate_owed_loop
           groups6_len := i17,
           groups4 := a,
           groups6 := a1,
+          reports := gr,
           pmtu6 := t5,
           path_mtu_entries := p2,
           has_pmtu4 := b1,
@@ -123,8 +126,8 @@ def Host.revalidate_owed_loop
     | none =>
       let index1 ← index + 1#usize
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index1
+        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 gr t5 p2
+        b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
       let i21 ←
@@ -141,9 +144,9 @@ def Host.revalidate_owed_loop
       let t7 := as_mut_back s2
       Host.revalidate_owed_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i21 with queue := t7 } p1 i3 i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13
-        b i14 i15 i16 i17 a a1 t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family
+        b i14 i15 i16 i17 a a1 gr t5 p2 b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 family
         now kept1 index1
-  else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
+  else ok (i2.queue, i2.bytes, i2.count, i2.most, i2.size, i2.start, kept)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::revalidate_owed]:
@@ -167,7 +170,7 @@ def Host.revalidate_owed
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let now1 ← lift (core.cmp.impls.OrdU64.max now self.now)
-  let (t, t1, i, i1, i2, kept) ←
+  let (t, t1, i, i1, i2, i3, kept) ←
     Host.revalidate_owed_loop memoryMemoryInst self.config self.v4 self.v4_len
       self.v6 self.v6_len self.last4 self.last6 self.limit self.limit4
       self.icmp self.payload_max self.routes4_len self.routes6_len
@@ -175,10 +178,10 @@ def Host.revalidate_owed
       self.routes4 self.routes6 self.want_wake self.redirect4_src
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
-      self.acquiring4 self.pmtu4 self.address_limits self.route_limits family
-      now1 0#usize 0#usize
+      self.groups4 self.groups6 self.reports self.pmtu6 self.path_mtu_entries
+      self.has_pmtu4 self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6
+      self.six self.acquiring4 self.pmtu4 self.address_limits self.route_limits
+      family now1 0#usize 0#usize
   ok
     {
       self
@@ -188,8 +191,9 @@ def Host.revalidate_owed
             queue := t,
             bytes := t1,
             count := i,
-            size := i1,
-            start := i2,
+            most := i1,
+            size := i2,
+            start := i3,
             len := kept
           }
     }

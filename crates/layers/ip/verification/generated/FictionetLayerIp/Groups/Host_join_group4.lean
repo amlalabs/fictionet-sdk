@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.reports_GroupReports_left4_loop
+public import FictionetLayerIp.Groups.multicast_GROUPS
 public import FictionetLayerIp.Groups.multicast_join_group4
+public import FictionetLayerIp.Groups.Host_has_group4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,9 +43,23 @@ def Host.join_group4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups4)
-  let (b, s1, i) ← multicast.join_group4 s self.groups4_len group
-  let a := to_slice_mut_back s1
-  ok (b, { self with groups4_len := i, groups4 := a })
+  let b ← Host.has_group4 memoryMemoryInst self group
+  if b
+  then
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups4)
+    let (b1, s1, i) ← multicast.join_group4 s self.groups4_len group
+    let a := to_slice_mut_back s1
+    ok (b1, { self with groups4_len := i, groups4 := a })
+  else
+    let i ← reports.GroupReports.left4 self.reports group
+    let i1 ← self.groups4_len + i
+    let i2 ← reports.REPORTED
+    if i1 >= i2
+    then ok (false, self)
+    else
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups4)
+      let (b1, s1, i3) ← multicast.join_group4 s self.groups4_len group
+      let a := to_slice_mut_back s1
+      ok (b1, { self with groups4_len := i3, groups4 := a })
 
 end fictionet_layer_ip

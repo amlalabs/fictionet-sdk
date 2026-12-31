@@ -4,7 +4,7 @@ public import FictionetLayerIp.Groups.v4_report
 import all FictionetLayerIp.Groups.v4_report
 public import FictionetCoreCounted.addresses_Address_v4
 public import FictionetLayerIpCounted.Host_next_hop4_for
-public import FictionetLayerIpCounted.Host_room_for_error
+public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.icmp_Limit_take
 public import FictionetLayerIpCounted.v4_Host_addressed4_from_loop
 public import FictionetLayerIpCounted.v4_ICMP
@@ -79,7 +79,7 @@ def v4.report
           match hop with
           | none => _root_.Counted.C.pure host1
           | some hop1 =>
-            let (b2, host2) ← Host.room_for_error memoryMemoryInst host1 now
+            let (b2, host2) ← Host.room_for_answer memoryMemoryInst host1 now
             if b2
             then
               let (host3, allowed) ←
@@ -109,7 +109,7 @@ def v4.report
         match hop with
         | none => _root_.Counted.C.pure host1
         | some hop1 =>
-          let (b1, host2) ← Host.room_for_error memoryMemoryInst host1 now
+          let (b1, host2) ← Host.room_for_answer memoryMemoryInst host1 now
           if b1
           then
             let (host3, allowed) ←
@@ -149,7 +149,7 @@ theorem v4.report.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
   have := @fictionet_core.Counted.addresses.Address.v4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
-  have := @fictionet_layer_ip.Counted.Host.room_for_error.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.up
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
   have := @fictionet_layer_ip.Counted.v4.reply_to.up
@@ -177,7 +177,7 @@ theorem v4.report.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
   have := @fictionet_core.Counted.addresses.Address.v4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
-  have := @fictionet_layer_ip.Counted.Host.room_for_error.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.down
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
   have := @fictionet_layer_ip.Counted.v4.reply_to.down

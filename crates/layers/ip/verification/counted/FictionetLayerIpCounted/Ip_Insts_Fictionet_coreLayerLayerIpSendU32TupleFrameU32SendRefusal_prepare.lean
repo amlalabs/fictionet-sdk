@@ -3,12 +3,12 @@ module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
 public import FictionetCoreCounted.layer_call_time
+public import FictionetLayerIpCounted.Host_front
 public import FictionetLayerIpCounted.Host_path_mtu_clock
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIpCounted.Ip_expire_loop
-public import FictionetLayerIpCounted.icmp_Icmp_front
 public import FictionetLayerIpCounted.icmp_same_hop
 public import FictionetLayerIpCounted.reasm_Reassembly_wake
 public import CoreProofs.Lemmas.CountedBound
@@ -83,7 +83,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else _root_.Counted.C.pure { self with host := h2 }
     else _root_.Counted.C.pure { self with host := h2 }
-  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+  let o ← Host.front memoryMemoryInst self1.host
   match o with
   | none => _root_.Counted.C.pure (none, self1)
   | some unit =>
@@ -133,7 +133,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
   have := @fictionet_layer_ip.Counted.Host.settle_owed.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
   have := @fictionet_layer_ip.Counted.Ip.expire.up
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.up
+  have := @fictionet_layer_ip.Counted.Host.front.up
   have := @fictionet_layer_ip.Counted.icmp.same_hop.up
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -158,7 +158,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
   have := @fictionet_layer_ip.Counted.Host.settle_owed.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
   have := @fictionet_layer_ip.Counted.Ip.expire.down
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.down
+  have := @fictionet_layer_ip.Counted.Host.front.down
   have := @fictionet_layer_ip.Counted.icmp.same_hop.down
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare

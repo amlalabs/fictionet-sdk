@@ -33,6 +33,7 @@ namespace fictionet_layer_ip
     Source: 'crates/layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Limits.new (data_max : Std.Usize) : Result memory.Limits := do
+  let i ← icmp.QUEUE + reasm.SLOTS
   ok
     {
       addresses4 := ADDRESSES,
@@ -42,7 +43,7 @@ def memory.Limits.new (data_max : Std.Usize) : Result memory.Limits := do
       path_mtu_entries := (PMTU4_SLOTS, PMTU6_SLOTS),
       slots := reasm.SLOTS,
       data_max,
-      messages := icmp.QUEUE
+      messages := i
     }
 
 end fictionet_layer_ip

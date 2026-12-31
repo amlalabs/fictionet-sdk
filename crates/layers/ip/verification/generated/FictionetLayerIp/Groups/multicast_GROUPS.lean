@@ -23,4 +23,10 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[global_simps, irreducible] def multicast.GROUPS : Std.Usize := 8#usize
 
+/-- [fictionet_layer_ip::reports::REPORTED]
+    Source: 'crates/layers/ip/src/reports.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def reports.REPORTED : Result Std.Usize := 2#usize * multicast.GROUPS
+
 end fictionet_layer_ip

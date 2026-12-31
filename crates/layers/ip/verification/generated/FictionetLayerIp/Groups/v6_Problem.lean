@@ -110,7 +110,8 @@ def v6.parameter
             (fictionet_proto_ip.icmp.Message.V6ParameterProblem
               problem.code
               problem.pointer),
-          group := problem.group
+          group := problem.group,
+          timeout := false
         }
     | some p1 =>
       let (i, upper) := p1
@@ -132,7 +133,8 @@ def v6.parameter
                   (fictionet_proto_ip.icmp.Message.V6ParameterProblem
                     problem.code
                     problem.pointer),
-                group := problem.group
+                group := problem.group,
+                timeout := false
               }
         else
           let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
@@ -144,7 +146,8 @@ def v6.parameter
                 (fictionet_proto_ip.icmp.Message.V6ParameterProblem
                   problem.code
                   problem.pointer),
-              group := problem.group
+              group := problem.group,
+              timeout := false
             }
       | _ =>
         let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
@@ -156,7 +159,8 @@ def v6.parameter
               (fictionet_proto_ip.icmp.Message.V6ParameterProblem
                 problem.code
                 problem.pointer),
-            group := problem.group
+            group := problem.group,
+            timeout := false
           }
 
 end fictionet_layer_ip

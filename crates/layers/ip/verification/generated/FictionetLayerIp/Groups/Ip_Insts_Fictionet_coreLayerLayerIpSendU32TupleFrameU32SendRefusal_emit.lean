@@ -5,8 +5,11 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_pop_into
 public import FictionetLayerIp.Groups.id4_Identifications_left
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.reports_GroupReports_first
+public import FictionetLayerIp.Groups.Host_write_report
 public import FictionetLayerIp.Groups.Host_identification_lifetime
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reports_GroupReports_drop_first_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,9 +48,16 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
   := do
   let (_, h) ← Host.tick memoryMemoryInst self.host now
-  let lifetime ← Host.identification_lifetime memoryMemoryInst h
-  let i ← id4.Identifications.left h.ident4 h.now lifetime
-  let (i1, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
-  ok ({ self with host := { h with icmp := i1, ident4 := i } }, out1)
+  let o ← reports.GroupReports.first h.reports
+  match o with
+  | none =>
+    let lifetime ← Host.identification_lifetime memoryMemoryInst h
+    let i ← id4.Identifications.left h.ident4 h.now lifetime
+    let (i1, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
+    ok ({ self with host := { h with icmp := i1, ident4 := i } }, out1)
+  | some report =>
+    let out1 ← Host.write_report memoryMemoryInst h report out
+    let gr ← reports.GroupReports.drop_first h.reports
+    ok ({ self with host := { h with reports := gr } }, out1)
 
 end fictionet_layer_ip

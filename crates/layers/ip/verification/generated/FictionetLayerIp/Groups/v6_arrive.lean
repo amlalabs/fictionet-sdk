@@ -12,7 +12,7 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIp.Groups.v6_source_ok
 public import FictionetLayerIp.Groups.v6_Host_for_us6_loop
@@ -99,19 +99,13 @@ def v6.arrive
           | core.result.Result.Err _ =>
             ok (fictionet_core.layer.Arrival.Done, ip)
         | some problem =>
-          if ip.host.icmp.len >= ip.host.icmp.count
+          let (b2, h) ← Host.room_for_answer memoryMemoryInst ip.host now
+          if b2
           then
-            let h ← Host.settle_owed memoryMemoryInst ip.host now
-            if h.icmp.len >= h.icmp.count
-            then ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
-            else
-              let (now1, h1) ← Host.tick memoryMemoryInst h now
-              let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
-              ok (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
-          else
-            let (now1, h) ← Host.tick memoryMemoryInst ip.host now
-            let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
-            ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+            let (now1, h1) ← Host.tick memoryMemoryInst h now
+            let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
+            ok (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
+          else ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

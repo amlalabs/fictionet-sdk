@@ -27,8 +27,11 @@ def v6.Report6.Insts.CoreCmpPartialEqReport6.eq
   (self : v6.Report6) (other : v6.Report6) : Result Bool := do
   if self.group = other.group
   then
-    fictionet_proto_ip.icmp.Message.Insts.CoreCmpPartialEqMessage.eq 
-      self.error other.error
+    if self.timeout = other.timeout
+    then
+      fictionet_proto_ip.icmp.Message.Insts.CoreCmpPartialEqMessage.eq
+        self.error other.error
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_layer_ip::v6::{impl core::cmp::PartialEq<fictionet_layer_ip::v6::Report6> for fictionet_layer_ip::v6::Report6}]

@@ -10,9 +10,10 @@ public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp_is_full
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIp.Groups.v6_asks_echo
@@ -67,18 +68,21 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        let asks ←
-          if host.icmp.len >= host.icmp.count
-          then v6.asks_echo h «at» d
-          else ok false
-        if asks
+        let b ← icmp.Icmp.is_full memoryMemoryInst host.icmp
+        if b
         then
-          let host1 ← Host.settle_owed memoryMemoryInst host now
-          if host1.icmp.len >= host1.icmp.count
-          then ok (fictionet_core.layer.Arrival.Done, host1)
+          let b1 ← v6.asks_echo h «at» d
+          if b1
+          then
+            let (b2, host1) ← Host.room_for_answer memoryMemoryInst host now
+            if b2
+            then
+              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+              v6.icmp memoryMemoryInst host2 now1 fragments d
+            else ok (fictionet_core.layer.Arrival.Done, host1)
           else
-            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-            v6.icmp memoryMemoryInst host2 now1 fragments d
+            let (now1, host1) ← Host.tick memoryMemoryInst host now
+            v6.icmp memoryMemoryInst host1 now1 fragments d
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           v6.icmp memoryMemoryInst host1 now1 fragments d

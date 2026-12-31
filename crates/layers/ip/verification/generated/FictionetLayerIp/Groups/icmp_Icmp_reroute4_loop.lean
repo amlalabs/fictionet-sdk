@@ -42,7 +42,7 @@ def icmp.Icmp.reroute4_loop
   (destination : Std.U32) (tos : Std.U8) (gateway : Std.U32)
   (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := do
   if index < self.len
   then
@@ -76,7 +76,9 @@ def icmp.Icmp.reroute4_loop
       let index1 ← index + 1#usize
       icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
         gateway index1
-  else ok (self.queue, self.bytes, self.count, self.size, self.start, self.len)
+  else
+    ok (self.queue, self.bytes, self.count, self.most, self.size, self.start,
+      self.len)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::reroute4]:
@@ -99,10 +101,18 @@ def icmp.Icmp.reroute4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (t, t1, i, i1, i2, i3) ←
+  let (t, t1, i, i1, i2, i3, i4) ←
     icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
       gateway 0#usize
   ok
-    { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 }
+    {
+      queue := t,
+      bytes := t1,
+      count := i,
+      most := i1,
+      size := i2,
+      start := i3,
+      len := i4
+    }
 
 end fictionet_layer_ip

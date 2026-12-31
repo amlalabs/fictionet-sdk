@@ -30,7 +30,7 @@ def memory.limits_valid
   then ok false
   else
     let i ← core.num.Usize.MAX / 2#usize
-    if (limits.messages = 0#usize) || (limits.messages > i)
+    if (limits.messages <= limits.slots) || (limits.messages > i)
     then ok false
     else memory.reassembles limits mtu
 

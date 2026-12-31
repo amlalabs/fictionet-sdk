@@ -2,8 +2,9 @@
 module
 public import FictionetLayerIp.Groups.v6_deliver
 import all FictionetLayerIp.Groups.v6_deliver
-public import FictionetLayerIpCounted.Host_settle_owed
+public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.Host_tick
+public import FictionetLayerIpCounted.icmp_Icmp_is_full
 public import FictionetLayerIpCounted.v6_asks_echo
 public import FictionetLayerIpCounted.v6_icmp
 public import FictionetLayerIpCounted.v6_transport
@@ -51,18 +52,21 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        let asks ←
-          if host.icmp.len >= host.icmp.count
-          then v6.asks_echo h «at» d
-          else _root_.Counted.C.pure false
-        if asks
+        let b ← icmp.Icmp.is_full memoryMemoryInst host.icmp
+        if b
         then
-          let host1 ← Host.settle_owed memoryMemoryInst host now
-          if host1.icmp.len >= host1.icmp.count
-          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
+          let b1 ← v6.asks_echo h «at» d
+          if b1
+          then
+            let (b2, host1) ← Host.room_for_answer memoryMemoryInst host now
+            if b2
+            then
+              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+              v6.icmp memoryMemoryInst host2 now1 fragments d
+            else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
           else
-            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-            v6.icmp memoryMemoryInst host2 now1 fragments d
+            let (now1, host1) ← Host.tick memoryMemoryInst host now
+            v6.icmp memoryMemoryInst host1 now1 fragments d
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           v6.icmp memoryMemoryInst host1 now1 fragments d
@@ -92,8 +96,9 @@ theorem v6.deliver.up
   (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8)  :
     Up (fictionet_layer_ip.v6.deliver memoryMemoryInst host now h link fragments d) (v6.deliver memoryMemoryInst host now h link fragments d) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.is_full.up
   have := @fictionet_layer_ip.Counted.v6.asks_echo.up
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.up
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.up
   have := @fictionet_layer_ip.Counted.Host.tick.up
   have := @fictionet_layer_ip.Counted.v6.icmp.up
   have := @fictionet_layer_ip.Counted.v6.transport.up
@@ -116,8 +121,9 @@ theorem v6.deliver.down
   (link : fictionet_interface_packets.LinkCast) (fragments : Bool)
   (d : Slice Std.U8)  :
     Down (fictionet_layer_ip.v6.deliver memoryMemoryInst host now h link fragments d) (v6.deliver memoryMemoryInst host now h link fragments d) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.is_full.down
   have := @fictionet_layer_ip.Counted.v6.asks_echo.down
-  have := @fictionet_layer_ip.Counted.Host.settle_owed.down
+  have := @fictionet_layer_ip.Counted.Host.room_for_answer.down
   have := @fictionet_layer_ip.Counted.Host.tick.down
   have := @fictionet_layer_ip.Counted.v6.icmp.down
   have := @fictionet_layer_ip.Counted.v6.transport.down

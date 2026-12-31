@@ -29,6 +29,7 @@ def icmp.Icmp.new
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
+  let i ← _root_.Counted.lift (layout.messages - layout.slots)
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue)
   let s1 ←
@@ -39,6 +40,7 @@ def icmp.Icmp.new
       queue := queue1,
       bytes,
       count := layout.messages,
+      most := i,
       size := layout.message_bytes,
       start := 0#usize,
       len := 0#usize

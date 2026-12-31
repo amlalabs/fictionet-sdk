@@ -30,7 +30,7 @@ def icmp.Icmp.take_into_loop
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (next : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := counted_do
   if next < self.len
   then
@@ -41,7 +41,9 @@ def icmp.Icmp.take_into_loop
     let self1 ← icmp.Icmp.move_message memoryMemoryInst self «from» «to»
     let next1 ← _root_.Counted.lift (next + 1#usize)
     icmp.Icmp.take_into_loop memoryMemoryInst self1 next1
-  else _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.size, self.start, self.len)
+  else
+    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.size, self.start,
+      self.len)
 partial_fixpoint
 
 def icmp.Icmp.take_into
@@ -73,17 +75,18 @@ def icmp.Icmp.take_into
       then _root_.Counted.copy_from_slice core.marker.CopyU8 out message
       else _root_.Counted.C.pure out
     let next ← _root_.Counted.lift (i + 1#usize)
-    let (t, t1, i3, i4, i5, i6) ←
+    let (t, t1, i3, i4, i5, i6, i7) ←
       icmp.Icmp.take_into_loop memoryMemoryInst self next
-    let i7 ← _root_.Counted.lift (i6 - 1#usize)
+    let i8 ← _root_.Counted.lift (i7 - 1#usize)
     _root_.Counted.C.pure
       ({
          queue := t,
          bytes := t1,
          count := i3,
-         size := i4,
-         start := i5,
-         len := i7
+         most := i4,
+         size := i5,
+         start := i6,
+         len := i8
        }, out1)
 
 theorem icmp.Icmp.take_into_loop.up

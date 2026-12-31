@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.v6_nested
 import all FictionetLayerIp.Groups.v6_nested
 public import FictionetLayerIpCounted.Ip_expire_key
+public import FictionetLayerIpCounted.Ip_unplaced
 public import FictionetLayerIpCounted.reasm_Placed
 public import FictionetLayerIpCounted.reasm_Reassembly_bring
 public import FictionetLayerIpCounted.reasm_Reassembly_free
@@ -65,25 +66,29 @@ def v6.nested
       reasm.Reassembly.position memoryMemoryInst ip.reasm «at» data_at
     let r ← reasm.Reassembly.free memoryMemoryInst ip.reasm «at»
     let ip1 ← Ip.expire_key memoryMemoryInst { ip with reasm := r } key now
-    let («to», r1) ←
-      v4.slot_for memoryMemoryInst ip1.reasm key now v6.REASSEMBLY_MS
-    if «to» = r1.count
-    then _root_.Counted.C.pure (none, { ip1 with reasm := r1 })
+    let b ← Ip.unplaced memoryMemoryInst ip1 key
+    if b
+    then _root_.Counted.C.pure (none, ip1)
     else
-      let i ← _root_.Counted.lift (lift (UScalar.cast .Usize f.offset))
-      let start ← _root_.Counted.lift (i * 8#usize)
-      let i1 ← _root_.Counted.lift (h.end - data_at)
-      let (placed, r2) ←
-        reasm.Reassembly.bring memoryMemoryInst r1 «to» start «from» i1
-      let head1 := index_mut_back s2
-      let s3 ←
-        _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) head1
-          { «end» := data_at })
-      let (b, r3) ← v6.join memoryMemoryInst r2 «to» placed f h cast s3
-      if b
-      then _root_.Counted.C.pure (some «to», { ip1 with reasm := r3 })
-      else _root_.Counted.C.pure (none, { ip1 with reasm := r3 })
+      let («to», r1) ←
+        v4.slot_for memoryMemoryInst ip1.reasm key now v6.REASSEMBLY_MS
+      if «to» = r1.count
+      then _root_.Counted.C.pure (none, { ip1 with reasm := r1 })
+      else
+        let i ← _root_.Counted.lift (lift (UScalar.cast .Usize f.offset))
+        let start ← _root_.Counted.lift (i * 8#usize)
+        let i1 ← _root_.Counted.lift (h.end - data_at)
+        let (placed, r2) ←
+          reasm.Reassembly.bring memoryMemoryInst r1 «to» start «from» i1
+        let head1 := index_mut_back s2
+        let s3 ←
+          _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) head1
+            { «end» := data_at })
+        let (b1, r3) ← v6.join memoryMemoryInst r2 «to» placed f h cast s3
+        if b1
+        then _root_.Counted.C.pure (some «to», { ip1 with reasm := r3 })
+        else _root_.Counted.C.pure (none, { ip1 with reasm := r3 })
 
 theorem v6.nested.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -105,6 +110,7 @@ theorem v6.nested.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.position.up
   have := @fictionet_layer_ip.Counted.Ip.expire_key.up
+  have := @fictionet_layer_ip.Counted.Ip.unplaced.up
   have := @fictionet_layer_ip.Counted.v4.slot_for.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.bring.up
   have := @fictionet_layer_ip.Counted.v6.join.up
@@ -131,6 +137,7 @@ theorem v6.nested.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.free.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.position.down
   have := @fictionet_layer_ip.Counted.Ip.expire_key.down
+  have := @fictionet_layer_ip.Counted.Ip.unplaced.down
   have := @fictionet_layer_ip.Counted.v4.slot_for.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.bring.down
   have := @fictionet_layer_ip.Counted.v6.join.down

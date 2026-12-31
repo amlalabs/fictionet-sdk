@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_emit_mld_report
 public import FictionetLayerIp.Groups.Host_join_group6
+public import FictionetLayerIp.Groups.reports_GroupReport
+public import FictionetLayerIp.Groups.reports_GroupReports_add_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Lookups
 public section
@@ -57,10 +58,11 @@ def Stack.join_group6
       self.ip.host group
   if b
   then
-    let (_, h1) ←
-      fictionet_layer_ip.Host.emit_mld_report
-        fictionet_layer_ipmemoryMemoryInst h group true
-    ok (true, { self with ip := { self.ip with host := h1 } })
+    let gr ←
+      fictionet_layer_ip.reports.GroupReports.add h.reports
+        (fictionet_layer_ip.reports.GroupReport.Join6 group)
+    ok (true,
+      { self with ip := { self.ip with host := { h with reports := gr } } })
   else ok (false, { self with ip := { self.ip with host := h } })
 
 end fictionet_stack

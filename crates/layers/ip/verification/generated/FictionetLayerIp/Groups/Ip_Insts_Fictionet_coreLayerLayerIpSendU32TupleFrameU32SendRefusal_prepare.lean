@@ -6,10 +6,10 @@ public import FictionetCore.Groups.layer_Retry
 public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front
 public import FictionetLayerIp.Groups.icmp_same_hop
 public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
+public import FictionetLayerIp.Groups.Host_front
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
@@ -94,7 +94,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else ok { self with host := h2 }
     else ok { self with host := h2 }
-  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+  let o ← Host.front memoryMemoryInst self1.host
   match o with
   | none => ok (none, self1)
   | some unit =>

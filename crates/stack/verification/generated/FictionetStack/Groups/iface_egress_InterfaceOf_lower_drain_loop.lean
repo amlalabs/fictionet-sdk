@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp_is_full
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_Addressing
@@ -9,6 +10,7 @@ public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.tx_Stack_ip_ready
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,8 +74,26 @@ def iface.egress.InterfaceOf.lower_drain_loop
     ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
       changed)
   | iface.Went.Nothing =>
-    ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
-      changed)
+    let b ←
+      fictionet_layer_ip.icmp.Icmp.is_full fictionet_layer_ipmemoryMemoryInst
+        s.ip.host.icmp
+    if b
+    then
+      let b1 ←
+        tx.Stack.ip_ready fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst s
+      if b1
+      then
+        iface.egress.InterfaceOf.lower_drain_loop
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst deviceDeviceInst device1
+          { self with stack := s } timestamp changed
+      else
+        ok (true, self.now, self.cx, self.changed, self.local_turns, s,
+          device1, changed)
+    else
+      ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
+        changed)
   | iface.Went.Full =>
     ok (false, self.now, self.cx, self.changed, self.local_turns, s, device1,
       changed)

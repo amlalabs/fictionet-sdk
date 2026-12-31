@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.icmp_Icmp_front
 public import FictionetLayerIp.Groups.icmp_same_hop
+public import FictionetLayerIp.Groups.Host_front
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.Ip_wake_deferred
@@ -40,7 +40,8 @@ def Ip.wake_timers
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   Result Std.U64
   := do
-  if self.host.icmp.len > 0#usize
+  let i ← lift (self.host.reports.len ||| self.host.icmp.len)
+  if i != 0#usize
   then
     match self.retry with
     | none =>
@@ -50,7 +51,7 @@ def Ip.wake_timers
       else Ip.wake_deferred memoryMemoryInst self none
     | some p =>
       let (hop, retry) := p
-      let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
+      let o ← Host.front memoryMemoryInst self.host
       match o with
       | none => ok 0#u64
       | some unit =>

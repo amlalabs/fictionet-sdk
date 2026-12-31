@@ -7,7 +7,7 @@ public import FictionetLayerIpCounted.memory_Arenas
 public import FictionetLayerIpCounted.memory_Layout
 public import FictionetLayerIpCounted.memory_Limits
 public import FictionetLayerIpCounted.memory_limits_valid
-public import FictionetLayerIpCounted.multicast_NO_GROUP4
+public import FictionetLayerIpCounted.multicast_NO_GROUP6
 public import FictionetLayerIpCounted.reasm_Reassembly_new_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

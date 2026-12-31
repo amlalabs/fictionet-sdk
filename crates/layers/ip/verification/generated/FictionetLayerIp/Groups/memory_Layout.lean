@@ -55,6 +55,7 @@ def icmp.Icmp.new
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
+  let i ← layout.messages - layout.slots
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue
   let s1 ←
@@ -65,6 +66,7 @@ def icmp.Icmp.new
       queue := queue1,
       bytes,
       count := layout.messages,
+      most := i,
       size := layout.message_bytes,
       start := 0#usize,
       len := 0#usize

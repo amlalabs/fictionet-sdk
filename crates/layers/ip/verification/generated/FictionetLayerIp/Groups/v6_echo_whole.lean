@@ -5,7 +5,7 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_message_of
 public section
@@ -66,11 +66,10 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
-      let host1 ←
-        if host.icmp.len >= host.icmp.count
-        then Host.settle_owed memoryMemoryInst host now
-        else ok host
-      v6.echo memoryMemoryInst host1 h «at» request d
+      let (b, host1) ← Host.room_for_answer memoryMemoryInst host now
+      if b
+      then v6.echo memoryMemoryInst host1 h «at» request d
+      else ok host1
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok host
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok host

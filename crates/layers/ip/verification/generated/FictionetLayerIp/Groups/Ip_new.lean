@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.Config
-public import FictionetLayerIp.Groups.multicast_NO_GROUP4
+public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetLayerIp.Groups.config_valid
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_new_loop

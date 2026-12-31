@@ -10,7 +10,7 @@ public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_echo
 public import FictionetLayerIp.Groups.v4_Cast4
@@ -120,10 +120,6 @@ def v4.reassembled
                   | v4.Cast4.Acquiring => ok false
                 if (kind = 8#u8) && b3
                 then
-                  let h2 ←
-                    if ip.host.icmp.len >= ip.host.icmp.count
-                    then Host.settle_owed memoryMemoryInst ip.host now
-                    else ok ip.host
                   let i3 ← Slice.index_usize message 4#usize
                   let i4 ← Slice.index_usize message 5#usize
                   let i5 ←
@@ -134,8 +130,13 @@ def v4.reassembled
                   let i8 ←
                     lift (core.num.U16.from_be_bytes
                       (Array.make 2#usize [ i6, i7 ]))
-                  v4.echo memoryMemoryInst h2 h1
-                    { identifier := i5, sequence := i8 } s
+                  let (b4, h2) ←
+                    Host.room_for_answer memoryMemoryInst ip.host now
+                  if b4
+                  then
+                    v4.echo memoryMemoryInst h2 h1
+                      { identifier := i5, sequence := i8 } s
+                  else ok h2
                 else
                   if kind = 5#u8
                   then

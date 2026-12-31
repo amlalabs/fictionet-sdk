@@ -5,6 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reports_GroupReports_drop_first_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,7 +43,12 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let i ← icmp.Icmp.pop memoryMemoryInst self.host.icmp
-  ok { self with host := { self.host with icmp := i } }
+  if self.host.reports.len != 0#usize
+  then
+    let gr ← reports.GroupReports.drop_first self.host.reports
+    ok { self with host := { self.host with reports := gr } }
+  else
+    let i ← icmp.Icmp.pop memoryMemoryInst self.host.icmp
+    ok { self with host := { self.host with icmp := i } }
 
 end fictionet_layer_ip

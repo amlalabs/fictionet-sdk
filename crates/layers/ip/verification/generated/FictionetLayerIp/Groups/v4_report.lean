@@ -8,7 +8,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit_take
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_room_for_error
+public import FictionetLayerIp.Groups.Host_room_for_answer
 public import FictionetLayerIp.Groups.Host_next_hop4_for
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_may_report4
@@ -89,7 +89,7 @@ def v4.report
           match hop with
           | none => ok host1
           | some hop1 =>
-            let (b2, host2) ← Host.room_for_error memoryMemoryInst host1 now
+            let (b2, host2) ← Host.room_for_answer memoryMemoryInst host1 now
             if b2
             then
               let (host3, allowed) ←
@@ -119,7 +119,7 @@ def v4.report
         match hop with
         | none => ok host1
         | some hop1 =>
-          let (b1, host2) ← Host.room_for_error memoryMemoryInst host1 now
+          let (b1, host2) ← Host.room_for_answer memoryMemoryInst host1 now
           if b1
           then
             let (host3, allowed) ←

@@ -137,6 +137,7 @@ public import FictionetStack.Groups.tx_Stack_emit_local_udp_into
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_udp
 public import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 public import FictionetStack.Groups.iface_egress_InterfaceOf_udp_turn_loop
+public import FictionetStack.Groups.tx_Stack_ip_ready
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now

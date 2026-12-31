@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
+public import FictionetLayerIp.Groups.reports_GroupReport
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_route4_at
 public section
@@ -55,9 +56,10 @@ def Host.next_hop4_v4_at_loop
   (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U8) (b : Bool) (i14 : Std.U32)
   (i15 : Std.U32) (i16 : Std.Usize) (i17 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i18 : id4.Identifications) (i19 : id6.Identifications)
-  (i20 : Std.U32) (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (gr : reports.GroupReports) (t5 : Clause0_PathMtu6)
+  (p2 : (Std.Usize × Std.Usize)) (b1 : Bool) (b2 : Bool)
+  (i18 : id4.Identifications) (i19 : id6.Identifications) (i20 : Std.U32)
+  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U32) (now : Std.U64) (addresses : Slice Cidr4)
   («at» : Std.Usize) :
@@ -74,8 +76,8 @@ def Host.next_hop4_v4_at_loop
     else
       let at1 ← «at» + 1#usize
       Host.next_hop4_v4_at_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 t5 p2 b1
-        b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses at1
+        i4 i5 i6 i7 i8 i9 t3 t4 i10 i11 i12 i13 b i14 i15 i16 i17 a a1 gr t5 p2
+        b1 b2 i18 i19 i20 c1 a2 t6 p3 p4 destination now addresses at1
   else
     Host.route4_at memoryMemoryInst
       {
@@ -110,6 +112,7 @@ def Host.next_hop4_v4_at_loop
         groups6_len := i17,
         groups4 := a,
         groups6 := a1,
+        reports := gr,
         pmtu6 := t5,
         path_mtu_entries := p2,
         has_pmtu4 := b1,
@@ -159,9 +162,9 @@ def Host.next_hop4_v4_at
       self.routes4 self.routes6 self.want_wake self.redirect4_src
       self.redirect4_dst self.redirect4_tos self.redirect4_set
       self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six
-      self.acquiring4 self.pmtu4 self.address_limits self.route_limits
+      self.groups4 self.groups6 self.reports self.pmtu6 self.path_mtu_entries
+      self.has_pmtu4 self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6
+      self.six self.acquiring4 self.pmtu4 self.address_limits self.route_limits
       destination now addresses 0#usize
 
 end fictionet_layer_ip

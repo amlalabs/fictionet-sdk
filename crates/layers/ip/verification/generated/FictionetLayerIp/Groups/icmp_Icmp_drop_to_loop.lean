@@ -42,7 +42,7 @@ def icmp.Icmp.drop_to_loop
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := do
   if i < self.len
   then
@@ -68,7 +68,9 @@ def icmp.Icmp.drop_to_loop
         ok (self2, kept2)
     let i1 ← i + 1#usize
     icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop kept1 i1
-  else ok (self.queue, self.bytes, self.count, self.size, self.start, kept)
+  else
+    ok (self.queue, self.bytes, self.count, self.most, self.size, self.start,
+      kept)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::icmp::{fictionet_layer_ip::icmp::Icmp<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::drop_to]:
@@ -91,10 +93,17 @@ def icmp.Icmp.drop_to
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (t, t1, i, i1, i2, kept) ←
+  let (t, t1, i, i1, i2, i3, kept) ←
     icmp.Icmp.drop_to_loop memoryMemoryInst self hop 0#usize 0#usize
   ok
-    { queue := t, bytes := t1, count := i, size := i1, start := i2, len := kept
+    {
+      queue := t,
+      bytes := t1,
+      count := i,
+      most := i1,
+      size := i2,
+      start := i3,
+      len := kept
     }
 
 end fictionet_layer_ip

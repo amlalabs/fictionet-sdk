@@ -2,7 +2,6 @@
 module
 public import FictionetLayerIp.Groups.v4_timed_out
 import all FictionetLayerIp.Groups.v4_timed_out
-public import FictionetLayerIpCounted.Host_room_for_error
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
 public import FictionetLayerIpCounted.reasm_Reassembly_unit
 public import FictionetLayerIpCounted.v4_Host_addressed4
@@ -38,7 +37,7 @@ def v4.timed_out
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (now : Std.U64) :
+  («at» : Std.Usize) :
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
@@ -84,25 +83,16 @@ def v4.timed_out
             if b2
             then _root_.Counted.C.pure host
             else
-              let (b3, host1) ← Host.room_for_error memoryMemoryInst host now
-              if b3
-              then
-                let «from» ←
-                  v4.source_for_error4 memoryMemoryInst host1 dst src
-                let quote ← v4.cut_to_fit memoryMemoryInst host1 src first
-                v4.send memoryMemoryInst host1 («from», src)
-                  (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
-              else _root_.Counted.C.pure host1
-          else
-            let (b2, host1) ← Host.room_for_error memoryMemoryInst host now
-            if b2
-            then
               let «from» ←
-                v4.source_for_error4 memoryMemoryInst host1 dst src
-              let quote ← v4.cut_to_fit memoryMemoryInst host1 src first
-              v4.send memoryMemoryInst host1 («from», src)
+                v4.source_for_error4 memoryMemoryInst host dst src
+              let quote ← v4.cut_to_fit memoryMemoryInst host src first
+              v4.send memoryMemoryInst host («from», src)
                 (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
-            else _root_.Counted.C.pure host1
+          else
+            let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
+            let quote ← v4.cut_to_fit memoryMemoryInst host src first
+            v4.send memoryMemoryInst host («from», src)
+              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
         else _root_.Counted.C.pure host
   else _root_.Counted.C.pure host
 
@@ -121,14 +111,13 @@ theorem v4.timed_out.up
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Up (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at» now) (v4.timed_out memoryMemoryInst host gathered «at» now) := by
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at») (v4.timed_out memoryMemoryInst host gathered «at») := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.slot.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.unit.up
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.up
   have := @fictionet_layer_ip.Counted.v4.may_report4.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
-  have := @fictionet_layer_ip.Counted.Host.room_for_error.up
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.up
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
   have := @fictionet_layer_ip.Counted.v4.send.up
@@ -150,14 +139,13 @@ theorem v4.timed_out.down
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Down (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at» now) (v4.timed_out memoryMemoryInst host gathered «at» now) := by
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at») (v4.timed_out memoryMemoryInst host gathered «at») := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.slot.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.unit.down
   have := @fictionet_layer_ip.Counted.v4.Host.addressed4.down
   have := @fictionet_layer_ip.Counted.v4.may_report4.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
-  have := @fictionet_layer_ip.Counted.Host.room_for_error.down
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.down
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
   have := @fictionet_layer_ip.Counted.v4.send.down
@@ -179,8 +167,8 @@ theorem v4.timed_out.erase
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (now : Std.U64)  :
-    Erases (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at» now) (v4.timed_out memoryMemoryInst host gathered «at» now) :=
-  Erases.of (v4.timed_out.up memoryMemoryInst host gathered «at» now) (v4.timed_out.down memoryMemoryInst host gathered «at» now)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_ip.v4.timed_out memoryMemoryInst host gathered «at») (v4.timed_out memoryMemoryInst host gathered «at») :=
+  Erases.of (v4.timed_out.up memoryMemoryInst host gathered «at») (v4.timed_out.down memoryMemoryInst host gathered «at»)
 
 end fictionet_layer_ip.Counted

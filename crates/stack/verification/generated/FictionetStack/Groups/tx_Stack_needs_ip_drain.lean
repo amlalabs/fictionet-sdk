@@ -47,12 +47,13 @@ def tx.Stack.needs_ip_drain
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) :
   Result Bool
   := do
-  let i ← lift (self.ip.host.icmp.len ||| self.ip.host.routes4_len)
-  let i1 ← lift (i ||| self.ip.host.routes6_len)
-  let i2 ←
+  let i ← lift (self.ip.host.reports.len ||| self.ip.host.icmp.len)
+  let i1 ← lift (i ||| self.ip.host.routes4_len)
+  let i2 ← lift (i1 ||| self.ip.host.routes6_len)
+  let i3 ←
     fictionet_layer_ip.reasm.Reassembly.wake fictionet_layer_ipmemoryMemoryInst
       self.ip.reasm
-  ok (((i1 != 0#usize) || (i2 <= self.last_now)) || (self.ip.host.want_wake <=
+  ok (((i2 != 0#usize) || (i3 <= self.last_now)) || (self.ip.host.want_wake <=
     self.last_now))
 
 end fictionet_stack

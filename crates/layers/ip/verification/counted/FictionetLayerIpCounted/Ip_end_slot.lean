@@ -54,7 +54,7 @@ def Ip.end_slot
       match slot.key.version with
       | reasm.Version.V4 =>
         v4.timed_out memoryMemoryInst { self.host with now := i } self.reasm
-          «at» now1
+          «at»
       | reasm.Version.V6 =>
         v6.timed_out memoryMemoryInst { self.host with now := i } self.reasm
           «at» now1

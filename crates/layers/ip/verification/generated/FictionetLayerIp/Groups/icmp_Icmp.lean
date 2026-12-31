@@ -30,6 +30,7 @@ structure icmp.Icmp (M : Type _) (Clause0_Addresses4 : Type _)
   queue : Clause0_Messages
   bytes : Clause0_MessageBytes
   count : Std.Usize
+  most : Std.Usize
   size : Std.Usize
   start : Std.Usize
   len : Std.Usize
@@ -58,11 +59,20 @@ def icmp.Icmp.Insts.CoreCloneClone.clone
   let t ← corecloneCloneInst1.clone self.queue
   let t1 ← corecloneCloneInst2.clone self.bytes
   let i ← lift (core.clone.impls.CloneUsize.clone self.count)
-  let i1 ← lift (core.clone.impls.CloneUsize.clone self.size)
-  let i2 ← lift (core.clone.impls.CloneUsize.clone self.start)
-  let i3 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.most)
+  let i2 ← lift (core.clone.impls.CloneUsize.clone self.size)
+  let i3 ← lift (core.clone.impls.CloneUsize.clone self.start)
+  let i4 ← lift (core.clone.impls.CloneUsize.clone self.len)
   ok
-    { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 }
+    {
+      queue := t,
+      bytes := t1,
+      count := i,
+      most := i1,
+      size := i2,
+      start := i3,
+      len := i4
+    }
 
 /-- Trait implementation: [fictionet_layer_ip::icmp::{impl core::clone::Clone for fictionet_layer_ip::icmp::Icmp<M, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}]
     Source: 'crates/layers/ip/src/icmp.rs' -/

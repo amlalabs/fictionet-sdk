@@ -31,7 +31,7 @@ def icmp.Icmp.drop_to_loop
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize)
+    Std.Usize × Std.Usize × Std.Usize)
   := counted_do
   if i < self.len
   then
@@ -58,7 +58,9 @@ def icmp.Icmp.drop_to_loop
         _root_.Counted.C.pure (self2, kept2)
     let i1 ← _root_.Counted.lift (i + 1#usize)
     icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop kept1 i1
-  else _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.size, self.start, kept)
+  else
+    _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.most, self.size, self.start,
+      kept)
 partial_fixpoint
 
 def icmp.Icmp.drop_to
@@ -79,10 +81,17 @@ def icmp.Icmp.drop_to
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (t, t1, i, i1, i2, kept) ←
+  let (t, t1, i, i1, i2, i3, kept) ←
     icmp.Icmp.drop_to_loop memoryMemoryInst self hop 0#usize 0#usize
   _root_.Counted.C.pure
-    { queue := t, bytes := t1, count := i, size := i1, start := i2, len := kept
+    {
+      queue := t,
+      bytes := t1,
+      count := i,
+      most := i1,
+      size := i2,
+      start := i3,
+      len := kept
     }
 
 theorem icmp.Icmp.drop_to_loop.up

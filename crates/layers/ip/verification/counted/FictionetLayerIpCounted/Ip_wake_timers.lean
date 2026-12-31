@@ -2,8 +2,8 @@
 module
 public import FictionetLayerIp.Groups.Ip_wake_timers
 import all FictionetLayerIp.Groups.Ip_wake_timers
+public import FictionetLayerIpCounted.Host_front
 public import FictionetLayerIpCounted.Ip_wake_deferred
-public import FictionetLayerIpCounted.icmp_Icmp_front
 public import FictionetLayerIpCounted.icmp_same_hop
 public import FictionetLayerIpCounted.reasm_Reassembly_wake
 public import CoreProofs.Lemmas.CountedBound
@@ -33,7 +33,8 @@ def Ip.wake_timers
   C Std.U64
   := counted_do
   _root_.Counted.tick.{0}
-  if self.host.icmp.len > 0#usize
+  let i ← _root_.Counted.lift (lift (self.host.reports.len ||| self.host.icmp.len))
+  if i != 0#usize
   then
     match self.retry with
     | none =>
@@ -43,7 +44,7 @@ def Ip.wake_timers
       else Ip.wake_deferred memoryMemoryInst self none
     | some p =>
       let (hop, retry) := p
-      let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
+      let o ← Host.front memoryMemoryInst self.host
       match o with
       | none => _root_.Counted.C.pure 0#u64
       | some unit =>
@@ -71,7 +72,7 @@ theorem Ip.wake_timers.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.Ip.wake_timers memoryMemoryInst self) (Ip.wake_timers memoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.Ip.wake_deferred.up
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.up
+  have := @fictionet_layer_ip.Counted.Host.front.up
   have := @fictionet_layer_ip.Counted.icmp.same_hop.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
   unfold fictionet_layer_ip.Ip.wake_timers Ip.wake_timers
@@ -91,7 +92,7 @@ theorem Ip.wake_timers.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.Ip.wake_timers memoryMemoryInst self) (Ip.wake_timers memoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.Ip.wake_deferred.down
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.front.down
+  have := @fictionet_layer_ip.Counted.Host.front.down
   have := @fictionet_layer_ip.Counted.icmp.same_hop.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
   unfold fictionet_layer_ip.Ip.wake_timers Ip.wake_timers

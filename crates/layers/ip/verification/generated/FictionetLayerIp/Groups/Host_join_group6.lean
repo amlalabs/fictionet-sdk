@@ -4,7 +4,10 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.multicast_GROUPS
+public import FictionetLayerIp.Groups.reports_GroupReports_left6_loop
 public import FictionetLayerIp.Groups.multicast_join_group6
+public import FictionetLayerIp.Groups.Host_has_group6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,9 +47,23 @@ def Host.join_group6
   if self.config.mtu < v6.MTU_MIN
   then ok (false, self)
   else
-    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups6)
-    let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
-    let a := to_slice_mut_back s1
-    ok (b, { self with groups6_len := i, groups6 := a })
+    let b ← Host.has_group6 memoryMemoryInst self group
+    if b
+    then
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups6)
+      let (b1, s1, i) ← multicast.join_group6 s self.groups6_len group
+      let a := to_slice_mut_back s1
+      ok (b1, { self with groups6_len := i, groups6 := a })
+    else
+      let i ← reports.GroupReports.left6 self.reports group
+      let i1 ← self.groups6_len + i
+      let i2 ← reports.REPORTED
+      if i1 >= i2
+      then ok (false, self)
+      else
+        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.groups6)
+        let (b1, s1, i3) ← multicast.join_group6 s self.groups6_len group
+        let a := to_slice_mut_back s1
+        ok (b1, { self with groups6_len := i3, groups6 := a })
 
 end fictionet_layer_ip

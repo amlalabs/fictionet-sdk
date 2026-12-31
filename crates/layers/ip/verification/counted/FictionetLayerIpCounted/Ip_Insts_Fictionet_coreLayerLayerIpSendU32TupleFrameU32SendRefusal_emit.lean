@@ -4,8 +4,11 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerIpCounted.Host_identification_lifetime
 public import FictionetLayerIpCounted.Host_tick
+public import FictionetLayerIpCounted.Host_write_report
 public import FictionetLayerIpCounted.icmp_Icmp_pop_into
 public import FictionetLayerIpCounted.id4_Identifications_left
+public import FictionetLayerIpCounted.reports_GroupReports_drop_first_loop
+public import FictionetLayerIpCounted.reports_GroupReports_first
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,10 +40,17 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
   := counted_do
   _root_.Counted.tick.{0}
   let (_, h) ← Host.tick memoryMemoryInst self.host now
-  let lifetime ← Host.identification_lifetime memoryMemoryInst h
-  let i ← id4.Identifications.left h.ident4 h.now lifetime
-  let (i1, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
-  _root_.Counted.C.pure ({ self with host := { h with icmp := i1, ident4 := i } }, out1)
+  let o ← reports.GroupReports.first h.reports
+  match o with
+  | none =>
+    let lifetime ← Host.identification_lifetime memoryMemoryInst h
+    let i ← id4.Identifications.left h.ident4 h.now lifetime
+    let (i1, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
+    _root_.Counted.C.pure ({ self with host := { h with icmp := i1, ident4 := i } }, out1)
+  | some report =>
+    let out1 ← Host.write_report memoryMemoryInst h report out
+    let gr ← reports.GroupReports.drop_first h.reports
+    _root_.Counted.C.pure ({ self with host := { h with reports := gr } }, out1)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -57,9 +67,12 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.
   (out : Slice Std.U8)  :
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit memoryMemoryInst self now out) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit memoryMemoryInst self now out) := by
   have := @fictionet_layer_ip.Counted.Host.tick.up
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.first.up
   have := @fictionet_layer_ip.Counted.Host.identification_lifetime.up
   have := @fictionet_layer_ip.Counted.id4.Identifications.left.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop_into.up
+  have := @fictionet_layer_ip.Counted.Host.write_report.up
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.drop_first.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
   count_walk
 
@@ -78,9 +91,12 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.
   (out : Slice Std.U8)  :
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit memoryMemoryInst self now out) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit memoryMemoryInst self now out) := by
   have := @fictionet_layer_ip.Counted.Host.tick.down
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.first.down
   have := @fictionet_layer_ip.Counted.Host.identification_lifetime.down
   have := @fictionet_layer_ip.Counted.id4.Identifications.left.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.pop_into.down
+  have := @fictionet_layer_ip.Counted.Host.write_report.down
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.drop_first.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
   count_walk
 

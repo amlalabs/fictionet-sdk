@@ -6,6 +6,7 @@ public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_expire_key
+public import FictionetLayerIp.Groups.Ip_unplaced
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.v6_fragment_of
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
@@ -57,33 +58,39 @@ def v6.keep
                 then ok now
                 else ok ip.host.now
     let ip1 ← Ip.expire_key memoryMemoryInst ip key eff
-    let («at», r) ←
-      v4.slot_for memoryMemoryInst ip1.reasm key eff v6.REASSEMBLY_MS
-    if «at» = r.count
-    then
-      ok (none, { ip1 with host := { ip1.host with now := eff }, reasm := r })
+    let b ← Ip.unplaced memoryMemoryInst ip1 key
+    if b
+    then ok (none, ip1)
     else
-      let i ← lift (UScalar.cast .Usize f.offset)
-      let start ← i * 8#usize
-      let i1 ← at_f + 8#usize
-      let data ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
-          { start := i1, «end» := h.end }
-      let (placed, r1) ←
-        reasm.Reassembly.place memoryMemoryInst r «at» start data
-          reasm.Overlaps.Refused
-      let head ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
-          { «end» := i1 }
-      let (b, r2) ← v6.join memoryMemoryInst r1 «at» placed f h cast head
-      if b
+      let («at», r) ←
+        v4.slot_for memoryMemoryInst ip1.reasm key eff v6.REASSEMBLY_MS
+      if «at» = r.count
       then
-        ok (some «at»,
-          { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
-      else
         ok (none,
-          { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
+          { ip1 with host := { ip1.host with now := eff }, reasm := r })
+      else
+        let i ← lift (UScalar.cast .Usize f.offset)
+        let start ← i * 8#usize
+        let i1 ← at_f + 8#usize
+        let data ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) p
+            { start := i1, «end» := h.end }
+        let (placed, r1) ←
+          reasm.Reassembly.place memoryMemoryInst r «at» start data
+            reasm.Overlaps.Refused
+        let head ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+            { «end» := i1 }
+        let (b1, r2) ←
+          v6.join memoryMemoryInst r1 «at» placed f h cast head
+        if b1
+        then
+          ok (some «at»,
+            { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
+        else
+          ok (none,
+            { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
 
 end fictionet_layer_ip

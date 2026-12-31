@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.id4_Identifications
 public import FictionetLayerIp.Groups.id6_Identifications
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
+public import FictionetLayerIp.Groups.reports_GroupReport
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,6 +75,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   groups6_len : Std.Usize
   groups4 : Array Std.U32 8#usize
   groups6 : Array Std.U128 8#usize
+  reports : reports.GroupReports
   pmtu6 : Clause0_PathMtu6
   path_mtu_entries : (Std.Usize × Std.Usize)
   has_pmtu4 : Bool

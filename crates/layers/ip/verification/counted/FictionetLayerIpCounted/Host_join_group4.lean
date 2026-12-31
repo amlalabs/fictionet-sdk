@@ -2,7 +2,10 @@
 module
 public import FictionetLayerIp.Groups.Host_join_group4
 import all FictionetLayerIp.Groups.Host_join_group4
+public import FictionetLayerIpCounted.Host_has_group4
+public import FictionetLayerIpCounted.multicast_GROUPS
 public import FictionetLayerIpCounted.multicast_join_group4
+public import FictionetLayerIpCounted.reports_GroupReports_left4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,10 +35,24 @@ def Host.join_group4
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups4))
-  let (b, s1, i) ← multicast.join_group4 s self.groups4_len group
-  let a := to_slice_mut_back s1
-  _root_.Counted.C.pure (b, { self with groups4_len := i, groups4 := a })
+  let b ← Host.has_group4 memoryMemoryInst self group
+  if b
+  then
+    let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups4))
+    let (b1, s1, i) ← multicast.join_group4 s self.groups4_len group
+    let a := to_slice_mut_back s1
+    _root_.Counted.C.pure (b1, { self with groups4_len := i, groups4 := a })
+  else
+    let i ← reports.GroupReports.left4 self.reports group
+    let i1 ← _root_.Counted.lift (self.groups4_len + i)
+    let i2 ← reports.REPORTED
+    if i1 >= i2
+    then _root_.Counted.C.pure (false, self)
+    else
+      let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups4))
+      let (b1, s1, i3) ← multicast.join_group4 s self.groups4_len group
+      let a := to_slice_mut_back s1
+      _root_.Counted.C.pure (b1, { self with groups4_len := i3, groups4 := a })
 
 theorem Host.join_group4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -50,7 +67,10 @@ theorem Host.join_group4.up
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (group : Std.U32)  :
     Up (fictionet_layer_ip.Host.join_group4 memoryMemoryInst self group) (Host.join_group4 memoryMemoryInst self group) := by
+  have := @fictionet_layer_ip.Counted.Host.has_group4.up
   have := @fictionet_layer_ip.Counted.multicast.join_group4.up
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.left4.up
+  have := @fictionet_layer_ip.Counted.reports.REPORTED.up
   unfold fictionet_layer_ip.Host.join_group4 Host.join_group4
   count_walk
 
@@ -67,7 +87,10 @@ theorem Host.join_group4.down
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (group : Std.U32)  :
     Down (fictionet_layer_ip.Host.join_group4 memoryMemoryInst self group) (Host.join_group4 memoryMemoryInst self group) := by
+  have := @fictionet_layer_ip.Counted.Host.has_group4.down
   have := @fictionet_layer_ip.Counted.multicast.join_group4.down
+  have := @fictionet_layer_ip.Counted.reports.GroupReports.left4.down
+  have := @fictionet_layer_ip.Counted.reports.REPORTED.down
   unfold fictionet_layer_ip.Host.join_group4 Host.join_group4
   count_walk
 
