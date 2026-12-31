@@ -57,9 +57,9 @@ int main(void) {
     struct wire wire = {.rx = &ring, .tx = &ring};
     fnet_device_t device = wire_device(&wire);
 
-    /* The listener, one connection, and the client: three TCP sockets. */
+    /* The listener and both ends of each connection, including one waiting. */
     fnet_tcp_buffers_t buffers = {.receive_bytes = 4096, .send_bytes = 4096};
-    fnet_tcp_group_t sockets = {.count = 3, .buffers = buffers};
+    fnet_tcp_group_t sockets = {.count = MAX_CONNS + 2 * (MAX_CONNS + 1), .buffers = buffers};
     fnet_limits_t limits = {.tcp = &sockets, .tcp_len = 1};
     size_t size;
     CHECK(fnet_layout(&limits, &size));
@@ -76,14 +76,19 @@ int main(void) {
     /* tcp_new, tcp_bind, tcp_listen_with_backlog: port 7 on every address. */
     fnet_endpoint_t local = {.port = 7};
     fnet_tcp_listener_t listener;
-    CHECK(fnet_listen(net, &local, 1, &buffers, NULL, &listener));
+    CHECK(fnet_listen(net, &local, MAX_CONNS, &buffers, NULL, &listener));
     fnet_tcp_stream_t conns[MAX_CONNS];
     int nconns = 0;
 
     fnet_endpoint_t server = {.addr = ipv4(10, 0, 0, 1), .port = 7};
+    /* First fill the server. The next client must wait for a place. */
+    fnet_tcp_stream_t idle[MAX_CONNS];
+    for (int i = 0; i < MAX_CONNS; i++) {
+        CHECK(fnet_connect(net, &server, NULL, &buffers, NULL, &idle[i]));
+    }
+
     fnet_tcp_stream_t client;
-    CHECK(fnet_connect(net, &server, NULL, &buffers, NULL, &client));
-    int sent = 0, closed = 0;
+    int started = 0, sent = 0, closed = 0;
     char echoed[64] = {0};
     size_t got = 0;
 
@@ -114,6 +119,13 @@ int main(void) {
         }
 
         /* The client: one line, written in place, then read the echo. */
+        if (!started) {
+            if (nconns == MAX_CONNS) {
+                CHECK(fnet_connect(net, &server, NULL, &buffers, NULL, &client));
+                started = 1;
+            }
+            continue;
+        }
         fnet_tcp_status_t st;
         CHECK(fnet_tcp_status(net, client, &st));
         if (!sent && st.may_send) {
@@ -124,6 +136,9 @@ int main(void) {
                 memcpy(room, "hello\n", 6);
                 CHECK(fnet_tcp_commit(net, client, 6));
                 sent = 1;
+                for (int i = 0; i < MAX_CONNS; i++) {
+                    CHECK(fnet_tcp_close(net, &idle[i]));
+                }
             } else {
                 CHECK(fnet_cancel(net));
             }
