@@ -73,7 +73,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 |---|---|---|
 | `std` | yes | Turns on `alloc`. |
 | `alloc` | yes | Uses the global allocator when you give no allocator, and adds `clone` for a network and `phy::Loopback`. |
-| `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. |
+| `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. The proofs are about the build with it. |
 | `small` | no | Makes the code smaller. |
 
 With `default-features = false` it needs no standard library and no heap, and

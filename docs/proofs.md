@@ -162,6 +162,10 @@ checks the logs we wrote from that run, not the run itself.
 **Your device and your program.** The theorems hold for any program, and for
 any device whose functions return. They do not say that yours are right.
 
+**A build without CUBIC.** The code that is translated has the feature
+`socket-tcp-cubic`, which is on by default. Without it some lines of TCP are left
+out of the program, and no proof is about that build.
+
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
 crate, which these pass on. For `poll`, and the calls on addresses, routes and
 groups, what they must do is

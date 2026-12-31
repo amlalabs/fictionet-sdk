@@ -119,7 +119,7 @@
 //! |---|---|---|
 //! | `std` | yes | Turns on `alloc`. |
 //! | `alloc` | yes | Uses the global allocator when you give no [`allocator`](Builder::allocator), and adds `clone` for a network and [`Loopback`](phy::Loopback). |
-//! | `socket-tcp-cubic` | yes | Adds [`Algorithm::Cubic`](socket::tcp::Algorithm::Cubic). |
+//! | `socket-tcp-cubic` | yes | Adds [`Algorithm::Cubic`](socket::tcp::Algorithm::Cubic). The proofs are about the build with it. |
 //! | `small` | no | Makes the code smaller. |
 //!
 //! With `default-features = false` the crate needs neither the standard library
