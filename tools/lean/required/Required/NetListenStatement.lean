@@ -255,7 +255,7 @@ StackProofs.Top.Control.NamesMost 14763055618405576215
 StackProofs.Top.Driven.States 1667406691257221602
 StackProofs.Top.Glue.IpSameReading 11926703471388697302
 StackProofs.Top.Glue.PollAddressesHeld 14810327788627138655
-StackProofs.Top.Glue.PollAppliedHeld 821732729952495895
+StackProofs.Top.Glue.PollAppliedHeld 13168820799100671550
 StackProofs.Top.Glue.PollConfigGenCount 15212950631239650601
 StackProofs.Top.Glue.PollConfigureGiven 4222770834339960100
 StackProofs.Top.Glue.PollConfiguredBundlePacks 15458415932042472657
@@ -266,7 +266,7 @@ StackProofs.Top.Glue.PollControlRunSteps 9665684396438721639
 StackProofs.Top.Glue.PollEgressState 13838315817668679652
 StackProofs.Top.Glue.PollEntryDisabledV6LinkClock 4456442007670776450
 StackProofs.Top.Glue.PollEntryIpConfigClockLeaves 16648487733362120390
-StackProofs.Top.Glue.PollEntryIpConfigNative 1242497850238672567
+StackProofs.Top.Glue.PollEntryIpConfigNative 14581911231670295930
 StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv 4521390718308479849
 StackProofs.Top.Glue.PollEntryIpConfiguredState 12390149321805511962
 StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv 838026758331268978

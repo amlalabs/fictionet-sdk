@@ -117,6 +117,7 @@ StackProofs.Acceptance.Listeners 14052219248280264642
 StackProofs.Acceptance.Messages 7720277353057335915
 StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 3026274337772117737
+StackProofs.Acceptance.NextHop6 6951491153213329528
 StackProofs.Acceptance.Program 2815844715699578632
 StackProofs.Acceptance.ProgramCall 2998681320104410401
 StackProofs.Acceptance.ProgramTrace 780940087896018997
@@ -126,6 +127,7 @@ StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
 StackProofs.Acceptance.Refused 9343267438549353624
 StackProofs.Acceptance.ResetsFirst 17909234988185633716
+StackProofs.Acceptance.RoutesRight 6184146960671171957
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 6331704289035141618
 StackProofs.Acceptance.SocketState 10787603833282656976
@@ -135,7 +137,7 @@ StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 325070669062930476
 StackProofs.Acceptance.TellsCall 4825645821124368759
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 2784102949731865256
+StackProofs.Acceptance.WholeStack 17002985606865862176
 StackProofs.Acceptance.Wire 4670576634485283001
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -341,6 +343,7 @@ StackProofs.Acceptance.Listeners 14052219248280264642
 StackProofs.Acceptance.Messages 7720277353057335915
 StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 3026274337772117737
+StackProofs.Acceptance.NextHop6 6951491153213329528
 StackProofs.Acceptance.OnePair 11668887703957717176
 StackProofs.Acceptance.Program 2815844715699578632
 StackProofs.Acceptance.ProgramCall 2998681320104410401
@@ -351,6 +354,7 @@ StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
 StackProofs.Acceptance.Refused 9343267438549353624
 StackProofs.Acceptance.ResetsFirst 17909234988185633716
+StackProofs.Acceptance.RoutesRight 6184146960671171957
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 6331704289035141618
 StackProofs.Acceptance.SocketState 10787603833282656976
@@ -360,7 +364,7 @@ StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 325070669062930476
 StackProofs.Acceptance.TellsCall 4825645821124368759
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 2784102949731865256
+StackProofs.Acceptance.WholeStack 17002985606865862176
 StackProofs.Acceptance.Wire 4670576634485283001
 StackProofs.Top.Accept.RunSteps 15309536871056916159
 StackProofs.Top.Glue.PollDeviceGrantEmit 1002974967693898679
@@ -565,6 +569,7 @@ StackProofs.Acceptance.Listeners 14052219248280264642
 StackProofs.Acceptance.Messages 7720277353057335915
 StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 3026274337772117737
+StackProofs.Acceptance.NextHop6 6951491153213329528
 StackProofs.Acceptance.Program 2815844715699578632
 StackProofs.Acceptance.ProgramCall 2998681320104410401
 StackProofs.Acceptance.ProgramTrace 780940087896018997
@@ -574,6 +579,7 @@ StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
 StackProofs.Acceptance.Refused 9343267438549353624
 StackProofs.Acceptance.ResetsFirst 17909234988185633716
+StackProofs.Acceptance.RoutesRight 6184146960671171957
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 6331704289035141618
 StackProofs.Acceptance.SocketState 10787603833282656976
@@ -583,7 +589,7 @@ StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 325070669062930476
 StackProofs.Acceptance.TellsCall 4825645821124368759
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 2784102949731865256
+StackProofs.Acceptance.WholeStack 17002985606865862176
 StackProofs.Acceptance.Wire 4670576634485283001
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -791,6 +797,7 @@ StackProofs.Acceptance.Listeners 14052219248280264642
 StackProofs.Acceptance.Messages 7720277353057335915
 StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 3026274337772117737
+StackProofs.Acceptance.NextHop6 6951491153213329528
 StackProofs.Acceptance.OnePair 11668887703957717176
 StackProofs.Acceptance.Program 2815844715699578632
 StackProofs.Acceptance.ProgramCall 2998681320104410401
@@ -801,6 +808,7 @@ StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
 StackProofs.Acceptance.Refused 9343267438549353624
 StackProofs.Acceptance.ResetsFirst 17909234988185633716
+StackProofs.Acceptance.RoutesRight 6184146960671171957
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 6331704289035141618
 StackProofs.Acceptance.SocketState 10787603833282656976
@@ -810,7 +818,7 @@ StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 325070669062930476
 StackProofs.Acceptance.TellsCall 4825645821124368759
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 2784102949731865256
+StackProofs.Acceptance.WholeStack 17002985606865862176
 StackProofs.Acceptance.Wire 4670576634485283001
 StackProofs.Top.Accept.RunSteps 15309536871056916159
 StackProofs.Top.Glue.PollDeviceGrantEmit 1002974967693898679
