@@ -3,6 +3,7 @@ import DhcpEngine.Top.Client.Build
 import DhcpEngine.Top.Server.Allocation
 import DhcpEngine.Top.Server.Build
 import DnsEngine.Top.Resolver.Build
+import DnsEngine.Top.Resolver.Setters
 import DnsEngine.Top.Responder.Build
 import DhcpEngine.Effect.Builder.BuildAnswers
 import DhcpEngine.Effect.Builder.RequestedLease
@@ -14,6 +15,7 @@ import StatementPin
 
 /-! The builders of the DHCP client and server and of the DNS server and resolver return and report refused allocations.
 A DHCP client asks for the lease its builder was given, and a DHCP server runs on the settings its builder was given.
+A DNS resolver keeps the spans of time its builder was given, in milliseconds.
 Each theorem rests on Lean's foundations alone (`RestsOnFoundations`). Its pin has, for each file with a part of the
 statement, the hash of the definitions it rests on there, outside the translation of the Rust. A change to one of them
 fails this file, and the new pin goes in with the commit that changes the text. -/
@@ -44,6 +46,7 @@ fails this file, and the new pin goes in with the commit that changes the text. 
   DnsServerAllocation.blame_refuted
   DnsResolver.build_cases
   DnsResolver.build_starts
+  DnsResolver.spans_store
   DnsResolverAllocation.build_answers
   DnsResolverAllocation.blame_refuted
   DnsResolverAllocation.reversed_refuted
@@ -61,9 +64,9 @@ info: DhcpEngine.Top.Client.Build 1688939283227784995
 #statement_pin DhcpEngineRfc.build_starts
 
 /--
-info: DhcpEngine.Effect.Builder.Checks 3724768202206315632
+info: CoreModels.Duration 17502809680274934601
+DhcpEngine.Effect.Builder.Checks 2610623650364269222
 DhcpEngine.Effect.Builder.RequestedLease 12832077206223550914
-DhcpModels.Duration 13490578334098809821
 StorageLaws 2801115541096138724
 -/
 #guard_msgs in
@@ -94,9 +97,9 @@ info: DhcpEngine.Effect.Server.Builder.Setters 17923786727975126340
 #statement_pin DhcpServerBuilder.builder_holds
 
 /--
-info: DhcpEngine.Effect.Server.Builder.Setters 5522447113392620525
-DhcpEngine.Effect.Values.Span 9677941007923178399
-DhcpModels.Duration 13490578334098809821
+info: CoreModels.Duration 17502809680274934601
+DhcpEngine.Effect.Server.Builder.Setters 13218477600319763918
+DhcpEngine.Effect.Values.Span 12790280885130370489
 -/
 #guard_msgs in
 #statement_pin DhcpServerBuilder.setters_store
@@ -149,9 +152,9 @@ StorageLaws 2801115541096138724
 #statement_pin DhcpEngineRfc.only_ipv4
 
 /--
-info: DhcpEngine.Effect.Builder.Checks 15400272113075966813
+info: CoreModels.Duration 17502809680274934601
+DhcpEngine.Effect.Builder.Checks 18210951752606974367
 DhcpEngine.Top.Server.Build 5579877672948921027
-DhcpModels.Duration 13490578334098809821
 StorageLaws 2801115541096138724
 -/
 #guard_msgs in
@@ -214,3 +217,10 @@ DnsEngine.Top.Resolver.Allocation 13099276610921157096
 -/
 #guard_msgs in
 #statement_pin DnsResolverAllocation.build_answers
+
+/--
+info: CoreModels.Duration 17502809680274934601
+DnsEngine.Top.Resolver.Setters 6649741376711411245
+-/
+#guard_msgs in
+#statement_pin DnsResolver.spans_store
