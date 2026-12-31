@@ -1,7 +1,9 @@
 import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Record.Responder.Given
 import DnsEngine.Top.Loaded.BuildReturns
+import DnsEngine.Top.Loaded.EngineBroken
 import DnsEngine.Top.Loaded.EngineErrors
+import DnsEngine.Top.Loaded.EngineHandles
 import DnsEngine.Top.Loaded.EngineRefuses
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
@@ -15,9 +17,11 @@ import DnsEngine.Top.Loaded.NothingOwed
 import DnsEngine.Top.Loaded.Truncates
 import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Loaded.WrongAnswer
+import DnsEngine.Top.Loaded.WrongBroken
 import DnsEngine.Top.Loaded.WrongCut
 import DnsEngine.Top.Loaded.WrongErrors
 import DnsEngine.Top.Loaded.WrongGiven
+import DnsEngine.Top.Loaded.WrongHandles
 import DnsEngine.Top.Loaded.WrongLoads
 import DnsEngine.Top.Loaded.WrongMissing
 import DnsEngine.Top.Loaded.WrongRefused
@@ -25,6 +29,7 @@ import DnsEngine.Top.Loaded.WrongRefuses
 import DnsEngine.Top.Loaded.WrongReplies
 import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongServes
+import DnsEngine.Top.Loaded.WrongStops
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
 import DnsEngine.Top.Rate.Meets
@@ -50,6 +55,7 @@ a server that always fails. -/
 #rests_on_foundations
   DnsLoaded.engine_answers
   DnsLoaded.engine_answers_from_loaded
+  DnsLoaded.engine_asks_for_what_it_needs
   DnsLoaded.engine_errs
   DnsLoaded.engine_errs_for_loop_or_room
   DnsLoaded.engine_keeps
@@ -57,7 +63,9 @@ a server that always fails. -/
   DnsLoaded.engine_refuses_what_it_does_not_give
   DnsLoaded.engine_replies
   DnsLoaded.engine_returns
+  DnsLoaded.engine_says_what_is_wrong
   DnsLoaded.engine_serves_what_it_answers
+  DnsLoaded.engine_tells_zones_apart
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
   DnsLoaded.engine_truncates_within
@@ -76,6 +84,7 @@ a server that always fails. -/
   DnsLoaded.WrongAnswer.silence_refuted
   DnsLoaded.WrongAnswer.failure_refuted
   DnsLoaded.WrongAnswer.no_name_refuted
+  DnsLoaded.WrongBroken.failing_refuted
   DnsLoaded.WrongCut.cut_refuted
   DnsLoaded.WrongErrors.refusing_refuted
   DnsLoaded.WrongErrors.refusing_refuted_for_room
@@ -84,6 +93,7 @@ a server that always fails. -/
   DnsLoaded.WrongGiven.mixed_refuted
   DnsLoaded.WrongGiven.half_refused_refuted
   DnsLoaded.WrongLoads.refusing_returns
+  DnsLoaded.WrongHandles.one_handle_refuted
   DnsLoaded.WrongLoads.endless_zone_refuted
   DnsLoaded.WrongLoads.panic_in_zone_refuted
   DnsLoaded.WrongLoads.endless_record_refuted
@@ -100,6 +110,7 @@ a server that always fails. -/
   DnsLoaded.WrongReplies.silent_refuted
   DnsLoaded.WrongReplies.echo_refuted
   DnsLoaded.WrongReplies.never_enough_refuted
+  DnsLoaded.WrongReplies.greedy_refuted
   DnsLoaded.WrongReplies.unasked_refuted
   DnsLoaded.WrongReturns.dropping_returns
   DnsLoaded.WrongReturns.endless_answer_refuted
@@ -111,6 +122,8 @@ a server that always fails. -/
   DnsLoaded.WrongServes.talking_refuted
   DnsLoaded.WrongServes.bad_version_refuted
   DnsLoaded.WrongServes.unknown_opcode_refuted
+  DnsLoaded.WrongStops.out_refuted
+  DnsLoaded.WrongStops.buffer_refuted
   DnsLoaded.WrongStream.lost_refuted
   DnsLoaded.WrongStream.other_id_refuted
   DnsLoaded.WrongStream.part_taken_refuted
