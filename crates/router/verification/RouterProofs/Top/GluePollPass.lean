@@ -362,7 +362,7 @@ theorem glue_send_made_true_amortized
     ⟨hlent, fun slX hslX => by obtain ⟨hl, _⟩ := hmeta1 slX hslX; exact ⟨by omega, by omega⟩⟩
   obtain ⟨f0, sJ0, hJ0, hinvJ, hfitJ, hpassJ, _⟩ :=
     judge_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hRep hPlaces true hinv1 hfit1
+      hPorts hRoutes hSlots hRep true hinv1 hfit1
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hJnat.symm.trans hJ0)
   have hjudgeInfo : sJ.table = s.table ∧
       gluePot K_wrap6 K_want4 K_want6 slotsIn sJ = gluePot K_wrap6 K_want4 K_want6 slotsIn s ∧

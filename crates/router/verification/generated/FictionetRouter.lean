@@ -6,6 +6,7 @@ public import FictionetRouter.Groups.cuts_MORE
 public import FictionetRouter.Groups.cuts_Piece
 public import FictionetRouter.Groups.header_ipv4_header_len
 public import FictionetRouter.Groups.cuts_piece
+public import FictionetRouter.Groups.cuts_have_offsets
 public import FictionetRouter.Groups.options_end_of
 public import FictionetRouter.Groups.cuts_blank_options_loop
 public import FictionetRouter.Groups.cuts_seal

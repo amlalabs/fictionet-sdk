@@ -173,9 +173,6 @@ structure PollPlacesContract : Type where
             PlacesLinkInv l2 ∧ ExtraSettleInv l2 ∧
             l2.now.val ≤ max l'.now.val ms.val ∧
             ownMeasure ms l2 < ownMeasure ms l
-  supports_family_ok : ∀ (l : Effect.Interface.PlacesLink) (a : fictionet_core.addresses.Address),
-    PlacesLinkInv l →
-    ∃ b, fictionet_layer_link.Link.supports_family placesMem l a = ok b
   nd_resolved_ok : ∀ (l : Effect.Interface.PlacesLink) (a : U128),
     PlacesLinkInv l →
     ∃ hw, fictionet_layer_link.nd.Nd.resolved placesMem l.nd a = ok hw

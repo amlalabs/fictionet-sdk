@@ -438,7 +438,7 @@ theorem table_why_not_out_bounded {Ports Routes D : Type}
       (4 + Counted.table.Table.port.cost + Counted.kinds.same_family.cost +
         U + Counted.kinds.is_v4.cost +
         2 * Counted.kinds.is_link_local.cost + Counted.interface.Used.mtu.cost +
-        L + C + (portsIn t.ports).length * (1 + B)) := by
+        L + C + Counted.cuts.have_offsets.cost + (portsIn t.ports).length * (1 + B)) := by
   unfold Counted.table.Table.why_not_out
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (Counted.table.Table.port.bounded portRoom routeRoom t port)
@@ -462,9 +462,11 @@ theorem table_why_not_out_bounded {Ports Routes D : Type}
           refine Bounded.bind_sub (Counted.interface.Used.mtu.bounded used address)
             (fun mtu _ _ => ?_) (by omega)
           refine Bounded.bind_lift fun i1 _ => ?_
+          refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
           refine Bounded.bind_sub hCut (fun b2 _ _ => ?_) (by omega)
-          by_cases hc : (Slice.len seen.octets > i1) && (¬ b2) <;>
-            simp only [hc, ↓reduceIte] <;> exact Bounded.pure_le _ _
+          refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
+          refine Bounded.bind_sub (Counted.cuts.have_offsets.bounded seen.octets mtu) (fun _ _ _ => ?_) (by omega)
+          exact Bounded.ite_same (fun _ => Bounded.pure_le _ _) (fun _ => Bounded.pure_le _ _)
       | some arrival1 =>
         refine Bounded.bind_sub (hUni seen.source) (fun b1 _ _ => ?_) (by omega)
         cases b1 with
@@ -493,7 +495,10 @@ theorem table_why_not_out_bounded {Ports Routes D : Type}
             refine Bounded.bind_sub (Counted.interface.Used.mtu.bounded used address)
               (fun mtu _ _ => ?_) (by omega)
             refine Bounded.bind_lift fun i1 _ => ?_
+            refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
             refine Bounded.bind_sub hCut (fun b7 _ _ => ?_) (by omega)
+            refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
+            refine Bounded.bind_sub (Counted.cuts.have_offsets.bounded seen.octets mtu) (fun _ _ _ => ?_) (by omega)
             exact Bounded.ite_same (fun _ => Bounded.pure_le _ _) (fun _ => Bounded.pure_le _ _)
 
 /-- `Table::settle` step bound. -/

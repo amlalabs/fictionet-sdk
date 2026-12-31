@@ -26,7 +26,7 @@ def ValidSeen (seen : header.Seen) : Prop :=
     (seen.fault = none → ∀ h, header.header4 seen.octets = ok h → OptionsOk h)) ∨
   (∃ a b, seen.source = .V6 a ∧ seen.destination = .V6 b ∧
     40 ≤ seen.octets.length ∧ seen.octets.length ≤ 65575 ∧
-    seen.is_plain = true ∧ seen.fault = none)
+    seen.is_plain = true ∧ seen.fault = none ∧ seen.octets.val[0]!.val / 16 = 6)
 
 theorem validSeen_len_ge20 {seen : header.Seen} (h : ValidSeen seen) :
     20 ≤ seen.octets.length := by

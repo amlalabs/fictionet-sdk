@@ -36,6 +36,20 @@ pub const fn piece(octets: &[u8], sent: usize, mtu: u32) -> Piece {
     }
 }
 
+/// Whether each part that [`piece`] makes of the IPv4 packet `octets`, which
+/// is longer than `mtu`, has a Fragment Offset: its 13 bits have none past
+/// 8,191 (RFC 791 section 3.1).
+///
+/// A device takes at least 68 octets and a header has at most 60, so a part
+/// has room for at least one block of eight.
+pub const fn have_offsets(octets: &[u8], mtu: u32) -> bool {
+    let mtu = mtu as usize;
+    let blocks = (mtu - ipv4_header_len(octets)) / 8;
+    let before_last = (octets.len() - mtu - 1) / (blocks * 8) + 1;
+    let first = u16::from_be_bytes([octets[6], octets[7]]) & 0x1fff;
+    first as usize + before_last * blocks <= 0x1fff
+}
+
 /// Writes `piece` of the packet `octets` into `out`, which it fills.
 pub fn write(octets: &[u8], piece: &Piece, out: &mut [u8]) {
     let header = piece.header;

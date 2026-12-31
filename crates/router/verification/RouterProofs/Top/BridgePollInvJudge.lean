@@ -79,7 +79,7 @@ theorem send_made_poll_ok {numPorts : Nat} {routes : Routes}
       dsimp only; rw [hsl_eq]; exact hfit.2 _ hhand0⟩
   obtain ⟨fate, s2, hjudge, hs2, hfit2, hpass, _⟩ :=
     judge_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hRep hPlaces true hs1 hfit1
+      hPorts hRoutes hSlots hRep true hs1 hfit1
   rw [hqmut, Std.bind_ok]
   simp only [Std.uncurry_apply_pair]
   rw [hjudge, Std.bind_ok]
@@ -656,7 +656,7 @@ theorem pass_poll_ok {numPorts : Nat} {routes : Routes}
   have hhand0 := Queue.at_hand_spec hSlots s.queue hv0.at_hand_lt
   obtain ⟨fate, s1, hjudge, hs1, hfit1, hpass, hans⟩ :=
     judge_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hRep hPlaces false hs hfit
+      hPorts hRoutes hSlots hRep false hs hfit
   rw [hhand0, Std.bind_ok, hjudge, Std.bind_ok]
   simp only [Std.uncurry_apply_pair]
   set orig := ((slotsIn s.queue.slots)[s.queue.at_hand.val]'hv0.at_hand_lt).origin

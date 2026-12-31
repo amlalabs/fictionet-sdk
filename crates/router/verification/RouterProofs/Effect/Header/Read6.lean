@@ -1,4 +1,5 @@
 import FictionetRouter.Groups.header_Seen
+import Ipv6HeaderRfc
 import Ipv6Write
 import RouterProofs.Effect.Header.ValidSeen
 
@@ -51,6 +52,9 @@ theorem read6_spec (bytes : Slice U8) :
       unfold fictionet_core.addresses.Address.v6
       simp only [lift, bind_ok, WP.spec_ok]
       refine ⟨Or.inr ⟨_, _, rfl, rfl, by show 40 ≤ s.length; omega,
-        by show s.length ≤ 65575; omega, rfl, rfl⟩, by show s.length ≤ bytes.length; omega⟩
+        by show s.length ≤ 65575; omega, rfl, rfl, by
+          rw [show s.val[0]! = bytes.val[0]! by rw [hs]; grind [List.slice],
+            ← Ipv6HeaderRfc.byteAt_wire bytes.val 0 (by show 0 < bytes.length; omega)]
+          exact ho.2.1⟩, by show s.length ≤ bytes.length; omega⟩
 
 end RouterProofs.Effect.Header

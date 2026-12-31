@@ -639,7 +639,7 @@ private theorem table_find_err_not_pass_ans
 
 theorem judge_poll_ok {numPorts : Nat} {routes : Routes}
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
-    (hRep : Replying rule) (hPlaces : PollPlacesContract)
+    (hRep : Replying rule)
     {s : router.Router Ports Routes Slots R} (isMade : Bool)
     (hs : PollInv portsIn slotsIn slots numPorts routes s) (hfit : AtHandFit slotRoom s) :
     ∃ fate after, router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s isMade = ok (fate, after) ∧
@@ -748,7 +748,7 @@ theorem judge_poll_ok {numPorts : Nat} {routes : Routes}
             dsimp only
             obtain ⟨hval2, hle2, hpos2, hb0_2, hv4_2, _⟩ := hread2Spec seen2 rfl
             obtain ⟨fate, hsettle, hpass, hans⟩ :=
-              table_settle_poll_ok portRoom routeRoom portsIn hPorts hPlaces s2.table
+              table_settle_poll_ok portRoom routeRoom portsIn hPorts s2.table
                 ((slotsIn s.queue.slots)[s.queue.at_hand.val]'hv0.at_hand_lt).origin isMade
                 seen2 found hop' hs2.reach.base.ports_inv hval2
             refine ⟨fate, s2, by rw [hsettle, Std.bind_ok], hs2, hfit2, fun held hheld => ⟨hv4o2, fun sl2 hsl2 => ?_⟩,

@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Table.WhyNotOut
 import RouterProofs.Top.BridgePollInvBase
 
 /-! # Table and queue-step `PollInv` adapters for `Router::poll` and `Device::send`
@@ -432,7 +433,7 @@ theorem table_find_poll_ok (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps ro
         | true => simp only [↓reduceIte] at h2; cases Library.ok_inj h2
         | false => simp only [Bool.false_eq_true, ↓reduceIte, hf] at h2; cases Library.ok_inj h2
 
-theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn) (hPlaces : PollPlacesContract)
+theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (isMade : Bool)
     (seen : header.Seen) (found : table.Found) (hop : rules.Hop)
     (hportsInv : ∀ p ∈ portsIn t.ports, PortInv MTU p)
@@ -489,88 +490,10 @@ theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn) (hPlaces : PollPl
           · intro ⟨a, ha⟩; rcases hfam with ⟨_, _, hc, _⟩ | ⟨_, y, _, hy⟩
             · rw [ha] at hc; cases hc
             · exact h6 ⟨y, hy⟩
-  have hout : ∀ arr port addr, ∃ o, table.Table.why_not_out portRoom routeRoom t arr seen port addr = ok o ∧
-      (o = none → (∃ a, seen.destination = .V4 a) → ∃ x, addr = .V4 x) := by
-    intro arr port addr
-    obtain ⟨s, hall, hsval, hport⟩ := Table.port_spec hPorts routeRoom t port
-    have hAt : table.Table.port portRoom routeRoom t port = ok ((portsIn t.ports)[port.val]?.bind (·.used)) := by
-      rw [hport, Effect.Interface.at_ok, hsval]
-    unfold table.Table.why_not_out
-    rw [hAt, Std.bind_ok]
-    cases hu : (portsIn t.ports)[port.val]?.bind (·.used) with
-    | none => exact ⟨some (.Drop .NoPort), rfl, fun h => by cases h⟩
-    | some used =>
-      dsimp only
-      have hlinkInv : PlacesLinkInv used.link := by
-        cases hg : (portsIn t.ports)[port.val]? with
-        | none => rw [hg] at hu; cases hu
-        | some prt =>
-          rw [hg, Option.bind_some] at hu
-          exact (hportsInv prt (List.mem_of_getElem? hg) used hu).2
-      obtain ⟨b, hb⟩ := Effect.Kinds.same_family_ok addr seen.destination
-      rw [hb, Std.bind_ok]
-      cases b with
-      | false => exact ⟨some (.Drop .NoPort), rfl, fun h => by cases h⟩
-      | true =>
-        have haddrV4 : (∃ a, seen.destination = .V4 a) → ∃ x, addr = .V4 x := by
-          intro ⟨a, ha⟩
-          cases addr with
-          | V4 x => exact ⟨x, rfl⟩
-          | V6 _ => rw [ha] at hb; unfold kinds.same_family at hb; cases Library.ok_inj hb
-        simp only [↓reduceIte]
-        have htail : ∃ o,
-            (do
-              let b1 ← fictionet_layer_link.Link.supports_family placesMem used.link addr
-              if b1 then do
-                let mtu ← interface.Used.mtu used addr
-                let i := Slice.len seen.octets
-                let i1 ← Std.lift (UScalar.cast .Usize mtu)
-                let b2 ← header.may_be_cut seen.octets
-                if (i > i1) && (¬ b2) then ok (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig mtu)))
-                else ok none
-              else ok (some (table.Fate.Tell table.End.Unrouted message.Report.NoRoute))) = ok o := by
-          obtain ⟨b1, hb1⟩ := hPlaces.supports_family_ok used.link addr hlinkInv
-          rw [hb1, Std.bind_ok]
-          cases b1 with
-          | false => exact ⟨_, rfl⟩
-          | true =>
-            obtain ⟨b2, hb2, _⟩ := Library.ok_of_spec (Effect.Header.may_be_cut_spec seen.octets (by omega))
-            simp only [↓reduceIte, Effect.Interface.mtu_ok, Std.lift, hb2, Std.bind_ok]
-            split <;> split <;> exact ⟨_, rfl⟩
-        cases arr with
-        | none => obtain ⟨o, ho⟩ := htail; exact ⟨o, ho, fun _ => haddrV4⟩
-        | some arrival1 =>
-          dsimp only
-          obtain ⟨b1, hb1⟩ := Effect.Kinds.is_unicast_ok seen.source
-          rw [hb1, Std.bind_ok]
-          cases b1 with
-          | false => exact ⟨some (.Drop .Unrouted), rfl, fun h => by cases h⟩
-          | true =>
-            simp only [↓reduceIte]
-            obtain ⟨o1, ho1⟩ := Table.broadcast_port_ok hPorts routeRoom t seen.source
-              (fun s' p' => Effect.Interface.broadcasts_ok Effect.Interface.kindsTotal s' p' seen.source)
-            rw [ho1, Std.bind_ok]
-            by_cases hb2 : core.option.Option.is_some o1
-            · exact ⟨some (.Drop .Unrouted), by simp only [hb2, ↓reduceIte], fun h => by cases h⟩
-            · simp only [hb2]
-              by_cases hhops : seen.hops <= 1#u8
-              · exact ⟨some (.Tell .Expired .OutOfHops), by simp [hhops], fun h => by cases h⟩
-              · simp only [hhops, ↓reduceIte]
-                obtain ⟨b3, hb3⟩ := Effect.Kinds.is_v4_ok seen.source
-                obtain ⟨b4, hb4⟩ := Effect.Kinds.is_link_local_ok seen.destination
-                rw [hb3, Std.bind_ok, hb4, Std.bind_ok]
-                by_cases hc1 : ((arrival1 != port) || b3) && b4
-                · exact ⟨some (.Drop .Unrouted), by simp [hc1], fun h => by cases h⟩
-                · simp only [hc1]
-                  obtain ⟨b5, hb5⟩ := Effect.Kinds.is_link_local_ok seen.source
-                  rw [hb5, Std.bind_ok]
-                  by_cases hc2 : ((arrival1 != port) || b3) && b5
-                  · simp only [hc2, ↓reduceIte]
-                    cases _hsrc : seen.source with
-                    | V4 _ => exact ⟨some (.Drop .Unrouted), rfl, fun h => nomatch h⟩
-                    | V6 _ => exact ⟨some (.Tell .Unrouted .StaysOnLink), rfl, fun h => nomatch h⟩
-                  · simp only [hc2]
-                    obtain ⟨o, ho⟩ := htail; exact ⟨o, ho, fun _ => haddrV4⟩
+  have links (port : Nat) (used : Used (Recorded D)) (h : (portsIn t.ports)[port]?.bind (·.used) = some used) :
+      PlacesLinkInv used.link := by
+    obtain ⟨p, there, isUsed⟩ := Option.bind_eq_some_iff.mp h
+    exact (hportsInv p (List.mem_of_getElem? there) used isUsed).2
   unfold table.Table.settle
   cases hop with
   | Host =>
@@ -608,79 +531,19 @@ theorem table_settle_poll_ok (hPorts : Keeps portRoom portsIn) (hPlaces : PollPl
             ∀ p' addr', held.hop = .Port p' addr' → ∃ y, addr' = .V4 y)) ∧
         (∀ me, fate = .Answer me → False) := by
       intro arr
-      obtain ⟨why, hwhy, hwhyNone⟩ := hout arr port a
+      obtain ⟨why, hwhy⟩ := Table.why_not_out_ok (routeRoom := routeRoom) (arrival := arr) (address := a) hPorts hvalid
+        (links port.val)
       rw [hwhy, Std.bind_ok]
-      cases why with
-      | none =>
-        refine ⟨_, rfl, ⟨fun held heq => by
-          cases heq
-          refine ⟨rfl, fun hv4 p' addr' hhop => ?_⟩
-          cases hhop
-          exact hwhyNone rfl hv4, fun _ hc => by cases hc⟩⟩
-      | some fate =>
-        have hnotPassAns : (∀ held, fate ≠ .Pass held) ∧ (∀ me, fate ≠ .Answer me) := by
-          unfold table.Table.why_not_out at hwhy
-          obtain ⟨o, _, h1⟩ := Library.bind_ok_inv hwhy
-          cases o with
-          | none => rw [← Option.some.inj (Library.ok_inj h1)]; constructor <;> (intro _ h; cases h)
-          | some used =>
-            obtain ⟨b, _, h2⟩ := Library.bind_ok_inv h1
-            cases b with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at h2
-              rw [← Option.some.inj (Library.ok_inj h2)]; constructor <;> (intro _ h; cases h)
-            | true =>
-              have htailNot : ∀ {x : table.Fate},
-                  (do
-                    let b1 ← fictionet_layer_link.Link.supports_family placesMem used.link a
-                    if b1 then do
-                      let mtu ← interface.Used.mtu used a
-                      let i := Slice.len seen.octets
-                      let i1 ← Std.lift (UScalar.cast .Usize mtu)
-                      let b2 ← header.may_be_cut seen.octets
-                      if (i > i1) && (¬ b2) then ok (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig mtu)))
-                      else ok none
-                    else ok (some (table.Fate.Tell table.End.Unrouted message.Report.NoRoute))) = ok (some x) →
-                  (∀ held, x ≠ .Pass held) ∧ (∀ me, x ≠ .Answer me) := by
-                intro x hx
-                obtain ⟨b1, _, hx1⟩ := Library.bind_ok_inv hx
-                cases b1 with
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at hx1
-                  rw [← Option.some.inj (Library.ok_inj hx1)]; constructor <;> (intro _ h; cases h)
-                | true =>
-                  simp only [↓reduceIte] at hx1
-                  obtain ⟨_, _, hx2⟩ := Library.bind_ok_inv hx1
-                  obtain ⟨_, _, hx3⟩ := Library.bind_ok_inv hx2
-                  obtain ⟨_, _, hx4⟩ := Library.bind_ok_inv hx3
-                  split at hx4
-                  · rw [← Option.some.inj (Library.ok_inj hx4)]; constructor <;> (intro _ h; cases h)
-                  · cases Library.ok_inj hx4
-              simp only [↓reduceIte] at h2
-              cases arr with
-              | none => exact htailNot h2
-              | some _ =>
-                obtain ⟨b1, _, h3⟩ := Library.bind_ok_inv h2
-                cases b1 with
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at h3
-                  rw [← Option.some.inj (Library.ok_inj h3)]; constructor <;> (intro _ h; cases h)
-                | true =>
-                  simp only [↓reduceIte] at h3
-                  obtain ⟨o1, _, h4⟩ := Library.bind_ok_inv h3
-                  split at h4
-                  · rw [← Option.some.inj (Library.ok_inj h4)]; constructor <;> (intro _ h; cases h)
-                  · split at h4
-                    · rw [← Option.some.inj (Library.ok_inj h4)]; constructor <;> (intro _ h; cases h)
-                    · obtain ⟨_, _, h5⟩ := Library.bind_ok_inv h4
-                      obtain ⟨_, _, h6⟩ := Library.bind_ok_inv h5
-                      split at h6
-                      · rw [← Option.some.inj (Library.ok_inj h6)]; constructor <;> (intro _ h; cases h)
-                      · obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h6
-                        split at h7
-                        · split at h7 <;> (rw [← Option.some.inj (Library.ok_inj h7)]; constructor <;> (intro _ h; cases h))
-                        · exact htailNot h7
-        exact ⟨fate, rfl, ⟨fun h heq => absurd heq (hnotPassAns.1 h), fun m hm => absurd hm (hnotPassAns.2 m)⟩⟩
+      rcases Table.why_not_out_says hwhy with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨rfl, same⟩
+      · exact ⟨_, rfl, nofun, nofun⟩
+      · exact ⟨_, rfl, nofun, nofun⟩
+      · refine ⟨_, rfl, fun held heq => ?_, nofun⟩
+        cases heq
+        refine ⟨rfl, fun ⟨_, hv4⟩ p' addr' hhop => ?_⟩
+        cases hhop
+        cases a with
+        | V4 y => exact ⟨y, rfl⟩
+        | V6 => rw [hv4] at same; cases Library.ok_inj same
     cases from_ with
     | Host =>
       obtain ⟨fate, hf, hp1, hp2⟩ := hbranch none

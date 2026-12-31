@@ -121,7 +121,6 @@ def pollPlacesContract_of_measures (hm : PlacesPollMeasures) :
     obtain ⟨l2, s', hem, hl2inv, hl2now⟩ := hemit own hown s hslen
     exact ⟨l2, s', hem, hl2inv, places_emit_extra_inv hl'inv hl'ex hem, hl2now,
       hm.prepare_emit_dec l l' l2 ms own s s' hinv hextra (hown ▸ hprep) hslen hem⟩
-  supports_family_ok l a _ := places_supports_family_ok l a
   nd_resolved_ok l a _ := places_nd_resolved_ok l.nd a
   nd_assigned_source_ok l hinv := places_nd_assigned_source_ok l.nd hinv.own_len_le
   nd_has_tentative_ok l hinv := places_nd_has_tentative_ok l.nd hinv.own_len_le

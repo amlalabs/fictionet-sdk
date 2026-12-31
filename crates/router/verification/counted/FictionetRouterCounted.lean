@@ -2,6 +2,7 @@
 module
 public import FictionetRouterCounted.Counts
 public import FictionetRouterCounted.cuts_blank_options_loop
+public import FictionetRouterCounted.cuts_have_offsets
 public import FictionetRouterCounted.cuts_piece
 public import FictionetRouterCounted.cuts_seal
 public import FictionetRouterCounted.cuts_write

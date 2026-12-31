@@ -3,6 +3,7 @@ module
 public import FictionetRouter.Groups.table_Table_why_not_out
 import all FictionetRouter.Groups.table_Table_why_not_out
 public import FictionetLayerLinkCounted.Link_supports_family
+public import FictionetRouterCounted.cuts_have_offsets
 public import FictionetRouterCounted.header_may_be_cut
 public import FictionetRouterCounted.interface_Used_mtu
 public import FictionetRouterCounted.kinds_is_link_local
@@ -53,11 +54,18 @@ def table.Table.why_not_out
           let mtu ← interface.Used.mtu used address
           let i := Slice.len seen.octets
           let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize mtu))
-          let b2 ← header.may_be_cut seen.octets
-          if (i > i1) && (¬ b2)
+          if i > i1
           then
-            _root_.Counted.C.pure (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig
-              mtu)))
+            let b2 ← header.may_be_cut seen.octets
+            if b2
+            then
+              let b3 ← cuts.have_offsets seen.octets mtu
+              if b3
+              then _root_.Counted.C.pure none
+              else _root_.Counted.C.pure (some (table.Fate.Drop table.End.TooBig))
+            else
+              _root_.Counted.C.pure (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig
+                mtu)))
           else _root_.Counted.C.pure none
         else
           _root_.Counted.C.pure (some (table.Fate.Tell table.End.Unrouted message.Report.NoRoute))
@@ -101,11 +109,18 @@ def table.Table.why_not_out
                     let mtu ← interface.Used.mtu used address
                     let i := Slice.len seen.octets
                     let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize mtu))
-                    let b7 ← header.may_be_cut seen.octets
-                    if (i > i1) && (¬ b7)
+                    if i > i1
                     then
-                      _root_.Counted.C.pure (some (table.Fate.Tell table.End.TooBig
-                        (message.Report.TooBig mtu)))
+                      let b7 ← header.may_be_cut seen.octets
+                      if b7
+                      then
+                        let b8 ← cuts.have_offsets seen.octets mtu
+                        if b8
+                        then _root_.Counted.C.pure none
+                        else _root_.Counted.C.pure (some (table.Fate.Drop table.End.TooBig))
+                      else
+                        _root_.Counted.C.pure (some (table.Fate.Tell table.End.TooBig
+                          (message.Report.TooBig mtu)))
                     else _root_.Counted.C.pure none
                   else
                     _root_.Counted.C.pure (some (table.Fate.Tell table.End.Unrouted
@@ -126,6 +141,7 @@ theorem table.Table.why_not_out.up
   have := @fictionet_layer_link.Counted.Link.supports_family.up
   have := @fictionet_router.Counted.interface.Used.mtu.up
   have := @fictionet_router.Counted.header.may_be_cut.up
+  have := @fictionet_router.Counted.cuts.have_offsets.up
   have := @fictionet_router.Counted.kinds.is_unicast.up
   have := @fictionet_router.Counted.table.Table.broadcast_port.up
   have := @fictionet_router.Counted.kinds.is_v4.up
@@ -146,6 +162,7 @@ theorem table.Table.why_not_out.down
   have := @fictionet_layer_link.Counted.Link.supports_family.down
   have := @fictionet_router.Counted.interface.Used.mtu.down
   have := @fictionet_router.Counted.header.may_be_cut.down
+  have := @fictionet_router.Counted.cuts.have_offsets.down
   have := @fictionet_router.Counted.kinds.is_unicast.down
   have := @fictionet_router.Counted.table.Table.broadcast_port.down
   have := @fictionet_router.Counted.kinds.is_v4.down

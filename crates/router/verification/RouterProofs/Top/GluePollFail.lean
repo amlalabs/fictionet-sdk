@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Table.WhyNotOut
 import RouterProofs.Top.GluePollPass
 import RouterProofs.Top.BridgePollInv
 
@@ -35,27 +36,8 @@ private theorem glue_settle_made_not_asked
   have hwnOut : ∀ port a f,
       table.Table.why_not_out portRoom routeRoom t none seen port a = ok (some f) →
       ∀ h, f ≠ .Pass h := by
-    intro port a f hwn h; unfold table.Table.why_not_out at hwn
-    obtain ⟨op, _, w1⟩ := Library.bind_ok_inv hwn
-    cases op with
-    | none => cases Option.some.inj (Library.ok_inj w1); intro hc; cases hc
-    | some used =>
-      obtain ⟨b, _, w2⟩ := Library.bind_ok_inv w1
-      cases b with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte] at w2; cases Option.some.inj (Library.ok_inj w2); intro hc; cases hc
-      | true =>
-        simp only [↓reduceIte] at w2
-        obtain ⟨b1, _, w3⟩ := Library.bind_ok_inv w2
-        cases b1 with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at w3; cases Option.some.inj (Library.ok_inj w3); intro hc; cases hc
-        | true =>
-          simp only [↓reduceIte] at w3
-          obtain ⟨_, _, w4⟩ := Library.bind_ok_inv w3
-          obtain ⟨_, _, w5⟩ := Library.bind_ok_inv w4
-          obtain ⟨_, _, w6⟩ := Library.bind_ok_inv w5
-          split at w6
-          · cases Option.some.inj (Library.ok_inj w6); intro hc; cases hc
-          · cases Library.ok_inj w6
+    rintro port a f hwn h rfl
+    rcases Table.why_not_out_says hwn with ⟨_, _, no⟩ | ⟨_, no⟩ | ⟨no, _⟩ <;> cases no
   unfold table.Table.settle at hs
   cases hop with
   | Host =>

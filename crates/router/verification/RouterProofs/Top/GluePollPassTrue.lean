@@ -338,7 +338,7 @@ private theorem glue_pass_true_v4
     s false (f, s1)).mpr ⟨cJ, hJ⟩
   obtain ⟨f', s1', hJ0, hinv1, hfit1, hpass1, hans1⟩ :=
     judge_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hRep hPlaces false (PollInv.mk hs rfl rfl) hfit0
+      hPorts hRoutes hSlots hRep false (PollInv.mk hs rfl rfl) hfit0
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hJnat.symm.trans hJ0)
   obtain ⟨ht1, _, _, _, hv1, hws1, hmeta1, hp20, hansFam1, hcJ⟩ :=
     glue_judge_v4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
@@ -573,7 +573,7 @@ private theorem glue_pass_true_non4
     s false (f, s1)).mpr ⟨cJ, hJ⟩
   obtain ⟨f', s1', hJ0, hinv1, hfit1, hpass1, hans1⟩ :=
     judge_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hRep hPlaces false (PollInv.mk hs rfl rfl) hfit0
+      hPorts hRoutes hSlots hRep false (PollInv.mk hs rfl rfl) hfit0
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hJnat.symm.trans hJ0)
   obtain ⟨ht1, _, _, _, hv1, hws1, hmeta1, hp20, hansFam1, hcJ⟩ :=
     glue_judge_non4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule

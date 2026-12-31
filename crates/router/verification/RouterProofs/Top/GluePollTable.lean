@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Table.WhyNotOut
 import RouterProofs.Top.GluePollTableBase
 
 /-! # Family-aware tight `Table` work bounds (settle, redirect, report, options)
@@ -33,7 +34,7 @@ private theorem glue_why_not_out_work (hPorts : Keeps portRoom portsIn)
       Work.Kinds.isUnicastCost + Counted.kinds.is_v4.cost +
       2 * Counted.kinds.is_link_local.cost + Counted.interface.Used.mtu.cost +
       fictionet_layer_link.Counted.Link.supports_family.cost +
-      Counted.header.may_be_cut.cost ≤ 60 := by
+      Counted.header.may_be_cut.cost + Counted.cuts.have_offsets.cost ≤ 60 := by
     unfold Work.Kinds.isUnicastCost; cost_norm; omega
   exact (Work.table_why_not_out_bounded hPorts routeRoom t arr seen port addr
     Work.Kinds.is_unicast_work
@@ -650,64 +651,6 @@ theorem glue_find_err_not_pass_ans {t : table.Table Ports Routes}
         exact ⟨(fun _ hc => nomatch hc), (fun _ hc => nomatch hc)⟩
       | false => simp only [Bool.false_eq_true, ↓reduceIte] at h2; exact htail h2
 
-private theorem glue_why_not_out_not_answer {t : table.Table Ports Routes}
-    {arr : Option Usize} {seen : header.Seen} {port : Usize} {addr : fictionet_core.addresses.Address}
-    {me : fictionet_core.addresses.Address}
-    (h : table.Table.why_not_out portRoom routeRoom t arr seen port addr = ok (some (.Answer me))) :
-    False := by
-  unfold table.Table.why_not_out at h
-  obtain ⟨op, _, h1⟩ := Library.bind_ok_inv h
-  cases op with
-  | none => cases Library.ok_inj h1
-  | some used =>
-    obtain ⟨b, _, h2⟩ := Library.bind_ok_inv h1
-    cases b with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at h2; cases Library.ok_inj h2
-    | true =>
-      simp only [↓reduceIte] at h2
-      have hsupTail : ∀ (ht : (do
-          let b1 ← fictionet_layer_link.Link.supports_family placesMem used.link addr
-          if b1 then do
-            let mtu ← interface.Used.mtu used addr
-            let i := Slice.len seen.octets
-            let i1 ← Std.lift (UScalar.cast .Usize mtu)
-            let b2 ← header.may_be_cut seen.octets
-            if (i > i1) && (¬ b2) then ok (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig mtu)))
-            else ok none
-          else ok (some (table.Fate.Tell table.End.Unrouted message.Report.NoRoute))) = ok (some (.Answer me))),
-          False := by
-        intro ht
-        obtain ⟨b1, _, t1⟩ := Library.bind_ok_inv ht
-        cases b1 with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at t1; cases Library.ok_inj t1
-        | true =>
-          simp only [↓reduceIte] at t1
-          obtain ⟨_, _, t2⟩ := Library.bind_ok_inv t1
-          simp only [Std.lift, Std.bind_ok] at t2
-          obtain ⟨_, _, t3⟩ := Library.bind_ok_inv t2
-          split at t3 <;> cases Library.ok_inj t3
-      cases arr with
-      | none => exact hsupTail h2
-      | some arrival1 =>
-        obtain ⟨b1, _, h3⟩ := Library.bind_ok_inv h2
-        cases b1 with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at h3; cases Library.ok_inj h3
-        | true =>
-          simp only [↓reduceIte] at h3
-          obtain ⟨o1, _, h4⟩ := Library.bind_ok_inv h3
-          split at h4
-          · cases Library.ok_inj h4
-          · split at h4
-            · cases Library.ok_inj h4
-            · obtain ⟨_, _, h5⟩ := Library.bind_ok_inv h4
-              obtain ⟨_, _, h6⟩ := Library.bind_ok_inv h5
-              split at h6
-              · cases Library.ok_inj h6
-              · obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h6
-                split at h7
-                · cases hsrc : seen.source <;> (rw [hsrc] at h7; cases Library.ok_inj h7)
-                · exact hsupTail h7
-
 theorem glue_settle_answer_family {t : table.Table Ports Routes}
     {from_ : rules.Origin} {isMade : Bool} {seen : header.Seen} {found : table.Found}
     {hop : rules.Hop} {me : fictionet_core.addresses.Address}
@@ -733,7 +676,7 @@ theorem glue_settle_answer_family {t : table.Table Ports Routes}
       | none => cases Library.ok_inj w2
       | some wf =>
         obtain rfl := Library.ok_inj w2
-        exact False.elim (glue_why_not_out_not_answer portRoom routeRoom hwo)
+        rcases Table.why_not_out_says hwo with ⟨_, _, no⟩ | ⟨_, no⟩ | ⟨no, _⟩ <;> cases no
     cases from_ with
     | Host => exact hport none hs
     | Port arrival =>

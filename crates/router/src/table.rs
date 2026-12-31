@@ -5,6 +5,7 @@ use fictionet_layer_ip::Limit;
 use fictionet_net::Route;
 use fictionet_net::time::Instant;
 
+use crate::cuts;
 use crate::header::{self, Seen};
 use crate::interface::{self, Port, Used, owns};
 use crate::kinds::{
@@ -463,8 +464,13 @@ where
             return Some(Fate::Tell(End::Unrouted, Report::NoRoute));
         }
         let mtu = used.mtu(address);
-        if (seen.octets.len() > mtu as usize) & !header::may_be_cut(seen.octets) {
-            return Some(Fate::Tell(End::TooBig, Report::TooBig(mtu)));
+        if seen.octets.len() > mtu as usize {
+            if !header::may_be_cut(seen.octets) {
+                return Some(Fate::Tell(End::TooBig, Report::TooBig(mtu)));
+            }
+            if !cuts::have_offsets(seen.octets, mtu) {
+                return Some(Fate::Drop(End::TooBig));
+            }
         }
         None
     }

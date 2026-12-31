@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetNet.Groups.iface_types_Route
+public import FictionetRouter.Groups.cuts_have_offsets
 public import FictionetRouter.Groups.kinds_same_family
 public import FictionetRouter.Groups.header_Seen
 public import FictionetRouter.Groups.kinds_is_unicast
@@ -67,11 +68,18 @@ def table.Table.why_not_out
           let mtu ← interface.Used.mtu used address
           let i := Slice.len seen.octets
           let i1 ← lift (UScalar.cast .Usize mtu)
-          let b2 ← header.may_be_cut seen.octets
-          if (i > i1) && (¬ b2)
+          if i > i1
           then
-            ok (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig
-              mtu)))
+            let b2 ← header.may_be_cut seen.octets
+            if b2
+            then
+              let b3 ← cuts.have_offsets seen.octets mtu
+              if b3
+              then ok none
+              else ok (some (table.Fate.Drop table.End.TooBig))
+            else
+              ok (some (table.Fate.Tell table.End.TooBig (message.Report.TooBig
+                mtu)))
           else ok none
         else
           ok (some (table.Fate.Tell table.End.Unrouted message.Report.NoRoute))
@@ -115,11 +123,18 @@ def table.Table.why_not_out
                     let mtu ← interface.Used.mtu used address
                     let i := Slice.len seen.octets
                     let i1 ← lift (UScalar.cast .Usize mtu)
-                    let b7 ← header.may_be_cut seen.octets
-                    if (i > i1) && (¬ b7)
+                    if i > i1
                     then
-                      ok (some (table.Fate.Tell table.End.TooBig
-                        (message.Report.TooBig mtu)))
+                      let b7 ← header.may_be_cut seen.octets
+                      if b7
+                      then
+                        let b8 ← cuts.have_offsets seen.octets mtu
+                        if b8
+                        then ok none
+                        else ok (some (table.Fate.Drop table.End.TooBig))
+                      else
+                        ok (some (table.Fate.Tell table.End.TooBig
+                          (message.Report.TooBig mtu)))
                     else ok none
                   else
                     ok (some (table.Fate.Tell table.End.Unrouted
