@@ -666,7 +666,7 @@ fn clean(scenario: &Scenario, outcome: &Outcome, problems: &mut Vec<String>) {
         problems.push(format!("stack under test read a wrong octet at offset {b}"));
     }
     if let Some(b) = peer.bad {
-        problems.push(format!("peer read a wrong octet at offset {b}"));
+        problems.push(peer_wrong_octet(b));
     }
     if !matches!(
         outcome.last_state(),
@@ -674,6 +674,12 @@ fn clean(scenario: &Scenario, outcome: &Outcome, problems: &mut Vec<String>) {
     ) {
         problems.push(format!("ended in {:?}", outcome.last_state()));
     }
+}
+
+/// The problem of a peer whose application read a wrong octet at `offset`.
+#[must_use]
+pub fn peer_wrong_octet(offset: u64) -> String {
+    format!("peer read a wrong octet at offset {offset}")
 }
 
 /// A TCP segment of the stack under test that left with another TTL than

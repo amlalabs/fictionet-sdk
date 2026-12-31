@@ -186,6 +186,12 @@ impl App {
         (self.rx, self.tx)
     }
 
+    /// The offset of the first wrong octet read so far, if any.
+    #[must_use]
+    pub const fn wrong_octet(&self) -> Option<u64> {
+        self.bad
+    }
+
     /// The report, once done.
     #[must_use]
     pub const fn report(&self) -> Option<&Report> {

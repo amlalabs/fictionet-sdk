@@ -582,8 +582,9 @@ pub struct Cell {
     /// The stack in this process at the other end. `None`: Linux in a guest,
     /// or the harness itself, whose broken rules are the test.
     pub peer: Option<Kind>,
-    /// What failed with Fictionet as the peer of another stack and no MUST
-    /// rule broken at either end, so that it is not known whose fault it is.
+    /// What failed with Fictionet as the peer of another stack, where it is
+    /// not known whose fault it is: neither end broke a MUST rule, or the
+    /// other stack did and Fictionet handed on a wrong octet.
     pub unsettled: Vec<String>,
     /// Whether the harness failed, and the stack under test never ran.
     pub is_harness_failure: bool,
@@ -754,6 +755,19 @@ fn judged(
     (scenarios::verdict(&held, outcome), Some(note))
 }
 
+/// What is not settled in the run of `cell` (see [`Cell::unsettled`]).
+fn unsettled(cell: &Cell, scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
+    let is_ours = cell.peer == Some(Kind::Ours) && !cell.pairing.subject_is_ours();
+    if !is_ours || cell.peer_failed() {
+        Vec::new()
+    } else if cell.violations.iter().any(Violation::must) {
+        let wrong = outcome.peer_wrong_octet.into_iter();
+        wrong.map(scenarios::peer_wrong_octet).collect()
+    } else {
+        scenarios::shortfall(scenario, outcome)
+    }
+}
+
 /// The cell of one run of `scenario`.
 #[must_use]
 pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
@@ -812,10 +826,7 @@ pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &
         ),
         trace: Vec::new(),
     };
-    let is_blamed = cell.violations.iter().any(Violation::must) || cell.peer_failed();
-    if cell.peer == Some(Kind::Ours) && !pairing.subject_is_ours() && !is_blamed {
-        cell.unsettled = scenarios::shortfall(scenario, outcome);
-    }
+    cell.unsettled = unsettled(&cell, scenario, outcome);
     if !cell.passed() || cell.peer_failed() {
         cell.trace = trace(outcome);
         write_pcap(

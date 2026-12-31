@@ -95,6 +95,9 @@ pub struct Outcome {
     pub peer_last_poll_at: Option<i64>,
     /// See [`Outcome::peer_last_poll_at`].
     pub peer_send_queue: Option<usize>,
+    /// The offset of the first wrong octet the peer's application read,
+    /// done or not (`None` too: a peer that does not say).
+    pub peer_wrong_octet: Option<u64>,
 }
 
 impl Outcome {
@@ -130,6 +133,9 @@ pub trait Peer {
     /// Octets the peer's connection holds queued, sent or not (simulated
     /// peers).
     fn send_queue(&self) -> Option<usize>;
+    /// The offset of the first wrong octet its application read (simulated
+    /// peers).
+    fn wrong_octet(&self) -> Option<u64>;
     /// Whether the peer's connection is over.
     fn ended(&self) -> bool;
     /// Real time: wait for a frame up to `wait`.
@@ -198,6 +204,10 @@ impl Peer for SimPeer {
         self.app
             .as_ref()
             .map(|a| self.stack.tcp_send_queue(a.socket()))
+    }
+
+    fn wrong_octet(&self) -> Option<u64> {
+        self.app.as_ref().and_then(App::wrong_octet)
     }
 
     fn ended(&self) -> bool {
@@ -394,6 +404,10 @@ impl Peer for LinuxPeer<'_> {
     }
 
     fn send_queue(&self) -> Option<usize> {
+        None
+    }
+
+    fn wrong_octet(&self) -> Option<u64> {
         None
     }
 
@@ -605,6 +619,7 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
     runner.outcome.open_error = app.open_error.take();
     runner.outcome.subject = app.report().cloned();
     runner.outcome.peer = peer.report();
+    runner.outcome.peer_wrong_octet = peer.wrong_octet();
     runner.outcome.elapsed_us = now;
     let mut monitor = Monitor::default();
     monitor.check(&runner.outcome.events);
