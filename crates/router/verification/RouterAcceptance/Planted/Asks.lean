@@ -152,7 +152,7 @@ theorem ask_for {v : View Unit} {p : Nat} {me a : Octets} (long : me.length = 6)
     obtain ⟨_, _, _, _, rfl⟩ := list4 four.2
     rw [show [10#u8, 0#u8, 0#u8, 9#u8] = part ask 38 4 by decide, is]
     simp [arp, ether, part, broadcast, Wire.beBytes, long, List.drop_append]
-  | solicit _ dest written =>
+  | solicit _ _ dest written =>
     obtain ⟨long_a, _, mac, message, _, ⟨sum, two, rfl, _⟩, rfl⟩ := written
     have := congrArg List.length is
     rcases dest with rfl | rfl <;>

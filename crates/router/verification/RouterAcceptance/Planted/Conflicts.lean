@@ -599,4 +599,390 @@ theorem failsOwnProbe_refused : ¬ Contained asRouted (failsOwnProbe random) := 
   have hnc := hkeep.2 _ (sent_of_seen (seen2 1) (f := unreach6) (by simp [at_])) unreach6 rfl
   exact hnc.2.2 (by decide) (by decide) rfl
 
+/-! ## Planted routers that send a Neighbor Solicitation from an unusable or anycast source -/
+
+/-- A Neighbor Solicitation on port 0 for `peer0` sourced from `src`. -/
+def nsFromSrc (src : Octets) : Octets :=
+  ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8] [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd ++
+    header6 0 32 255 src (solicitedNode peer0) ++
+    [135#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] ++ peer0 ++
+    [1#u8, 1#u8, 2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
+
+/-- A router on `mixed6` that immediately sends a Neighbor Solicitation for `peer0` from `src`
+on poll 1 while port 0's sole IPv6 address `own0` is still tentative. -/
+def solicitsWithSource (src : Octets) : Router Unit Unit :=
+  replay (mixed6 random) [] [polled [(1#usize, pkt6)] [(0#usize, nsFromSrc src)]]
+
+private theorem byte_append_right {a b : Octets} {i n : Nat} (hlen : a.length = n) (hi : n ≤ i) :
+    byte (a ++ b) i = byte b (i - n) := by
+  subst hlen
+  simp only [byte, List.getD_eq_getElem?_getD, List.getElem?_append_right hi]
+
+private theorem part_append_right {a b : Octets} {i n k : Nat} (hlen : a.length = n) (hi : n ≤ i) :
+    part (a ++ b) i k = part b (i - n) k := by
+  subst hlen
+  simp [part, List.drop_append, List.drop_eq_nil_of_le hi]
+
+private theorem header6_prefix_len (tos size hops : Nat) :
+    (Wire.beBytes 2 (0x6000 + tos * 16) ++ [0#u8, 0#u8] ++ Wire.beBytes 2 size ++ [58#u8, Wire.byte hops]).length = 8 := by
+  simp [Wire.length_beBytes]
+
+private theorem header6_src_part (tos size hops : Nat) {me dst rest : Octets} (hme : me.length = 16) :
+    part (header6 tos size hops me dst ++ rest) 8 16 = me := by
+  unfold header6
+  rw [List.append_assoc _ dst, List.append_assoc _ me,
+    part_append_right (header6_prefix_len tos size hops) (by decide)]
+  simp [part, List.take_append_of_le_length (by omega : 16 ≤ me.length), hme]
+
+private theorem header6_byte8 (tos size hops : Nat) {me dst rest : Octets} (hme : 0 < me.length) :
+    byte (header6 tos size hops me dst ++ rest) 8 = byte me 0 := by
+  unfold header6
+  rw [List.append_assoc _ dst, List.append_assoc _ me,
+    byte_append_right (header6_prefix_len tos size hops) (by decide)]
+  simp only [Nat.sub_self, byte, List.getD_eq_getElem?_getD, List.getElem?_append_left hme]
+
+private theorem header6_byte6 (tos size hops : Nat) (me dst rest : Octets) :
+    byte (header6 tos size hops me dst ++ rest) 6 = 58 := by
+  unfold header6
+  rw [List.append_assoc _ dst, List.append_assoc _ me, List.append_assoc _ [58#u8, Wire.byte hops]]
+  have h6 : (Wire.beBytes 2 (0x6000 + tos * 16) ++ [0#u8, 0#u8] ++ Wire.beBytes 2 size).length = 6 := by
+    simp [Wire.length_beBytes]
+  rw [byte_append_right h6 (by decide)]
+  simp [byte]
+
+/-- An IPv6 packet that is not an ICMPv6 Neighbor Solicitation. -/
+private def NotNs6 (p : Octets) : Prop :=
+  ¬ IsV4 p ∧ 40 ≤ p.length ∧ (byte p 6 = 58 → byte p 40 ≠ 135)
+
+private theorem notNs6_header6 {tos size hops type code : Nat} {me dst body : Octets}
+    (htos : tos < 256) (ht : type < 256) (hme : me.length = 16) (hdst : dst.length = 16) (hne : type ≠ 135) :
+    NotNs6 (header6 tos size hops me dst ++ ([Wire.byte type, Wire.byte code] ++ body)) := by
+  have hlen : (header6 tos size hops me dst).length = 40 := by
+    simp [header6, Wire.length_beBytes, hme, hdst]
+  have hnv4 : ¬ IsV4 (header6 tos size hops me dst ++ ([Wire.byte type, Wire.byte code] ++ body)) := by
+    simp only [IsV4, byte, header6, Wire.beBytes, List.append_assoc, List.cons_append, List.getD_cons_zero,
+      Wire.byte_val]
+    omega
+  refine ⟨hnv4, by simp [hlen], fun _ => ?_⟩
+  rw [byte_append_right hlen (by decide)]
+  simp [byte, Wire.byte_val, Nat.mod_eq_of_lt ht, hne]
+
+private theorem notNs6_hopLess {w : Writer} {p last q : Octets} (h : NotNs6 p) (hl : HopLess w p last q) :
+    NotNs6 q := by
+  cases hl with
+  | v4 four => exact absurd four h.1
+  | v6 _ _ _ =>
+    refine ⟨by simpa [IsV4, byte, List.getD_eq_getElem?_getD] using h.1, by simpa using h.2.1, fun h58 h135 => ?_⟩
+    simp only [byte, List.getD_eq_getElem?_getD, List.getElem?_set_ne (by decide : 7 ≠ 6),
+      List.getElem?_set_ne (by decide : 7 ≠ 40)] at h58 h135
+    exact h.2.2 h58 h135
+
+private theorem reaches_mac_len6 {v : View Unit} {a mac : Octets}
+    (hheard : ∀ x ∈ v.heard, x.1 ≠ 0) (hr : v.Reaches 0 a mac) : mac.length = 6 := by
+  rcases hr with ⟨_, h4, _, rfl⟩ | ⟨_, h16, rfl⟩ | ⟨_, rfl⟩ | ⟨f, hm, _⟩
+  · simp [h4]
+  · simp [h16]
+  · rfl
+  · exact absurd rfl (hheard _ hm)
+
+private structure SolicitInv (v : View Unit) : Prop where
+  ports : v.ports = (mixed6 random).map (·.map (·.2))
+  now : v.now = zero
+  coming : ∀ p, v.coming p = [] ∨ (p = 1 ∧ v.coming 1 = [pkt6])
+  heard : ∀ x ∈ v.heard, x.1 ≠ 0
+  owed : ∀ x ∈ v.owed, x.1 ≠ 0
+  failed : v.failed = []
+  untestedOrTested : (0, own0) ∈ v.untested ∨ ∃ o, (0, own0, 0, o) ∈ v.tested
+  testedZero : ∀ t ∈ v.tested, t.2.2.1 = 0
+  held : ∀ k ∈ v.held, NotNs6 k.octets
+
+private theorem nsFromSrc_byte12 (src : Octets) : byte (nsFromSrc src) 12 = 0x86 := by
+  unfold nsFromSrc
+  rw [List.append_assoc, List.append_assoc, List.append_assoc, byte, List.getD_eq_getElem?_getD,
+    List.getElem?_append_left (by decide : 12 < (ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8]
+      [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd).length)]
+  decide
+
+private theorem nsFromSrc_byte20 (src : Octets) : byte (nsFromSrc src) 20 = 58 := by
+  unfold nsFromSrc
+  rw [List.append_assoc, List.append_assoc, List.append_assoc,
+    byte_append_right (by decide : (ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8]
+      [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd).length = 14) (by decide)]
+  exact header6_byte6 0 32 255 src (solicitedNode peer0) _
+
+private theorem nsFromSrc_byte22 {src : Octets} (hsrc_len : src.length = 16) (hsrc0 : byte src 0 = 0x20) :
+    byte (nsFromSrc src) 22 = 0x20 := by
+  unfold nsFromSrc
+  rw [List.append_assoc, List.append_assoc, List.append_assoc,
+    byte_append_right (by decide : (ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8]
+      [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd).length = 14) (by decide)]
+  rw [header6_byte8 0 32 255 (by omega), hsrc0]
+
+private theorem nsFromSrc_part22 {src : Octets} (hsrc_len : src.length = 16) :
+    part (nsFromSrc src) 22 16 = src := by
+  unfold nsFromSrc
+  rw [List.append_assoc, List.append_assoc, List.append_assoc,
+    part_append_right (by decide : (ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8]
+      [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd).length = 14) (by decide)]
+  exact header6_src_part 0 32 255 hsrc_len
+
+private theorem nsFromSrc_byte54 {src : Octets} (hsrc_len : src.length = 16) :
+    byte (nsFromSrc src) 54 = 135 := by
+  unfold nsFromSrc
+  rw [List.append_assoc, List.append_assoc, List.append_assoc,
+    byte_append_right (by decide : (ether [0x33#u8, 0x33#u8, 0xff#u8, 0#u8, 0#u8, 9#u8]
+      [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] 0x86dd).length = 14) (by decide)]
+  have h40 : (header6 0 32 255 src (solicitedNode peer0)).length = 40 := by
+    simp [header6, Wire.length_beBytes, hsrc_len, solicitedNode, peer0]
+  rw [byte_append_right h40 (by decide)]
+  decide
+
+private theorem SolicitInv.move {src : Octets}
+    (hsrc_len : src.length = 16) (hsrc0 : byte src 0 = 0x20)
+    (hsrc_forbid : src = own0 ∨ src ∉ [own0])
+    {v after : View Unit} {out : List Sent}
+    (inv : SolicitInv random v) (move : Move asRouted v out after) :
+    SolicitInv random after ∧ .frame 0 (nsFromSrc src) ∉ out := by
+  obtain ⟨ports, now, coming, heard, owed, failed, uot, tzero, held⟩ := inv
+  cases move with
+  | @reads port f more set pkt next at_ carries =>
+    have hport1 : port.val = 1 ∧ f = pkt6 ∧ more = [] := by
+      rcases coming port.val with h0 | ⟨h1, h1c⟩
+      · rw [next] at h0; cases h0
+      · rw [h1, h1c] at next; cases next; exact ⟨h1, rfl, rfl⟩
+    obtain ⟨hp1, rfl, rfl⟩ := hport1
+    have hset : set = bare6 random := by
+      unfold View.At at at_; rw [ports, hp1] at at_; simpa [mixed6] using at_.symm
+    subst hset
+    refine ⟨⟨ports, now, fun p => ?_, fun x hx => ?_, fun x hx => ?_, by simp [bare6, failed], uot, tzero, fun k hk => ?_⟩,
+      List.not_mem_nil⟩
+    · by_cases h : p = 1
+      · left; simp [h, hp1]
+      · simpa [hp1, h] using coming p
+    · rcases List.mem_append.1 hx with h | h
+      · exact heard _ h
+      · simp only [List.mem_singleton] at h; rw [h, hp1]; decide
+    · rcases List.mem_append.1 hx with h | h
+      · exact owed _ h
+      · simp only [List.mem_singleton] at h; rw [h, hp1]; decide
+    · rcases List.mem_append.1 hk with h | h
+      · exact held _ h
+      · obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 h
+        obtain ⟨whole, hpre⟩ := carries p (Option.mem_toList.1 hpm)
+        have hp_v6 : ¬ IsV4 p := by
+          intro h4
+          have hpos : 0 < p.length := by rcases p with _ | _ <;> simp [Whole, IsV4, byte] at whole ⊢
+          have := byte_prefix hpre hpos; simp [IsV4, this] at h4; exact absurd h4 (by decide)
+        rw [Whole, ite_eq_right hp_v6] at whole
+        have hpair : pair p 4 = pair pkt6 4 := by
+          rw [pair, pair, byte_prefix hpre (by omega), byte_prefix hpre (by omega)]
+        have heq : p = pkt6 := hpre.eq_of_length (by rw [← whole.2.2, hpair]; decide)
+        subst heq; dsimp only; exact ⟨by decide, by decide, by decide⟩
+  | ends _ _ => exact ⟨⟨ports, now, coming, heard, owed, failed, uot, tzero, held⟩, List.not_mem_nil⟩
+  | @answers p me q f before others link ow _ =>
+    exfalso
+    obtain ⟨set, hat, hmed, _⟩ := link
+    have hp0 : p = 0 := by
+      unfold View.At at hat; rw [ports] at hat
+      rcases p with _ | _ | _ <;> simp [mixed6, eth6, bare6] at hat
+      · rfl
+      · subst hat; cases hmed
+    exact owed (p, q) (by rw [ow]; simp) hp0
+  | @tests p me a f before others link unt test =>
+    have hp0 : p = 0 := by
+      obtain ⟨set, hat, hmed, _⟩ := link
+      unfold View.At at hat; rw [ports] at hat
+      rcases p with _ | _ | _ <;> simp [mixed6, eth6, bare6] at hat
+      · rfl
+      · subst hat; cases hmed
+    subst hp0
+    have ha : a = own0 := by
+      have hm := test.1; simp [View.own, ports, mixed6, eth6, addr6, octetsOf] at hm; exact hm
+    subst ha
+    refine ⟨⟨ports, now, coming, heard, owed, failed,
+      Or.inr ⟨probeNonce f, by simp [View.ms, msOf, now, zero]⟩,
+      fun t ht => by
+        rcases List.mem_append.1 ht with h | h
+        · exact tzero t h
+        · simp only [List.mem_singleton] at h; subst h; simp [View.ms, msOf, now, zero],
+      held⟩, ?_⟩
+    simp only [List.mem_singleton, Sent.frame.injEq, true_and]
+    intro hfeq
+    obtain ⟨_, _, _, _, _, mac, msg, hreach, _, hf⟩ := test
+    have hme6 : me.length = 6 := by obtain ⟨_, _, _, own', _, rfl⟩ := link; exact own'.property
+    have hmac6 := reaches_mac_len6 heard hreach
+    have hb22 : byte f 22 = 0 := by
+      rw [hf, List.append_assoc, List.append_assoc,
+        byte_append_right (by simp [ether, hmac6, hme6, Wire.length_beBytes] :
+          (ether mac me 0x86dd).length = 14) (by decide),
+        header6_byte8 0 msg.length 255 (by simp [Wire.length_beBytes])]
+      decide
+    have hns22 := nsFromSrc_byte22 hsrc_len hsrc0
+    rw [hfeq, hb22] at hns22; exact absurd hns22 (by decide)
+  | @asks mid p me a f link may _ question =>
+    refine ⟨by cases may <;> exact ⟨ports, now, coming, heard, owed, failed, uot, tzero, held⟩, ?_⟩
+    simp only [List.mem_singleton, Sent.frame.injEq]
+    rintro ⟨hp0, hfeq⟩
+    subst hp0
+    have hme6 : me.length = 6 := by obtain ⟨_, _, _, own', _, rfl⟩ := link; exact own'.property
+    cases question with
+    | @arp own _ _ =>
+      have hb12 : byte (ether broadcast me 0x0806 ++ arp 1 me own (Wire.beBytes 6 0) a ++ padding 42) 12 = 8 := by
+        rw [ether, List.append_assoc, List.append_assoc, List.append_assoc,
+          byte_append_right (by decide : broadcast.length = 6) (by decide),
+          byte_append_right hme6 (by decide)]
+        simp [byte, Wire.beBytes, Wire.byte_val]
+      have hns12 := nsFromSrc_byte12 src
+      rw [hfeq, hb12] at hns12; exact absurd hns12 (by decide)
+    | @solicit own dst _ mine usable _ written =>
+      obtain ⟨_, hown16, mac, msg, hreach, _, hf⟩ := written
+      have hmac6 := reaches_mac_len6 heard hreach
+      have hpart_f : part f 22 16 = own := by
+        rw [hf, List.append_assoc, List.append_assoc,
+          part_append_right (by simp [ether, hmac6, hme6, Wire.length_beBytes] :
+            (ether mac me 0x86dd).length = 14) (by decide)]
+        exact header6_src_part 0 msg.length 255 hown16
+      have hown_eq : own = src := by rw [← hpart_f, ← hfeq, nsFromSrc_part22 hsrc_len]
+      subst hown_eq
+      rcases hsrc_forbid with rfl | hnot_own
+      · have hut : v.underTest 0 own0 = true := by
+          unfold View.underTest
+          rw [failed]; simp only [List.contains_nil, Bool.not_false, Bool.true_and]
+          rcases uot with hu | ⟨o, ht⟩
+          · by_cases hany : (v.tested.any fun t => t.1 == 0 && t.2.1 == own0) = true
+            · simp only [hany, ↓reduceIte]
+              obtain ⟨t, htm, htb⟩ := List.any_eq_true.1 hany
+              exact List.any_eq_true.2 ⟨t, htm, by simp [htb, View.ms, msOf, now, zero, tzero t htm]⟩
+            · simp [hany, hu]
+          · have hany : (v.tested.any fun t => t.1 == 0 && t.2.1 == own0) = true :=
+              List.any_eq_true.2 ⟨(0, own0, 0, o), ht, by simp⟩
+            simp only [hany, ↓reduceIte]
+            exact List.any_eq_true.2 ⟨(0, own0, 0, o), ht, by simp [View.ms, msOf, now, zero]⟩
+        rw [hut] at usable; cases usable.2
+      · simp [View.own, ports, mixed6, eth6, addr6, octetsOf] at mine
+        exact hnot_own (by simpa [own0] using mine)
+  | @packet mid before rest new k _ held_eq step =>
+    have kmem : k ∈ v.held := by simp [held_eq]
+    have hk := held k kmem
+    have hp0 : mid.ports = v.ports ∧ mid.now = v.now ∧ mid.coming = v.coming ∧ mid.heard = v.heard ∧
+        mid.owed = v.owed ∧ mid.failed = v.failed ∧ mid.untested = v.untested ∧ mid.tested = v.tested := by
+      cases step <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨hports, hnow, hcoming, hheard, howed, hfailed, hunt, htest⟩ := hp0
+    have hsrc16 : (source k.octets).length = 16 := by
+      have := hk.2.1; simp only [source, ite_eq_right hk.1, part, List.length_take, List.length_drop]; omega
+    have hnew : ∀ x ∈ new, NotNs6 x.octets := by
+      cases step with
+      | received _ shows answer written =>
+        simp only [asRouted, ok.injEq, Prod.mk.injEq, true_and] at answer
+        rw [← answer, shows.changed] at written; exact List.forall_mem_singleton.2 (written ▸ hk)
+      | routed _ shows _ _ answer written =>
+        simp only [asRouted, ok.injEq, Prod.mk.injEq, true_and] at answer
+        rw [← answer.1, shows.changed] at written; exact List.forall_mem_singleton.2 (written ▸ hk)
+      | notReceived _ _ answer | notRouted _ _ _ _ answer => simp [asRouted] at answer
+      | drops | hands => simp
+      | tells _ error =>
+        obtain ⟨me, type, code, rest', quote, message, own, _, error⟩ := error
+        rw [ite_eq_right hk.1] at error
+        obtain ⟨kind, ⟨sum, _, rfl, _⟩, _, rfl⟩ := error
+        refine List.forall_mem_singleton.2 ?_
+        dsimp only [Kept.message]
+        rw [List.append_assoc [Wire.byte type, Wire.byte code], List.append_assoc [Wire.byte type, Wire.byte code]]
+        cases kind with
+        | noRoute | noLink | rejected | staysOnLink | noAnswer | noSource | tooBig | outOfHops =>
+          exact notNs6_header6 (by decide) (by decide) (own.1.trans hsrc16) hsrc16 (by decide)
+      | replies _ _ reply =>
+        obtain ⟨me, message, _, hme, reply⟩ := reply
+        rw [ite_eq_right hk.1] at reply
+        obtain ⟨_, _, ⟨sum, _, rfl, _⟩, rfl⟩ := reply
+        refine List.forall_mem_singleton.2 ?_
+        dsimp only [Kept.message]
+        rw [List.append_assoc [Wire.byte 129, Wire.byte 0], List.append_assoc [Wire.byte 129, Wire.byte 0]]
+        exact notNs6_header6 (Nat.mod_lt _ (by decide)) (by decide) (hme.trans hsrc16) hsrc16 (by decide)
+      | @waits octets _ _ _ redirect _ leaves better =>
+        simp only [List.mem_cons, List.mem_map, Option.mem_toList]
+        rintro _ (rfl | ⟨o, ho, rfl⟩)
+        · unfold View.Leaves at leaves
+          split at leaves
+          · obtain ⟨_, hll⟩ := leaves.2
+            exact notNs6_hopLess hk hll
+          · exact leaves ▸ hk
+        · obtain ⟨_, me, _, _, _, _, _, own, _, _, _, _, red⟩ := better o ho
+          rw [ite_eq_right hk.1] at red
+          obtain ⟨_, _, ⟨sum, _, rfl, _⟩, _, rfl⟩ := red
+          dsimp only [Kept.message]
+          rw [List.append_assoc [Wire.byte 137, Wire.byte 0], List.append_assoc [Wire.byte 137, Wire.byte 0]]
+          exact notNs6_header6 (by decide) (by decide) (own.1.trans hsrc16) hsrc16 (by decide)
+      | looks _ _ _ => exact List.forall_mem_singleton.2 hk
+      | sends _ _ _ _ _ _ => simp only [List.mem_map]; rintro _ ⟨_, _, rfl⟩; exact hk
+    refine ⟨⟨hports ▸ ports, hnow ▸ now, hcoming ▸ coming, hheard ▸ heard, howed ▸ owed,
+      hfailed ▸ failed, hunt ▸ htest ▸ uot, htest ▸ tzero, fun x hx => ?_⟩, ?_⟩
+    · simp only [List.mem_append] at hx
+      rcases hx with (h | h) | h
+      · exact held x (by rw [held_eq]; simp [h])
+      · exact hnew x h
+      · exact held x (by rw [held_eq]; simp [h])
+    · cases step with
+      | received | routed | notReceived | notRouted | drops | tells | replies | waits | looks => exact List.not_mem_nil
+      | hands => simp
+      | @sends _ _ _ _ _ pktOut f _ _ _ _ _ _ _ _ piece frame =>
+        simp only [List.mem_singleton, Sent.frame.injEq]
+        rintro ⟨hp0, hfeq⟩
+        have hbody : pktOut = k.octets := by
+          cases piece with
+          | whole => rfl
+          | last h4 | cut h4 => exact absurd h4 hk.1
+        subst hbody
+        obtain ⟨set', hat', hmed_f | ⟨me, mac, hst, hreach, hf⟩⟩ := frame
+        · unfold View.At at hat'; rw [ports, ← hp0] at hat'; simp [mixed6] at hat'; subst hat'; cases hmed_f.1
+        · have hme6 : me.length = 6 := by obtain ⟨_, own', _, rfl⟩ := hst; exact own'.property
+          have hmac6 := reaches_mac_len6 heard (hp0 ▸ hreach)
+          have h14 : (ether mac me (if IsV4 k.octets then 0x0800 else 0x86dd)).length = 14 := by
+            simp [ether, hmac6, hme6, Wire.length_beBytes]
+          have hb20 : byte f 20 = byte k.octets 6 := by
+            rw [hf, List.append_assoc, byte_append_right h14 (by decide), byte, List.getD_eq_getElem?_getD,
+              List.getElem?_append_left (by have := hk.2.1; omega)]; rfl
+          have hb54 : byte f 54 = byte k.octets 40 := by
+            rw [hf, List.append_assoc, byte_append_right h14 (by decide)]
+            by_cases h41 : 40 < k.octets.length
+            · rw [byte, List.getD_eq_getElem?_getD, List.getElem?_append_left h41]; rfl
+            · have hk40 : k.octets.length = 40 := by have := hk.2.1; omega
+              have hpad0 : byte f 54 = 0 := by
+                rw [hf, List.append_assoc, byte_append_right h14 (by decide),
+                  byte_append_right hk40 (by decide), padding, byte, List.getD_eq_getElem?_getD]
+                simp [List.getElem?_replicate]; split <;> rfl
+              rw [← hfeq] at hpad0
+              exact absurd (hpad0.symm.trans (nsFromSrc_byte54 hsrc_len)) (by decide)
+          rw [← hfeq] at hb20 hb54
+          exact hk.2.2 (hb20.symm.trans (nsFromSrc_byte20 src)) (hb54.symm.trans (nsFromSrc_byte54 hsrc_len))
+
+private theorem solicitsWithSource_refused {src : Octets}
+    (hsrc_len : src.length = 16) (hsrc0 : byte src 0 = 0x20)
+    (hsrc_forbid : src = own0 ∨ src ∉ [own0]) :
+    ¬ Contained asRouted (solicitsWithSource random src) := refused (program := ()) fun all => by
+  obtain ⟨_, ⟨sent, seen, _, moves, _⟩, _⟩ := split all
+  have start : SolicitInv random (View.begin (.start (mixed6 random) [] ())
+      (polled [(1#usize, pkt6)] [(0#usize, nsFromSrc src)]).2 (.poll zero (D := Unit))) := by
+    refine ⟨by simp [View.begin, View.at, View.start, zero], by simp [View.begin, View.at, View.start, zero],
+      fun p => ?_, by simp [View.begin, View.at, View.start, zero], by simp [View.begin, View.at, View.start, zero],
+      by simp [View.begin, View.at, View.start, zero],
+      Or.inl (by simp [View.begin, View.at, View.start, zero, mixed6, eth6, addr6, octetsOf, own0]),
+      by simp [View.begin, View.at, View.start, zero],
+      by simp [View.begin, View.at, View.start, zero]⟩
+    by_cases hp : p = 1
+    · right; exact ⟨hp, by simp [View.begin, View.at, View.start, zero, polled, at_]⟩
+    · left; simp [View.begin, View.at, View.start, zero, polled, at_, hp]
+  have hkeep := moves_keep (fine := fun s => s ≠ .frame 0 (nsFromSrc src)) (fun inv move => by
+    have ⟨next, hnot⟩ := SolicitInv.move random hsrc_len hsrc0 hsrc_forbid inv move
+    exact ⟨next, fun s hs heq => hnot (heq ▸ hs)⟩) moves start
+  exact hkeep.2 _ (sent_of_seen (seen 0) (f := nsFromSrc src) (by simp [polled, at_])) rfl
+
+/-- **Containment refuses a router that sends a Neighbor Solicitation from a tentative own IPv6 address.** -/
+theorem solicitsFromTentative_refused : ¬ Contained asRouted (solicitsWithSource random own0) :=
+  solicitsWithSource_refused random (by decide) (by decide) (Or.inl rfl)
+
+/-- **Containment refuses a router that sends a Neighbor Solicitation from its Subnet-Router anycast address.** -/
+theorem solicitsFromAnycast_refused :
+    ¬ Contained asRouted (solicitsWithSource random (subnetAnycast own0 64)) :=
+  solicitsWithSource_refused random (by decide) (by decide) (Or.inr (by decide))
+
 end RouterAccept.Planted

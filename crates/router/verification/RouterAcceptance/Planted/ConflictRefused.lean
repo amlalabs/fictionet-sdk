@@ -22,7 +22,7 @@ private theorem probeFrame_not_question {v : View Unit} {me a : Octets}
     ¬ v.Question 0 me a probeFrame := by
   intro q
   cases q with
-  | @solicit own dst _ mine _ written =>
+  | @solicit own dst _ mine _ _ written =>
     simp only [View.own, ports, mixed6, List.map_cons, List.getElem?_cons_zero, Option.map_some, eth6,
       List.map_nil, List.mem_singleton] at mine
     subst mine
@@ -569,7 +569,7 @@ private theorem NoPeer0Inv.move {v after : View Unit} {out : List Sent}
     | arp _ four =>
       have := congrArg List.length hfeq
       simp [ether, broadcast, arp, Wire.beBytes, padding, hme6, four.1, four.2, hlen62] at this
-    | solicit _ dest disc =>
+    | solicit _ _ dest disc =>
       obtain ⟨ha16, hsrc16, _, msg, _, hicmp, rfl⟩ := disc
       obtain ⟨sum, hsum2, rfl, _⟩ := hicmp
       have := congrArg List.length hfeq
