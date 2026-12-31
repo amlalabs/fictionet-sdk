@@ -219,7 +219,7 @@ private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     rw [hres, Result.ok.injEq] at hb; subst hb
     have ha := (hacc.1 rfl).1
     exact Bool.noConfusion ha)
-  (pin := 7866904458796058454)
+  (pin := 5234335312214367684)
 
 -- Behavioral mutant 4: checks `any_ip`, IPv6 unicast validity, and active route
 -- match, but skips verifying that the route gateway is one of this node's own
@@ -348,7 +348,7 @@ private def firstValid4 (dst : U32) (cs : List Cidr4) : Option U32 :=
     rcases hc_mem with rfl | rfl
     · exact absurd hcm.2.2 (by decide)
     · revert hca; decide)
-  (pin := 13676436444473183721)
+  (pin := 4068901800905100313)
 
 /-! ## IPv4 sends and path MTU
 

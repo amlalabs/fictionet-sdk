@@ -5,7 +5,7 @@ spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4 17780787629400976380
 spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4 10568628836752831216
 spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask4 11345887049322990224
 spec Ip.Spec.Routing FictionetSpec.Ip.routeMatches4 3114229020976996938
-spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 11634842628257780669
+spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 7350253023295085290
 spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute4.match_1 15262082033759078668
 spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.expiresAt 17115001745825380319
 spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.gateway 11805265945772282930
@@ -60,7 +60,7 @@ spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate 12673543796639967162
 spec Ip.Spec.Routing FictionetSpec.Ip.SourceSelect4 1884509739278062895
 spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask4 11345887049322990224
 spec Ip.Spec.Routing FictionetSpec.Ip.ip4PrefixMatches 18223399854067335460
-spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 11634842628257780669
+spec Ip.Spec.Routing FictionetSpec.Ip.validUnicast4 7350253023295085290
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.address 6912699519782044096
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.mk 2367254430026439292
 spec Ip.Spec.Routing FictionetSpec.Ip.Ip4Candidate.prefixLen 5324770467462831043

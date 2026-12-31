@@ -349,7 +349,7 @@ private theorem reasmV4_witness :
         hv4 htot htle h20 h60 hfit hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 5192377653663990548)
+  (pin := 4453804387322735139)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
