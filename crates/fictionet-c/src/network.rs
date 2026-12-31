@@ -151,6 +151,9 @@ network! {
     fn udp_reserve(net, socket: &UdpSocket, len: usize, to: Endpoint) -> Result<*mut u8, Code> {
         Ok(net.udp_mut(socket).reserve(len, to)?.as_mut_ptr())
     }
+    fn udp_cancel(net, socket: &UdpSocket) -> Result<(), Code> {
+        Ok(net.udp_mut(socket).cancel()?)
+    }
     fn udp_commit(net, socket: &UdpSocket) -> Result<(), Code> {
         Ok(net.udp_mut(socket).commit()?)
     }

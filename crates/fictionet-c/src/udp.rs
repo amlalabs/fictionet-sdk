@@ -305,15 +305,13 @@ pub unsafe extern "C" fn fnet_udp_commit(net: *mut Net, socket: UdpSocket) -> i3
     let state = unsafe { enter(net) };
     run(state, |s| {
         let (index, serial) = key(socket);
-        let has_room = match s.out {
-            Out::UdpRoom(i, k) if (i, k) == (index, serial) => true,
-            Out::Nothing => false,
+        match s.out {
+            Out::UdpRoom(i, k) if (i, k) == (index, serial) => {}
+            Out::Nothing => {}
             _ => return Err(Code::Busy),
-        };
-        let (net, u) = s.udp_socket(socket)?;
-        if !has_room {
-            return Err(Code::InvalidCount);
         }
+        let (net, u) = s.udp_socket(socket)?;
+        // The socket reports InvalidCount when nothing is reserved.
         let done = net.udp_commit(u);
         // The room is given up whatever the commit did.
         s.out = Out::Nothing;

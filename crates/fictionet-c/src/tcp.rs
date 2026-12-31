@@ -12,7 +12,9 @@ use crate::args::{Buffer, Put, optional, slice, value};
 use crate::error::Code;
 use crate::network::Network;
 use crate::state::{Net, Out, State, TcpSlot, enter, run};
-use crate::types::{Endpoint, Handle, TcpBuffers, TcpListener, TcpOptions, TcpStatus, TcpStream};
+use crate::types::{
+    Endpoint, Handle, TcpBuffers, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpSocket,
+};
 
 /// The sizes at `buffers`: the defaults for null.
 fn sizes(buffers: Option<TcpBuffers>) -> RustBuffers {
@@ -618,10 +620,16 @@ pub unsafe extern "C" fn fnet_cancel(net: *mut Net) -> i32 {
     // SAFETY: the caller's contract.
     let state = unsafe { enter(net) };
     run(state, |s| {
-        if let Out::TcpRoom(index, serial) = s.out {
-            let h = TcpStream::new(index, serial);
-            let (net, st) = s.stream(h)?;
-            net.tcp_commit(st, 0)?;
+        match s.out {
+            Out::TcpRoom(index, serial) => {
+                let (net, st) = s.stream(TcpStream::new(index, serial))?;
+                net.tcp_commit(st, 0)?;
+            }
+            Out::UdpRoom(index, serial) => {
+                let (net, u) = s.udp_socket(UdpSocket::new(index, serial))?;
+                net.udp_cancel(u)?;
+            }
+            Out::TcpData(..) | Out::UdpData(..) | Out::Nothing => {}
         }
         s.out = Out::Nothing;
         Ok(())

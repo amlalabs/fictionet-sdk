@@ -1040,7 +1040,8 @@ where
     }
 
     /// Gives you the `len` bytes of the next datagram to `to`, to write into without a copy.
-    /// Then send it with [`commit`](Self::commit).
+    /// Then send it with [`commit`](Self::commit) or give the room back
+    /// with [`cancel`](Self::cancel).
     ///
     /// There is one such place. Reserving again or sending something else gives it up. If
     /// this call fails, an earlier place is still there.
@@ -1077,6 +1078,16 @@ where
             .sockets
             .by_ref()
             .send_room(self.table.iface, self.h, len, &to.0)
+    }
+
+    /// Gives up any datagram reserved on this socket. Queued datagrams stay queued.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidHandle`] if the socket is closed.
+    #[inline]
+    pub fn cancel(&mut self) -> Result<(), InvalidHandle> {
+        self.table.sockets.by_ref().give_up_room(self.h)
     }
 
     /// Sends the datagram that you wrote into the place from [`reserve`](Self::reserve).
