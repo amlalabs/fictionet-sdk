@@ -100,6 +100,28 @@ fn active_open_checks_all_configured_subnets() {
     );
 }
 
+/// 169.254.255.255 is "the broadcast address for the Link-Local prefix" (RFC
+/// 3927 section 2.6.2) at every host, on that prefix or not.
+#[test]
+fn active_open_rejects_the_link_local_broadcast() {
+    let routes = [Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))];
+    for own in [
+        (Ipv4Address::new(10, 0, 0, 1), 24),
+        (Ipv4Address::new(169, 1, 0, 1), 8),
+        (Ipv4Address::new(169, 254, 0, 1), 16),
+    ] {
+        for source in [None, Some(own.0)] {
+            let open = |remote| active_open_by(&[own], &routes, remote, source);
+            assert_eq!(
+                open(Ipv4Address::new(169, 254, 255, 255)),
+                Err(ConnectError::Unaddressable),
+                "from {own:?}, source {source:?}"
+            );
+            assert_eq!(open(Ipv4Address::new(169, 254, 255, 254)), Ok(()));
+        }
+    }
+}
+
 #[test]
 fn active_open_accepts_unicast_on_broadcast_subnet() {
     let local = Ipv4Address::new(10, 0, 0, 1);
