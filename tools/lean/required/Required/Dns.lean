@@ -3,6 +3,7 @@ import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineErrors
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
+import DnsEngine.Top.Loaded.EngineServes
 import DnsEngine.Top.Loaded.Explains
 import DnsEngine.Top.Loaded.FromLoads
 import DnsEngine.Top.Loaded.Keeps
@@ -20,6 +21,7 @@ import DnsEngine.Top.Loaded.WrongLoads
 import DnsEngine.Top.Loaded.WrongRefused
 import DnsEngine.Top.Loaded.WrongReplies
 import DnsEngine.Top.Loaded.WrongReturns
+import DnsEngine.Top.Loaded.WrongServes
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
 import DnsName.Top.ReadsText
@@ -49,6 +51,7 @@ a server that always fails. -/
   DnsLoaded.engine_refuses_for_a_reason
   DnsLoaded.engine_replies
   DnsLoaded.engine_returns
+  DnsLoaded.engine_serves_what_it_answers
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
   DnsLoaded.engine_truncates_within
@@ -93,6 +96,11 @@ a server that always fails. -/
   DnsLoaded.WrongReturns.panic_in_answer_refuted
   DnsLoaded.WrongReturns.endless_serve_refuted
   DnsLoaded.WrongReturns.panic_in_serve_refuted
+  DnsLoaded.WrongServes.failing_refuted
+  DnsLoaded.WrongServes.refusing_refuted
+  DnsLoaded.WrongServes.talking_refuted
+  DnsLoaded.WrongServes.bad_version_refuted
+  DnsLoaded.WrongServes.unknown_opcode_refuted
   DnsLoaded.WrongStream.lost_refuted
   DnsLoaded.WrongStream.other_id_refuted
   DnsLoaded.WrongStream.part_taken_refuted

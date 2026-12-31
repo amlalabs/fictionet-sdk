@@ -12,9 +12,9 @@ no whole message is left, unless the program asked to be told of missing names.
 
 That the calls which load the zone return is a statement of its own, `ReturnsFromEveryLoad`.
 
+What the replies say, and when a server failure stands in the place of an answer, is said in `ServesWhatItAnswers`.
+
 Not said, and so open:
-* what the replies say, beyond that they are replies and have the ID of their query, and when a server failure stands in the place of an
-  answer;
 * that no wildcard stands for a name reported missing;
 * that the alias which leads to a missing name is one the question leads to: once any CNAME or DNAME is loaded, a name at or below its target
   for which nothing was loaded may be reported for any message with a question. -/
