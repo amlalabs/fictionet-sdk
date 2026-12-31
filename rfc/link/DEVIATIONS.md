@@ -115,11 +115,21 @@ is, why, and whether it is meant to go away. Kinds are as in
   `<protocol type, sender protocol address>` pair, then the new hardware
   address supersedes the old one" (no lock time).
 - **Kind:** Departs.
-- **Why:** Linux `arp_process` (`net/ipv4/arp.c`:
-  `override = time_after(jiffies, n->updated + locktime) || is_garp`). Stops
-  two answers racing for one address from flipping the entry while still
-  accepting failover announcements (VRRP, moved VMs) immediately.
-- **Goes away:** no.
+- **Why:** stops two answers racing for one address from flipping the entry while
+  still accepting failover announcements (VRRP, moved VMs) immediately. The lock
+  is taken from Linux `arp_process` (`net/ipv4/arp.c`: `override =
+  time_after(jiffies, n->updated + locktime) || is_garp`). How far it reaches is
+  this link's own choice. The kernels 5.10 to 7.3 differ in three ways, as the
+  `arp-` cases of `tools/difftest` show:
+  - A packet that changes nothing does not start the second again
+    (`neigh_update` in `net/core/neighbour.c`). Here it does, so a neighbour
+    heard more often than once a second moves only by an announcement.
+  - A request for the host's own address is not locked out: its pair is taken
+    at once (`neigh_event_ns`).
+  - A reply whose two protocol addresses are equal is an announcement only if
+    its two hardware addresses are equal too (`arp_is_garp`).
+- **Goes away:** the three differences, yes, once the merge does as Linux does.
+  The lock, no.
 
 ## Hold after a failed IPv4 lookup
 
