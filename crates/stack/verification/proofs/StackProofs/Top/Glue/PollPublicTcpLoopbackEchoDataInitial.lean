@@ -164,8 +164,14 @@ theorem loopback_echo_data_host_readback
   rw [ackRun, Result.ok.injEq] at ackRun'
   subst pos'
   subst ack'
-  exact ⟨out', loopback_echo_six_bytes_host_emit chosen queued sent slot next out out' clock rfl lookup
-    fields.now write record increment (.inr sentTable.1.cap), emittedLen, encoded⟩
+  have seated : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (put sent) slot = ok (some sent) := by
+    simpa using (vecTcpStorageLaws.write_row_mut host.rows slot queued put mutableRow sent).2 slot
+  refine ⟨out', loopback_echo_six_bytes_host_emit chosen queued sent slot next out out' clock rfl lookup
+    fields.now write record increment (.inr (TcpTop.grow_answers vecTcpStorageLaws fun i found picked here => ?_)),
+    emittedLen, encoded⟩
+  obtain rfl := Prepared.Row.inj picked
+  obtain rfl := Option.some.inj (Library.ok_inj (seated.symm.trans here))
+  exact sentTable.1.cap
 
 /-- The selected row's exact native initial-window plan and emission describe the
 same prepared host and send buffer. The scheduler takes the actual selected-row
