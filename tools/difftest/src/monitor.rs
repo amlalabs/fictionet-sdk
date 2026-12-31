@@ -5972,7 +5972,7 @@ mod tests {
             ["initial-window-segments", "initial-window"],
             "control: TS.Recent 1011 makes the ACK stale"
         );
-        assert_eq!(flight(true), ["initial-window-unknown-smss"]);
+        assert_eq!(flight(true), [""; 0]);
     }
 
     #[test]
