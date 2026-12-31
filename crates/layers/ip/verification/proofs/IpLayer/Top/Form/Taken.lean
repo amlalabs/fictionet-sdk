@@ -62,6 +62,7 @@ def IpEvolvedState.takes4 (st : IpEvolvedState) (at_ : U64) (address : U32) : Bo
 /-- The host `st` takes in the IPv6 address `address` by its routes at the clock `at_`. -/
 def IpEvolvedState.takes6 (st : IpEvolvedState) (at_ : U64) (address : U128) : Bool :=
   st.anyIp && unicastSource6 address &&
+    !(st.q.six.configured.any fun e => decide (e.cidr.1 = natBytes 16 address.val) && e.duplicate) &&
     (selectRoute6 st.tried6 address at_).any fun router =>
       st.q.six.held.any fun held => held.1 == natBytes 16 router.val
 

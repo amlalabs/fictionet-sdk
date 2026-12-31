@@ -66,10 +66,12 @@ def IpAdmissionView.sends4 (view : IpAdmissionView) (source : U32) : Bool :=
   view.holds4 source || (view.takes4 source && !bcast4 view.addresses4 source)
 
 /-- The host sends from the IPv6 address `source`: it holds it, or `any_ip` is
-on and the static route selected for it at the stored clock names a held address. -/
+on, `source` is not a duplicate, and the static route selected for it at the
+stored clock names a held address. -/
 def IpAdmissionView.sends6 (view : IpAdmissionView) (source : U128) : Bool :=
   view.holds6 source ||
     (view.config.any_ip && unicastSource6 source &&
+      !(view.addresses6.duplicates.any fun d => decide (d = source)) &&
       (selectRoute6 view.tried6 source view.stored).any view.holds6)
 
 /-- The source, destination and TOS that the octets of an IPv4 datagram name. -/

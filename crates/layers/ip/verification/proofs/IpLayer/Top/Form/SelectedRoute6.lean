@@ -28,7 +28,7 @@ theorem next_hop6_at_static_exact
     Host.next_hop6_at mem host dst now =
       ok ((hop6Of
         ((selectRoute6 (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) dst now).getD host.config.gateway6)
-        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩ dst).map
+        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩ dst).map
           (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
   let gw := (selectRoute6 (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) dst now).getD host.config.gateway6
   let model := { host with config := { host.config with gateway6 := gw }, routes6_len := 0#usize }

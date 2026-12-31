@@ -854,3 +854,23 @@
   (`net/ipv6/addrlabel.c`), and its default table has one more line,
   2001:10::/28.
 - **Goes away** No.
+
+## Under `any_ip`, a duplicate IPv6 address is neither source nor destination
+
+- **Does** With `any_ip` enabled and a static route to one of the host's own
+  IPv6 addresses, the host refuses to send from, and does not accept packets
+  addressed to, a configured IPv6 address that Duplicate Address Detection
+  found to be a duplicate. An address whose valid lifetime ended (`Invalid`)
+  is not a duplicate and may still be taken in through such a route like any
+  other unheld address. Linux does it the other way when nonlocal bind is
+  enabled: `ip6_datagram_send_ctl` (`net/ipv6/datagram.c:829-835` in v6.12)
+  skips the check that rejects a tentative or failed address when the socket
+  may bind to nonlocal addresses.
+- **RFC 4862 section 5.4.5** "A tentative address that is determined to be a
+  duplicate as described above MUST NOT be assigned to an interface, and the
+  node SHOULD log a system management error."
+- **Kind** Follows the RFC.
+- **Why** Another node on the link already uses the duplicate address, so
+  taking it in or sending from it through a static route to the host itself
+  would leave two nodes using one address on the link.
+- **Goes away** No.

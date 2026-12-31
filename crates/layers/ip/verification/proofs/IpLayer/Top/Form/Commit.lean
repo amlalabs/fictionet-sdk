@@ -66,7 +66,7 @@ def IpRouting4.hop (routing : IpRouting4) (base : Config) (now stored : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
   let view : IpAdmissionView :=
     { config := { base with gateway4 := routing.gateway4 }, addresses4 := routing.addrs4
-      addresses6 := ⟨[], []⟩, routes4 := routing.routes4, routes6 := [], redirect4 := none
+      addresses6 := ⟨[], [], []⟩, routes4 := routing.routes4, routes6 := [], redirect4 := none
       router4 := 0#u32, stored }
   view.nextHop4 now source destination tos
 
@@ -79,7 +79,7 @@ def onNetwork4 (addrs4 : List Cidr4) (address : U32) : Bool :=
 to that address or a network of the host; else by the host's addresses (RFC 1122 3.3.1.1). -/
 def IpCommit.direct (change : IpCommit) (base : Config) (source destination : U32) : Bool :=
   ((change.view base none).takes4 source && takenDirect4 change.addrs4 source destination) ||
-    direct4 (hostOf (change.view base none).config change.addrs4 ⟨[], []⟩ [] [])
+    direct4 (hostOf (change.view base none).config change.addrs4 ⟨[], [], []⟩ [] [])
       (natBytes 4 source.val) (natBytes 4 destination.val)
 
 /-- A Redirect stands after the change when the host still sends from its source, its
@@ -101,11 +101,11 @@ def IpCommit.redirect (change : IpCommit) (base : Config) (before : IpRouting4) 
     Option (U32 × U32 × U8 × U32) :=
   change.learned.filter (change.stands base before)
 
-/-- What the RFC model holds of an IPv6 address: whether unique and whether deprecated, by
-its first entry, and neither when it has none. -/
-def sixFlags (six : Whole.Six) (address : List UInt8) : Bool × Bool :=
+/-- What the RFC model holds of an IPv6 address: whether unique, whether deprecated, and
+whether a duplicate, by its first entry, and none when it has none. -/
+def sixFlags (six : Whole.Six) (address : List UInt8) : Bool × Bool × Bool :=
   ((six.configured.find? fun entry => decide (entry.cidr.1 = address)).map fun entry =>
-    (entry.assigned, entry.deprecated)).getD (false, false)
+    (entry.assigned, entry.deprecated, entry.duplicate)).getD (false, false, false)
 
 /-- The change fits the state `q` before it: the IPv6 addresses keep what the link reported,
 the router the link named stays, IP holds the addresses reported unique as far as it has
@@ -114,9 +114,11 @@ another first hop than the default router can only be that Redirect's. -/
 structure IpCommit.Fits (change : IpCommit) (gateway4 : U32) (q : Whole.State) : Prop where
   held : change.six.held = change.addrs6.held.map cidr6Of
   networks : change.six.configured.map (·.cidr) = change.addrs6.configured.map cidr6Of
+  duplicates : ∀ a : U128, (change.six.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
+    change.addrs6.duplicates.any fun d => decide (d = a)
   held_assigned : change.six.held = change.six.assigned.take change.room
   flags : ∀ entry ∈ change.six.configured,
-    (entry.assigned, entry.deprecated) = sixFlags q.six entry.cidr.1
+    (entry.assigned, entry.deprecated, entry.duplicate) = sixFlags q.six entry.cidr.1
   router : change.six.router = q.six.router
   default : change.six.defaultRouter = routerOf change.gateway6
   clock : change.stored.val = q.aged

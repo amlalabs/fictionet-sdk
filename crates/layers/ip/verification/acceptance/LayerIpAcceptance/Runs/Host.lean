@@ -129,7 +129,8 @@ def IpHost.TakesIn4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (t : Nat) (
 /-- The host takes the IPv6 address `a` in at `t` and does not hold it (`AnyIpAccepts6`). -/
 def IpHost.TakesIn6 (c₀ : Config) (pick : RoutePick) (st : IpHost) (t : Nat) (a : List UInt8) : Prop :=
   a.length = 16 ∧ (st.hostConfig c₀).own6 a = false ∧
-  AnyIpAccepts6 st.anyIp (st.q.six.held.map fun held => addr6 held.1) (st.routes6.map toSpecRoute6) (addr6 a) t true ∧
+  AnyIpAccepts6 st.anyIp (st.q.six.held.map fun held => addr6 held.1) st.q.six.duplicates
+    (st.routes6.map toSpecRoute6) (addr6 a) t true ∧
   ∃ gw, st.router6 pick t a = some gw ∧ gw ∈ st.q.six.held.map fun held => addr6 held.1
 
 open Classical in

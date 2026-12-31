@@ -185,12 +185,13 @@ def IpCallEv.time : IpCallEv → Option Nat
   | _ => none
 
 /-- The IPv6 table for the addresses and router asked for: each address with what the link last said of
-it (neither unique nor deprecated when it said nothing), the router the link named kept. -/
+it (neither unique, deprecated nor a duplicate when it said nothing), the router the link named kept. -/
 def configuredSix (six : Whole.Six) (asked : IpAsked) : Whole.Six :=
   let said := fun c : List UInt8 × Nat => (six.configured.find? fun e => decide (e.cidr.1 = c.1))
   let after : Whole.Six :=
     { configured := asked.addrs6.map fun c =>
-        ⟨cidr6Of c, (said (cidr6Of c)).any (·.assigned), (said (cidr6Of c)).any (·.deprecated)⟩
+        ⟨cidr6Of c, (said (cidr6Of c)).any (·.assigned), (said (cidr6Of c)).any (·.deprecated),
+          (said (cidr6Of c)).any (·.duplicate)⟩
       held := six.held, gateway := routerOf asked.gateway6, router := six.router }
   { after with held := after.assigned.take addressPlaces }
 

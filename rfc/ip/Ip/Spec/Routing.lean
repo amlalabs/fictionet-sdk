@@ -145,16 +145,23 @@ def AnyIpAccepts4 (anyIp : Bool) (ownAddrs : List (BitVec 32))
     (∀ gw, LongestPrefixRoute4 routes dst now (some gw) → gw ∈ ownAddrs) →
     accepted = true)
 
+/- RFC text (verbatim):
+RFC 4862 5.4.5:
+  A tentative address that is determined to be a duplicate as described
+  above MUST NOT be assigned to an interface, and the node SHOULD log a
+  system management error.
+-/
 /-- Non-local routed unicast acceptance (`any_ip`) for IPv6: when `anyIp = true`,
-a valid IPv6 unicast destination is accepted as local if its longest-prefix
+a valid IPv6 unicast destination that the link has not reported to be a
+duplicate (RFC 4862 §5.4.5) is accepted as local if its longest-prefix
 unexpired static route points to one of the node's own IPv6 addresses. -/
-def AnyIpAccepts6 (anyIp : Bool) (ownAddrs : List (BitVec 128))
+def AnyIpAccepts6 (anyIp : Bool) (ownAddrs duplicates : List (BitVec 128))
     (routes : List StaticRoute6) (dst : BitVec 128) (now : Nat)
     (accepted : Bool) : Prop :=
   (accepted = true →
-    anyIp = true ∧ validUnicast6 dst ∧
+    anyIp = true ∧ validUnicast6 dst ∧ dst ∉ duplicates ∧
     ∃ gw, LongestPrefixRoute6 routes dst now (some gw) ∧ gw ∈ ownAddrs) ∧
-  (anyIp = true ∧ validUnicast6 dst ∧
+  (anyIp = true ∧ validUnicast6 dst ∧ dst ∉ duplicates ∧
     (∃ gw, LongestPrefixRoute6 routes dst now (some gw)) ∧
     (∀ gw, LongestPrefixRoute6 routes dst now (some gw) → gw ∈ ownAddrs) →
     accepted = true)

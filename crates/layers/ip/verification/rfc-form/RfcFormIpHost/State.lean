@@ -75,19 +75,21 @@ namespace FictionetSpec.Ip.Host.Whole
 
 /-- A configured IPv6 address as the link's reports leave it: its octets and
 prefix length (`cidr`), whether the link last reported it unique (`assigned`,
-RFC 4862 5.4, 5.4.5), and whether it last reported it deprecated, its
-preferred lifetime over (`deprecated`, RFC 4862 5.5.4), and not preferred
-again since (RFC 4862 5.5.3 e)). -/
+RFC 4862 5.4, 5.4.5), whether it last reported it deprecated, its preferred
+lifetime over (`deprecated`, RFC 4862 5.5.4), and not preferred again since
+(RFC 4862 5.5.3 e)), and whether it last reported it a duplicate (`duplicate`,
+RFC 4862 5.4.5), and not unique or invalid since. -/
 structure SixEntry where
   cidr : List UInt8 × Nat
   assigned : Bool
   deprecated : Bool
+  duplicate : Bool
   deriving DecidableEq
 
 /-- The host's IPv6 addresses and default router as the link's reports leave them (RFC 4862 5.4,
 5.4.5, 5.5.4; RFC 4861 6.3.6):
 * `configured`: the configured addresses with their prefix lengths, in the order configured, each
-  with whether the link last reported it unique and whether deprecated (`SixEntry`);
+  with whether the link last reported it unique, deprecated, or a duplicate (`SixEntry`);
 * `held`: the addresses IP holds: those configured that the link reported unique, the preferred ones
   before the deprecated ones, each in the order configured (before any change, the ones the host was
   started with);
@@ -113,9 +115,15 @@ def Six.assigned (v : Six) : List (List UInt8 × Nat) :=
   ((v.configured.filter (fun e => e.assigned && !e.deprecated)) ++
     (v.configured.filter (fun e => e.assigned && e.deprecated))).map (·.cidr)
 
-/-- Every configured entry for the address `a` marked unique (`b`) or not. -/
-def Six.mark (v : Six) (a : List UInt8) (b : Bool) : Six :=
-  { v with configured := v.configured.map fun e => if e.cidr.1 = a then { e with assigned := b } else e }
+/-- The configured addresses the link last reported to be duplicates (RFC 4862 5.4.5). -/
+def Six.duplicates (v : Six) : List (BitVec 128) :=
+  (v.configured.filter (·.duplicate)).map fun e => addr6 e.cidr.1
+
+/-- Every configured entry for the address `a` marked unique (`b`) or not, and
+a duplicate (`d`) or not. -/
+def Six.mark (v : Six) (a : List UInt8) (b d : Bool) : Six :=
+  { v with configured := v.configured.map fun e =>
+      if e.cidr.1 = a then { e with assigned := b, duplicate := d } else e }
 
 /-- Every configured entry for the address `a` marked deprecated (`b`) or
 preferred. -/
@@ -123,15 +131,16 @@ def Six.deprecate (v : Six) (a : List UInt8) (b : Bool) : Six :=
   { v with configured := v.configured.map fun e => if e.cidr.1 = a then { e with deprecated := b } else e }
 
 /-- What a report of the link says of the configured addresses: `assigned` marks the address unique
-("Once an address is determined to be unique, it may be assigned to an interface", RFC 4862 5.4);
-`duplicate` ("MUST NOT be assigned to an interface", RFC 4862 5.4.5) and `invalid` ("an address that
-is not assigned to any interface", RFC 4862 2) mark it not; `deprecated` marks it deprecated ("A
-preferred address becomes deprecated when its preferred lifetime expires", RFC 4862 5.5.4) and
-`preferred` marks it preferred again (RFC 4862 5.5.3 e)), neither changing whether it is unique. -/
+and not a duplicate ("Once an address is determined to be unique, it may be assigned to an
+interface", RFC 4862 5.4); `duplicate` marks it not unique and a duplicate ("MUST NOT be assigned
+to an interface", RFC 4862 5.4.5); `invalid` marks it neither unique nor a duplicate ("an address
+that is not assigned to any interface", RFC 4862 2); `deprecated` marks it deprecated ("A preferred
+address becomes deprecated when its preferred lifetime expires", RFC 4862 5.5.4) and `preferred`
+marks it preferred again (RFC 4862 5.5.3 e)), neither changing whether it is unique or a duplicate. -/
 def Six.report (v : Six) : StackBoundary.AddressReport → Six
-  | .assigned a => v.mark a true
-  | .duplicate a _ => v.mark a false
-  | .invalid a => v.mark a false
+  | .assigned a => v.mark a true false
+  | .duplicate a _ => v.mark a false true
+  | .invalid a => v.mark a false false
   | .deprecated a => v.deprecate a true
   | .preferred a => v.deprecate a false
 

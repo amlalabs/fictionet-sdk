@@ -164,7 +164,7 @@ not the configuration path `Ip::configure6` (`configured6_of`) takes: that
 path starts every entry unassigned and holds none until the link reports it
 unique (RFC 4862 5.4). -/
 def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
-  configured := e6.map fun e => ⟨(natBytes 16 e.1.val, e.2.val), true, false⟩
+  configured := e6.map fun e => ⟨(natBytes 16 e.1.val, e.2.val), true, false, false⟩
   held := e6.map fun e => (natBytes 16 e.1.val, e.2.val)
   gateway := if gateway6 = 0#u128 then none else some (natBytes 16 gateway6.val)
   router := none

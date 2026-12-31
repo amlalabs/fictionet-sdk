@@ -259,7 +259,9 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
   | .configuredReconfig6 ev e6' gw6' now6 six', st' =>
       let cfg := st.hostConfig c₀
       six'.held = e6'.held.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) ∧
-      six'.configured.map (·.cidr) = e6'.configured.map cidr6Of ∧
+      (six'.configured.map (·.cidr) = e6'.configured.map cidr6Of ∧
+        ∀ a : U128, (six'.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
+          e6'.duplicates.any fun d => decide (d = a)) ∧
       six'.defaultRouter = routerOf gw6' ∧
       let routes' := st.q.paths.routes.filter (fun e => !e.key.ipv6)
       let owed' := recheckAll ((st.reconfigView c₀ e6' gw6').recheck .V6 now6) st.q.owed

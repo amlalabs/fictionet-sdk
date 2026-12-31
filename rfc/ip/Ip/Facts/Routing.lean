@@ -492,25 +492,40 @@ theorem anyIpAccepts4_neg_foreign_gateway :
 /-! ### 8. `AnyIpAccepts6` witnesses -/
 
 /-- Positive witness: `AnyIpAccepts6` accepts when `anyIp = true`, unicast,
-and LPM gateway is an own address. -/
+not duplicate, and LPM gateway is an own address. -/
 theorem anyIpAccepts6_pos_accepted :
-    AnyIpAccepts6 true [gw6A] [route6Slash48] dst6Doc 500 true := by
+    AnyIpAccepts6 true [gw6A] [] [route6Slash48] dst6Doc 500 true := by
+  refine ⟨fun _ => ⟨rfl, by unfold validUnicast6 dst6Doc; decide, by simp,
+    ⟨gw6A, ⟨route6Slash48, by simp, routeMatches6_pos_active, rfl, by
+      intro r' hr' _; simp at hr'; subst hr'; exact Nat.le_refl _⟩, by simp⟩⟩,
+    fun _ => rfl⟩
+
+/-- Positive witness: `AnyIpAccepts6` still accepts when another address is duplicate. -/
+theorem anyIpAccepts6_pos_other_duplicate :
+    AnyIpAccepts6 true [gw6A] [dst6Other] [route6Slash48] dst6Doc 500 true := by
   refine ⟨fun _ => ⟨rfl, by unfold validUnicast6 dst6Doc; decide,
+    by unfold dst6Doc dst6Other; decide,
     ⟨gw6A, ⟨route6Slash48, by simp, routeMatches6_pos_active, rfl, by
       intro r' hr' _; simp at hr'; subst hr'; exact Nat.le_refl _⟩, by simp⟩⟩,
     fun _ => rfl⟩
 
 /-- Negative witness: `AnyIpAccepts6` rejects acceptance when `anyIp = false`. -/
 theorem anyIpAccepts6_neg_disabled :
-    ¬ AnyIpAccepts6 false [gw6A] [route6Slash48] dst6Doc 500 true := by
+    ¬ AnyIpAccepts6 false [gw6A] [] [route6Slash48] dst6Doc 500 true := by
   rintro ⟨h, _⟩
   exact Bool.false_ne_true (h rfl).1
 
+/-- Negative witness: `AnyIpAccepts6` rejects acceptance when `dst` is a duplicate. -/
+theorem anyIpAccepts6_neg_duplicate :
+    ¬ AnyIpAccepts6 true [gw6A] [dst6Doc] [route6Slash48] dst6Doc 500 true := by
+  rintro ⟨h, _⟩
+  exact (h rfl).2.2.1 (by simp)
+
 /-- Negative witness: `AnyIpAccepts6` rejects acceptance when LPM gateway is foreign. -/
 theorem anyIpAccepts6_neg_foreign_gateway :
-    ¬ AnyIpAccepts6 true [gw6B] [route6Slash48] dst6Doc 500 true := by
+    ¬ AnyIpAccepts6 true [gw6B] [] [route6Slash48] dst6Doc 500 true := by
   rintro ⟨h, _⟩
-  rcases (h rfl).2.2 with ⟨gw, ⟨r, hr, _, hgw, _⟩, hown⟩
+  rcases (h rfl).2.2.2 with ⟨gw, ⟨r, hr, _, hgw, _⟩, hown⟩
   simp only [List.mem_singleton] at hr hown
   subst hr
   rw [hown] at hgw
