@@ -12,7 +12,8 @@ public import FictionetRouter.Groups.table_End
 public import FictionetRouter.Groups.queue_Queue_impl_at_hand
 public import FictionetRouter.Groups.router_Sent
 public import FictionetRouter.Groups.router_Router_send_from_loop
-public import FictionetRouter.Groups.router_Router_send_waiting_loop
+public import FictionetRouter.Groups.router_Router_send_waiting_for_loop
+public import FictionetRouter.Groups.router_Router_send_waiting
 public import FictionetRouter.Groups.router_Router_enter
 public import FictionetRouter.Groups.router_Router_may_go
 public import FictionetRouter.Groups.router_Turn
@@ -67,7 +68,7 @@ def router.Router.go
         router.Router.send_from roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
           fictionet_stackdeviceDeviceInst { self with queue := q } q.at_hand
-          held
+          held false
       match s1 with
       | router.Sent.Ended «end» =>
         if held.is_made
@@ -82,6 +83,46 @@ def router.Router.go
         router.Router.enter roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
           fictionet_stackdeviceDeviceInst self1
+      | router.Sent.Ask =>
+        let (b, self2) ←
+          router.Router.send_waiting_for roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst self1 port true
+        if b
+        then
+          let (s2, self3) ←
+            router.Router.send_from roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self2
+              self2.queue.at_hand held true
+          match s2 with
+          | router.Sent.Ended «end» =>
+            if held.is_made
+            then ok self3
+            else
+              let s3 ←
+                queue.Queue.impl.at_hand roomRoomSlotsSlotInst self3.queue
+              let t1 ←
+                table.Table.count roomRoomPortsPortInst
+                  roomRoomRoutesPairUsizeRouteInst self3.table s3.origin
+                  «end»
+              ok { self3 with table := t1 }
+          | router.Sent.Waits =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+          | router.Sent.Ask =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+          | router.Sent.Blocked =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+        else
+          router.Router.enter roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst self2
       | router.Sent.Blocked =>
         router.Router.enter roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst

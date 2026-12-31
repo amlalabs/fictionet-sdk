@@ -7,7 +7,8 @@ public import FictionetRouterCounted.queue_Queue_impl_at_hand
 public import FictionetRouterCounted.router_Router_enter
 public import FictionetRouterCounted.router_Router_may_go
 public import FictionetRouterCounted.router_Router_send_from_loop
-public import FictionetRouterCounted.router_Router_send_waiting_loop
+public import FictionetRouterCounted.router_Router_send_waiting
+public import FictionetRouterCounted.router_Router_send_waiting_for_loop
 public import FictionetRouterCounted.router_Turn
 public import FictionetRouterCounted.table_End
 public import CoreProofs.Lemmas.CountedBound
@@ -54,7 +55,7 @@ def router.Router.go
         router.Router.send_from roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
           fictionet_stackdeviceDeviceInst { self with queue := q } q.at_hand
-          held
+          held false
       match s1 with
       | router.Sent.Ended «end» =>
         if held.is_made
@@ -69,6 +70,46 @@ def router.Router.go
         router.Router.enter roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
           fictionet_stackdeviceDeviceInst self1
+      | router.Sent.Ask =>
+        let (b, self2) ←
+          router.Router.send_waiting_for roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst self1 port true
+        if b
+        then
+          let (s2, self3) ←
+            router.Router.send_from roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self2
+              self2.queue.at_hand held true
+          match s2 with
+          | router.Sent.Ended «end» =>
+            if held.is_made
+            then _root_.Counted.C.pure self3
+            else
+              let s3 ←
+                queue.Queue.impl.at_hand roomRoomSlotsSlotInst self3.queue
+              let t1 ←
+                table.Table.count roomRoomPortsPortInst
+                  roomRoomRoutesPairUsizeRouteInst self3.table s3.origin
+                  «end»
+              _root_.Counted.C.pure { self3 with table := t1 }
+          | router.Sent.Waits =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+          | router.Sent.Ask =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+          | router.Sent.Blocked =>
+            router.Router.enter roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self3
+        else
+          router.Router.enter roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst self2
       | router.Sent.Blocked =>
         router.Router.enter roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
@@ -106,6 +147,7 @@ theorem router.Router.go.up
   have := @fictionet_router.Counted.router.Router.send_from.up
   have := @fictionet_router.Counted.queue.Queue.impl.at_hand.up
   have := @fictionet_router.Counted.table.Table.count.up
+  have := @fictionet_router.Counted.router.Router.send_waiting_for.up
   have := @fictionet_router.Counted.router.Router.send_waiting.up
   have := @fictionet_router.Counted.router.Router.may_go.up
   unfold fictionet_router.router.Router.go router.Router.go
@@ -127,6 +169,7 @@ theorem router.Router.go.down
   have := @fictionet_router.Counted.router.Router.send_from.down
   have := @fictionet_router.Counted.queue.Queue.impl.at_hand.down
   have := @fictionet_router.Counted.table.Table.count.down
+  have := @fictionet_router.Counted.router.Router.send_waiting_for.down
   have := @fictionet_router.Counted.router.Router.send_waiting.down
   have := @fictionet_router.Counted.router.Router.may_go.down
   unfold fictionet_router.router.Router.go router.Router.go

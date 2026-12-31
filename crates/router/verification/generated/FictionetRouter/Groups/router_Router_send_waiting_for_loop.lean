@@ -13,7 +13,6 @@ public import FictionetRouter.Groups.queue_Place
 public import FictionetRouter.Groups.queue_Queue_after
 public import FictionetRouter.Groups.queue_END
 public import FictionetRouter.Groups.queue_Queue_slot
-public import FictionetRouter.Groups.table_Table_port_mut
 public import FictionetRouter.Groups.router_Sent
 public import FictionetRouter.Groups.router_Router_send_from_loop
 public import FictionetRouter.Groups.router_leaves_by
@@ -35,10 +34,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_router
-/-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::send_waiting]: loop 0:
+/-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::send_waiting_for]: loop 0:
     Source: 'crates/router/src/router.rs' -/
 @[rust_loop]
-def router.Router.send_waiting_loop
+def router.Router.send_waiting_for_loop
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
   {MTU : Std.Usize} (roomRoomPortsPortInst : room.Room Ports (interface.Port
   D)) (roomRoomRoutesPairUsizeRouteInst : room.Room Routes (Std.Usize ×
@@ -46,75 +45,84 @@ def router.Router.send_waiting_loop
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (next : Option queue.Place) (self : router.Router Ports Routes Slots R)
-  (port : Std.Usize) (steps : Std.Usize) :
-  Result (router.Router Ports Routes Slots R)
+  (port : Std.Usize) (asked : Bool) (steps : Std.Usize) :
+  Result (Bool × (router.Router Ports Routes Slots R))
   := do
   match next with
-  | none => ok self
+  | none => ok (true, self)
   | some place =>
     let i ← queue.Queue.len roomRoomSlotsSlotInst self.queue
     if steps < i
     then
       let steps1 ← steps + 1#usize
       let s ← queue.Queue.slot roomRoomSlotsSlotInst self.queue place.at
-      let b ← router.leaves_by s.held.hop port
-      if b
+      if s.held.is_asked != asked
       then
-        let (s1, self1) ←
-          router.Router.send_from roomRoomPortsPortInst
-            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-            rulesRuleInst fictionet_stackdeviceDeviceInst self place.at 
-            s.held
-        match s1 with
-        | router.Sent.Ended «end» =>
-          let (next1, self2) ←
-            router.Router.drop_for roomRoomPortsPortInst
-              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-              rulesRuleInst fictionet_stackdeviceDeviceInst self1 place «end»
-          router.Router.send_waiting_loop roomRoomPortsPortInst
-            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-            rulesRuleInst fictionet_stackdeviceDeviceInst next1 self2 port
-            steps1
-        | router.Sent.Waits =>
-          let next1 ←
-            queue.Queue.after roomRoomSlotsSlotInst self1.queue place
-          router.Router.send_waiting_loop roomRoomPortsPortInst
-            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-            rulesRuleInst fictionet_stackdeviceDeviceInst next1 self1 port
-            steps1
-        | router.Sent.Blocked => ok self1
-      else
         let next1 ← queue.Queue.after roomRoomSlotsSlotInst self.queue place
-        router.Router.send_waiting_loop roomRoomPortsPortInst
+        router.Router.send_waiting_for_loop roomRoomPortsPortInst
           roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-          fictionet_stackdeviceDeviceInst next1 self port steps1
-    else ok self
+          fictionet_stackdeviceDeviceInst next1 self port asked steps1
+      else
+        let b ← router.leaves_by s.held.hop port
+        if b
+        then
+          let (s1, self1) ←
+            router.Router.send_from roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst self place.at
+              s.held (¬ asked)
+          match s1 with
+          | router.Sent.Ended «end» =>
+            let (next1, self2) ←
+              router.Router.drop_for roomRoomPortsPortInst
+                roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+                rulesRuleInst fictionet_stackdeviceDeviceInst self1 place
+                «end»
+            router.Router.send_waiting_for_loop roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst next1 self2 port
+              asked steps1
+          | router.Sent.Waits =>
+            let next1 ←
+              queue.Queue.after roomRoomSlotsSlotInst self1.queue place
+            router.Router.send_waiting_for_loop roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst next1 self1 port
+              asked steps1
+          | router.Sent.Ask =>
+            let next1 ←
+              queue.Queue.after roomRoomSlotsSlotInst self1.queue place
+            router.Router.send_waiting_for_loop roomRoomPortsPortInst
+              roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+              rulesRuleInst fictionet_stackdeviceDeviceInst next1 self1 port
+              asked steps1
+          | router.Sent.Blocked => ok (false, self1)
+        else
+          let next1 ←
+            queue.Queue.after roomRoomSlotsSlotInst self.queue place
+          router.Router.send_waiting_for_loop roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
+            rulesRuleInst fictionet_stackdeviceDeviceInst next1 self port asked
+            steps1
+    else ok (true, self)
 partial_fixpoint
 
-/-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::send_waiting]:
+/-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::send_waiting_for]:
     Source: 'crates/router/src/router.rs' -/
-def router.Router.send_waiting
+def router.Router.send_waiting_for
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
   {MTU : Std.Usize} (roomRoomPortsPortInst : room.Room Ports (interface.Port
   D)) (roomRoomRoutesPairUsizeRouteInst : room.Room Routes (Std.Usize ×
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R) (port : Std.Usize) :
-  Result (router.Router Ports Routes Slots R)
+  (self : router.Router Ports Routes Slots R) (port : Std.Usize) (asked : Bool)
+  :
+  Result (Bool × (router.Router Ports Routes Slots R))
   := do
-  let (o, port_mut_back) ←
-    table.Table.port_mut roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst
-      self.table port
-  let t ←
-    match o with
-    | none => ok (port_mut_back none)
-    | some used =>
-      ok (port_mut_back (some
-        { used with wake := core.num.U64.MAX, is_blocked := false }))
   let next ← queue.Queue.impl.first roomRoomSlotsSlotInst self.queue
-  router.Router.send_waiting_loop roomRoomPortsPortInst
+  router.Router.send_waiting_for_loop roomRoomPortsPortInst
     roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-    fictionet_stackdeviceDeviceInst next { self with table := t } port 0#usize
+    fictionet_stackdeviceDeviceInst next self port asked 0#usize
 
 end fictionet_router

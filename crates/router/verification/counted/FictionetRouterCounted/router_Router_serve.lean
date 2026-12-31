@@ -4,7 +4,7 @@ public import FictionetRouter.Groups.router_Router_serve
 import all FictionetRouter.Groups.router_Router_serve
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unblocked
 public import FictionetRouterCounted.router_Router_send_own_loop
-public import FictionetRouterCounted.router_Router_send_waiting_loop
+public import FictionetRouterCounted.router_Router_send_waiting
 public import FictionetRouterCounted.table_Table_port_mut
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

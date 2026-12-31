@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.clock_micros_to_ms
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_deferred
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
@@ -13,6 +14,7 @@ public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetStack.Groups.time_Instant
+public import FictionetStack.Groups.time_Instant_total_micros
 public import FictionetRouter.Groups.cuts_piece
 public import FictionetRouter.Groups.cuts_write
 public import FictionetRouter.Groups.rules_Hop
@@ -57,13 +59,13 @@ def router.Router.send_from_loop
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (fictionet_stackdeviceDeviceInst :
   fictionet_stack.device.Device D) (t : table.Table Ports Routes)
-  (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool)
+  (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool) (allow_fresh : Bool)
   (now : fictionet_stack.time.Instant) (ms : Std.U64) (port : Std.Usize)
   (next_hop : fictionet_core.addresses.Address) (sent : Std.Usize) :
   Result (router.Sent × (table.Table Ports Routes) × (queue.Queue Slots))
   := do
-  let s ← queue.Queue.slot roomRoomSlotsSlotInst q «at»
-  let octets ← memory.Slot.impl.octets s
+  let slot ← queue.Queue.slot roomRoomSlotsSlotInst q «at»
+  let octets ← memory.Slot.impl.octets slot
   let (o, port_mut_back) ←
     table.Table.port_mut roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst
       t port
@@ -80,11 +82,11 @@ def router.Router.send_from_loop
       fictionet_layer_link.Link.advance
         fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         used.link ms
-    let (s1, l1) ←
+    let (s, l1) ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         l { next_hop, bytes := i2, tos := 0#u8 }
-    match s1 with
+    match s with
     | fictionet_core.layer.Sending.Now link =>
       let i3 ← link.len + piece.header
       let «end» ← i3 + piece.data
@@ -115,18 +117,18 @@ def router.Router.send_from_loop
             fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
               fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
               l1 ms { next_hop, bytes := i2, tos := 0#u8 } out
-          let (s2, index_mut_back) ←
+          let (s1, index_mut_back) ←
             core.slice.index.Slice.index_mut
               (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
               { start := link.len, «end» }
-          let s3 ← cuts.write octets piece s2
-          let out2 := index_mut_back s3
-          let (s4, index_mut_back1) ←
+          let s2 ← cuts.write octets piece s1
+          let out2 := index_mut_back s2
+          let (s3, index_mut_back1) ←
             core.slice.index.Slice.index_mut
               (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
               { start := «end», «end» := len }
-          let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
-          let out3 := index_mut_back1 s5
+          let s4 ← core.slice.Slice.fill core.clone.CloneU8 s3 0#u8
+          let out3 := index_mut_back1 s4
           let t1 := transmit_back (some out3)
           let t2 ← fictionet_stackdeviceDeviceInst.send t1
           if piece.more
@@ -138,8 +140,8 @@ def router.Router.send_from_loop
               port_mut_back (some { used with device := t2, link := l2 })
             router.Router.send_from_loop roomRoomPortsPortInst
               roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
-              fictionet_stackdeviceDeviceInst t3 q1 «at» b now ms port
-              next_hop sent1
+              fictionet_stackdeviceDeviceInst t3 q1 «at» b allow_fresh now ms
+              port next_hop sent1
           else
             let t3 :=
               port_mut_back (some { used with device := t2, link := l2 })
@@ -160,38 +162,110 @@ def router.Router.send_from_loop
               })
           ok (router.Sent.Blocked, t2, q)
     | fictionet_core.layer.Sending.Later =>
-      let l2 ←
-        if b
-        then ok l1
-        else
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+      if b
+      then
+        let b1 ←
+          fictionet_layer_link.Link.resolving
             fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            l1 ms { next_hop, bytes := i2, tos := 0#u8 }
-      let b1 ←
-        fictionet_layer_link.Link.resolving
-          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          l2 next_hop
-      if b1
-      then
-        let q1 ← queue.Queue.is_asked roomRoomSlotsSlotInst q «at»
-        let t1 := port_mut_back (some { used with link := l2 })
-        ok (router.Sent.Waits, t1, q1)
+            l1 next_hop
+        if b1
+        then
+          let q1 ← queue.Queue.is_asked roomRoomSlotsSlotInst q «at»
+          let t1 := port_mut_back (some { used with link := l1 })
+          ok (router.Sent.Waits, t1, q1)
+        else
+          let t1 := port_mut_back (some { used with link := l1 })
+          ok (router.Sent.Ended table.End.Full, t1, q)
       else
-        let t1 := port_mut_back (some { used with link := l2 })
-        ok (router.Sent.Ended table.End.Full, t1, q)
+        if allow_fresh
+        then
+          let l2 ←
+            fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              l1 ms { next_hop, bytes := i2, tos := 0#u8 }
+          let b1 ←
+            fictionet_layer_link.Link.resolving
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              l2 next_hop
+          if b1
+          then
+            let q1 ← queue.Queue.is_asked roomRoomSlotsSlotInst q «at»
+            let t1 := port_mut_back (some { used with link := l2 })
+            ok (router.Sent.Waits, t1, q1)
+          else
+            let t1 := port_mut_back (some { used with link := l2 })
+            ok (router.Sent.Ended table.End.Full, t1, q)
+        else
+          if sent = 0#usize
+          then
+            let b1 ←
+              fictionet_layer_link.Link.resolving
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                l1 next_hop
+            if b1
+            then
+              let l2 ←
+                fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+                  fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                  l1 ms { next_hop, bytes := i2, tos := 0#u8 }
+              let b2 ←
+                fictionet_layer_link.Link.resolving
+                  fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                  l2 next_hop
+              if b2
+              then
+                let q1 ← queue.Queue.is_asked roomRoomSlotsSlotInst q «at»
+                let t1 := port_mut_back (some { used with link := l2 })
+                ok (router.Sent.Waits, t1, q1)
+              else
+                let t1 := port_mut_back (some { used with link := l2 })
+                ok (router.Sent.Ended table.End.Full, t1, q)
+            else
+              let t1 := port_mut_back (some { used with link := l1 })
+              ok (router.Sent.Ask, t1, q)
+          else
+            let l2 ←
+              fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                l1 ms { next_hop, bytes := i2, tos := 0#u8 }
+            let b1 ←
+              fictionet_layer_link.Link.resolving
+                fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                l2 next_hop
+            if b1
+            then
+              let q1 ← queue.Queue.is_asked roomRoomSlotsSlotInst q «at»
+              let t1 := port_mut_back (some { used with link := l2 })
+              ok (router.Sent.Waits, t1, q1)
+            else
+              let t1 := port_mut_back (some { used with link := l2 })
+              ok (router.Sent.Ended table.End.Full, t1, q)
     | fictionet_core.layer.Sending.Never _ =>
-      let b1 ←
-        fictionet_layer_link.Link.resolution_failed
-          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          l1 next_hop
-      if b1
+      if b
       then
-        let i3 ← lift (core.num.U64.saturating_add ms 1#u64)
-        let t1 := port_mut_back (some { used with link := l1, wake := i3 })
-        ok (router.Sent.Waits, t1, q)
-      else
         let t1 := port_mut_back (some { used with link := l1 })
         ok (router.Sent.Ended table.End.NoAnswer, t1, q)
+      else
+        let i3 ← fictionet_stack.time.Instant.total_micros slot.time
+        let i4 ← fictionet_core.clock.micros_to_ms i3
+        let i5 ← lift (core.num.U64.saturating_add i4 1000#u64)
+        if ms < i5
+        then
+          let b1 ←
+            fictionet_layer_link.Link.resolution_failed
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              l1 next_hop
+          if b1
+          then
+            let i6 ← lift (core.num.U64.saturating_add ms 1#u64)
+            let t1 := port_mut_back (some { used with link := l1, wake := i6 })
+            ok (router.Sent.Waits, t1, q)
+          else
+            let t1 := port_mut_back (some { used with link := l1 })
+            ok (router.Sent.Ended table.End.NoAnswer, t1, q)
+        else
+          let t1 := port_mut_back (some { used with link := l1 })
+          ok (router.Sent.Ended table.End.NoAnswer, t1, q)
 partial_fixpoint
 
 /-- [fictionet_router::router::{fictionet_router::router::Router<Ports, Routes, Slots, R>}::send_from]:
@@ -204,7 +278,7 @@ def router.Router.send_from
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (self : router.Router Ports Routes Slots R) («at» : Std.Usize)
-  (held : memory.Held) :
+  (held : memory.Held) (allow_fresh : Bool) :
   Result (router.Sent × (router.Router Ports Routes Slots R))
   := do
   let ms ←
@@ -217,7 +291,7 @@ def router.Router.send_from
       router.Router.send_from_loop roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst
         fictionet_stackdeviceDeviceInst self.table self.queue «at»
-        held.is_asked self.table.now ms port address held.sent
+        held.is_asked allow_fresh self.table.now ms port address held.sent
     ok (s, { self with table := t, queue := q })
 
 end fictionet_router

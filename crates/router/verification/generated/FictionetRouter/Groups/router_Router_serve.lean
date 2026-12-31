@@ -11,7 +11,7 @@ public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_port_mut
-public import FictionetRouter.Groups.router_Router_send_waiting_loop
+public import FictionetRouter.Groups.router_Router_send_waiting
 public import FictionetRouter.Groups.router_Router_send_own_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

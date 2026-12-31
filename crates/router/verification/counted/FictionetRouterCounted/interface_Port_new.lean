@@ -43,37 +43,43 @@ def interface.Port.new
           fictionet_layer_link.Medium.Ethernet a
       if b
       then
-        let i ← fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
-        let mtu ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
-        let c ← places.CONFIG
-        let a1 ←
-          fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
-        let s ← interface.LinkSecrets.into_sources secrets
-        let link ←
-          fictionet_layer_link.Counted.Link.new
-            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            c a1 fictionet_layer_link.Medium.Ethernet a s mtu
-        match link with
-        | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
-        | some link1 =>
-          let l ← fictionet_layer_ip.Counted.icmp.Limit.new
-          let (b1, used) ←
-            interface.Used.set_ip_addrs
-              {
-                device,
-                link := link1,
-                device_mtu := i,
-                own := fictionet_layer_ip.given.GivenAddrs.NONE,
-                limit := l,
-                counts := Counts.NONE,
-                waiting := 0#usize,
-                wake := core.num.U64.MAX,
-                is_blocked := false,
-                has_more := false
-              } 0#u64 ip_addrs
-          if b1
-          then _root_.Counted.C.pure (core.result.Result.Ok { used := (some used) })
-          else _root_.Counted.C.pure (core.result.Result.Err Error.Address)
+        let device_mtu ←
+          fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
+        let r ←
+          _root_.Counted.lift (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
+            device_mtu)
+        match r with
+        | core.result.Result.Ok mtu =>
+          let c ← places.CONFIG
+          let a1 ←
+            fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
+          let s ← interface.LinkSecrets.into_sources secrets
+          let link ←
+            fictionet_layer_link.Counted.Link.new
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              c a1 fictionet_layer_link.Medium.Ethernet a s mtu
+          match link with
+          | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
+          | some link1 =>
+            let l ← fictionet_layer_ip.Counted.icmp.Limit.new
+            let (b1, used) ←
+              interface.Used.set_ip_addrs
+                {
+                  device,
+                  link := link1,
+                  device_mtu,
+                  own := fictionet_layer_ip.given.GivenAddrs.NONE,
+                  limit := l,
+                  counts := Counts.NONE,
+                  waiting := 0#usize,
+                  wake := core.num.U64.MAX,
+                  is_blocked := false,
+                  has_more := false
+                } 0#u64 ip_addrs
+            if b1
+            then _root_.Counted.C.pure (core.result.Result.Ok { used := (some used) })
+            else _root_.Counted.C.pure (core.result.Result.Err Error.Address)
+        | core.result.Result.Err _ => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
       else _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
   | fictionet_stack.device.Medium.Ip =>
     match hardware_addr with
@@ -84,37 +90,43 @@ def interface.Port.new
           station
       if b
       then
-        let i ← fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
-        let mtu ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
-        let c ← places.CONFIG
-        let a ←
-          fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
-        let s ← interface.LinkSecrets.into_sources secrets
-        let link ←
-          fictionet_layer_link.Counted.Link.new
-            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            c a fictionet_layer_link.Medium.Ip station s mtu
-        match link with
-        | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
-        | some link1 =>
-          let l ← fictionet_layer_ip.Counted.icmp.Limit.new
-          let (b1, used) ←
-            interface.Used.set_ip_addrs
-              {
-                device,
-                link := link1,
-                device_mtu := i,
-                own := fictionet_layer_ip.given.GivenAddrs.NONE,
-                limit := l,
-                counts := Counts.NONE,
-                waiting := 0#usize,
-                wake := core.num.U64.MAX,
-                is_blocked := false,
-                has_more := false
-              } 0#u64 ip_addrs
-          if b1
-          then _root_.Counted.C.pure (core.result.Result.Ok { used := (some used) })
-          else _root_.Counted.C.pure (core.result.Result.Err Error.Address)
+        let device_mtu ←
+          fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
+        let r ←
+          _root_.Counted.lift (core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
+            device_mtu)
+        match r with
+        | core.result.Result.Ok mtu =>
+          let c ← places.CONFIG
+          let a ←
+            fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
+          let s ← interface.LinkSecrets.into_sources secrets
+          let link ←
+            fictionet_layer_link.Counted.Link.new
+              fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+              c a fictionet_layer_link.Medium.Ip station s mtu
+          match link with
+          | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
+          | some link1 =>
+            let l ← fictionet_layer_ip.Counted.icmp.Limit.new
+            let (b1, used) ←
+              interface.Used.set_ip_addrs
+                {
+                  device,
+                  link := link1,
+                  device_mtu,
+                  own := fictionet_layer_ip.given.GivenAddrs.NONE,
+                  limit := l,
+                  counts := Counts.NONE,
+                  waiting := 0#usize,
+                  wake := core.num.U64.MAX,
+                  is_blocked := false,
+                  has_more := false
+                } 0#u64 ip_addrs
+            if b1
+            then _root_.Counted.C.pure (core.result.Result.Ok { used := (some used) })
+            else _root_.Counted.C.pure (core.result.Result.Err Error.Address)
+        | core.result.Result.Err _ => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
       else _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)
     | fictionet_net.address.HardwareAddress.Ethernet _ =>
       _root_.Counted.C.pure (core.result.Result.Err Error.HardwareAddress)

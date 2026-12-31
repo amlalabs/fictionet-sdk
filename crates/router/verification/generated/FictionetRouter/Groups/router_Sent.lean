@@ -25,6 +25,7 @@ namespace fictionet_router
 inductive router.Sent where
 | Ended : table.End → router.Sent
 | Waits : router.Sent
+| Ask : router.Sent
 | Blocked : router.Sent
 
 end fictionet_router

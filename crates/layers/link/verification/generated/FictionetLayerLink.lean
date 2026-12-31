@@ -346,6 +346,7 @@ public import FictionetLayerLink.Groups.Link_forget_failure_loop
 public import FictionetLayerLink.Groups.Link_merge
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
+public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop
@@ -367,7 +368,6 @@ public import FictionetLayerLink.Groups.ether_type
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
 public import FictionetLayerLink.Groups.Link_wrap_resolved
 public import FictionetLayerLink.Groups.Link_write_arp
-public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLink.Groups.Link_pull_owed
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_asked_by

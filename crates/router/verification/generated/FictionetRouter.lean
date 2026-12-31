@@ -147,7 +147,8 @@ public import FictionetRouter.Groups.queue_Queue_remove
 public import FictionetRouter.Groups.queue_Queue_give_back
 public import FictionetRouter.Groups.router_Router_drop_packet
 public import FictionetRouter.Groups.router_Router_drop_for
-public import FictionetRouter.Groups.router_Router_send_waiting_loop
+public import FictionetRouter.Groups.router_Router_send_waiting_for_loop
+public import FictionetRouter.Groups.router_Router_send_waiting
 public import FictionetRouter.Groups.table_Table_one_waits
 public import FictionetRouter.Groups.table_Table_busiest_loop
 public import FictionetRouter.Groups.router_is_same
