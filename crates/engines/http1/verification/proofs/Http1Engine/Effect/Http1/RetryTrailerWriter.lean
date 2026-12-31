@@ -250,7 +250,7 @@ private theorem finish_returns (calls : TrailerCalls api) {e : Encoder K L} {out
     rw [headers_new_eq] at made
     cases Result.ok_injective made
     exact written.table
-  obtain ⟨tail, built, good⟩ := names_build_returns e.trailer_names t fit
+  obtain ⟨tail, built, good, _⟩ := names_build_returns e.trailer_names t fit
   have view : ∃ h, http1.send.Kept.view e.accepted = ok h := by
     unfold http1.send.Kept.view
     exact ⟨_, rfl⟩

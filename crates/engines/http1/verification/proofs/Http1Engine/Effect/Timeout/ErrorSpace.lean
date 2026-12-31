@@ -70,7 +70,7 @@ theorem http1_error_space (ops : Supplied aR aM cB hH kK cC) : ErrorSpace driver
     · cases r : s.read <;> simp only [r, ready] at users <;> omega
     · rw [held.1, List.length_nil]; omega
   refine ⟨room, fun below row first err => ?_⟩
-  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.1.2
+  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.pending
   have enough := covered.capacity
   have work := error_due aR aM cB hH kK cC room server ready first err
   refine ⟨wake_now aR aM cB hH kK cC live below (by scalar_tac) work, fun now => ?_⟩

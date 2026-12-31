@@ -137,7 +137,9 @@ theorem client_request_step {ch : Choices} {config : Config}
       rw [hL1.next, hL1.first, hL1.count]; simp [Nat.add_mod]
     obtain ⟨kept, ⟨htail⟩⟩ := d.on_some d.s1.rules.next_number ho1_eq
     have hip := http1_insert_ok aR aM cB hH kK cC (s := { d.s1 with rules := d.r2 }) (r_old := d.s1.rules)
-      (hI1.exch (d.core1.connection ▸ hlive)) hpend_lt hsr_pf.1 hsr_pf.2.1 hnext_mod htail.insert_call
+      (hI1.exch (d.core1.connection ▸ hlive))
+      (Http1EngineRules.send_took hI1.rules_inv.start hpend_lt hnext_mod d.send_req).2
+      htail.insert_call
     have ⟨hd_t, hsc2⟩ : done = true ∧ SameCore { htail.s2 with write := s'.write } s' := by
       rcases htail.after with ⟨hn, -⟩ | ⟨-, hd_t, hsc2, -⟩
       · exact absurd hn hip.is_some
@@ -200,7 +202,8 @@ theorem client_request_step {ch : Choices} {config : Config}
           exact { not_closed := hnc2, not_head := by rw [hsc2.decoder, hip.decoder]; exact h0.not_head,
                   started := by rw [hsc2.reading, hip.reading]; exact h0.started,
                   not_stopped := by rw [hsc2.decoder, hip.decoder]; exact h0.not_stopped,
-                  to_close_after := h0.to_close_after }
+                  to_close_after := h0.to_close_after,
+                  waits := by rw [hsc2.decoder, hip.decoder, hsc2.reading, hip.reading]; exact h0.waits }
       }
       on_false := fun hf => by rw [hd_t] at hf; cases hf
       on_true := fun _ => ⟨{ oc := d.enc.octets, meth := d.enc.meth, close := d.info.close,
@@ -250,7 +253,8 @@ theorem client_take_below_step {ch : Choices} {config : Config}
       body_ok := fun rd hl hbd =>
         let h0 := hI.body_ok rd hl hbd
         { not_closed := h0.not_closed, not_head := h0.not_head, started := h0.started,
-          not_stopped := h0.not_stopped, to_close_after := h0.to_close_after }
+          not_stopped := h0.not_stopped, to_close_after := h0.to_close_after,
+          waits := h0.waits }
     }
 
 theorem client_give_down_step {ch : Choices} {config : Config}
@@ -341,8 +345,8 @@ theorem client_advance_step {ch : Choices} {config : Config}
     exact ⟨{
       evs := evs, no_send := hrec_p.no_send, inv := hrec_p.inv, push := hrec_p.user_push
     }⟩
-  | deadReleased _ hrel =>
-    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
+  | deadReleased dead hrel =>
+    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel (by simp [dead])
     exact ⟨{
       evs := [], no_send := by simp, inv := by simpa using hI'
       push := ClientReadPush.of_noResp (by rw [hu']; exact Pushed.refl s.user : Pushed s.user s'.user []) (by simp)

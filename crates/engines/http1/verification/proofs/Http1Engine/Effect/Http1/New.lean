@@ -142,6 +142,7 @@ structure Http1NewPost (config : Config) (isServer : Bool)
     (r : connection.Rules PENDING)
     (t : fictionet_core.table.Table U64 (Exchange H) PENDING) : Prop where
   pending_pos : 0 < PENDING.val
+  config_fits : configFits LINES config isServer = true
   decoder_new : (if isServer = true
     then fictionet_proto_http1.http1.decoder.Decoder.impl.server HEAD LINES config.decoder
     else fictionet_proto_http1.http1.decoder.Decoder.client HEAD LINES config.decoder) =
@@ -174,6 +175,7 @@ theorem http1_new_effect {opened : fictionet_core.Time} (config : Config) (isSer
     have hs0 := Option.some.inj ho; subst hs0
     exact ⟨d0, r, t, {
       pending_pos := http1_fits_pending_pos aR aM cB hH kK cC hfit
+      config_fits := http1_fits_config aR aM cB hH kK cC hfit
       decoder_new := hdec, rules_new := hr, table_new := ht
       server_eq := hf.server_eq, config_eq := hf.config_eq, decoder_eq := hf.decoder_eq
       rules_eq := hf.rules_eq, exchanges_eq := hf.exchanges_eq, oldest_eq := hf.oldest_eq

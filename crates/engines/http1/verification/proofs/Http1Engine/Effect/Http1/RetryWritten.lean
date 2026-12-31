@@ -62,17 +62,40 @@ structure Chained (h : Headers) (src : Slice http1.lines.Row) (fs : List Field) 
   index : SectionIs fieldShape (rowsOf src) fs.length h.section
   rows : RowsAre src h.rows fieldShape (rowsOf src) fs.length
   lines : LinesAre h.bytes.val fieldShape (rowsOf src) fs
+  names : NamesAre h.bytes.val (rowsOf src) fs
   values : ∀ f ∈ fs, fieldValueB f.value = true
   size : (fs.map (fun f => f.value.length + 1)).sum ≤ Usize.max
 
 def Prepared (h : Headers) : Prop := ∃ src fs, Chained h src fs
 
-theorem prepare_counted {sec rows bytes h} (written : Clean e out)
+private theorem part_of {h : Headers} {a b : U32} {f : Bytes}
+    (read : Http1Bridge.Field.seg h.bytes.val a.val b.val = f) :
+    ∃ v, http1.class.part h.bytes (UScalar.cast .Usize a) (UScalar.cast .Usize b) = ok v ∧ sb v = f := by
+  obtain ⟨v, view, data⟩ := part_spec h.bytes (UScalar.cast .Usize a) (UScalar.cast .Usize b)
+  exact ⟨v, view, by rw [sb, data, Head.cast32, Head.cast32]; exact read⟩
+
+/-- Row `i` gives the name of field `i` back. -/
+theorem Chained.name {h : Headers} {src fs} (chain : Chained h src fs) (i : Usize) (inside : i.val < fs.length) :
+    ∃ nm, Headers.name h i = ok nm ∧ sb nm = fs[i.val].name := by
+  obtain ⟨r, read, eq, _⟩ := chain.rows.read i.val inside
+  simp only [Headers.name, Http1BridgeLines.row_spec, read, Option.getD_some, lift, bind_ok]
+  rw [eq]
+  exact part_of (chain.names.names _ inside).2.2
+
+/-- Row `i` gives the value of field `i` back. -/
+theorem Chained.value {h : Headers} {src fs} (chain : Chained h src fs) (i : Usize) (inside : i.val < fs.length) :
+    ∃ v, Headers.value h i = ok v ∧ sb v = fs[i.val].value := by
+  obtain ⟨r, read, eq, _⟩ := chain.rows.read i.val inside
+  simp only [Headers.value, Http1BridgeLines.row_spec, read, Option.getD_some, lift, bind_ok]
+  rw [eq]
+  exact part_of (chain.lines.value _ inside)
+
+theorem prepare_written {sec rows bytes h fs} (hw : Written e out fs)
+    (valid : ∀ f ∈ fs, fieldValueB f.value = true)
     (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
     (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
-    ∃ src fs, Chained h src fs ∧ h.count.val = fs.length := by
-  obtain ⟨fs, hw, valid⟩ := written
+    ∃ src, Chained h src fs ∧ h.count.val = fs.length := by
   have len : e.count.val ≤ L.val := hw.cnt.symm ▸ hw.tbl
   refine (written_section_spec e.rows.to_slice e.count (by simpa using len)
     (by rw [hw.cnt]; exact hw.small)
@@ -92,8 +115,9 @@ theorem prepare_counted {sec rows bytes h} (written : Clean e out)
   rw [same, headers_new_eq] at made
   cases Result.ok_injective made
   rw [hw.cnt] at index chained
-  refine ⟨e.rows.to_slice, fs, {
+  refine ⟨e.rows.to_slice, {
     index, rows := chained, values := valid, size := hw.sum.trans (by scalar_tac)
+    names := by rw [prefixEq]; exact hw.names
     lines := { length := fun _ _ => rfl, known := fun i hi => (hw.rows i hi).1
                next := fun i hi => (hw.rows i hi).2.1
                le := fun i hi => And.left (And.right (And.right (And.right (hw.rows i hi))))
@@ -105,6 +129,15 @@ theorem prepare_counted {sec rows bytes h} (written : Clean e out)
   · intro i hi
     simp only [prefixEq]
     exact And.right (And.right (And.right (And.right (And.right (hw.rows i hi)))))
+
+theorem prepare_counted {sec rows bytes h} (written : Clean e out)
+    (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (part : http1.class.part out 0#usize e.filled = ok bytes)
+    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
+    ∃ src fs, Chained h src fs ∧ h.count.val = fs.length := by
+  obtain ⟨fs, rows, valid⟩ := written
+  obtain ⟨src, chain⟩ := prepare_written rows valid run part made
+  exact ⟨src, fs, chain⟩
 
 theorem prepare {sec rows bytes h} (written : Clean e out)
     (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))

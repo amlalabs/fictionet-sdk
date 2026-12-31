@@ -42,8 +42,26 @@ theorem silent_close {d after : Decoder HEAD LINES} {st seg}
     d.state ≠ .Head := by
   intro head
   obtain ⟨valid, ready⟩ := decoder_state path
-  have result := ((head_turn valid ready head seg).2 run).2 zero
+  have result := ((head_turn valid ready head seg).2 run).zero zero
   grind only
+
+/-- A step that reports nothing took the whole segment, or it stopped, which
+only a client's decoder does without a word. -/
+theorem step_silent {d after : Decoder HEAD LINES} {st seg} (path : DecoderPath d)
+    (live : ∀ a, d.state ≠ .Stopped a) (run : d.step seg = ok (st, after))
+    (silent : st.event = none) :
+    (st.stop = none ∧ st.consumed.val = seg.length) ∨ (st.stop = some .Close ∧ d.server = false) := by
+  by_cases head : d.state = .Head
+  · obtain ⟨valid, ready⟩ := decoder_state path
+    have result := (head_turn valid ready head seg).2 run
+    exact .inl ⟨result.quiet silent, result.eats silent (result.quiet silent)⟩
+  · obtain ⟨_, read, result⟩ := body_turn (reached_body path head) head seg
+    cases ok_eq_ok.mp (run.symm.trans read)
+    have out := (decoder_step_body d seg head live run).out
+    by_cases stopped : st.stop = none
+    · exact .inl ⟨stopped, result.eats silent stopped⟩
+    · exact .inr ⟨out.none_stop_close silent stopped,
+        by simpa using fun server => out.server_stop_event server stopped silent⟩
 
 theorem event_zero {start : Http1 B H K C HEAD LINES PENDING USER WIRE} {d after : Decoder HEAD LINES} {st seg ev base}
     (path : DecoderPath d) (run : d.step seg = ok (st, after))
@@ -54,7 +72,7 @@ theorem event_zero {start : Http1 B H K C HEAD LINES PENDING USER WIRE} {d after
       (d.state ≠ .Head ∨ readingMessages next.read = 0) := by
   by_cases head : d.state = .Head
   · obtain ⟨valid, ready⟩ := decoder_state path
-    have result := ((head_turn valid ready head seg).2 run).2 zero
+    have result := ((head_turn valid ready head seg).2 run).zero zero
     have rejection := result.resolve_left (by grind only)
     rw [event] at rejection
     have failures : (∃ err, ev = .RejectedHead err) ∨ ∃ err, ev = .RejectedResponse err := by

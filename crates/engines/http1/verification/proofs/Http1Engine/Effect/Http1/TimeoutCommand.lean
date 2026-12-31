@@ -40,7 +40,7 @@ private theorem observed_command (safe : WriterSafe s)
   rw [time_max, bind_ok] at run
   obtain ⟨_, commanded, same⟩ := bind_eq_ok.mp run
   cases Result.ok_injective same
-  refine (WriterSafe.command aR aM cB hH kK cC commanded ?_
+  refine (WriterSafe.command aR aM cB hH kK cC rfl commanded ?_
     (WriterSafe.watch (request := launch s.write cmd) safe)).2.1
   cases cmd <;> simp [WriterSafe.MayStart, WriterSafe.originOf]
   intro ready
@@ -59,9 +59,9 @@ theorem command_update (record : Recorded cfg old s) (safe : WriterSafe s)
   cases start : Committed s next cmd with
   | none =>
     have tracking : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next := by
-      refine ⟨settings, clock, stamp, ?_⟩
+      refine ⟨settings, clock, stamp, And.intro ?_ nofun⟩
       intro body due written alarm
-      have same := keep body due written alarm
+      have same := keep.1 body due written alarm
       rw [WriterSafe.originOf, no_start start written] at same
       exact same
     obtain ⟨m, progress, stored⟩ := progressed record tracking

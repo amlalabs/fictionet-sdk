@@ -101,10 +101,22 @@ theorem method_facts_eq (m : Slice U8) :
       ok ((method_facts_spec m).asked, (method_facts_spec m).safe, (method_facts_spec m).idem) :=
   (method_facts_spec m).eq
 
+theorem method_facts_asked {m : Slice U8} {asked safe idem}
+    (run : rules.method_facts m = ok (asked, safe, idem)) :
+    fictionet_proto_http1.http1.head.asked m = ok asked := by
+  rw [method_facts_eq] at run
+  cases Result.ok_injective run
+  rw [Http1Bridge.Head.asked_spec, (method_facts_spec m).asked_eq]
+
 /-- Owning-crate alias for `Version.at_least_11`. -/
 theorem at_least_11_spec (v : fictionet_proto_http1.http1.start.Version) :
     fictionet_proto_http1.http1.start.Version.at_least_11 v =
       ok (Http1Bridge.Head.specVersion v).atLeast11 :=
   Http1Bridge.Head.at_least_11_eq v
+
+theorem http_11_is_modern :
+    fictionet_proto_http1.http1.start.Version.at_least_11 .HTTP_11 = ok true := by
+  simp [fictionet_proto_http1.http1.start.Version.at_least_11,
+    fictionet_proto_http1.http1.start.Version.HTTP_11]
 
 end Http1EngineRuns

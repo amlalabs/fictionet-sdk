@@ -72,7 +72,7 @@ theorem http1_clock_limit : ClockLimit driver := by
   have safe := history_of_run aR aM cB hH kK cC run
   obtain ⟨m, history, record⟩ := safe.trace
   have capacity := safe.capacity
-  have pending : s.rules.pending.val ≤ PENDING.val := safe.safe.2.1.2
+  have pending : s.rules.pending.val ≤ PENDING.val := safe.safe.2.pending
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s (by scalar_tac)
   have positive (t) (eq : wake = some t) (nz : t ≠ 0#u64) : Scheduled cfg m t :=
     (wake_source aR aM cB hH kK cC record (eq ▸ ran)).resolve_right (fun e => nz e.1)

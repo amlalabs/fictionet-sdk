@@ -24,6 +24,17 @@ theorem joined (c : Chained h src fs) (key : U8) (j : Nat) (nmKey : Bytes)
   | none => exact zero.mpr got
   | some v => exact joinedValues v got
 
+/-- The table counts the lines of each known field. -/
+theorem counted (c : Chained h src fs) (key : U8) (j : Nat) (nmKey : Bytes)
+    (eq : key.val = j) (pos : j ≠ 0) (lt : j < 8)
+    (known : ∀ nm, (Http1Bridge.Field.knownRef nm).val = j ↔ ciEq nm nmKey = true) :
+    ∃ n, http1.head.lines_of h.section key = ok n ∧ n.val = countOf fs nmKey := by
+  obtain ⟨n, read, size⟩ := lines_cast h.section key
+  refine ⟨n, read, ?_⟩
+  rw [size, eq]
+  exact (section_known h.bytes src h.rows fieldShape (rowsOf src) h.section fs c.index c.rows
+    c.lines j nmKey pos lt known).1
+
 theorem expectations (c : Chained h src fs) (sender : Bool) :
     ∃ i e, http1.head.first_of h.section http1.field.EXPECT = ok i ∧
       http1.field.expect h.bytes h.rows i sender = ok e := by

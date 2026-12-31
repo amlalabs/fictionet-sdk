@@ -45,6 +45,7 @@ theorem server_fail_body_step {ch : Choices} {config : Config}
     is_server := hI.is_server, cfg := hI.cfg, dec_server := hI.dec_server, dec_config := hI.dec_config
     dec_hb := hI.dec_hb, rules_inv := hri', trace_ok := hI.trace_ok
     exch := fun hl => (hI.exch hl).of_rules_eq cm.first cm.pending
+      (Http1EngineRules.content_failed_fewer hcf)
     no_handoff := hI.no_handoff, seg_bound := hI.seg_bound
     again_started := hI.again_started, again_seg := hI.again_seg
     stop_shape := fun _ hsp0 => by rw [cm.stop_processing, hbd.open_proc] at hsp0; cases hsp0
@@ -71,7 +72,7 @@ structure FinishReceivePre {ch : Choices} {config : Config} (ctx : ServerCtx ch 
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.RulesInv ch s.rules log
   trace_ok : ServerTraceOk ch true (fun _ => false) log
-  exch : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules
+  exch : s.connection.live = true → ExchangesOk true s.exchanges s.oldest s.rules
   no_handoff : s.connection.live = true → s.pending_handoff = none
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   not_started : s.reading.started = false
@@ -113,6 +114,7 @@ theorem server_finish_receive_step {ch : Choices} {config : Config}
     is_server := pre.is_server, cfg := pre.cfg, dec_server := pre.dec_server
     dec_config := pre.dec_config, dec_hb := pre.dec_hb, rules_inv := hri', trace_ok := htr'
     exch := fun hl => (pre.exch hl).of_rules_eq sm.first sm.pending
+      (Http1EngineRules.content_end_fewer hfr.content_end)
     no_handoff := pre.no_handoff, seg_bound := pre.seg_bound
     again_started := fun _ h => by rw [pre.not_again] at h; cases h
     again_seg := fun _ h => by rw [pre.not_again] at h; cases h
@@ -158,7 +160,7 @@ structure ServerHeadPre {ch : Choices} {config : Config} (ctx : ServerCtx ch con
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.RulesInv ch s.rules log
   trace_ok : ServerTraceOk ch true (fun _ => false) log
-  exch : ExchangesOk s.exchanges s.oldest s.rules
+  exch : ExchangesOk true s.exchanges s.oldest s.rules
   no_handoff : s.pending_handoff = none
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   again_started : s.reading.again = true → s.reading.started = true
@@ -267,23 +269,22 @@ theorem server_head_step {ch : Choices} {config : Config}
       have hnext_mod : s.rules.next_number.val = (s.rules.first.val + s.rules.pending.val) % 2 ^ 64 := by
         rw [hL.next, hL.first, hL.count]; simp [Nat.add_mod]
       obtain ⟨ht⟩ := hd.rules_after_eq.2 s.rules.next_number ho
+      have took := (Http1EngineRules.receive_took pre.rules_inv.start pre.pend_lt hnext_mod
+        pre.open_req hd.receive_req).2
       have hip := http1_insert_ok aR aM cB hH kK cC (s := { s with rules := d.rr }) (r_old := s.rules)
-        pre.exch pre.pend_lt hrf' hrp' hnext_mod ht.insert_call
+        pre.exch took ht.insert_call
       obtain ⟨row, hrow⟩ : ∃ row, ht.o1 = some row := by
         cases h0 : ht.o1 with
         | none => have := hip.is_some; rw [h0] at this; simp at this
         | some r0 => exact ⟨r0, rfl⟩
       obtain ⟨ha⟩ := ht.on_some row hrow
-      have hex_upd : ExchangesOk ha.t_upd ht.s_ins.oldest d.rr := by
+      have hex_upd : ExchangesOk true ha.t_upd ht.s_ins.oldest d.rr := by
         rw [ha.t_upd_eq]
-        cases ho2 : ha.o2 with
-        | none =>
-          simp only [Option.elim_none]
-          exact exchanges_get_mut hip.exchanges row ha.o2 ha.gmb ha.get_mut none
-        | some ex =>
-          simp only [Option.elim_some]
-          exact exchanges_get_mut hip.exchanges row ha.o2 ha.gmb ha.get_mut
-            (some { ex with request := ha.req })
+        exact http1_record_ok aR aM cB hH kK cC (s := { s with rules := d.rr }) pre.exch took
+          (hrow ▸ ht.insert_call) ha.get_mut fun _ => {
+            modern := fun waits => by
+              rw [Modern, ha.version_eq, hd.at_least_11, ← hd.modern_eq, (hd.due_iff.mp waits).1]
+            asked := fun _ => by rw [ha.method_eq, method_facts_asked hd.method_facts, hd.asked_eq] }
       have hkind_cases := empty_body_request_kind ctx.strict hf _ hR.body hd.empty_body
       have hp_es : Pushed s.user s'.user (ha.es1 ++ ha.es2) := ha.push1.trans ha.push2
       have hnum_es : ∀ num, Event.RequestHead num ∈ ha.es1 ++ ha.es2 → num = s.rules.next_number := by
@@ -441,23 +442,21 @@ theorem server_rejected_step {ch : Choices} {config : Config}
       have hnext_mod : s.rules.next_number.val = (s.rules.first.val + s.rules.pending.val) % 2 ^ 64 := by
         rw [hL.next, hL.first, hL.count]; simp [Nat.add_mod]
       obtain ⟨ht⟩ := hd.on_some s.rules.next_number ho
+      have took := (Http1EngineRules.receive_took pre.rules_inv.start pre.pend_lt hnext_mod
+        pre.open_req hd.receive_req).2
       have hip := http1_insert_ok aR aM cB hH kK cC (s := { s with rules := d.rr }) (r_old := s.rules)
-        pre.exch pre.pend_lt hrf' hrp' hnext_mod ht.insert_call
+        pre.exch took ht.insert_call
       obtain ⟨row, hrow⟩ : ∃ row, ht.o1 = some row := by
         cases h0 : ht.o1 with
         | none => have := hip.is_some; rw [h0] at this; simp at this
         | some r0 => exact ⟨r0, rfl⟩
       obtain ⟨hgm⟩ := ht.on_some row hrow
-      have hex_upd : ExchangesOk (hgm.o2.elim (hgm.gmb none) (fun ex => hgm.gmb (some { ex with request := hgm.req })))
-          ht.s_ins.oldest d.rr := by
-        cases ho2 : hgm.o2 with
-        | none =>
-          simp only [Option.elim_none]
-          exact exchanges_get_mut hip.exchanges row hgm.o2 hgm.gmb hgm.get_mut none
-        | some ex =>
-          simp only [Option.elim_some]
-          exact exchanges_get_mut hip.exchanges row hgm.o2 hgm.gmb hgm.get_mut
-            (some { ex with request := hgm.req })
+      have hex_upd : ExchangesOk true (hgm.o2.elim (hgm.gmb none)
+          fun ex => hgm.gmb (some { ex with request := hgm.req })) ht.s_ins.oldest d.rr :=
+        http1_record_ok aR aM cB hH kK cC (s := { s with rules := d.rr }) pre.exch took
+          (hrow ▸ ht.insert_call) hgm.get_mut fun _ => {
+            modern := fun waits => by rw [hd.info_due] at waits; cases waits
+            asked := fun _ => have ⟨_, _, facts⟩ := hgm.asks; method_facts_asked facts }
       obtain ⟨sc, es, hp, hes⟩ := ht.emitted aR aM cB hH kK cC
       have hu : ht.s_before.user = s.user := by rw [hgm.eq]; exact hip.user
       let recv := ServerEvent.recvRequest (Http1EngineRules.recvCount log) [] http11 []
@@ -544,6 +543,7 @@ theorem server_receive_data_step {ch : Choices} {config : Config}
       is_server := hI.is_server, cfg := hI.cfg, dec_server := hI.dec_server
       dec_config := hI.dec_config, dec_hb := hI.dec_hb, rules_inv := hri', trace_ok := htr'
       exch := fun hl => (hI.exch hl).of_rules_eq sm.first sm.pending
+        (Http1EngineRules.content_fewer hcont)
       no_handoff := hI.no_handoff, seg_bound := hI.seg_bound
       again_started := hI.again_started, again_seg := hI.again_seg
       stop_shape := fun _ hsp0 => by rw [sm.stop_processing, hbd.open_proc] at hsp0; cases hsp0

@@ -38,6 +38,7 @@ structure BodyResult (seg : Slice U8) (d : Decoder H L) (st : Step) : Prop where
   ready : BodyReady d
   progress : BodyZero st
   bound : Http1DecoderChunks.Within seg st
+  eats : Eats seg st
 
 theorem body_turn (ready : BodyReady d) (away : d.state ≠ .Head) (seg : Slice U8) :
     ∃ pair, d.step seg = ok pair ∧ BodyResult seg pair.2 pair.1 := by
@@ -46,11 +47,11 @@ theorem body_turn (ready : BodyReady d) (away : d.state ≠ .Head) (seg : Slice 
     obtain ⟨a, stopped⟩ := Classical.not_forall.mp live
     have state := Classical.byContradiction stopped
     obtain ⟨pair, read, post⟩ := plain_step (d := d) (by simp [Offer.Plain, state]) seg
-    exact ⟨pair, read, { ready := .plain post.plain, progress := post.idle, bound := post.within }⟩
+    exact ⟨pair, read, { ready := .plain post.plain, progress := post.idle, bound := post.within, eats := post.eats }⟩
   cases ready with
   | plain one =>
     obtain ⟨pair, read, post⟩ := plain_step one seg
-    exact ⟨pair, read, { ready := .plain post.plain, progress := post.idle, bound := post.within }⟩
+    exact ⟨pair, read, { ready := .plain post.plain, progress := post.idle, bound := post.within, eats := post.eats }⟩
   | chunks reading =>
     refine (chunked_bounded _ _ _ _ _ _ _ seg reading).elim fun out result => ?_
     obtain ⟨final, run, bound, post⟩ := result
@@ -67,7 +68,11 @@ theorem body_turn (ready : BodyReady d) (away : d.state ≠ .Head) (seg : Slice 
         exact Nat.ne_of_gt progress atStart
       refine ⟨stoppedNow, fun span reported => ?_⟩
       exact stoppedNow ((decoder_step_body d seg away live run).out.content_unstopped span reported)
-    refine ⟨(out, final), run, { ready := ?_, progress := zero, bound := bound }⟩
+    refine ⟨(out, final), run, { ready := ?_, progress := zero, bound := bound, eats := ?_ }⟩
+    rotate_left
+    · intro silent moving
+      dsimp only at silent moving
+      exact (post.right (by simp [stopped, moving])).2.2.2 (by simp [again, silent])
     cases stop : out.stop with
     | none =>
       have more : stopped out = false := by simp [stopped, stop]

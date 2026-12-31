@@ -2,13 +2,15 @@ import Http1Engine.Lemmas.Rules.Server
 import Http1Engine.Lemmas.LengthBody.Basics
 import Http1Engine.Effect.Http1.Insert
 import Http1Engine.Effect.Http1.DropOldest
+import Http1Engine.Effect.Rules.Held
+import Http1Engine.Effect.Fields.MethodFacts
 import Table
 
 /-! # The exchange table invariant
 
 `ExchangesOk`: the exchange table holds one distinct row for each pending
 request in `rules`, and `oldest` points to `rules.first` whenever a request is
-pending. Guarantees `Http1::insert` never overruns when `rules.pending < PENDING`. -/
+pending. What a row keeps of its request agrees with the ring. Guarantees `Http1::insert` never overruns when `rules.pending < PENDING`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (ok_eq_ok)
@@ -21,9 +23,28 @@ section Exchanges
 
 variable {H : Type} {P : Usize}
 
+/-- The request's version has 100 Continue (RFC 9110 15.2). -/
+def Modern (exchange : Exchange H) : Prop :=
+  fictionet_proto_http1.http1.start.Version.at_least_11 exchange.request.version = ok true
+
+/-- What the table keeps of a request agrees with what the ring says of it.
+Only a request whose version has 100 Continue waits for one. A server keeps the
+request's method. -/
+structure Suits (server : Bool) (exchange : Exchange H) (info : connection.Info) : Prop where
+  modern : info.expect.continue_due = true → Modern exchange
+  asked : server = true → fictionet_proto_http1.http1.head.asked
+    (alloc.vec.Vec.deref exchange.request.method) = ok info.asked
+
+theorem Suits.of {server : Bool} {exchange : Exchange H} {old new : connection.Info}
+    (suits : Suits server exchange old) (asked : new.asked = old.asked)
+    (less : new.expect.continue_due = true → old.expect.continue_due = true) :
+    Suits server exchange new :=
+  ⟨fun due => suits.modern (less due), fun is => asked ▸ suits.asked is⟩
+
 /-- The exchange table holds one distinct row for each pending request in
-`rules`, and `oldest` points to `rules.first` whenever a request is pending. -/
-structure ExchangesOk (t : fictionet_core.table.Table U64 (Exchange H) P) (oldest : Usize)
+`rules`, `oldest` points to `rules.first` whenever a request is pending, and
+each row suits what `rules` says of its request. -/
+structure ExchangesOk (server : Bool) (t : fictionet_core.table.Table U64 (Exchange H) P) (oldest : Usize)
     (r : connection.Rules P) : Prop where
   distinct : TableProofs.Distinct t.rows.val
   keys : ∀ k : U64,
@@ -31,11 +52,23 @@ structure ExchangesOk (t : fictionet_core.table.Table U64 (Exchange H) P) (oldes
     Http1EngineRules.offOf r k < r.pending.val
   oldest_hit : 0 < r.pending.val → oldest.val < P.val ∧
     t.rows.val[oldest.val]?.bind TableProofs.keyOf = some r.first
+  suits : ∀ (i : Nat) key exchange info, t.rows.val[i]? = some (some (key, exchange)) →
+    Http1EngineRules.Held r key info → Suits server exchange info
+
+/-- What holds of a server's table holds of any. -/
+theorem ExchangesOk.any {server : Bool} {t : fictionet_core.table.Table U64 (Exchange H) P}
+    {oldest : Usize} {r : connection.Rules P} (h : ExchangesOk server t oldest r) :
+    ExchangesOk false t oldest r where
+  distinct := h.distinct
+  keys := h.keys
+  oldest_hit := h.oldest_hit
+  suits i key exchange info at_ held := ⟨(h.suits i key exchange info at_ held).modern, nofun⟩
 
 theorem exchanges_new (t : fictionet_core.table.Table U64 (Exchange H) P)
     (ht : t.rows.val = List.replicate P.val none) (r : connection.Rules P)
-    (hp : r.pending.val = 0) : ExchangesOk t 0#usize r := by
-  refine { distinct := ?_, keys := ?_, oldest_hit := fun h => by omega }
+    (hp : r.pending.val = 0) (server : Bool) : ExchangesOk server t 0#usize r := by
+  refine { distinct := ?_, keys := ?_, oldest_hit := fun h => by omega
+           suits := fun _ _ _ _ _ ⟨_, inside, _⟩ => by omega }
   · intro i j hi _ k hk
     have hnone : t.rows.val[i] = none := by
       have : t.rows.val[i]? = some none := by rw [ht]; simp [show i < P.val by rw [← t.rows.property]; exact hi]
@@ -115,7 +148,7 @@ theorem nodup_lt_length : ∀ (n : Nat) (l : List Nat),
 
 /-- When `r.pending < P`, the exchange table has at least one vacant row. -/
 theorem exchanges_has_vacant {t : fictionet_core.table.Table U64 (Exchange H) P} {oldest : Usize}
-    {r : connection.Rules P} (hE : ExchangesOk t oldest r) (hlt : r.pending.val < P.val) :
+    {r : connection.Rules P} {server : Bool} (hE : ExchangesOk server t oldest r) (hlt : r.pending.val < P.val) :
     ∃ j, t.rows.val.findIdx? Option.isNone = some j := by
   cases hf : t.rows.val.findIdx? Option.isNone with
   | some j => exact ⟨j, rfl⟩
@@ -173,25 +206,27 @@ theorem offOf_next {r : connection.Rules P}
   omega
 
 /-- Postcondition of inserting the next request into the exchange table. -/
-structure ExchangesInsertPost (t' : fictionet_core.table.Table U64 (Exchange H) P)
+structure ExchangesInsertPost (server : Bool) (t' : fictionet_core.table.Table U64 (Exchange H) P)
     (oldest' : Usize) (r' : connection.Rules P)
     (res : core.result.Result Usize (U64 × Exchange H)) (row : Usize) : Prop where
   ok_eq : res = .Ok row
   row_lt : row.val < P.val
-  exchanges : ExchangesOk t' oldest' r'
+  exchanges : ExchangesOk server t' oldest' r'
 
 theorem exchanges_insert_ok {t t' : fictionet_core.table.Table U64 (Exchange H) P}
     {oldest oldest' : Usize} {r r' : connection.Rules P} {ex : Exchange H}
-    {res : core.result.Result Usize (U64 × Exchange H)}
-    (hE : ExchangesOk t oldest r)
-    (hroom : r.pending.val < P.val)
-    (hfirst : r'.first = r.first)
-    (hpend : r'.pending.val = r.pending.val + 1)
-    (hnext : r.next_number.val = (r.first.val + r.pending.val) % 2 ^ 64)
+    {res : core.result.Result Usize (U64 × Exchange H)} {server : Bool} {info : connection.Info}
+    (hE : ExchangesOk server t oldest r)
+    (took : Http1EngineRules.Took r r' info)
+    (fresh : Suits server ex info)
     (hins : fictionet_core.table.Table.insert t r.next_number ex = ok (res, t'))
     (holdest : oldest' = if r'.pending = 1#usize then
         (match res with | .Ok row => row | .Err _ => oldest) else oldest) :
-    ∃ row : Usize, ExchangesInsertPost t' oldest' r' res row := by
+    ∃ row : Usize, ExchangesInsertPost server t' oldest' r' res row := by
+  have hroom := took.room
+  have hfirst := took.first
+  have hpend := took.pending
+  have hnext := took.count
   obtain ⟨r0, t0, hspec, hmatch⟩ := TableProofs.insert_spec t r.next_number ex
   rw [hspec] at hins
   simp only [ok_eq_ok, Prod.mk.injEq] at hins
@@ -227,7 +262,11 @@ theorem exchanges_insert_ok {t t' : fictionet_core.table.Table U64 (Exchange H) 
       omega
   have hoff_eq : ∀ k : U64, Http1EngineRules.offOf r' k = Http1EngineRules.offOf r k := by
     intro k; unfold Http1EngineRules.offOf; rw [hfirst]
-  refine ⟨row, { ok_eq := rfl, row_lt := hj_lt, exchanges := { distinct := ?_, keys := ?_, oldest_hit := ?_ } }⟩
+  have hset : (t.rows.val.set row.val (some (r.next_number, ex)))[row.val]? =
+      some (some (r.next_number, ex)) :=
+    List.getElem?_set_self (by rw [t.rows.property]; exact hj_lt)
+  refine ⟨row, { ok_eq := rfl, row_lt := hj_lt
+                 exchanges := { distinct := ?_, keys := ?_, oldest_hit := ?_, suits := ?_ } }⟩
   · rw [hrows]
     exact TableProofs.distinct_insert t.rows.val hE.distinct r.next_number ex habsent row.val
   · intro k
@@ -275,39 +314,74 @@ theorem exchanges_insert_ok {t t' : fictionet_core.table.Table U64 (Exchange H) 
       refine ⟨ho_lt, ?_⟩
       rw [List.getElem?_set_ne (Ne.symm hne)]
       exact ho_hit
+  · intro i key exchange new at_ now
+    rw [hrows] at at_
+    by_cases e : i = row.val
+    · subst e
+      rw [hset] at at_
+      cases at_
+      rcases took.held _ _ now with ⟨k, inside, number, _⟩ | ⟨-, rfl⟩
+      · have := Http1EngineRules.usize_lt r.pending
+        omega
+      · exact fresh
+    · rw [List.getElem?_set_ne (Ne.symm e)] at at_
+      rcases took.held key new now with old | ⟨rfl, -⟩
+      · exact hE.suits i key exchange new at_ old
+      · have hi : i < P.val := by
+          rw [← t.rows.property]; exact (List.getElem?_eq_some_iff.mp at_).1
+        have := (hE.keys _).mp ⟨i, hi, by rw [at_]; rfl⟩
+        rw [hoff_next] at this
+        omega
 
-theorem exchanges_get_mut {t : fictionet_core.table.Table U64 (Exchange H) P} {oldest : Usize}
-    {r : connection.Rules P} (hE : ExchangesOk t oldest r) (i : Usize)
-    (v : Option (Exchange H)) (back : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) P)
-    (hgm : fictionet_core.table.Table.get_mut t i = ok (v, back)) (x : Option (Exchange H)) :
-    ExchangesOk (back x) oldest r := by
-  obtain ⟨back', hgm', hmod⟩ := TableProofs.get_mut_spec t i
-  rw [hgm'] at hgm
-  simp only [ok_eq_ok, Prod.mk.injEq] at hgm
-  obtain ⟨-, rfl⟩ := hgm
-  have hkeys : ∀ j : Nat, (back' x).rows.val[j]?.bind TableProofs.keyOf =
-      t.rows.val[j]?.bind TableProofs.keyOf := by
-    intro j
-    rw [hmod x, List.getElem?_modify]
-    by_cases hji : i.val = j
-    · subst hji
-      cases hrow : t.rows.val[i.val]? with
-      | none => simp
-      | some o => simp [TableProofs.keyOf_putValue]
-    · simp [hji]
-  exact {
-    distinct := by rw [hmod x]; exact TableProofs.distinct_modify t.rows.val hE.distinct i.val x
-    keys := fun k => by simp only [hkeys]; exact hE.keys k
-    oldest_hit := fun hp => by rw [hkeys]; exact hE.oldest_hit hp
-  }
+/-- To write the request into the new row is to insert the row with it. -/
+private theorem insert_record {t t' : fictionet_core.table.Table U64 (Exchange H) P} {key : U64}
+    {ex : Exchange H} {row : Usize} {v : Option (Exchange H)}
+    {back : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) P}
+    (ins : fictionet_core.table.Table.insert t key ex = ok (.Ok row, t'))
+    (get : fictionet_core.table.Table.get_mut t' row = ok (v, back)) (request : RequestFacts) :
+    fictionet_core.table.Table.insert t key { ex with request } =
+      ok (.Ok row, v.elim (back none) fun ex => back (some { ex with request })) := by
+  obtain ⟨_, _, put, place⟩ := TableProofs.insert_spec t key ex
+  obtain ⟨_, _, put', place'⟩ := TableProofs.insert_spec t key { ex with request }
+  obtain ⟨_, take, written⟩ := TableProofs.get_mut_spec t' row
+  cases Result.ok_injective (ins.symm.trans put)
+  cases Result.ok_injective (get.symm.trans take)
+  rw [put']
+  cases free : t.rows.val.findIdx? Option.isNone with
+  | none => rw [free] at place; cases place.1
+  | some j =>
+    rw [free] at place place'
+    obtain ⟨_, rfl, same, rows⟩ := place
+    obtain ⟨i, at_, rfl, rows'⟩ := place'
+    cases same
+    have inside := (List.findIdx?_eq_some_iff_getElem.mp free).1
+    cases UScalar.eq_of_val_eq at_
+    have found : (t'.rows.val[row.val]?).bind TableProofs.valueOf = some ex := by
+      simp [rows, List.getElem?_set_self inside, TableProofs.valueOf]
+    rw [found]
+    have both := written (some { ex with request })
+    rw [rows] at both
+    have same (a b : fictionet_core.table.Table U64 (Exchange H) P) (rows : a.rows.val = b.rows.val) :
+        a = b := by
+      cases a; cases b; exact congrArg _ (Std.Array.ext _ _ rows)
+    rw [same _ _ (rows'.trans (both.trans ?_).symm)]
+    · rfl
+    refine List.ext_getElem? fun j => ?_
+    rw [List.getElem?_modify]
+    by_cases here : row.val = j
+    · subst here; simp [List.getElem?_set_self inside, TableProofs.putValue]
+    · simp [here]
 
 theorem ExchangesOk.of_rules_eq {t : fictionet_core.table.Table U64 (Exchange H) P} {oldest : Usize}
-    {r r' : connection.Rules P} (h : ExchangesOk t oldest r)
-    (hf : r'.first = r.first) (hp : r'.pending = r.pending) :
-    ExchangesOk t oldest r' where
+    {r r' : connection.Rules P} {server : Bool} (h : ExchangesOk server t oldest r)
+    (hf : r'.first = r.first) (hp : r'.pending = r.pending)
+    (fewer : Http1EngineRules.Fewer r r') : ExchangesOk server t oldest r' where
   distinct := h.distinct
   keys k := by unfold Http1EngineRules.offOf; rw [hf, hp]; exact h.keys k
   oldest_hit hpos := by rw [hf]; exact h.oldest_hit (hp ▸ hpos)
+  suits i key exchange info at_ now :=
+    have ⟨old, held, asked, less⟩ := fewer key info now
+    (h.suits i key exchange old at_ held).of asked less
 
 theorem offOf_step_first {r r' : connection.Rules P}
     (hfirst : r'.first.val = (r.first.val + 1) % 2 ^ 64) (k : U64) :
@@ -325,9 +399,9 @@ theorem offOf_step_first {r r' : connection.Rules P}
     omega
 
 /-- Postcondition of `rules.Http1.drop_oldest` preserving `ExchangesOk`. -/
-structure DropOldestPost {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
+structure DropOldestPost (server : Bool) {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
     (s s' : Http1 B H K C HEAD LINES P USER WIRE) : Prop where
-  exchanges : ExchangesOk s'.exchanges s'.oldest s.rules
+  exchanges : ExchangesOk server s'.exchanges s'.oldest s.rules
   rules : s'.rules = s.rules
   read : s'.read = s.read
   write : s'.write = s.write
@@ -344,13 +418,14 @@ theorem exchanges_drop_oldest {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-    (s : Http1 B H K C HEAD LINES P USER WIRE) (r_old : connection.Rules P)
-    (hE : ExchangesOk s.exchanges s.oldest r_old)
+    (s : Http1 B H K C HEAD LINES P USER WIRE) (r_old : connection.Rules P) {server : Bool}
+    (hE : ExchangesOk server s.exchanges s.oldest r_old)
     (hpos : 0 < r_old.pending.val)
     (hpend : s.rules.pending.val = r_old.pending.val - 1)
-    (hfirst : s.rules.first.val = (r_old.first.val + 1) % 2 ^ 64) :
+    (hfirst : s.rules.first.val = (r_old.first.val + 1) % 2 ^ 64)
+    (fewer : Http1EngineRules.Fewer r_old s.rules) :
     Http1EngineLengthBody.Ok (rules.Http1.drop_oldest aR aM cB hH kK cC s) fun s' =>
-      DropOldestPost s s' := by
+      DropOldestPost server s s' := by
   intro s' h
   obtain ⟨r0, t1, hrem0, hbranch⟩ := drop_oldest_effect aR aM cB hH kK cC s s' h
   obtain ⟨t1', hrem, ht1'⟩ := TableProofs.remove_spec s.exchanges s.oldest
@@ -399,11 +474,19 @@ theorem exchanges_drop_oldest {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
         have hne_i : i ≠ s.oldest.val := by
           intro e; subst e; rw [ho_hit] at hk; exact hne (Option.some.inj hk).symm
         exact ⟨i, hi, by rw [List.getElem?_set_ne (Ne.symm hne_i)]; exact hk⟩
+  have hsuits1 : ∀ (i : Nat) key exchange info, t1'.rows.val[i]? = some (some (key, exchange)) →
+      Http1EngineRules.Held s.rules key info → Suits server exchange info := by
+    intro i key exchange info at_ now
+    rw [ht1', List.getElem?_set] at at_
+    split at at_
+    · split at at_ <;> cases at_
+    · obtain ⟨old, held, asked, less⟩ := fewer key info now
+      exact (hE.suits i key exchange old at_ held).of asked less
   rcases hbranch with ⟨heq0, hs'⟩ | ⟨hne0, o, hfind0, hs'⟩
   · have hp0 : s.rules.pending.val = 0 := by simpa using congrArg UScalar.val heq0
     subst hs'
     exact {
-      exchanges := { distinct := hdist1, keys := hkeys1, oldest_hit := fun h => by omega }
+      exchanges := { distinct := hdist1, keys := hkeys1, oldest_hit := fun h => by omega, suits := hsuits1 }
       rules := rfl, read := rfl, write := rfl, connection := rfl, decoder := rfl
       reading := rfl, segment := rfl, user := rfl, server := rfl, config := rfl, handoff := rfl
     }
@@ -435,7 +518,7 @@ theorem exchanges_drop_oldest {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
       subst hs'
       exact {
         exchanges := {
-          distinct := hdist1, keys := hkeys1,
+          distinct := hdist1, keys := hkeys1, suits := hsuits1
           oldest_hit := fun _ => ⟨by dsimp only [Option.getD]; omega, by dsimp only [Option.getD]; rw [hrv]; exact hk0⟩
         }
         rules := rfl, read := rfl, write := rfl, connection := rfl, decoder := rfl
@@ -446,7 +529,7 @@ theorem exchanges_drop_oldest {B H K C : Type} {HEAD LINES P USER WIRE : Usize}
 structure Http1InsertPost {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (o : Option Usize) : Prop where
   is_some : o ≠ none
-  exchanges : ExchangesOk s'.exchanges s'.oldest s.rules
+  exchanges : ExchangesOk false s'.exchanges s'.oldest s.rules
   server : s'.server = s.server
   config : s'.config = s.config
   rules : s'.rules = s.rules
@@ -464,27 +547,49 @@ theorem http1_insert_ok {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (cB : core.clone.Clone B) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}
-    {r_old : connection.Rules PENDING} {o : Option Usize} {head : Option H}
-    (hE : ExchangesOk s.exchanges s.oldest r_old)
-    (hroom : r_old.pending.val < PENDING.val)
-    (hfirst : s.rules.first = r_old.first)
-    (hpend : s.rules.pending.val = r_old.pending.val + 1)
-    (hnext : r_old.next_number.val = (r_old.first.val + r_old.pending.val) % 2 ^ 64)
+    {r_old : connection.Rules PENDING} {o : Option Usize} {head : Option H} {server : Bool}
+    {info : connection.Info} (hE : ExchangesOk server s.exchanges s.oldest r_old)
+    (took : Http1EngineRules.Took r_old s.rules info)
     (hins : rules.Http1.insert aR aM cB hH kK cC s r_old.next_number head = ok (o, s')) :
     Http1InsertPost s s' o := by
-  cases http1_insert_effect aR aM cB hH kK cC s s' r_old.next_number head o hins with
-  | inserted _ row' t' _ ht' ho_eq hs'_eq =>
-    obtain ⟨row, hip⟩ := exchanges_insert_ok hE hroom hfirst hpend hnext ht' rfl
+  have fresh {ex : Exchange H} (made : FreshExchangePost head ex) : Suits false ex info :=
+    ⟨fun _ => by rw [Modern, made.version_eq, http_11_is_modern], nofun⟩
+  cases (http1_insert_iff aR aM cB hH kK cC s s' r_old.next_number head o).mp hins with
+  | inserted _ made row' t' ht' ho_eq hs'_eq =>
+    obtain ⟨row, hip⟩ := exchanges_insert_ok hE.any took (fresh made) ht' rfl
     have hres := hip.ok_eq
     cases hres
     subst ho_eq; subst hs'_eq
-    exact { is_some := by simp, exchanges := hip.exchanges, server := rfl, config := rfl, rules := rfl,
+    exact { is_some := by simp
+            exchanges := hip.exchanges, server := rfl, config := rfl, rules := rfl,
             read := rfl, write := rfl, connection := rfl, decoder := rfl, reading := rfl,
             segment := rfl, user := rfl, handoff := rfl }
-  | overrun _ err t' _ ht' _ _ =>
-    obtain ⟨row, hip⟩ := exchanges_insert_ok hE hroom hfirst hpend hnext ht' rfl
+  | overrun _ made err t' ht' _ _ =>
+    obtain ⟨row, hip⟩ := exchanges_insert_ok hE.any took (fresh made) ht' rfl
     have hres := hip.ok_eq
     cases hres
+
+/-- A server inserts a row and writes the request into it. -/
+theorem http1_record_ok {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {r_old : connection.Rules PENDING}
+    {row : Usize} {head : Option H} {server : Bool} {info : connection.Info}
+    {v : Option (Exchange H)} {request : RequestFacts}
+    {back : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) PENDING}
+    (hE : ExchangesOk server s.exchanges s.oldest r_old)
+    (took : Http1EngineRules.Took r_old s.rules info)
+    (hins : rules.Http1.insert aR aM cB hH kK cC s r_old.next_number head = ok (some row, s'))
+    (get : fictionet_core.table.Table.get_mut s'.exchanges row = ok (v, back))
+    (fresh : ∀ ex : Exchange H, Suits server { ex with request } info) :
+    ExchangesOk server (v.elim (back none) fun ex => back (some { ex with request }))
+      s'.oldest s.rules := by
+  cases (http1_insert_iff aR aM cB hH kK cC s s' r_old.next_number head _).mp hins with
+  | inserted ex _ _ _ ins same eq =>
+    cases same; subst eq
+    exact (exchanges_insert_ok hE took (fresh ex) (insert_record ins get request) rfl).choose_spec.exchanges
+  | overrun _ _ _ _ _ none => cases none
 
 end Exchanges
 

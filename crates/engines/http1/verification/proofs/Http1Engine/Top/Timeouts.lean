@@ -40,7 +40,7 @@ theorem http1_timeouts : Timeouts driver := by
   intro live
   have held := covered.safe.1
   have capacity := covered.capacity
-  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.1.2
+  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.pending
   have budget : s.rules.pending.val + 2 ≤ Usize.max := by scalar_tac
   have waiting := record.alarm
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s budget

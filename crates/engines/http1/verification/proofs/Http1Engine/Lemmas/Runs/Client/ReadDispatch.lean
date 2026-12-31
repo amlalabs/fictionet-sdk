@@ -61,6 +61,20 @@ private theorem step_resp_head_data {ch : Choices} {config : Config}
   rw [hmsb] at hf_raw
   exact ⟨{ sl := sl, fs := fs, kind := kind, bytes := bytes, rows := _, reads := hreads, framing := hf_raw }⟩
 
+private theorem body_waits {d d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES}
+    {seg : Slice U8} {st : fictionet_proto_http1.http1.decoder.Step}
+    (left : d.state ≠ .Length 0#u64) (away : d.state ≠ .Head) (live : ∀ a, d.state ≠ .Stopped a)
+    (run : fictionet_proto_http1.http1.decoder.Decoder.step d seg = ok (st, d'))
+    (goes : st.stop = none) :
+    d'.state ≠ .Length 0#u64 ∧ (d'.state = .Finish →
+      (core.option.Option.is_some st.event && core.option.Option.is_none st.stop) = true) := by
+  have more : d.state ≠ .Finish := fun done => by
+    simp [(Http1DecoderBody.step_finish d seg done run).2.1] at goes
+  have waits := (decoder_step_body d seg away live run).out.waits ⟨left, more⟩
+  refine ⟨waits.1, fun done => ?_⟩
+  simp [goes, core.option.Option.is_some, core.option.Option.is_none,
+    Option.isSome_iff_ne_none.mpr (waits.2 done)]
+
 theorem client_step_dispatch {ch : Choices} {config : Config}
     {ctx : ClientCtx ch config HEAD LINES}
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ClientEvent}
@@ -229,6 +243,7 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
             (fun hk => by
               obtain ⟨hsn, hnh, hnst⟩ := hhe.has_body_runs hk
               exact ⟨by dsimp only [s_mid]; rw [hb3_eq, hsn]; rfl, hnh, hnst⟩)
+            hhe.has_body_waits
             hrh
           obtain ⟨up⟩ := hrp.user_push
           exact ⟨evs, { no_send := hrp.no_send, inv := hrp.inv,
@@ -286,7 +301,8 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         body_ok := fun rd' _ hbd' => by
           rw [hbd] at hbd'; cases hbd'
           exact { not_closed := hbd_ok.not_closed, not_head := hbsp.not_head, started := hb3t,
-                  not_stopped := hbsp.out.unstopped_live hsn, to_close_after := hbd_ok.to_close_after }
+                  not_stopped := hbsp.out.unstopped_live hsn, to_close_after := hbd_ok.to_close_after,
+                  waits := body_waits hbd_ok.waits.1 hbd_ok.not_head hbd_ok.not_stopped hstep_dec hsn }
       }
     refine hbsp.out.body_event.elim ?_ fun other => other.elim ?_ fun last => last.elim ?_ ?_
     · intro hev
@@ -384,7 +400,7 @@ structure ClientEosMidInv {ch : Choices} {config : Config} (ctx : ClientCtx ch c
   dec_hb : s1.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.ClientInv config.failed_pipeline ch s1.rules (log ++ evs1)
   trace_ok : ClientTraceOk ch config.failed_pipeline true (log ++ evs1)
-  exch : s1.connection.live = true → ExchangesOk s1.exchanges s1.oldest s1.rules
+  exch : s1.connection.live = true → ExchangesOk false s1.exchanges s1.oldest s1.rules
   seg_bound : ∀ held, s1.segment = some held → olen held.bytes ≤ config.stream_segment.val
   meth_len : ∀ m ∈ outstandingMethods (log ++ evs1), m.length ≤ Usize.max
   closed_log : ClientClosedReason s1 → ClientEvent.close ∈ log ++ evs1
@@ -557,7 +573,7 @@ theorem client_end_of_stream_step {ch : Choices} {config : Config}
           { s1 with rules := { s1.rules with stop_requests := true }, read := .Ended,
                     connection := { s1.connection with peer_ended := true } } (log ++ evs1) :=
         client_closed_inv mid.is_client mid.cfg mid.dec_server mid.dec_config mid.dec_hb hri2 mid.trace_ok
-          (fun hl => (mid.exch hl).of_rules_eq rfl rfl) mid.seg_bound mid.meth_len
+          (fun hl => (mid.exch hl).of_rules_eq rfl rfl .refl) mid.seg_bound mid.meth_len
           (mid.closed_log (.paused hr1)) (Or.inr ⟨by simp, fun _ h0 => by cases h0⟩)
       exact client_eos_wrap (evs2 := []) mid (by simp) (by simpa using hI') (Pushed.refl _) (by simp)
     | discardEof hr1 hfc =>
@@ -602,8 +618,8 @@ theorem client_read_message_step {ch : Choices} {config : Config}
         · rfl
         · exact absurd hseg (hI.again_seg hlive (Or.inr ⟨rd, hr⟩) ha))
       b heos
-  | released hrel =>
-    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
+  | released reason hrel =>
+    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel (fun _ _ => reason)
     exact ⟨[], { no_send := by simp, inv := by simpa using hI',
                  user_push := ClientReadPush.of_noResp (by rw [hu']; exact Pushed.refl s.user : Pushed s.user s'.user []) (by simp) }⟩
   | extra hsf hcl =>
@@ -714,8 +730,8 @@ theorem client_receive_step {ch : Choices} {config : Config}
         hI.meth_len hcin (Or.inr ⟨by rw [hr]; simp, fun _ h0 => by rw [hr] at h0; cases h0⟩)
     exact ⟨[], { no_send := by simp, inv := by simpa using hI1.of_sameCore sc,
                  user_push := ClientReadPush.of_noResp (by rw [hu]; exact Pushed.refl s.user : Pushed s.user s'.user []) (by simp) }⟩
-  | released hrel =>
-    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
+  | released reason hrel =>
+    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel (by rintro - ⟨_, body⟩; simp [body] at reason)
     exact ⟨[], { no_send := by simp, inv := by simpa using hI',
                  user_push := ClientReadPush.of_noResp (by rw [hu']; exact Pushed.refl s.user : Pushed s.user s'.user []) (by simp) }⟩
 

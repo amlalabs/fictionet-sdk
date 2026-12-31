@@ -17,6 +17,12 @@ def Packed (rows : List Row) (n limit : Nat) : Prop :=
   ∃ pos : Nat → Nat, pos n ≤ limit ∧
     ∀ i, i < n → ∃ row, rows[i]? = some row ∧ pos i + width row + 1 ≤ pos (i+1)
 
+theorem Packed.count {rows n limit} (packed : Packed rows n limit) : n ≤ rows.length := by
+  obtain ⟨_, _, held⟩ := packed
+  by_contra more
+  obtain ⟨_, read, _⟩ := held rows.length (by omega)
+  simp at read
+
 theorem Raw.packed {rows n limit} (raw : Raw rows n limit) : Packed rows n limit := by
   obtain ⟨pos, stop, lines⟩ := raw.placed
   refine ⟨pos, stop, ?_⟩

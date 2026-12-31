@@ -48,7 +48,7 @@ structure EosMidInv {ch : Choices} {config : Config} (ctx : ServerCtx ch config 
   dec_hb : s1.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.RulesInv ch s1.rules (log ++ evs1)
   trace_ok : ServerTraceOk ch true (fun _ => false) (log ++ evs1)
-  exch : ExchangesOk s1.exchanges s1.oldest s1.rules
+  exch : ExchangesOk true s1.exchanges s1.oldest s1.rules
   no_handoff : s1.pending_handoff = none
   seg_bound : ∀ held, s1.segment = some held → olen held.bytes ≤ config.stream_segment.val
   live : s1.connection.live = true
@@ -108,7 +108,7 @@ private theorem eos_mid_of_end_requests {ch : Choices} {config : Config}
   exact {
     is_server := mid.is_server, cfg := mid.cfg, dec_server := mid.dec_server
     dec_config := mid.dec_config, dec_hb := mid.dec_hb, rules_inv := hri2, trace_ok := mid.trace_ok
-    exch := fun _ => mid.exch.of_rules_eq rfl rfl
+    exch := fun _ => mid.exch.of_rules_eq rfl rfl .refl
     no_handoff := fun _ => mid.no_handoff, seg_bound := mid.seg_bound
     again_started := fun _ h => by rw [mid.not_again] at h; cases h
     again_seg := fun _ h => by rw [mid.not_again] at h; cases h
@@ -360,6 +360,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
         dec_hb := by rw [sc.decoder]; exact mid.dec_hb
         rules_inv := by rw [sc.rules]; exact hri2, trace_ok := mid.trace_ok
         exch := fun _ => by rw [sc.exchanges, sc.oldest, sc.rules]; exact mid.exch.of_rules_eq cm.first cm.pending
+                              (Http1EngineRules.content_failed_fewer hcf)
         no_handoff := fun _ => sc.handoff.trans mid.no_handoff
         seg_bound := by rw [sc.segment]; exact mid.seg_bound
         again_started := fun _ h => by rw [sc.reading, mid.not_again] at h; cases h

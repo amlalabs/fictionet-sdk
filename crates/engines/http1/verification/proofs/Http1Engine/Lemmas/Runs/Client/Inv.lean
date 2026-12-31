@@ -346,6 +346,8 @@ structure ClientBodyOk (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
   started : s.reading.started = true
   not_stopped : ∀ a, s.decoder.state ≠ .Stopped a
   to_close_after : rd.to_close = true → rd.after.close_after = true
+  /-- After the last octets of a body the decoder is asked again. -/
+  waits : s.decoder.state ≠ .Length 0#u64 ∧ (s.decoder.state = .Finish → s.reading.again = true)
 
 /-- Reasons a client engine state guarantees `ClientEvent.close ∈ log`. -/
 inductive ClientClosedReason (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
@@ -373,7 +375,7 @@ structure ClientInvFull {ch : Choices} {config : Config} (ctx : ClientCtx ch con
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.ClientInv config.failed_pipeline ch s.rules log
   trace_ok : ClientTraceOk ch config.failed_pipeline true log
-  exch : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules
+  exch : s.connection.live = true → ExchangesOk false s.exchanges s.oldest s.rules
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   again_started : s.connection.live = true → (s.read = .Head ∨ ∃ rd, s.read = .Body rd) →
     s.reading.again = true → s.reading.started = true
@@ -426,7 +428,8 @@ theorem ClientInvFull.of_sameCore_wcb {ch : Choices} {config : Config}
     { not_closed := h.not_closed, not_head := by rw [hsc.decoder]; exact h.not_head
       started := by rw [hsc.reading]; exact h.started
       not_stopped := by rw [hsc.decoder]; exact h.not_stopped
-      to_close_after := h.to_close_after }
+      to_close_after := h.to_close_after
+      waits := by rw [hsc.decoder, hsc.reading]; exact h.waits }
 
 /-- Frame lemma: `SameCore` preserves `ClientInvFull`. -/
 theorem ClientInvFull.of_sameCore {ch : Choices} {config : Config}
@@ -479,7 +482,8 @@ theorem ClientInvFull.of_sameCore_below {ch : Choices} {config : Config}
 theorem ClientInvFull.of_release_segment {ch : Choices} {config : Config}
     {ctx : ClientCtx ch config HEAD LINES}
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ClientEvent}
-    (hI : ClientInvFull ctx s log) (hrel : ReleaseSegmentOutcome s s') :
+    (hI : ClientInvFull ctx s log) (hrel : ReleaseSegmentOutcome s s')
+    (spent : s.connection.live = true → (∃ rd, s.read = .Body rd) → s.reading.again = false) :
     ClientInvFull ctx s' log ∧ s'.user = s.user := by
   cases hrel with
   | kept eq => subst eq; exact ⟨hI, rfl⟩
@@ -509,7 +513,8 @@ theorem ClientInvFull.of_release_segment {ch : Choices} {config : Config}
       body_ok := fun rd hl hr =>
         let hb := hI.body_ok rd hl hr
         { not_closed := hb.not_closed, not_head := hb.not_head, started := hb.started,
-          not_stopped := hb.not_stopped, to_close_after := hb.to_close_after }
+          not_stopped := hb.not_stopped, to_close_after := hb.to_close_after,
+          waits := ⟨hb.waits.1, fun done => (spent hl ⟨rd, hr⟩).symm.trans (hb.waits.2 done)⟩ }
     }, rfl⟩
 
 theorem ClientInvFull.stop_ok {ch : Choices} {config : Config}
@@ -581,7 +586,7 @@ theorem client_initial {opened : fictionet_core.Time} (ch : Choices) (config : C
     dec_hb := by rw [hn.decoder_eq]
     rules_inv := by rw [hn.rules_eq]; exact hri
     trace_ok := fun _ _ _ h => by have := congrArg List.length h; simp at this
-    exch := fun _ => by rw [hn.exchanges_eq, hn.oldest_eq, hn.rules_eq]; exact exchanges_new t htr r hrp
+    exch := fun _ => by rw [hn.exchanges_eq, hn.oldest_eq, hn.rules_eq]; exact exchanges_new t htr r hrp _
     seg_bound := fun _ hc => by rw [hn.segment_eq] at hc; cases hc
     again_started := fun _ _ h => by rw [hn.again_eq] at h; cases h
     again_seg := fun _ _ h => by rw [hn.again_eq] at h; cases h
@@ -643,7 +648,7 @@ theorem client_closed_inv {ch : Choices} {config : Config}
     (hdhb : s.decoder.head_bounds = ctx.hb)
     (hri : Http1EngineRules.ClientInv config.failed_pipeline ch s.rules log)
     (htr : ClientTraceOk ch config.failed_pipeline true log)
-    (hex : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules)
+    (hex : s.connection.live = true → ExchangesOk false s.exchanges s.oldest s.rules)
     (hseg : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val)
     (hml : ∀ m ∈ outstandingMethods log, m.length ≤ Usize.max)
     (hcin : ClientEvent.close ∈ log)
@@ -738,7 +743,7 @@ theorem client_half_close_finish_raw {ch : Choices} {config : Config}
     (hdhb : s.decoder.head_bounds = ctx.hb)
     (hri : Http1EngineRules.ClientInv config.failed_pipeline ch s.rules log)
     (htr : ClientTraceOk ch config.failed_pipeline true log)
-    (hex : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules)
+    (hex : s.connection.live = true → ExchangesOk false s.exchanges s.oldest s.rules)
     (hseg : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val)
     (hml : ∀ m ∈ outstandingMethods log, m.length ≤ Usize.max)
     (hhc : rules.Http1.half_close aR aM cB hH kK cC s = ok s1)
@@ -760,7 +765,8 @@ theorem client_half_close_finish_raw {ch : Choices} {config : Config}
         hce.rules_inv hce.trace_ok
         (fun hl => by
           rw [hc.exchanges, hc.oldest]
-          exact (hex (hc.connection ▸ hl)).of_rules_eq (by rw [← hhc_r]) (by rw [← hhc_r]))
+          exact (hex (hc.connection ▸ hl)).of_rules_eq (by rw [← hhc_r]) (by rw [← hhc_r])
+            (by rw [← hhc_r]; exact .refl))
         (by rw [hc.segment]; exact hseg) hml' hce.mem_close
         (Or.inr ⟨fun h => by rcases hc.read with h0 | h0 <;> (rw [h0] at h; cases h),
           fun rd h => by rcases hc.read with h0 | h0 <;> (rw [h0] at h; cases h)⟩)
@@ -844,7 +850,8 @@ theorem client_finish_sending_step {ch : Choices} {config : Config}
         (fun hl => by
           rw [hst.exchanges, hst.oldest]
           exact (hI.exch (hst.connection ▸ hl)).of_rules_eq
-            (by rw [← hhc]; exact rsm.first) (by rw [← hhc]; exact rsm.pending))
+            (by rw [← hhc]; exact rsm.first) (by rw [← hhc]; exact rsm.pending)
+            (by rw [← hhc]; exact (Http1EngineRules.request_sent_fewer hr1 :)))
         (by rw [b.segment]; exact hI.seg_bound) hml' hce.mem_close
         (Or.inr ⟨fun h => by rcases hst.read with h0 | h0 <;> (rw [h0] at h; cases h),
           fun rd h => by rcases hst.read with h0 | h0 <;> (rw [h0] at h; cases h)⟩)
@@ -880,6 +887,7 @@ theorem client_finish_sending_step {ch : Choices} {config : Config}
         exch := fun hl => by
           rw [hst.exchanges, hst.oldest, hst.rules]
           exact (hI.exch (hst.connection ▸ hl)).of_rules_eq rsm.first rsm.pending
+            (Http1EngineRules.request_sent_fewer hr1)
         seg_bound := by rw [b.segment]; exact hI.seg_bound
         again_started := fun hl hr0 => by rw [b.reading]; exact hI.again_started (hst.connection ▸ hl) (hst.read ▸ hr0)
         again_seg := fun hl hr0 => by rw [b.reading, b.segment]; exact hI.again_seg (hst.connection ▸ hl) (hst.read ▸ hr0)
@@ -917,7 +925,8 @@ theorem client_finish_sending_step {ch : Choices} {config : Config}
                   not_head := by rw [b.decoder]; exact h0.not_head,
                   started := by rw [b.reading]; exact h0.started,
                   not_stopped := by rw [b.decoder]; exact h0.not_stopped,
-                  to_close_after := h0.to_close_after }
+                  to_close_after := h0.to_close_after,
+                  waits := by rw [b.decoder, b.reading]; exact h0.waits }
       }
       user_quiet := ⟨[], hst.user ▸ Pushed.refl _, by simp⟩
     }⟩

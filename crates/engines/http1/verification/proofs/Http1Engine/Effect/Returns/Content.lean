@@ -66,9 +66,9 @@ theorem send_data_returns (held : RetryQueues s) (safe : WriterSafe s)
             left rfl over sub empty made sent rfl⟩
         subst rest
         have queued := send_data_sent_retryQueues aR aM cB hH kK cC held size sent
-        have current := (WriterSafe.sent aR aM cB hH kK cC sent
+        have current := (WriterSafe.sent aR aM cB hH kK cC rfl sent
           (WriterSafe.watch (request := false) safe)).1
-        refine (finish_body kK current.2.1 out).elim fun result finish => ?_
+        refine (finish_body kK current.encoderSafe out).elim fun result finish => ?_
         obtain ⟨r, e, buf⟩ := result
         have check : Returns (core.result.Result.is_ok r) := by cases r <;> exact ⟨_, rfl⟩
         obtain ⟨finished, checked⟩ := check

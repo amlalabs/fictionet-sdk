@@ -24,7 +24,7 @@ theorem wake_returns (run : Http1Timeout.Run driver cfg opened turns s) :
     Returns (rules.Http1.wake aR aM cB hH kK cC s) := by
   have covered := Http1Timeout.history_of_run aR aM cB hH kK cC run
   have size := covered.capacity
-  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.1.2
+  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.pending
   exact Http1EngineRuns.wake_returns aR aM cB hH kK cC s (by scalar_tac)
 
 end Http1EngineReturns

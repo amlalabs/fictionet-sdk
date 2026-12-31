@@ -85,7 +85,8 @@ theorem finished_safe {length}
   simp [EncoderSafe, (finish_ok_inv api run).2.1]
 
 theorem field_frame {r nm v} (run : Encoder.field api e out nm v = ok (r, next, buf)) :
-    next.state = e.state ∧ next.accepted = e.accepted ∧ next.head_names = e.head_names := by
+    next.state = e.state ∧ next.accepted = e.accepted ∧ next.head_names = e.head_names ∧
+      next.limits = e.limits := by
   unfold Encoder.field at run
   obtain ⟨⟨state, trailer⟩, start, run⟩ := bind_ok_iff.mp run
   have eq : state = e.state := by
@@ -94,31 +95,31 @@ theorem field_frame {r nm v} (run : Encoder.field api e out nm v = ok (r, next, 
   simp only [uncurry_apply_pair, lift, bind_ok, refuse_eq] at run
   obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
   split at run
-  case isFalse => cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  case isFalse => cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   iterate 9 obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
   split at run
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   split at run
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   iterate 3 (obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_iff.mp run; simp only [uncurry_apply_pair] at run)
   split at run
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   simp only [uncurry_apply_pair] at run
   split at run
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   iterate 2 obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
   split at run
   · obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
     simp only [Array.to_slice_mut, uncurry_apply_pair] at run
     obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
-    cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
-  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
+    cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
+  · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem field_safe {writing r nm v} (safe : EncoderSafe e writing)
     (run : Encoder.field api e out nm v = ok (r, next, buf)) : EncoderSafe next writing := by
-  obtain ⟨state, accepted, names⟩ := field_frame api run
+  obtain ⟨state, accepted, names, _⟩ := field_frame api run
   unfold EncoderSafe SavedHead
   rw [state, accepted, names]
   exact safe
@@ -129,25 +130,31 @@ theorem Started.safe (started : Started e out) : EncoderSafe e := by
   obtain ⟨_, written⟩ := started
   simp [EncoderSafe, written.st]
 
-private theorem empty_started (state : e.state = .Head) (count : e.count.val = 0)
-    (fits : e.filled.val ≤ out.val.length) : Started e out := by
-  exact ⟨[], { st := state, cnt := count, tbl := by simp, fit := fits, lines := by simp,
-               small := by simp, sum := by simp, rows := by simp }⟩
-
 theorem request_started {m t v u} (run : Encoder.request_line api e out m t v = ok (.Ok u, next, buf)) :
     Started next buf := by
   obtain ⟨st, count, fits, _⟩ := Http1Bridge.Encoder.request_line_ok_inv api run
-  exact empty_started st count fits
+  exact ⟨_, .empty st count fits⟩
 
 theorem status_started {v s reason u}
     (run : Encoder.status_line api e out v s reason = ok (.Ok u, next, buf)) : Started next buf := by
   obtain ⟨st, count, fits, _⟩ := Http1Bridge.Encoder.status_line_ok_inv api run
-  exact empty_started st count fits
+  exact ⟨_, .empty st count fits⟩
 
 theorem field_started {nm v u} (start : Started e out)
     (run : Encoder.field api e out nm v = ok (.Ok u, next, buf)) : Started next buf := by
   obtain ⟨_, written⟩ := start
   exact ⟨_, (written_field api written run).1⟩
+
+/-- A message starts only when the encoder is idle. -/
+theorem request_line_idle {m t v u}
+    (run : Encoder.request_line api e out m t v = ok (.Ok u, next, buf)) : e.state = .Idle := by
+  cases st : e.state <;> simp [Encoder.request_line, st, lift, sendable_spec, refuse_eq] at run
+  rfl
+
+theorem status_line_idle {v s reason u}
+    (run : Encoder.status_line api e out v s reason = ok (.Ok u, next, buf)) : e.state = .Idle := by
+  cases st : e.state <;> simp [Encoder.status_line, st, lift, sendable_spec, refuse_eq] at run
+  rfl
 
 theorem request_line_safe {m t v r} (safe : EncoderSafe e)
     (run : Encoder.request_line api e out m t v = ok (r, next, buf)) : EncoderSafe next := by
@@ -195,9 +202,14 @@ theorem status_line_safe {v s reason r} (safe : EncoderSafe e)
 
 variable (head : fields.Head H)
 
-private theorem loop_safe {writing h good bytes count i} (safe : EncoderSafe e writing)
+private theorem loop_keeps {P : Encoder K L → Prop} {W : Encoder K L → Slice U8 → Prop}
+    (keep : ∀ {e next : Encoder K L} {out buf r nm v},
+      Encoder.field api e out nm v = ok (r, next, buf) → P e → P next)
+    (write : ∀ {e next : Encoder K L} {out buf u nm v},
+      Encoder.field api e out nm v = ok (.Ok u, next, buf) → W e out → W next buf)
+    {h good bytes count i} (held : P e)
     (run : rules.write_fields_loop head api e out h bytes count true i = ok (good, next, buf)) :
-    EncoderSafe next writing ∧ (good = true → Started e out → Started next buf) := by
+    P next ∧ (good = true → W e out → W next buf) := by
   generalize size : count.val - i.val = n
   induction n using Nat.strong_induction_on generalizing i e out with
   | h n ih =>
@@ -220,7 +232,7 @@ private theorem loop_safe {writing h good bytes count i} (safe : EncoderSafe e w
           cases Result.ok_injective eq
           exact ⟨_, _, read⟩
       obtain ⟨nm, v, step⟩ := step
-      have kept := field_safe api safe step
+      have kept := keep step held
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, checked, run⟩ := bind_ok_iff.mp run
       obtain ⟨j, inc, run⟩ := bind_ok_iff.mp run
@@ -237,17 +249,28 @@ private theorem loop_safe {writing h good bytes count i} (safe : EncoderSafe e w
         subst_vars
         have moved := Http1EngineLengthBody.uadd_ok inc
         obtain ⟨after, start⟩ := ih (count.val - j.val) (by scalar_tac) (i := j) kept run rfl
-        exact ⟨after, fun yes before => start yes (field_started api before step)⟩
+        exact ⟨after, fun yes before => start yes (write step before)⟩
     · cases Result.ok_injective run
-      exact ⟨safe, fun _ start => start⟩
+      exact ⟨held, fun _ start => start⟩
+
+/-- What each field line keeps, the whole header section keeps. -/
+theorem fields_keep {P : Encoder K L → Prop} {W : Encoder K L → Slice U8 → Prop}
+    (keep : ∀ {e next : Encoder K L} {out buf r nm v},
+      Encoder.field api e out nm v = ok (r, next, buf) → P e → P next)
+    (write : ∀ {e next : Encoder K L} {out buf u nm v},
+      Encoder.field api e out nm v = ok (.Ok u, next, buf) → W e out → W next buf)
+    {h good} (held : P e) (run : rules.write_fields head api e out h = ok (good, next, buf)) :
+    P next ∧ (good = true → W e out → W next buf) := by
+  unfold rules.write_fields at run
+  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
+  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
+  exact loop_keeps api head keep write held run
 
 theorem fields_safe
     {writing h good} (safe : EncoderSafe e writing)
     (run : rules.write_fields head api e out h = ok (good, next, buf)) :
-    EncoderSafe next writing ∧ (good = true → Started e out → Started next buf) := by
-  unfold rules.write_fields at run
-  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
-  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
-  exact loop_safe api head safe run
+    EncoderSafe next writing ∧ (good = true → Started e out → Started next buf) :=
+  fields_keep api head (fun run safe => field_safe api safe run)
+    (fun run start => field_started api start run) safe run
 
 end Http1EnginePorts

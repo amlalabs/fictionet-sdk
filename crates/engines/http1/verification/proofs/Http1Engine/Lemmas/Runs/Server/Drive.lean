@@ -304,7 +304,7 @@ private theorem server_work_inv {ch : Choices} {config : Config}
     (hnot_recv : ∀ k m v fs, ev ≠ .recvRequest k m v fs)
     (hrc' : Http1EngineRules.recvCount (log ++ [ev]) = Http1EngineRules.recvCount log)
     (hfc' : finalCount (log ++ [ev]) = finalCount log)
-    (wm : WorkRuleMeta s.rules r3) :
+    (wm : WorkRuleMeta s.rules r3) (fewer : Http1EngineRules.Fewer s.rules r3) :
     ServerInv ctx { s with server := true, rules := r3 } (log ++ [ev]) where
   is_server := rfl
   cfg := hI.cfg
@@ -313,7 +313,7 @@ private theorem server_work_inv {ch : Choices} {config : Config}
   dec_hb := hI.dec_hb
   rules_inv := hri'
   trace_ok := serverTraceOk_snoc_of hI.trace_ok hstep
-  exch hl := (hI.exch hl).of_rules_eq wm.first wm.pending
+  exch hl := (hI.exch hl).of_rules_eq wm.first wm.pending fewer
   no_handoff := hI.no_handoff
   seg_bound := hI.seg_bound
   again_started := hI.again_started
@@ -572,7 +572,7 @@ theorem server_command_step {ch : Choices} {config : Config}
         exact ⟨[.process k], by simp,
           server_work_inv hI hwp.inv hwp.step_ok (fun _ _ _ _ he => by cases he)
             (by rw [Http1EngineRules.recvCount_append]; rfl)
-            (by rw [Http1EngineRules.finalCount_append]; rfl) wm,
+            (by rw [Http1EngineRules.finalCount_append]; rfl) wm (Http1EngineRules.process_fewer hpr),
           Or.inr ⟨k, hwp.mod_eq, rfl⟩⟩
     | processed number hcmd hp =>
       obtain ⟨r3, hpr, rfl⟩ := processed_server_effect aR aM cB hH kK cC s s1 hI.is_server number done1 hp
@@ -592,7 +592,7 @@ theorem server_command_step {ch : Choices} {config : Config}
         exact ⟨[.finishProcessing k], by simp,
           server_work_inv hI hwp.inv hwp.step_ok (fun _ _ _ _ he => by cases he)
             (by rw [Http1EngineRules.recvCount_append]; rfl)
-            (by rw [Http1EngineRules.finalCount_append]; rfl) wm,
+            (by rw [Http1EngineRules.finalCount_append]; rfl) wm (Http1EngineRules.processed_fewer hpr),
           Or.inr ⟨k, hwp.mod_eq, rfl⟩⟩
     | close hcmd hac =>
       rcases application_close_effect aR aM cB hH kK cC s s1 done1 hac with

@@ -1,5 +1,6 @@
 module
 public import Http1Engine.Effect.Http1.Emit
+public import Http1Engine.Effect.Http1.ReceivedRequest
 public import Http1Engine.Effect.Rules.ReceiveRequest
 public import Http1Engine.Effect.Rules.EndRequests
 import all FictionetEngineHttp1.Groups.rules_Http1_server_rejected
@@ -61,6 +62,17 @@ structure ServerRejectedPrefix (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
   hreq : rules.Http1.received_request aR aM cB hH kK cC s = ok req
   hinfo : ServerRejectedInfoPost asked reason status info
   hrr : connection.Rules.receive_request s.rules info = ok (o, rr)
+
+/-- The ring and the row agree on the method. -/
+theorem ServerRejectedPrefix.asks {s : Http1 B H K C HEAD LINES PENDING USER WIRE} {err}
+    (p : ServerRejectedPrefix aR aM cB hH kK cC s err) :
+    ∃ safe idem, rules.method_facts (alloc.vec.Vec.deref p.req.method) = ok (p.info.asked, safe, idem) := by
+  have head := p.hrh
+  rw [decoder_request_head_eq] at head
+  have part := p.hpart
+  rw [← Result.ok_injective head] at part
+  rw [received_request_method aR aM cB hH kK cC p.hreq p.hoct part, p.hinfo.asked_eq]
+  exact ⟨_, _, p.hmf⟩
 
 /-- Exact branch relation for `rules.Http1.server_rejected`. -/
 inductive ServerRejectedRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -203,17 +215,18 @@ structure ServerRejectedData (PENDING : Usize) where
 
 /-- Postcondition of the `get_mut` update in `server_rejected` after `insert` returns `some row`. -/
 structure ServerRejGetMut (s_ins s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (row : Usize) where
+    (row : Usize) (asked : fictionet_proto_http1.http1.head.Asked) where
   o2 : Option (Exchange H)
   gmb : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) PENDING
   req : RequestFacts
   get_mut : fictionet_core.table.Table.get_mut s_ins.exchanges row = ok (o2, gmb)
+  asks : ∃ safe idem, rules.method_facts (alloc.vec.Vec.deref req.method) = ok (asked, safe, idem)
   eq : s' = { s_ins with
     exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := req })) }
 
 /-- Pure postcondition of `rules.Http1.server_rejected` when `receive_request` returns `some number`. -/
 structure ServerRejectedSomeTail (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (rr : connection.Rules PENDING) (number : U64)
+    (rr : connection.Rules PENDING) (number : U64) (asked : fictionet_proto_http1.http1.head.Asked)
     (status : U16) (reason : fictionet_engine_http1.Error) where
   o1 : Option Usize
   s_ins : Http1 B H K C HEAD LINES PENDING USER WIRE
@@ -221,15 +234,15 @@ structure ServerRejectedSomeTail (s s' : Http1 B H K C HEAD LINES PENDING USER W
   s_emit : Http1 B H K C HEAD LINES PENDING USER WIRE
   insert_call : rules.Http1.insert aR aM cB hH kK cC { s with rules := rr } number none = ok (o1, s_ins)
   on_none : o1 = none → s_before = s_ins
-  on_some : ∀ row, o1 = some row → Nonempty (ServerRejGetMut s_ins s_before row)
+  on_some : ∀ row, o1 = some row → Nonempty (ServerRejGetMut s_ins s_before row asked)
   emit_call : rules.Http1.emit aR aM cB hH kK cC s_before
     (.RequestRejected number status reason) = ok s_emit
   eq : s' = { s_emit with read := .Discard }
 
 theorem ServerRejectedSomeTail.emitted
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}
-    {rr : connection.Rules PENDING} {number : U64} {status : U16} {reason : fictionet_engine_http1.Error}
-    (t : ServerRejectedSomeTail aR aM cB hH kK cC s s' rr number status reason) :
+    {rr : connection.Rules PENDING} {number : U64} {asked} {status : U16} {reason : fictionet_engine_http1.Error}
+    (t : ServerRejectedSomeTail aR aM cB hH kK cC s s' rr number asked status reason) :
     SameCore { t.s_before with read := .Discard } s' ∧
       ∃ es, Pushed t.s_before.user s'.user es ∧
         (es = [] ∨ es = [.RequestRejected number status reason]) := by
@@ -261,7 +274,7 @@ structure ServerRejectedFullPost (s s' : Http1 B H K C HEAD LINES PENDING USER W
     ∃ r_end, connection.Rules.end_requests d.rr = ok r_end ∧
       s' = { s with read := .Discard, rules := r_end, overrun := true }
   on_some : ∀ number, d.o = some number →
-    Nonempty (ServerRejectedSomeTail aR aM cB hH kK cC s s' d.rr number d.status d.reason)
+    Nonempty (ServerRejectedSomeTail aR aM cB hH kK cC s s' d.rr number d.info.asked d.status d.reason)
 
 private def rejDataOfPrefix (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (err : fictionet_proto_http1.http1.head.RequestError)
@@ -311,7 +324,7 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
                  on_none := (fun h'' => by cases h''),
                  on_some := fun rw' h'' => by
                    simp only [Option.some.injEq] at h''; subst h''
-                   exact ⟨{ o2 := o2, gmb := gmb, req := p.req, get_mut := hgm, eq := rfl }⟩ }⟩
+                   exact ⟨{ o2 := o2, gmb := gmb, req := p.req, get_mut := hgm, asks := p.asks, eq := rfl }⟩ }⟩
     }⟩
 
 theorem server_rejected_stopped {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}

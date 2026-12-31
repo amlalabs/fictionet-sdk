@@ -109,4 +109,9 @@ theorem http1_fits_pending_pos {config : Config} {isServer : Bool}
     have := (UScalar.lt_equiv PENDING 1#usize).not.mp hp
     simp at this; omega
 
+theorem http1_fits_config {config : Config} {isServer : Bool}
+    (h : Http1.fits HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config isServer = ok true) :
+    configFits LINES config isServer = true := by
+  cases (http1_fits_iff aR aM cB hH kK cC config isServer true).mp h <;> grind only
+
 end Http1EngineRuns

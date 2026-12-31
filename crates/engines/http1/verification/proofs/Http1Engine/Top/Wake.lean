@@ -18,7 +18,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 theorem wake_budget (reached : RetryReached aR aM cB hH kK cC s) :
     s.rules.pending.val + 2 ≤ Usize.max := by
   have pending : s.rules.pending.val ≤ PENDING.val :=
-    (WriterSafe.of_reached aR aM cB hH kK cC reached).1.2
+    (WriterSafe.of_reached aR aM cB hH kK cC reached).pending
   unfold RetryReached RetryReachedWith at reached
   revert reached
   simp only [forall_exists_index, and_imp]

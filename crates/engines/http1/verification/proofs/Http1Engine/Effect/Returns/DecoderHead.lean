@@ -1,6 +1,7 @@
 import Http1Engine.Effect.Returns.DecoderBounds
 import Http1Engine.Effect.Returns.DecoderReject
 import Http1Engine.Effect.Returns.DecoderEnd
+import Http1Engine.Effect.Returns.DecoderData
 import Http1Reference.ClientOk
 import Http1Properties.ServerWitness
 
@@ -78,6 +79,12 @@ def HeadZero (st : Step) : Prop :=
     (st.stop ≠ none ∧ ((∃ err, st.event = some (.RejectedHead err)) ∨
       ∃ err, st.event = some (.RejectedResponse err)))
 
+structure HeadResult (seg : Slice U8) (d : Decoder H L) (st : Step) : Prop where
+  ready : HeadReady d
+  zero : HeadZero st
+  quiet : st.event = none → st.stop = none
+  eats : Eats seg st
+
 private theorem later {B : LB} {q : Bytes} (still : NoDec B q q.length) (ne : seg.val ≠ []) :
     q.length < settledAt B (q ++ Http1Bridge.sb seg) := by
   cases result : first B (q ++ Http1Bridge.sb seg) with
@@ -93,7 +100,7 @@ private theorem later {B : LB} {q : Bytes} (still : NoDec B q q.length) (ne : se
 private theorem request_turn (valid : DecoderBounds d) (server : d.server = true)
     (prefixAt : PrefixAt d (srvLB (serverLim d.config.limits))) (ne : seg.val ≠ []) :
     Returns (d.step seg) ∧
-      ∀ {st next}, d.step seg = ok (st, next) → HeadReady next ∧ HeadZero st := by
+      ∀ {st next}, d.step seg = ok (st, next) → HeadResult seg next st := by
   cases prefixAt with
   | scan scan head tracked stop =>
     rename_i bd q
@@ -104,7 +111,13 @@ private theorem request_turn (valid : DecoderBounds d) (server : d.server = true
       exact ⟨_, read⟩
     · intro st next run
       have post := step_head _ _ (request_strict d.config) rfl rfl scan room bound d q head server rfl rfl rfl seg ne run
-      constructor
+      refine {
+        ready := ?_, zero := ?_, eats := ?_
+        quiet := request_quiet head.state server run }
+      rotate_right
+      · intro silent moving
+        refine (post.1 (Classical.byContradiction fun done => ?_)).2.2.1
+        exact (post.2 done).1 silent moving
       · intro still
         have quiet := head_quiet head.state run still
         have more := Classical.byContradiction fun done => (post.2 done).1 quiet.1 quiet.2
@@ -132,7 +145,7 @@ private theorem request_turn (valid : DecoderBounds d) (server : d.server = true
 private theorem response_turn (valid : DecoderBounds d) (client : d.server = false)
     (prefixAt : PrefixAt d (cltB (serverLim d.config.limits))) (ne : seg.val ≠ []) :
     Returns (d.step seg) ∧
-      ∀ {st next}, d.step seg = ok (st, next) → HeadReady next ∧ HeadZero st := by
+      ∀ {st next}, d.step seg = ok (st, next) → HeadResult seg next st := by
   cases prefixAt with
   | scan scan head tracked stop =>
     rename_i bd q
@@ -152,7 +165,13 @@ private theorem response_turn (valid : DecoderBounds d) (client : d.server = fal
     · intro st next run
       have post := step_response_head _ _ clientChoices_strict rfl rfl scan room bound d q head
         client m asked seg ne run
-      constructor
+      have wait (silent : st.event = none) :
+          (ref (cltB (serverLim d.config.limits)) (q ++ Http1Bridge.sb seg)).out = .more :=
+        Classical.byContradiction fun done => by simpa [silent] using (post.2 done).1
+      refine {
+        ready := ?_, zero := ?_
+        quiet := fun silent => (post.1 (wait silent)).2.1
+        eats := fun silent _ => (post.1 (wait silent)).2.2.1 }
       · intro still
         have quiet := head_quiet head.state run still
         have more := Classical.byContradiction fun done => by
@@ -175,11 +194,15 @@ private theorem response_turn (valid : DecoderBounds d) (client : d.server = fal
 
 theorem head_turn (valid : DecoderBounds d) (ready : HeadReady d) (head : d.state = .Head)
     (seg : Slice U8) : Returns (d.step seg) ∧
-      ∀ {st next}, d.step seg = ok (st, next) → HeadReady next ∧ HeadZero st := by
+      ∀ {st next}, d.step seg = ok (st, next) → HeadResult seg next st := by
   by_cases empty : seg.val = []
   · refine ⟨empty_head head empty, fun {st next} run => ?_⟩
     have same := decoder_step_empty_head _ _ head empty run
-    exact ⟨same.decoder_eq.symm ▸ ready, fun _ => .inl ⟨same.event, same.stop⟩⟩
+    exact {
+      ready := same.decoder_eq.symm ▸ ready
+      zero := fun _ => .inl ⟨same.event, same.stop⟩
+      quiet := fun _ => same.stop
+      eats := fun _ _ => by simp [same.consumed, empty] }
   have position := ready head
   unfold headProfile at position
   split at position

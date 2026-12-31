@@ -23,6 +23,10 @@ def BodyZero (st : Step) : Prop :=
   st.consumed.val = 0 → st.event ≠ none →
     st.stop ≠ none ∧ ∀ span, st.event ≠ some (.Content span)
 
+/-- A step that reports nothing and goes on has used up its input. -/
+def Eats (seg : Slice U8) (st : Step) : Prop :=
+  st.event = none → st.stop = none → st.consumed.val = seg.length
+
 private theorem within_data {out result : Step} (inside : out.consumed.val ≤ seg.length)
     (limit : result.consumed.val ≤ seg.length)
     (ev : ∀ sp, result.event = some (.Content sp) →
@@ -36,6 +40,7 @@ structure PlainAdvance (seg : Slice U8) (d : Decoder H L) (out : Step) : Prop wh
   plain : Offer.Plain d
   idle : BodyZero out
   within : Within seg out
+  eats : Eats seg out
 
 private theorem plain_advance (one : Offer.Plain d) (seg : Slice U8) (out : Step)
     (inside : out.consumed.val ≤ seg.length) (silent : out.event = none) :
@@ -43,6 +48,7 @@ private theorem plain_advance (one : Offer.Plain d) (seg : Slice U8) (out : Step
   unfold Offer.Plain at one
   cases state : d.state <;> rw [state] at one
   case Length left =>
+    have more : left.val ≠ 0 := fun zero => one (UScalar.eq_of_val_eq zero)
     refine (advance_length d seg out left state inside).elim fun _ rest => ?_
     obtain ⟨result, move, spec⟩ := rest
     have facts := spec.right
@@ -54,9 +60,17 @@ private theorem plain_advance (one : Offer.Plain d) (seg : Slice U8) (out : Step
       · exact absurd ((congrArg Step.event (empty size)).trans none) event
       · have := (data size).1
         omega
-    refine ⟨_, _, move, { plain := ?_, idle := ready silent, within := ?_ }⟩
+    refine ⟨_, _, move, { plain := ?_, idle := ready silent, within := ?_, eats := ?_ }⟩
     · simp only [Offer.Plain]
-      split_ifs <;> trivial
+      split_ifs with left
+      · trivial
+      · exact fun zero => left (by simp [zero])
+    rotate_left
+    · intro quiet _
+      unfold Http1BridgeDecoder.takes at empty data
+      by_cases size : min (seg.length - out.consumed.val) left.val = 0
+      · rw [empty size]; omega
+      · exact absurd ((congrArg Step.event (data size).2).symm.trans quiet) (by simp)
     by_cases size : Http1BridgeDecoder.takes seg.length out.consumed.val left.val = 0
     · rw [empty size]
       exact ⟨inside, by simp [silent]⟩
@@ -70,16 +84,21 @@ private theorem plain_advance (one : Offer.Plain d) (seg : Slice U8) (out : Step
       · exact within_data inside (data lt).1.le (by intro sp; rw [(data lt).2]; simp; grind)
       · rw [empty eq.symm]
         exact ⟨inside, by simp [silent]⟩
-    refine ⟨_, _, move, { plain := by simp [Offer.Plain, state], idle := ?_, within := bound }⟩
+    refine ⟨_, _, move, { plain := by simp [Offer.Plain, state], idle := ?_, within := bound, eats := ?_ }⟩
+    rotate_left
+    · intro quiet _
+      rcases inside.lt_or_eq with lt | eq
+      · exact absurd ((congrArg Step.event (data lt).2).symm.trans quiet) (by simp)
+      · rw [empty eq.symm]; exact eq
     intro zero event
     rcases inside.lt_or_eq with lt | eq
     · have := (data lt).1
       omega
     · exact absurd ((congrArg Step.event (empty eq.symm)).trans silent) event
   case Finish => exact ⟨_, _, advance_finish d seg out state,
-    { plain := by simp [Offer.Plain], idle := by simp [BodyZero], within := ⟨inside, by simp⟩ }⟩
+    { plain := by simp [Offer.Plain], idle := by simp [BodyZero], within := ⟨inside, by simp⟩, eats := by simp [Eats] }⟩
   case Stopped after => exact ⟨_, _, advance_stopped d seg out after state,
-    { plain := by simp [Offer.Plain, state], idle := by simp [BodyZero, silent], within := ⟨inside, by simp [silent]⟩ }⟩
+    { plain := by simp [Offer.Plain, state], idle := by simp [BodyZero, silent], within := ⟨inside, by simp [silent]⟩, eats := by simp [Eats] }⟩
   all_goals contradiction
 
 private theorem plain_loop (one : Offer.Plain d) (seg : Slice U8) (out : Step)

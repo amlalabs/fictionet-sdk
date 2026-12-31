@@ -75,7 +75,7 @@ private theorem values_loop {pos : Nat → Nat}
       have length := comma inserted
       obtain ⟨value, take⟩ := part_returns octets field.value.start field.value.end
       have size := valueSize (s := s) read get take
-      obtain ⟨out, copied⟩ := copy_value value withComma (by omega) true
+      obtain ⟨out, copied, _⟩ := copy_value value withComma (by omega) true
       simp only [↓reduceIte] at copied
       have after := copy copied
       simp at after
@@ -98,7 +98,7 @@ theorem received_request_returns (packed : Packed s.decoder.rows.val s.decoder.f
     Returns (rules.Http1.received_request aR aM cB hH kK cC s) := by
   obtain ⟨bytes, octets⟩ := octets_returns aR aM cB hH kK cC s read
   obtain ⟨method, part⟩ := part_returns bytes s.decoder.request.method.start s.decoder.request.method.end
-  obtain ⟨_, copied⟩ := append_offer_empty method (by simp)
+  obtain ⟨_, copied, _⟩ := append_offer_empty method (by simp)
   obtain ⟨_, te⟩ := field_values_returns aR aM cB hH kK cC packed read requestTeName
   obtain ⟨_, upgrade⟩ := field_values_returns aR aM cB hH kK cC packed read requestUpgradeName
   unfold requestTeName at te

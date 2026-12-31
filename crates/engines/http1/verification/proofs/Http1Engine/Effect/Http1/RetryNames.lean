@@ -66,6 +66,13 @@ private theorem put_eq (a : Array U32 L) (i v : Usize) (lt : i.val < L.val) :
   simp only [Slice.set_opt_val_eq, Array.val_to_slice, Array.set_val_eq]
   exact Http1Bridge.set_opt_some _ _ _
 
+private theorem flag_eq (a : Array Bool L) (i : Usize) (v : Bool) :
+    a.from_slice (a.to_slice.set_opt i (some v)) = a.set i v := by
+  apply Std.Array.ext
+  rw [Std.Array.from_slice_val] <;>
+    simp only [Slice.set_opt_val_eq, Array.val_to_slice, Array.set_val_eq, Http1Bridge.set_opt_some,
+      List.length_set, Array.length_eq]
+
 private theorem back_eq {A : Type} (a b : Array A L) :
     a.from_slice b.to_slice = b := by
   apply Std.Array.ext
@@ -120,43 +127,70 @@ private theorem chain_step {a : Array U32 L} {limit next : Usize}
   apply lt_of_le_of_lt (links _ (by scalar_tac))
   scalar_tac
 
+/-- No two of the lines have the same name. -/
+def Distinct (h : Headers) : Prop :=
+  ∀ i j : Usize, i.val < h.count.val → j.val < i.val → ∀ a b, Headers.name h i = ok a →
+    Headers.name h j = ok b → Http1Spec.ciEq (Http1Bridge.sb b) (Http1Bridge.sb a) = false
+
 private theorem walk_returns (a : Array U32 L) (flags : Array Bool L) (h : Headers)
     (nm : Slice U8) (repeated : Bool) (next limit : Usize)
     (links : Chains a limit) (bound : next.val ≤ limit.val) :
-    ∃ out, Names.build_loop1_loop0 a flags h.bytes h.rows h.count h.section nm repeated next = ok out := by
+    ∃ out, Names.build_loop1_loop0 a flags h.bytes h.rows h.count h.section nm repeated next = ok out ∧
+      ((∀ j : Usize, j.val < limit.val → ∀ b, Headers.name h j = ok b →
+        Http1Spec.ciEq (Http1Bridge.sb b) (Http1Bridge.sb nm) = false) → out = (flags, repeated)) := by
   rw [Names.build_loop1_loop0.eq_1]
   split
   · rename_i pos
     simp only [bne_iff_ne] at pos
     let j := core.num.Usize.wrapping_sub next 1#usize
     have smaller : (link a j).val < next.val := chain_step links bound pos
-    obtain ⟨_, read⟩ := name_returns h j
+    obtain ⟨other, read⟩ := name_returns h j
+    have within : j.val < limit.val := by
+      have := Http1Bridge.wsub_val next 1#usize (by scalar_tac)
+      scalar_tac
     have again (f : Array Bool L) (b : Bool) := walk_returns a f h nm b (link a j) limit
       links (by omega)
+    have found (same : Http1Spec.ciEq (Http1Bridge.sb other) (Http1Bridge.sb nm) = true)
+        (f : Array Bool L) :
+        ∃ out, Names.build_loop1_loop0 a f h.bytes h.rows h.count h.section nm true (link a j) =
+          ok out ∧ ((∀ j : Usize, j.val < limit.val → ∀ b, Headers.name h j = ok b →
+            Http1Spec.ciEq (Http1Bridge.sb b) (Http1Bridge.sb nm) = false) →
+              out = (flags, repeated)) := by
+      obtain ⟨out, run, _⟩ := again f true
+      exact ⟨out, run, fun apart => absurd (same.symm.trans (apart j within other read)) (by simp)⟩
     cases h
     simp only [j] at read
     simp only [lift, bind_ok, read, Http1Bridge.send_same_spec, entry_eq]
     split
-    · simp only [Array.to_slice_mut, bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut,
+    · rename_i same
+      simp only [Array.to_slice_mut, bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut,
         core.slice.index.Usize.get_mut]
-      split <;> simp only [bind_ok, uncurry_apply_pair] <;> exact again _ _
+      split <;> simp only [bind_ok, uncurry_apply_pair] <;> exact found same _
     · simp only [bind_ok, uncurry_apply_pair]
       exact again _ _
-  · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl, fun _ => rfl⟩
 termination_by next.val
+
+/-- What the index of names holds when it is built, from the rows before `i` on. -/
+private structure Built (h : Headers) (flags : Array Bool L) (i : Usize)
+    (out : Array U32 L × Array U32 L × Array Bool L) : Prop where
+  buckets : Buckets out.1 h.count h.count
+  links : Chains out.2.1 h.count
+  clean : Distinct h → (∀ k < i.val, flags.val[k]? = some false) →
+    ∀ k < h.count.val, out.2.2.val[k]? = some false
 
 private theorem build_returns (b a : Array U32 L) (flags : Array Bool L) (h : Headers)
     (i : Usize) (fit : h.count.val ≤ L.val) (used : i.val ≤ h.count.val)
     (buckets : Buckets b h.count i) (links : Chains a i) :
     ∃ out, Names.build_loop1 b a flags h.bytes h.rows h.count h.section i = ok out ∧
-      Buckets out.1 h.count h.count ∧ Chains out.2.1 h.count := by
+      Built h flags i out := by
   rw [Names.build_loop1.eq_1]
   split
   · have lt : i.val < h.count.val := by scalar_tac
     obtain ⟨nm, read⟩ := name_returns h i
     obtain ⟨k, bucket, small⟩ := bucket_returns nm h.count (by omega)
     have head := buckets k small
-    obtain ⟨⟨f, repeated⟩, walk⟩ := walk_returns a flags h nm false (link b k) i links head
+    obtain ⟨⟨f, repeated⟩, walk, alone⟩ := walk_returns a flags h nm false (link b k) i links head
     obtain ⟨j, inc, size⟩ := Http1Bridge.usize_add_ok i 1#usize (by scalar_tac)
     have step : core.num.Usize.wrapping_add i 1#usize = j :=
       UScalar.eq_of_val_eq ((Http1Bridge.wadd_val _ _ (by scalar_tac)).trans size.symm)
@@ -174,30 +208,43 @@ private theorem build_returns (b a : Array U32 L) (flags : Array Bool L) (h : He
       split
       · omega
       · exact links p (by scalar_tac)
-    have again (f : Array Bool L) := build_returns _ _ f h j fit (by scalar_tac) more chain
+    obtain ⟨out, built, rest⟩ :=
+      build_returns _ _ (f.set i repeated) h j fit (by scalar_tac) more chain
+    have fresh : Distinct h → (∀ p < i.val, flags.val[p]? = some false) →
+        ∀ p < j.val, (f.set i repeated).val[p]? = some false := by
+      intro apart before p small
+      cases alone (fun q low b other => apart i q lt low nm b read other)
+      rw [Array.set_val_eq]
+      by_cases at_ : p = i.val
+      · rw [at_, List.getElem?_set_self (by simpa using atI)]
+      · rw [List.getElem?_set_ne (Ne.symm at_)]
+        exact before p (by scalar_tac)
+    have inside : i.val < f.val.length := by simpa using atI
+    refine ⟨out, ?_, { rest with clean := fun apart before => rest.clean apart (fresh apart before) }⟩
     cases h
     simp only at read bucket walk
     simp only [read, bucket, lift, Array.to_slice_mut, uncurry_apply_pair, bind_ok, entry_eq,
-      walk, step, put_eq a i _ atI, put_eq b k _ atK, back_eq, inc,
-      core.slice.Slice.get_mut, core.slice.index.Usize.get_mut]
-    split <;> simp only [bind_ok] <;> exact again _
+      walk, step, put_eq a i _ atI, put_eq b k _ atK, back_eq, inc, core.slice.Slice.get_mut,
+      core.slice.index.Usize.get_mut, Slice.getElem?_Usize_eq, Array.val_to_slice,
+      List.getElem?_eq_getElem inside, flag_eq]
+    exact built
   · have same : i = h.count := by scalar_tac
     subst i
-    exact ⟨_, rfl, buckets, links⟩
+    exact ⟨_, rfl, { buckets, links, clean := fun _ before => before }⟩
 termination_by h.count.val - i.val
 decreasing_by scalar_tac
 
 theorem names_build_returns (t : Names L) (h : Headers) (fit : h.count.val ≤ L.val) :
-    ∃ next, Names.build t h = ok next ∧ NamesValid next := by
+    ∃ next, Names.build t h = ok next ∧ NamesValid next ∧
+      (Distinct h → ∀ k < h.count.val, next.repeated.val[k]? = some false) := by
   obtain ⟨b, clear, zero⟩ := clear_buckets t.buckets h.count 0#usize fit (by intro i lt; scalar_tac)
-  obtain ⟨out, built, valid⟩ := build_returns b t.chain t.repeated h 0#usize fit
+  obtain ⟨out, built, rest⟩ := build_returns b t.chain t.repeated h 0#usize fit
     (by scalar_tac) zero (by intro i lt; scalar_tac)
   have fits : h.count ≤ L := (UScalar.le_equiv _ _).mpr fit
   simp only [Names.build, fits, ↓reduceIte, decide_true, clear, built, bind_ok]
   clear built
-  generalize out = result at valid ⊢
-  rcases result with ⟨_, _, _⟩
-  exact ⟨_, rfl, And.intro rfl valid⟩
+  rcases out with ⟨_, _, _⟩
+  exact ⟨_, rfl, ⟨rfl, rest.buckets, rest.links⟩, fun apart => rest.clean apart (by simp)⟩
 
 private theorem find_returns (a : Array U32 L) (h : Headers)
     (nm : Slice U8) (next : Usize) (found : Bool) (limit : Usize)

@@ -49,7 +49,7 @@ private theorem send_end_tail_returns (held : RetryQueues s) (safe : WriterSafe 
   | Ok u =>
     cases u
     refine (write_trailers_returns kK calls hH heads trailers
-      (fun chunked => safe.2.1.1 (.inl chunked)) last).elim fun result step => ?_
+      (fun chunked => safe.encoderSafe.1 (.inl chunked)) last).elim fun result step => ?_
     obtain ⟨written, finish⟩ := step
     obtain ⟨good, e, buf1⟩ := result
     cases good with

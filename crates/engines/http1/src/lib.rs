@@ -811,9 +811,9 @@ impl<
         self.connection.live
     }
 
-    /// Whether an effect did not find the room its rule had reserved, or
-    /// the stream or the decoder did what its contract rules out. The rules
-    /// reserve before they act, so this stays false.
+    /// Whether a received range was larger than the configuration allows, or
+    /// could not be read whole. The engine keeps room for everything it puts
+    /// out, so nothing else sets this.
     pub const fn overrun(&self) -> bool {
         self.overrun
     }

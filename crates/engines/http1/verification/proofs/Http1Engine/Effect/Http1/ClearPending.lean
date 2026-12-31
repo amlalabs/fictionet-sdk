@@ -39,32 +39,32 @@ structure ClearPendingPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   front : s'.front = s.front
   wire_octets : s'.wire_octets = s.wire_octets
 
-theorem clear_pending_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
-    Ok (rules.Http1.clear_pending aR aM cB hH kK cC s) fun s' => ClearPendingPost s s' := by
+/-- Only the table of exchanges changes. -/
+theorem clear_pending_frame (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.clear_pending aR aM cB hH kK cC s) fun s' =>
+      ∃ t, s' = { s with exchanges := t } := by
   have hloop : ∀ (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Usize),
-      Ok (rules.Http1.clear_pending_loop s row) fun s' => ClearPendingPost s s' := by
+      Ok (rules.Http1.clear_pending_loop s row) fun s' => ∃ t, s' = { s with exchanges := t } := by
     apply rules.Http1.clear_pending_loop.fixpoint_induct
       (motive := fun f => ∀ (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Usize),
-        Ok (f s row) fun s' => ClearPendingPost s s')
+        Ok (f s row) fun s' => ∃ t, s' = { s with exchanges := t })
     · exact Ok.admissible2 (fun (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (_ : Usize)
-        (s' : Http1 B H K C HEAD LINES PENDING USER WIRE) => ClearPendingPost s s')
+        (s' : Http1 B H K C HEAD LINES PENDING USER WIRE) => ∃ t, s' = { s with exchanges := t })
     · intro f ih s row s' h
       dsimp only at h
       split at h
       · obtain ⟨⟨_, t1⟩, _, h⟩ := bind_eq_ok.mp h
         obtain ⟨row1, _, h⟩ := bind_eq_ok.mp h
-        have hp := ih { s with exchanges := t1 } row1 s' h
-        exact { server := hp.server, config := hp.config, rules := hp.rules, read := hp.read,
-                write := hp.write, connection := hp.connection, decoder := hp.decoder,
-                reading := hp.reading, segment := hp.segment, carry := hp.carry,
-                below := hp.below, user := hp.user, wire := hp.wire,
-                front := hp.front, wire_octets := hp.wire_octets }
-      · ok_simp h; subst h
-        exact { server := rfl, config := rfl, rules := rfl, read := rfl, write := rfl,
-                connection := rfl, decoder := rfl, reading := rfl, segment := rfl,
-                carry := rfl, below := rfl, user := rfl, wire := rfl,
-                front := rfl, wire_octets := rfl }
+        exact ih { s with exchanges := t1 } row1 s' h
+      · ok_simp h
+        exact ⟨_, h.symm⟩
   rw [clear_pending_eq]
   exact hloop s 0#usize
+
+theorem clear_pending_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    Ok (rules.Http1.clear_pending aR aM cB hH kK cC s) fun s' => ClearPendingPost s s' := by
+  intro s' h
+  obtain ⟨_, rfl⟩ := clear_pending_frame aR aM cB hH kK cC s s' h
+  constructor <;> rfl
 
 end Http1EngineRuns

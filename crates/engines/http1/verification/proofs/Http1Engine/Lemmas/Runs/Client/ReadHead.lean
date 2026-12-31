@@ -125,7 +125,7 @@ structure ClientFinishRecvPre {ch : Choices} {config : Config}
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.ClientInv config.failed_pipeline ch s.rules log
   trace_ok : ClientTraceOk ch config.failed_pipeline true log
-  exch : ExchangesOk s.exchanges s.oldest s.rules
+  exch : ExchangesOk false s.exchanges s.oldest s.rules
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   meth_len : ∀ m ∈ outstandingMethods log, m.length ≤ Usize.max
   live : s.connection.live = true
@@ -217,7 +217,7 @@ structure ClientHeadPre {ch : Choices} {config : Config} (ctx : ClientCtx ch con
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.ClientInv config.failed_pipeline ch s.rules log
   trace_ok : ClientTraceOk ch config.failed_pipeline true log
-  exch : ExchangesOk s.exchanges s.oldest s.rules
+  exch : ExchangesOk false s.exchanges s.oldest s.rules
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   again_seg : s.reading.again = true → s.segment ≠ none
   meth_len : ∀ m' ∈ outstandingMethods log, m'.length ≤ Usize.max
@@ -265,6 +265,7 @@ theorem client_response_head_step {ch : Choices} {config : Config}
     (hstop_body : KindHasBody s.decoder.response.kind →
       s.reading.started = true ∧ s.decoder.state ≠ .Head ∧
         ∀ a, s.decoder.state ≠ .Stopped a)
+    (hwaits : KindHasBody s.decoder.response.kind → Unfinished s.decoder)
     (h : rules.Http1.response_head aR aM cB hH kK cC s = ok s') :
     ∃ evs, ClientReadStepPost ctx s s' log evs := by
   have hL := pre.rules_inv.live pre.not_closed pre.no_switch
@@ -286,7 +287,8 @@ theorem client_response_head_step {ch : Choices} {config : Config}
         m'.length ≤ Usize.max :=
       meth_len_snoc_close (meth_len_snoc_switch pre.meth_len)
     have hd := exchanges_drop_oldest aR aM cB hH kK cC { s with rules := hu.r_sw } s.rules
-      pre.exch pre.pend_pos hsm.pending hsm.first hu.s1 hu.drop
+      pre.exch pre.pend_pos hsm.pending hsm.first (Http1EngineRules.switched_fewer hu.switched)
+      hu.s1 hu.drop
     have hint101 : ∀ st, some 101#u16 = some st →
         InterimLogged [.recvResponse m sl.code sl.version fs false, .close] st := by
       intro st heq; cases heq
@@ -435,6 +437,7 @@ theorem client_response_head_step {ch : Choices} {config : Config}
           exch := fun _ => by
             rw [hi.core_s3.exchanges, hi.core_s3.oldest, hi.core_s3.rules]
             exact pre.exch.of_rules_eq hr_int_eq.2 hr_int_eq.1
+              (Http1EngineRules.interim_received_fewer hi.interim_recv)
           seg_bound := by rw [hi.core_s3.segment]; exact pre.seg_bound
           again_started := fun _ _ ha => by rw [hi.core_s3.reading, hag_f] at ha; cases ha
           again_seg := fun _ _ ha => by rw [hi.core_s3.reading, hag_f] at ha; cases ha
@@ -478,7 +481,8 @@ theorem client_response_head_step {ch : Choices} {config : Config}
       meth_len_snoc_switch pre.meth_len
     have hsm := rules_switched_meta s.rules ht.r_sw pre.rules_inv.start pre.pend_pos ht.switched
     have hd := exchanges_drop_oldest aR aM cB hH kK cC { s with rules := ht.r_sw } s.rules
-      pre.exch pre.pend_pos hsm.pending hsm.first ht.s1 ht.drop
+      pre.exch pre.pend_pos hsm.pending hsm.first (Http1EngineRules.switched_fewer ht.switched)
+      ht.s1 ht.drop
     obtain ⟨evs2, hcp⟩ := client_hand_over_raw aR aM cB hH kK cC
       (ht.core12.server.trans (hd.server.trans pre.is_client))
       (ht.core12.config.trans (hd.config.trans pre.cfg))
@@ -550,7 +554,8 @@ theorem client_response_head_step {ch : Choices} {config : Config}
       client_noSwitch_snoc_final hfin hconn_not pre.no_switch
     have hfm := rules_final_received_meta s.rules hfn.r_fin _ pre.rules_inv.start pre.pend_pos hfn.final_recv
     have hd := exchanges_drop_oldest aR aM cB hH kK cC { s with rules := hfn.r_fin } s.rules
-      pre.exch pre.pend_pos hfm.pending hfm.first hfn.s1 hfn.drop
+      pre.exch pre.pend_pos hfm.pending hfm.first
+      (Http1EngineRules.final_received_fewer hfn.final_recv) hfn.s1 hfn.drop
     have hdue_ca : ClientEvent.closeDue ch (log ++ [.recvResponse m sl.code sl.version fs hfn.to_cl]) →
         ((info.close || ((hfn.after_close || s.decoder.response.connection_close) || hfn.faulty)) || hfn.to_cl) = true := by
       rw [client_closeDue_snoc_recv_iff]
@@ -633,6 +638,9 @@ theorem client_response_head_step {ch : Choices} {config : Config}
               started := by rw [hfn.core15.reading, hd.reading]; exact hst_t
               not_stopped := by rw [hfn.core15.decoder, hd.decoder]; exact hnst
               to_close_after := fun htc => by rw [hb.close_after_eq]; rw [hb.to_close_eq] at htc; simp [htc]
+              waits := by
+                rw [hfn.core15.decoder, hd.decoder]
+                exact ⟨(hwaits hk_bd).1, fun done => absurd done (hwaits hk_bd).2⟩
             }
         }
         user_push := client_head_push_combine hfn.push15 hd.user (Pushed.refl _) (by simp)

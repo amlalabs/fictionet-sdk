@@ -64,9 +64,9 @@ theorem Underway.invariant {did} (path : Underway aR aM cB hH kK cC s did) : Run
   | more _ ran ih => exact ih.advance aR aM cB hH kK cC ran
 
 theorem RunInv.exchanges (state : RunInv s) (live : s.connection.live = true) :
-    ExchangesOk s.exchanges s.oldest s.rules := by
+    ExchangesOk s.server s.exchanges s.oldest s.rules := by
   cases state with
-  | server h => exact h.exch live
-  | client h => exact h.exch live
+  | server h => rw [h.is_server]; exact h.exch live
+  | client h => rw [h.is_client]; exact h.exch live
 
 end Http1EngineReturns

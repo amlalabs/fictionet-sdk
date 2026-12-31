@@ -38,7 +38,7 @@ theorem decoder_state (path : DecoderPath d) : DecoderBounds d ∧ HeadReady d :
   | @step before _ seg _ _ run ih =>
     refine ⟨ih.1.transfer (decoder_step_meta _ _ run), ?_⟩
     by_cases head : before.state = .Head
-    · exact ((head_turn ih.1 ih.2 head seg).2 run).1
+    · exact ((head_turn ih.1 ih.2 head seg).2 run).ready
     · exact fun still => absurd still (off_head head run).1
   | eof _ run ih =>
     exact ⟨ih.1.transfer (decoder_end_meta _ run).dmeta, fun head => absurd head (eof_exit run).away⟩

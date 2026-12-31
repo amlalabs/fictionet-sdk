@@ -112,12 +112,17 @@ inductive EndEvent (ev : Option http1.decoder.Event) : Prop where
   | endBody (h : ev = some .EndBody)
   | rejectedHead (e : http1.head.RequestError) (h : ev = some (.RejectedHead e))
 
+/-- The decoder reads a body and has not come to its last octet. -/
+def Unfinished (d : http1.decoder.Decoder HEAD LINES) : Prop :=
+  d.state ≠ .Length 0#u64 ∧ d.state ≠ .Finish
+
 /-- How a body kind determines stopping vs continuing when entering body decoding. -/
 structure KindEnterPost (kind : http1.head.BodyKind)
     (d' : http1.decoder.Decoder HEAD LINES) (st : http1.decoder.Step) : Prop where
   no_body_stops : KindNoBody kind → st.stop ≠ none
   has_body_runs : KindHasBody kind →
     st.stop = none ∧ d'.state ≠ .Head ∧ ∀ a, d'.state ≠ .Stopped a
+  has_body_waits : KindHasBody kind → Unfinished d'
 
 /-- Postcondition of `Decoder::enter`. -/
 structure EnterPost (d d' : http1.decoder.Decoder HEAD LINES)
@@ -141,6 +146,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
       kind_post := {
         no_body_stops := fun _ => by simp
         has_body_runs := fun hc => by cases hc
+        has_body_waits := fun hc => by cases hc
       }
     }⟩
   | Tunnel =>
@@ -150,6 +156,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
       kind_post := {
         no_body_stops := fun _ => by simp
         has_body_runs := fun hc => by cases hc
+        has_body_waits := fun hc => by cases hc
       }
     }⟩
   | Switched =>
@@ -159,6 +166,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
       kind_post := {
         no_body_stops := fun _ => by simp
         has_body_runs := fun hc => by cases hc
+        has_body_waits := fun hc => by cases hc
       }
     }⟩
   | Chunked =>
@@ -171,6 +179,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
       kind_post := {
         no_body_stops := fun hc => by cases hc
         has_body_runs := fun _ => ⟨hstop, by simp, fun _ => by simp⟩
+        has_body_waits := fun _ => by simp [Unfinished]
       }
     }⟩
   | UntilClose =>
@@ -180,6 +189,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
       kind_post := {
         no_body_stops := fun hc => by cases hc
         has_body_runs := fun _ => ⟨hstop, by simp, fun _ => by simp⟩
+        has_body_waits := fun _ => by simp [Unfinished]
       }
     }⟩
   | Length n =>
@@ -191,6 +201,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
         kind_post := {
           no_body_stops := fun _ => by simp
           has_body_runs := fun hc => by cases hc with | length _ hne => exact absurd rfl hne
+          has_body_waits := fun hc => by cases hc with | length _ hne => exact absurd rfl hne
         }
       }⟩
     · rename_i hne
@@ -200,6 +211,7 @@ theorem decoder_enter_raw (d : http1.decoder.Decoder HEAD LINES)
         kind_post := {
           no_body_stops := fun hc => by cases hc; exact absurd rfl hne
           has_body_runs := fun _ => ⟨hstop, by simp, fun _ => by simp⟩
+          has_body_waits := fun _ => ⟨fun zero => hne (http1.decoder.State.Length.inj zero), nofun⟩
         }
       }⟩
 
@@ -345,6 +357,7 @@ structure EndMetaPost (d d' : http1.decoder.Decoder HEAD LINES)
     (st : http1.decoder.Step) : Prop where
   dmeta : DecoderMeta d d'
   non_head_event : d.state ≠ .Head → st.event = none ∨ st.event = some .EndBody
+  silent : d.state ≠ .Head → d.state ≠ .Finish → st.event = none
   client_event : d.server = false → st.event = none ∨ st.event = some .EndBody
   head_event : d.state = .Head → st.event = none ∨ ∃ e, st.event = some (.RejectedHead e)
 
@@ -366,6 +379,7 @@ theorem decoder_end_meta (d : http1.decoder.Decoder HEAD LINES)
         exact {
           dmeta := request_done_meta _ _ _ _ h1
           non_head_event := fun hn => absurd hhd hn
+          silent := fun hn => absurd hhd hn
           client_event := fun hf => by simp [hf] at hsrv
           head_event := fun _ => request_done_more_event _ _ _ rfl h1
         }
@@ -373,6 +387,7 @@ theorem decoder_end_meta (d : http1.decoder.Decoder HEAD LINES)
         exact {
           dmeta := DecoderMeta.of_rfl
           non_head_event := fun _ => Or.inl rfl
+          silent := fun _ _ => rfl
           client_event := fun _ => Or.inl rfl
           head_event := fun _ => Or.inl rfl
         }
@@ -381,6 +396,7 @@ theorem decoder_end_meta (d : http1.decoder.Decoder HEAD LINES)
          exact {
            dmeta := DecoderMeta.of_rfl
            non_head_event := fun _ => Or.inl rfl
+           silent := fun _ _ => rfl
            client_event := fun _ => Or.inl rfl
            head_event := fun _ => Or.inl rfl
          })
@@ -388,6 +404,7 @@ theorem decoder_end_meta (d : http1.decoder.Decoder HEAD LINES)
          exact {
            dmeta := DecoderMeta.of_rfl
            non_head_event := fun _ => Or.inr rfl
+           silent := fun _ body => absurd ‹d.state = .Finish› body
            client_event := fun _ => Or.inr rfl
            head_event := fun hh => by rename_i hst; rw [hst] at hh; cases hh
          })
@@ -398,6 +415,7 @@ theorem decoder_end_meta (d : http1.decoder.Decoder HEAD LINES)
        dmeta := { server := hk.dmeta.server, config := hk.dmeta.config,
                   head_bounds := hk.dmeta.head_bounds, trailer_bounds := hk.dmeta.trailer_bounds }
        non_head_event := hk.non_head_event
+       silent := hk.silent
        client_event := hk.client_event
        head_event := hk.head_event
      })

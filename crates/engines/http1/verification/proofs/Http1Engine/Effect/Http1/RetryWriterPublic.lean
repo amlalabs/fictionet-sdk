@@ -89,7 +89,7 @@ theorem initial {opened config server knowledge clock}
   | created fits _ decoder _ enc _ rules _ table _ _ _ _ start eq fields =>
     have same := Option.some.inj eq
     subst start
-    rw [WriterSafe, fields.rules_eq, fields.encoder_eq, fields.exchanges_eq, fields.decoder_eq]
+    rw [WriterSafe, EncoderReady, fields.rules_eq, fields.encoder_eq, fields.config_eq, fields.exchanges_eq, fields.decoder_eq]
     have empty := Http1EngineRules.rules_new_post rules
     refine (Http1Bridge.Encoder.new_spec (LINES := LINES) kK knowledge config.decoder.limits).elim
       fun e spec => ?_
@@ -100,8 +100,9 @@ theorem initial {opened config server knowledge clock}
     have reader : ReaderSafe _ s.connection.live s.handed :=
       ⟨DecoderPath.initial decoder, fun _ => fields.handed_eq⟩
     refine ⟨?_, ?_, Offers.empty table, reader⟩
-    · simp [PendingFits, empty.start, empty.pending, capacity]
-    · simp [EncoderSafe, idle]
+    · simp [PendingFits, Replied, empty.start, empty.pending, empty.rows, capacity,
+        connection.Info.IDLE]
+    · exact ⟨by simp [EncoderSafe, idle], spec.2.2.1⟩
 
 theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
     WriterSafe s → WriterSafe next := by
@@ -109,7 +110,7 @@ theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
   subst next
   split <;> exact id
 
-def originOf (s : Engine) (request : Bool := false) : Origin where
+def originOf (s : Engine) (request : Bool := false) : Origin B where
   config := s.config
   clock := s.now
   last := s.last_activity
@@ -117,9 +118,9 @@ def originOf (s : Engine) (request : Bool := false) : Origin where
   request := request
 
 theorem watch {request : Bool} (h : WriterSafe s) : Observed (originOf s request) s :=
-  ⟨h, by grind only [Tracks, originOf], trivial, trivial⟩
+  ⟨h, by grind only [Tracks, Outgoing, originOf], by simp [Incoming, originOf]⟩
 
-theorem settle {origin : Origin} {did} (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) :
+theorem settle {origin : Origin B} {did} (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) :
     Observed origin.reading s → Observed origin.reading next :=
   settle_preserves aR aM cB hH kK cC (Observed origin.reading) (fun ran => advance aR aM cB hH kK cC (origin := origin) ran) run
 
@@ -133,7 +134,7 @@ theorem input (call : RetryQueueInput aR aM cB hH kK cC s next) : WriterSafe s �
   · intro before _ _ ran h
     exact (settle aR aM cB hH kK cC (origin := originOf before) ran (watch (request := false) h)).1
   · intro _ _ _ ran h
-    exact (command aR aM cB hH kK cC ran (by unfold MayStart; split <;> simp [originOf])
+    exact (command aR aM cB hH kK cC rfl ran (by unfold MayStart; split <;> simp [originOf])
       (watch (request := true) h)).1
 
 theorem unpark (run : rules.Http1.unpark aR aM cB hH kK cC s = ok next) :
@@ -146,11 +147,11 @@ theorem giveAbove {out} (run : Http1.give_above aR aM cB hH kK cC s = ok (out, n
   obtain ⟨pair, _, run⟩ := bind_eq_ok.mp run
   obtain ⟨item, q⟩ := pair
   cases item with
-  | none => ok_simp run; grind only [WriterSafe]
+  | none => ok_simp run; grind only [WriterSafe, EncoderReady]
   | some event =>
     cases event <;> ok_simp run
     case' EndMessage => split at run <;> ok_simp run
-    all_goals grind only [WriterSafe, → unpark]
+    all_goals grind only [WriterSafe, EncoderReady, → unpark]
 
 theorem giveBelow {out} (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
     WriterSafe s → WriterSafe next := by

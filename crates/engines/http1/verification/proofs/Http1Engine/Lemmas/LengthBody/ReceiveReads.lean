@@ -215,7 +215,7 @@ theorem read_message_go (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (hc : s
   | eos _ heos =>
     obtain ⟨g, es, p, n⟩ := eos_go aR aM cB hH kK cC s (good_of_carry hc) r heos
     exact go_nohead g p n
-  | released hrel =>
+  | released _ hrel =>
     cases hrel with
     | kept eq => rw [eq]; exact go_same hc
     | cleared eq => rw [eq]; exact go_same rfl
@@ -447,7 +447,7 @@ theorem read_message_reads (s : Http1 B H K C HEAD LINES PENDING USER WIRE) {m :
   intro r h
   match Http1EngineRuns.read_message_effect aR aM cB hH kK cC s r.2 r.1 h with
   | .eos _ heos => exact eos_reads aR aM cB hH kK cC s hR hc hlive hroom r heos
-  | .released hrel =>
+  | .released _ hrel =>
     cases hrel with
     | kept eq => rw [eq]; exact ⟨[], Pushed.refl _, stay_out hR⟩
     | cleared eq =>

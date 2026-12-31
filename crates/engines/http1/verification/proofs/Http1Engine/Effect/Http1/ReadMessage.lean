@@ -466,7 +466,7 @@ inductive ReadMessageOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (b : Bool) : Prop where
   | eos (hseg : s.segment = none)
       (heos : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (b, s'))
-  | released (hrel : ReleaseSegmentOutcome s s')
+  | released (spent : s.reading.again = false) (hrel : ReleaseSegmentOutcome s s')
   | extra (hcl : s.server = false) (hsf : s.reading.started = false)
       (hcl_call : rules.Http1.close aR aM cB hH kK cC s = ok s')
   | stepped (hst : s.reading.started = true) (held : Held B) (s0 s1 : Slice U8)
@@ -498,8 +498,8 @@ theorem read_message_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) 
     ReadMessageOutcome aR aM cB hH kK cC s s' b := by
   cases (read_message_iff aR aM cB hH kK cC s (b, s')).mp h with
   | eos hseg heos => exact .eos hseg heos
-  | release _ _ _ _ _ _ hrel =>
-    exact .released (http1_release_segment_effect aR aM cB hH kK cC s s' false b hrel)
+  | release _ _ _ _ _ spent hrel =>
+    exact .released spent (http1_release_segment_effect aR aM cB hH kK cC s s' false b hrel)
   | extra _ _ s1 _ _ _ hsf hcl _ hextra hres =>
     simp only [Prod.mk.injEq] at hres; obtain ⟨-, rfl⟩ := hres
     exact .extra hcl hsf (extra_effect aR aM cB hH kK cC s s' hextra)
@@ -564,7 +564,7 @@ inductive ReadMessageClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER
     (b : Bool) : Prop where
   | eos (hseg : s.segment = none)
       (heos : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (b, s'))
-  | released (hrel : ReleaseSegmentOutcome s s')
+  | released (spent : s.reading.again = false) (hrel : ReleaseSegmentOutcome s s')
   | extra (hsf : s.reading.started = false)
       (hcl : rules.Http1.close aR aM cB hH kK cC s = ok s')
   | stepped (hst : s.reading.started = true) (held : Held B) (s0 s1 : Slice U8)
@@ -587,7 +587,7 @@ theorem read_message_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER
     ReadMessageClientOutcome aR aM cB hH kK cC s s' b := by
   match read_message_effect aR aM cB hH kK cC s s' b h with
   | .eos hseg heos => exact .eos hseg heos
-  | .released hrel => exact .released hrel
+  | .released spent hrel => exact .released spent hrel
   | .extra _ hsf hcl_call => exact .extra hsf hcl_call
   | .stepped hst held s0 s1 step d' i b3 hp => exact .stepped hst held s0 s1 step d' i b3 hp
   | .startedServer hsrv .. => rw [hcl] at hsrv; cases hsrv

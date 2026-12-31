@@ -1,5 +1,6 @@
 import Http1Engine.Effect.Http1.TimeoutQuiet
 import Http1Engine.Effect.Http1.RetryWriterCommand
+import Http1Engine.Effect.Timeout.Space
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineRuns
@@ -33,10 +34,13 @@ theorem inserted {n h answer}
   cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;> subst next <;> simp [Unchanged, NoOutput]
 
 private theorem sent_frame {w} (run : rules.Http1.send aR aM cB hH kK cC s w = ok next) :
-    Unchanged s next ∧ (next.overrun = false → ¬ NoOutput s next) := by
+    Unchanged s next ∧ (s.wire.len.val < WIRE.val → ¬ NoOutput s next) := by
   cases (send_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next
   case front empty _ => simp [Unchanged, NoOutput, empty]
-  case overrun => simp [Unchanged]
+  case overrun =>
+    rename_i full
+    have filled := (Http1EngineLengthBody.push_ok _ _ _ full).resolve_right (by simp)
+    exact ⟨by simp [Unchanged], fun room => absurd room (by have := filled.1; omega)⟩
   case queued =>
     rename_i q pushed
     have more := Http1EngineLengthBody.push_ok s.wire w _ pushed
@@ -49,7 +53,7 @@ private theorem sent_frame {w} (run : rules.Http1.send aR aM cB hH kK cC s w = o
     simp [Unchanged, NoOutput, changed]
 
 private theorem emit_frame {ev} (run : rules.Http1.emit aR aM cB hH kK cC s ev = ok next) :
-    Unchanged s next ∧ NoOutput s next ∧ (next.overrun = false → s.overrun = false) := by
+    Unchanged s next ∧ NoOutput s next := by
   cases (emit_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> simp [Unchanged, NoOutput]
 
 structure BodyStarted (s next : Engine) (number : U64) (wait : Bool) : Prop where
@@ -75,13 +79,14 @@ theorem begin_wait {number kind wait expects}
     exact ⟨w, rfl, fields.number_eq, by rw [off]; exact fields.waiting_eq⟩
 
 private def Sent (s next : Engine) (wait : Bool) : Prop :=
-  (next.overrun = false → next.last_activity = if next.front.isSome = s.front.isSome ∧
+  next.last_activity = (if next.front.isSome = s.front.isSome ∧
     next.wire.len = s.wire.len then s.last_activity else s.now) ∧
   (s.write = .Ready → ∀ w, next.write = .Body w →
     next.config = s.config ∧ next.last_activity = s.now ∧
     (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none))
 
 private theorem request_sent {head line room kind wait ctx done}
+    (space : s.wire.len.val < WIRE.val)
     (run : rules.Http1.client_request aR aM cB hH kK cC s head line room kind wait ctx =
       ok (done, next)) : Sent s next wait := by
   cases (client_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run
@@ -93,40 +98,39 @@ private theorem request_sent {head line room kind wait ctx done}
   all_goals grind only [Sent, NoOutput, Unchanged, → encoded, → inserted]
 
 private theorem dispatch_sent {head context method target version room kind wait done}
+    (space : s.wire.len.val < WIRE.val)
     (run : CommandStepRun aR aM cB hH kK cC s next
       (.Request head context method target version room kind wait) done) :
     Sent s next wait := by
   cases run <;> grind only [→ request_sent]
 
 private theorem command_sent {head context method target version room kind wait}
+    (space : s.connection.live = true → s.wire.len.val < WIRE.val)
     (run : rules.Http1.command aR aM cB hH kK cC s
       (.Request head context method target version room kind wait) = ok next) :
     Sent s next wait := by
   cases (command_iff aR aM cB hH kK cC _ _ _).mp run <;>
     grind only [Sent, NoOutput, Unchanged, → dispatch_sent, → emit_frame]
 
+theorem time_max (s : Engine) (t : fictionet_core.Time) :
+    rules.Http1.time aR aM cB hH kK cC s t = ok { s with now := max s.now t } := by
+  rw [http1_time_eq]
+  split
+  · rename_i later
+    rw [max_eq_right (le_of_lt later)]
+  · rename_i early
+    rw [max_eq_left (le_of_not_gt early)]
+
 theorem request_clock {head context method target version room kind wait now}
     (run : Http1.take_above aR aM cB hH kK cC s now
       (.Request head context method target version room kind wait) = ok (.Ok (), next)) :
     Sent { s with now := max s.now now } next wait := by
-  unfold Http1.take_above at run
-  obtain ⟨space, _, run⟩ := bind_eq_ok.mp run
-  cases space
-  · simp at run
-  obtain ⟨short, _, run⟩ := bind_eq_ok.mp run
-  cases short
-  case some => simp at run
-  obtain ⟨_, time, run⟩ := bind_eq_ok.mp run
-  obtain ⟨_, commanded, same⟩ := bind_eq_ok.mp run
-  cases Result.ok_injective same
-  rw [http1_time_eq, ok.injEq] at time
-  subst_vars
-  split at commanded
-  · rename_i later
-    rw [max_eq_right (le_of_lt later)]
-    exact command_sent aR aM cB hH kK cC commanded
-  · rename_i early
-    rw [max_eq_left (le_of_not_gt early)]
-    exact command_sent aR aM cB hH kK cC commanded
+  obtain ⟨room, _, time, commanded⟩ :=
+    Http1EngineOverPipe.take_above_readback aR aM cB hH kK cC _ _ _ _ run
+  cases Result.ok_injective ((time_max ..).symm.trans time)
+  refine command_sent aR aM cB hH kK cC (fun live => ?_) commanded
+  have := (command_space (s := s) aR aM cB hH kK cC live room).2
+  dsimp only
+  omega
 
 end Http1Timeout

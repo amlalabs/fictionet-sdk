@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Shared
 public import Http1Engine.Effect.Rules.Pending
 import all FictionetEngineHttp1.Groups.connection_Rules_impl_pending
 import all FictionetEngineHttp1.Groups.rules_Http1_insert
+import all FictionetEngineHttp1.Groups.Http1_octets
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.insert` -/
@@ -122,6 +123,14 @@ theorem http1_insert_sameCore (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE
   cases (http1_insert_iff aR aM cB hH kK cC s s' number head o).mp hins with
   | inserted _ _ _ _ _ _ hs' => subst hs'; exact ⟨SameCore.refl _, rfl⟩
   | overrun _ _ _ _ _ _ hs' => subst hs'; exact ⟨SameCore.of_rfl, rfl⟩
+
+/-- `insert` leaves the octets of the last head as they are. -/
+theorem http1_insert_octets {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE}
+    {ring : connection.Rules PENDING} {number : U64} {head : Option H} {o : Option Usize}
+    (run : rules.Http1.insert aR aM cB hH kK cC { s with rules := ring } number head = ok (o, s')) :
+    Http1.octets aR aM cB hH kK cC s' = Http1.octets aR aM cB hH kK cC s := by
+  cases (http1_insert_iff ..).mp run with
+  | inserted _ _ _ _ _ _ eq | overrun _ _ _ _ _ _ eq => subst eq; rfl
 
 /-- `insert` leaves the rule state as it is. -/
 theorem insert_rules (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : U64)

@@ -27,7 +27,7 @@ private theorem plain_end (w : Sending) :
     ∃ res, SendEndTail aR aM cB hH kK cC s w none res := by
   obtain ⟨short, made⟩ : Returns Short.new := ⟨_, rfl⟩
   obtain ⟨⟨out, back⟩, room⟩ := short_room short
-  refine (finish_body kK safe.2.1 out).elim fun result ended => ?_
+  refine (finish_body kK safe.encoderSafe out).elim fun result ended => ?_
   obtain ⟨answer, enc, data⟩ := result
   cases answer with
   | Err err =>

@@ -9,8 +9,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts
 
-variable {origin : Origin}
-variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+variable {B : Type} {origin : Origin B} {H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
 variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
@@ -22,9 +21,12 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 namespace WriterSafe
 
 theorem exposeFields {absolute}
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next) :
+    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next)
+    (count : s.decoder.fields.val ≤ LINES.val) :
     Observed origin s → Observed origin next := by
-  cases (expose_request_fields_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact id
+  cases (expose_request_fields_iff aR aM cB hH kK cC _ _ _).mp run <;>
+    have same := expose_overrun aR aM cB hH kK cC count run <;>
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady]
 
 theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next)
     (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val) :
@@ -37,11 +39,20 @@ theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next)
     have fits := Offer.received aR aM cB hH kK cC packed read
     have save := Offers.record fits row
     have received := p.hrr
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@exposeFields origin), → (@active origin),
-      → (@emit origin), ok.injEq]
+    have clean := Replied.clean p.hinfo.error_eq
+    have count : s1.decoder.fields.val ≤ LINES.val := by simpa using packed.count
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin), → (@exposeFields B origin), → (@active B origin),
+      → (@emit B origin), ok.injEq]
   all_goals
     have received := (show ServerHeadPrefix aR aM cB hH kK cC s from by assumption).hrr
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin)]
+    have clean := Replied.clean (show ServerHeadPrefix aR aM cB hH kK cC s from by assumption).hinfo.error_eq
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin)]
+
+private theorem _root_.Http1EngineRuns.ServerRejectedPrefix.replied {err}
+    (p : ServerRejectedPrefix aR aM cB hH kK cC s err) : Replied p.info := by
+  have status := p.hst
+  rw [error_status_eq, ok.injEq] at status
+  simp [Replied, p.hinfo.error_eq, ← status]
 
 theorem serverRejected {err}
     (run : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok next)
@@ -52,10 +63,12 @@ theorem serverRejected {err}
     have fits := Offer.received aR aM cB hH kK cC packed p.hreq
     have save := Offers.record fits row
     have received := p.hrr
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin)]
+    have right := p.replied
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin), → (@emit B origin)]
   all_goals
     have received := (show ServerRejectedPrefix aR aM cB hH kK cC s err from by assumption).hrr
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin),
+    have right := (show ServerRejectedPrefix aR aM cB hH kK cC s err from by assumption).replied
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin), → (@emit B origin),
       Http1EngineRules.rules_end_requests_eq, ok.injEq, PendingFits]
 
 end WriterSafe

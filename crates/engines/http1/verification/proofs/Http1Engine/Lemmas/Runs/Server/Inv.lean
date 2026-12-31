@@ -344,6 +344,8 @@ structure ServerCtx (ch : Choices) (config : Config) (HEAD LINES : Usize) where
   fit32 : (serverLim config.decoder.limits).maxMethod +
     (serverLim config.decoder.limits).maxTarget +
     (serverLim config.decoder.limits).maxHeader + 15 < 4294967296
+  /-- The limits leave room for the engine's own error response. -/
+  error_fits : errorFits LINES config = true
 
 /-- Server invariant when `read = .Head` on a live connection. -/
 structure ServerHeadOk {ch : Choices} {config : Config} (ctx : ServerCtx ch config HEAD LINES)
@@ -383,7 +385,7 @@ structure ServerInv {ch : Choices} {config : Config} (ctx : ServerCtx ch config 
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.RulesInv ch s.rules log
   trace_ok : ServerTraceOk ch true (fun _ => false) log
-  exch : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules
+  exch : s.connection.live = true → ExchangesOk true s.exchanges s.oldest s.rules
   no_handoff : s.connection.live = true → s.pending_handoff = none
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   again_started : s.connection.live = true → s.reading.again = true → s.reading.started = true
@@ -573,7 +575,8 @@ theorem server_initial {opened : fictionet_core.Time} (ch : Choices) (config : C
   let ctx : ServerCtx ch config HEAD LINES :=
     { strict := hS, invTe := hinv, honorKA := hka, maxContent := hmc,
       hb := d0.head_bounds, scan := S, headBound := hHEAD,
-      fit32 := by dsimp [serverLim]; omega }
+      fit32 := by dsimp [serverLim]; omega
+      error_fits := ((Bool.and_eq_true _ _).mp hn.config_fits).2 }
   have hri := server_new_inv_any ch config.failed_pipeline hn.pending_pos r hn.rules_new
   have htr : t.rows.val = List.replicate PENDING.val none := by
     obtain ⟨t', ht', hrep⟩ := TableProofs.new_spec U64 (Exchange H) PENDING
@@ -587,7 +590,7 @@ theorem server_initial {opened : fictionet_core.Time} (ch : Choices) (config : C
     dec_hb := by rw [hn.decoder_eq]
     rules_inv := by rw [hn.rules_eq]; exact hri
     trace_ok := serverTraceOk_nil ch true (fun _ => false)
-    exch := fun _ => by rw [hn.exchanges_eq, hn.oldest_eq, hn.rules_eq]; exact exchanges_new t htr r hrp
+    exch := fun _ => by rw [hn.exchanges_eq, hn.oldest_eq, hn.rules_eq]; exact exchanges_new t htr r hrp _
     no_handoff := fun _ => hn.handoff_eq
     seg_bound := fun _ hc => by rw [hn.segment_eq] at hc; cases hc
     again_started := fun _ h => by rw [hn.again_eq] at h; cases h

@@ -22,10 +22,12 @@ def Report (d : Decoder H L) (ev : Option Event) : Prop :=
   ev = some .RequestHead ∨ (∃ err, ev = some (.RejectedHead err)) →
     Packed d.rows.val d.fields.val H.val
 
-/-- A body outside the chunked reader. -/
+/-- A body outside the chunked reader. One with a length still has octets
+to come. -/
 def Plain (d : Decoder H L) : Prop :=
   match d.state with
-  | .Length _ | .UntilClose | .Finish | .Stopped _ => True
+  | .Length left => left ≠ 0#u64
+  | .UntilClose | .Finish | .Stopped _ => True
   | _ => False
 
 def BodyStart (d : Decoder H L) : Prop :=
@@ -38,8 +40,9 @@ theorem BodyStart.away (start : BodyStart d) : d.state ≠ .Head := by
 theorem enter {kind out} (run : d.enter kind out = ok (next, st)) :
     BodyStart next ∧ next.rows = d.rows ∧ next.fields = d.fields := by
   unfold Decoder.enter Decoder.chunk_line at run
-  invert run <;> cases ok_eq_ok.mp run <;> simp [BodyStart, Plain]
-  assumption
+  invert run <;> cases ok_eq_ok.mp run <;> simp_all [BodyStart, Plain]
+  rename_i more
+  exact more
 
 theorem done {rest f out} (lim : Limits H d.head_bounds)
     (raw : Raw d.rows.val d.scanner.count.val H.val)

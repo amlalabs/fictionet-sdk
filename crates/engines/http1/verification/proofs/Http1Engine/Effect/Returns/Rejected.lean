@@ -34,7 +34,7 @@ theorem receive_request_returns {r : connection.Rules PENDING}
   have add : ∃ n next, r.insert info = ok (n, next) := by
     by_cases full : r.pending ≥ PENDING
     · exact ⟨_, _, (insert_iff ..).mpr (.full full rfl rfl)⟩
-    obtain ⟨_, slot⟩ := slot_returns r r.pending fit.1 fit.2
+    obtain ⟨_, slot⟩ := slot_returns r r.pending fit.1 fit.2.1
     exact insert_at_slot info (space stopped).2 (fun _ => (space stopped).1) full slot
   obtain ⟨n, _, added⟩ := add
   cases n

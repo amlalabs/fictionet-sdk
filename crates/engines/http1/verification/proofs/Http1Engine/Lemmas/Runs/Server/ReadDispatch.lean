@@ -443,6 +443,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           dec_hb := hm.head_bounds.trans hI.dec_hb
           rules_inv := hri', trace_ok := hI.trace_ok
           exch := fun hl => (hI.exch hl).of_rules_eq cm.first cm.pending
+            (Http1EngineRules.content_failed_fewer hcf)
           no_handoff := hI.no_handoff, seg_bound := hseg'
           again_started := fun _ h => by dsimp only [s_mid] at h; rw [hag_f] at h; cases h
           again_seg := fun _ h => by dsimp only [s_mid] at h; rw [hag_f] at h; cases h

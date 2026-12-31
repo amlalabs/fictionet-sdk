@@ -33,7 +33,7 @@ theorem request_dispatch (h ctx method target version room kind wait) :
       (s := s) (h := h) (line := rules.RequestLine.mk (method := method) (target := target) (version := version))
       (kind := kind) (wait := wait)
       (ctx := ctx) ops.read (ops.write room) calls.heads calls.fields calls.options
-    exact ⟨_, _, encoded, fun _ => Http1EngineRules.slot_returns _ _ safe.1.1 safe.1.2⟩
+    exact ⟨_, _, encoded, fun _ => Http1EngineRules.slot_returns _ _ safe.1.1 safe.pending⟩
   · exact ⟨_, _, early⟩
 
 include ops queues in

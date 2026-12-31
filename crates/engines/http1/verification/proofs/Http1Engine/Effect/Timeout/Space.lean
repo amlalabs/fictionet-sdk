@@ -1,4 +1,5 @@
 import Http1Engine.TimeoutSpace
+import Http1Engine.Effect.Http1.DirectedStep
 import Http1Engine.Effect.Http1.TakesCommand
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -22,13 +23,10 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-theorem http1_timeout_space : TimeoutSpace driver := by
-  intro cfg opened turns s _ live now cmd next accepted
-  change Http1.take_above _ _ _ _ _ _ _ _ _ = _ at accepted
-  unfold Http1.take_above at accepted
-  obtain ⟨yes, room, rest⟩ := bind_eq_ok.mp accepted
-  cases yes
-  · cases Result.ok_injective rest
+/-- An engine that takes commands has room for any of them. -/
+theorem command_space (live : s.connection.live = true)
+    (room : rules.Http1.room_above aR aM cB hH kK cC s = ok true) :
+    s.user.len.val + 6 ≤ USER.val ∧ s.wire.len.val + 6 ≤ WIRE.val := by
   rw [rules.Http1.room_above, takes_command_eq, ite_eq_left live] at room
   cases (command_room_iff ..).mp room with
   | noRoom _ _ _ eq | wireOver _ _ _ _ eq | pieceShort _ _ _ _ _ _ _ eq => cases eq
@@ -42,9 +40,13 @@ theorem http1_timeout_space : TimeoutSpace driver := by
       have a := Http1EngineLengthBody.usub_ok one
       have b := Http1EngineLengthBody.usub_ok two
       have hi := of_decide_eq_true eq.symm
-      have users : s.user.len.val + 6 ≤ USER.val := by scalar_tac
-      have wires : s.wire.len.val + 6 ≤ WIRE.val := by scalar_tac
-      refine ⟨users, wires, fun h k => ⟨⟨by omega, by omega⟩, fun client => ?_⟩⟩
-      exact ⟨⟨by omega, by cases next.write <;> cases next.connection.peer_ended <;> simp <;> omega⟩, by simp [client]⟩
+      constructor <;> scalar_tac
+
+theorem http1_timeout_space : TimeoutSpace driver := by
+  intro cfg opened turns s _ live now cmd next accepted
+  obtain ⟨users, wires⟩ := command_space aR aM cB hH kK cC live
+    (Http1EngineOverPipe.take_above_readback aR aM cB hH kK cC _ _ _ _ accepted).1
+  refine ⟨users, wires, fun h k => ⟨⟨by omega, by omega⟩, fun client => ?_⟩⟩
+  exact ⟨⟨by omega, by cases next.write <;> cases next.connection.peer_ended <;> simp <;> omega⟩, by simp [client]⟩
 
 end Http1EngineRuns

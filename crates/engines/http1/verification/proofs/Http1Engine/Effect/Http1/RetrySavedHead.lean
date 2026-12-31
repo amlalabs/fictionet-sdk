@@ -142,7 +142,7 @@ private theorem chunked_saved {ctx len fs}
     rw [headers_new_eq] at made
     cases Result.ok_injective made
     simpa [written.cnt] using written.tbl
-  obtain ⟨names, built, good⟩ := names_build_returns e.head_names h fits
+  obtain ⟨names, built, good, _⟩ := names_build_returns e.head_names h fits
   rw [built, bind_ok] at run
   obtain ⟨facts, _, run⟩ := bind_ok_iff.mp run
   cases valid : facts.valid with

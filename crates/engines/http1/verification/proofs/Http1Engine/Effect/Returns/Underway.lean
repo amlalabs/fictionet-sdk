@@ -61,7 +61,7 @@ theorem Underway.enabled (path : Underway aR aM cB hH kK cC s did) :
     Returns (rules.Http1.enabled aR aM cB hH kK cC s) := by
   have size := path.safe.right.right
   have safe := path.safe.right.left
-  have pending : s.rules.pending.val ≤ PENDING.val := safe.1.2
+  have pending : s.rules.pending.val ≤ PENDING.val := safe.pending
   exact wake_enabled aR aM cB hH kK cC s (by scalar_tac)
 
 end Http1EngineReturns

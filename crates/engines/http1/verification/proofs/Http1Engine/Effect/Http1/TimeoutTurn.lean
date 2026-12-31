@@ -23,15 +23,6 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 variable {cfg : Config} {old : Times} {t : Time}
 
-theorem time_max (s : Engine) (t : Time) :
-    rules.Http1.time aR aM cB hH kK cC s t = ok { s with now := max s.now t } := by
-  rw [http1_time_eq]
-  split
-  · rename_i later
-    rw [max_eq_right (le_of_lt later)]
-  · rename_i early
-    rw [max_eq_left (le_of_not_gt early)]
-
 theorem progressed (record : Recorded cfg old s)
     (tracking : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next) :
     ∃ m, Progress s next old t m ∧ Recorded cfg m next := by
@@ -48,7 +39,7 @@ theorem progressed (record : Recorded cfg old s)
   cases alarm : body.waiting with
   | none => rfl
   | some due =>
-    rcases keep body due written alarm with off | before
+    rcases keep.1 body due written alarm with off | before
     · cases off
     · exact False.elim (same (written.trans before.symm))
 

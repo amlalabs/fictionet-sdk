@@ -23,7 +23,7 @@ theorem pending_slot_of_reached {now} {timed : Engine}
     ∃ i, connection.Rules.slot timed.rules timed.rules.pending = ok i := by
   have safe := WriterSafe.of_reached aR aM cB hH kK cC reached
   have fit := (WriterSafe.time aR aM cB hH kK cC time safe).1
-  exact slot_returns _ _ fit.1 fit.2
+  exact slot_returns _ _ fit.1 fit.2.1
 
 /-- The capacity check uses the available user slots. Any accepted
 configuration also passes this check with a very large pending ring. -/
@@ -60,6 +60,15 @@ inductive RuleHistory : connection.Rules P → Prop where
       (send : connection.Rules.send_request r ordinary = ok (some n, next)) : RuleHistory next
   | received {r next} (before : RuleHistory r) (busy : 0 < r.pending.val)
       (receive : connection.Rules.final_received r false = ok next) : RuleHistory next
+
+private theorem RuleHistory.fits {r : connection.Rules P} (path : RuleHistory r) (room : 0 < P.val) :
+    PendingFits r := by
+  induction path with
+  | fresh made =>
+    have fresh := rules_new_post made
+    simp [PendingFits, Replied, fresh.start, fresh.pending, fresh.rows, room, connection.Info.IDLE]
+  | sent _ _ send ih => exact ih.send (by simp [Replied, ordinary, connection.Info.IDLE]) send
+  | received _ _ receive ih => exact ih.finalReceived receive
 
 private structure Position (r : connection.Rules P) (start pending : Nat) : Prop where
   reached : RuleHistory r
@@ -168,12 +177,12 @@ theorem large_ring (large : Usize.max < 2 * (P.val - 1)) :
     rw [atPos.cursor, atPos.length, sum]
   have can := atPos.allowed (by omega)
   have room : r.pending.val < P.val := by rw [atPos.length]; omega
-  have safe : PendingFits r := ⟨by rwa [atPos.cursor], room.le⟩
+  have safe := atPos.reached.fits (by omega)
   apply Exists.intro r
   simp only [atPos.reached, safe, can, eq, true_and]
   intro info clean
   obtain ⟨number, next, run⟩ := (send_request_iff_slot can info clean).mpr
-    (slot_returns _ _ safe.1 safe.2)
+    (slot_returns _ _ safe.1 safe.2.1)
   have same : number = some r.next_number := (send_request_ok safe.1 room run).1
   exact ⟨next, by rwa [← same]⟩
 

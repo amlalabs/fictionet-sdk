@@ -23,15 +23,16 @@ variable {s} {next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 open Http1EnginePorts
 open fictionet_proto_http1 http1.decoder
 
-def observeInput (s : Engine) (keep : Bool) : Origin :=
+def observeInput (s : Engine) (keep : Bool) : Origin B :=
   { WriterSafe.originOf s with
     cursor := fun left r => left = segmentLeft s.segment ∧ r = s.reading
     carried := if keep then fun span => span = s.carry else fun _ => True }
 
 theorem trackInput (h : WriterSafe s) (keep : Bool) : Observed (observeInput s keep) s := by
   have cursor : (observeInput s keep).cursor (segmentLeft s.segment) s.reading := ⟨rfl, rfl⟩
-  exact ⟨h, (WriterSafe.watch (request := false) h).2.1, cursor,
-    by cases keep <;> simp [observeInput]⟩
+  have carried : (observeInput s keep).carried s.carry := by cases keep <;> simp [observeInput]
+  have waiting : Incoming (observeInput s keep) s := ⟨cursor, carried, fun _ _ => trivial⟩
+  exact ⟨h, (WriterSafe.watch (request := false) h).2.1, waiting⟩
 
 private theorem ended_input (h : WriterSafe s)
     (eos : EosDecOutcome aR aM cB hH kK cC s next) :
@@ -59,7 +60,7 @@ private theorem ended_input (h : WriterSafe s)
           grind only)
       (trackInput (s := { s with decoder := after, reading := { s.reading with started := false, settled := true } }) before true)
     have cursor : segmentLeft next.segment = segmentLeft s.segment ∧ next.reading = { s.reading with started := false, settled := true } := seen.right.right.left
-    have span : next.carry = s.carry := seen.right.right.right
+    have span : next.carry = s.carry := seen.right.right.right.left
     exact ⟨seen.1, cursor.1, span, congrArg ReadActivity.settled cursor.2⟩
 
 theorem eof_less (h : WriterSafe s)
@@ -72,7 +73,7 @@ theorem eof_less (h : WriterSafe s)
     have seen := WriterSafe.eofTail aR aM cB hH kK cC tail (trackInput safe true)
     have cursor : segmentLeft next.segment = segmentLeft mid.segment ∧ next.reading = mid.reading :=
       seen.right.right.left
-    have carried : next.carry = mid.carry := seen.right.right.right
+    have carried : next.carry = mid.carry := seen.right.right.right.left
     apply Less.read (cursor.1.trans same) (carried.trans span)
     have := messages_le next.read
     simp only [readLeft, cursor.2, done, fresh, Bool.false_eq_true, ↓reduceIte]

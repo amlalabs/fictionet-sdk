@@ -156,7 +156,7 @@ theorem head_tests {e : Encoder K L} {out : Slice U8} (clean : Clean e out)
           rw [headers_new_eq] at made
           cases Result.ok_injective made
           exact written.cnt.symm ▸ written.tbl
-        obtain ⟨_, ran, valid⟩ := names_build_returns e.head_names h fit
+        obtain ⟨_, ran, valid, _⟩ := names_build_returns e.head_names h fit
         cases Result.ok_injective (ran.symm.trans built)
         exact valid.1)
   constructor <;> intro all fit sec rows bytes h names read view made built

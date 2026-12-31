@@ -1,6 +1,7 @@
 import Http1Engine.Effect.Http1.RetryQueueClose
 import Http1Engine.Effect.Http1.FinishSending
 import Http1Engine.Effect.Rules.RequestSent
+import Http1Engine.Effect.Rules.ErrorStatus
 import Http1BridgeSend
 import Http1BridgeEncoder
 
@@ -229,9 +230,17 @@ theorem finish_closure_returns (held : RetryQueues s) (waited : Bool := false) :
     exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.close endNow.1 endNow.2 close)⟩
   · exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.keep endNow rfl)⟩
 
-/-- The cursor stays in the ring and at most one full turn is occupied. -/
+/-- A refusal carries the status of its reason. -/
+def Replied (info : connection.Info) : Prop :=
+  ∀ reason status, info.error = some (reason, status) → status = errorStatusVal reason
+
+theorem Replied.clean {info : connection.Info} (fine : info.error = none) : Replied info := by
+  simp [Replied, fine]
+
+/-- The cursor stays in the ring and at most one full turn is occupied.
+What a row says of a refusal is right. -/
 def PendingFits (r : connection.Rules PENDING) : Prop :=
-  r.start.val < PENDING.val ∧ r.pending.val ≤ PENDING.val
+  r.start.val < PENDING.val ∧ r.pending.val ≤ PENDING.val ∧ ∀ info ∈ r.rows.val, Replied info
 
 theorem PendingFits.row {r : connection.Rules PENDING} (fit : PendingFits r) (n : U64) :
     ∃ j, connection.Rules.row r n = ok j := by
@@ -243,7 +252,7 @@ theorem PendingFits.row {r : connection.Rules PENDING} (fit : PendingFits r) (n 
     simpa using lower
   have bound : (UScalar.cast .Usize offset).val ≤ PENDING.val := by
     rw [UScalar.cast_val_eq]
-    exact (Nat.mod_le _ _).trans (small.le.trans fit.2)
+    exact (Nat.mod_le _ _).trans (small.le.trans fit.2.1)
   obtain ⟨_, slot⟩ := slot_returns r (UScalar.cast .Usize offset) fit.1 bound
   exact ⟨_, (row_iff _ _ _).mpr (.found missed slot)⟩
 

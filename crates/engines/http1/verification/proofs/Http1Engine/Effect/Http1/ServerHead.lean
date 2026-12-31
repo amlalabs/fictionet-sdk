@@ -5,6 +5,7 @@ public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Http1.Insert
 public import Http1Engine.Effect.Http1.ExposeRequestFields
+public import Http1Engine.Effect.Http1.ReceivedRequest
 import all FictionetEngineHttp1.Groups.rules_Http1_server_head
 @[expose] public section
 
@@ -303,6 +304,8 @@ structure ServerHeadRowTail (s s_ins s' : Http1 B H K C HEAD LINES PENDING USER 
   gmb : Option (Exchange H) → fictionet_core.table.Table U64 (Exchange H) PENDING
   req : RequestFacts
   get_mut : fictionet_core.table.Table.get_mut s_ins.exchanges row = ok (o2, gmb)
+  version_eq : req.version = s.decoder.request.version
+  method_eq : alloc.vec.Vec.deref req.method = d.s1
   t_upd : fictionet_core.table.Table U64 (Exchange H) PENDING
   t_upd_eq : t_upd = o2.elim (gmb none) (fun ex => gmb (some { ex with request := req }))
   exchanges_eq : s'.exchanges = t_upd
@@ -412,7 +415,7 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
           exact ⟨{ o1 := none, s_ins := s', insert_call := hins, on_none := fun _ => rfl,
                    on_some := fun _ h'' => by cases h'' }⟩)⟩
     }⟩
-  | accepted p number row s1 s2 s3 s4 req o2 gmb r1 ho hins _ hgm hexp hr1 hact he1 he2 =>
+  | accepted p number row s1 s2 s3 s4 req o2 gmb r1 ho hins hreq hgm hexp hr1 hact he1 he2 =>
     obtain ⟨hins_sc, hins_u⟩ :=
       http1_insert_sameCore aR aM cB hH kK cC { s with rules := p.rr } s1 number none (some row) hins
     obtain ⟨sc2, hu2⟩ := expose_request_fields_core aR aM cB hH kK cC _ _ s2 hexp
@@ -461,6 +464,11 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
               simp only [Option.some.injEq] at h''; subst h''
               exact ⟨{
                 o2 := o2, gmb := gmb, req := req, get_mut := hgm
+                version_eq := (received_request_version aR aM cB hH kK cC hreq).trans
+                  (congrArg (·.request.version) hins_sc.decoder)
+                method_eq := received_request_method aR aM cB hH kK cC hreq
+                  ((http1_insert_octets aR aM cB hH kK cC hins).trans p.hoct)
+                  (by rw [hins_sc.decoder]; exact p.hpart)
                 t_upd := o2.elim (gmb none) (fun ex => gmb (some { ex with request := req }))
                 t_upd_eq := rfl
                 exchanges_eq := by rw [sc3'.exchanges, sc3.exchanges, sc2.exchanges]

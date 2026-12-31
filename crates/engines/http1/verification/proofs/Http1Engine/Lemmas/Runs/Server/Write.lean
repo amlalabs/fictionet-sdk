@@ -60,7 +60,7 @@ theorem server_half_close_finish_raw {ch : Choices} {config : Config}
     (hdhb : s.decoder.head_bounds = ctx.hb)
     (hri : Http1EngineRules.RulesInv ch s.rules log)
     (htr : ServerTraceOk ch true (fun _ => false) log)
-    (hex : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules)
+    (hex : s.connection.live = true → ExchangesOk true s.exchanges s.oldest s.rules)
     (hph : s.connection.live = true → s.pending_handoff = none)
     (hseg : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val)
     (hags : s.connection.live = true → s.reading.again = true → s.reading.started = true)
@@ -87,6 +87,7 @@ theorem server_half_close_finish_raw {ch : Choices} {config : Config}
         exch := fun hl => by
           rw [hc.exchanges, hc.oldest]
           exact (hex (hc.connection ▸ hl)).of_rules_eq (by rw [hhc_eq]) (by rw [hhc_eq])
+            (by rw [hhc_eq]; exact .refl)
         no_handoff := fun hl => hc.handoff.trans (hph (hc.connection ▸ hl))
         seg_bound := by rw [hc.segment]; exact hseg
         again_started := fun hl => by rw [hc.reading]; exact hags (hc.connection ▸ hl)
@@ -205,6 +206,7 @@ theorem server_finish_sending_step {ch : Choices} {config : Config}
         exch := fun hl => by
           rw [hs.exchanges, hs.oldest]
           exact (hI.exch (hs.connection ▸ hl)).of_rules_eq (by rw [hhc_eq]) (by rw [hhc_eq])
+            (by rw [hhc_eq]; exact .refl)
         no_handoff := fun hl => hs.handoff.trans (hI.no_handoff (hs.connection ▸ hl))
         seg_bound := by rw [b.segment]; exact hI.seg_bound
         again_started := fun hl => by rw [b.reading]; exact hI.again_started (hs.connection ▸ hl)
@@ -295,7 +297,7 @@ structure StartResponsePre {ch : Choices} {config : Config} (ctx : ServerCtx ch 
   dec_hb : s.decoder.head_bounds = ctx.hb
   rules_inv : Http1EngineRules.RulesInv ch s.rules log
   trace_ok : ServerTraceOk ch true (fun _ => false) log
-  exch : s.connection.live = true → ExchangesOk s.exchanges s.oldest s.rules
+  exch : s.connection.live = true → ExchangesOk true s.exchanges s.oldest s.rules
   no_handoff : s.connection.live = true → s.pending_handoff = none
   seg_bound : ∀ held, s.segment = some held → olen held.bytes ≤ config.stream_segment.val
   again_started : s.connection.live = true → s.reading.again = true → s.reading.started = true
@@ -447,10 +449,11 @@ theorem server_final_commit {ch : Choices} {config : Config}
   have fm := rowAt_error_of_final_sent s.rules r cl hI.rules_inv.pos hI.rules_inv.start hpn hfs hI.errors_final
   have htr1 := serverTraceOk_snoc_of hI.trace_ok hstep
   have rc := resume_after_connect_effect aR aM cB hH kK cC s s2 r connect hres
-  have hex2 : ExchangesOk s2.exchanges s2.oldest s.rules := by
+  have hex2 : ExchangesOk true s2.exchanges s2.oldest s.rules := by
     rw [rc.exchanges, rc.oldest]; exact hI.exch hlive
   have dp := exchanges_drop_oldest aR aM cB hH kK cC s2 s.rules hex2 hpn
-    (rc.rules ▸ fm.pending) (rc.rules ▸ fm.first) s3 hdrop
+    (rc.rules ▸ fm.pending) (rc.rules ▸ fm.first)
+    (rc.rules ▸ Http1EngineRules.final_sent_fewer hfs) s3 hdrop
   have hrc1 : Http1EngineRules.recvCount (log ++ [.sendResponse (finalCount log) st cl]) =
       Http1EngineRules.recvCount log := by rw [Http1EngineRules.recvCount_append]; rfl
   have hs3_r : s3.rules = r := dp.rules.trans rc.rules
@@ -573,6 +576,7 @@ theorem server_continue_now_step {ch : Choices} {config : Config}
     is_server := hI.is_server, cfg := hI.cfg, dec_server := hI.dec_server
     dec_config := hI.dec_config, dec_hb := hI.dec_hb, rules_inv := hri', trace_ok := htr'
     exch := fun hl => (hI.exch hl).of_rules_eq im.first im.pending
+      (Http1EngineRules.interim_sent_fewer hr)
     no_handoff := hI.no_handoff, seg_bound := hI.seg_bound
     again_started := hI.again_started, again_seg := hI.again_seg
     stop_shape := fun hl hsp => hI.stop_shape hl (im.stop_processing ▸ hsp)
@@ -871,7 +875,8 @@ theorem server_respond_step {ch : Choices} {config : Config}
         (by rw [sc24.decoder]; exact hI2.dec_server) (by rw [sc24.decoder]; exact hI2.dec_config)
         (by rw [sc24.decoder]; exact hI2.dec_hb) (by rw [sc24.rules]; exact hri') htr'
         (fun hl => by rw [sc24.exchanges, sc24.oldest, sc24.rules]
-                      exact (hI2.exch (sc24.connection ▸ hl)).of_rules_eq hr_meta.first hr_meta.pending)
+                      exact (hI2.exch (sc24.connection ▸ hl)).of_rules_eq hr_meta.first hr_meta.pending
+                        (Http1EngineRules.interim_sent_fewer hi.interim_sent))
         (fun hl => sc24.handoff.trans (hI2.no_handoff (sc24.connection ▸ hl)))
         (by rw [sc24.segment]; exact hI2.seg_bound)
         (fun hl => by rw [sc24.reading]; exact hI2.again_started (sc24.connection ▸ hl))
@@ -898,6 +903,7 @@ theorem server_respond_step {ch : Choices} {config : Config}
         is_server := hI2.is_server, cfg := hI2.cfg, dec_server := hI2.dec_server
         dec_config := hI2.dec_config, dec_hb := hI2.dec_hb, rules_inv := hri', trace_ok := htr'
         exch := fun hl => (hI2.exch hl).of_rules_eq hr_meta.first hr_meta.pending
+          (Http1EngineRules.interim_sent_fewer hi.interim_sent)
         no_handoff := hI2.no_handoff, seg_bound := hI2.seg_bound
         again_started := hI2.again_started, again_seg := hI2.again_seg
         stop_shape := fun hl hsp => hI2.stop_shape hl (hsp_eq ▸ hsp)

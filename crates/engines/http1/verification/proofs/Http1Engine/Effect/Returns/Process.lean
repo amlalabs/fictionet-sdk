@@ -24,7 +24,7 @@ variable {r : connection.Rules PENDING}
 
 private theorem blocks (fit : PendingFits r) {i : Usize} (inside : i < r.pending)
     (number : U64) (safe : Bool) : Returns (connection.Rules.blocks r i number safe) := by
-  obtain ⟨j, slot⟩ := slot_returns r i fit.1 (((UScalar.lt_equiv _ _).mp inside).le.trans fit.2)
+  obtain ⟨j, slot⟩ := slot_returns r i fit.1 (((UScalar.lt_equiv _ _).mp inside).le.trans fit.2.1)
   simp only [Returns, blocks_iff]
   by_cases past : j ≥ PENDING
   · exact ⟨_, .badSlot j slot past rfl⟩

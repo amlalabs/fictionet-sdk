@@ -92,7 +92,7 @@ theorem read_step_less {start : Http1 B H K C HEAD LINES PENDING USER WIRE}
     have seen := WriterSafe.gaveUp aR aM cB hH kK cC give (trackInput valid true)
     have cursor : segmentLeft next.segment = segmentLeft mid.segment ∧ next.reading = mid.reading :=
       seen.right.right.left
-    have carried : next.carry = mid.carry := seen.right.right.right
+    have carried : next.carry = mid.carry := seen.right.right.right.left
     refine read_rank t.seg_eq t.consumed_add cursor.1 fun zero => ⟨carried.trans span, ?_⟩
     have off := silent_close path t.dec_step zero silent close
     exact finish_read mode (cursor.2.trans (flags (by simp [close]))) (.inl (fresh off))
@@ -108,7 +108,7 @@ theorem read_step_less {start : Http1 B H K C HEAD LINES PENDING USER WIRE}
     have cursor : segmentLeft next.segment = segmentLeft mid.segment ∧ next.reading = mid.reading :=
       seen.right.right.left
     refine read_rank t.seg_eq t.consumed_add cursor.1 fun zero => ?_
-    have carried := seen.right.right.right
+    have carried := seen.right.right.right.left
     simp only [observeInput, keep, zero, decide_true, ↓reduceIte] at carried
     obtain ⟨stopped, _, progress⟩ := zeroEvent zero
     exact ⟨carried.trans span, finish_read mode (cursor.2.trans (flags stopped)) (progress.imp_left fresh)⟩

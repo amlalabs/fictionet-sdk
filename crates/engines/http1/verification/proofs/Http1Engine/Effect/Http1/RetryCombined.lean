@@ -9,18 +9,6 @@ namespace Http1EnginePorts.Sender
 
 variable {h : Headers} {src : Slice http1.lines.Row} {fs : List Http1Spec.Field}
 
-private theorem value_length (chain : Chained h src fs) (i : Usize) (inside : i.val < fs.length) :
-    ∃ v, Headers.value h i = ok v ∧ v.val.length = fs[i.val].value.length := by
-  obtain ⟨r, read, eq, _⟩ := chain.rows.read i.val inside
-  simp only [Headers.value, Http1BridgeLines.row_spec, read, Option.getD_some, lift, bind_ok]
-  obtain ⟨v, partRead, data⟩ := part_spec h.bytes (UScalar.cast .Usize r.value_start)
-    (UScalar.cast .Usize r.value_end)
-  refine ⟨_, partRead, ?_⟩
-  have same : sb v = fs[i.val].value := by
-    rw [sb, data, Head.cast32, Head.cast32, eq]
-    exact chain.lines.value _ inside
-  rw [← same, sb, Http1ChunkLine.specBytes_length]
-
 private def remaining (fs : List Http1Spec.Field) (i : Nat) :=
   ((fs.drop i).map (fun f => f.value.length + 1)).sum
 
@@ -34,7 +22,8 @@ private theorem combine (chain : Chained h src fs) (count : h.count.val = fs.len
   split
   · have inside : i.val < fs.length := by scalar_tac
     obtain ⟨_, read⟩ := name_returns h i
-    obtain ⟨v, value, len⟩ := value_length chain i inside
+    obtain ⟨v, value, data⟩ := chain.value i inside
+    have len : v.val.length = fs[i.val].value.length := by rw [← data, sb, Http1ChunkLine.specBytes_length]
     obtain ⟨j, inc, step⟩ := usize_add_ok i 1#usize (by scalar_tac)
     have budget : remaining fs i.val = v.val.length + 1 + remaining fs j.val := by
       simp only [remaining, List.drop_eq_getElem_cons inside, List.map_cons, List.sum_cons, len, step]

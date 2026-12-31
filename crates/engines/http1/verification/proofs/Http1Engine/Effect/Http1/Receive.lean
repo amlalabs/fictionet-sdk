@@ -234,7 +234,7 @@ inductive ReceiveClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIR
       (hseg_b : ∀ held', seg' = some held' → ∃ held, s.segment = some held ∧ held'.bytes = held.bytes)
       (core : SameCore { s with segment := seg', carry := none, reading := { s.reading with again := false } } s')
       (user : s'.user = s.user)
-  | released (hrel : ReleaseSegmentOutcome s s')
+  | released (hr : s.read = .Discard ∨ s.read = .Ended) (hrel : ReleaseSegmentOutcome s s')
 
 theorem receive_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool)
     (h : rules.Http1.receive aR aM cB hH kK cC s = ok (b, s')) :
@@ -247,7 +247,7 @@ theorem receive_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE
   | pausedEos hr _ heos => exact .pausedEos hr heos
   | discardEos hr hseg _ heos => exact .discardEos hr hseg heos
   | discardDrop hr seg' hseg_b sc hu => exact .discardDrop hr seg' hseg_b sc hu
-  | released _ hrel => exact .released hrel
+  | released hr hrel => exact .released hr hrel
 
 end ReceiveEffect
 
