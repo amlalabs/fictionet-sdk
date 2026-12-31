@@ -312,13 +312,15 @@ theorem reply_answer4 {now : Nat} {st st' : HostPaths} {p : List UInt8} {link : 
 private theorem reply_answer6 {now : Nat} {st st' : HostPaths} {sent6 : List (List UInt8 × List UInt8)}
     {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)} {p : List UInt8} {position room slots : Nat}
     {act : Icmp6Action} {owe : List StackBoundary.Frame} {had : Bool}
-    (answer : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots) : Reply6 owe := by
+    {heldSource : List UInt8 → Bool}
+    (answer : Answer6 cfg ch now st sent6 frag room p position act owe frag' st' had slots heldSource) : Reply6 owe := by
   by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position)) e
   · exact .inl (answer.2 wrong).2.1
   obtain ⟨x, _, _, _, allowed, owes⟩ := answer.1 (not_exists.mp wrong)
   cases act with
   | reply out =>
     refine owes.1.elim (fun ⟨_, carries, _⟩ => ?_) fun silent => .inl silent.1
+    split_ifs at allowed
     have echo : ∃ src dst m loopback, Icmp6EchoReplyFor (protocolConfig6 cfg) (nodeAddresses cfg) src dst m out loopback := by
       cases x with
       | echoRequest =>

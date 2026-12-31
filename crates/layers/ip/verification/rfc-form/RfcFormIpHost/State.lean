@@ -402,10 +402,9 @@ structure Choices where
   (default 1000 ms = 1 second; 100 ms with `perSecond := 1` enforces the
   same 10 errors/s rate at 100 ms token-bucket resolution, RFC 4443 2.4 (f)). -/
   tickMs : Nat := 1000
-  /-- Whether path MTU estimates change only on transport-validated feedback
-  rather than unconditionally when Fragmentation Needed or Packet Too Big
-  arrives or a held reassembly is released. -/
-  transportValidatedPmtu : Bool := false
+  /-- Whether path MTU feedback requires a transport's validation, with the
+  exception of IPv6 Packet Too Big messages quoting a local Echo Reply. -/
+  restrictPmtuToTransportOrEchoReply : Bool := false
   /-- Whether a transport's validated IPv6 report that does not lower the
   path's estimate leaves the path's record and its time as they are (Linux
   `__ip6_rt_update_pmtu`), rather than restarting the record's time (RFC 8201
@@ -525,7 +524,7 @@ def Answer4 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths) (cach
                 RedirectKept4 cfg ch st (source4 p) k (natBytes 4 g.toNat) st'
             | .toTransport _ (.destinationUnreachable c nextMtu q) =>
                 owe = [] ∧
-                if c.toNat = 4 ∧ !ch.transportValidatedPmtu then
+                if c.toNat = 4 ∧ !ch.restrictPmtuToTransportOrEchoReply then
                   TooBigReceived4 cfg st now (key4 q) ((nextMtu.map BitVec.toNat).getD 0)
                     (FictionetSpec.Ip.v4TotalLength q) (FictionetSpec.Ip.v4HeaderLen q) st'
                 else st' = st
@@ -616,6 +615,30 @@ def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
       else next = st
   | _ => next = st
 
+/-- The quote has a currently held source and reaches the Echo Reply header
+directly or after a Fragment header at offset zero. No send history is read. -/
+def localEchoReplyQuote6 (heldSource : List UInt8 → Bool) (q : List UInt8) : Bool :=
+  decide (FictionetSpec.Ip.v6Version q = 6) && heldSource (source6 q) &&
+    (if v6NextHeader q = 44 then
+      decide (56 ≤ q.length ∧ 16 ≤ v6PayloadLength q ∧ byteAt q 40 = 58 ∧ fragOffset q 40 = 0 ∧
+        byteAt q 48 = 129 ∧ byteAt q 49 = 0)
+    else
+      decide (48 ≤ q.length ∧ 8 ≤ v6PayloadLength q ∧ v6NextHeader q = 58 ∧
+        byteAt q 40 = 129 ∧ byteAt q 41 = 0))
+
+/-- IP applies a qualifying Echo Reply report to the existing IPv6 cache.
+A report at or above the current estimate leaves the entry and its time alone. -/
+def echoReplyTooBigPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
+    (heldSource : List UInt8 → Bool) (message : Icmp6Message) (next : HostPaths)
+    (cacheSlots : Nat) : Prop :=
+  match message with
+  | .packetTooBig mtu q =>
+      if localEchoReplyQuote6 heldSource q = true ∧
+          ipv6MinMtu ≤ mtu.toNat ∧ mtu.toNat < st.estimate cfg (key6 q) then
+        cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat true next
+      else next = st
+  | _ => next = st
+
 /-- The octets of data a reassembly has room for: the slot's, or what the host says it can receive, and no more than the
 65,535 octets Payload Length can say (RFC 8200 4.5). -/
 def room6 (cfg : HostConfig) (q : State) : Nat := min (q.reassembly_data4.getD (cfg.emtu6 - 40)) 65535
@@ -626,8 +649,11 @@ this node's addresses, fixed choices, and RFC 6980 5 `hadFragmentHeader`, which 
 less than 1280 octets is discarded, and a Packet Too Big quoting nothing this node sent in `sent6`
 may be refused, RFC 8201 4), any Echo Reply owed (whole or source-fragmented within
 `min cfg.mtu6 (st.sendLimit cfg (key6 out))`, with the RFC 8200 4.5 bound on using an Identification again), and any
-Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). A message that fails `Icmp6HasError`
-(truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded.
+Packet Too Big PMTU reduction (`TooBigReceived6`, RFC 8201 4). With transport validation required,
+IP must still lower an enabled path estimate for a qualifying Echo Reply quote
+(`echoReplyTooBigPaths6`), including when the report was reassembled. Reports quoting
+ICMPv6 stay at IP in that profile. A message that fails
+`Icmp6HasError` (truncated, bad checksum, or undefined Echo code, RFC 4443 2.3 and 4) is discarded.
 
 `room` is the most octets of data in a packet that the host receives (`room6`). A request with more gets a reply or none, if the
 packet is longer than the link's MTU too: "the node must be able to accept packets as large as that link's MTU" (RFC 8200 5), and
@@ -639,14 +665,20 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
     (act : Icmp6Action) (owe : List StackBoundary.Frame)
     (sent6Frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes))
     (st' : HostPaths) (hadFragmentHeader : Bool := hasFragmentHeader6 p)
-    (cacheSlots : Nat := 61) : Prop :=
+    (cacheSlots : Nat := 61) (heldSource : List UInt8 → Bool) : Prop :=
   let m := slice p position (limit6 p - position)
   ((∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     ∃ x refused, FictionetSpec.Ip.icmp6Meaning m = some x ∧
       (refused = true → ∃ mtu q, x = .packetTooBig mtu q ∧
         (mtu.toNat < FictionetSpec.Ip.ipv6MinMtu ∨ (source6 q, destination6 q) ∉ sent6)) ∧
-      Icmp6AllowedAction (protocolConfig6 cfg) ch.recognizes6 refused (nodeAddresses cfg)
-        (addr6 (source6 p)) (addr6 (destination6 p)) m x act false hadFragmentHeader ∧
+      (if ch.restrictPmtuToTransportOrEchoReply &&
+          (match x with
+           | .packetTooBig _ q => deliveredQuotedProtocol6 q == some 58
+           | _ => false) then
+        act = .discard
+      else
+        Icmp6AllowedAction (protocolConfig6 cfg) ch.recognizes6 refused (nodeAddresses cfg)
+          (addr6 (source6 p)) (addr6 (destination6 p)) m x act false hadFragmentHeader) ∧
       match act with
       | .reply out =>
           ((∃ ident, Carries6Reply cfg (min cfg.mtu6 (st.sendLimit cfg (key6 out))) out owe ident ∧
@@ -662,12 +694,13 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
             st' = st
       | .toUpperLayer _ (.packetTooBig mtu q) =>
           owe = [] ∧ sent6Frag' = sent6Frag ∧
-          if ch.transportValidatedPmtu then st' = st
+          if ch.restrictPmtuToTransportOrEchoReply then st' = st
           else cachedTooBig6 cacheSlots cfg st now (key6 q) mtu.toNat
             (decide ((source6 q, destination6 q) ∈ sent6)) st'
       | .discard =>
           owe = [] ∧ sent6Frag' = sent6Frag ∧
-          if ch.transportValidatedPmtu then st' = st
+          if ch.restrictPmtuToTransportOrEchoReply then
+            echoReplyTooBigPaths6 cfg st now heldSource x st' cacheSlots
           else discardPaths6 cfg st now sent6 refused x st' cacheSlots
       | _ => owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st) ∧
   ((∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →

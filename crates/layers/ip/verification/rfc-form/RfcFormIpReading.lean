@@ -244,7 +244,7 @@ def ipHostChoices : Whole.Choices where
   dropPartialOverlap4 := true
   jumbograms6 := false
   tickMs := 100
-  transportValidatedPmtu := true
+  restrictPmtuToTransportOrEchoReply := true
   pmtuLowerOnly6 := true
   lastFragmentHeader6 := some 128
   oneRedirect4 := true

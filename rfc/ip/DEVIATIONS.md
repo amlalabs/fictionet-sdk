@@ -225,25 +225,37 @@
   that RFC 1122 section 3.2.2 asks for.
 - **Goes away** No.
 
-## Path MTU lowers only on transport-validated feedback
+## Path MTU feedback from transports and IPv6 Echo Replies
 
-- **Does** IP does not lower an IPv4 or IPv6 path MTU estimate when an ICMP
-  Fragmentation Needed or ICMPv6 Packet Too Big arrives or when a held
-  reassembled error is released. The error is handed up to the quoted
-  transport, and IP lowers the path estimate only when a transport validates
-  the error as matching a packet it sent (TCP: the quoted sequence number lies
-  in the half-open sent-but-unacknowledged interval `[SND.UNA, SND.MAX)`;
-  UDP: an open socket matches the quoted datagram) and passes the report back
-  to `Ip::path_too_big`. IPv4 estimates remain bounded below by 68 octets,
-  IPv6 reports below 1280 octets are discarded, and feedback never increases
-  an existing path estimate.
+- **Does** IP must lower an enabled IPv6 path MTU estimate when a valid
+  ICMPv6 Packet Too Big reports a smaller MTU and quotes an Echo Reply
+  whose source is an IPv6 address the host holds when the report arrives.
+  The Echo Reply header must follow the IPv6 header directly or follow
+  one Fragment header at offset zero. A quote with any other intervening
+  header is not used, because the host sends no such reply. IP does not
+  check whether the quoted reply went out. This applies to a report
+  received whole or completed by reassembly.
+  For Fragmentation Needed and other Packet Too Big messages, IP learns
+  when a transport validates the error as matching a packet it sent
+  (TCP: the quoted sequence number lies in the half-open
+  sent-but-unacknowledged interval `[SND.UNA, SND.MAX)`; UDP: an open
+  socket matches the quoted datagram) and passes it back to
+  `Ip::path_too_big`. IPv4 estimates remain bounded below by 68 octets,
+  IPv6 reports below 1280 octets are discarded, and feedback never
+  increases an existing path estimate.
 - **RFC 1191 sections 3 and 5, RFC 8201 section 4, RFC 5927 section 4.1**
   Describe updating Path MTU estimates from Fragmentation Needed and Packet
   Too Big messages and validating blind ICMP attacks at the transport layer.
 - **Kind** Departs.
-- **Why** Follow Linux (`tcp_v4_err`/`tcp_v6_err` before
-  `tcp_v4_mtu_reduced`, `__udp4_lib_err` before `ipv4_sk_update_pmtu`) so
-  forged or unmatched ICMP errors cannot lower a host's path MTU.
+- **Why** Transport validation follows Linux (`tcp_v4_err`/`tcp_v6_err`
+  before `tcp_v4_mtu_reduced`, `__udp4_lib_err` before
+  `ipv4_sk_update_pmtu`). Linux also updates the path for ICMPv6 quotes in
+  `icmpv6_err` without requiring a transport's validation. A forged report
+  quoting an eligible Echo Reply can lower the shared IPv6 path estimate
+  to 1280 octets, including for TCP and UDP on that path. It can occupy a
+  cache bucket without any prior send or transport state. The existing
+  bucket rule still applies when the table is full. IPv4 Echo Replies
+  leave with Don't Fragment clear, so IPv4 routers can fragment them.
 - **Goes away** No.
 
 ## IPv4 path MTU floor of 552

@@ -500,7 +500,8 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
         zero6of icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6
       decide +kernel)
   have hAns6 : Answer6 testCfg testCh 10 initPaths [] [] (room6 testCfg initState) fullIcmp6Echo 40
-      (.reply icmp6ReplyBytes) [icmp6ReplyFrame] [] initPaths true := by
+      (.reply icmp6ReplyBytes) [icmp6ReplyFrame] [] initPaths true
+        (heldSource := fun src => initState.six.held.any (fun a => src == a.1)) := by
     refine ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoerr e)⟩
     have hm6 : icmp6Meaning (slice fullIcmp6Echo 40 (limit6 fullIcmp6Echo - 40)) =
         some (.echoRequest 0#8 1#16 1#16 [1, 2, 3, 4, 5, 6, 7, 8]) := by
