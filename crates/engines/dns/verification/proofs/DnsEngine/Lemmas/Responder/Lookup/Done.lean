@@ -110,13 +110,13 @@ theorem hdr_facts (x : List U8) (h12 : 12 ≤ x.length) (id flags rc : Nat) (aa 
 /-! ## The channel -/
 
 /-- `limit` is the spec's channel size `responderLimit` (RFC 1035 4.2.1,
-4.2.2, RFC 6891 6.2.3 to 6.2.5), bounded by the no-cookie cap. -/
-theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (own nocookie : Std.U16)
-    (p : Dns.Run.Responder) (hp : p.udpPayload = min own.val nocookie.val) (m : Dns.Message) (conn : Nat)
+4.2.2, RFC 6891 6.2.3 and 6.2.5). -/
+theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (most : Std.U16)
+    (p : Dns.Run.Responder) (hp : p.udpPayload = most.val) (m : Dns.Message) (conn : Nat)
     (hnone : m.opt? = none → Q.opt = none)
     (hsome : ∀ o, m.opt? = some o → ∃ op, Q.opt = some op ∧ op.payload.val = o.udpPayloadSize.val) :
-    ∃ l, responder.write.limit on Q own nocookie = ok l ∧ l.val = Dns.Run.responderLimit p (tOf on conn) m := by
-  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own nocookie
+    ∃ l, responder.write.limit on Q most = ok l ∧ l.val = Dns.Run.responderLimit p (tOf on conn) m := by
+  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q most
   refine ⟨l, hl, ?_⟩
   rw [hv]
   cases on with
@@ -129,7 +129,6 @@ theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (own noco
       obtain ⟨op, hq, hpl⟩ := hsome o ho
       rw [hq]
       simp only [Dns.Opt.payloadSize, hpl]
-      omega
 
 /-! ## The full reply against the query -/
 
@@ -467,10 +466,9 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   have hcf : ContentOk ((respOf config addresses).withData (dataOf MI s)) m
       (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg, ← hany]; exact hcont addresses
   obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
-  have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload =
-      min self1.config.udp_payload.val self1.config.udp_reply_bytes.val := by
+  have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload = self1.config.udp_reply_bytes.val := by
     rw [hcfg]; rfl
-  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_payload self1.config.udp_reply_bytes _ hp m conn
+  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_reply_bytes _ hp m conn
     (fun h => (hn h).2)
     (fun o h => by obtain ⟨_, op, hQo, _hr3⟩ := hs o h; obtain ⟨hpl, -⟩ := _hr3; exact ⟨op, hQo, hpl⟩)
   rw [hlim, ok.injEq] at hl; subst hl

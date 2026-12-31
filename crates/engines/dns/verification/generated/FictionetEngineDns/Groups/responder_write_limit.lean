@@ -25,27 +25,19 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::write::limit]:
     Source: 'crates/engines/dns/src/responder/write.rs' -/
 def responder.write.limit
-  (on : responder.Transport) (query : responder.read.Query) (own : Std.U16)
-  (nocookie : Std.U16) :
+  (on : responder.Transport) (query : responder.read.Query) (most : Std.U16) :
   Result Std.Usize
   := do
   match on with
   | responder.Transport.Udp =>
     let requestor ← responder.write.asked query
     let server ←
-      if own < 512#u16
+      if most < 512#u16
       then ok 512#usize
-      else ok (UScalar.cast .Usize own)
-    let cap ←
-      if nocookie < 512#u16
-      then ok 512#usize
-      else ok (UScalar.cast .Usize nocookie)
-    let offered ← if server < requestor
-                    then ok server
-                    else ok requestor
-    if cap < offered
-    then ok cap
-    else ok offered
+      else ok (UScalar.cast .Usize most)
+    if server < requestor
+    then ok server
+    else ok requestor
   | responder.Transport.Tcp => ok responder.write.TCP_LIMIT
 
 end fictionet_engine_dns

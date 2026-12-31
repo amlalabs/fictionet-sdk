@@ -43,9 +43,7 @@ def responder.write.Server.room
   := do
   match truncate with
   | responder.Truncate.AsNeeded =>
-    let i ←
-      responder.write.limit on query self.config.udp_payload
-        self.config.udp_reply_bytes
+    let i ← responder.write.limit on query self.config.udp_reply_bytes
     ok (i, reply)
   | responder.Truncate.Always =>
     if reply.opt

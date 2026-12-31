@@ -73,7 +73,7 @@ theorem kind_typeOf (data : records.Data) : data.kind = ok (typeOf data) := by
 
 variable (MI) in
 structure Tables (udp : Nat) (loads : Loads) (s : responder.Server M Z R B O S X) : Prop where
-  good : ∃ config, StoreGood MI config s ∧ min config.udp_payload.val config.udp_reply_bytes.val = udp
+  good : ∃ config, StoreGood MI config s ∧ config.udp_reply_bytes.val = udp
   zones : (dataOf MI s).zones.map (fun z => (z.1.origin, z.2.1)) = loads.zones.map fun z => apexOf z.2
   /-- The handle of a zone is its place. -/
   handles : ∀ {i : Nat} {handle : Usize} {zone : responder.store.Zone}, loads.zones[i]? = some (handle, zone) → handle.val = i

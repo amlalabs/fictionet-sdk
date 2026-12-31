@@ -299,13 +299,13 @@ theorem Sendable.finish (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendabl
 
 /-- `finish` on a reply that is truncated only as needed. The room for the message is that of the transport. -/
 theorem Sendable.as_needed (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport) :
-    ∃ room sent, responder.write.limit on Q s.config.udp_payload s.config.udp_reply_bytes = ok room ∧ 512 ≤ room.val ∧
+    ∃ room sent, responder.write.limit on Q s.config.udp_reply_bytes = ok room ∧ 512 ≤ room.val ∧
       Chosen room.val (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra)) (messageOf s.config.udp_payload Q rp qs an ns glue)
         (truncatedOf s.config.udp_payload Q rp qs) sent ∧ Dns.Wire.MessageFits sent ∧
       ∀ {out}, out.length + 65600 ≤ Usize.max →
         ∃ outcome s' out', responder.write.Server.finish MI s Q rp on .AsNeeded out = ok (outcome, s', out') ∧
           WholeOrNoRoom sent out out' outcome ∧ (65535 ≤ out.length → ∃ length, outcome = .Reply length) := by
-  obtain ⟨room, limit, enough, small⟩ := limit_range on Q s.config.udp_payload s.config.udp_reply_bytes
+  obtain ⟨room, limit, enough, small⟩ := limit_range on Q s.config.udp_reply_bytes
   have rules sent (chosen : Chosen room.val (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra))
       (messageOf s.config.udp_payload Q rp qs an ns glue) (truncatedOf s.config.udp_payload Q rp qs) sent) :
       Dns.Wire.MessageFits sent ∧ Dns.SenderRules sent := by

@@ -22,8 +22,7 @@ variable {M Z R B O S X : Type} (mem : responder.Memory M Z R B O S X)
 /-- A run of `room` on `s` for the reply `rp`: the octets it gives, and the reply that is written. -/
 inductive RoomRun (s : responder.Server M Z R B O S X) (query : responder.read.Query) (rp : responder.write.Reply)
     (on : responder.Transport) : responder.Truncate → Std.Usize → responder.write.Reply → Prop
-  | asNeeded {room : Std.Usize}
-      (limit : responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes = ok room) :
+  | asNeeded {room : Std.Usize} (limit : responder.write.limit on query s.config.udp_reply_bytes = ok room) :
       RoomRun s query rp on .AsNeeded room rp
   | noOpt {room : Std.Usize} (opt : rp.opt = false) (size : room.val = headSize rp) :
       RoomRun s query rp on .Always room rp

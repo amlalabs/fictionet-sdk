@@ -95,7 +95,7 @@ theorem header_only_room (MI : responder.Memory M Z R B O S X) (s : responder.Se
   simp only [DnsEffect.Responder.Write.room_effect]
   cases truncate with
   | AsNeeded =>
-    obtain ⟨room, limit, enough, -⟩ := limit_range on Q s.config.udp_payload s.config.udp_reply_bytes
+    obtain ⟨room, limit, enough, -⟩ := limit_range on Q s.config.udp_reply_bytes
     exact ⟨room, .asNeeded limit, by split <;> omega⟩
   | Always =>
     cases opt : rp.opt with

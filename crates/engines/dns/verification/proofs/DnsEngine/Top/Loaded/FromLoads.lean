@@ -19,7 +19,7 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 theorem allowed_of_replies {config : responder.Config} {data : Dns.Run.ServedData} {on : responder.Transport} {query reply : Dns.Bytes}
     {q : Dns.Message} (replies : Replies ((respOf config (Slice.new _)).withData data) (tOf on 0) query reply)
     (read : Dns.decodeLenient query = .ok q) :
-    ∃ full said, Allowed (authority data (min config.udp_payload.val config.udp_reply_bytes.val)) (transportOf on) q full said reply := by
+    ∃ full said, Allowed (authority data config.udp_reply_bytes.val) (transportOf on) q full said reply := by
   obtain ⟨full, said, allowed, -⟩ := replies.decoded q read
   cases on <;> exact ⟨full, said, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
 
@@ -30,7 +30,7 @@ theorem allowed_of_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.answer MI s on query out ask = ok (.Reply length, s', out'))
     (read : Dns.decodeLenient (wireOf query.val) = .ok q) :
-    ∃ full reply, Allowed (authority (dataOf MI s) (min config.udp_payload.val config.udp_reply_bytes.val)) (transportOf on) q full reply
+    ∃ full reply, Allowed (authority (dataOf MI s) config.udp_reply_bytes.val) (transportOf on) q full reply
       (wireOf (out'.val.take length.val)) := by
   obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer isOut
   obtain ⟨_, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) (by simp) run
