@@ -340,6 +340,45 @@ const fn cidr(addr: Ip, prefix_len: u8) -> Cidr {
 }
 
 #[test]
+fn a_ninth_address_is_an_address_error_and_keeps_the_old_list() {
+    let (h, _q) = Host::looped(1, &limits());
+    let v4 = |n| cidr(ipv4(10, 0, 0, n), 24);
+    let v6 = |n| {
+        let mut ip = V6;
+        ip.bytes[15] = n;
+        cidr(ip, 64)
+    };
+    let mut list = [
+        v4(1),
+        v4(2),
+        v4(3),
+        v4(4),
+        v6(1),
+        v6(2),
+        v6(3),
+        v6(4),
+        v4(5),
+    ];
+    let local = super::common::endpoint(list[0].addr, 7000);
+    let mut socket = types::UdpSocket::default();
+    // SAFETY: all pointers are to live locals or the host's network.
+    unsafe {
+        assert_eq!(fnet_set_addresses(h.net, list.as_ptr(), 8), OK);
+        list[0] = v4(6);
+        let code = fnet_set_addresses(h.net, list.as_ptr(), list.len());
+        assert_eq!(code, c(Code::Address));
+        let bound = fnet_bind_udp(
+            h.net,
+            &raw const local,
+            &UDP.buffers,
+            ptr::null(),
+            &raw mut socket,
+        );
+        assert_eq!(bound, OK, "the first address is still local");
+    }
+}
+
+#[test]
 fn addresses() {
     let (h, _q) = Host::looped(1, &limits());
     let good = [cidr(ipv4(10, 0, 0, 5), 24), cidr(V6, 64)];
