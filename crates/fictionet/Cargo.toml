@@ -40,6 +40,7 @@ rustls = ["std", "dep:fictionet-tls-rustls"]
 [[example]]
 name = "fork"
 required-features = ["alloc"]
+test = true
 
 [[example]]
 name = "two_hosts"

@@ -56,7 +56,9 @@ fn main() -> Result<(), Error> {
     run(&mut net, &mut wire, 0, &client)?;
     let server = net.accept(&mut listener)?.expect("the client connected");
     net.tcp_mut(&server).send(b"Red or blue?")?;
-    println!("server: {}", run(&mut net, &mut wire, 100, &client)?);
+    let question = run(&mut net, &mut wire, 100, &client)?;
+    assert_eq!(question, "Red or blue?");
+    println!("server: {question}");
 
     // The fork: the network and the packets on the wire. The handles name
     // the same sockets in both.
@@ -66,10 +68,16 @@ fn main() -> Result<(), Error> {
     // One connection, two answers. Neither copy sees the other's.
     net.tcp_mut(&client).send(b"Red.")?;
     fork.tcp_mut(&client).send(b"Blue.")?;
-    println!("client: {}", run(&mut net, &mut wire, 200, &server)?);
-    println!(
-        "client, in the fork: {}",
-        run(&mut fork, &mut fork_wire, 200, &server)?
-    );
+    let original = run(&mut net, &mut wire, 200, &server)?;
+    let copy = run(&mut fork, &mut fork_wire, 200, &server)?;
+    assert_eq!(original, "Red.");
+    assert_eq!(copy, "Blue.");
+    println!("client: {original}");
+    println!("client, in the fork: {copy}");
     Ok(())
+}
+
+#[test]
+fn each_copy_gets_its_own_answer() -> Result<(), Error> {
+    main()
 }
