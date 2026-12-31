@@ -2,6 +2,7 @@ import RfcFormTcp.Theorems
 import RfcFormTcpReading
 import RfcFormTcpUniqAcks
 import RfcFormTcpHeldListen
+import RfcFormTcpTimerRecords
 
 /-! # A connection that no OPEN started neither sends nor ends
 
@@ -54,6 +55,9 @@ theorem noSegments_of_idle (idle : ∀ e ∈ tr, Idle e) : NoSegments (proj tr) 
 
 variable {p : List Event}
 
+theorem NoSegments.of_unmoved (still : Uniq.Unmoved p) : NoSegments p := by
+  rintro w member (⟨x, rfl⟩ | ⟨r, rfl⟩) <;> cases List.filter_eq_nil_iff.mp still _ member rfl
+
 theorem txs_of_noSegments (quiet : NoSegments p) : txs p = [] :=
   List.filterMap_eq_nil_iff.mpr fun w member => by
     cases w <;> first | rfl | exact (quiet _ member (.inl ⟨_, rfl⟩)).elim
@@ -88,12 +92,19 @@ private theorem mem_of_withPrefix {p : List Event} {pe : List Event × Event}
       · exact List.mem_cons_of_mem _ (ih _ later)
   exact every p [] member
 
-theorem ended_of_idle (idle : ∀ e ∈ tr, Idle e) : ended (proj tr) = false := by
-  unfold ended
-  rw [List.any_eq_false]
-  rintro ⟨pre, w⟩ inside
-  have quiet := idle_events idle w (mem_of_withPrefix inside)
-  cases w <;> first | exact quiet.elim | exact Bool.false_ne_true
+/-- A connection with no segment ends only by an end that is on its log. -/
+theorem closed_of_ended (quiet : NoSegments p) (over : ended p = true) : ∃ t c, .closed t c ∈ p := by
+  obtain ⟨⟨pre, w⟩, inside, ends⟩ := List.any_eq_true.mp over
+  have member := mem_of_withPrefix inside
+  cases w with
+  | closed t c => exact ⟨t, c, member⟩
+  | sent => exact (quiet _ member (.inl ⟨_, rfl⟩)).elim
+  | received => exact (quiet _ member (.inr ⟨_, rfl⟩)).elim
+  | _ => cases ends
+
+theorem ended_of_idle (idle : ∀ e ∈ tr, Idle e) : ended (proj tr) = false := Bool.eq_false_iff.mpr fun over =>
+  let ⟨_, _, closed⟩ := closed_of_ended (noSegments_of_idle idle) over
+  idle_events idle _ closed
 
 theorem peerSyn_of_noSegments (quiet : NoSegments p) : peerSyn p = none := by
   unfold peerSyn; rw [rxs_of_noSegments quiet]; rfl
@@ -112,22 +123,34 @@ theorem owed_of_noSegments (quiet : NoSegments p) : owedReplies a p = [] :=
   fold_noSegments quiet _ _ fun _ w none_ => by
     cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
-theorem keepAlives_of_idle (idle : ∀ e ∈ tr, Idle e) : keepAlivesUnanswered a tr = 0 := by
+/-- The entries of a log with no segment are of none. -/
+theorem NoSegments.entry (quiet : NoSegments (proj tr)) {e : Entry Message} (inside : e ∈ tr) :
+    (∀ x m, e ≠ .sent x m) ∧ ∀ r m, e ≠ .received r m :=
+  ⟨fun _ _ is => quiet _ (List.mem_filterMap.mpr ⟨_, is ▸ inside, rfl⟩) (.inl ⟨_, rfl⟩),
+    fun _ _ is => quiet _ (List.mem_filterMap.mpr ⟨_, is ▸ inside, rfl⟩) (.inr ⟨_, rfl⟩)⟩
+
+theorem NoSegments.left {q : List Event} (quiet : NoSegments (p ++ q)) : NoSegments p :=
+  fun w inside => quiet w (List.mem_append_left _ inside)
+
+theorem NoSegments.take (quiet : NoSegments (proj tr)) (n : Nat) : NoSegments (proj (tr.take n)) :=
+  .left (q := proj (tr.drop n)) (by rwa [← SendStream.proj_append, List.take_append_drop])
+
+theorem keepAlives_of_noSegments (quiet : NoSegments (proj tr)) : keepAlivesUnanswered a tr = 0 := by
   induction tr using List.reverseRecOn with
   | nil => rfl
   | append_singleton tr e ih =>
-    have before := ih fun e there => idle e (List.mem_append_left _ there)
-    have here := idle e (by simp)
+    have before := ih (.left (by rwa [← SendStream.proj_append]))
+    have here := quiet.entry (e := e) (by simp)
     unfold keepAlivesUnanswered at before ⊢
     rw [prefixes_append_singleton, List.foldl_append, before]
     cases e with
-    | sent | received => cases here
+    | sent => exact (here.1 _ _ rfl).elim
+    | received => exact (here.2 _ _ rfl).elim
     | _ => rfl
 
 /-- No window is known before our SYN is acknowledged, so none is closed. -/
-theorem windowWaits_of_idle (idle : ∀ e ∈ tr, Idle e) : windowWaits a tr = false := by
-  simp [windowWaits, zeroWindowRegime,
-    (Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments (noSegments_of_idle idle))).2]
+theorem windowWaits_of_noSegments (quiet : NoSegments (proj tr)) : windowWaits a tr = false := by
+  simp [windowWaits, zeroWindowRegime, (Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).2]
 
 theorem rcvdData_of_noSegments (quiet : NoSegments p) : rcvdData a p = 0 := by
   unfold rcvdData
@@ -137,7 +160,7 @@ theorem rcvdData_of_noSegments (quiet : NoSegments p) : rcvdData a p = 0 := by
   cases w <;> first | rfl | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
 /-- The clock of a first segment the layer below deferred starts at that entry. -/
-theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
+theorem stall_of_noSegments (quiet : NoSegments (proj tr)) {y : UInt32} {f : Nat}
     (stalled : rtoStallSince a tr y = some f) : ∃ seq syn, Entry.lowerDeferred f seq syn ∈ tr := by
   have origin : ∀ (l : List (Entry Message)) d, deferredRtoOrigin a l = some d →
       ∃ seq syn, Entry.lowerDeferred d.time seq syn ∈ l ∨ ∃ r m, Entry.received r m ∈ l := by
@@ -185,22 +208,23 @@ theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
     induction tr using List.reverseRecOn with
     | nil => rfl
     | append_singleton pre e ih =>
-      have before := ih fun x inside => idle x (List.mem_append_left _ inside)
-      have dry := outstanding_of_noSegments (a := a) (noSegments_of_idle idle) y
-      have quiet := idle e (by simp)
+      have before := ih (.left (by rwa [← SendStream.proj_append]))
+      have dry := outstanding_of_noSegments (a := a) quiet y
+      have here := quiet.entry (e := e) (by simp)
       unfold stalledSince at before ⊢
       rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil, before]
       cases e with
-      | sent | received => cases quiet
+      | sent => exact (here.1 _ _ rfl).elim
+      | received => exact (here.2 _ _ rfl).elim
       | _ => dsimp only; rw [dry]; rfl
   unfold rtoStallSince zeroWindowRegime at stalled
-  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments (noSegments_of_idle idle))).2] at stalled
+  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).2] at stalled
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ordinaryRtoStallSince, still, Option.or_none,
     Option.map_eq_some_iff, Option.filter_eq_some_iff] at stalled
   obtain ⟨d, ⟨found, _⟩, rfl⟩ := stalled
   obtain ⟨seq, syn, inside | ⟨r, m, inside⟩⟩ := origin tr d found
   · exact ⟨seq, syn, inside⟩
-  · exact (idle _ inside).elim
+  · exact ((quiet.entry inside).2 _ _ rfl).elim
 
 /-- A connection that did nothing has the settings that it started with. -/
 theorem settings_of_idle (idle : ∀ e ∈ tr, Idle e) (start : Settings) : Settings.read start tr = start := by
@@ -227,7 +251,7 @@ theorem r2_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {t : Nat} {r2 : Th
   | none => rw [stalled] at hit; cases hit.2
   | some f =>
     rw [stalled] at hit
-    obtain ⟨seq, syn, inside⟩ := stall_of_idle idle stalled
+    obtain ⟨seq, syn, inside⟩ := stall_of_noSegments (noSegments_of_idle idle) stalled
     exact ⟨f, seq, syn, inside, (Nat.add_le_add_left long f).trans (of_decide_eq_true hit.2)⟩
 
 /-- In a log with no OPEN, no call reads as one. -/
@@ -283,24 +307,25 @@ theorem no_send_of_noSegments {reopened : Bool}
       have opened := trace.syn_requires_open _ inside (by simp [Segment.isInitialSyn, syn, ack])
       exact Bool.false_ne_true (passive.symm.trans opened)
 
-/-- A connection that no OPEN started does not end, unless the entries of one deferral lie
-180 seconds apart. -/
-theorem no_close_of_idle
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) false
+/-- **What ends a connection with no segment**: its user, or its retransmission timer. So none does while the user neither
+gave it up nor closed it, no resource manager took it and no broken segment came, and the timer never ran as long as R2
+(`expires`) or as the time that the user set (`untimed`). -/
+theorem no_close_of_noSegments {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) reopened
       staleOffer handedOff cookie)
-    (idle : ∀ e ∈ pre, Idle e)
-    (near : ∀ f seq syn t, Entry.lowerDeferred f seq syn ∈ pre → Entry.timerExpired t ∈ pre → t < f + 180000) :
-    ∀ t c, e ≠ .wire (.closed t c) := by
+    (quiet : NoSegments (proj pre))
+    (kept : ∀ e ∈ pre, (∀ t, e ≠ .user t .abort ∧ e ≠ .user t .release ∧ e ≠ .reclaimed t) ∧ ∀ t b d, e ≠ .optionReset t b d)
+    (unclosed : ∀ j t, pre[j]? = some (.user t .close) → connectionLive a (pre.take j) reopened = false)
+    (expires : ∀ j t y r2, pre[j]? = some (.timerExpired t) → (thresholds tcpEndpointConfig a (pre.take (j + 1)) y).2 = some r2 →
+      reached a (pre.take (j + 1)) y t r2 = false)
+    (untimed : ∀ ms y f, userTimeoutNow pre = some ms → rtoStallSince a pre y ≠ some f) : ∀ t c, e ≠ .wire (.closed t c) := by
   rintro t c rfl
   have here : (pre ++ .wire (.closed t c) :: post)[pre.length]? = some (.wire (.closed t c)) := by simp
   have cut : (pre ++ .wire (.closed t c) :: post).take pre.length = pre := List.take_left ..
-  have old : ∀ {j x}, j < pre.length → (pre ++ .wire (.closed t c) :: post)[j]? = some x → x ∈ pre := by
-    intro j x inside found
-    rw [List.getElem?_append_left inside] at found
-    exact List.mem_of_getElem? found
+  have old : ∀ {j x}, j < pre.length → (pre ++ .wire (.closed t c) :: post)[j]? = some x → pre[j]? = some x :=
+    fun inside found => List.getElem?_append_left inside ▸ found
   have cutAt : ∀ {j}, j ≤ pre.length → (pre ++ .wire (.closed t c) :: post).take j = pre.take j :=
     fun inside => List.take_append_of_le_length inside
-  have idleAt : ∀ j, ∀ e ∈ pre.take j, Idle e := fun j e member => idle e (List.mem_of_mem_take member)
   have event : (proj pre, Event.closed t c) ∈ withPrefix (proj (pre ++ .wire (.closed t c) :: post)) := by
     rw [show proj (pre ++ .wire (.closed t c) :: post) = proj pre ++ Event.closed t c :: proj post by
       simp [proj, Entry.event?]]
@@ -308,9 +333,9 @@ theorem no_close_of_idle
   have close : CloseOk a (proj pre) t c := by
     obtain ⟨_, _, _, _, _, _, close⟩ := trace.valid_trace.event_ok event
     exact close
-  have start := phase_of_noSegments (a := a) (noSegments_of_idle idle)
+  have start := phase_of_noSegments (a := a) quiet
   have noFin : ourFinSeq (proj pre) = none :=
-    Option.isSome_eq_false_iff.mp (Uniq.ourFinSeq_isSome_false_of_txs_nil _ (txs_of_noSegments (noSegments_of_idle idle))) |> Option.isNone_iff_eq_none.mp
+    Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp (Uniq.ourFinSeq_isSome_false_of_txs_nil _ (txs_of_noSegments quiet)))
   have noAck : ourFinAcked a (proj pre) = false := by
     unfold ourFinAcked; rw [noFin]
   have timeout : c = .timeout ∨ c = .toListenTimeout → False := by
@@ -319,20 +344,17 @@ theorem no_close_of_idle
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rule, _⟩ := trace; exact rule
     rcases rule pre.length t c cause here with
       ⟨j, te, y, r2, response, expired, _, _, limit, hit, _⟩ | ⟨_, j, _, _, response, _, waits, _⟩ |
-      ⟨_, _, _, _, _, set_, _⟩ | ⟨_, waits, _⟩ | ⟨_, _, _, _, two, _⟩
+      ⟨_, _, _, _, _, set_, _, _, stalled, _⟩ | ⟨_, waits, _⟩ | ⟨_, _, _, _, two, _⟩
     · have before := lt_of_inResponse response
       rw [cutAt before] at limit hit
-      obtain ⟨f, seq, syn, inside, late⟩ := r2_of_idle (idleAt (j + 1)) limit hit
-      exact absurd (near f seq syn te (List.mem_of_mem_take inside) (old before expired)) (by omega)
-    · rw [cutAt (lt_of_inResponse response), windowWaits_of_idle (idleAt (j + 1))] at waits
+      exact Bool.false_ne_true ((expires j te y r2 (old before expired) limit).symm.trans hit)
+    · rw [cutAt (lt_of_inResponse response), windowWaits_of_noSegments (quiet.take _)] at waits
       cases waits
-    · rw [cut] at set_
-      unfold userTimeoutNow at set_
-      rw [settings_of_idle idle] at set_
-      cases set_
-    · rw [cut, windowWaits_of_idle idle] at waits
+    · rw [cut] at set_ stalled
+      exact untimed _ _ _ set_ stalled
+    · rw [cut, windowWaits_of_noSegments quiet] at waits
       cases waits
-    · rw [cut, keepAlives_of_idle idle] at two; omega
+    · rw [cut, keepAlives_of_noSegments quiet] at two; omega
   cases c with
   | timeout => exact timeout (.inl rfl)
   | toListenTimeout => exact timeout (.inr rfl)
@@ -348,28 +370,48 @@ theorem no_close_of_idle
     change phase a (proj pre) = .synSent ∨ phase a (proj pre) = .synReceived at close
     rw [start] at close; rcases close with bad | bad <;> cases bad
   | userClose =>
-    obtain ⟨j, t', place, _, live⟩ := trace.close_call.1 _ _ here
-    rw [cutAt (by omega)] at live
-    unfold connectionLive at live
-    rw [no_open (idleAt j)] at live
-    simp at live
+    obtain ⟨j, t', place, call, live⟩ := trace.close_call.1 _ _ here
+    rw [cutAt (by omega), unclosed j t' (old (by omega) call)] at live
+    cases live
   | abort =>
     have rule : AbortCloseOk net (cfgOf secret) a (pre ++ .wire (.closed t .abort) :: post)
         (if (cfgOf secret).keepAliveAbortRst then some tcpEndpointConfig else none) := by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, rule, _⟩ := trace
       exact rule
+    have member {j x} (inside : j < pre.length) (found : (pre ++ .wire (.closed t .abort) :: post)[j]? = some x) : x ∈ pre :=
+      List.mem_of_getElem? (old inside found)
     rcases rule pre.length t here with
-      ⟨j, inside, _, found⟩ | ⟨j, inside, _, _, _, found, _⟩ | ⟨j, inside, _, _, found, _⟩ |
+      ⟨j, inside, _, found⟩ | ⟨j, inside, _, _, _, found, _⟩ | ⟨j, inside, _, _, _, _, flight⟩ |
       ⟨j, inside, _, _, less⟩ | ⟨j, inside, _, found⟩ | ⟨j, response, _, _, found, _⟩ |
       ⟨_, _, j, _, response, _, _, _, _, two, _⟩
-    · exact (idle _ (old inside found)).2.2.1 rfl
-    · exact idle _ (old inside found)
-    · exact idle _ (old inside found)
-    · rw [cut, rcvdData_of_noSegments (noSegments_of_idle idle)] at less; omega
-    · exact idle _ (old inside found)
-    · exact idle _ (old (lt_of_inResponse response) found)
-    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_idle (idleAt j)] at two; omega
+    · exact ((kept _ (member inside found)).1 _).1 rfl
+    · exact (kept _ (member inside found)).2 _ _ _ rfl
+    · rw [cutAt inside.le] at flight
+      simp [IcmpError.seqInFlight, (Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments (quiet.take j))).1] at flight
+    · rw [cut, rcvdData_of_noSegments quiet] at less; omega
+    · exact ((kept _ (member inside found)).1 _).2.2 rfl
+    · exact (quiet.entry (member (lt_of_inResponse response) found)).2 _ _ rfl
+    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_noSegments (quiet.take j)] at two; omega
+
+/-- A connection that no OPEN started does not end, unless the entries of one deferral lie
+180 seconds apart. -/
+theorem no_close_of_idle
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) false
+      staleOffer handedOff cookie)
+    (idle : ∀ e ∈ pre, Idle e)
+    (near : ∀ f seq syn t, Entry.lowerDeferred f seq syn ∈ pre → Entry.timerExpired t ∈ pre → t < f + 180000) :
+    ∀ t c, e ≠ .wire (.closed t c) := by
+  have idleAt : ∀ j, ∀ e ∈ pre.take j, Idle e := fun j e member => idle e (List.mem_of_mem_take member)
+  refine no_close_of_noSegments trace (noSegments_of_idle idle) (fun e inside => ?_) (fun j t _ => ?_)
+    (fun j t y r2 expired limit => Bool.eq_false_iff.mpr fun hit => ?_) (fun ms y f set_ => ?_)
+  · have quiet := idle e inside
+    refine ⟨fun t => ⟨?_, ?_, ?_⟩, fun t b d => ?_⟩ <;> rintro rfl <;> first | exact quiet | exact quiet.2.2.1 rfl | exact quiet.2.2.2 rfl
+  · simp [connectionLive, no_open (idleAt j)]
+  · obtain ⟨f, seq, syn, inside, late⟩ := r2_of_idle (idleAt (j + 1)) limit hit
+    exact absurd (near f seq syn t (List.mem_of_mem_take inside) (List.mem_of_getElem? expired)) (by omega)
+  · rw [userTimeoutNow, settings_of_idle idle] at set_
+    cases set_
 
 end step
 

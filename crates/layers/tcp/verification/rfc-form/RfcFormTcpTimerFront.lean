@@ -68,11 +68,16 @@ where
         rw [show z.toConn.proto = _ from second, List.getLast?_cons_cons] at next
         exact next
 
-/-- A log carries no record of the timer. -/
-theorem carried_no_timer (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
-    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl) (noPassiveIcmp : ActiveNoPassiveIcmp tl)
-    (timer : TimerOpen tl) :
-    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.carried, ofTimer e = false
+/-- What a log took over is a setting, the SYN that opened it again, or an event of a log's own that had no protocol event
+and no active OPEN before it: that of a listener. -/
+theorem carried_of_own {Q : Ev Message → Prop} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (clean : AllListenStartClean zs) (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
+    (noPassiveIcmp : ActiveNoPassiveIcmp tl) (setting : ∀ e, e.setting = true → Q e)
+    (syn : ∀ y m, Q (.entry (.received y m)))
+    (own : ∀ {k : Nat} {z : Inc Message} {front rest : List (Ev Message)} {e : Ev Message}, zs[k]? = some z →
+      z.own = front ++ e :: rest → proj (entries (z.carried ++ front)) = [] →
+      (∀ t la b r, Entry.user t (.openActive la b r) ∉ entries (z.carried ++ front)) → Q e) :
+    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.carried, Q e
   | 0, z, atZ, e, member => by rw [(first_of_recReads reads atZ).2] at member; cases member
   | k + 1, z, atZ, e, member => by
     have inside := (List.getElem?_eq_some_iff.mp atZ).1
@@ -89,68 +94,55 @@ theorem carried_no_timer (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
       obtain ⟨x, y, m, -, -, eq⟩ := carried
       rw [show z.carried = reopenCarried zs[k].log y m from eq] at member
       rcases List.mem_append.mp member with set | last
-      · have := (List.mem_filter.mp set).2
-        cases e with
-        | entry e | rebuilt e => cases e <;> first | rfl | cases this
-        | _ => cases this
-      · rw [List.mem_singleton.mp last]; rfl
+      · exact setting e (List.mem_filter.mp set).2
+      · rw [List.mem_singleton.mp last]; exact syn y m
     | listen =>
       rw [show z.toConn.start = .listen from start] at carried how
       have eq : z.carried = listenCarried zs[k].agreed zs[k].log := carried
-      have next : nextStart zs[k].toConn = .listen := by
-        rcases how with h | ⟨h, -⟩
-        · exact h.symm
-        · exact h
-      have quiet := clean _ (List.getElem_mem _) next
+      have quiet := clean _ (List.getElem_mem _) (how.elim Eq.symm And.left)
       rw [eq] at member
       rcases List.mem_append.mp member with front | set
       · obtain ⟨n, cut⟩ : ∃ n, startPrefix zs[k].agreed zs[k].log = zs[k].log.take n := ⟨_, rfl⟩
-        rw [cut] at front quiet
-        unfold Conn.log at front quiet
-        rw [List.take_append] at front quiet
-        rcases List.mem_append.mp front with before | own
-        · exact carried_no_timer reads clean openFirst passiveFirst noPassiveIcmp timer k _ atX e
+        have parts : zs[k].log.take n = zs[k].carried.take n ++ zs[k].own.take (n - zs[k].carried.length) := List.take_append
+        rw [cut, parts] at front
+        rcases List.mem_append.mp front with before | inOwn
+        · exact carried_of_own reads clean openFirst passiveFirst noPassiveIcmp setting syn own k _ atX e
             (List.mem_of_mem_take before)
-        · rw [entries_append, proj_append] at quiet
-          obtain ⟨quietCarried, quietOwn⟩ := List.append_eq_nil_iff.mp quiet
-          obtain ⟨a, c, split⟩ := List.append_of_mem own
-          have whole : zs[k].own = a ++ e :: (c ++ zs[k].own.drop (n - zs[k].carried.length)) := by
-            conv_lhs => rw [← List.take_append_drop (n - zs[k].carried.length) zs[k].own, split]
+        · have past : zs[k].carried.length ≤ n := by
+            by_contra short
+            rw [show n - zs[k].carried.length = 0 by omega, List.take_zero] at inOwn
+            cases inOwn
+          obtain ⟨a, c, split⟩ := List.append_of_mem inOwn
+          have begins : startPrefix zs[k].agreed zs[k].log = (zs[k].carried ++ a) ++ e :: c := by
+            rw [cut, parts, List.take_of_length_le past, split, List.append_assoc]
+          rw [begins, entries_append, proj_append] at quiet
+          refine own atX (rest := c ++ zs[k].own.drop (n - zs[k].carried.length)) ?_ (List.append_eq_nil_iff.mp quiet).1
+            fun t la b r open_ => later_no_openActive reads openFirst passiveFirst noPassiveIcmp atZ (t := t) (la := la)
+              (b := b) (r := r) ?_
+          · conv_lhs => rw [← List.take_append_drop (n - zs[k].carried.length) zs[k].own, split]
             simp
-          have quietA : proj (entries a) = [] := by
-            rw [split, entries_append, proj_append] at quietOwn
-            exact (List.append_eq_nil_iff.mp quietOwn).1
-          cases k with
-          | zero =>
-            refine no_timer_at_first reads timer atX whole quietA fun t la b r open_ => ?_
-            refine later_no_openActive reads openFirst passiveFirst noPassiveIcmp atZ (t := t) (la := la) (b := b)
-              (r := r) ?_
-            have : Ev.entry (.user t (.openActive la b r)) ∈ z.log := by
-              unfold Conn.log
-              refine List.mem_append_left _ ?_
-              rw [eq]
-              refine List.mem_append_left _ ?_
-              rw [cut]
-              unfold Conn.log
-              rw [List.take_append, split]
-              exact List.mem_append_right _ (List.mem_append_left _ open_)
-            obtain ⟨before, after, split⟩ := List.append_of_mem this
-            rw [split, entries_append]
-            exact List.mem_append_right _ List.mem_cons_self
-          | succ j =>
-            refine no_timer_in_front reads clean timer atX (fun again => ?_) whole quietA
-            have past : zs[j + 1].carried.length ≤ n := by
-              by_contra short
-              rw [show n - zs[j + 1].carried.length = 0 by omega, List.take_zero] at own
-              cases own
-            rw [List.take_of_length_le past] at quietCarried
-            rcases carried_events reads clean atX with ⟨fresh, -⟩ | ⟨-, y, -, one⟩
-            · rw [again] at fresh; rcases fresh with h | h <;> cases h
-            · rw [one] at quietCarried; cases quietCarried
-      · have := (List.mem_filter.mp set).2
+          · unfold Conn.log
+            rw [eq, show listenCarried _ _ = startPrefix _ _ ++ _ from rfl, begins, List.append_assoc, List.append_assoc,
+              entries_append]
+            exact List.mem_append_left _ open_
+      · refine setting e ?_
+        have := (List.mem_filter.mp set).2
         cases e with
-        | entry e | rebuilt e => cases e <;> first | rfl | cases this
+        | entry e | rebuilt e => cases e <;> exact this
         | _ => cases this
+
+/-- A log carries no record of the timer. -/
+theorem carried_no_timer (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl) (noPassiveIcmp : ActiveNoPassiveIcmp tl)
+    (timer : TimerOpen tl) :
+    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.carried, ofTimer e = false :=
+  carried_of_own reads clean openFirst passiveFirst noPassiveIcmp
+    (fun e set => by
+      cases e with
+      | entry e | rebuilt e => cases e <;> first | rfl | cases set
+      | _ => cases set)
+    (fun _ _ => rfl)
+    fun atZ split quiet => no_timer_in_own reads clean timer atZ split (.of_nil quiet)
 
 /-- The entries before what two readings count alike: none is the timer's, and the only segment is the SYN that
 opened the log again. -/
@@ -192,33 +184,22 @@ theorem dialled_of_timer (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     have := entries_no_timer (fun ev inLog => Bool.eq_false_iff.mpr fun off => none_ ⟨ev, inLog, off⟩)
       (fun e member => rebuilt_segment_of_reads reads atZ member) e member
     rw [off] at this; cases this
-  have parts : proj (entries z.carried) = [] ∧ proj (entries z.own) = [] := by
-    have : proj (entries (z.carried ++ z.own)) = [] := quiet
-    rw [entries_append, proj_append] at this
-    exact List.append_eq_nil_iff.mp this
   have inOwn : ev ∈ z.own := (List.mem_append.mp inLog).resolve_left fun carried => by
     rw [carried_no_timer reads clean openFirst passiveFirst noPassiveIcmp timer k z atZ ev carried] at offs
     cases offs
   obtain ⟨a, b, split⟩ := List.append_of_mem inOwn
-  have quietA : proj (entries a) = [] := by
-    have := parts.2
-    rw [split, entries_append, proj_append] at this
-    exact (List.append_eq_nil_iff.mp this).1
-  have dialled : ∃ t la b r, Ev.entry (.user t (.openActive la b r)) ∈ z.log := by
-    cases k with
-    | zero =>
-      by_contra none_
-      rw [no_timer_at_first reads timer atZ split quietA fun t la b r open_ => none_ ⟨t, la, b, r, by
-        unfold Conn.log; rw [split]; exact List.mem_append_right _ (List.mem_append_left _ open_)⟩] at offs
-      cases offs
-    | succ k =>
-      rw [no_timer_in_front reads clean timer atZ (fun again => ?_) split quietA] at offs
-      · cases offs
-      · rcases carried_events reads clean atZ with ⟨fresh, -⟩ | ⟨-, y, -, one⟩
-        · rw [again] at fresh; rcases fresh with h | h <;> cases h
-        · rw [one] at parts; cases parts.1
+  have whole : entries z.log = entries (z.carried ++ a) ++ entries (ev :: b) := by
+    unfold Conn.log; rw [split, ← List.append_assoc, entries_append]
+  have dialled : ∃ t la b r, Entry.user t (.openActive la b r) ∈ entries z.log := by
+    by_contra none_
+    rw [no_timer_in_own reads clean timer atZ split (.of_nil ?_) fun t la b r open_ =>
+      none_ ⟨t, la, b, r, whole ▸ List.mem_append_left _ open_⟩] at offs
+    · cases offs
+    · rw [show z.proto = proj (entries z.log) from rfl, whole, proj_append] at quiet
+      exact (List.append_eq_nil_iff.mp quiet).1
   obtain ⟨t, la, b, r, opened⟩ := dialled
-  obtain ⟨x, first, is⟩ := open_events_first reads openFirst passiveFirst k z atZ _ opened rfl
+  obtain ⟨x, first, is⟩ := open_events_first reads openFirst passiveFirst k z atZ _
+    (user_entry_mem (rebuilt_call_not_mem reads atZ) opened) rfl
   unfold activeOpen
   cases last : lastCall (entries z.log) (fun c => match c with
       | .openActive .. => some true
@@ -227,10 +208,7 @@ theorem dialled_of_timer (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
   | none =>
     unfold lastCall at last
     rw [List.head?_eq_none_iff, List.filterMap_eq_nil_iff] at last
-    obtain ⟨before, after, cut⟩ := List.append_of_mem opened
-    have := last (.user t (.openActive la b r)) (List.mem_reverse.mpr (by
-      rw [cut, entries_append]; exact List.mem_append_right _ List.mem_cons_self))
-    cases this
+    cases last _ (List.mem_reverse.mpr opened)
   | some v =>
     obtain ⟨t', call, there, read⟩ := lastCall_some last
     cases call <;> try cases read
@@ -299,7 +277,7 @@ theorem SamePlace.front {xs ys : List (Inc Message)} {s₂ : Inc Message → Nat
         refine no_timer_in_front left clean timer place.at_c again (front := a) (rest := b ++ rest)
           (by rw [own, split]; simp) ?_
         rw [split, entries_append, proj_append] at quiet
-        exact (List.append_eq_nil_iff.mp quiet).1
+        exact .of_nil (List.append_eq_nil_iff.mp quiet).1
   · rw [entries_append, proj_append, quiet, List.append_nil]
     rcases carried_events left clean place.at_c with ⟨-, h⟩ | ⟨-, r, act, h⟩
     · exact .inl h

@@ -60,7 +60,7 @@ private theorem quiet_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h)
         refine no_timer_in_front reads clean timer at_ new (front := a) (rest := b ++ rest)
           (by rw [own, split]; simp) ?_
         rw [split, entries_append, proj_append] at quiet
-        exact (List.append_eq_nil_iff.mp quiet).1
+        exact .of_nil (List.append_eq_nil_iff.mp quiet).1
     · rw [entries_append, proj_append, carried, quiet]; rfl
     · by_cases fresh : z.start = .fresh
       · rw [carried_nil_of_fresh reads at_ fresh]

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SndStateWnd
 import TcpLayer.Inv.TopInv.OpenedLog
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
+import TcpLayer.Top.Join.UnopenedTrace
 
 /-! # A connected row's record has a connection that is there (`Uniq.Begun`)
 
@@ -29,8 +30,8 @@ theorem begun_of_matched {rb : Nat → Usize} {key : Std.Array U8 32#usize} {coo
     (matched : RowMatchesInc deviceMtu lwB lwE l' nm row inc) (four : HasFourTuple row.state) :
     Uniq.Begun (subLog nm (toHostLog l)) :=
   Uniq.begun_of_live (reads.1 nm named) clean (opened.first nm) (Uniq.passiveFirst_of_hostRules reads.2 nm)
-    (Uniq.activeNoPassiveIcmp_of_hostReads reads named (opened.first nm)) last matched.not_ended fun quiet =>
-      TcpLayerSizeRefusal.activeOpen_of_start matched four (by rw [quiet]; rfl)
+    (Uniq.activeNoPassiveIcmp_of_hostReads reads named (opened.first nm)) last matched.not_ended fun still =>
+      TcpLayerSizeRefusal.activeOpen_of_start matched four (TcpLayerTopJoin.phase_of_noSegments (.of_unmoved still))
 
 /-- Where our SYN is acknowledged, the record has it. -/
 theorem synWent_of_acked {rb : Nat → Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
