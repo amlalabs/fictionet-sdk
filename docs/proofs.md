@@ -106,6 +106,17 @@ indexes out of bounds or loops for ever, on 32-bit and 64-bit machines. Three
 things are asked for: the device's own functions return, the device runs out of
 waiting frames, and the random stream for port numbers has bytes left.
 
+In this repository the four layer crates and the stack crate are built for release
+without Rust's overflow checks (`overflow-checks = false` in
+[Cargo.toml](../Cargo.toml)). For a program's calls on a `Net`, this second theorem
+stands in their place: where the three things hold, no arithmetic in such a call
+overflows. Where one of them does not hold, it says nothing, and an overflow in
+these crates would wrap without a panic. It also says nothing of a layer crate used
+by itself, nor of the calls of `fictionet-router`, which is built on the same crates
+with the same profile. The router's calls have their own theorem, `router_answers`,
+with the limits that the [table](#part-by-part) names, and its own crate keeps the
+checks.
+
 ## One TCP connection between two hosts
 
 Two programs, each with its own network, talk over one TCP connection. What one
@@ -180,7 +191,12 @@ If one of these is wrong, a theorem can be true and the program still fail:
 - **The translation.** [Charon](https://github.com/AeneasVerif/charon) and
   [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust correctly, and
   Aeneas's model of the Rust standard library is right about arrays, slices and
-  `Vec`. For the Internet checksum we trust only that the target selects one of
+  `Vec`. We use our own [fork of Aeneas](https://github.com/amlalabs/aeneas) at
+  commit `7c0bd56293c`, three commits on top of upstream's `0d21a9ec7bb`. They
+  translate each crate by itself, so that its Lean files import those of the
+  crates it uses; they add models of `AsRef` and `AsMut` for slices, references
+  and `Vec`; and they make the translation faster. Trusting the translation means
+  trusting these too. For the Internet checksum we trust only that the target selects one of
   the two translated loops, `sum_le_halves` or `sum_le_widened`. The proof of
   `sum_le_spec` and the bound on steps cover both choices.
   For `fictionet-net` we wrote by hand what Rust does when a program reads or writes
