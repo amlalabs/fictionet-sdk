@@ -72,24 +72,28 @@ def configureIp {im : IpMemory} (ip : IpState im) (now : U64) (addrs4 : Array Ci
     ok (true, ip)
   else ok (false, ip)
 
+/-- A group call that IP took leaves its report to send. -/
+def reported {im : IpMemory} (ip : IpState im) (host : IpHeld im) (done : Bool) (report : reports.GroupReport) :
+    Result (Bool × IpState im) :=
+  if done then do
+    let reports ← reports.GroupReports.add host.reports report
+    ok (true, { ip with host := { host with reports := reports } })
+  else ok (false, { ip with host := host })
+
 /-- The calls to IP in the stack's four group functions. -/
 def groupIp {im : IpMemory} (ip : IpState im) : MulticastCall → Result (Bool × IpState im)
   | .join4 group => do
       let (done, host) ← Host.join_group4 (ipMem im) ip.host group
-      let host ← if done then do let (_, host) ← Host.emit_igmp_report (ipMem im) host group; ok host else ok host
-      ok (done, { ip with host := host })
+      reported ip host done (.Join4 group)
   | .leave4 group => do
       let (done, host) ← Host.leave_group4 (ipMem im) ip.host group
-      let host ← if done then do let (_, host) ← Host.emit_igmp_leave (ipMem im) host group; ok host else ok host
-      ok (done, { ip with host := host })
+      reported ip host done (.Leave4 group)
   | .join6 group => do
       let (done, host) ← Host.join_group6 (ipMem im) ip.host group
-      let host ← if done then do let (_, host) ← Host.emit_mld_report (ipMem im) host group true; ok host else ok host
-      ok (done, { ip with host := host })
+      reported ip host done (.Join6 group)
   | .leave6 group => do
       let (done, host) ← Host.leave_group6 (ipMem im) ip.host group
-      let host ← if done then do let (_, host) ← Host.emit_mld_report (ipMem im) host group false; ok host else ok host
-      ok (done, { ip with host := host })
+      reported ip host done (.Leave6 group)
 
 /-- The stack's function for a group call. -/
 def groupStack {im : IpMemory} (stack : stackOn! lm im) : MulticastCall → Result (Bool × stackOn! lm im)

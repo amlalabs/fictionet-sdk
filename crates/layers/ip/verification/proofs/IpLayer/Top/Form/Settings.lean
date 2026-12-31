@@ -1,5 +1,4 @@
 import IpLayer.Top.Form.Commit
-import IpLayer.Top.Form.Groups
 import IpLayer.Top.Form.State
 
 /-! The calls that change a setting of a running IP host: `any_ip`, the multicast groups it
@@ -68,27 +67,20 @@ def IpAnyIpReading.state (reading : IpAnyIpReading) (c₀ : Config) (st : IpEvol
     q := { st.q with
       owed := recheckAll ((reading.view c₀ st on).recheckBoth reading.clock) st.q.owed } }
 
-/-- A group call: its answer, the tables after it, the IPv6 addresses held (native values),
-which give the source of an MLD message, and the message it left owed, if any. A call that
-answers yes leaves none when the ring is full. -/
+/-- A group call: its answer and the tables after it. -/
 structure IpGroupCall where
   call : MulticastCall
   answer : Bool
   groups4 : List U32
   groups6 : List U128
-  addrs6 : List Cidr6
-  born : Option StackBoundary.Frame
 
-/-- The state after the call: the tables, and one message owed, last, if the call answered
-yes and the ring has a place. -/
+/-- The state after the call: the tables, and its report due, last, if the call answered yes. It takes no place in the ring of
+owed messages. -/
 def IpGroupCall.state (change : IpGroupCall) (st : IpEvolvedState) : IpEvolvedState :=
   { st with
     groups4 := change.groups4
     groups6 := change.groups6
-    q := { st.q with
-      owed := st.q.owed ++
-        if change.answer = true ∧ st.q.messages < st.q.ring
-        then [change.call.frameFrom st.addrs4 change.addrs6] else [] } }
+    due := if change.answer = true then change.call.reportedLast st.due else st.due }
 
 /-- The calls that change a setting. -/
 inductive IpSettingEv where
@@ -97,17 +89,11 @@ inductive IpSettingEv where
   /-- `Stack::set_reassembly_timeout` of `ms` milliseconds, answered `ok`: true when IP took the timeout. -/
   | timeout (ms : U64) (ok : Bool)
 
-/-- The message a group call leaves owed in the state it finds. -/
-def IpGroupCall.bornIn (change : IpGroupCall) (st : IpEvolvedState) : Option StackBoundary.Frame :=
-  if change.answer = true ∧ st.q.messages < st.q.ring
-  then some (change.call.frameFrom st.addrs4 change.addrs6) else none
-
 /-- What each of them does. -/
 def IpSettingStep (c₀ : Config) (st : IpEvolvedState) : IpSettingEv → IpEvolvedState → Prop
   | .anyIp on reading, st' => reading.Fits st ∧ st' = reading.state c₀ st on
   | .group change, st' =>
-      change.call.Tables c₀.mtu st.groups4 st.groups6 change.answer change.groups4 change.groups6 ∧
-      st.q.six.held = change.addrs6.map cidr6Of ∧ change.born = change.bornIn st ∧
+      change.call.Tables c₀.mtu st.due st.groups4 st.groups6 change.answer change.groups4 change.groups6 ∧
       st' = change.state st
   | .timeout ms ok, st' =>
       ∃ q', Whole.HostStep (st.hosts c₀) ipChoices st.q (.setReassemblyTimeout ms.val ok) q' ∧

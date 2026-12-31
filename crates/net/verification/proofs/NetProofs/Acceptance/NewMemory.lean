@@ -133,17 +133,21 @@ packet that the host sends to an address of its own: it does not go to the devic
 from here, while the four may be in use. Each has a head of 128 octets, its data, and a bit for each eight octets of data. -/
 def reassemblyFor (limits : NetLimits) : Nat := 5 * (128 + dataFor limits + dataFor limits / 8)
 
-/-- The octets of the ICMP messages: each of them can be the Echo Reply to the longest datagram, with the IPv6 header. -/
-def messageBytesFor (limits : NetLimits) : Nat := limits.icmp_messages.val * (dataFor limits + 40)
+/-- The places for ICMP messages: those `limits` asks for, and one for the Time Exceeded of each of the four datagrams that can be
+in reassembly. -/
+def messagesFor (limits : NetLimits) : Nat := limits.icmp_messages.val + 4
 
-/-- New arenas of IP: there are as many places for ICMP messages as `limits` asks for, none is taken, and the tables it
+/-- The octets of the ICMP messages: each of them can be the Echo Reply to the longest datagram, with the IPv6 header. -/
+def messageBytesFor (limits : NetLimits) : Nat := messagesFor limits * (dataFor limits + 40)
+
+/-- New arenas of IP: there are the places for ICMP messages (`messagesFor`), none is taken, and the tables it
 does not size are those `Arenas::on` gives. -/
 structure NewIpMemory (limits : NetLimits) (arenas : HeapIp) : Prop where
   reassembly : arenas.reassembly.slice.val = List.replicate (reassemblyFor limits) 0#u8
   /-- They hold datagrams that long, or of 65,536 octets of data, more than any datagram has. -/
   holds : ∃ data, fictionet_layer_ip.memory.data_in arenas.reassembly.len fictionet_layer_ip.reasm.SLOTS = ok data ∧
     data.val = min (dataFor limits) 65536
-  messages : arenas.messages.slice.val = List.replicate limits.icmp_messages.val fictionet_layer_ip.icmp.NO_MESSAGE
+  messages : arenas.messages.slice.val = List.replicate (messagesFor limits) fictionet_layer_ip.icmp.NO_MESSAGE
   messageBytes : arenas.message_bytes.slice.val = List.replicate (messageBytesFor limits) 0#u8
   rest : fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4BlockU8ABlockMessageABlockU8AArrayPathMtu461ArrayPmtu661.on
     (A := Unit) arenas.reassembly arenas.messages arenas.message_bytes = ok arenas

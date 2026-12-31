@@ -28,11 +28,11 @@ def arenaData (arenas : im.Arenas) : Nat := IpEffect.dataIn (placesOf im.reassem
 /-- How many ICMP messages this memory has places for. -/
 def arenaMessages (arenas : im.Arenas) : Nat := (placesOf im.messagesRef arenas.messages).length
 
-/-- The memory puts back together the datagrams of a link of `mtu`, and has a place for a message at least, each with
-octets for the reply to the longest of those datagrams. -/
+/-- The memory puts back together the datagrams of a link of `mtu`, and has places for more messages than the four that wait
+for room (a Time Exceeded of each slot), each with octets for the reply to the longest of those datagrams. -/
 structure ArenasSuit (arenas : im.Arenas) (mtu : Nat) : Prop where
   room : IpLayerLimitsValid.RoomSuits (arenaData arenas) mtu
-  one : 1 ≤ arenaMessages arenas
+  more : 4 < arenaMessages arenas
   few : arenaMessages arenas ≤ Usize.max / 2
   octets : arenaMessages arenas * (arenaData arenas + 40) ≤ (placesOf im.messageBytesRef arenas.message_bytes).length
 

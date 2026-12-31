@@ -528,6 +528,8 @@ structure NothingLeft (full : Prop) (addressing : iface.Addressing) (clock : Int
   messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
     ((∀ address ∈ frameDestinations f, ¬ st.Keeps s.ip (s.medium = .Ip) (msOf clock) address) ∧
       (LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop)) ∨ noRoom
+  /-- And the reports of groups. They go to the group itself, so none waits for a station. -/
+  reports : IpNow s r fun st => st.due = [] ∨ noRoom
   /-- No ARP reply and no Neighbor Advertisement is owed. -/
   answers : LinkNow s r fun q => (q.state.arp.owed = [] ∨ noRoom) ∧ (q.state.nd.owedNa = [] ∨ noRoom)
 

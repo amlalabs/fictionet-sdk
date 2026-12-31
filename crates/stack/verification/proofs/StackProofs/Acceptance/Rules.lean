@@ -49,6 +49,8 @@ structure Settings where
   /-- The places Link has for IPv6 neighbours. -/
   neighbours6 : Nat
   ip : fictionet_layer_ip.Config
+  /-- The ICMP replies and errors that IP keeps at once, as many as the program asked for. -/
+  messages : Nat
   /-- TCP's configuration, and the memory that each row was made with. -/
   tcp : TcpHostConfig
   /-- A TCP socket gets its memory when it is opened, and its place gives it back. If not, each place keeps what it came with. -/
@@ -166,8 +168,10 @@ noncomputable abbrev ipRules (s : Settings) :=
       (EndpointsProofs.ipv4IdCounter (EndpointsProofs.foldKey s.ip.ipv4_id_key) 64))
     s.ip [] [] [] noSix
 
+/-- IP starts with a place for each ICMP message the program asked for, and no call changes how many there are. There are
+four at least: whoever makes a network, on a heap or in memory of the program, is refused fewer. -/
 abbrev ipStart (s : Settings) : IpEvolvedState → Prop :=
-  ipEvolvedStart s.ip [] [] [] noSix fun _ => True
+  ipEvolvedStart s.ip [] [] [] noSix fun q => q.ring = s.messages
 
 /-- What `rfc/tcp` asks to know of a host: its clocks, the receive buffer of each connection, and the choices RFC 9293 and
 the later RFCs leave open. Every clock counts milliseconds, but for the one of initial sequence

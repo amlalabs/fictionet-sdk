@@ -94,7 +94,7 @@ theorem oldest_given_up (abandoned : Bool) :
     unfold testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
   have more : (piece6 frag6a (limit6 frag6a) 40).more = true := by
     unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
-  refine ⟨rfl, well, addressed, walk, queueable, rNew, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
+  refine ⟨rfl, well, addressed, walk, queueable, rNew, .inl ⟨fun r there => ?_, ⟨.inl (by simp [State.waiting, State.messages, qFull, initState]), fun _ e there => ?_⟩, ?_⟩,
     .inl ⟨not_finished_of_last_none rNew rfl, ?_⟩⟩
   · simp [qFull, frag6a_key_ne.symm] at there
   · obtain rfl : e = (kIcmp6Echo, { rIcmp6a with abandoned }) := by simpa [qFull] using there
@@ -104,7 +104,7 @@ theorem oldest_given_up (abandoned : Bool) :
 
 theorem ends_before (abandoned : Bool) (now : Nat) (due : 60000 ≤ now) :
     ¬ ∃ q', Step testCfg testCh (qFull abandoned) (.frag6 now frag6a false 40 6) q' := by
-  rintro ⟨q', _, _, _, _, _, r', ⟨_, in_time, _⟩ | ⟨r, there, _⟩, _⟩
+  rintro ⟨q', _, _, _, _, _, r', ⟨_, ⟨_, in_time⟩, _⟩ | ⟨r, there, _⟩, _⟩
   · exact Nat.not_lt.mpr due (in_time (by simp [qFull]) (kIcmp6Echo, { rIcmp6a with abandoned }) (by simp [qFull]))
   · simp [qFull, frag6a_key_ne.symm] at there
 
@@ -112,7 +112,7 @@ theorem ends_before (abandoned : Bool) (now : Nat) (due : 60000 ≤ now) :
 
 /-- A fragment that has a reason is dropped by `recv6`. -/
 theorem dropped {cfg : HostConfig} {ch : Choices} {q : State} {p : List UInt8} {position : Nat}
-    (input : Frag6Input cfg p position) (why : FragDrop6 cfg ch p position) :
+    (input : Frag6Input cfg p position) (why : FragDrop6 cfg ch q p position) :
     Step cfg ch q (.recv6 p false .none) q := by
   obtain ⟨_, _, ⟨_, walk⟩, _⟩ := id input
   refine ⟨.inl ⟨?_, ?_, fun other there => Frag6Input.here input there ▸ why⟩, rfl⟩
@@ -131,21 +131,24 @@ theorem narrow_link_dropped :
 
 theorem far_header_dropped :
     Step testCfg { testCh with lastFragmentHeader6 := some 39 } initState (.recv6 frag6a false .none) initState :=
-  dropped frag6a_input (.inr (.inr (.inr ⟨39, rfl, by decide⟩)))
+  dropped frag6a_input (.inr (.inr (.inr (.inl ⟨39, rfl, by decide⟩))))
 
 theorem frag6a_data : (piece6 frag6a (limit6 frag6a) 40).bytes ≠ [] ∧ (piece6 frag6a (limit6 frag6a) 40).finish = 8 := by
   unfold frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
 
 /-- A fragment with none of the reasons cannot be dropped in silence, also when the host's own limit is
-where its Fragment header starts, and also when the table is full. -/
-theorem sound_not_dropped (q q' : State) (last : Option Nat) (reaches : ∀ at_, last = some at_ → 40 ≤ at_) :
+where its Fragment header starts, and also when the table is full, as long as no message past the ring waits
+or a place is free. -/
+theorem sound_not_dropped (q q' : State) (last : Option Nat) (reaches : ∀ at_, last = some at_ → 40 ≤ at_)
+    (free : q.waiting = 0 ∨ q.taken < q.slots) :
     ¬ Step testCfg { testCh with lastFragmentHeader6 := last } q (.recv6 frag6a false .none) q' := by
   rintro ⟨⟨_, _, named⟩ | ⟨_, _, long⟩, _⟩
-  · rcases named 40 frag6a_input with none_ | long | narrow | ⟨at_, limit, past⟩
+  · rcases named 40 frag6a_input with none_ | long | narrow | ⟨at_, limit, past⟩ | ⟨⟨waits, full⟩, _⟩
     · exact frag6a_data.1 none_
     · rw [frag6a_data.2] at long; omega
     · exact absurd narrow (by decide)
     · have := reaches at_ limit; omega
+    · omega
   · exact absurd long (by unfold frag6a peerIp6 hostIp6 udp16Payload; decide +kernel)
 
 end FictionetSpec.Ip.Host.Whole.FullTable6Witnesses

@@ -45,17 +45,18 @@ def udpBlocks (group : Usize × UdpSizes) : List (Usize × Type × Usize) :=
 /-- `octets` is what the blocks of a network on `limits` need together, with nothing added: the memory `NewLinkMemory`,
 `NewIpMemory` and `NewMemory` speak of, block by block. -/
 def Needs (limits : NetLimits) (octets : Nat) : Prop :=
-  ∃ (places : List sockets.layout.TcpPlaces) (tcp udp neighbours notices reassembly messageBytes : Usize),
+  ∃ (places : List sockets.layout.TcpPlaces) (tcp udp neighbours notices reassembly messages messageBytes : Usize),
     List.Forall₂ (fun group row => PlacesFor group.2 row) limits.tcp.val places ∧
     tcp.val = (eachOf limits.tcp).length ∧ udp.val = (eachOf limits.udp).length ∧
     neighbours.val = neighboursFor limits ∧ notices.val = noticesFor limits ∧
-    reassembly.val = reassemblyFor limits ∧ messageBytes.val = messageBytesFor limits ∧
+    reassembly.val = reassemblyFor limits ∧ messages.val = messagesFor limits ∧
+    messageBytes.val = messageBytesFor limits ∧
     EnoughForAll ([
       (1#usize, fictionet_layer_link.Neighbour, neighbours),
       (1#usize, fictionet_layer_link.nd.Neighbour6, neighbours),
       (1#usize, fictionet_layer_link.OwedUp, notices),
       (1#usize, U8, reassembly),
-      (1#usize, fictionet_layer_ip.icmp.Message, limits.icmp_messages),
+      (1#usize, fictionet_layer_ip.icmp.Message, messages),
       (1#usize, U8, messageBytes),
       (1#usize, HeapTcpRow, tcp),
       (1#usize, fictionet_layer_tcp.Owed, limits.resets),

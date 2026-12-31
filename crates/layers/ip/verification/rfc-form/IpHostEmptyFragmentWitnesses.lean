@@ -45,7 +45,7 @@ theorem not_taken {cfg : HostConfig} {ch : Choices} {q q' : State} {now : Nat} {
 theorem dropped : Step testCfg testCh initState (.recv4 empty4 .unicast .none) initState := by
   have part := empty4_input.2.2.2
   refine ⟨.inl ⟨trivial, ⟨fun ⟨accepted, _⟩ => part accepted.2.1, ?_⟩, fun ⟨_, accepted⟩ => part accepted.2.1,
-    fun _ => .inr (.inr ⟨empty4_no_data, fun _ there => nomatch there⟩)⟩, rfl⟩
+    fun _ => .inr (.inr (.inr ⟨empty4_no_data, fun _ there => nomatch there⟩))⟩, rfl⟩
   rintro ⟨⟨_, _, _, _, takes⟩, _⟩
   exact absurd takes.1 (by simp [initState])
 
@@ -57,11 +57,12 @@ theorem ends (overlap : Bool) :
 
 theorem not_ignored : ¬ Step testCfg testCh q4aInit (.recv4 empty4 .unicast .none) q4aInit := by
   rintro ⟨⟨_, _, _, drop⟩ | ⟨forbidden, _⟩, _⟩
-  · rcases drop empty4_input with unaligned | beyond | ⟨_, alone⟩
+  · rcases drop empty4_input with unaligned | beyond | ⟨_, alone⟩ | ⟨_, alone⟩
     · exact unaligned empty4_aligned
     · exact absurd beyond (by
         change ¬ (limit4 testCfg < 20 + (piece4 empty4).finish)
         unfold limit4 testCfg piece4 Fragment.finish empty4; decide +kernel)
+    · exact alone r4a (by simp [q4aInit, key4_empty4])
     · exact alone r4a (by simp [q4aInit, key4_empty4])
   · exact forbidden trivial
 

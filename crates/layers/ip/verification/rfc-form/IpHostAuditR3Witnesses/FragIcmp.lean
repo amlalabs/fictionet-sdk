@@ -103,7 +103,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
       unfold Aligned piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
     have hm : (piece4 icmp4Frag0).more = true := by
       unfold piece4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rIcmp4a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none rIcmp4a rfl, rfl⟩⟩
     simp [rIcmp4a, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qIcmp4a (.frag4 5 icmp4Frag1 .unicast) qIcmp4abHeld := by
     have hwf : WellFormed4 icmp4Frag1 := by
@@ -422,7 +422,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
       decide +kernel
     have hm : (piece6 icmp6Frag0 (limit6 icmp6Frag0) 40).more = true := by
       unfold piece6 icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6; decide +kernel
-    refine ⟨rfl, hwf, had, hwalk, hq, rIcmp6a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩,
+    refine ⟨rfl, hwf, had, hwalk, hq, rIcmp6a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩,
       Or.inl ⟨not_finished_of_last_none rIcmp6a rfl, ?_⟩⟩
     · simp [rIcmp6a, hm, timeout, testCfg]
     · simp [qIcmp6a, initState, hk0, State.keep]
@@ -689,7 +689,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
       unfold Aligned piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
     have hm : (piece4 ecnFrag0).more = true := by
       unfold piece4 ecnFrag0 ecnFrag0Hdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, rEcn0, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none rEcn0 rfl, rfl⟩⟩
     simp [rEcn0, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh qEcn0 (.frag4 5 ecnFrag1 .unicast) qEcn01Held := by
     have hwf : WellFormed4 ecnFrag1 := by

@@ -58,32 +58,38 @@ inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (cfg : HostConfig) (s
       ⟨false, destination4 p, source4 p, 0⟩ hop)
   | tooLong (h : c₀.mtu.val < 28 + min (datagram4 p).length (v4HeaderLen p + 8))
 
-/-- The only reasons for no ICMPv6 error about the packet `p`: RFC 4443 2.4 (e) forbids it,
-the limit on the rate of errors (2.4 (f)), the ring of owed messages is full, there is no first
-hop to the source, or the host `cfg` holds no address to send from. -/
-inductive QuietError6 (cfg : HostConfig) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
+/-- No ICMPv6 error may go about the packet `p`: RFC 4443 2.4 (e) forbids it, the limit on the rate of
+errors (2.4 (f)), there is no first hop to the source, or the host `cfg` holds no address to send from. -/
+inductive NoError6 (cfg : HostConfig) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
     (group : Bool) : Prop where
   | forbidden (h : Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ false)
   | limit (h : ErrorLimit st.q.errors6 now)
-  | ring (h : st.q.ring ≤ st.q.messages)
   | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths now
       ⟨true, destination6 p, source6 p, 0⟩ hop)
   | noAddress (h : ¬ ∃ a, (nodeAddresses cfg).ownUnicast a)
 
+/-- The only reasons for no ICMPv6 error about the packet `p`: none may go, or the ring of owed
+messages is full. -/
+inductive QuietError6 (cfg : HostConfig) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
+    (group : Bool) : Prop where
+  | noError (h : NoError6 cfg st now p group)
+  | ring (h : st.q.ring ≤ st.q.messages)
+
 /-- The only reasons for no Time Exceeded when the IPv6 reassembly `r` ends (RFC 8200 4.5):
-its first fragment did not come, fragments overlapped, or one of `QuietError6`. -/
+its first fragment did not come, fragments overlapped, or none may go (`NoError6`). A full ring is no
+reason: the message waits (`Whole.State.waiting`). -/
 inductive QuietEnd6 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (now : Nat) (r : Reassembly) : Prop where
   | noFirst (h : r.zero = none)
   | overlap (h : r.abandoned = true)
-  | noError (z : Zero) (first : r.zero = some z) (h : QuietError6 (st.hostConfig c₀) st now z.invoking z.linkGroup)
+  | noError (z : Zero) (first : r.zero = some z) (h : NoError6 (st.hostConfig c₀) st now z.invoking z.linkGroup)
 
 /-- The version a packet's first octet names. -/
 def version (p : List UInt8) : Nat := byteAt p 0 / 16
 
 /-- A refused datagram is judged by the rules of its own version, and an event with no message has
 its reason. IP's rules give the message of every other event, and the reason when it has none
-(`Answer4`, `Answer6`, `Reject6`, `QuietEnd4`, `dropReasm4`, `dropReasm6`, `Tables` and `bornIn`
-of a group call). Inside the host every source can be reached (`seenBy`), so there no hop is no reason. -/
+(`Answer4`, `Answer6`, `Reject6`, `QuietEnd4`, `dropReasm4`, `dropReasm6`, and `Tables` and
+`reportedLast` of a group call). Inside the host every source can be reached (`seenBy`), so there no hop is no reason. -/
 def Explained (c₀ : fictionet_layer_ip.Config) (past : List Nat) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   match wholeEvent e with
   | some (.handBack4 now p link _ owe) => version p = 4 ∧

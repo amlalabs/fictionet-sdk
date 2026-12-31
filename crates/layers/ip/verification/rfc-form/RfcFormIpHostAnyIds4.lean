@@ -175,7 +175,7 @@ theorem keeps_recv4 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (
     (h : HostStep H ch q (.recv4 p link out) q') : q'.sent4 = q.sent4 := by
   cases q
   cases q'
-  simp [HostStep, Step, Hosts.now, FragDrop4] at h
+  simp [HostStep, Step, Hosts.now, FragDrop4, Unplaced, State.taken, State.waiting, State.messages] at h
   grind
 
 theorem swap_recv4 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
@@ -185,7 +185,7 @@ theorem swap_recv4 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (l
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, FragDrop4]
+  simp [HostStep, Step, Hosts.now, FragDrop4, Unplaced, State.taken, State.waiting, State.messages]
 
 theorem keeps_recv6 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (group : Bool) (out : Upward)
     (h : HostStep H ch q (.recv6 p group out) q') : q'.sent4 = q.sent4 := by
@@ -201,7 +201,7 @@ theorem swap_recv6 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (g
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, FragDrop6, Unplaced, State.taken, State.waiting, State.messages]
 
 theorem keeps_reject6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool) (e : Ipv6Error) (owe : Option StackBoundary.Frame)
     (h : HostStep H ch q (.reject6 now p group e owe) q') : q'.sent4 = q.sent4 := by
@@ -409,7 +409,7 @@ theorem swap_frag4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, State.keep]
+  simp [HostStep, Step, Hosts.now, State.keep, State.taken, State.waiting, State.messages]
 
 theorem keeps_discardOverlap4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
     (h : HostStep H ch q (.discardOverlap4 now p link) q') : q'.sent4 = q.sent4 := by
@@ -489,7 +489,7 @@ theorem swap_expireReasm4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) 
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, State.messages]
+  simp [HostStep, Step, Hosts.now]
 
 theorem keeps_frag6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8) (group : Bool) (position : Nat) (field : Nat)
     (h : HostStep H ch q (.frag6 now p group position field) q') : q'.sent4 = q.sent4 := by
@@ -505,7 +505,7 @@ theorem swap_frag6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, Queued6, State.keep]
+  simp [HostStep, Step, Hosts.now, Queued6, State.keep, State.taken, State.waiting, State.messages]
 
 theorem keeps_completeReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
     (h : HostStep H ch q (.completeReasm6 k full group out) q') : q'.sent4 = q.sent4 := by
@@ -521,7 +521,7 @@ theorem swap_completeReasm6 (H : Hosts) (ch : Choices) (q q' : State) (k : Key) 
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now]
+  simp [HostStep, Step, Hosts.now, FragDrop6, Unplaced, State.taken, State.waiting, State.messages]
 
 theorem keeps_completeReasmIcmp6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (out : Upward) (act : Icmp6Action) (owe : List StackBoundary.Frame)
     (h : HostStep H ch q (.completeReasmIcmp6 now k full group out act owe) q') : q'.sent4 = q.sent4 := by
@@ -553,7 +553,7 @@ theorem swap_completeReasmFrag6 (H : Hosts) (ch : Choices) (q q' : State) (now :
   cases q'
   simp only at hs
   subst hs
-  simp [HostStep, Step, Hosts.now, Queued6, State.keep]
+  simp [HostStep, Step, Hosts.now, Queued6, State.keep, State.taken, State.waiting, State.messages]
 
 theorem keeps_completeReasmReject6 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (e : Ipv6Error) (owe : Option StackBoundary.Frame)
     (h : HostStep H ch q (.completeReasmReject6 now k full group e owe) q') : q'.sent4 = q.sent4 := by

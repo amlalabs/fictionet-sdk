@@ -153,7 +153,8 @@ def Six.Source6 (v : Six) (dst : BitVec 128) (res : Option (BitVec 128)) : Prop 
 
 /-- The host's state as `rfc/ip` reads it:
 * `paths`: routing cache and PMTU state (`HostPaths`),
-* `owed`: ICMP messages decided and not yet sent, in order,
+* `owed`: ICMP messages decided and not yet sent, in order: at most `ring` of them, and past those the Time Exceeded of
+  reassemblies that ended while no place was free (`State.waiting`),
 * `errors6`: origination timestamps of ICMPv6 errors in milliseconds (RFC 4443 2.4 (f)),
 * `sent4`: recent IPv4 datagrams sent, each with its time in milliseconds and the
   maximum datagram lifetime in force when it was sent (RFC 6864),
@@ -163,7 +164,7 @@ def Six.Source6 (v : Six) (dst : BitVec 128) (res : Option (BitVec 128)) : Prop 
   fragments came,
 * `slots`: how many datagrams the host reassembles at once, its reassembly
   resources (RFC 791 3.2 "allocate reassembly resources"), fixed for the run,
-* `ring`: how many ICMP messages it keeps owed at once, its reply ring, fixed
+* `ring`: how many ICMP messages it keeps owed before it answers no more, its reply ring, fixed
   for the run.
 
 The host implements no IPsec (RFC 4301): it keeps no Security Association, so
@@ -226,6 +227,15 @@ def endsMessage (f : StackBoundary.Frame) : Bool :=
 
 /-- How many messages are owed: one that goes in fragments is one message. -/
 def State.messages (q : State) : Nat := (q.owed.filter endsMessage).length
+
+/-- How many messages are owed past the ring. Each is the Time Exceeded of a reassembly that ended while the ring was full:
+"If this timeout expires, the partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded message sent to the source
+host (if fragment zero has been received)" (RFC 1122 3.3.2). It is not lost, and keeps one of the `slots` places till it is among the
+first `ring`. -/
+def State.waiting (q : State) : Nat := q.messages - q.ring
+
+/-- How many of the `slots` places are taken: by a reassembly, or by a message that waits. -/
+def State.taken (q : State) : Nat := q.reasm.length + q.waiting
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, no held reassembled unit, and `any_ip` off, with room to

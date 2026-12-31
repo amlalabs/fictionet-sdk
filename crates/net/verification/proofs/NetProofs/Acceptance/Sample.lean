@@ -108,7 +108,7 @@ theorem few_good : Good few := by
       fictionet_layer_link.nd.ROUTERS6
     simp only [UScalar.ofNatCore_val_eq, Slice.from_val, List.forall_mem_singleton]
     scalar_tac
-  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor eachOf few limitsOf fewPlaces
+  · unfold Fits noticesFor neighboursFor messageBytesFor messagesFor reassemblyFor dataFor eachOf few limitsOf fewPlaces
     simp [UScalar.ofNatCore_val_eq]
     scalar_tac
   · unfold RowsNumbered eachOf few limitsOf fewPlaces
@@ -124,7 +124,7 @@ theorem no_udp_good : Good (limitsOf noUdp) := by
       fictionet_layer_link.nd.ROUTERS6
     simp only [UScalar.ofNatCore_val_eq, Slice.from_val, List.forall_mem_singleton]
     scalar_tac
-  · unfold Fits noticesFor neighboursFor messageBytesFor reassemblyFor dataFor eachOf noUdp limitsOf fewPlaces
+  · unfold Fits noticesFor neighboursFor messageBytesFor messagesFor reassemblyFor dataFor eachOf noUdp limitsOf fewPlaces
     simp [UScalar.ofNatCore_val_eq]
     scalar_tac
   · unfold RowsNumbered eachOf noUdp limitsOf fewPlaces

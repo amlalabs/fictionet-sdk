@@ -104,6 +104,10 @@ structure SameHost (st st' : IpEvolvedState) : Prop where
   rest : st' = { st with q := st'.q }
   book : Same st.q st'.q
 
+theorem SameHost.due {st st' : IpEvolvedState} (same : SameHost st st') : st'.due = st.due :=
+  (congrArg IpEvolvedState.due same.rest :)
+
+
 /-- What it owes is no part of that. -/
 theorem SameHost.owing {a b : IpEvolvedState} (still : SameHost a b) (owed : List StackBoundary.Frame) :
     SameHost a { b with q := { b.q with owed } } :=
@@ -146,7 +150,7 @@ theorem on_link {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
 /-- A quiet event sends at most the first owed message. -/
 theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
-    (link : insideOnly e = false) (still : Quiet c₀ e) (none : st.q.reasm = []) :
+    (link : insideOnly e = false) (still : Quiet c₀ e) (none : st.q.reasm = []) (settled : st.due = []) :
     SameHost st st' ∧ OwedMoves st.q.owed st'.q.owed (ipNativeRoutedDown c₀ e) := by
   obtain ⟨below, above, settings⟩ := still
   cases e with
@@ -181,7 +185,10 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     | configuredOut now f =>
       obtain ⟨rest, owed, -, -, -, -, rfl⟩ := step
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, by rw [owed]; exact .sent f rest⟩
-    | configuredOutUnsent => exact absurd below (List.cons_ne_nil _ _)
+    | groupOut now _ f =>
+      obtain ⟨_, ⟨due, -⟩, -⟩ := step
+      cases settled.symm.trans due
+    | configuredOutUnsent | groupOutUnsent => exact absurd below (List.cons_ne_nil _ _)
     | configuredExpire4 =>
       obtain ⟨_, member, -⟩ := step
       rw [none] at member
@@ -211,7 +218,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
     obtain ⟨step, -, -⟩ := step
     cases ev with
     | commit | setting => exact settings.elim
-    | configuredOut | configuredOutUnsent | configuredExpire4 | configuredReconfig6 =>
+    | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent | configuredExpire4 | configuredReconfig6 =>
       exact absurd above.symm (List.cons_ne_nil _ _)
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step
@@ -284,7 +291,7 @@ theorem nothing_turns {c₀ : Config} {last : Turning} (turns : Rfc.Runs (· = T
 /-- Nothing came to a host at rest: it stays at rest and sends nothing. -/
 theorem idle_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {last : Turning}
     (run : ControlRun c₀ (· = st₀) log st) (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
-    (owed : st₀.q.owed = []) (none : st₀.q.reasm = [])
+    (owed : st₀.q.owed = []) (none : st₀.q.reasm = []) (settled : st₀.due = [])
     (still : ∀ e ∈ log, Quiet c₀ e) :
     SameHost st₀ st ∧ st.q.owed = [] ∧ log.flatMap (ipNativeRoutedDown c₀) = [] ∧ errors4 log = [] ∧
       last = .none := by
@@ -295,7 +302,7 @@ theorem idle_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativ
     obtain ⟨same, empty, down, errors, rfl⟩ := ih before fun e h => still e (List.mem_append_left _ h)
     have here := still e (List.mem_append_right _ (List.mem_singleton_self e))
     obtain ⟨link, over⟩ := on_link step turn (by simp [empty]) (.inl here.above)
-    obtain ⟨more, moves⟩ := quiet step link here same.book.reasm
+    obtain ⟨more, moves⟩ := quiet step link here same.book.reasm (same.due.trans settled)
     rw [empty] at moves
     have ⟨left, out⟩ : st'.q.owed = [] ∧ ipNativeRoutedDown c₀ e = [] := by
       generalize st'.q.owed = a, ipNativeRoutedDown c₀ e = b at moves
@@ -398,7 +405,7 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
     {link : StackBoundary.LinkCast} {why : HandBack} (run : ControlRun c₀ (· = st₀) log st)
     (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
     (foreign : ∀ {st}, SameHost st₀ st → ∀ now, ¬ st.ToSelf c₀ now (sender p))
-    (owed : st₀.q.owed = []) (none : st₀.q.reasm = []) (v4 : version p = 4)
+    (owed : st₀.q.owed = []) (none : st₀.q.reasm = []) (settled : st₀.due = []) (v4 : version p = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = [.handBack p link why]) :
     ∃ st₁ owe sent cfg, SameHost st₀ st₁ ∧ st₁.q.owed = [] ∧ HandBack4 cfg st₁.q.paths p link why owe ∧
@@ -413,7 +420,7 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
     obtain ⟨_, early, turn⟩ := runs_last turns
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at above ⊢
     rcases List.append_eq_singleton_iff.mp above with ⟨before, now⟩ | ⟨before, now⟩
-    · obtain ⟨still, empty, down, errors, rfl⟩ := idle_run run early owed none fun e h =>
+    · obtain ⟨still, empty, down, errors, rfl⟩ := idle_run run early owed none settled fun e h =>
         ⟨below' e h, List.flatMap_eq_nil_iff.mp before e h, settings' e h⟩
       obtain ⟨crosses, over⟩ := on_link step turn (by simp [empty]) (.inr ⟨_, _, _, now⟩)
       rw [errors] at explained
@@ -427,7 +434,7 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
     · obtain ⟨st₁, owe, sent, cfg, still, empty, owes, reason, same, split, down, rfl⟩ := ih early below' settings' before
       obtain ⟨crosses, over⟩ := on_link step turn
         (fun f mem at_ => by rw [answer_to owes f (split ▸ List.mem_append_right _ mem)]; exact foreign same at_) (.inl now)
-      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here, now, settings e here⟩ same.book.reasm
+      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here, now, settings e here⟩ same.book.reasm (same.due.trans settled)
       obtain ⟨gone, out, split'⟩ := drained (owes4 owes) split moves
       exact ⟨st₁, owe, sent ++ gone, cfg, still, empty, owes, reason, same.trans more, split', by simp [down, out], over⟩
 
@@ -450,6 +457,7 @@ def host : IpEvolvedState where
   places6 := 4
   timeout4 := 60000#u64
   gateway4 := 0#u32
+  due := []
   addrs4 := [⟨167772162#u32, 24#u8⟩]
   routes4 := []
   default4 := 0
@@ -545,7 +553,7 @@ theorem no_reason {c₀ : Config} (mtu : c₀.mtu.val = 1500) {st : IpEvolvedSta
 theorem dropped_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) : ¬ Recorded c₀ host [refused] [] := by
   rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
   obtain ⟨st₁, owe, sent, cfg, still, owed, -, reason, -, split, out, -⟩ :=
-    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl (by decide) below settings above
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings above
   rw [down] at out
   have : sent = [] := by simpa using out.symm
   obtain ⟨at_, reason⟩ := reason (by rw [split, this, empty]; rfl)
@@ -565,7 +573,7 @@ theorem errorsInside_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) {log : 
 theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [refused] [f, f] := by
   rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
   obtain ⟨st₁, owe, sent, cfg, still, owed, owes, -, -, split, out, -⟩ :=
-    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl (by decide) below settings above
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings above
   rw [down] at out
   have : sent = [f, f] := by
     refine (List.map_injective_iff.mpr (fun a b h => ?_) out).symm
@@ -591,7 +599,7 @@ theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ R
 /-- A host that sends a message for no event. -/
 theorem invented_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [] [f] := by
   rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, -⟩
-  obtain ⟨-, -, out, -⟩ := idle_run run turns rfl rfl fun e h => ⟨below e h, List.flatMap_eq_nil_iff.mp above e h, settings e h⟩
+  obtain ⟨-, -, out, -⟩ := idle_run run turns rfl rfl rfl fun e h => ⟨below e h, List.flatMap_eq_nil_iff.mp above e h, settings e h⟩
   rw [down] at out
   cases out
 
@@ -603,7 +611,7 @@ def echoRequest : List UInt8 :=
 theorem ignored_refuted {c₀ : Config} {done : List IpNativeRoutedEv} (still : ∀ e ∈ done, Quiet c₀ e)
     (turned : TurnedBack c₀ done) (link) : ¬ IpBusy c₀ (· = host) done (.input (.ipv4 echoRequest link)) := by
   rintro ⟨st, run, full, -⟩
-  obtain ⟨same, empty, -⟩ := idle_run run turned.choose_spec.1 rfl rfl still
+  obtain ⟨same, empty, -⟩ := idle_run run turned.choose_spec.1 rfl rfl rfl still
   rw [same.book.ring, State.messages, empty] at full
   exact absurd full (by decide)
 

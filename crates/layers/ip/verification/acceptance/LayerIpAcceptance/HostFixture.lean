@@ -363,6 +363,8 @@ theorem ip_starts_net_default :
             ⦃ p => p = (hostArenas.messages, fun s' => s') ⦄ := by simp [testMem, idAsMut]
         have hf : core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone hostArenas.messages icmp.NO_MESSAGE
             ⦃ s => s = q1 ⦄ := by rw [hq1]; simp
+        have few : need.slots ≤ need.messages := by decide
+        step
         step with hm as ⟨_, _, e1, e2⟩; subst e1; subst e2
         step with hf as ⟨_, _⟩
       obtain ⟨owed, howed, _⟩ := IpLayerWire.ok_of_spec hspec

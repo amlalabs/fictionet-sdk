@@ -40,7 +40,7 @@ theorem above_one {c₀ : Config} (e : IpNativeRoutedEv) : (ipNativeRoutedAbove 
   | inHost _ ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
   | evolved ev =>
     cases ev with
-    | commit | configuredOut | configuredOutUnsent | configuredExpire4 | configuredReconfig6 => exact Nat.zero_le _
+    | commit | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent | configuredExpire4 | configuredReconfig6 => exact Nat.zero_le _
     | setting ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
     | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
       cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
@@ -70,7 +70,7 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
     | evolved ev =>
       obtain ⟨step, -, -⟩ := step
       cases ev with
-      | commit | setting | configuredOut | configuredOutUnsent | configuredExpire4 => cases known
+      | commit | setting | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent | configuredExpire4 => cases known
       | configuredReconfig6 => exact absurd above.symm (List.cons_ne_nil _ _)
       | routedWrap4 =>
         obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; cases known
@@ -106,7 +106,7 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
     (run : ControlRun c₀ (· = st₀) log st) (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
     (foreign : ∀ r ∈ all, ∀ {st}, SameHost st₀ st → ∀ now, ¬ st.ToSelf c₀ now (sender r.packet)) (owed : st₀.q.owed = [])
         (none : st₀.q.reasm = [])
-    (own : st₀.anyIp = false) (v4 : ∀ r ∈ all, version r.packet = 4)
+    (settled : st₀.due = []) (own : st₀.anyIp = false) (v4 : ∀ r ∈ all, version r.packet = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = all.map (·.handed)) :
     SameHost st₀ st ∧ ∃ answers sent,
@@ -141,7 +141,7 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
     match here, short with
     | [], _ =>
       obtain ⟨crosses, over⟩ := on_link step turn away (.inl now.symm)
-      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here_, now.symm, settings e here_⟩ still.book.reasm
+      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here_, now.symm, settings e here_⟩ still.book.reasm (still.due.trans settled)
       obtain ⟨gone, out, split'⟩ := drained (fun f mem => (owes mem).choose_spec.2.1) split.symm moves
       exact ⟨still.trans more, answers, sent ++ gone, by rwa [List.append_nil], by simp [down, out], split'.symm, over⟩
     | [r], _ =>
@@ -287,7 +287,7 @@ theorem answers_of {c₀ : Config} {all : List Refusal} {sent : List StackBounda
   obtain ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩ := recorded
   obtain ⟨-, answers, out, each, down', split, -⟩ := inOrder run turns (fun r mem _ still now => by
     obtain ⟨last, other, is⟩ := from_ r mem
-    rw [is]; exact not_its_own still other now) rfl rfl rfl v4 below settings above
+    rw [is]; exact not_its_own still other now) rfl rfl rfl rfl v4 below settings above
   rw [down] at down'
   have : sent = out := List.map_injective_iff.mpr (fun a b h => by injection h) down'
   exact ⟨answers, each, by rw [this, ← split, empty, List.append_nil]⟩

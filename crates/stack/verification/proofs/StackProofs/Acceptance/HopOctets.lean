@@ -279,6 +279,8 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
       exact four.next ⟨step_names routers four.named step, Whole.step_gateway4 step⟩
   | configuredOut => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
+  | groupOut => obtain ⟨_, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
+  | groupOutUnsent => obtain ⟨_, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredReconfig6 =>
     obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> exact ⟨four.named.filter _, four.router⟩

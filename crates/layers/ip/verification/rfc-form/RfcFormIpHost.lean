@@ -110,18 +110,29 @@ RFC 791 3.2:
   0).  If an internet datagram is fragmented, its data portion must be
   broken on 8 octet boundaries.
 -/
+/- Linux net/ipv4/inet_fragment.c, inet_frag_find (verbatim):
+	if (!high_thresh || frag_mem_limit(fqdir) > high_thresh)
+		return NULL;
+-/
+/-- No fragment of the datagram `k` was kept, and there is no place to begin: every place is taken, by a reassembly or by a Time
+Exceeded that waits for the ring (`State.waiting`), one at least by the latter. Only while such a message cannot go into the ring
+does nothing give way to a new datagram, as in Linux. Once none waits, the oldest reassembly gives way again (`State.keep`). -/
+def Unplaced (q : State) (k : Key) : Prop := (q.waiting ≠ 0 ∧ q.slots ≤ q.taken) ∧ ∀ r, (k, r) ∉ q.reasm
+
 /- Linux net/ipv4/ip_fragment.c, ip_frag_queue (verbatim):
 	if (end == offset)
 		goto discard_qp;
 -/
 /-- Why an IPv4 fragment to this host may be discarded and change nothing, the
 only reasons: it is not a multiple of 8 octets though more follow (`Aligned`),
-the datagram it belongs to would exceed the host's reassembly capacity, or it
-carries no data, as Linux discards one (`end == offset`), and no other fragment
-of its datagram is on hand. If one is, the reassembly ends (`discardOverlap4`). -/
+the datagram it belongs to would exceed the host's reassembly capacity, it is
+the first of its datagram and every place is taken while a message waits (`Unplaced`),
+or it carries no data, as Linux discards one (`end == offset`), and no other
+fragment of its datagram is on hand. If one is, the reassembly ends
+(`discardOverlap4`). -/
 def FragDrop4 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   ¬ Aligned (piece4 p) ∨
-  BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish ∨
+  BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish ∨ Unplaced q (Host.key4 p) ∨
   (piece4 p).bytes = [] ∧ ∀ r, (Host.key4 p, r) ∉ q.reasm
 
 /-- An IPv6 fragment `frag6` can take, its Fragment header at `position`: well formed, to this host
@@ -149,11 +160,13 @@ RFC 8200 5:
 * it carries no data, as Linux discards one (`end == offset`);
 * its packet, reassembled, is larger than the 1500 octets every node accepts (RFC 8200 5);
 * the link's MTU is below 1280, and IPv6 does not run there (RFC 8200 5);
-* its Fragment header starts past the host's own limit (`Choices.lastFragmentHeader6`), if it has one. -/
-def FragDrop6 (cfg : HostConfig) (ch : Choices) (p : List UInt8) (position : Nat) : Prop :=
+* its Fragment header starts past the host's own limit (`Choices.lastFragmentHeader6`), if it has one;
+* every place is taken while a message waits (`Unplaced`). -/
+def FragDrop6 (cfg : HostConfig) (ch : Choices) (q : State) (p : List UInt8) (position : Nat) : Prop :=
   (piece6 p (limit6 p) position).bytes = [] ∨
     1500 < position + (piece6 p (limit6 p) position).finish ∨ cfg.mtu6 < 1280 ∨
-    ∃ last, ch.lastFragmentHeader6 = some last ∧ last < position
+    (∃ last, ch.lastFragmentHeader6 = some last ∧ last < position) ∨
+    Unplaced q (.v6 (source6 p) (destination6 p) (fragId p position))
 
 /-- An ICMP message `m` Linux sends no error about: too short to hold its type,
 or of a type `linuxIcmpError4` holds of (types 1 to 7, 9 to 12, or 19 and up;
@@ -251,7 +264,7 @@ def State.keep (q : State) (k : Key) (r : Reassembly) : List (Key × Reassembly)
 
 /-- The fragment `p`, its Fragment header at `position`, is kept: it opens a reassembly or joins the one of its datagram, and a
 reassembly it finishes is held (RFC 8200 4.5). With every place taken it opens one only when none is past its deadline: those end first,
-as their timeout asks (`expireReasm4`, `expireReasm6`). -/
+as their timeout asks (`expireReasm4`, `expireReasm6`). It opens none when every place is taken while a message waits (`Unplaced`). -/
 def Queued6 (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
     (q' : State) : Prop :=
   q.held = none ∧
@@ -262,7 +275,7 @@ def Queued6 (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (p : List 
     let g := piece6 p (limit6 p) position
     let z := zeroIf6 cfg p (limit6 p) position field group g
     ∃ r',
-      (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
+      (((∀ r, (k, r) ∉ q.reasm) ∧ ((q.waiting = 0 ∨ q.taken < q.slots) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline)) ∧
         r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                zero := z, abandoned := false }) ∨
        (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
@@ -288,7 +301,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (¬ SourceRouteAllowed4 ch p ∧ out = .none)) ∧ q' = q
   | .recv6 p group out, q' =>
       ((Recv6 cfg p group out ∧ (¬ ∃ position, Accepted6 cfg p 58 position) ∧
-          ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch p position) ∨
+          ∀ position, Frag6Input cfg p position → FragDrop6 cfg ch q p position) ∨
         (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p)) ∧ q' = q
   | .reject6 now p group e owe, q' =>
       (Reject6 cfg ch now q.errors6 p group e owe ∨
@@ -422,7 +435,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (Aligned g ∧ g.bytes ≠ []) ∧
         let z := zeroIf4 cfg p link g
         ∃ r',
-          (((∀ r, (k, r) ∉ q.reasm) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline) ∧
+          (((∀ r, (k, r) ∉ q.reasm) ∧ ((q.waiting = 0 ∨ q.taken < q.slots) ∧ (q.slots ≤ q.reasm.length → ∀ e ∈ q.reasm, now < e.2.deadline)) ∧
             r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
            (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
@@ -480,7 +493,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.messages ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨
             ∃ z, r.zero = some z ∧
               expireReasm4QuoteSilent cfg q.paths z)) ∨
          (owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
@@ -500,7 +513,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
         Recv6 cfg full group out ∧
         (¬ ∃ position, Accepted6 cfg full 58 position) ∧
-        (∀ position, Frag6Input cfg full position → FragDrop6 cfg ch full position) ∧
+        (∀ position, Frag6Input cfg full position →
+          FragDrop6 cfg ch { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } full position) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
   | .completeReasmIcmp6 now k full group out act owe, q' =>

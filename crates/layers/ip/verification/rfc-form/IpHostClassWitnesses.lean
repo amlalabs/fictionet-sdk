@@ -123,11 +123,12 @@ theorem r4_1_negative_valid_first_fragment_not_dropped :
     ¬ Step testCfg testCh initState (.recv4 frag4a .unicast .none) initState := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4a_input with hmis | hbig | hempty
+  · rcases hdrop frag4a_input with hmis | hbig | full | hempty
     · exact hmis frag4a_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4a frag4aHdr udp16Payload; decide +kernel)
+    · exact full.1.1 rfl
     · exact frag4a_data hempty.1
   · exact forbidden trivial
 
@@ -138,11 +139,12 @@ theorem r4_1_negative_joining_fragment_not_dropped :
       { q4aInit with slots := 1 } := by
   intro step
   rcases step.left with ⟨_, _, _, hdrop⟩ | ⟨forbidden, _⟩
-  · rcases hdrop frag4b_input with hmis | hbig | hempty
+  · rcases hdrop frag4b_input with hmis | hbig | full | hempty
     · exact hmis frag4b_aligned
     · exact absurd hbig (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4b).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4b frag4bHdr udp16Payload; decide +kernel)
+    · exact full.1.1 rfl
     · exact frag4b_data hempty.1
   · exact forbidden trivial
 
@@ -150,6 +152,9 @@ theorem r4_1_negative_joining_fragment_not_dropped :
 theorem r4_1_positive_fragment_taken :
     ∃ q', Step testCfg testCh initState (.frag4 0 frag4a .unicast) q' ∧ q'.reasm ≠ [] :=
   ⟨q4aInit, r3_c3_positive_2frag_udp4_complete.1, by simp [q4aInit]⟩
+
+/-- The frame ends a message. -/
+theorem one_message : endsMessage dummyFrame = true := by decide +kernel
 
 /-! ## a completed slot is held, and never expires -/
 
@@ -184,24 +189,40 @@ theorem r4_2_negative_completed_slot_never_expires :
   subst hr
   exact hnf ⟨16, _, finished_r4ab⟩
 
-/-- The frame ends a message. -/
-theorem one_message : endsMessage dummyFrame = true := by decide +kernel
+/-- The slot a lone last fragment `frag4b` opens at `now`: no fragment zero, so
+the slot can only end by expiring, and quietly. -/
+def rB (now : Nat) : Reassembly :=
+  { first := now, deadline := now + 60000, fragments := [piece4 frag4b], last := some 16, zero := none,
+    abandoned := false }
 
-/-- A host with its reply ring full (one message owed, room for one). -/
-def qFull4 : State := { q4aInit with owed := [dummyFrame], ring := 1 }
+theorem rB_open (now : Nat) : ¬ ∃ n z, Finished (rB now) n z := by
+  rintro ⟨n, z, _, _, hz⟩
+  cases hz
 
-/-- `qFull4` after the slot expired with nothing owed. -/
-def qExp4 : State := { initState with owed := [dummyFrame], ring := 1 }
+theorem timeout_rB (now : Nat) :
+    (rB now).deadline = now + 60000 := rfl
 
-/-- Positive: a slot still missing a fragment expires at its deadline (here
-silently, since the ring is full). -/
+/-- A host with a free slot opens one for the last fragment, at any time. -/
+theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0.reasm = [])
+    (hroom : q0.waiting = 0) :
+    Step testCfg testCh q0 (.frag4 now frag4b .unicast)
+      { q0 with reasm := [(Host.key4 frag4b, rB now)] } := by
+  have hnf := rB_open now
+  refine ⟨hheld, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
+    frag4b_input.right.right.left, frag4b_input.right.right.right,
+    ⟨frag4b_aligned, frag4b_data⟩, rB now, Or.inl ⟨?_, ⟨.inl hroom, by simp [hre]⟩, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+  · intro r hr
+    simp [hre] at hr
+  · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
+  · simp [hre, State.keep]
+
+/-- Positive: a slot still missing a fragment expires at its deadline (here silently, since the missing one is
+fragment zero). -/
 theorem r4_2_positive_incomplete_slot_expires :
-    Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) qExp4 := by
-  refine ⟨r4a, by simp [qFull4, q4aInit],
-    ⟨source4 frag4a, destination4 frag4a, v4Protocol frag4a, v4Identification frag4a, rfl⟩,
-    le_of_eq timeout_r4a, r4a_open,
-    Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl (by simp [qFull4, State.messages, one_message])))⟩, ?_⟩
-  simp [qFull4, qExp4, q4aInit, initState]
+    Step testCfg testCh { initState with reasm := [(Host.key4 frag4b, rB 0)] }
+      (.expireReasm4 60000 (Host.key4 frag4b) []) initState :=
+  ⟨rB 0, by simp, ⟨source4 frag4b, destination4 frag4b, v4Protocol frag4b, v4Identification frag4b, rfl⟩,
+    le_of_eq (timeout_rB 0), rB_open 0, Or.inl ⟨rfl, Or.inl rfl⟩, by simp [initState]⟩
 
 /-! ## a fragment after the timeout does not join the old slot -/
 
@@ -219,30 +240,14 @@ theorem r4_3_positive_fragment_before_deadline_joins :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld :=
   r4_2_positive_completed_slot_held
 
-/-- The slot a fragment opens at 120000 ms. -/
-def rFresh4b : Reassembly :=
-  { first := 120000, deadline := 180000, fragments := [piece4 frag4b], last := some 16, zero := none,
-    abandoned := false }
-
 /-- Positive: once the slot expired, the same late fragment opens a fresh
 slot that starts at its own arrival time, 120000 ms. -/
 theorem r4_3_positive_late_fragment_opens_fresh_slot :
-    Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) qExp4 ∧
-    ∃ q', Step testCfg testCh qExp4 (.frag4 120000 frag4b .unicast) q' ∧
-      ∃ r, q'.reasm = [(Host.key4 frag4a, r)] ∧ r.first = 120000 := by
-  refine ⟨r4_2_positive_incomplete_slot_expires,
-    { qExp4 with reasm := [(Host.key4 frag4b, rFresh4b)] }, ?_,
-    rFresh4b, by simp [key4_frag4b], rfl⟩
-  have hnf : ¬ ∃ n z, Finished rFresh4b n z := by
-    rintro ⟨n, z, _, _, hz⟩
-    cases hz
-  refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
-    frag4b_input.right.right.left, frag4b_input.right.right.right,
-    ⟨frag4b_aligned, frag4b_data⟩, rFresh4b, Or.inl ⟨?_, by simp [qExp4, initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
-  · intro r hr
-    simp [qExp4, initState] at hr
-  · simp [rFresh4b, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
-  · simp [qExp4, initState, State.keep]
+    Step testCfg testCh { initState with reasm := [(Host.key4 frag4b, rB 0)] }
+      (.expireReasm4 60000 (Host.key4 frag4b) []) initState ∧
+    ∃ q', Step testCfg testCh initState (.frag4 120000 frag4b .unicast) q' ∧
+      ∃ r, q'.reasm = [(Host.key4 frag4b, r)] ∧ r.first = 120000 :=
+  ⟨r4_2_positive_incomplete_slot_expires, _, frag4b_opens 120000 initState rfl rfl rfl, rB 120000, rfl, rfl⟩
 
 /-! ## IPv6 completion and expiry -/
 
@@ -374,7 +379,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot_v6 :
       rintro ⟨n, z, _, _, hz⟩
       cases hz
     obtain ⟨hwf, had, hwalk, hq⟩ := icmp6Frag1_input
-    refine ⟨rfl, hwf, had, hwalk, hq, rFresh6b, Or.inl ⟨?_, by simp [initState], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
+    refine ⟨rfl, hwf, had, hwalk, hq, rFresh6b, Or.inl ⟨?_, ⟨.inl rfl, by simp [initState]⟩, ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
     · intro r hr
       simp [initState] at hr
     · simp [rFresh6b, icmp6Frag1_more, icmp6Frag1_finish, icmp6Frag1_not_zero]; simp [timeout]
@@ -608,17 +613,15 @@ theorem te4_first_hop :
   unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel
 
 /-- `expireReasm4` with nothing owed is for a slot whose Time Exceeded would not
-go: here the host has room in its ring (4, nothing owed) and the Time Exceeded is
-allowed and routable, so it must be owed. -/
-theorem expire4_nothing_owed_negative_with_ring_room :
-    ¬ ∃ q', Step testCfg testCh q4aInit (.expireReasm4 60000 (Host.key4 frag4a) []) q' := by
+go: here the Time Exceeded is allowed and routable, so it must be owed. -/
+private theorem expire4_owes {q : State} (table : q.reasm = q4aInit.reasm) (paths : q.paths = q4aInit.paths) :
+    ¬ ∃ q', Step testCfg testCh q (.expireReasm4 60000 (Host.key4 frag4a) []) q' := by
   rintro ⟨q', r, hmem, _, _, _, hcase, _⟩
-  have hr : r = r4a := by simpa [q4aInit] using hmem
+  have hr : r = r4a := by simpa [table, q4aInit] using hmem
   subst hr
-  rcases hcase with ⟨_, hA | hB | hC | ⟨z, hz, hcases⟩⟩ | ⟨hne, _⟩
+  rcases hcase with ⟨_, hA | hB | ⟨z, hz, hcases⟩⟩ | ⟨hne, _⟩
   · simp [r4a, zeroIf4_frag4a] at hA
   · simp [r4a] at hB
-  · simp [q4aInit, initState, State.messages] at hC
   · have hzz : z = zA := by
       have h0 : r4a.zero = some zA := zeroIf4_frag4a
       rw [h0] at hz
@@ -630,28 +633,21 @@ theorem expire4_nothing_owed_negative_with_ring_room :
     · exact te4_not_directed_broadcast hdb
     · exact te4_owed_about habout
     · obtain ⟨hop, hhop⟩ := te4_first_hop
-      exact hall te4Out te4X te4_response ⟨hop, hhop⟩
+      exact hall te4Out te4X te4_response ⟨hop, paths ▸ hhop⟩
   · exact hne rfl
 
-/-- `expireReasm4` with nothing owed: positive, when the ring is full. -/
-theorem expire4_nothing_owed_positive_ring_full :
-    Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) qExp4 :=
-  r4_2_positive_incomplete_slot_expires
+theorem expire4_nothing_owed_negative_with_ring_room :
+    ¬ ∃ q', Step testCfg testCh q4aInit (.expireReasm4 60000 (Host.key4 frag4a) []) q' := expire4_owes rfl rfl
+
+/-- A host whose ring is full: one message owed, room for one. -/
+def qFull4 : State := { q4aInit with owed := [dummyFrame], ring := 1 }
+
+/-- Nor is it left out when the ring is full: it waits. -/
+theorem expire4_nothing_owed_negative_ring_full : qFull4.ring ≤ qFull4.messages ∧
+    ¬ ∃ q', Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) q' :=
+  ⟨by decide +kernel, expire4_owes rfl rfl⟩
 
 /-! ## The deadline of `whole`'s `Finished` (`OnTimeLog`) -/
-
-/-- The slot a lone last fragment `frag4b` opens at `now`: no fragment zero, so
-the slot can only end by expiring, and quietly. -/
-def rB (now : Nat) : Reassembly :=
-  { first := now, deadline := now + 60000, fragments := [piece4 frag4b], last := some 16, zero := none,
-    abandoned := false }
-
-theorem rB_open (now : Nat) : ¬ ∃ n z, Finished (rB now) n z := by
-  rintro ⟨n, z, _, _, hz⟩
-  cases hz
-
-theorem timeout_rB (now : Nat) :
-    (rB now).deadline = now + 60000 := rfl
 
 theorem rB_ecn : ReassemblyEcn (rB 0).fragments 3 := by
   unfold ReassemblyEcn EcnReassembly rB piece4 frag4b frag4bHdr udp16Payload
@@ -659,19 +655,6 @@ theorem rB_ecn : ReassemblyEcn (rB 0).fragments 3 := by
 
 theorem initState_initial : initState.Initial :=
   ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl, rfl⟩
-
-/-- A host with a free slot opens one for the last fragment, at any time. -/
-theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0.reasm = []) :
-    Step testCfg testCh q0 (.frag4 now frag4b .unicast)
-      { q0 with reasm := [(Host.key4 frag4b, rB now)] } := by
-  have hnf := rB_open now
-  refine ⟨hheld, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
-    frag4b_input.right.right.left, frag4b_input.right.right.right,
-    ⟨frag4b_aligned, frag4b_data⟩, rB now, Or.inl ⟨?_, by simp [hre], ?_⟩, Or.inl ⟨hnf, ?_⟩⟩
-  · intro r hr
-    simp [hre] at hr
-  · simp [rB, frag4b_more, frag4b_finish, frag4b_not_zero]; simp [timeout, testCfg]; split <;> rfl
-  · simp [hre, State.keep]
 
 /-- What the first step of a run of `frag4b` at 0 leaves. -/
 theorem frag4b_first_inv {q0 q : State} (h0 : q0.Initial)
@@ -789,7 +772,7 @@ def dl : List Ev := [Ev.frag4 0 frag4b .unicast]
 theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl q :=
   ⟨{ initState with reasm := [(Host.key4 frag4b, rB 0)] },
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl rfl)⟩
 
 /-- Along any run that goes on from `dl` by events the host owns, at 60001 ms or
 later, and keeps every deadline, the slot is still there. -/
@@ -862,7 +845,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
   have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ testHosts.Start q₀) (HostStep testHosts testCh) dl
       { initState with reasm := [(Host.key4 frag4b, rB 0)] } :=
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl)
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl, rfl, rfl, rfl, rfl⟩) (frag4b_opens 0 initState rfl rfl rfl)
   refine ⟨extB, ?_, ?_, ?_⟩
   · intro e he
     simp only [extB, List.mem_singleton] at he
@@ -963,7 +946,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
 #print axioms deadline_positive_open_slot_recoverable_before_deadline
 #print axioms deadline_negative_open_slot_unrecoverable_after_deadline
 #print axioms expire4_nothing_owed_negative_with_ring_room
-#print axioms expire4_nothing_owed_positive_ring_full
+#print axioms expire4_nothing_owed_negative_ring_full
 #print axioms rerouted_positive_owed_moves_to_new_gateway
 #print axioms rerouted_negative_owed_moved_to_non_first_hop
 

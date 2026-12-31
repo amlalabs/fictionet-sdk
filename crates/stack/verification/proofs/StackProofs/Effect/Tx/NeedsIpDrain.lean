@@ -52,7 +52,7 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
       tx.Stack.needs_ip_drain m.mem im.mem s = ok true) ∧
     (0 < s.ip.host.want_wake.val →
       s.ip.host.want_wake.val ≤ s.last_now.val →
-      s.ip.host.icmp.len = 0#usize →
+      s.ip.host.reports.len = 0#usize ∧ s.ip.host.icmp.len = 0#usize →
       s.ip.host.routes4_len = 0#usize →
       s.ip.host.routes6_len = 0#usize →
       s.ip.reasm.earliest = core.num.U64.MAX →

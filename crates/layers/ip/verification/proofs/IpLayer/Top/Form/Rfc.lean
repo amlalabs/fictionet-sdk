@@ -90,9 +90,9 @@ def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨
             ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ now z)) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
+         (∃ z, r.zero = some z ∧ r.abandoned = false ∧
             cfg.local4 (destination4 z.header) = true ∧
             OrderedExpire4ReplyOk c₀ cfg st.tried4 st.routes6 st.q.paths now z owe)) ∧
         st' = { st with q := { st.q with
@@ -156,7 +156,7 @@ def ipNativeRoutedRfcAnyIds4 (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32
   let base := Machines.Rfc.ofSteps
     (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
     (IpNativeRoutedStep c₀)
-    (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
+    (fun st => st.q.owed = [] ∧ st.due = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
     (ipNativeRoutedBelow c₀) (ipNativeRoutedAbove c₀) (ipNativeRoutedUp c₀)
     (ipNativeRoutedDown c₀) (ipNativeRoutedTime c₀)
   { base with

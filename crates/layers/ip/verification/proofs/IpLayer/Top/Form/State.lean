@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.Form.Groups
 import IpLayer.Top.Form.Reported
 
 /-! The state of the RFC model of an IP host whose addresses, routes and settings change,
@@ -43,11 +44,13 @@ IPv6 addresses it has places for (fixed when it was made: no step changes it), a
 `Whole.State`. Each open reassembly keeps the deadline it was opened with
 (`Reassembly.deadline`), and each IPv4 identification row its own hold, so no older
 timeout is kept here. `default4` and `default6` are the places in `routes4` and `routes6` from which
-the default routes are tried. -/
+the default routes are tried, and `due` the joins and leaves whose report
+has not left, in order (`MulticastCall.reportedLast`). -/
 structure IpEvolvedState where
   anyIp : Bool
   groups4 : List U32
   groups6 : List U128
+  due : List MulticastCall
   timeout4 : U64
   gateway4 : U32
   addrs4 : List Cidr4

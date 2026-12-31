@@ -203,8 +203,8 @@ theorem always_refuted : ¬ WakesMeet always := by
     have reasm : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.reasm.earliest.val := lower.reassemblyLater
     have want : n.iface.core.stack.last_now.val < n.iface.core.stack.ip.host.want_wake.val := lower.resolutionLater
     obtain ⟨ip, ipRun, ipVal⟩ := IpLayerTop.wake_later (StackEffect.Tx.ipMem _)
-      (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) lower.icmpEmpty (by omega) (by omega)
-    obtain rfl := Library.ok_inj (lowerRun.symm.trans (StackEffect.lower_wake_idle linkRun ipRun lower.icmpEmpty))
+      (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) lower.owesNone (by omega) (by omega)
+    obtain rfl := Library.ok_inj (lowerRun.symm.trans (StackEffect.lower_wake_idle linkRun ipRun lower.owesNone.2))
     split <;> omega
   omega
 

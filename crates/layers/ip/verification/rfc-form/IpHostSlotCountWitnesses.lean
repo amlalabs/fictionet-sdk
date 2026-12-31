@@ -54,11 +54,13 @@ structure First (p : List UInt8) : Prop where
 theorem timeout_key4 (p : List UInt8) : timeout testCfg (Host.key4 p) = 60000 := by
   simp only [timeout, testCfg]; split <;> rfl
 
-theorem opens {q : State} {now : Nat} {p : List UInt8} (first : First p) (free : q.held = none)
+theorem waiting_none {q : State} (none_ : q.owed = []) : q.waiting = 0 := by simp [State.waiting, State.messages, none_]
+
+theorem opens {q : State} {now : Nat} {p : List UInt8} (first : First p) (free : q.held = none) (none_ : q.owed = [])
     (fresh : ∀ r, (Host.key4 p, r) ∉ q.reasm) (inTime : ∀ e ∈ q.reasm, now < e.2.deadline) :
     Step testCfg testCh q (.frag4 now p .unicast) (after q now p) :=
   ⟨free, first.input.1, ⟨first.input.2.1, trivial⟩, first.input.2.2.1, first.input.2.2.2, first.aligned, opened now p,
-    .inl ⟨fresh, fun _ => inTime, by simp [opened, first.more, timeout_key4]⟩, .inl ⟨not_finished_of_last_none _ rfl, rfl⟩⟩
+    .inl ⟨fresh, ⟨.inl (waiting_none none_), fun _ => inTime⟩, by simp [opened, first.more, timeout_key4]⟩, .inl ⟨not_finished_of_last_none _ rfl, rfl⟩⟩
 
 theorem opens_only {q q' : State} {now : Nat} {p : List UInt8} (first : First p)
     (fresh : ∀ r, (Host.key4 p, r) ∉ q.reasm) (step : Step testCfg testCh q (.frag4 now p .unicast) q') :
@@ -161,8 +163,8 @@ theorem takes_three {n : Nat} (places : 2 ≤ n) : RunsOf n arrivals (three { in
   have start : State.Initial { initState with slots := n } ∧ (hosts n).Start { initState with slots := n } :=
     ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by change 1 ≤ n; omega, Nat.le_succ 1, rfl, rfl, rfl, rfl⟩,
       rfl, rfl, rfl, rfl, rfl⟩
-  refine .snoc (log := [_, _]) (.snoc (log := [_]) (.snoc (log := []) (.nil start) (opens icmp4Frag0_first rfl ?_ ?_))
-    (opens frag4a_first rfl ?_ ?_)) (opens frag4c_first rfl ?_ ?_)
+  refine .snoc (log := [_, _]) (.snoc (log := [_]) (.snoc (log := []) (.nil start) (opens icmp4Frag0_first rfl rfl ?_ ?_))
+    (opens frag4a_first rfl rfl ?_ ?_)) (opens frag4c_first rfl rfl ?_ ?_)
   · simp [initState]
   · simp [initState]
   · change ∀ r, _ ∉ (one _).reasm
@@ -258,29 +260,31 @@ private theorem frag6a_no_error (e : Ipv6Error) : ¬ Ipv6HasError (protocolConfi
     · rw [walk] at h; cases h
 
 private theorem frag4_not_recv4 {p : List UInt8} {q q' : State} {out : Upward}
-    (inp : Frag4Input testCfg p .unicast testCh.timestampOption) (al : Aligned (piece4 p) ∧ (piece4 p).bytes ≠ [])
+    (none_ : q.owed = []) (inp : Frag4Input testCfg p .unicast testCh.timestampOption) (al : Aligned (piece4 p) ∧ (piece4 p).bytes ≠ [])
     (fit : ¬ BeyondReassemblyData4 testCfg q.reassembly_data4 (piece4 p).finish)
     (sr : SourceRouteAllowed4 testCh p) :
     ¬ Step testCfg testCh q (.recv4 p .unicast out) q' := by
   rintro ⟨⟨_, _, _, drop⟩ | ⟨bad, _⟩, _⟩
-  · rcases drop inp with unal | beyond | ⟨empty, _⟩
+  · rcases drop inp with unal | beyond | ⟨⟨waits, _⟩, _⟩ | ⟨empty, _⟩
     · exact unal al.1
     · exact fit beyond
+    · exact waits (waiting_none none_)
     · exact al.2 empty
   · exact bad sr
 
 private theorem frag6_not_recv6 {p : List UInt8} {q q' : State} {out : Upward}
-    (inp : Frag6Input testCfg p 40)
+    (none_ : q.owed = []) (inp : Frag6Input testCfg p 40)
     (hasData : (piece6 p (limit6 p) 40).bytes ≠ [])
     (short : 40 + (piece6 p (limit6 p) 40).finish ≤ 1500)
     (small : limit6 p < 2 ^ 32) :
     ¬ Step testCfg testCh q (.recv6 p false out) q' := by
   rintro ⟨⟨_, _, named⟩ | ⟨_, _, long⟩, _⟩
-  · rcases named 40 inp with empty_ | tooLong | narrow | ⟨_, lim, _⟩
+  · rcases named 40 inp with empty_ | tooLong | narrow | ⟨_, lim, _⟩ | ⟨⟨waits, _⟩, _⟩
     · exact hasData empty_
     · omega
     · exact absurd narrow (by decide)
     · cases lim
+    · exact waits (waiting_none none_)
   · omega
 
 private theorem frag6_not_icmp6 {p : List UInt8} {q q' : State} {now : Nat} {out : Upward}
@@ -318,7 +322,7 @@ theorem v4_free_place_must_keep {e : Ev} {q' : State}
     obtain ⟨rfl, rfl⟩ := arr
     change Step ((hosts 3).now { qTwo with slots := 3 }) testCh { qTwo with slots := 3 } (.recv4 frag4c .unicast out) q' at step
     rw [hosts_now rfl] at step
-    exact absurd step (frag4_not_recv4 frag4c_input ⟨frag4c_aligned, frag4c_data⟩
+    exact absurd step (frag4_not_recv4 rfl frag4c_input ⟨frag4c_aligned, frag4c_data⟩
       (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
@@ -374,7 +378,7 @@ theorem v6_free_place_must_keep {e : Ev} {q' : State}
     obtain ⟨rfl, rfl⟩ := arr
     change Step ((hosts 2).now qOne6) testCh qOne6 (.recv6 frag6a false out) q' at step
     rw [hosts_now rfl] at step
-    exact absurd step (frag6_not_recv6 frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
+    exact absurd step (frag6_not_recv6 rfl frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
       (by unfold limit6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel))
   | reject6 now p group err owe =>
     simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,
@@ -623,7 +627,7 @@ theorem v4_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n)
           obtain ⟨rfl, rfl⟩ := heB
           change Step ((hosts n).now a) testCh a (.recv4 frag4a .unicast out) b at hstep
           rw [hosts_now hSix] at hstep
-          exact absurd hstep (frag4_not_recv4 frag4a_first.input frag4a_first.aligned (by
+          exact absurd hstep (frag4_not_recv4 hOwed frag4a_first.input frag4a_first.aligned (by
             cases hda : a.reassembly_data4 with
             | none =>
               change ¬ (limit4 testCfg < 20 + (piece4 frag4a).finish)
@@ -720,7 +724,7 @@ theorem v6_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n) :
           obtain ⟨rfl, rfl⟩ := heB
           change Step ((hosts n).now a) testCh a (.recv6 frag6a false out) b at hstep
           rw [hosts_now hSix] at hstep
-          exact absurd hstep (frag6_not_recv6 frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
+          exact absurd hstep (frag6_not_recv6 hOwed frag6a_input frag6a_data.1 (by have := frag6a_data.2; omega)
             (by unfold limit6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel))
         | reject6 now p group err owe =>
           simp only [whole, Machines.Rfc.ofSteps, List.cons.injEq, and_true, Below.input.injEq,

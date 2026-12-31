@@ -106,8 +106,8 @@ def linkDestinations (ev : IpEvolvedEv) : List (List UInt8) :=
     | .request req => some req.destination
     | _ => none) ++
   match ev with
-  | .configuredOut _ f | .configuredOutUnsent f _ | .normal (.out _ f) | .normal (.outUnsent f _) | .routed (.out _ f) ..
-  | .routed (.outUnsent f _) .. | .taken (.out _ f) .. | .taken (.outUnsent f _) .. => frameDestinations f
+  | .configuredOut _ f | .configuredOutUnsent f _ | .groupOut _ _ f | .groupOutUnsent _ f _ | .normal (.out _ f)
+  | .normal (.outUnsent f _) | .routed (.out _ f) .. | .routed (.outUnsent f _) .. | .taken (.out _ f) .. | .taken (.outUnsent f _) .. => frameDestinations f
   | _ => []
 
 /-- No datagram to an address of the host is given to the link, but for the rest of one (`frameDestinations`). None is refused by

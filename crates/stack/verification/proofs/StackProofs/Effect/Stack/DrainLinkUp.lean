@@ -87,7 +87,7 @@ theorem drain_link_up_quiescent_rfc {m : LinkMemory} {U : Type} (UpperInst : Upp
     (hnow : s.last_now.val < s.link.due.val)
     (harp : s.last_now.val < s.link.arp_due.val)
     (howed : s.link.owed_len = 0#usize)
-    (hicmp : s.ip.host.icmp.len = 0#usize)
+    (owes : s.ip.host.reports.len = 0#usize ∧ s.ip.host.icmp.len = 0#usize)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     (hsix : s.ip.host.six.len.val ≤ 8)
@@ -193,7 +193,7 @@ theorem drain_link_up_quiescent_of_rel {m : LinkMemory} {U : Type} (UpperInst : 
     (hnow : s.last_now.val < s.link.due.val)
     (harp : s.last_now.val < s.link.arp_due.val)
     (howed : s.link.owed_len = 0#usize)
-    (hicmp : s.ip.host.icmp.len = 0#usize)
+    (owes : s.ip.host.reports.len = 0#usize ∧ s.ip.host.icmp.len = 0#usize)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     {H : FictionetSpec.Ip.Host.Whole.Hosts} {c₀ : fictionet_layer_ip.Config}

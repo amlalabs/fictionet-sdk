@@ -314,7 +314,7 @@ theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   intro meets
   obtain ⟨iface0, ss, start, _⟩ := some_exchange
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
-  obtain ⟨_, ready⟩ := reached.multicastReady
+  obtain ⟨_, ready⟩ := reached.reports
   let host : addresses.Address := .V4 (Array.repeat 4#usize 1#u8)
   have run := meets.2.2.1.joinGroup Lo ⟨ok⟩ { iface := { core := iface0 }, sockets := ss } host
   simp only [anyGroup, Std.bind_ok, host] at run
@@ -323,11 +323,9 @@ theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   | false => cases (Library.ok_pair_inj told).1
   | true =>
   obtain ⟨_, took, _⟩ := StackEffect.interface_join_group4_iff.mp ran
-  obtain ⟨_, receipt, _⟩ := multicast_call_receipt (call := .join4 _) ready took
-  have group : FictionetSpec.Ip.igmpReportableGroup (number4 (Array.repeat 4#usize 1#u8)).bv := by
-    cases receipt with
-    | ringFull _ groups => exact groups.1.reportable
-    | queued _ groups => exact groups.1.reportable
+  have refused := (group_call_ran (call := .join4 _) ready took).1.refused
+  have group : FictionetSpec.Ip.igmpReportableGroup (number4 (Array.repeat 4#usize 1#u8)).bv :=
+    not_not.mp fun no => Bool.true_eq_false.mp (refused.mpr (.inl no))
   have multicast : (number4 (Array.repeat 4#usize 1#u8)).bv.toNat / 2 ^ 28 = 14 := group.1
   revert multicast
   decide

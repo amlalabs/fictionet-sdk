@@ -352,12 +352,15 @@ def JoinsAndLeaves (v6 : Bool) (group : Nat) : Prop :=
 
 /-- Why a join or a leave answers false: it is no such group, the host is in as many groups of the
 family as it has places for, or it was not in the one it should leave; and an IPv6 group is on no link
-under 1280 octets, where IPv6 does not run (RFC 8200 5). -/
-def GroupRefused (s : Settings) (joined : List (Bool × Nat)) : MulticastCall → Prop
+under 1280 octets, where IPv6 does not run (RFC 8200 5). A join is refused too while every place for a report of
+the family is spoken for, by a group joined or by one left whose report has not gone, `r` being the records before the call. -/
+def GroupRefused (s : Settings) (r : Records) (joined : List (Bool × Nat)) : MulticastCall → Prop
   | .join4 group => ¬ JoinsAndLeaves false group.val ∨
-      ((false, group.val) ∉ joined ∧ 8 ≤ (joined.filter fun x => !x.1).length)
+      ((false, group.val) ∉ joined ∧ (8 ≤ (joined.filter fun x => !x.1).length ∨ IpNow s r fun st =>
+        group ∉ leaving4 st.due ∧ 16 ≤ (joined.filter fun x => !x.1).length + (leaving4 st.due).length))
   | .join6 group => ¬ JoinsAndLeaves true group.val ∨ s.mtu.val < 1280 ∨
-      ((true, group.val) ∉ joined ∧ 8 ≤ (joined.filter fun x => x.1).length)
+      ((true, group.val) ∉ joined ∧ (8 ≤ (joined.filter fun x => x.1).length ∨ IpNow s r fun st =>
+        group ∉ leaving6 st.due ∧ 16 ≤ (joined.filter fun x => x.1).length + (leaving6 st.due).length))
   | .leave4 group => (false, group.val) ∉ joined
   | .leave6 group => (true, group.val) ∉ joined
 
@@ -435,7 +438,7 @@ structure SettingsAsked (s : Settings) (g : Program) (r : Records) (step : Step)
   groups : ∀ change answer, (change, answer) ∈ groupsIn more.ipLog → step.call = .group change answer
   joined : ∀ change answer, step.call = .group change answer →
     (groupsIn more.ipLog = [(change, answer)] ∨ (answer = false ∧ groupsIn more.ipLog = [])) ∧
-      (answer = false ↔ GroupRefused s g.groups change)
+      (answer = false ↔ GroupRefused s r g.groups change)
   commits : ∀ change, .evolved (.commit change) ∈ more.ipLog → CommitAsked step.addressing change
   anyIp : ∀ on reading, .evolved (.setting (.anyIp on reading)) ∈ more.ipLog → step.call = .anyIp on
   timeout : ∀ ms answer, .evolved (.setting (.timeout ms answer)) ∈ more.ipLog →
@@ -649,6 +652,9 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   ipMtu : s.ip.mtu.val = s.mtu.val
   /-- An estimate of a path's MTU is tried again after ten minutes (RFC 1191 6.3, RFC 8201 5.3). -/
   expiry : s.ip.path_mtu_expiry_ms = (600000#u64, 600000#u64)
+  /-- IP has as many places for ICMP replies and errors as the program asked for: those it was given, but for the four
+  that wait for the Time Exceeded of the datagrams in reassembly. -/
+  messages : (_root_.Link.Calls.placesOf p.ip.messagesRef start.ipArenas.messages).length = s.messages + 4
   /-- The hardware address is the one asked for, and Link draws a reachable time between a half and
   one and a half of 30 s (RFC 4861 6.3.2). It has as many places for notices as the program gave. -/
   link : ∃ (address : Std.Array U8 6#usize) (reachable : Nat), s.link = linkSettings s.medium address s.mtu.val reachable

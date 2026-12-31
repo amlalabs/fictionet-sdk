@@ -31,7 +31,7 @@ theorem ipEvolvedStart_alike {ctor : Whole.State → Prop} {a b : IpEvolvedState
     (first : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor a) (second : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor b) :
     TableAlike a b :=
   ⟨first.2.2.2.2.2.2.2.1.1.trans second.2.2.2.2.2.2.2.1.1.symm,
-    first.1.2.2.2.2.2.1.trans second.1.2.2.2.2.2.1.symm⟩
+    first.1.2.2.2.2.2.2.1.trans second.1.2.2.2.2.2.2.1.symm⟩
 
 theorem IpEvolvedStep.move {st st' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c₀ st ev st') :
     IpEvolvedMove c₀ st ev st' := by
@@ -88,6 +88,8 @@ theorem IpEvolvedMove.keeps_table {st st' : IpEvolvedState} {ev : IpEvolvedEv}
       exact ⟨Whole.step_six ((Whole.hostStep_iff id).1 step), rfl⟩
   | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
+  | groupOut => obtain ⟨_, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
+  | groupOutUnsent => obtain ⟨_, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
 
 /-- Of two states alike, a move of the one is a step if the other takes the same event as a step. -/
@@ -177,7 +179,7 @@ theorem ipNativeRouted_finished_iff {log : List IpNativeRoutedEv}
     (allowed : (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Allowed log) :
     (ipNativeRoutedRfcAnyIds4 c₀ e4₀ g4 g6 six₀).Finished log ↔
       (∃ st, IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ log st ∧
-        st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none) ∧
+        st.q.owed = [] ∧ st.due = [] ∧ st.q.reasm = [] ∧ st.q.held = none) ∧
       ∀ pre e post st t, log = pre ++ e :: post → IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ pre st →
         ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue t := by
   refine and_congr (exists_congr fun st =>

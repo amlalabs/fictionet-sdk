@@ -228,14 +228,28 @@ def GroupMessage (c₀ : Config) (st : IpHost) (call : MulticastCall) (f : Stack
     | .join6 g => v6 fun source target => Mld2JoinReport source target g.bv
     | .leave6 g => v6 fun source target => Mld2LeaveReport source target g.bv
 
-/-- The group tables after a call, on a link of `mtu` octets. An IPv6 group is joined only on a link
+/-- The group tables after a call, on a link of `mtu` octets, with the reports `due` before it. An IPv6 group is joined only on a link
 that carries IPv6: "IPv6 requires that every link in the Internet have an MTU of 1280 octets or
 greater" (RFC 8200 5). -/
-def GroupTables (mtu : Usize) (old4 : List U32) (old6 : List U128) (ok : Bool) (new4 : List U32)
+def GroupTables (mtu : Usize) (due : List MulticastCall) (old4 : List U32) (old6 : List U128) (ok : Bool) (new4 : List U32)
     (new6 : List U128) : MulticastCall → Prop
   | .join6 group =>
-      GroupJoin (1280 ≤ mtu.val ∧ mldReportableGroup group.bv) group 8 old6 ok new6 ∧ new4 = old4
-  | call => call.Tables mtu old4 old6 ok new4 new6
+      GroupJoin (1280 ≤ mtu.val ∧ mldReportableGroup group.bv) group 8 (leaving6 due) old6 ok new6 ∧ new4 = old4
+  | call => call.Tables mtu due old4 old6 ok new4 new6
+
+/-- The report of `call`, the first still due, leaves (`sent`), or the link refuses it: made now, from an address the host may send
+from and to a first hop of its path. It waits for no place in the ring of owed messages. -/
+def GroupReported (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (call : MulticastCall) (f : StackBoundary.Frame)
+    (sent : Bool) (st' : IpHost) : Prop :=
+  now = st.clock ∧ ∃ rest added, st.due = call :: rest ∧ GroupMessage c₀ st call f ∧ st.SourceKept c₀ pick st.clock f ∧
+    st.FirstHopAt c₀ pick st.clock (frameKey f) f.nextHop ∧ (sent = true → f.bytes.length ≤ c₀.mtu.val) ∧
+    Recorded4 c₀ st now f sent added ∧
+    st' = { st with
+      due := rest
+      q := { st.q with
+        sent4 := st.q.sent4 ++ added
+        sent6 := if sent && (frameKey f).ipv6 then st.q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)]
+          else st.q.sent6 } }
 
 /-- What each call does. -/
 def IpCallStep (c₀ : Config) (pick : RoutePick) (st : IpHost) : IpCallEv → IpHost → Prop
@@ -249,10 +263,8 @@ def IpCallStep (c₀ : Config) (pick : RoutePick) (st : IpHost) : IpCallEv → I
         st' = { st₁ with anyIp := on, picked, q := { st₁.q with owed } }
   | .loopback on, st' => st' = { st with q := { st.q with loopback := on } }
   | .group call ok, st' =>
-      ∃ groups4 groups6 new, GroupTables c₀.mtu st.groups4 st.groups6 ok groups4 groups6 call ∧
-        (new = [] ↔ ok = false ∨ st.q.ring ≤ st.q.messages) ∧ new.length ≤ 1 ∧
-        (∀ f ∈ new, GroupMessage c₀ st call f) ∧ Owes c₀ pick st st' new ∧
-        st' = { st with groups4, groups6, picked := st'.picked, q := { st.q with owed := st.q.owed ++ new } }
+      ∃ groups4 groups6, GroupTables c₀.mtu st.due st.groups4 st.groups6 ok groups4 groups6 call ∧
+        st' = { st with groups4, groups6, due := if ok then call.reportedLast st.due else st.due }
   | .timeout ms ok, st' =>
       (ok = true ↔ ms.val ≠ 0 ∧ ms.val ≤ (2 ^ 64 - 1) / 2) ∧
         st' = if ok then { st with timeout4 := ms, q := { st.q with timeout4 := ms.val } } else st

@@ -57,7 +57,8 @@ def Dropped6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
 /-- The only reasons to drop a fragment that `.frag6` could take; its Fragment header is at `position`. -/
 def FragDrop6 (cfg : HostConfig) (q : State) (p : List UInt8) (position : Nat) : Prop :=
   let g := piece6 p (limit6 p) position
-  g.bytes = [] ∨ 128 < position ∨ (room6 cfg q < g.finish ∧ 1500 < 40 + g.finish)
+  g.bytes = [] ∨ 128 < position ∨ (room6 cfg q < g.finish ∧ 1500 < 40 + g.finish) ∨
+    Unplaced q (.v6 (source6 p) (destination6 p) (fragId p position))
 
 /-- A Next Header the host does not recognize, where a message can point to it. AH and ESP are such: the host has no IPsec. It tells the
 source: "it should discard the packet and send an ICMP Parameter Problem message to the source of the packet" (RFC 8200 4). Linux does

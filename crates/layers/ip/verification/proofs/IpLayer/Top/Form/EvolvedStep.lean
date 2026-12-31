@@ -23,7 +23,8 @@ the layer's boundaries, and the state after it (`IpEvolvedStep`):
    the joined groups or the IPv4 reassembly timeout (`IpSettingStep`);
 4. `.configuredOut` / `.configuredOutUnsent`: native `Ip.emit` / `Ip.unsent` over both
    legacy IPv4 and static-route-queued owed ICMP frames, the fragments of one datagram
-   by one next hop (`Whole.SameWay`);
+   by one next hop (`Whole.SameWay`). `.groupOut` / `.groupOutUnsent`: the first report of a group still due
+   leaves, made for the addresses held now (`IpEvolvedState.ReportsFirst`), or the link refuses it;
 5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies at their
    own deadlines,
    silently freeing stale entries whose destination is no longer local (`local4 = false`)
@@ -67,6 +68,8 @@ inductive IpEvolvedEv where
   | setting (ev : IpSettingEv)
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
   | configuredOutUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
+  | groupOut (now : Nat) (call : MulticastCall) (f : StackBoundary.Frame)
+  | groupOutUnsent (call : MulticastCall) (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   | configuredExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | configuredReconfig6 (ev : Whole.Ev) (e6' : Addresses6) (gw6' : U128) (now6 : U64)
       (six' : Whole.Six)
@@ -79,35 +82,35 @@ private abbrev refWhole (c₀ : Config) :
 def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _
   | .configuredReconfig6 ev _ _ _ _ => (refWhole c₀).below ev
-  | .configuredOutUnsent _ why => [.unsent why]
-  | .commit .. | .setting .. | .configuredOut .. | .configuredExpire4 .. => []
+  | .configuredOutUnsent _ why | .groupOutUnsent _ _ why => [.unsent why]
+  | .commit .. | .setting .. | .configuredOut .. | .groupOut .. | .configuredExpire4 .. => []
 
 def ipEvolvedAbove (c₀ : Config) : IpEvolvedEv → List Whole.FromTransport
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).above ev
   | .setting (.timeout ms ok) => (refWhole c₀).above (.setReassemblyTimeout ms.val ok)
   | .commit .. | .setting (.anyIp ..) | .setting (.group ..) | .configuredOut .. | .configuredOutUnsent ..
-  | .configuredExpire4 .. | .configuredReconfig6 .. => []
+  | .groupOut .. | .groupOutUnsent .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedUp (c₀ : Config) : IpEvolvedEv → List Whole.Up
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).up ev
   | .setting (.timeout ms ok) => (refWhole c₀).up (.setReassemblyTimeout ms.val ok)
   | .commit .. | .setting (.anyIp ..) | .setting (.group ..) | .configuredOut .. | .configuredOutUnsent ..
-  | .configuredExpire4 .. | .configuredReconfig6 .. => []
+  | .groupOut .. | .groupOutUnsent .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedDown (c₀ : Config) : IpEvolvedEv → List Whole.Down
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).down ev
-  | .configuredOut _ f => [.frame f]
-  | .configuredOutUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
+  | .configuredOut _ f | .groupOut _ _ f => [.frame f]
+  | .configuredOutUnsent f _ | .groupOutUnsent _ f _ => [.request f.nextHop f.bytes.length f.tos]
   | .commit .. | .setting .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _ =>
       (refWhole c₀).time ev
-  | .configuredOut now _ | .configuredExpire4 now _ _ => some now
-  | .commit .. | .setting .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
+  | .configuredOut now _ | .groupOut now _ _ | .configuredExpire4 now _ _ => some now
+  | .commit .. | .setting .. | .configuredOutUnsent .. | .groupOutUnsent .. | .configuredReconfig6 .. => none
 
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
 start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table of
@@ -115,7 +118,7 @@ start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: th
 addresses and for datagrams in reassembly. Its clock stands at 0 until an event brings a time. -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
-  (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
+  (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧ st.due = [] ∧
     st.timeout4 = c₀.reassembly_timeout_ms ∧ st.places6 = six₀.places ∧ st.q.aged = 0) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.default4 = 0 ∧ st.routes6 = [] ∧ st.default6 = 0 ∧
   Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table six₀.slots).Start st.q ∧ ctor st.q
@@ -151,6 +154,13 @@ gone around. There are 64 counters; which one a datagram draws from is the keyed
 (`rfc/ip/DEVIATIONS.md`, "IPv4 Identification repeats once a counter wraps"). -/
 abbrev countedIds4 (c₀ : Config) : IdRule4 :=
   Ipv4IdentificationCounted (EndpointsProofs.ipv4IdCounter (EndpointsProofs.foldKey c₀.ipv4_id_key) 64)
+
+/-- The report of `call` is the first still due, `f` is the frame it leaves in, from the addresses held now, and `rest` are the
+others. It is made when it leaves, as Linux makes it when its timer runs (`igmpv3_send_cr`, `mld_send_cr`), so a change of
+addresses before that loses none. -/
+def IpEvolvedState.ReportsFirst (st : IpEvolvedState) (call : MulticastCall) (f : StackBoundary.Frame)
+    (rest : List MulticastCall) : Prop :=
+  st.due = call :: rest ∧ ∃ addrs6 : List Cidr6, st.q.six.held = addrs6.map cidr6Of ∧ f = call.frameFrom st.addrs4 addrs6
 
 /-- What each event does to the host, grounded 1-to-1 in native IP operations. Of a report of the
 link it says what follows from the IPv6 table after it, not which table that is. Of the IPv4 Identifications it says
@@ -224,14 +234,22 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
   | .configuredOutUnsent f _, st' =>
       ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
         st' = { st with q := { st.q with owed := rest.dropWhile Whole.laterFragment } }
+  | .groupOut _ call f, st' =>
+      let is6 := decide (byteAt f.bytes 0 / 16 = 6)
+      ∃ rest, st.ReportsFirst call f rest ∧ f.bytes.length ≤ c₀.mtu.val ∧
+        st' = { st with
+          due := rest
+          q := { st.q with
+            sent6 := if is6 then st.q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] else st.q.sent6 } }
+  | .groupOutUnsent call f _, st' => ∃ rest, st.ReportsFirst call f rest ∧ st' = { st with due := rest }
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
+         (∃ z, r.zero = some z ∧ r.abandoned = false ∧
             cfg.local4 (destination4 z.header) = true ∧
             Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
         st' = { st with q := { st.q with

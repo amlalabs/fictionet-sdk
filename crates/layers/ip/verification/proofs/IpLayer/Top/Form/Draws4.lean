@@ -4,7 +4,8 @@ import RfcFormIpHostDraws4
 /-! The IPv4 Identifications the routed host drew, read off its steps, and its rules with a rule over them
 (`ipNativeRoutedRfcIds4`): `ipNativeRoutedRfc` has the rule of the host's own counters.
 
-A datagram a transport sends draws its Identification as it leaves. An ICMP or IGMP message draws one as it becomes owed: it may
+A datagram a transport sends draws its Identification as it leaves, and so does the report of a group, which is made then. An ICMP
+message draws one as it becomes owed: it may
 leave later, beside datagrams that drew after it, or never. So the rule is asked of what was drawn, as `Whole.StepDraws4` does,
 and not of the list of what left. The record (`Whole.Draws4`) stands beside the state and says nothing the step does not: no part
 of it is chosen. -/
@@ -33,9 +34,9 @@ noncomputable def IpEvolvedState.draws4 (c₀ : Config) (st : IpEvolvedState) (e
       let base := st.settings c₀
       kept ((change.view base (change.redirect base ⟨st.gateway4, st.addrs4, st.tried4⟩)).recheckBoth change.clock)
   | .setting (.anyIp on reading) => kept ((reading.view c₀ st on).recheckBoth reading.clock)
-  | .setting (.group change) => a.owe ipChoices (change.bornIn st).toList
-  | .setting (.timeout ..) => a
+  | .setting (.group ..) | .setting (.timeout ..) | .groupOutUnsent .. => a
   | .configuredOut now f => a.out ((owedDatagram4 ipChoices f).toList.map fun d => (now, (st.hostConfig c₀).mdl, d))
+  | .groupOut now _ f => a.send ((owedDatagram4 ipChoices f).toList.map fun d => (now, (st.hostConfig c₀).mdl, d))
   | .configuredOutUnsent .. => { a with waiting := a.waiting.drop (st.q.owed.length - st'.q.owed.length) }
   | .configuredExpire4 _ _ owe => a.owe ipChoices owe
   | .configuredReconfig6 _ e6' gw6' now6 _ => kept ((st.reconfigView c₀ e6' gw6').recheck .V6 now6)
@@ -81,7 +82,7 @@ def ipNativeRoutedRfcIds4 (keeps : IdRule4) (c₀ : Config) (e4₀ : List Cidr4)
   { base with
     Allowed := fun log => ∃ p, runs log p
     Finished := fun log =>
-      (∃ p, runs log p ∧ p.1.q.owed = [] ∧ p.1.q.reasm = [] ∧ p.1.q.held = none) ∧
+      (∃ p, runs log p ∧ p.1.q.owed = [] ∧ p.1.due = [] ∧ p.1.q.reasm = [] ∧ p.1.q.held = none) ∧
       ∀ pre e post p t, log = pre ++ e :: post → runs pre p → ipNativeRoutedTime c₀ e = some t → ¬ p.1.q.Overdue t
     controlOnly := fun log b => ∀ p, runs log p → p.1.ControlOnlyAt c₀ (base.latest log) b }
 

@@ -83,7 +83,7 @@ theorem frag4c_opens (slots : Nat) :
     Step testCfg testCh { qTwo with slots } (.frag4 5 frag4c .unicast)
       { qTwo with slots, reasm := { qTwo with slots }.keep (Host.key4 frag4c) r4c } := by
   obtain ⟨well, clean, addressed, part⟩ := frag4c_input
-  refine ⟨rfl, well, ⟨clean, trivial⟩, addressed, part, ⟨frag4c_aligned, frag4c_data⟩, r4c, .inl ⟨fun r there => ?_, fun _ e there => ?_, ?_⟩,
+  refine ⟨rfl, well, ⟨clean, trivial⟩, addressed, part, ⟨frag4c_aligned, frag4c_data⟩, r4c, .inl ⟨fun r there => ?_, ⟨.inl (by simp [State.waiting, State.messages, qTwo, initState]), fun _ e there => ?_⟩, ?_⟩,
     .inl ⟨not_finished_of_last_none r4c rfl, rfl⟩⟩
   · simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
   · simp only [qTwo, List.mem_cons, List.not_mem_nil, or_false] at there
@@ -107,7 +107,7 @@ theorem newer_not_given_up (now : Nat) (r : Reassembly) :
 
 theorem ends_before (now : Nat) (due : rIcmp4a.deadline ≤ now) :
     ¬ ∃ q', Step testCfg testCh qTwo (.frag4 now frag4c .unicast) q' := by
-  rintro ⟨q', _, _, _, _, _, _, r', ⟨_, in_time, _⟩ | ⟨r, there, _⟩, _⟩
+  rintro ⟨q', _, _, _, _, _, _, r', ⟨_, ⟨_, in_time⟩, _⟩ | ⟨r, there, _⟩, _⟩
   · exact Nat.not_lt.mpr due (in_time (by simp [qTwo]) (Host.key4 icmp4Frag0, rIcmp4a) (by simp [qTwo]))
   · simp [qTwo, key4_frag4c_ne_icmp, key4_frag4c_ne_frag4a] at there
 
@@ -126,11 +126,12 @@ theorem not_dropped :
     ¬ Step testCfg testCh qTwo (.recv4 frag4c .unicast .none) qTwo := by
   intro step
   rcases step.left with ⟨_, _, _, drop⟩ | ⟨forbidden, _⟩
-  · rcases drop frag4c_input with unaligned | beyond | ⟨empty, _⟩
+  · rcases drop frag4c_input with unaligned | beyond | ⟨⟨waits, _⟩, _⟩ | ⟨empty, _⟩
     · exact unaligned frag4c_aligned
     · exact absurd beyond (by
         change ¬ (limit4 testCfg < 20 + (piece4 frag4c).finish)
         unfold limit4 testCfg piece4 Fragment.finish frag4c frag4cHdr udp16Payload; decide +kernel)
+    · exact waits (by simp [State.waiting, State.messages, qTwo, initState])
     · exact frag4c_data empty
   · exact forbidden trivial
 

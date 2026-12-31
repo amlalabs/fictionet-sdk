@@ -24,16 +24,16 @@ def EndError4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (k : Key) (z : Ze
     Carries4Reply (min wide.mtu4 (st.q.paths.sendLimit wide (key4Datagram out))) out owe ∧
     ∀ f ∈ owe, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧ st.SourceKept c₀ pick st.clock f ∧ st.FirstHopAt c₀ pick st.clock (frameKey f) f.nextHop
 
-/-- The reassembly `k` ends at `now`, the clock moved: with the error, when there is room for one and one may
-be sent; in silence only when no first fragment came, the reassembly was given up, the ring is full, the
+/-- The reassembly `k` ends at `now`, the clock moved: with the error, when one may be sent, the ring full or not
+(`Whole.State.waiting`); in silence only when no first fragment came, the reassembly was given up, the
 source is the host itself, the destination is the host's no more, or no error may be sent about it. -/
 def ReassemblyEnds4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (k : Key)
     (owe : List StackBoundary.Frame) (st' : IpHost) : Prop :=
   now = st.clock ∧ ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧ r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-    ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.messages ∨ ∃ z, r.zero = some z ∧
+    ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧
         (st.refusesSource4 c₀ (.recv4 z.invoking .unicast .none) = true ∨
           ¬ st.SendsFrom4 c₀ pick st.clock (destination4 z.header) ∨ ¬ ∃ fs, EndError4 c₀ pick st k z fs))) ∨
-     (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.messages < st.q.ring ∧
+     (∃ z, r.zero = some z ∧ r.abandoned = false ∧
         st.SendsFrom4 c₀ pick st.clock (destination4 z.header) ∧ EndError4 c₀ pick st k z owe)) ∧
     st' = { st with
       picked := st.picked ++ owe.map fun _ => some st.clock
@@ -47,7 +47,7 @@ theorem reassemblyEnds4_owes {c₀ : Config} {pick : RoutePick} {st st' : IpHost
     {owe : List StackBoundary.Frame} (step : ReassemblyEnds4 c₀ pick st now k owe st') : Owes c₀ pick st st' owe := by
   obtain ⟨_, r, _, _, _, _, kind, rfl⟩ := step
   refine ⟨rfl, rfl, ?_⟩
-  rcases kind with ⟨rfl, _⟩ | ⟨z, _, _, _, _, _, _, _, out, x, _, _, each⟩
+  rcases kind with ⟨rfl, _⟩ | ⟨z, _, _, _, _, _, _, out, x, _, _, each⟩
   · exact fun _ mem => by cases mem
   · exact fun f mem => (each f mem).2.2
 

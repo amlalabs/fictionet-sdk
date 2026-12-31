@@ -2,6 +2,7 @@ import StackProofs.Acceptance.FixedMemory
 import StackProofs.Acceptance.WrongRuns
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Lemmas.VecTcpRows
+import StackProofs.Top.Control.ReportsDue
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 
 /-! # Wrong answers
@@ -238,9 +239,11 @@ theorem refusesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : 
   obtain ⟨_, _, _, _, _, before, _, _, _, shown, _, _⟩ := Replay.last (steps := []) replay
   obtain ⟨rfl, rfl⟩ := replay_nil before
   have called : refusesGroups a.call = .group (.join4 3758162177#u32) false := congrArg refusesGroups isA.said
-  rcases (shown.settings.joined _ _ called).2.mp rfl with no | ⟨_, many⟩
+  rcases (shown.settings.joined _ _ called).2.mp rfl with no | ⟨-, many | ⟨_, run, -, many⟩⟩
   · exact no (by unfold JoinsAndLeaves; decide)
   · simp at many
+  · rw [run.due] at many
+    exact absurd (show 16 ≤ 0 from many) (by decide)
 
 /-! ## Wrong answers on an opened connection -/
 

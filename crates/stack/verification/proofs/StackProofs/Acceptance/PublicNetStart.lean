@@ -38,9 +38,9 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   udpEntries : p.UE
   ifaceNew : iface.InterfaceOf.new p.link.mem p.ip.mem p.driver linkArenas ipArenas address linkSources ports ipv4Ids packetBytes device now =
     ok (some fresh, state.dev)
-  /-- IP has as many places for ICMP messages as the program asked for, four at least: the builder refuses fewer,
-  so every network it makes has them (`NetAccept.Builds.waiting`). -/
-  waiting : 4 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ipArenas.messages).length
+  /-- IP has as many places for ICMP messages as the program asked for, four at least, and four more for the Time Exceeded of
+  each reassembly: the builder refuses fewer, so every network it makes has them (`NetAccept.Builds.waiting`). -/
+  waiting : 8 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ipArenas.messages).length
   limited : iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem fresh receiveLimit = ok state.ifaceState
   tcpNew : fictionet_layer_tcp.Tcp.new p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
     ok (some tcpFresh)

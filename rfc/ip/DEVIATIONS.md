@@ -8,6 +8,13 @@
   whose first fragment came first. No ICMP message goes about the datagram given
   up. Linux gives none up: it drops new fragments, but only once its queues hold
   4 MiB (`ipfrag_high_thresh`).
+  The Time Exceeded of a reassembly that ended while every place for an owed
+  message was taken keeps one of the slots until a place is free, and is never
+  given up. Only while such a message has a slot and the others are in use, no
+  datagram is given up either: the fragments of a new one are dropped, as Linux
+  drops them (`inet_frag_find`: `if (!high_thresh || frag_mem_limit(fqdir) >
+  high_thresh) return NULL;`). As soon as no such message waits, a new datagram
+  takes the slot of the oldest again.
 - **RFC 1122 section 3.3.2** Specifies the minimum datagram size a host
   must be able to reassemble and discusses memory used by reassembly. It does
   not say what to do when that memory is used up.
@@ -84,7 +91,8 @@
   arrives whose datagram has no reassembly (then every expired one ends, of
   both families, whether or not a slot is free), or at the next poll. It is
   discarded, and its Time Exceeded is queued then if fragment zero had come.
-  The message is lost when the queue has no room for it.
+  When every place for an owed message is taken, it waits behind them and is not
+  lost.
 - **RFC 1122 section 3.3.2** "If this timeout expires, the
   partially-reassembled datagram MUST be discarded and an ICMP Time Exceeded
   message sent to the source host (if fragment zero has been received)."
@@ -137,10 +145,11 @@
 
 ## An ICMPv6 error that has no place, no first hop or no source is not sent
 
-- **Does** The host owes no ICMPv6 error, Time Exceeded for a reassembly
-  included, in three cases: every place for an owed ICMP message is taken,
-  there is no first hop to the source of the packet, or the host holds no
-  IPv6 address to send from. A reassembly still ends at its deadline.
+- **Does** The host owes no ICMPv6 error in three cases: every place for an
+  owed ICMP message is taken, there is no first hop to the source of the packet,
+  or the host holds no IPv6 address to send from. The first is no reason for a
+  Time Exceeded about a reassembly, which waits for a place. A reassembly still
+  ends at its deadline.
 - **RFC 8200 section 4.5** "If the first fragment (i.e., the one with a
   Fragment Offset of zero) has been received, an ICMP Time Exceeded --
   Fragment Reassembly Time Exceeded message should be sent to the source of
@@ -148,6 +157,23 @@
 - **Kind** Adds a limit.
 - **Why** The memory for owed messages is fixed, and a message with no first
   hop or no source address cannot be sent.
+- **Goes away** No.
+
+## A join is refused while too many reports of groups wait
+
+- **Does** The report of a join or a leave goes at the next poll in which the
+  device has room, made for the addresses held then. A later join or leave of
+  the same group takes its place. The host is in at most 8 groups of a family,
+  and has places for 16 reports of it. A join is refused when the groups joined
+  and the groups left whose report has not gone already need all 16.
+- **RFC 2236 section 3** "When a host joins a multicast group, it should
+  immediately transmit an unsolicited Version 2 Membership Report for that
+  group". RFC 3810 section 6.1 asks for a State Change Report.
+- **Kind** Adds a limit.
+- **Why** The memory for reports is fixed, and no report that is due is lost.
+  Linux keeps one record for a group too (`igmpv3_del_delrec`,
+  `mld_del_delrec`), makes the report when it sends it, and refuses a join past
+  `igmp_max_memberships`; it allocates the record of a leave.
 - **Goes away** No.
 
 ## A partial IPv4 fragment overlap discards the datagram
@@ -491,11 +517,17 @@
 ## A host with as many ICMP messages owed as it keeps owes no more
 
 - **Does** The host keeps at most as many ICMP messages that have not left yet
-  as the program chose, 16 by default and 4 at least. Echo Replies, errors and
-  group reports of both families count together. A message keeps its place while
-  the link looks for the address of its next hop, up to 3 seconds when that hop
-  does not answer. An Echo Request that comes while every place is taken gets no
-  reply, and an error is not sent.
+  as the program chose, 16 by default and 4 at least. Echo Replies and errors of
+  both families count together. A message keeps its place while the link looks
+  for the address of its next hop, up to 3 seconds when that hop does not answer.
+  An Echo Request that comes while every place is taken gets no reply, also when
+  the requests before it came in the same poll, and an error about a packet is
+  not sent. That holds for a packet of the host's own as well: the socket that
+  sent a datagram to a port of this host that no socket has open is not told. Two
+  kinds of message are not lost then: the Time Exceeded of a reassembly waits
+  behind the others, in a place of its own, and the report of a group takes no
+  place. While every place is taken and the device takes no frame, the error of a
+  datagram that could not be sent waits for a poll in which the device takes one.
 - **RFC 1122 section 3.2.2.6** "Every host MUST implement an ICMP Echo server
   function that receives Echo Requests and sends corresponding Echo Replies."
   **RFC 4443 section 4.2** "Every node MUST implement an ICMPv6 Echo responder

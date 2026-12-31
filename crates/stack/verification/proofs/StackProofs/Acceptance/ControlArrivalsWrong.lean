@@ -209,10 +209,10 @@ theorem step_keeps_others {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev
     exact .inl (List.mem_filter.mpr ⟨there, decide_eq_true apart⟩)
   case frag4 =>
     obtain ⟨_, _, _, _, _, _, _, opens, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
-      exact keep_others there apart fun new => opens.elim (·.2.1) fun ⟨r, h, _⟩ => absurd h (new r)
+      exact keep_others there apart fun new => opens.elim (·.2.1.2) fun ⟨r, h, _⟩ => absurd h (new r)
   case frag6 =>
     obtain ⟨_, _, _, _, _, _, opens, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := step <;>
-      exact keep_others there apart fun new => opens.elim (·.2.1) fun ⟨r, h, _⟩ => absurd h (new r)
+      exact keep_others there apart fun new => opens.elim (·.2.1.2) fun ⟨r, h, _⟩ => absurd h (new r)
 
 /-- When a fragment arrives, every reassembly of another datagram whose deadline is still to come stays as it is, but one: when every
 place is taken, none by a reassembly past its deadline, the oldest gives way to a new datagram. -/

@@ -4,8 +4,8 @@ import LayerIpAcceptance.Runs.Host
 again, and when they leave.
 
 Choices of the host that no RFC sentence makes: a message with no first hop is not owed; one owed
-goes by the hop found when it was owed or last checked; no error is sent when the ring of owed
-messages is full, about a frame sent as a link multicast, or over the rate of errors
+goes by the hop found when it was owed or last checked; no error about a packet is sent when the ring of
+owed messages is full (that of a reassembly which ends waits, `Whole.State.waiting`), about a frame sent as a link multicast, or over the rate of errors
 (RFC 4443 2.4 (f) asks for the limit for ICMPv6 only). -/
 
 open Aeneas Aeneas.Std
@@ -74,13 +74,17 @@ theorem handedBack4_answers {c₀ : Config} {pick : RoutePick} {st : IpHost} {no
   · exact absurd room (Nat.not_lt.mpr h)
   · exact h hop
 
-/-- The IPv6 packet `p` owes no error: one is forbidden (`exception`: RFC 4443 2.4 (e.3)'s for an option), the limit is reached, the
-ring is full, there is no first hop to its source, or the host holds no address to send from. -/
-def Quiet6 (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8) (group exception : Bool) : Prop :=
+/-- No error may go about the IPv6 packet `p`: one is forbidden (`exception`: RFC 4443 2.4 (e.3)'s for an option), the limit is
+reached, there is no first hop to its source, or the host holds no address to send from. -/
+def NoError6 (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8) (group exception : Bool) : Prop :=
   let cfg := st.hostConfig c₀
   Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ exception ∨ OverLimit st.clock st.q.errors6 ∨
-    st.q.ring ≤ st.q.messages ∨ (¬ ∃ hop, st.FirstHopAt c₀ pick st.clock ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
+    (¬ ∃ hop, st.FirstHopAt c₀ pick st.clock ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
     ¬ ∃ a, (nodeAddresses cfg).ownUnicast a
+
+/-- The IPv6 packet `p` owes no error: none may go, or the ring is full. -/
+def Quiet6 (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8) (group exception : Bool) : Prop :=
+  NoError6 c₀ pick st p group exception ∨ st.q.ring ≤ st.q.messages
 
 /-- The errors this host sends no message about: those whose report is silent, and an extension header or an option past its end. -/
 def Unreported6 (e : Ipv6Error) : Prop :=
@@ -91,10 +95,10 @@ def excepted6 : Ipv6Error → Bool
   | .optionUnrecognized _ action => action == 2
   | _ => false
 
-/-- The event's ICMPv6 error is owed exactly when no reason for silence holds. -/
+/-- The event's ICMPv6 error is owed exactly when no reason for silence holds. For the end of a reassembly a full ring is none. -/
 def Due6 (c₀ : Config) (pick : RoutePick) (st : IpHost) : Whole.Ev → Prop
   | .expireReasm6 _ k owe => ∀ r, (k, r) ∈ st.q.reasm →
-      (owe = none ↔ r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧ Quiet6 c₀ pick st z.invoking z.linkGroup false)
+      (owe = none ↔ r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧ NoError6 c₀ pick st z.invoking z.linkGroup false)
   | .reject6 _ p group e owe | .completeReasmReject6 _ _ p group e owe =>
       (owe = none ↔ Unreported6 e ∨ Quiet6 c₀ pick st p group (excepted6 e))
   | _ => True
@@ -102,7 +106,7 @@ def Due6 (c₀ : Config) (pick : RoutePick) (st : IpHost) : Whole.Ev → Prop
 /-- A host that never answers does not pass: the end of a reassembly whose first fragment came owes the error. -/
 theorem due6_answers {c₀ : Config} {pick : RoutePick} {st : IpHost} {now : Nat} {k : Key} {r : Reassembly} {z : Zero}
     {owe : Option StackBoundary.Frame} (due : Due6 c₀ pick st (.expireReasm6 now k owe)) (mem : (k, r) ∈ st.q.reasm)
-    (first : r.zero = some z) (whole : r.abandoned = false) (may : ¬ Quiet6 c₀ pick st z.invoking z.linkGroup false) :
+    (first : r.zero = some z) (whole : r.abandoned = false) (may : ¬ NoError6 c₀ pick st z.invoking z.linkGroup false) :
     owe ≠ none := by
   intro none
   rcases (due r mem).mp none with h | h | ⟨z', h, quiet⟩
@@ -135,7 +139,7 @@ def ClockMoved (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (st'
 
 /-- The step from `st` to `st'` leaves the messages `new` owed, last: each from an address the host
 may send from and to a first hop of its path, found now. This is the hop of every answer, of the
-error for a datagram a transport handed back (`HandBack4`, `HandBack6`) and of a group's report. -/
+error for a datagram a transport handed back (`HandBack4`, `HandBack6`). -/
 def Owes (c₀ : Config) (pick : RoutePick) (st st' : IpHost) (new : List StackBoundary.Frame) : Prop :=
   st'.q.owed = st.q.owed ++ new ∧ st'.picked = st.picked ++ new.map (fun _ => some st.clock) ∧
   ∀ f ∈ new, st.SourceKept c₀ pick st.clock f ∧ st.FirstHopAt c₀ pick st.clock (frameKey f) f.nextHop
@@ -169,10 +173,20 @@ def RecheckedAll (c₀ : Config) (pick : RoutePick) (st : IpHost) (which : Bool 
     Rechecked c₀ pick st which false (owed.dropWhile laterFragment) (picked.drop rest.length) fs' cs' ∧ owed' = fs ++ fs' ∧ picked'
         = cs ++ cs'
 
+/-- `added` is what the list of IPv4 datagrams sent gains when the frame `f` goes at `now` (`sent`): the datagram, when it is IPv4.
+One that may not be fragmented is no longer than the path takes. The rule on its Identification is asked of the draws (`StepDraws4`). -/
+abbrev Recorded4 (c₀ : Config) (st : IpHost) (now : Nat) (f : StackBoundary.Frame) (sent : Bool)
+    (added : List (Nat × Nat × Ipv4Datagram)) : Prop :=
+  let cfg := st.hostConfig c₀
+  if sent && !(frameKey f).ipv6 then ∃ d, ipv4Meaning f.bytes false ipChoices.timestampOption = some d ∧
+      added = (if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []) ∧
+      (d.header.df = true → f.bytes.length ≤ st.q.pmtu4.limit cfg.mtu4 d.header.dst)
+    else added = []
+
 /-- The first message owed leaves (`sent`), or the link refuses it: by the first hop its path had at
 the clock that hop was found (`IpHost.picked`), from an address the host may send from now. A later fragment goes by the hop of the
 one before it (`Whole.SameWay`), and a fragment that is refused takes the rest of its datagram with it. An IPv4 datagram that is
-sent is recorded; the rule on its Identification is asked of the draws (`StepDraws4`). No entry is made for its hop. One that may
+sent is recorded (`Recorded4`); the rule on its Identification is asked of the draws (`StepDraws4`). No entry is made for its hop. One that may
 not be fragmented is no longer than the path is known to take (RFC 1191 3: "after receiving a Datagram Too Big message, a host MUST
 attempt to avoid eliciting more such messages"); `sendLimit` does not say it, since `discover4` is false for this host. -/
 def Leaves (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (f : StackBoundary.Frame)
@@ -186,10 +200,7 @@ def Leaves (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (f : Sta
       f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 cfg) (frameKey f)) ∧
     let left := if sent then rest else rest.dropWhile laterFragment
     ∃ added : List (Nat × Nat × Ipv4Datagram),
-    (if sent && !(frameKey f).ipv6 then ∃ d, ipv4Meaning f.bytes false ipChoices.timestampOption = some d ∧
-        added = (if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []) ∧
-        (d.header.df = true → f.bytes.length ≤ st.q.pmtu4.limit cfg.mtu4 d.header.dst)
-      else added = []) ∧
+    Recorded4 c₀ st now f sent added ∧
     st' = { st with
       picked := others.drop (rest.length - left.length)
       q := { st.q with

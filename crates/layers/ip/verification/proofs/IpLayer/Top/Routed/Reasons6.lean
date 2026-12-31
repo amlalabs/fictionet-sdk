@@ -52,22 +52,26 @@ def SmallSlot6 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   cfg.mtu6 < 1280 ∧ multicast6 (destination6 p) = true ∧ ∃ position field, walked cfg p = .fragment position field ∧
     Queueable cfg p (limit6 p) position ∧ room6 cfg q < (piece6 p (limit6 p) position).finish
 
-/-- The only reasons for no ICMPv6 error about the packet `p` that came at `now` (`group`: in a link multicast or
-broadcast frame): RFC 4443 2.4 (e) forbids it, the limit on the rate of errors (2.4 (f)), the ring of owed messages is
-full, there is no first hop to the source, or the host holds no address to send from. -/
-def QuietError6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : State) (now : Nat)
+/-- No ICMPv6 error may go about the packet `p` that came at `now` (`group`: in a link multicast or broadcast frame): RFC 4443
+2.4 (e) forbids it, the limit on the rate of errors (2.4 (f)), there is no first hop to the source, or the host holds no address
+to send from. -/
+def NoError6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : State) (now : Nat)
     (p : List UInt8) (group : Bool) : Prop :=
   Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ false ∨
     ¬ Icmp6RateLimited ipChoices.burst ipChoices.perSecond ((q.errors6 ++ [now]).map (· / ipChoices.tickMs)) ∨
-    q.ring ≤ q.messages ∨
     (¬ ∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths now ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
     ¬ ∃ a, (nodeAddresses cfg).ownUnicast a
 
+/-- The only reasons for no ICMPv6 error about the packet `p`: `NoError6`, or the ring of owed messages is full. -/
+def QuietError6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : State) (now : Nat)
+    (p : List UInt8) (group : Bool) : Prop :=
+  NoError6 cfg r4 r6 q now p group ∨ q.ring ≤ q.messages
+
 /-- Why no Time Exceeded goes about the reassembly `r` that ends at `now` (RFC 8200 4.5): its first fragment did not
-come, fragments overlapped, or one of `QuietError6`. -/
+come, fragments overlapped, or one of `NoError6`. A full ring is none: the message waits. -/
 def QuietEnd6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6) (q : State) (now : Nat)
     (r : Reassembly) : Prop :=
-  r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧ QuietError6 cfg r4 r6 q now z.invoking z.linkGroup
+  r.zero = none ∨ r.abandoned = true ∨ ∃ z, r.zero = some z ∧ NoError6 cfg r4 r6 q now z.invoking z.linkGroup
 
 /-- What the event `e` says of a packet or of a reassembly that ends holds of it, and silence has its reason. -/
 def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=

@@ -71,7 +71,7 @@ theorem r3_c1_positive_frag4_first :
     unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
   have hm : (piece4 frag4a).more = true := by
     unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
-  refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
+  refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
   simp [r4a, hm, timeout, testCfg]; split <;> rfl
 
 /-- Positive witness 2: a valid first IPv6 fragment transitions cleanly via
@@ -91,7 +91,7 @@ theorem r3_c1_positive_frag6_first :
     unfold Queueable Aligned testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
   have hm : (piece6 frag6a (limit6 frag6a) 40).more = true := by
     unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
-  refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
+  refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
   simp [r6a, hm, timeout, testCfg]
 
 /-- Negative witness 1: on the exact same first IPv4 fragment from a state
@@ -142,7 +142,7 @@ theorem r3_c2_positive_valid_frag6 :
     unfold Queueable Aligned testCfg frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
   have hm : (piece6 frag6a (limit6 frag6a) 40).more = true := by
     unfold piece6 frag6a peerIp6 hostIp6 udp16Payload; decide +kernel
-  refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
+  refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
   simp [r6a, hm, timeout, testCfg]
 
 /-- The counterexample: an unfragmented IPv6 TCP packet (Next Header = 6)
@@ -224,7 +224,7 @@ theorem r3_c3_positive_2frag_udp4_complete :
       unfold Aligned piece4 frag4a frag4aHdr udp16Payload; decide +kernel
     have hm : (piece4 frag4a).more = true := by
       unfold piece4 frag4a frag4aHdr udp16Payload; decide +kernel
-    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), (fun _ _ he => nomatch he), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
+    refine ⟨rfl, hwf, ⟨hcl, trivial⟩, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ⟨by decide, fun _ _ he => nomatch he⟩, ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
     simp [r4a, hm, timeout, testCfg]; split <;> rfl
   have hstep2 : Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
     have hwf : WellFormed4 frag4b := by

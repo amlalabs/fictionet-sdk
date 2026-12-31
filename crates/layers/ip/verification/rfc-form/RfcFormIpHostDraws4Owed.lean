@@ -105,7 +105,7 @@ theorem owed_recv4 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (l
     (h : HostStep H ch q (.recv4 p link out) q') : q'.owed = q.owed := by
   cases q
   cases q'
-  simp [HostStep, Step, Hosts.now, FragDrop4] at h
+  simp [HostStep, Step, Hosts.now, FragDrop4, Unplaced, State.taken, State.waiting, State.messages] at h
   grind
 
 theorem owed_recv6 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (group : Bool) (out : Upward)
