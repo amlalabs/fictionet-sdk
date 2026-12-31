@@ -2,12 +2,13 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Instant;
 
+use fictionet_difftest::dst::stack_name;
 use fictionet_difftest::link::Direction;
 use fictionet_difftest::monitor::Violation;
 use fictionet_difftest::run::Outcome;
 use fictionet_difftest::scenarios::{self, Scenario};
 use fictionet_difftest::suite::{
-    Cell, Options, Pairing, Ran, Turns, cell, closing, over_seeds, render, rounds,
+    Cell, Kind, Options, Pairing, Ran, Turns, cell, closing, over_seeds, render, rounds,
 };
 
 fn options(seeds: u64) -> Options {
@@ -205,10 +206,13 @@ fn the_command_ends_with_what_fictionet_did() {
 fn without_a_guest_the_last_line_says_what_was_compared() {
     let only = "rst-in-window-inexact";
     let (line, ran) = difftest(&["--part", "probes", "--only", only]);
-    assert_eq!(
-        line,
-        "Fictionet passed; only the runs in one process were made, against smol (there is no guest)"
-    );
+    // The probes run each stack this build has.
+    let stacks = Pairing::each_subject().into_iter().map(Pairing::subject);
+    let others = stacks.filter(|kind| *kind != Kind::Ours).map(stack_name);
+    let others = others.collect::<Vec<_>>().join(", ");
+    let what = "only the runs in one process were made";
+    let expected = format!("Fictionet passed; {what}, against {others} (there is no guest)");
+    assert_eq!(line, expected);
     assert!(ran.status.success());
 }
 
