@@ -393,14 +393,14 @@ namespace TcpLayerAcceptance
 #rfc_acceptance TcpLayerCalls.take_dispatch_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem,
     lawfulOwed, emptyRows_lawful, buffer_lawful, topHost, topHost, [], 0#usize, plainDatagram, unicastNetwork, sl [],
-    .Taken, 0#u8, 0#u64, .Dropped, rfl, rfl, fun _ h => absurd h (by simp), fun _ h => absurd h (by simp),
+    .Taken, 0#u8, 0#u64, 0#u32, .Dropped, rfl, rfl, fun _ h => absurd h (by simp), fun _ h => absurd h (by simp),
     fun _ h => absurd h (by simp),
     by decide +kernel,
     plain_syns_of, top_take_empty_dropped, trivial⟩)
-  (mutant Tcp.take := fun _ s _ _ _ _ _ => ok (.Closed, s))
+  (mutant Tcp.take := fun _ s _ _ _ _ _ _ => ok (.Closed, s))
   (refutes := fun claim => by
     have h := claim (mem := topMem) lawfulOwed emptyRows_lawful buffer_lawful topHost topHost [] 0#usize
-      plainDatagram unicastNetwork (sl []) .Taken 0#u8 0#u64 .Closed rfl rfl
+      plainDatagram unicastNetwork (sl []) .Taken 0#u8 0#u64 0#u32 .Closed rfl rfl
       (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp))
       (by decide +kernel)
       plain_syns_of rfl

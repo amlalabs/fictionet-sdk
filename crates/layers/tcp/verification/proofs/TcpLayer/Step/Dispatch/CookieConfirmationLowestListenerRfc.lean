@@ -6,7 +6,7 @@ import StorageLaws
 /-! # A cookie confirmation is seated in the listener that takes it
 
 RFC 4987 §3.6: the <ACK> that confirms a cookie rebuilds the connection's
-state into a TCB. `take_general` looks the segment up (`Tcp.find_for`) and,
+state into a TCB. `takeGeneral` looks the segment up (`Tcp.find_for`) and,
 on the row it finds, runs `open_cookie_listener` before the row takes the
 segment. With several passive OPENs listening on the port and no connection
 for the pair, `find_for` names the lowest row in LISTEN that awaits it and is
@@ -78,9 +78,8 @@ before every other row in LISTEN that awaits it (`r` bound to the segment's
 address and the other to none, or both alike and `i` lower), is looked up to row `i`
 (`Tcp.find_for`); and when it is a cookie confirmation on a host with a key
 (an <ACK> without SYN or RST that `cookie_of` reads a cookie from, over a
-route with room for a segment at the device MTU it is seated at: `mtu`, or
-with none the MTU `take_cookie_ack` stashed in `cookie_ack_mtu`, whose rebuilt <SYN> TCP would not ignore at
-IP's verdicts `syns`: RFC 9293 §3.9.2.3, MUST-57 and MUST-63),
+route with room for a segment at the device MTU `mtu` it is seated at, whose
+rebuilt <SYN> TCP would not ignore at IP's verdicts `syns`: RFC 9293 §3.9.2.3, MUST-57 and MUST-63),
 `open_cookie_listener` on that row seats it
 there: the row `r` accepts the rebuilt <SYN> with the cookie's MSS, announces
 its window, takes SEG.ACK-1 as its ISS, has its <SYN,ACK> sent, and is
@@ -109,7 +108,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
       s.cookies = some codec →
       sg.flags &&& ((arrive.SYN ||| arrive.ACK) ||| arrive.RST) = arrive.ACK →
       cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)) →
-      conn.device_mss ends.network (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok route →
+      conn.device_mss ends.network mtu = ok route →
       route ≠ 0#u64 →
       syn_ignored_at syns net = ok false → mapped_source net = ok false →
       fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s i net decoded sg syns now mtu = ok s' →
@@ -128,7 +127,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
             urgent := 0#u16,
             «at» := 0#usize,
             text := 0#usize,
-            stamps := none } ends now (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok accepted ∧
+            stamps := none } ends now mtu = ok accepted ∧
         user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst

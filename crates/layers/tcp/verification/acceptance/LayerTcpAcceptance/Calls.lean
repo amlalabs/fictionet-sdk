@@ -56,26 +56,26 @@ theorem buffer_lawful : Machines.Storage.SliceLawful asRef asMut :=
 
 
 theorem top_take_empty_dropped :
-    Tcp.take topMem topHost unicastNetwork (sl []) .Taken 0#u8 0#u64 = ok (.Dropped, topHost) := by
+    Tcp.take topMem topHost unicastNetwork (sl []) .Taken 0#u8 0#u64 0#u32 = ok (.Dropped, topHost) := by
   have clock : Tcp.step_clock topMem topHost 0#u64 = ok (0#u64, topHost) :=
     TcpLayerStepClock.step_clock_at_clock topMem rfl
   have decode : fictionet_proto_tcp.segment.decode_received unicastNetwork (sl []) = ok (.Err .TooShort) := by
     simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN_eq, sl]
-  have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (traffic := 0#u8) (.dropped clock decode)
-  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked topMem topHost 0#u64 unicastNetwork (sl []) .Taken 0#u8
+  have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (traffic := 0#u8) (mtu := 0#u32) (.dropped clock decode)
+  rw [← TcpLayerTakeGeneralLooked.general_unlooked topMem topHost 0#u64 unicastNetwork (sl []) .Taken 0#u8
     rfl] at general
   simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
 
 
 
 theorem take_empty_dropped :
-    Tcp.take testMem testHost v4 (sl []) .Taken 0#u8 0#u64 = ok (.Dropped, testHost) := by
+    Tcp.take testMem testHost v4 (sl []) .Taken 0#u8 0#u64 0#u32 = ok (.Dropped, testHost) := by
   have clock : Tcp.step_clock testMem testHost 0#u64 = ok (0#u64, testHost) :=
     TcpLayerStepClock.step_clock_at_clock testMem rfl
   have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
     simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN_eq, sl]
-  have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (traffic := 0#u8) (.dropped clock decode)
-  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked testMem testHost 0#u64 v4 (sl []) .Taken 0#u8
+  have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (traffic := 0#u8) (mtu := 0#u32) (.dropped clock decode)
+  rw [← TcpLayerTakeGeneralLooked.general_unlooked testMem testHost 0#u64 v4 (sl []) .Taken 0#u8
     rfl] at general
   simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
 

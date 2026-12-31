@@ -23,7 +23,7 @@ def HostReads (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) 
   (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
     (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
     HostRules (cfgOf secret).mmsSAtOpen log cs (cfgOf secret).dropListenSynFin
-      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩)
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR, cfg.diffserv⟩)
 
 /-- `HostCalls.UnmatchedIcmpOk` of a host with one configuration. -/
 def UnmatchedIcmpOk (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig)
