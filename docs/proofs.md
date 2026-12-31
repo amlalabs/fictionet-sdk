@@ -84,8 +84,12 @@ and poll early, late or not at all. After every call:
   is allowed by their RFCs, at the settings the program asked for, apart from the
   [departures](#the-rfc-rules-and-where-we-depart) we list.
 - **The packets are the real ones.** The frames that the RFC rules are checked
-  on are the ones the device gave and took in that call. An IPv4 packet on
-  Ethernet goes to the station that is its next hop.
+  on are the ones the device gave and took in that call. On Ethernet, an IPv4
+  packet from an address of the interface to a single host goes to a hardware
+  address that the program or an ARP packet gave for its next hop, not always the
+  latest one. This holds until an ICMP Redirect comes.
+  [NextHop.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/NextHop.lean)
+  says what the next hop is, and where broadcasts, groups and later fragments go.
 - **Nothing due is left undone.** A poll does all that is due, however late it
   comes. It leaves nothing ready to send, unless the device refused a frame.
 - **It asks to be woken in time.** `poll_at` and `poll_delay` name a time that
