@@ -4,6 +4,8 @@ public import FictionetPzCounted.byteorder_U16
 public import FictionetPzCounted.byteorder_U16_Insts_Fictionet_pzIntoWire2_to_wire
 public import FictionetPzCounted.byteorder_U16_get
 public import FictionetPzCounted.byteorder_U16_new
+public import FictionetPzCounted.byteorder_U32
 public import FictionetPzCounted.byteorder_U32_Insts_Fictionet_pzIntoWire4_to_wire
+public import FictionetPzCounted.byteorder_U32_get
 public import FictionetPzCounted.byteorder_U32_new
 public import FictionetPzCounted.split

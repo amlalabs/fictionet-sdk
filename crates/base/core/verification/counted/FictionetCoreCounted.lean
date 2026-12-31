@@ -35,7 +35,6 @@ public import FictionetCoreCounted.entropy_double_round
 public import FictionetCoreCounted.entropy_quarter_round
 public import FictionetCoreCounted.layer_call_time
 public import FictionetCoreCounted.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetCoreCounted.piece_Piece_impl_start
 public import FictionetCoreCounted.piece_Piece_is_empty
 public import FictionetCoreCounted.piece_Piece_len
 public import FictionetCoreCounted.piece_Piece_new
