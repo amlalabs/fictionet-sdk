@@ -4,11 +4,23 @@ use super::Page;
 use super::parts::icon;
 use crate::{host, no_address, serves};
 use alloc::borrow::ToOwned;
+use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use fictionet_web_app_common::escape;
+
+struct Markup<'a> {
+    site: &'a crate::Reddit,
+    links: BTreeMap<String, Target<'a>>,
+}
+
+#[derive(Clone, Copy)]
+struct Target<'a> {
+    url: &'a str,
+    title: Option<&'a str>,
+}
 
 /// How deep quotes, lists and marks can be nested in a text.
 const NESTED: usize = 6;
@@ -21,12 +33,48 @@ const ENDS: usize = 100;
 const ADDRESS: usize = 2_000;
 
 impl Page<'_> {
-    /// `text` as HTML: paragraphs, headings, lists, tables, quotes and code,
-    /// with [`Page::marks`] in them.
+    /// Collect reference links first so that the definition may follow the link.
     pub(super) fn markdown(&self, text: &str) -> String {
-        self.blocks(&text.lines().collect::<Vec<_>>(), 0)
+        let mut markup = Markup {
+            site: self.site,
+            links: BTreeMap::new(),
+        };
+        let mut lines: Vec<_> = text.lines().collect();
+        let mut in_code = None;
+        for line in &mut lines {
+            if let Some(open) = in_code {
+                if closes(line, open) {
+                    in_code = None;
+                }
+            } else if !line.starts_with("    ") {
+                in_code = fence(line.trim_start());
+                if let Some((label, url)) = line
+                    .trim()
+                    .strip_prefix('[')
+                    .and_then(|rest| rest.split_once("]:"))
+                    && !label.is_empty()
+                    && !label.contains(['[', ']'])
+                    && let Some(target) = target(url.trim())
+                {
+                    markup.links.entry(label.to_lowercase()).or_insert(target);
+                    *line = "";
+                }
+            }
+        }
+        markup.blocks(&lines, 0)
     }
 
+    /// One line, without reference definitions.
+    pub(super) fn marks(&self, text: &str) -> String {
+        Markup {
+            site: self.site,
+            links: BTreeMap::new(),
+        }
+        .marks(text)
+    }
+}
+
+impl Markup<'_> {
     fn blocks(&self, lines: &[&str], depth: usize) -> String {
         let mut html = String::new();
         let mut rest = lines;
@@ -39,8 +87,8 @@ impl Page<'_> {
             let bare = line.trim_start();
             let taken = if bare.is_empty() {
                 1
-            } else if is_fence(bare) {
-                let end = after.iter().position(|line| line.trim() == "```");
+            } else if let Some(open) = fence(bare).filter(|_| !line.starts_with("    ")) {
+                let end = after.iter().position(|line| closes(line, open));
                 let code = &after[..end.unwrap_or(after.len())];
                 html += &code_block(code.iter().copied());
                 (code.len() + 2).min(rest.len())
@@ -51,8 +99,8 @@ impl Page<'_> {
             } else if is_rule(bare) {
                 html += "<hr>";
                 1
-            } else if bare.starts_with('>') && depth < NESTED {
-                let count = run(&|line| line.trim_start().starts_with('>'));
+            } else if quote(bare) && depth < NESTED {
+                let count = run(&|line| quote(line.trim_start()));
                 let inner: Vec<_> = rest[..count]
                     .iter()
                     .map(|line| {
@@ -71,6 +119,17 @@ impl Page<'_> {
             } else if let Some((level, text)) = heading(bare) {
                 html.extend(["<", level, ">", &self.marks(text), "</", level, ">"]);
                 1
+            } else if let Some(level) = after.first().and_then(|line| underline(line)) {
+                html.extend([
+                    "<",
+                    level,
+                    ">",
+                    &self.marks(bare.trim_end()),
+                    "</",
+                    level,
+                    ">",
+                ]);
+                2
             } else if is_table(rest) {
                 let count = run(&|line| line.contains('|'));
                 html += &self.table(&rest[..count]);
@@ -81,14 +140,13 @@ impl Page<'_> {
                     let bare = line.trim_start();
                     bare.is_empty()
                         || is_table(&rest[at..])
-                        || is_fence(bare)
+                        || fence(bare).is_some()
                         || is_rule(bare)
-                        || (depth < NESTED && (bare.starts_with('>') || item(line).is_some()))
+                        || (depth < NESTED && (quote(bare) || item(line).is_some()))
                         || heading(bare).is_some()
                 });
                 let count = 1 + more.unwrap_or(after.len());
-                let lines: Vec<_> = rest[..count].iter().map(|line| line.trim()).collect();
-                html.extend(["<p>", &self.marks(&lines.join(" ")), "</p>"]);
+                html.extend(["<p>", &self.marks(&paragraph(&rest[..count])), "</p>"]);
                 count
             };
             rest = &rest[taken..];
@@ -112,12 +170,17 @@ impl Page<'_> {
     /// The table that `lines` are: the head, the line under it, and the rows.
     /// Every row is as wide as the head.
     fn table(&self, lines: &[&str]) -> String {
-        let width = cells(lines[0]).len();
+        let alignment = cells(lines[1]);
         let row = |line: &str, tag: &str| {
             let cells = cells(line).into_iter().chain(core::iter::repeat(""));
             let mut html = "<tr>".to_owned();
-            for cell in cells.take(width) {
-                html.extend(["<", tag, ">", &self.marks(cell), "</", tag, ">"]);
+            for (cell, marker) in cells.zip(&alignment) {
+                let align = match (marker.starts_with(':'), marker.ends_with(':')) {
+                    (true, true) => " class=\"center\"",
+                    (false, true) => " class=\"right\"",
+                    _ => "",
+                };
+                html.extend(["<", tag, align, ">", &self.marks(cell), "</", tag, ">"]);
             }
             html + "</tr>"
         };
@@ -130,7 +193,7 @@ impl Page<'_> {
 
     /// `text` on one line: bold, italics, code, links, and the names of
     /// communities and users that there are.
-    pub(super) fn marks(&self, text: &str) -> String {
+    fn marks(&self, text: &str) -> String {
         self.marked(text, 0, false)
     }
 
@@ -146,6 +209,19 @@ impl Page<'_> {
                     c.is_ascii_punctuation().then_some((shown, 2))
                 }),
                 '`' => Some(code(rest)),
+                '\n' => Some(("<br>".into(), 1)),
+                '&' => entity(rest),
+                '>' if depth < NESTED => spoiler(rest).map(|inside| {
+                    let shown = self.marked(inside, depth + 1, in_link);
+                    let html = format!(
+                        "<span class=\"spoiler-text\" tabindex=\"0\"><span>{shown}</span></span>"
+                    );
+                    (html, inside.len() + 4)
+                }),
+                '^' if depth < NESTED => superscript(rest).map(|(inside, len)| {
+                    let shown = self.marked(inside, depth + 1, in_link);
+                    (format!("<sup>{shown}</sup>"), len)
+                }),
                 '*' | '_' if depth < NESTED => {
                     let marked = |text: &str| self.marked(text, depth + 1, in_link);
                     stressed(rest, first, before, marked)
@@ -155,9 +231,7 @@ impl Page<'_> {
                     (format!("<del>{inner}</del>"), length)
                 }),
                 _ if in_link => None,
-                '[' => named_link(rest).map(|(shown, url, length)| {
-                    (link(url, &self.marked(shown, depth, true)), length)
-                }),
+                '[' => self.named_link(rest, depth),
                 'h' if !before.is_alphanumeric() => bare_link(rest),
                 '/' | 'r' | 'u' if !before.is_alphanumeric() && before != '/' => self.mention(rest),
                 _ => None,
@@ -171,6 +245,38 @@ impl Page<'_> {
             rest = &rest[length..];
         }
         html
+    }
+
+    fn named_link(&self, text: &str, depth: usize) -> Option<(String, usize)> {
+        let end = 1 + text[1..].find(['[', ']'])?;
+        let label = &text[1..end];
+        if label.is_empty() {
+            return None;
+        }
+        let after = text[end..].strip_prefix(']')?;
+        let (target, length) = if let Some(rest) = after.strip_prefix('(') {
+            let mut outside = outside_brackets();
+            let close = rest
+                .char_indices()
+                .take(ADDRESS)
+                .find(|&(_, c)| outside(c))?
+                .0;
+            (target(&rest[..close])?, close)
+        } else {
+            let rest = after.strip_prefix('[')?;
+            let key = &rest[..rest.find(['[', ']'])?];
+            if !rest[key.len()..].starts_with(']') {
+                return None;
+            }
+            let id = if key.is_empty() { label } else { key };
+            (*self.links.get(&id.to_lowercase())?, key.len())
+        };
+        let shown = self.marked(label, depth, true);
+        let mut html = link(target.url, &shown);
+        if let Some(title) = target.title {
+            html.insert_str(2, &format!(" title=\"{}\"", escape(title)));
+        }
+        Some((html, end + length + 3))
     }
 
     /// The name of a community or user at the start of `text`, like `r/all`,
@@ -284,17 +390,27 @@ fn cells(line: &str) -> Vec<&str> {
     cells
 }
 
-/// The text and the address of the link `[text](url)` at the start of `text`,
-/// and its length. An address can have brackets that it closes.
-fn named_link(text: &str) -> Option<(&str, &str, usize)> {
-    let end = 1 + text[1..].find(['[', ']'])?;
-    let url = text[end..].strip_prefix("](")?;
-    let mut outside = outside_brackets();
-    let mut letters = url.char_indices().take(ADDRESS);
-    let url = &url[..letters.find(|&(_, c)| outside(c))?.0];
+/// A link can name a local path or a web address, with an optional title.
+fn target(value: &str) -> Option<Target<'_>> {
+    if value.len() > ADDRESS {
+        return None;
+    }
+    let end = value.find(char::is_whitespace).unwrap_or(value.len());
+    let url = &value[..end];
     let path = url.starts_with('/') && !url.starts_with("//") && !url.contains(no_address);
-    let good = end > 1 && (path || host(url).is_some());
-    good.then(|| (&text[1..end], url, end + url.len() + 3))
+    if !path && host(url).is_none() {
+        return None;
+    }
+    let title = value[end..].trim();
+    let title = match title.chars().next() {
+        None => None,
+        Some(c @ ('"' | '\'' | '(')) => {
+            let end = if c == '(' { ')' } else { c };
+            Some(title[1..].strip_suffix(end)?)
+        }
+        _ => return None,
+    };
+    Some(Target { url, title })
 }
 
 /// Whether each letter of an address closes a bracket that it did not open.
@@ -340,11 +456,83 @@ fn code_block<'a>(lines: impl Iterator<Item = &'a str>) -> String {
     format!("<pre><code>{}</code></pre>", escape(&code.join("\n")))
 }
 
-/// Whether `line` starts a block of code. One with its end on the same line is
-/// code in a sentence.
-fn is_fence(line: &str) -> bool {
-    let after = line.strip_prefix("```");
-    after.is_some_and(|after| !after.contains('`'))
+/// A fence closes only at the same kind of mark, at least as long.
+fn fence(line: &str) -> Option<&str> {
+    let first = line.chars().next()?;
+    if !matches!(first, '`' | '~') {
+        return None;
+    }
+    let after = line.trim_start_matches(first);
+    let mark = &line[..line.len() - after.len()];
+    (mark.len() >= 3 && !after.contains(first)).then_some(mark)
+}
+
+fn closes(line: &str, open: &str) -> bool {
+    let line = line.trim();
+    line.starts_with(open) && line.bytes().all(|b| b == open.as_bytes()[0])
+}
+
+fn quote(line: &str) -> bool {
+    line.starts_with('>') && !line.starts_with(">!")
+}
+
+fn underline(line: &str) -> Option<&'static str> {
+    let line = line.trim();
+    let mark = line.chars().next()?;
+    let level = match mark {
+        '=' => "h1",
+        '-' => "h2",
+        _ => return None,
+    };
+    line.trim_matches(mark).is_empty().then_some(level)
+}
+
+fn paragraph(lines: &[&str]) -> String {
+    let mut out = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        let slashes = line.len() - line.trim_end_matches('\\').len();
+        if i + 1 == lines.len() {
+            out.push_str(line.trim());
+        } else if slashes % 2 == 1 {
+            out.push_str(line[..line.len() - 1].trim_start());
+            out.push('\n');
+        } else {
+            out.push_str(line.trim());
+            out.push(if line.ends_with("  ") { '\n' } else { ' ' });
+        }
+    }
+    out
+}
+
+/// Keep only a complete character reference. The browser resolves it as
+/// text. Code and attributes always go through the normal escaping.
+fn entity(text: &str) -> Option<(String, usize)> {
+    let end = text.bytes().take(34).position(|b| b == b';')?;
+    let name = &text[1..end];
+    let valid = if let Some(hex) = name.strip_prefix("#x").or_else(|| name.strip_prefix("#X")) {
+        !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    } else if let Some(decimal) = name.strip_prefix('#') {
+        !decimal.is_empty() && decimal.bytes().all(|b| b.is_ascii_digit())
+    } else {
+        !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric())
+    };
+    valid.then(|| (text[..=end].to_owned(), end + 1))
+}
+
+fn spoiler(text: &str) -> Option<&str> {
+    let (inside, _) = text.strip_prefix(">!")?.split_once("!<")?;
+    (!inside.is_empty()).then_some(inside)
+}
+
+fn superscript(text: &str) -> Option<(&str, usize)> {
+    let word = &text[1..];
+    if let Some(rest) = word.strip_prefix('(') {
+        let mut outside = outside_brackets();
+        let end = rest.find(&mut outside)?;
+        return (end > 0).then_some((&rest[..end], end + 3));
+    }
+    let end = word.find(char::is_whitespace).unwrap_or(word.len());
+    (end > 0).then_some((&word[..end], end + 1))
 }
 
 /// Whether `line` is a line across the text: three dashes, stars or

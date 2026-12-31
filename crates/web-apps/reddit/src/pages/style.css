@@ -546,6 +546,8 @@ dialog .end { margin-top: 24px; }
 .text h2 { font-size: 18px; }
 .text h3 { font-size: 16px; }
 .text strong { color: var(--strong); }
+.spoiler-text:not(:focus-within) { border-radius: 3px; background: currentColor; cursor: pointer; }
+.spoiler-text:not(:focus-within) > span { visibility: hidden; }
 .text code { padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--over); font: 12px/18px ui-monospace, "SF Mono", "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace; }
 .text pre { padding: 8px 12px; overflow: auto; border-radius: 8px; background: light-dark(#f2f4f5, #1c2226); }
 .text pre code { padding: 0; border: 0; background: none; overflow-wrap: normal; }
@@ -554,6 +556,8 @@ dialog .end { margin-top: 24px; }
 .text table { border-collapse: collapse; }
 .text :is(th, td) { padding: 4px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .text th { color: var(--strong); }
+.text .table .right { text-align: right; }
+.text .table .center { text-align: center; }
 .text blockquote { padding-left: 12px; border-left: 3px solid var(--thread); }
 
 /* Forms on a page of their own. */

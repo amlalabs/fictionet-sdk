@@ -339,8 +339,8 @@ fn markdown_is_shown() {
         ("> a\n> b", "<blockquote><p>a b</p></blockquote>"),
         (
             "so:\n| a | *b* |\n|---|:-:|\n| 1 | x \\| y |\n| 2 |\n\nc",
-            "<p>so:</p><div class=\"table\"><table><thead><tr><th>a</th><th><em>b</em></th></tr>\
-             </thead><tbody><tr><td>1</td><td>x | y</td></tr><tr><td>2</td><td></td></tr></tbody>\
+            "<p>so:</p><div class=\"table\"><table><thead><tr><th>a</th><th class=\"center\"><em>b</em></th></tr>\
+             </thead><tbody><tr><td>1</td><td class=\"center\">x | y</td></tr><tr><td>2</td><td class=\"center\"></td></tr></tbody>\
              </table></div><p>c</p>",
         ),
         ("**a `**` b**", "<strong>a <code>**</code> b</strong>"),
