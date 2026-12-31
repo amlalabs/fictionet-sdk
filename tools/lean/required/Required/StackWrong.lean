@@ -38,6 +38,7 @@ import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
 import StackProofs.Acceptance.WrongRefusal
+import StackProofs.Acceptance.WrongRoutes
 import StackProofs.Acceptance.WrongSilentHosts
 import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
@@ -141,6 +142,14 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.garbles_refuted
   StackAccept.givesTos_refuted
   StackAccept.wrongHop_refuted
+  StackAccept.WrongRoutes.one_default_right
+  StackAccept.WrongRoutes.dropped_default_refuted
+  StackAccept.WrongRoutes.dropped_default6_refuted
+  StackAccept.WrongRoutes.shorter_prefix_refuted
+  StackAccept.WrongRoutes.later_default_refuted
+  StackAccept.WrongRoutes.wrong_order_refuted
+  StackAccept.WrongRoutes.wrong_router_refuted
+  StackAccept.WrongRoutes.invented_router_refuted
   StackAccept.asksEight_refuted
   StackAccept.byOldRoute_refuted
   StackAccept.hidesGroups_refuted
