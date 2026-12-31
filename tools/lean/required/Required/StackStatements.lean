@@ -161,7 +161,7 @@ Link.Spec.Wire.NoVlan 10329353475694222933
 RfcFormIpCalls.Memory 2163122802196651065
 RfcFormIpHost 1198618158290772957
 RfcFormIpHost.Pmtu4 5740387523884133257
-RfcFormIpHost.State 11258133168737356027
+RfcFormIpHost.State 9635455515588433439
 RfcFormIpHostAnyIds4 6589161656846951900
 RfcFormIpHostDraws4 4265516986042010526
 RfcFormIpReading 3950177171607323430
@@ -208,16 +208,16 @@ StackProofs.Acceptance.PublicCall 16424677136740156163
 StackProofs.Acceptance.PublicNetStart 17894680348837277830
 StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
-StackProofs.Acceptance.Refused 12165021838257838630
+StackProofs.Acceptance.Refused 6755002845566299061
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 2261354561566555622
 StackProofs.Acceptance.SocketState 10787603833282656976
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 325070669062930476
-StackProofs.Acceptance.TellsCall 11209510526019445703
+StackProofs.Acceptance.TellsCall 4825645821124368759
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 11650403178839846197
+StackProofs.Acceptance.WholeStack 17566601821541329523
 StackProofs.Acceptance.Wire 4670576634485283001
 StackProofs.Top.Accept.Final 15102696995768552317
 StackProofs.Top.Accept.RunSteps 14051542398639163297
@@ -330,7 +330,7 @@ StackProofs.Acceptance.WholeStack 17378226603636700359
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -370,7 +370,7 @@ StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRecord 507138128020828351
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
