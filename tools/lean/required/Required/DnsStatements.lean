@@ -18,11 +18,13 @@ import DnsEngine.Top.Loaded.Handles
 import DnsEngine.Top.Loaded.Keeps
 import DnsEngine.Top.Loaded.Loads
 import DnsEngine.Top.Loaded.LoadsReturn
+import DnsEngine.Top.Loaded.Missing
 import DnsEngine.Top.Loaded.NothingOwed
 import DnsEngine.Top.Loaded.OutOfRoom
 import DnsEngine.Top.Loaded.Refused
 import DnsEngine.Top.Loaded.Refuses
 import DnsEngine.Top.Loaded.Replies
+import DnsEngine.Top.Loaded.Reports
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.ServesAnswers
 import DnsEngine.Top.Loaded.Stops
@@ -256,6 +258,26 @@ DnsEngine.Top.Loaded.Stream 17540618826458733533
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.RepliesToEveryQuery
+
+/--
+info: Dns.Spec.ProtoSpec 5865602726146273429
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 16677797097911267393
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 3520963274496034358
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Top.Loaded.Calls 3100631081704999159
+DnsEngine.Top.Loaded.Given 7930569157496128534
+DnsEngine.Top.Loaded.Loop 13513755914903842498
+DnsEngine.Top.Loaded.Reports 14114582798828147578
+DnsEngine.Top.Loaded.Stream 8051135524835805446
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.ReportsWhatIsMissing
 
 /--
 info: Dns.Spec.ProtoSpec 1439770830860714501
@@ -498,6 +520,28 @@ DnsEngine.Top.Loaded.Stream 17540618826458733533
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.engine_replies
+
+/--
+info: Dns.Spec.ProtoSpec 5865602726146273429
+Dns.Spec.ResponderData 9082540859877097434
+Dns.Spec.Run 16677797097911267393
+Dns.Spec.Satisfiable 6446909106094969995
+Dns.Spec.Wire 9617705930995756153
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Effect.Responder.Store.WriteData 12575606977834642237
+DnsEngine.Inv.Responder.Allowed 3520963274496034358
+DnsEngine.Inv.Responder.RecordRR 16276318781648085412
+DnsEngine.Inv.Responder.Run 9489336238960617290
+DnsEngine.Record.Responder.Arena 11832262712919782746
+DnsEngine.Top.Loaded.Calls 13432926123700852699
+DnsEngine.Top.Loaded.Given 7930569157496128534
+DnsEngine.Top.Loaded.Loop 13513755914903842498
+DnsEngine.Top.Loaded.Missing 12288543626159867082
+DnsEngine.Top.Loaded.Reports 14114582798828147578
+DnsEngine.Top.Loaded.Stream 8051135524835805446
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.engine_reports_what_is_missing
 
 /--
 info: Dns.Spec.ProtoSpec 1439770830860714501
