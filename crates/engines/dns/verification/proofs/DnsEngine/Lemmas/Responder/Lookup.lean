@@ -328,6 +328,35 @@ def MissingNamed (MI : responder.Memory M Z R B O S X)
     MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st →
     ∃ nm, names.Name.copied st a l = ok nm ∧ NameOk nm
 
+/-- A server failure with the question of a standard query is a reply to it that the RFCs allow (RFC 1035 4.1.1). -/
+theorem failure_serves {config : responder.Config} {addresses : Slice fictionet_core.addresses.Address} {data : Dns.Run.ServedData} {on : Dns.Transport}
+    {query out : Slice U8} {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {len : Usize} {payload : U16}
+    (read : Dns.decodeLenient (wireOf query.val) = .ok m) (qr : m.header.qr = false) (standard : m.header.opcode.val = 0) (one : m.question = [q])
+    (version : ∀ o, m.opt? = some o → o.version.val = 0) (id : Q.id.val = Dns.be16 (wireOf query.val) 0)
+    (flags : Q.flags.val = Dns.be16 (wireOf query.val) 2) (none_ : m.opt? = none → Q.opt_present = false ∧ Q.opt = none)
+    (some_ : ∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧ op.payload.val = o.udpPayloadSize.val ∧
+      op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk)
+    (wrote : Wrote len out (echoMsg payload Q responder.write.SERVFAIL q))
+    (fits : Dns.Wire.MessageFits (echoMsg payload Q responder.write.SERVFAIL q))
+    (rules : Dns.SenderRules (echoMsg payload Q responder.write.SERVFAIL q))
+    (rcode : (echoMsg payload Q responder.write.SERVFAIL q).rcode = responder.write.SERVFAIL.val)
+    (few : (Dns.Encode.message (echoMsg payload Q responder.write.SERVFAIL q)).length ≤ 282) :
+    AnswerServes ((respOf config addresses).withData data) on (wireOf query.val) (.Reply len) out := by
+  replace rcode : _ = Dns.Rcode.servFail := rcode.trans DnsEffect.Responder.Write.SERVFAIL_val
+  have aa : (echoMsg payload Q responder.write.SERVFAIL q).header.aa = false :=
+    (header_of Q.id.val (flagsAT Q.flags.val responder.write.SERVFAIL.val false false) (by scalar_tac) (flagsAT_lt _ _ _ _)).aa.trans
+      (by rw [fa_aa]; rfl)
+  obtain ⟨opq, ra, supported⟩ := DnsResponderAnswerAll.resp_facts config addresses data
+  refine echo_served _ opq ra _ query m read qr Q id flags q one _ _ fits rules len out wrote (by omega) (by rw [rcode]; decide) ?_ ?_ ?_ ?_
+  · intro no; rw [(none_ no).2]; rfl
+  · intro o isOpt
+    obtain ⟨-, op, kept, -, -, dnssec⟩ := some_ o isOpt
+    exact ⟨by simp [kept], by rw [doOf_eq Q op kept]; exact dnssec,
+      ⟨fun bad => absurd (version o isOpt) bad, fun bad => by rw [rcode] at bad; cases bad⟩⟩
+  · intro no; rw [supported _ standard] at no; cases no
+  · intro _ _ _ _ notFailure
+    exact absurd ⟨rcode, aa, by simp [echoMsg, DnsResponderTrunc.reply], by simp [echoMsg, DnsResponderTrunc.reply]⟩ notFailure
+
 /-- `LookupServes` from the case where `follow` built a reply (`DoneServes`)
 and the one where a name is missing (`MissingNamed`). When the lookup ran out
 of room, SERVFAIL serves the query (RFC 1035 4.1.1, `ServerFailure`). -/
@@ -388,29 +417,8 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     have hfits := _hef.fits; have hsend := _hef.rules; have hrcv : _ = responder.write.SERVFAIL.val := _hef.rcode; have hlenE := _hef.few
     have hfr3 := DnsResponderBare.Frame.trans hfr1 hfr2
     refine ⟨_, _, _, sends _ (hrp ▸ hfin'), hgood _ hfr3, hfr3.data, hol, fun addresses conn => ?_⟩
-    have hsf : responder.write.SERVFAIL.val = Dns.Rcode.servFail := by
-      rw [DnsEffect.Responder.Write.SERVFAIL_val]; rfl
     rw [hcfg] at hw hfits hsend hrcv hlenE
-    have haa : (echoMsg s.config.udp_payload Q responder.write.SERVFAIL q).header.aa = false := by
-      have hid' : Q.id.val < 2 ^ 16 := by scalar_tac
-      have _hhdr := header_of Q.id.val
-        (flagsAT Q.flags.val responder.write.SERVFAIL.val false false) hid' (flagsAT_lt _ _ _ _)
-      have a4 := _hhdr.aa
-      simp only [echoMsg, hdrOf, DnsResponderTrunc.reply]
-      rw [a4, fa_aa]; rfl
-    obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
-    refine echo_served _ hopq hra _ query m hd hqr Q hid hfl q hq1 s.config.udp_payload
-      responder.write.SERVFAIL hfits hsend len out1 hw (by omega) (by rw [hrcv, hsf]; decide) ?_ ?_ ?_ ?_
-    · intro h; rw [(hn h).2]; rfl
-    · intro o ho
-      obtain ⟨hpres, op, hQo, _hr2⟩ := hs o ho; obtain ⟨-, hver, hdo⟩ := _hr2
-      refine ⟨by simp [hQo], by rw [doOf_eq Q op hQo]; exact hdo,
-        ⟨fun h => absurd (hver0 o ho) h, fun h => ?_⟩⟩
-      rw [hrcv, hsf] at h; exact absurd h (by decide)
-    · intro h; rw [hsup _ hop] at h; cases h
-    · intro _ _ _ _ hSF
-      exact absurd ⟨by rw [hrcv, hsf], haa, by simp [echoMsg, DnsResponderTrunc.reply],
-        by simp [echoMsg, DnsResponderTrunc.reply]⟩ hSF
+    exact failure_serves hd hqr hop hq1 hver0 hid hfl hn hs hw hfits hsend hrcv hlenE
   | missing hands =>
     obtain ⟨nm, hcp, hnm⟩ := hN config s2 ask s2.arenas.stage len1 st2 q.qname _ asked _ self1 rp1 _ _ cur hg2 hv hst2 hlen1 hl2' hat2 hfol hcur
     exact ⟨_, _, _, hands nm hcp, hgood _ hfr1, hfr1.data, rfl, fun _ _ => hnm⟩

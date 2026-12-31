@@ -4,6 +4,7 @@ import DnsEngine.Lemmas.Responder.Undecoded
 import DnsEngine.Lemmas.Responder.Read.ExpandName
 import DnsEngine.Lemmas.Responder.Read.ExpandReturns
 import DnsEngine.Lemmas.Responder.Writes.Answer
+import DnsEngine.Lemmas.Responder.Writes.ErrorSize
 
 /-! # The calls that answer end in one `finish`
 
@@ -12,6 +13,7 @@ be truncated (`Sends`). So `finish` alone says what the two settings of `truncat
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderFinish DnsResponderEchoed DnsEffect.Responder.Resolve
+open DnsEffect.Responder.Write (headSize)
 
 set_option autoImplicit false
 
@@ -76,30 +78,35 @@ theorem expanded_name (hlaw : DnsResponderArena.MemoryLawful MI) {st st1 : Slice
 theorem error_sends (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) {query : Slice U8} (isQuery : query.length < Usize.max)
     (small : rcode.val ≤ Dns.Rcode.yxDomain) :
     ∃ s1 q1 rp qs, Sends MI on (fun truncate out => responder.resolve.Server.error MI s q query rcode on truncate out) s1 q1 rp qs [] [] [] [] ∧
-      rp.rcode = rcode ∧ rp.blocked = false ∧ replyHeader q1 rp false = hdrOf q rcode := by
+      rp.rcode = rcode ∧ rp.blocked = false ∧ replyHeader q1 rp false = hdrOf q rcode ∧
+      ErrorSize MI s query q (headSize rp + if rp.opt then 11 else 0) := by
   have run {truncate out res} := (error_effect MI s q query rcode on truncate out res).mpr
   obtain ⟨r, empty⟩ := DnsEffect.Responder.Write.empty_ok q.opt_present
   obtain ⟨op, opcode, -⟩ := DnsEffect.Responder.Read.opcode_answers q
   have fields := (DnsEffect.Responder.Write.empty_effect _ r).mp empty
   have header q1 (id : q1.id = q.id) (flags : q1.flags = q.flags) : replyHeader q1 { r with rcode } false = hdrOf q rcode := by
     rw [replyHeader, hdrOf, id, flags, fields.aa]
+  obtain ⟨st, back, lawful⟩ := hlaw.stage s.arenas.stage
+  have silent (echoed : Echoed query q st.length none) : ErrorSize MI s query q (headSize { r with rcode } + if r.opt then 11 else 0) :=
+    ⟨st, none, lawful.as_ref, echoed, by simp [headSize, fields.echo, fields.opt]⟩
   cases echo : echoB q op with
   | false => exact ⟨s, q, _, _, ⟨sendable_silent hlaw good empty (.inl small), fun finish => run (.plain empty opcode echo finish)⟩,
-      rfl, fields.blocked, header q rfl rfl⟩
+      rfl, fields.blocked, header q rfl rfl, silent (.not opcode echo)⟩
   | true =>
   cases first : q.first with
   | none => exact ⟨s, { q with first := none }, _, _, ⟨sendable_silent hlaw good empty (.inl small),
-      fun finish => run (.noQuestion empty opcode echo first finish)⟩, rfl, fields.blocked, header _ rfl rfl⟩
+      fun finish => run (.noQuestion empty opcode echo first finish)⟩, rfl, fields.blocked, header _ rfl rfl, silent (.noQuestion first)⟩
   | some asked =>
-  obtain ⟨st, back, lawful⟩ := hlaw.stage s.arenas.stage
   obtain ⟨len, st1, expand⟩ := DnsResponderEcho.expand_returns isQuery asked.name.start st
   have good := (expanded_frame hlaw lawful.as_mut expand).1.good good
   cases len with
   | none => exact ⟨_, q, _, _, ⟨sendable_silent hlaw good empty (.inl small),
-      fun finish => run (.unread empty opcode echo first lawful.as_mut expand finish)⟩, rfl, fields.blocked, header q rfl rfl⟩
+      fun finish => run (.unread empty opcode echo first lawful.as_mut expand finish)⟩, rfl, fields.blocked, header q rfl rfl,
+      silent (.expanded opcode echo first rfl expand)⟩
   | some len =>
     obtain ⟨view, n, valid, isLength, atFront⟩ := expanded_name hlaw lawful.as_mut expand
     exact ⟨_, q, _, _, ⟨sendable_echoed (any := r.any) (asks := ⟨n, fin16 asked.kind, fin16 asked.class⟩) hlaw good view valid isLength atFront rfl rfl
-      (.inl small), fun finish => run (.echoed empty opcode echo first lawful.as_mut expand (echoReply_of_empty empty ▸ finish))⟩, rfl, rfl, rfl⟩
+      (.inl small), fun finish => run (.echoed empty opcode echo first lawful.as_mut expand (echoReply_of_empty empty ▸ finish))⟩, rfl, rfl, rfl,
+      ⟨st, _, lawful.as_ref, .expanded opcode echo first rfl expand, by simp [headSize, echoReply, DnsBuild.reply, Nat.add_assoc]; rfl⟩⟩
 
 end DnsResponderWrites

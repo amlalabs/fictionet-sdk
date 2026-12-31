@@ -1,4 +1,6 @@
+import Dns.Facts.DecodedLength
 import DnsEngine.Lemmas.Responder.Lookup.Start
+import DnsEngine.Lemmas.Responder.UndecodedBase
 import DnsEngine.Lemmas.Responder.Writes.Answer
 
 /-! # The query that is looked up
@@ -34,6 +36,45 @@ theorem whole_decodes (short : query.val.length + 65600 ≤ Usize.max) (head : R
   rw [head.read, ok.injEq] at same
   subst same
   exact ⟨m, evs, decoded, qr, reads⟩
+
+/-- A query has an OPT record that the server keeps, or none at all. -/
+theorem opt_kept {m : Dns.Message} {evs} (reads : DnsResponderBare.DecodedReadsAt query m Q evs) : Q.opt.isSome = Q.opt_present := by
+  cases isOpt : m.opt? with
+  | none => simp [reads.opt_none isOpt]
+  | some o => obtain ⟨present, _, kept, -⟩ := reads.opt_some o isOpt; simp [present, kept]
+
+theorem received_of_decoded {octets : Dns.Bytes} {m : Dns.Message} (decoded : Dns.decodeLenient octets = .ok m) :
+    Dns.receivedQuestions octets = some m.question := by
+  unfold Dns.decodeLenient Dns.decodeWith at decoded
+  split at decoded
+  · cases decoded
+  obtain ⟨⟨_, _, _⟩, questions, decoded⟩ := Dns.ok_of_bind decoded
+  obtain ⟨_, -, decoded⟩ := Dns.ok_of_bind decoded
+  obtain ⟨_, -, decoded⟩ := Dns.ok_of_bind decoded
+  obtain ⟨_, -, decoded⟩ := Dns.ok_of_bind decoded
+  obtain ⟨_, -, decoded⟩ := Dns.ok_of_bind decoded
+  obtain ⟨_, -, decoded⟩ := Dns.ok_of_bind decoded
+  dsimp only at decoded
+  split at decoded
+  · cases decoded
+  split at decoded
+  · cases decoded
+  cases decoded
+  simp [Dns.receivedQuestions, questions]
+
+/-- The one question of a query that decodes is echoed in an error reply. -/
+theorem question_echoed (short : query.val.length + 65600 ≤ Usize.max) {m : Dns.Message} {evs}
+    (decoded : Dns.decodeLenient (wireOf query.val) = .ok m) (reads : DnsResponderBare.DecodedReadsAt query m Q evs) (one : Q.qdcount = 1#u16) :
+    echoB Q 0#u16 = true := by
+  obtain ⟨_, _, events⟩ := DnsResponderRead.read_events query short reads.len12
+  cases DnsEffect.Lib.ok_inj (reads.ok_eq.symm.trans events.ok_eq)
+  have received := events.received_questions
+  rw [show Dns.receivedQuestions (query.val.map fun b => UInt8.ofBitVec b.bv) = some m.question from received_of_decoded decoded] at received
+  obtain ⟨_, _, _, rfl, asked, -, rest⟩ := received
+  have count := (DnsResponderRead.kept_iff.mp events.kept).questions
+  rw [DnsResponderUndecoded.count_received query m.question _ _ _ asked rest, ← reads.qdcount_val, one] at count
+  have all : Q.questions = UScalar.cast .Usize 1#u16 := UScalar.eq_of_val_eq (count.trans (by simp))
+  simp [echoB, one, all]
 
 /-- A whole query with one question asks for a name that the server has read. -/
 theorem question_asked (short : query.val.length + 65600 ≤ Usize.max) {op : U16} {opt : Option responder.read.Opt} {versionOk : Bool}

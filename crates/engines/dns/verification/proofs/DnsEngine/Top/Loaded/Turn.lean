@@ -17,14 +17,15 @@ namespace DnsLoaded
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
   {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
 
-/-- What comes of `message`, with a buffer of `room` octets that is `out` afterwards. `lacks` holds for a name that is reported missing. -/
-inductive Turn (lacks : names.Name → Prop) (message : Dns.Bytes) (room : Nat) (out : Slice U8) : responder.Outcome → Prop
-  | dropped (noQuery : ¬ IsQuery message) : Turn lacks message room out .Dropped
-  | reply {length : Usize} (isQuery : IsQuery message) (answers : Answers message (wireOf (out.val.take length.val)))
-      (inBuffer : length.val ≤ room) (most : length.val ≤ longestMessage) : Turn lacks message room out (.Reply length)
+/-- What comes of `message`, with a buffer of `room` octets that is `out` afterwards. `rel` holds for a message and its reply, if it has one, and
+`lacks` for a name that is reported missing. -/
+inductive Turn (rel : Dns.Bytes → Option Dns.Bytes → Prop) (lacks : names.Name → Prop) (message : Dns.Bytes) (room : Nat) (out : Slice U8) : responder.Outcome → Prop
+  | dropped (silent : rel message none) : Turn rel lacks message room out .Dropped
+  | reply {length : Usize} (sent : rel message (some (wireOf (out.val.take length.val)))) (inBuffer : length.val ≤ room)
+      (most : length.val ≤ longestMessage) : Turn rel lacks message room out (.Reply length)
   | noRoom {length : Usize} (over : room < length.val) (most : length.val ≤ longestFailure) :
-      Turn lacks message room out (.NoRoom length)
-  | missing {missing : names.Name} (is : lacks missing) : Turn lacks message room out (.Missing missing)
+      Turn rel lacks message room out (.NoRoom length)
+  | missing {missing : names.Name} (is : lacks missing) : Turn rel lacks message room out (.Missing missing)
 
 /-- Only a query gets more than nothing. -/
 theorem answered_query (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) (kept : outcome ≠ .Dropped) :
@@ -76,7 +77,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
     (reported : ∀ {missing s' out'}, responder.resolve.Server.answer MI s .Tcp query out ask = ok (.Missing missing, s', out') → lacks missing)
     (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.answer_or_fail MI s query out ask = ok (outcome, s', out')) :
-    Turn lacks (wireOf query.val) out.length out' outcome := by
+    Turn Settled lacks (wireOf query.val) out.length out' outcome := by
   have rowsShort := DnsResponderLookup.storeGood_rowsShort MI hlaw good
   cases (answer_or_fail_effect MI s query out ask _).mp run with
   | answered answer room =>
@@ -101,7 +102,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
       have sizes := congrArg List.length same
       rw [same] at answers few
       simp only [wireOf_length, List.length_take, Slice.length] at sizes few inLong writes
-      exact .reply (answered_query answer nofun) answers (by simp only [Slice.length]; omega) (by omega)
+      exact .reply ⟨answered_query answer nofun, answers⟩ (by simp only [Slice.length]; omega) (by omega)
     | NoRoom length => exact absurd rfl (room length)
     | Missing => exact .missing (reported answer)
   | @failed _ _ _ q _ answer read error =>
@@ -123,7 +124,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
       simp only [wireOf_length, List.length_take, ← wrote.1] at sizes few
       have length := (DnsResponderWrites.error_writes hlaw error).length.trans writes.length
       simp only [Slice.length] at length
-      refine .reply wanted (octets ▸ answers_of_decoded (Dns.Wire.decode_message false failure.fits) ?_ ?_)
+      refine .reply ⟨wanted, octets ▸ answers_of_decoded (Dns.Wire.decode_message false failure.fits) ?_ ?_⟩
         (by simp only [Slice.length]; omega) (by unfold longestMessage; omega)
       · rw [failure.header]
         exact (DnsResponderError.header_of _ _ (by scalar_tac) (DnsResponderFinish.flagsAT_lt _ _ _ _)).qr.trans

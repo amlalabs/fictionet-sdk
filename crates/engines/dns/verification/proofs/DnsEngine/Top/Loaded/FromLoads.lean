@@ -16,6 +16,13 @@ namespace DnsLoaded
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
+theorem allowed_of_replies {config : responder.Config} {data : Dns.Run.ServedData} {on : responder.Transport} {query reply : Dns.Bytes}
+    {q : Dns.Message} (replies : Replies ((respOf config (Slice.new _)).withData data) (tOf on 0) query reply)
+    (read : Dns.decodeLenient query = .ok q) :
+    ∃ full said, Allowed (authority data (min config.udp_payload.val config.udp_reply_bytes.val)) (transportOf on) q full said reply := by
+  obtain ⟨full, said, allowed, -⟩ := replies.decoded q read
+  cases on <;> exact ⟨full, said, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+
 /-- A reply is one that the RFCs allow a server with these tables. -/
 theorem allowed_of_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     (good : DnsResponderStore.StoreGood MI config s) {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask}
@@ -31,9 +38,8 @@ theorem allowed_of_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
   have meets := (DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s on query long ask good enough isLong isQuery
   obtain ⟨-, -, -, serves⟩ := meets.of_run again
   obtain ⟨-, replies⟩ := serves (Slice.new _) 0
-  obtain ⟨full, reply, allowed, -⟩ := replies.decoded q read
-  rw [wireOf_take, sent length rfl, ← wireOf_take] at allowed
-  cases on <;> exact ⟨full, reply, allowed.rules, { allowed.tells with }, allowed.cut, allowed.uncut⟩
+  rw [wireOf_take, sent length rfl, ← wireOf_take] at replies
+  exact allowed_of_replies replies read
 
 theorem Tables.allowed (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} {loads : Loads} {s s' : responder.Server M Z R B O S X}
     (held : Tables MI udp loads s) {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {length : Usize} {q : Dns.Message}

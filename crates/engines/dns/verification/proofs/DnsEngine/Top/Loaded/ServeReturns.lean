@@ -60,7 +60,7 @@ theorem serve_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGo
     exact ⟨_, _, .dropped within framed answered moved isNext walk⟩
   | noRoom => exact ⟨_, _, .crowded within framed answered⟩
   | missing => exact ⟨_, _, .wanting within framed answered⟩
-  | @reply length _ _ inBuffer _ =>
+  | @reply length _ inBuffer _ =>
     obtain ⟨octets, sliced, -⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8) { «end» := length } buffer1 (writes.length ▸ inBuffer))
     rw [← Slice.index_SliceIndexRangeToUsizeSliceInst] at sliced

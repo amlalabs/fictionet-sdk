@@ -40,8 +40,8 @@ def loads : Loads := ⟨[(0#usize, zone)], [], []⟩
 theorem loaded (code : Fin (2 ^ 4)) : Given (server code) room 512 loads () := .zone (loads := ⟨[], [], []⟩) (s := ()) (.made trivial) origin_ok rfl
 
 /-- The program reads the RCODE that was sent. -/
-theorem read_code {code : Fin (2 ^ 4)} (isCode : code = 2 ∨ code = 5) {data : Dns.Run.ServedData} {full reply : Dns.Message}
-    (allowed : Allowed (authority data 512) .udp question full reply
+theorem read_code {code : Fin (2 ^ 4)} (isCode : code = 2 ∨ code = 5) {p : Dns.Run.Responder} {on : Dns.Transport} {full reply : Dns.Message}
+    (allowed : Allowed p on question full reply
       (wireOf ((octets (Dns.Encode.message (empty code))).val.take (octets (Dns.Encode.message (empty code))).len.val))) :
     reply.rcode = code.val := by
   obtain ⟨_, truncation⟩ := allowed.cut
