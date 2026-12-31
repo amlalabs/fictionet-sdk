@@ -67,7 +67,7 @@ written to it, and a copy of it holds the same.
 | [`fictionet-block`](../crates/base/block/), the memory of a network | checked | Kani and Miri. [The memory of a network](#the-memory-of-a-network) has the list |
 | [The C API](../crates/fictionet-c/) | checked | Its allocator by Kani; its calls by tests, also under Miri |
 | [TLS adapter](../crates/tls-rustls/), over rustls; [ciphers and hashes](../crates/base/crypto/), over RustCrypto | tested | No proof |
-| [SSH engine](../crates/engines/ssh/) | in part | [Packet selection in a given state](../crates/engines/ssh/verification/proofs/SshEngine/Top/Strict.lean). With no sending keys yet, a pending or agreed strict offer and a byte view of each name, the server refuses generic commands or reports a full queue and selects only exchange messages or a disconnect. Processing a received packet queues no transport message, unless it ends the connection, and an unknown transport message waits for its answer. [Packet order over public calls](../crates/engines/ssh/verification/proofs/SshEngine/Top/Run.lean) assumes stable name bytes and clones that preserve them. [Shared byte slices](../crates/engines/ssh/verification/proofs/SshEngine/Top/Slice.lean) meet both conditions. With strict exchange agreed, the adapter receives a prefix of KEXINIT, KEXDH_REPLY, NEWKEYS, possibly ending early with DISCONNECT. Later packets are unrestricted |
+| [SSH engine](../crates/engines/ssh/) | in part | [Packet selection in a given state](../crates/engines/ssh/verification/proofs/SshEngine/Top/Strict.lean). With no sending keys yet, a pending or agreed strict offer and a byte view of each name, the server refuses generic commands or reports a full queue and selects only exchange messages or a disconnect. Processing a received packet queues no transport message, unless it ends the connection, and an unknown transport message waits for its answer. [Packet order over public calls](../crates/engines/ssh/verification/proofs/SshEngine/Top/Run.lean), from `Builder::build` on and whatever the settings are, assumes stable name bytes and clones that preserve them. [Shared byte slices](../crates/engines/ssh/verification/proofs/SshEngine/Top/Slice.lean) meet both conditions. With strict exchange agreed, the adapter receives a prefix of KEXINIT, KEXDH_REPLY, NEWKEYS, possibly ending early with DISCONNECT. Later packets are unrestricted |
 | The engines for [HTTP/2](../crates/engines/http2/), [HTTP/3](../crates/engines/http3/), [Modbus](../crates/engines/modbus/) and [Multipath TCP](../crates/engines/mptcp/) | tested | No proof |
 
 Not in the table: `pz` and the other `interfaces`, whose lemmas the proofs above use;
@@ -206,11 +206,11 @@ If one of these is wrong, a theorem can be true and the program still fail:
   ([AsBytes.lean](../crates/engines/dns/verification/proofs/DnsModels/AsBytes.lean)),
   for `fictionet-engine-dhcp` what the `clone` of an `Option` is
   ([OptionClone.lean](../crates/engines/dhcp/verification/proofs/DhcpModels/OptionClone.lean)),
-  and for both what `core::time::Duration` is: seconds, and nanoseconds below 1,000,000,000,
-  with its `ZERO`, `as_secs`, `subsec_nanos` and `==`
+  and for both and `fictionet-engine-ssh` what `core::time::Duration` is: seconds, and
+  nanoseconds below 1,000,000,000, with its `ZERO`, `as_secs`, `subsec_nanos` and `==`
   ([Duration.lean](../crates/base/core/verification/proofs/CoreModels/Duration.lean)).
-  For `Builder::build` of these two, an allocator gives or refuses each part, and answers
-  equal requests alike
+  For `Builder::build` of the DNS and DHCP engines, an allocator gives or refuses each
+  part, and answers equal requests alike
   ([Room.lean](../crates/base/block/verification/proofs/BlockModels/Room.lean)). One that
   gives a part and then refuses an equal one is not covered.
 - **The compiler and the machine.** rustc and LLVM turn the Rust into machine code
