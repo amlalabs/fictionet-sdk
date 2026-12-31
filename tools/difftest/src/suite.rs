@@ -762,7 +762,9 @@ fn unsettled(cell: &Cell, scenario: &Scenario, outcome: &Outcome) -> Vec<String>
         Vec::new()
     } else if cell.violations.iter().any(Violation::must) {
         let wrong = outcome.peer_wrong_octet.into_iter();
-        wrong.map(scenarios::peer_wrong_octet).collect()
+        wrong
+            .map(|w| scenarios::peer_wrong_octet(w.offset))
+            .collect()
     } else {
         scenarios::shortfall(scenario, outcome)
     }

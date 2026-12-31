@@ -74,6 +74,17 @@ pub struct Report {
     pub err: String,
 }
 
+/// An octet the stack handed to an application that was not the stream's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrongOctet {
+    /// Its place in the stream, from 0.
+    pub offset: u64,
+    /// What was handed on.
+    pub octet: u8,
+    /// When.
+    pub time_us: i64,
+}
+
 /// The next octets of a stream, kept from one write to the next.
 ///
 /// An application writes whenever it runs, and a full send buffer takes
@@ -114,7 +125,8 @@ pub struct App {
     connected_us: Option<i64>,
     rx: u64,
     tx: u64,
-    bad: Option<u64>,
+    now_us: i64,
+    bad: Option<WrongOctet>,
     echo_pending: Vec<u8>,
     ahead: Ahead,
     buffer: Vec<u8>,
@@ -136,6 +148,7 @@ impl App {
             connected_us: None,
             rx: 0,
             tx: 0,
+            now_us: 0,
             bad: None,
             echo_pending: Vec::new(),
             ahead: Ahead::default(),
@@ -186,9 +199,9 @@ impl App {
         (self.rx, self.tx)
     }
 
-    /// The offset of the first wrong octet read so far, if any.
+    /// The first wrong octet read so far, if any.
     #[must_use]
-    pub const fn wrong_octet(&self) -> Option<u64> {
+    pub const fn wrong_octet(&self) -> Option<WrongOctet> {
         self.bad
     }
 
@@ -212,7 +225,11 @@ impl App {
                     if self.bad.is_none()
                         && let Some(at) = mismatch(self.spec.seed, self.rx, &self.buffer[..n])
                     {
-                        self.bad = Some(self.rx + at as u64);
+                        self.bad = Some(WrongOctet {
+                            offset: self.rx + at as u64,
+                            octet: self.buffer[at],
+                            time_us: self.now_us,
+                        });
                     }
                     if self.spec.mode == Mode::Echo {
                         self.echo_pending.extend_from_slice(&self.buffer[..n]);
@@ -271,7 +288,7 @@ impl App {
             self.report = Some(Report {
                 rx: self.rx,
                 tx: self.tx,
-                bad: self.bad,
+                bad: self.bad.map(|b| b.offset),
                 err: err.to_owned(),
             });
         }
@@ -282,6 +299,7 @@ impl App {
         if self.report.is_some() {
             return;
         }
+        self.now_us = now_us;
         self.started_us.get_or_insert(now_us);
         let state = stack.tcp_state(self.socket);
         let opened = !matches!(

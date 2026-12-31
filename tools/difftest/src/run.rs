@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
-use crate::app::{App, Mode, Report, Role, Spec};
+use crate::app::{App, Mode, Report, Role, Spec, WrongOctet};
 use crate::link::{Direction, Impairment, Link};
 use crate::monitor::{Event, Monitor, Violation};
 use crate::stack::{Stack, TcpOptions, TcpState};
@@ -95,9 +95,9 @@ pub struct Outcome {
     pub peer_last_poll_at: Option<i64>,
     /// See [`Outcome::peer_last_poll_at`].
     pub peer_send_queue: Option<usize>,
-    /// The offset of the first wrong octet the peer's application read,
-    /// done or not (`None` too: a peer that does not say).
-    pub peer_wrong_octet: Option<u64>,
+    /// The first wrong octet the peer's application read, done or not
+    /// (`None` too: a peer that does not say).
+    pub peer_wrong_octet: Option<WrongOctet>,
 }
 
 impl Outcome {
@@ -133,9 +133,8 @@ pub trait Peer {
     /// Octets the peer's connection holds queued, sent or not (simulated
     /// peers).
     fn send_queue(&self) -> Option<usize>;
-    /// The offset of the first wrong octet its application read (simulated
-    /// peers).
-    fn wrong_octet(&self) -> Option<u64>;
+    /// The first wrong octet its application read (simulated peers).
+    fn wrong_octet(&self) -> Option<WrongOctet>;
     /// Whether the peer's connection is over.
     fn ended(&self) -> bool;
     /// Real time: wait for a frame up to `wait`.
@@ -206,7 +205,7 @@ impl Peer for SimPeer {
             .map(|a| self.stack.tcp_send_queue(a.socket()))
     }
 
-    fn wrong_octet(&self) -> Option<u64> {
+    fn wrong_octet(&self) -> Option<WrongOctet> {
         self.app.as_ref().and_then(App::wrong_octet)
     }
 
@@ -407,7 +406,7 @@ impl Peer for LinuxPeer<'_> {
         None
     }
 
-    fn wrong_octet(&self) -> Option<u64> {
+    fn wrong_octet(&self) -> Option<WrongOctet> {
         None
     }
 
