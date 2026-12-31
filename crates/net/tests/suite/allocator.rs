@@ -39,6 +39,12 @@ impl Ledger {
         self.live.borrow().len()
     }
 
+    /// The octets of the blocks that are live.
+    pub fn octets(&self) -> usize {
+        let live = self.live.borrow();
+        live.iter().map(|(_, layout)| layout.size()).sum()
+    }
+
     /// How many requests there were, the refused ones too.
     pub const fn asked(&self) -> usize {
         self.asked.get()

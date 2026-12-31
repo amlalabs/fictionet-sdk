@@ -78,6 +78,7 @@ mod route_ends_while_a_lookup_runs;
 mod route_ends_while_a_packet_waits;
 mod sack_recovery;
 mod send_before_open;
+mod sent_table_grows;
 mod silent_neighbour;
 mod sizes_at_open;
 mod smoltcp_api;
