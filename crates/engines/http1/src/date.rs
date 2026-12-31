@@ -6,6 +6,7 @@ const fn digit(value: u64) -> u8 {
 }
 
 /// Format Unix seconds as IMF-fixdate (RFC 9110 section 5.6.7).
+///
 /// Returns `None` outside the encoder's calendar, 1900 through 9999.
 /// Unix time counts 86,400 seconds in every day. Convert the engine's
 /// clock ticks to UTC seconds before calling this from [`crate::Clock`].
@@ -16,7 +17,7 @@ pub const fn http_date(unix_seconds: i64) -> Option<[u8; 29]> {
     }
     // 1 January 1900 was a Monday.
     let seconds = (unix_seconds + 2_208_988_800) as u64;
-    let days = seconds / 86400;
+    let days = seconds / 86_400;
     let weekday = match days % 7 {
         0 => *b"Mon",
         1 => *b"Tue",
@@ -28,16 +29,16 @@ pub const fn http_date(unix_seconds: i64) -> Option<[u8; 29]> {
     };
 
     // Count from 1 March of year zero. February then ends each year.
-    // A Gregorian cycle has 146097 days. Correct the year estimate at
+    // A Gregorian cycle has 146,097 days. Correct the year estimate at
     // four-year, century and cycle boundaries.
-    let since_march = days + 693901;
-    let cycle_day = since_march % 146097;
-    let years = (cycle_day - cycle_day / 1460 + cycle_day / 36524 - cycle_day / 146096) / 365;
+    let since_march = days + 693_901;
+    let cycle_day = since_march % 146_097;
+    let years = (cycle_day - cycle_day / 1460 + cycle_day / 36_524 - cycle_day / 146_096) / 365;
     let day_of_year = cycle_day - (365 * years + years / 4 - years / 100);
     // Each five-month group starting in March or August has 153 days.
     let m = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * m + 2) / 5 + 1;
-    let year = since_march / 146097 * 400 + years + (m >= 10) as u64;
+    let year = since_march / 146_097 * 400 + years + (m >= 10) as u64;
     let month = match m {
         0 => *b"Mar",
         1 => *b"Apr",

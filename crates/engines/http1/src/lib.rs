@@ -17,6 +17,32 @@
 //!
 //! Each rule of the spec's `Move` relation is one function in `rules`,
 //! named after its constructor.
+//!
+//! # Space for construction
+//!
+//! [`Http1::new`] returns the connection by value. In a debug build the
+//! temporary decoder and queues can take several times the connection's
+//! size on the stack. Put the constructor itself on a thread with enough
+//! stack, even if the connection will end up in a box.
+//!
+//! The following measurements are in bytes on x86-64 Linux, rustc 1.101.0,
+//! unoptimized, using the `Buf`, `Parts`, `Knowledge` and server settings of
+//! `tests/common`, [`NoClock`], `LINES = 270`, `PENDING = 4`, `USER = 12` and
+//! `WIRE = 6`. Only the inline head capacity changes.
+//!
+//! | HEAD | `size_of::<Http1<…>>()` | new | new including its caller |
+//! | ---: | ---: | ---: | ---: |
+//! | 1,024 | 4,944 | 19,472 | 24,864 |
+//! | 8,192 | 12,112 | 59,632 | 72,192 |
+//! | 65,536 | 69,456 | 403,696 | 473,600 |
+//! | 524,288 | 528,208 | 3,156,208 | 3,684,864 |
+//!
+//! The stack figures measure the deepest byte changed below the entry
+//! stack pointer. A worker first filled its stack with a known byte.
+//! GDB compared the bytes at entry and return, once for `new` and once
+//! for a caller that builds the configuration and keeps the returned
+//! `Option` locally. Compiler options, the calling code and buffer types
+//! affect these measurements. Allow room for the rest of the program too.
 
 #![allow(
     // Aeneas leaves Option::map_or and Option::map_or_else opaque.
@@ -790,8 +816,15 @@ impl<
     /// [`Self::field`] at indices `0..self.fields()` and [`Self::octets`].
     #[must_use]
     pub fn field_value(&self, name: &[u8]) -> Option<&[u8]> {
-        let count = self.fields();
         let octets = self.octets();
+        match self.value_span(octets, name) {
+            Some(value) => Some(fields::part(octets, value.start, value.end)),
+            None => None,
+        }
+    }
+
+    fn value_span(&self, octets: &[u8], name: &[u8]) -> Option<Span> {
+        let count = self.fields();
         let mut i = 0;
         while i < count {
             let Some(line) = self.field(i) else {
@@ -799,7 +832,7 @@ impl<
             };
             let label = fields::part(octets, line.name.start, line.name.end);
             if fields::same(label, name) {
-                return Some(fields::part(octets, line.value.start, line.value.end));
+                return Some(line.value);
             }
             i += 1;
         }
