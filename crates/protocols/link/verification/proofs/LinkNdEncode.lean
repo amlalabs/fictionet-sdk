@@ -341,6 +341,31 @@ theorem solicitedNode_u128 (target : U128) :
     rw [hget]
     exact hstep
 
+/-- Once the header is valid and may be sent, `ndp.PutMessage.new` is `putMessageBody`. -/
+private theorem new_eq_body {env : ndp.Envelope} {H : ndp.Header} (options : Slice U8)
+    (hv : ndp.validate_header H env = ok (.Ok ())) (hs : ndp.sent_header H env = ok (.Ok ()))
+    (hsol : ∀ target, H = .NeighborSolicitation target → env.source = 0#u128 →
+      env.destination = (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128))) :
+    ndp.PutMessage.new env H options = putMessageBody env H options := by
+  unfold ndp.PutMessage.new
+  rw [hv, bind_ok, Library.result_branch_ok, bind_ok, hs, bind_ok, Library.result_branch_ok, bind_ok]
+  dsimp only
+  by_cases h0 : env.source = 0#u128
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
+    cases H with
+    | NeighborSolicitation target =>
+      dsimp only
+      have hdst_eq := hsol target rfl h0
+      have hstep1 : lift (target &&& 16777215#u128) = ok (target &&& 16777215#u128) := rfl
+      have hstep2 : lift (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128)) =
+          ok (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128)) := rfl
+      rw [hstep1, bind_ok, hstep2, bind_ok, hdst_eq,
+        ite_eq_right_of_eq_false _ _ (eq_false (by simp))]
+      rfl
+    | _ => rfl
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
+    rfl
+
 /-- Full soundness and refusal completeness of `ndp.PutMessage.new` against `Link.Nd.Encodes`. -/
 theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Slice U8)
     (ip : Link.Nd.IpFields)
@@ -382,32 +407,6 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
       LinkWire.ip6, Link.Nd.ip6At, Vector.ext_iff]
   have hkind_body : (LinkNdEmitRfc.bodyOf H).kind = LinkNdEmitRfc.kindOf H := by
     cases H <;> rfl
-  -- Helper: show `ndp.PutMessage.new` equals `putMessageBody` once header validation passes.
-  have hnew_body :
-      ndp.validate_header H env = ok (.Ok ()) →
-      ndp.sent_header H env = ok (.Ok ()) →
-      (∀ target, H = .NeighborSolicitation target → env.source = 0#u128 →
-        env.destination = (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128))) →
-      ndp.PutMessage.new env H options = putMessageBody env H options := by
-    intro hv hs hsol
-    unfold ndp.PutMessage.new
-    rw [hv, bind_ok, Library.result_branch_ok, bind_ok, hs, bind_ok, Library.result_branch_ok, bind_ok]
-    dsimp only
-    by_cases h0 : env.source = 0#u128
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true h0)]
-      cases H with
-      | NeighborSolicitation target =>
-        dsimp only
-        have hdst_eq := hsol target rfl h0
-        have hstep1 : lift (target &&& 16777215#u128) = ok (target &&& 16777215#u128) := rfl
-        have hstep2 : lift (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128)) =
-            ok (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128)) := rfl
-        rw [hstep1, bind_ok, hstep2, bind_ok, hdst_eq,
-          ite_eq_right_of_eq_false _ _ (eq_false (by simp))]
-        rfl
-      | _ => rfl
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false h0)]
-      rfl
   -- Helper: `LinkWire.ip6 1 = Link.Nd.loopback`.
   have hlb1 : Link.Nd.isLoopback (LinkWire.ip6 1) = true := by decide
   -- Helper: derive `¬ Encodes` from `validate_header ≠ Ok ()`.
@@ -594,7 +593,7 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
           intro target hH h0
           by_contra hne
           exact hns0 ⟨target, hH, h0, hne⟩
-        rw [hnew_body hv hs hsol_ok]
+        rw [new_eq_body options hv hs hsol_ok]
         obtain ⟨r, hr, hspec⟩ := putMessageBody_spec env H options ip hsrcB hpdstB
         refine ⟨r, hr, ?_⟩
         cases r with
@@ -709,5 +708,27 @@ theorem put_message_refines (env : ndp.Envelope) (H : ndp.Header) (options : Sli
                   | NeighborSolicitation target => exact (hbody_enc.2.2.2.2.2.1 hunspec).1
                   | _ => simp [LinkNdOptionRead.solicits] at hsol⟩
             rw [hsend_none] at hso; simp at hso
+
+/-- `ndp.PutMessage.new` accepts a valid header that may be sent, with options that may be sent. -/
+theorem put_message_accepts {env : ndp.Envelope} {H : ndp.Header} {options : Slice U8}
+    (hhop : env.hop_limit = 255#u8)
+    (hv : ndp.validate_header H env = ok (.Ok ())) (hs : ndp.sent_header H env = ok (.Ok ()))
+    (hsol : ∀ target, H = .NeighborSolicitation target → env.source = 0#u128 →
+      env.destination = (338963523518870617245727861372719464448#u128 ||| (target &&& 16777215#u128)))
+    (hfits : (LinkNdEmitRfc.kindOf H).fixedLen + options.val.length ≤ MAX)
+    (hopts : ∃ opts, sendOpts H env.source options.val = some opts) :
+    ∃ pm, ndp.PutMessage.new env H options = ok (.Ok pm) := by
+  obtain ⟨r, hr, hspec⟩ := putMessageBody_spec env H options
+    ⟨LinkWire.ip6 env.source.val, LinkWire.ip6 (LinkNdChecksum.destination env).val, 255, [], 0, none⟩
+    (LinkWire.ip6_bytes _).symm (LinkWire.ip6_bytes _).symm
+  rw [new_eq_body options hv hs hsol, hr]
+  cases r with
+  | Ok pm => exact ⟨pm, rfl⟩
+  | Err _ =>
+    obtain ⟨opts, hopts⟩ := hopts
+    rcases hspec with hop | long | none_
+    · exact absurd hhop hop
+    · omega
+    · cases none_.symm.trans hopts
 
 end LinkNdEncode
