@@ -1,5 +1,5 @@
 theorem TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
-statement 2009253448
+statement 2162668042
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
@@ -355,7 +355,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
-statement 1316091893
+statement 2855413256
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError 6846967849932141165
 framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
@@ -369,6 +369,15 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.connectionTimedOut 3520202
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.insufficientResources 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.invalidRemote 3520202762442818418
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.MemoryHas 5695060230753660007
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces 12922473033593088498
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.HasMemory 16688354133501139920
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.early_runs 8240636093427229367
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.mk 15554196324763991428
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.receive_bytes 15979318515950621824
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.runs 3520624337423350585
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.send_bytes 13734723087466265603
+framework RfcFormTcpRowPlaces TcpProtoSpec.HostCalls.RowPlaces.HasMemory._proof_1 8149333604604675136
 
 theorem TcpLayerTier1.icmp_soft_report_rfc
 statement 3951994005
@@ -1045,7 +1054,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
 
 theorem TcpLayerTier1.upward_reports_and_urgent_rfc
-statement 1513614124
+statement 3587857436
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 framework RfcRefines Machines.callTime 4795810085234508592
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
