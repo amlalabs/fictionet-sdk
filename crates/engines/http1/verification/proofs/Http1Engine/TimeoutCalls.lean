@@ -116,7 +116,7 @@ def Committed (s next : Engine) (cmd : Command B H) : Option (Bool × U64) :=
 An invalid request that only queued a refusal leaves the interval alone. -/
 def RequestActivity (s next : Engine) (cmd : Command B H) (old m : Times) : Prop :=
   match cmd with
-  | .Request .. => next.overrun = false →
+  | .Request .. =>
       m.last = if next.front.isSome = s.front.isSome ∧ next.wire.len = s.wire.len then old.last else m.now
   | _ => True
 
