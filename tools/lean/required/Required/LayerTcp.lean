@@ -406,6 +406,64 @@ TcpWireSpec 2508015591804581297
 #statement_pin TcpProtoSpec.RetryAckOwedWitnesses.no_ack_owed_without_credit
 
 /--
+info: AddressesRoutes 14327904440102294338
+SerialArithmetic 8923958445104064056
+StackBoundary 13961373198396725694
+TcpProtoSpec.Core.Config 10266053449291246673
+TcpProtoSpec.Core.Log 10779368867389834625
+TcpProtoSpec.Core.Options 12630338649126372108
+TcpProtoSpec.Core.RecvAction 6125750094025822325
+TcpProtoSpec.Core.RecvState 17433168048716185079
+TcpProtoSpec.Core.Segment 1531689228786854203
+TcpProtoSpec.Core.SendRules 1704936714129889827
+TcpProtoSpec.Core.SendState 3899657141762310074
+TcpProtoSpec.Endpoint.Configuration 6084760381380960054
+TcpProtoSpec.Endpoint.Log 7564137847522919883
+TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
+TcpProtoSpec.Endpoint.RetryClocks 2221758874928551060
+TcpProtoSpec.Endpoint.RetryThresholds 3868326854603024244
+TcpProtoSpec.Endpoint.Rto 4150469935993420365
+TcpProtoSpec.Endpoint.SendSequence 14368049879989609201
+TcpProtoSpec.Endpoint.Settings 17812440279071428380
+TcpProtoSpec.Endpoint.TimeoutClose 14806727013413755080
+TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
+TcpProtoSpec.Endpoint.WindowProbes 9012556431587742744
+TcpProtoSpec.QuietClosedWindow 5193315446850492874
+TcpWireSpec 8627578263613073577
+-/
+#guard_msgs in
+#statement_pin TcpProtoSpec.QuietClosedWindow.quiet_stays
+
+/--
+info: AddressesRoutes 14327904440102294338
+SerialArithmetic 8923958445104064056
+StackBoundary 13961373198396725694
+TcpProtoSpec.Core.Config 10266053449291246673
+TcpProtoSpec.Core.Log 10779368867389834625
+TcpProtoSpec.Core.Options 12630338649126372108
+TcpProtoSpec.Core.RecvAction 6125750094025822325
+TcpProtoSpec.Core.RecvState 17433168048716185079
+TcpProtoSpec.Core.Segment 1531689228786854203
+TcpProtoSpec.Core.SendRules 1704936714129889827
+TcpProtoSpec.Core.SendState 3899657141762310074
+TcpProtoSpec.Endpoint.Configuration 6084760381380960054
+TcpProtoSpec.Endpoint.Log 7564137847522919883
+TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
+TcpProtoSpec.Endpoint.RetryClocks 2221758874928551060
+TcpProtoSpec.Endpoint.RetryThresholds 3868326854603024244
+TcpProtoSpec.Endpoint.Rto 4150469935993420365
+TcpProtoSpec.Endpoint.SendSequence 14368049879989609201
+TcpProtoSpec.Endpoint.Settings 17812440279071428380
+TcpProtoSpec.Endpoint.TimeoutClose 14806727013413755080
+TcpProtoSpec.Endpoint.TransmissionStalls 11108219133502191559
+TcpProtoSpec.Endpoint.WindowProbes 9012556431587742744
+TcpProtoSpec.QuietClosedWindow 2956099806638210020
+TcpWireSpec 8627578263613073577
+-/
+#guard_msgs in
+#statement_pin TcpProtoSpec.QuietClosedWindow.waiting_stays
+
+/--
 info: AddressesRoutes 538207870738805031
 RfcFormTcp 5626772825859169793
 RfcFormTcpCalls 1390008332088968254
