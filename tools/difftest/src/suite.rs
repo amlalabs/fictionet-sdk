@@ -730,7 +730,9 @@ fn judged(
     (scenarios::verdict(&held, outcome), Some(note))
 }
 
-fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
+/// The cell of one run of `scenario`.
+#[must_use]
+pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
     let (problems, hop_limit) = judged(scenario, pairing.subject(), outcome);
     let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = outcome
@@ -812,7 +814,7 @@ pub fn wanted<'a>(options: &Options, all: &'a [Scenario]) -> Vec<(usize, &'a Sce
 
 /// Runs a scenario's rounds on one stack under test (one round unless it
 /// repeats); gives the first failing round's cell, or the last one.
-fn rounds(
+pub fn rounds(
     scenario: &Scenario,
     (index, seed): (usize, u64),
     pairing: Pairing,
@@ -842,6 +844,41 @@ fn rounds(
     last.unwrap_or_else(|| boot_failure(pairing, "no round ran"))
 }
 
+/// Runs a scenario with `run` on each of `options.seeds` link seeds; gives
+/// the cell of the first seed that failed, with how many did.
+pub fn over_seeds(options: &Options, run: impl FnMut(u64) -> Cell) -> Cell {
+    let total = options.seeds.max(1);
+    let mut cells: Vec<Cell> = (options.seed..options.seed + total).map(run).collect();
+    let mut failed = 0;
+    let mut peer_failed = 0;
+    let mut first = 0;
+    for (at, seed) in (options.seed..options.seed + total).enumerate() {
+        let c = &mut cells[at];
+        if !c.passed() {
+            failed += 1;
+            c.problems.insert(0, format!("link seed {seed}"));
+        } else if c.peer_failed() {
+            peer_failed += 1;
+            c.peer_failure.insert(0, format!("link seed {seed}"));
+        }
+        if rank(&cells[first]) < rank(&cells[at]) {
+            first = at;
+        }
+    }
+    let mut c = cells.swap_remove(first);
+    if failed > 0 {
+        c.problems
+            .insert(0, format!("failed with {failed} of {total} link seeds"));
+    }
+    if peer_failed > 0 {
+        c.peer_failure.insert(
+            0,
+            format!("the peer failed with {peer_failed} of {total} link seeds"),
+        );
+    }
+    c
+}
+
 /// Runs `rows` (from [`wanted`]) on an in-process pairing, each over
 /// `options.seeds` link seeds.
 #[must_use]
@@ -852,11 +889,7 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
         if scenario.peers == Peers::Linux {
             continue;
         }
-        // The first seed that fails is the one reported, with how many did.
-        let mut first: Option<Cell> = None;
-        let mut failed = 0;
-        let mut peer_failed = 0;
-        for seed in options.seed..options.seed + options.seeds.max(1) {
+        cells.push(over_seeds(options, |seed| {
             let subject_config = HostConfig {
                 tcp: scenario.subject_tcp,
                 ..subject_host(seed + index as u64)
@@ -870,46 +903,15 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
                 let mut peer = SimPeer::new(peer_kind.make(&peer_config, &options.turns));
                 run::run(plan, subject, &mut peer)
             };
-            let mut c = rounds(
+            rounds(
                 scenario,
                 (index, seed),
                 pairing,
                 options,
                 subject.as_mut(),
                 &mut go,
-            );
-            if !c.passed() {
-                failed += 1;
-                c.problems.insert(0, format!("link seed {seed}"));
-            } else if c.peer_failed() {
-                peer_failed += 1;
-                c.peer_failure.insert(0, format!("link seed {seed}"));
-            }
-            if first.as_ref().is_none_or(|f| rank(f) < rank(&c)) {
-                first = Some(c);
-            }
-        }
-        if let Some(mut c) = first {
-            if failed > 0 {
-                c.problems.insert(
-                    0,
-                    format!(
-                        "failed with {failed} of {} link seeds",
-                        options.seeds.max(1)
-                    ),
-                );
-            }
-            if peer_failed > 0 {
-                c.peer_failure.insert(
-                    0,
-                    format!(
-                        "the peer failed with {peer_failed} of {} link seeds",
-                        options.seeds.max(1)
-                    ),
-                );
-            }
-            cells.push(c);
-        }
+            )
+        }));
     }
     cells
 }

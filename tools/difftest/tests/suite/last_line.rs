@@ -1,46 +1,181 @@
-use std::process::Command;
+use std::path::Path;
+use std::process::{Command, Output};
 use std::time::Instant;
 
-use fictionet_difftest::suite::{Cell, Pairing, boot_failure, closing, render};
+use fictionet_difftest::link::Direction;
+use fictionet_difftest::monitor::Violation;
+use fictionet_difftest::run::Outcome;
+use fictionet_difftest::scenarios::{self, Scenario};
+use fictionet_difftest::suite::{
+    Cell, Options, Pairing, Turns, cell, closing, over_seeds, render, rounds,
+};
 
-/// A run in which the stack under test failed.
-fn failed(pairing: Pairing) -> Cell {
-    boot_failure(pairing, "it is off")
+fn options(seeds: u64) -> Options {
+    Options {
+        linux: None,
+        threads: 1,
+        linux_jobs: 1,
+        every_setting: false,
+        sim: true,
+        only: None,
+        out: Path::new(env!("CARGO_TARGET_TMPDIR")).join("last-line"),
+        seed: 1,
+        seeds,
+        tick_us: None,
+        one_frame_per_poll: false,
+        parts: Vec::new(),
+        turns: Turns::default(),
+    }
+}
+
+fn scenario() -> Scenario {
+    scenarios::all().remove(0)
+}
+
+/// A run in which the ends `who` broke a MUST rule each. It is slow, so what
+/// did not arrive counts against neither.
+fn broken_by(who: &[Direction]) -> Outcome {
+    let late = |who: &Direction| Violation::new("ack-delay", *who, 0, "late".into());
+    Outcome {
+        timed_out: true,
+        still_moving: true,
+        violations: who.iter().map(late).collect(),
+        ..Outcome::default()
+    }
+}
+
+fn ran(pairing: Pairing, who: &[Direction]) -> Cell {
+    cell(&scenario(), pairing, &broken_by(who), &options(1))
+}
+
+fn difftest(args: &[&str]) -> (String, Output) {
+    let ran = Command::new(env!("CARGO_BIN_EXE_difftest"))
+        .args(args)
+        .args(["--out", env!("CARGO_TARGET_TMPDIR")])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(ran.stdout.clone()).unwrap();
+    (text.lines().last().unwrap_or_default().to_owned(), ran)
 }
 
 #[test]
 fn a_failure_of_fictionet_fails_the_run() {
-    let cells = [failed(Pairing::SmolOurs), failed(Pairing::OursSmol)];
-    let (line, is_passed) = closing(&cells, &[("dst", true)]);
+    let cells = [
+        ran(Pairing::SmolOurs, &[Direction::Out]),
+        ran(Pairing::OursSmol, &[Direction::Out]),
+    ];
+    let (line, is_passed) = closing(&cells, &[]);
     assert_eq!(line, "Fictionet did not pass: scenarios");
-    assert!(!is_passed);
-    let (line, is_passed) = closing(&[], &[("dst", false), ("http", true), ("ssh", false)]);
-    assert_eq!(line, "Fictionet did not pass: dst, ssh");
     assert!(!is_passed);
 }
 
 #[test]
+fn a_rule_fictionet_breaks_as_the_peer_fails_the_run() {
+    for pairing in [Pairing::SmolOurs, Pairing::OursOurs] {
+        let cells = [ran(pairing, &[Direction::In])];
+        let (line, is_passed) = closing(&cells, &[]);
+        assert_eq!(line, "Fictionet did not pass: scenarios");
+        assert!(!is_passed);
+        let text = render(&cells, Instant::now(), false);
+        let heading = format!("== {} [{}]", scenario().name, pairing.heading());
+        assert!(text.contains(&heading), "{text}");
+    }
+}
+
+#[test]
 fn a_failure_of_another_stack_is_listed_and_does_not_fail_the_run() {
-    let cells = [failed(Pairing::SmolOurs)];
+    let cells = [
+        ran(Pairing::SmolOurs, &[Direction::Out]),
+        ran(Pairing::OursSmol, &[Direction::In]),
+    ];
     assert_eq!(closing(&cells, &[]), ("Fictionet passed".into(), true));
     let text = render(&cells, Instant::now(), false);
-    assert!(text.contains("== boot [smol>ours]"), "{text}");
-    assert!(text.contains("the guest did not boot: it is off"), "{text}");
-    assert!(text.contains("Fictionet under test: 0 runs, 0 failed\n"));
-    assert!(text.contains("other stacks under test: 1 runs, 1 failed\n"));
+    let name = scenario().name;
+    assert!(text.contains(&format!("== {name} [smol>ours]")), "{text}");
+    assert!(text.contains(&format!("peer rule ack-delay in {name} [ours>smol]")));
+}
+
+/// Another stack fails on the first link seed, and Fictionet breaks a rule as
+/// its peer on the second.
+#[test]
+fn another_stacks_failure_hides_no_failure_of_fictionet_on_another_seed() {
+    let c = over_seeds(&options(2), |seed| {
+        let who = [Direction::Out, Direction::In][seed as usize - 1];
+        ran(Pairing::SmolOurs, &[who])
+    });
+    assert!(!c.passed());
+    assert!(!closing(&[c], &[]).1);
+}
+
+/// The same on the connections of one run.
+#[test]
+fn a_later_connection_hides_no_failure_of_fictionet() {
+    let twice = Scenario {
+        repeat: 2,
+        ..scenario()
+    };
+    let options = options(1);
+    let host = scenarios::subject_host(1);
+    let mut subject = Pairing::SmolOurs.subject().make(&host, &options.turns);
+    let mut who = [Direction::In, Direction::Out].into_iter();
+    let c = rounds(
+        &twice,
+        (0, 1),
+        Pairing::SmolOurs,
+        &options,
+        subject.as_mut(),
+        &mut |_, _| broken_by(&[who.next().unwrap()]),
+    );
+    assert!(!c.passed());
+    assert!(!closing(&[c], &[]).1);
 }
 
 #[test]
 fn the_command_ends_with_what_fictionet_did() {
     // smoltcp does not answer this one, and Fictionet does.
-    let ran = Command::new(env!("CARGO_BIN_EXE_difftest"))
-        .args(["--sim-only", "--part", "probes"])
-        .args(["--only", "rst-in-window-inexact", "--out"])
-        .arg(env!("CARGO_TARGET_TMPDIR"))
-        .output()
-        .unwrap();
+    let only = "rst-in-window-inexact";
+    let (line, ran) = difftest(&["--sim-only", "--part", "probes", "--only", only]);
     let text = String::from_utf8(ran.stdout).unwrap();
     assert!(text.contains("== rst-in-window-inexact [smol>ours]"));
-    assert_eq!(text.lines().last(), Some("Fictionet passed"), "{text}");
+    assert_eq!(line, "Fictionet passed", "{text}");
     assert!(ran.status.success());
+}
+
+#[test]
+fn a_name_that_no_case_has_is_no_pass() {
+    let (line, ran) = difftest(&["--sim-only", "--part", "probes", "--only", "no-such"]);
+    assert_eq!(
+        line,
+        "not run: --only no-such (no case of probes has that name)"
+    );
+    assert!(!ran.status.success());
+    let (_, ran) = difftest(&["--sim-only", "--part", "no-such"]);
+    assert!(String::from_utf8_lossy(&ran.stderr).contains("unknown part no-such"));
+    assert!(!ran.status.success());
+}
+
+#[test]
+fn a_part_without_the_guest_it_needs_is_no_pass() {
+    let (line, ran) = difftest(&["--sim-only", "--part", "router"]);
+    assert_eq!(line, "not run: router (there is no guest)");
+    assert!(!ran.status.success());
+    let (line, ran) = difftest(&["--linux-only", "--part", "probes"]);
+    assert_eq!(line, "not run: scenarios (there is no guest)");
+    assert!(!ran.status.success());
+}
+
+#[test]
+fn a_guest_that_does_not_boot_is_a_failure_of_the_harness() {
+    let no_kernel = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let (line, ran) = difftest(&[
+        "--linux-only",
+        "--part",
+        "probes",
+        "--guest",
+        no_kernel,
+        "--kernel",
+        no_kernel,
+    ]);
+    assert_eq!(line, "the harness failed, no guest booted for: linux");
+    assert!(!ran.status.success());
 }
