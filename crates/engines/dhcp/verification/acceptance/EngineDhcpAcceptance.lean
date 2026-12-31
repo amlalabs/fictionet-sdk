@@ -720,6 +720,46 @@ is not proved. Five servers that do not keep the time are refused. -/
   DhcpServerClockCheck.receive_refuted
   DhcpServerClockCheck.copy_refuted
 
+/--
+info: DhcpEngine.Top.Server.Clock 12709142573864630621
+DhcpEngine.Top.Server.Clock.Keeps 1800243186238294392
+StorageLaws 2801115541096138724
+-/
+#guard_msgs in
+#statement_pin DhcpServerClock.server_keeps_time
+
+/--
+info: DhcpEngine.Top.Server.Build 16572217031060966475
+DhcpEngine.Top.Server.Clock 6031380379564881478
+DhcpEngine.Top.Server.Clock.Keeps 4134882683562663434
+-/
+#guard_msgs in
+#statement_pin DhcpServerClock.allocated_keeps_time
+
+/--
+info: DhcpEngine.Top.Server.Build 16572217031060966475
+DhcpEngine.Top.Server.Clock 14663997265183963976
+DhcpEngine.Top.Server.Clock.Keeps 17297972660405078488
+-/
+#guard_msgs in
+#statement_pin DhcpServerClock.allocated_reached
+
+/--
+info: DhcpEngine.Top.Server.Clock 17062659490530908069
+DhcpEngine.Top.Server.Clock.Keeps 7650618416010573601
+StorageLaws 2801115541096138724
+-/
+#guard_msgs in
+#statement_pin DhcpServerClock.tick_returns
+
+/--
+info: DhcpEngine.Top.Server.Build 1809754802148209367
+DhcpEngine.Top.Server.Clock 16162214821641050478
+DhcpEngine.Top.Server.Clock.Keeps 4385368109771124853
+-/
+#guard_msgs in
+#statement_pin DhcpServerClock.arrays_faithful
+
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
 Every covered entry below points to an `#rfc_acceptance`-verified theorem that
