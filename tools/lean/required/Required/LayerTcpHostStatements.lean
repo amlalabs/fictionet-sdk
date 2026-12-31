@@ -9,13 +9,14 @@ import StatementPin
 has the others. -/
 
 /--
-info: LayerTcpAcceptance.Constructor 740489054578307206
+info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
+LayerTcpAcceptance.Constructor 740489054578307206
 LayerTcpAcceptance.ConstructorMeets 8903383668428319080
 StorageLaws 3095842273577075836
 TcpLayer.Top.Calls.Fits 3796658857372573067
 TcpLayer.Top.Calls.New 5660898481544977261
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 -/
 #guard_msgs in
 #statement_pin TcpLayerAcceptance.startTcp_gives_hosts
@@ -26,7 +27,7 @@ Endpoints 3208451612632724505
 LayerRfc.CallForm 2262319591187248600
 LayerRfc.Form 8369752706388573354
 LayerRfc.Items 1229553790257048989
-LayerTcpAcceptance.Discharged 11187608383268277159
+LayerTcpAcceptance.Discharged 10195772669606258879
 LayerTcpAcceptanceRelease 3411066268063970932
 RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 7815752183160873562
@@ -99,7 +100,7 @@ Endpoints 3208451612632724505
 LayerRfc.CallForm 2262319591187248600
 LayerRfc.Form 8369752706388573354
 LayerRfc.Items 1229553790257048989
-LayerTcpAcceptance.HeapStorage 15028077468292429130
+LayerTcpAcceptance.HeapStorage 6347048481567298625
 LayerTcpAcceptanceRelease 1154403617803844053
 RfcFormTcp 16650817975706648777
 RfcFormTcpCalls 7815752183160873562
@@ -167,7 +168,7 @@ TcpWireSpec 11814714398945795293
 #statement_pin TcpLayerAcceptance.heap_meets_rfc_release
 
 /--
-info: LayerTcpAcceptance.Discharged 7116021840525488606
+info: LayerTcpAcceptance.Discharged 12931557281832797366
 LayerTcpAcceptanceRelease 17863222756514909967
 TcpLayer.Acceptance.SliceFixtures 828115083475157453
 TcpLayer.Effect.Flight.New 5635473191658942224
@@ -179,17 +180,19 @@ TcpSegmentCheck 2355435668171533268
 #statement_pin TcpLayerAcceptance.release_starts
 
 /--
-info: StorageLaws 3095842273577075836
+info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
+StorageLaws 3095842273577075836
 TcpLayer.Top.Calls.Fits 10898641078687665237
 TcpLayer.Top.Calls.New 7943735828423176681
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 -/
 #guard_msgs in
 #statement_pin TcpTop.startTcp_some_iff
 
 /--
 info: AddressesRoutes 17492511649517119631
+CoreProofs.Lemmas.RowsAgree 12440214161589046405
 Endpoints 3208451612632724505
 LayerRfc.CallForm 2262319591187248600
 LayerRfc.Form 8369752706388573354
@@ -220,7 +223,7 @@ TcpLayer.Top.CookieTags 9023784272045637156
 TcpLayer.Top.Join.ResolutionActiveFailure 15310669173243711371
 TcpLayer.Top.Join.SettleSpec 7345423633029407397
 TcpLayer.Top.Join.SettleWith 4962104522192441626
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 10984785489288842206
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318

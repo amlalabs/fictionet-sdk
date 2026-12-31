@@ -8,6 +8,7 @@ pin goes in with the commit that changes the text. -/
 
 /--
 info: AddressesRoutes 17492511649517119631
+CoreProofs.Lemmas.RowsAgree 12440214161589046405
 Endpoints 3208451612632724505
 Endpoints.Ipv4Id 9517740564829084043
 Ip.Spec.HostPaths 10231906113242329438
@@ -72,13 +73,14 @@ StackProofs.Lemmas.HeadlineInnerJoin 15462771487603646488
 StackProofs.Lemmas.HeadlineJoinCore 6543130286308292524
 StackProofs.Lemmas.IpLessons 9919608861000894274
 StackProofs.Lemmas.IpToldRecorded 658403697982900971
-StackProofs.Top.HeadlineJoin 5839709723420256374
+StackProofs.Top.HeadlineJoin 18291135081953495617
 StorageLaws 3095842273577075836
 TcpLayer.Inv.TopInv.TaggedList 423452407106304223
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 9023784272045637156
 TcpLayer.Top.Join.Learned 4423083285871540368
 TcpLayer.Top.Join.ResolutionActiveFailure 15310669173243711371
+TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 10984785489288842206
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
@@ -204,7 +206,7 @@ StackProofs.Lemmas.HeadlineInnerJoin 15462771487603646488
 StackProofs.Lemmas.HeadlineJoinCore 11137074186886155865
 StackProofs.Lemmas.IpLessons 17681655865104219484
 StackProofs.Lemmas.IpToldRecorded 658403697982900971
-StackProofs.Lemmas.StackStorageSliceVec 14730626237065089539
+StackProofs.Lemmas.StackStorageSliceVec 4614110872212571692
 StackProofs.Top.HeadlineJoinConcrete 2129202189178720752
 StorageLaws 2801115541096138724
 TcpLayer.Inv.TopInv.TaggedList 423452407106304223
@@ -337,7 +339,7 @@ StackProofs.Lemmas.HeadlineInnerJoin 15462771487603646488
 StackProofs.Lemmas.HeadlineJoinCore 11137074186886155865
 StackProofs.Lemmas.IpLessons 17681655865104219484
 StackProofs.Lemmas.IpToldRecorded 658403697982900971
-StackProofs.Lemmas.StackStorageSliceVec 7178971921953811187
+StackProofs.Lemmas.StackStorageSliceVec 16633830588549555119
 StackProofs.Top.HeadlineJoinConcrete 6364779014183297048
 StorageLaws 2801115541096138724
 TcpLayer.Inv.TopInv.TaggedList 423452407106304223
@@ -470,7 +472,7 @@ StackProofs.Lemmas.HeadlineInnerJoin 15462771487603646488
 StackProofs.Lemmas.HeadlineJoinCore 6543130286308292524
 StackProofs.Lemmas.IpLessons 9919608861000894274
 StackProofs.Lemmas.IpToldRecorded 658403697982900971
-StackProofs.Lemmas.StackStorageSliceVec 14730626237065089539
+StackProofs.Lemmas.StackStorageSliceVec 4614110872212571692
 StackProofs.Top.HeadlineJoinConcrete 4620763390151212455
 StorageLaws 2801115541096138724
 TcpLayer.Inv.TopInv.TaggedList 423452407106304223
@@ -603,7 +605,7 @@ StackProofs.Lemmas.HeadlineInnerJoin 15462771487603646488
 StackProofs.Lemmas.HeadlineJoinCore 6543130286308292524
 StackProofs.Lemmas.IpLessons 9919608861000894274
 StackProofs.Lemmas.IpToldRecorded 658403697982900971
-StackProofs.Lemmas.StackStorageSliceVec 7178971921953811187
+StackProofs.Lemmas.StackStorageSliceVec 16633830588549555119
 StackProofs.Top.HeadlineJoinConcrete 11067298394842683871
 StorageLaws 2801115541096138724
 TcpLayer.Inv.TopInv.TaggedList 423452407106304223

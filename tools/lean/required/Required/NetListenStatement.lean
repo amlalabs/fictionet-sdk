@@ -169,7 +169,7 @@ LinkLayer.Top.Form.Station 14637161936641267515
 NetProofs.Acceptance.OpenCalls 12229538572097405090
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
-NetProofs.Acceptance.SocketMemory 9993618359369265719
+NetProofs.Acceptance.SocketMemory 2994676881611116958
 NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.Between 3657060440246837496
 NetProofs.Lemmas.Calls.ListenFill 332841267844779984
@@ -454,7 +454,7 @@ TcpLayer.Top.Join.SettleSpec 7345423633029407397
 TcpLayer.Top.Join.Waiters 9117056236680474129
 TcpLayer.Top.Join.WaitersHeld 17207381403457120120
 TcpLayer.Top.Join.WaitersReturn 4402611184483321772
-TcpLayer.Top.StorageLaws 15156879199193043976
+TcpLayer.Top.StorageLaws 11292510485024073684
 TcpLayer.Top.Wake.EchoHold 7099326478168131487
 TcpLayer.Top.Wake.WholeRto 4813446954631349896
 TcpProtoSpec.Cookie 10984785489288842206

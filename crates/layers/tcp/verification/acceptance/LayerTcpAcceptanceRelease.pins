@@ -1,5 +1,5 @@
 theorem TcpTop.tcp_meets_rfc
-statement 2823933446
+statement 1857210077
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.instDecidableEqAddress 16256738074133310122
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
@@ -661,6 +661,7 @@ framework RfcRefines Machines.Rfc.madeUp 12625671420353799681
 framework RfcRefines Machines.Rfc.mk 4354484042915427798
 framework RfcRefines Machines.Rfc.time 6464883883875979360
 framework RfcRefines Machines.Rfc.up 11256561877592915484
+framework CoreProofs.Lemmas.RowsAgree Machines.Storage.RowsAgree 9387905202539294176
 framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec SerialArithmetic SerialArithmetic.Comparison.casesOn 10364854609883108194
@@ -1990,6 +1991,7 @@ framework LayerRfc.Form Machines.Calls.tookBelow.match_4 4063625393915860436
 framework LayerRfc.Form Machines.Calls.withArrivalEvidence.match_1 16519583264825393987
 framework RfcRefines Machines.Rfc.latest._f 3987588375289405359
 framework RfcRefines Machines.Rfc.latest.match_1 8887217195910128443
+framework CoreProofs.Lemmas.RowsAgree Machines.Storage.RowsAgree.mk 8097264117890012775
 framework RfcFormTcpCookieTag TcpEffect.Cookie.addressOctets.match_1 10863771222097001621
 framework RfcFormTcpCookieTag TcpEffect.Cookie.messageSlice._proof_3 16159309435286072933
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.TcpSettleEv.cleared._sparseCasesOn_1 14586115792953198870

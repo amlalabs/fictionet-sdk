@@ -110,6 +110,7 @@ TcpWireSpec 1476806533150989362
 
 /--
 info: AddressesRoutes 17492511649517119631
+CoreProofs.Lemmas.RowsAgree 12440214161589046405
 Endpoints 3208451612632724505
 LayerRfc.CallForm 2262319591187248600
 LayerRfc.Form 8369752706388573354
@@ -128,7 +129,7 @@ RfcRefines 11904851335197930146
 SerialArithmetic 8923958445104064056
 StackBoundary 14669549868964185790
 StorageLaws 3095842273577075836
-TcpLayer.Top.Calls.MeetsRfc 16814303762835189803
+TcpLayer.Top.Calls.MeetsRfc 17714104757397748106
 TcpProtoSpec.Cookie 10984785489288842206
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
@@ -182,6 +183,7 @@ TcpWireSpec 11814714398945795293
 
 /--
 info: AddressesRoutes 17492511649517119631
+CoreProofs.Lemmas.RowsAgree 12440214161589046405
 Endpoints 3208451612632724505
 LayerRfc.Form 13183904435510456514
 LayerRfc.Items 4720747307064956402
@@ -332,7 +334,7 @@ TcpLayer.Top.Join.TimersRun 5201815156208455583
 TcpLayer.Top.Join.Waiters 9117056236680474129
 TcpLayer.Top.Join.WaitersHeld 17207381403457120120
 TcpLayer.Top.Join.WaitersReturn 4402611184483321772
-TcpLayer.Top.StorageLaws 15156879199193043976
+TcpLayer.Top.StorageLaws 11292510485024073684
 TcpLayer.Top.Wake.EchoHold 7099326478168131487
 TcpLayer.Top.Wake.WholeRto 4813446954631349896
 TcpProtoSpec.Cookie 10984785489288842206
@@ -659,3 +661,44 @@ TcpWireSpec 1476806533150989362
 -/
 #guard_msgs in
 #statement_pin TcpLayerAcceptance.sent_twice_refuted
+
+/-! A table of sent packets that grows holds what the full one does, while the memory gives what is asked. When the
+memory refuses, the table stays as it is. -/
+
+/--
+info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
+Pool 3158299175251792861
+StorageLaws 3095842273577075836
+TcpLayer.Effect.Flight.Slot 3381202172949440991
+TcpLayer.Inv.TopInv.RowDefs.FlightWf 16216525005374924233
+TcpLayer.Inv.TopInv.TaggedList 14231063552632092733
+TcpLayer.Lemmas.Flight.Alike 10717245996578142044
+TcpLayer.Lemmas.Flight.AlikeGrown 6840994758864435779
+TcpLayer.Lemmas.Sack.Inv.PruneBelowLen 15085602385738718754
+TcpLayer.Top.StorageLaws 8599030971326637934
+-/
+#guard_msgs in
+#statement_pin TcpLayerFlight.KeepsUp.sent
+
+/--
+info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Flight.GrowRefused 17084155451120738035
+TcpLayer.Top.StorageLaws 10339630117415879780
+-/
+#guard_msgs in
+#statement_pin TcpLayerFlight.grow_sent_refused
+
+/--
+info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
+LayerTcpAcceptance.HeapGrows 6557099870351369823
+LayerTcpAcceptance.HeapStorage 18024984350154568416
+Pool 3158299175251792861
+StorageLaws 3095842273577075836
+TcpLayer.Inv.TopInv.TaggedList 14231063552632092733
+TcpLayer.Lemmas.Flight.AlikeGrown 12055928672261052259
+TcpLayer.Lemmas.Sack.Inv.PruneBelowLen 15085602385738718754
+TcpLayer.Top.StorageLaws 8599030971326637934
+-/
+#guard_msgs in
+#statement_pin TcpLayerAcceptance.heap_gives_more

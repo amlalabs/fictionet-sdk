@@ -115,13 +115,13 @@ StackProofs.Acceptance.PublicCall 16424677136740156163
 StackProofs.Acceptance.PublicNetStart 17894680348837277830
 StackProofs.Acceptance.PublicProfile 13707156482704037653
 StackProofs.Acceptance.Reads 13210298645598424655
-StackProofs.Acceptance.Refused 15472670203490151042
+StackProofs.Acceptance.Refused 12165021838257838630
 StackProofs.Acceptance.Rules 9498645844371175146
 StackProofs.Acceptance.Sent 2261354561566555622
 StackProofs.Acceptance.SocketState 10787603833282656976
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
-StackProofs.Acceptance.Tells 16437205286436305576
+StackProofs.Acceptance.Tells 325070669062930476
 StackProofs.Acceptance.TellsCall 11209510526019445703
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StackProofs.Acceptance.WholeStack 3996948987305751210
@@ -137,7 +137,7 @@ StorageLaws 3095842273577075836
 StreamOver 8786965857666289531
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 10984785489288842206
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318

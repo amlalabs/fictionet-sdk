@@ -33,7 +33,7 @@ StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -68,7 +68,7 @@ StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -93,7 +93,7 @@ StackProofs.Acceptance.PublicProfile 15961374802240054732
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StorageLaws 3095842273577075836
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -153,7 +153,7 @@ StackProofs.Acceptance.PublicProfile 3648475869332072163
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StorageLaws 3095842273577075836
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -186,7 +186,7 @@ StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Lemmas.QueueChecked 11492030744355981076
@@ -221,7 +221,7 @@ StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
@@ -253,7 +253,7 @@ StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
 TcpLayer.Top.CookieTags 10362953974727193032
-TcpLayer.Top.StorageLaws 17267563014620136784
+TcpLayer.Top.StorageLaws 10339630117415879780
 UdpLayer.Effect.QueueClear 14801564396232962753
 UdpLayer.Effect.SocketClose 7739048547200408638
 UdpLayer.Top.AddressList 16667402201526275333
