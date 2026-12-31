@@ -235,6 +235,7 @@ StackProofs.Acceptance.Reads 7389519870146099406
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
+StackProofs.Effect.Iface.Asked 6029284115763515586
 StackProofs.Effect.Sockets.TcpGrow 15943195589476211779
 StackProofs.Effect.Tx.Memory 13528005131647972920
 StackProofs.Lemmas.Answered 12022666434942191746
@@ -250,8 +251,8 @@ StackProofs.Top.Control.Judged6 15803704678148608399
 StackProofs.Top.Control.LeftOnly 16525425128784102496
 StackProofs.Top.Driven.States 1667406691257221602
 StackProofs.Top.Glue.IpSameReading 11926703471388697302
-StackProofs.Top.Glue.PollAddressesHeld 11259592502742448993
-StackProofs.Top.Glue.PollAppliedHeld 903987613364944959
+StackProofs.Top.Glue.PollAddressesHeld 14810327788627138655
+StackProofs.Top.Glue.PollAppliedHeld 821732729952495895
 StackProofs.Top.Glue.PollConfigGenCount 15212950631239650601
 StackProofs.Top.Glue.PollConfigureGiven 4222770834339960100
 StackProofs.Top.Glue.PollConfiguredBundlePacks 15458415932042472657
@@ -268,7 +269,7 @@ StackProofs.Top.Glue.PollEntryIpConfiguredState 12390149321805511962
 StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv 838026758331268978
 StackProofs.Top.Glue.PollEntryIpPlaces6 6077023596765695011
 StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission 16218746826466536979
-StackProofs.Top.Glue.PollInstalledRoutes 7420874544860084494
+StackProofs.Top.Glue.PollInstalledRoutes 10285882895453274262
 StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore 1188379358299360486
 StackProofs.Top.Glue.PollLinkClockLawsUnlimited 8714699955229731251
 StackProofs.Top.Glue.PollNativeConfigureInstalls4 6318422270504453262

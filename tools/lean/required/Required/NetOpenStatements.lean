@@ -255,7 +255,7 @@ info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 NetProofs.Acceptance.OpenCalls 16706007271476358968
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.RefusedConnect 16255926974231220045
+NetProofs.Acceptance.RefusedConnect 4752530251486063993
 NetProofs.Acceptance.RoutesPut 8894031060979847887
 NetProofs.Acceptance.SocketCalls 8169342091406257207
 NetProofs.Acceptance.SocketMemory 7919771274613414998
@@ -549,7 +549,7 @@ info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 NetProofs.Acceptance.OpenCalls 10534780101552902302
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.RefusedConnect 16255926974231220045
+NetProofs.Acceptance.RefusedConnect 4752530251486063993
 NetProofs.Acceptance.RoutesPut 8894031060979847887
 NetProofs.Acceptance.SocketCalls 1380134348004654255
 NetProofs.Acceptance.SocketMemory 14978835406931989517
