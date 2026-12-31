@@ -138,9 +138,8 @@ int main(void) {
                 memcpy(room, "hello\n", 6);
                 CHECK(fnet_tcp_commit(net, client, 6));
                 sent = 1;
-                for (int i = 0; i < MAX_CONNS; i++) {
-                    CHECK(fnet_tcp_close(net, &idle[i]));
-                }
+                /* A reset frees a place for this client's echo. */
+                CHECK(fnet_tcp_abort(net, &idle[0]));
             } else {
                 CHECK(fnet_cancel(net));
             }
@@ -155,6 +154,9 @@ int main(void) {
         }
         if (!closed && strcmp(echoed, "hello\n") == 0) {
             CHECK(fnet_tcp_shutdown(net, client));
+            for (int i = 1; i < MAX_CONNS; i++) {
+                CHECK(fnet_tcp_close(net, &idle[i]));
+            }
             closed = 1;
         }
         if (closed && nconns == 0) {
