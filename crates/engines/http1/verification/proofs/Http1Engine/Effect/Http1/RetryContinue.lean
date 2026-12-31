@@ -23,7 +23,7 @@ open Http1Rfc.SendContinue Http1Rfc.Witness http1.send http1.encoder
 open fictionet_core.byte_stream.octets
 
 private theorem facts_return (e : Encoder K LINES) (bytes : Slice U8) (rows : Slice http1.lines.Row)
-    (names : Names LINES) (ctx : ServerSendCtx) (hs : e.status = 100#u16)
+    (names : Names) (ctx : ServerSendCtx) (hs : e.status = 100#u16)
     (hv : e.version = http1.start.Version.HTTP_11) (hr : e.request = false) :
     ∃ facts, Encoder.response_facts kK e (h0 bytes rows) names ctx .None = ok facts := by
   by_cases ver : http1.start.Version.at_least_11 ctx.request_version = ok true

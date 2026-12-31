@@ -23,7 +23,7 @@ public import FictionetEngineHttp1.Groups.rules_after_request
 public import FictionetEngineHttp1.Groups.rules_Http1_received_request
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_method_facts
-public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_hide_host_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -117,7 +117,7 @@ def rules.Http1.server_head
       match head.form with
       | fictionet_proto_http1.http1.start.Form.Origin =>
         let self2 ←
-          rules.Http1.expose_request_fields coreconvertAsRefBSliceU8Inst
+          rules.Http1.hide_host coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst
             { self1 with exchanges := t } false
@@ -162,7 +162,7 @@ def rules.Http1.server_head
         else ok self4
       | fictionet_proto_http1.http1.start.Form.Absolute =>
         let self2 ←
-          rules.Http1.expose_request_fields coreconvertAsRefBSliceU8Inst
+          rules.Http1.hide_host coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst
             { self1 with exchanges := t } true
@@ -207,7 +207,7 @@ def rules.Http1.server_head
         else ok self4
       | fictionet_proto_http1.http1.start.Form.Authority =>
         let self2 ←
-          rules.Http1.expose_request_fields coreconvertAsRefBSliceU8Inst
+          rules.Http1.hide_host coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst
             { self1 with exchanges := t } false
@@ -252,7 +252,7 @@ def rules.Http1.server_head
         else ok self4
       | fictionet_proto_http1.http1.start.Form.Asterisk =>
         let self2 ←
-          rules.Http1.expose_request_fields coreconvertAsRefBSliceU8Inst
+          rules.Http1.hide_host coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst
             { self1 with exchanges := t } false

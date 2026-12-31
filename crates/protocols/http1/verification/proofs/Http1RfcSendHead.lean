@@ -36,6 +36,16 @@ open Http1Bridge (overwrite)
 def rowsOf (rows : Slice http1.lines.Row) (k : Nat) : http1.lines.Row :=
   rows.val[k]?.getD http1.lines.Row.EMPTY
 
+theorem rowsOf_put {L : Usize} {rows next : http1.lines.Rows L} {count k : Nat}
+    {row : http1.lines.Row} (put : next.list.val = Http1BridgeLines.putList rows.list.val count row)
+    (within : k ≤ count) :
+    rowsOf next.list.deref k = if k = count then row else rowsOf rows.list.deref k := by
+  simp only [rowsOf, Http1BridgeLines.deref_val, put]
+  split
+  · subst k
+    rw [Http1BridgeLines.putList_last, Option.getD_some]
+  · grind [Http1BridgeLines.putList]
+
 /-- Every row is a field line. -/
 def fieldShape : Nat → http1.field.Shape := fun _ => .Field
 
@@ -239,26 +249,28 @@ structure Written (e : http1.encoder.Encoder K LINES) (out : Slice U8) (fs : Lis
   st : e.state = .Head
   cnt : e.count.val = fs.length
   tbl : fs.length ≤ LINES.val
+  held : fs.length ≤ e.rows.list.val.length
   fit : e.filled.val ≤ out.val.length
   lines : fs.length ≤ e.filled.val
   small : fs.length < 4294967296
   sum : (fs.map (fun f => f.value.length + 1)).sum ≤ e.filled.val
   rows : ∀ k (h : k < fs.length),
-    (rowsOf (Std.Array.to_slice e.rows) k).known = Http1Bridge.Field.knownRef fs[k].name ∧
-    (rowsOf (Std.Array.to_slice e.rows) k).next.val = 0 ∧
-    (rowsOf (Std.Array.to_slice e.rows) k).bare_cr = false ∧
-    (rowsOf (Std.Array.to_slice e.rows) k).value_start.val ≤
-      (rowsOf (Std.Array.to_slice e.rows) k).value_end.val ∧
-    (rowsOf (Std.Array.to_slice e.rows) k).value_end.val ≤ e.filled.val ∧
+    (rowsOf e.rows.list.deref k).known = Http1Bridge.Field.knownRef fs[k].name ∧
+    (rowsOf e.rows.list.deref k).next.val = 0 ∧
+    (rowsOf e.rows.list.deref k).bare_cr = false ∧
+    (rowsOf e.rows.list.deref k).value_start.val ≤
+      (rowsOf e.rows.list.deref k).value_end.val ∧
+    (rowsOf e.rows.list.deref k).value_end.val ≤ e.filled.val ∧
     Http1Bridge.Field.seg (out.val.take e.filled.val)
-      (rowsOf (Std.Array.to_slice e.rows) k).value_start.val
-      (rowsOf (Std.Array.to_slice e.rows) k).value_end.val = fs[k].value
-  names : Http1Rfc.NamesAre (out.val.take e.filled.val) (rowsOf (Std.Array.to_slice e.rows)) fs
+      (rowsOf e.rows.list.deref k).value_start.val
+      (rowsOf e.rows.list.deref k).value_end.val = fs[k].value
+  names : Http1Rfc.NamesAre (out.val.take e.filled.val) (rowsOf e.rows.list.deref) fs
 
 /-- After the start-line there are no field lines yet. -/
 theorem Written.empty {e : http1.encoder.Encoder K LINES} {out : Slice U8} (state : e.state = .Head)
     (count : e.count.val = 0) (fits : e.filled.val ≤ out.val.length) : Written e out [] :=
-  { st := state, cnt := count, tbl := by simp, fit := fits, lines := by simp, small := by simp,
+  { st := state, cnt := count, tbl := by simp, held := by simp, fit := fits,
+    lines := by simp, small := by simp,
     sum := by simp, rows := by simp, names := ⟨by simp⟩ }
 
 theorem rowsOf_set (rows : List http1.lines.Row) (h : rows.length ≤ Usize.max) (i k : Nat)
@@ -304,7 +316,6 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
   have hcnt : (core.num.Usize.wrapping_add e.count 1#usize).val = fs.length + 1 := by
     rw [Http1Bridge.wadd_val _ _ (by simp; omega), hw.cnt]
     rfl
-  have hlen : e.rows.val.length = LINES.val := Http1Bridge.Encoder.array_length e.rows
   have htake : o.val.take w.val = out.val.take e.filled.val ++ (L ++ [13#u8, 10#u8]) := by
     rw [ho, show w.val = e.filled.val + (L ++ [13#u8, 10#u8]).length by simp; omega]
     exact take_overwrite out.val e.filled.val _ (by simp; omega)
@@ -312,26 +323,23 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     simp only [List.length_take]
     have := hw.fit
     omega
-  have hr (k : Nat) : rowsOf (Std.Array.to_slice rows) k =
+  have hr (k : Nat) (within : k ≤ e.count.val) : rowsOf rows.list.deref k =
       if k = e.count.val then { http1.lines.Row.EMPTY with
         start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we,
         name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
         value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub we (Slice.len vl)),
         value_end := UScalar.cast .U32 we, clean := true,
         known := Http1Bridge.Field.knownRef (Http1Bridge.sb nm) }
-      else rowsOf (Std.Array.to_slice e.rows) k := by
-    unfold rowsOf
-    simp only [Http1Bridge.Encoder.to_slice_val, hrows]
-    by_cases hke : k = e.count.val
-    · subst hke
-      simp [List.getElem?_set_self (by rw [hlen]; exact hc')]
-    · simp [List.getElem?_set_ne (Ne.symm hke), hke]
-  refine ⟨⟨hw.st, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨fun k hk => ?_⟩⟩, rfl⟩
+      else rowsOf e.rows.list.deref k :=
+    rowsOf_put hrows within
+  refine ⟨⟨hw.st, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨fun k hk => ?_⟩⟩, rfl⟩
   · simp only [List.length_append, List.length_singleton]
     exact hcnt
   · simp only [List.length_append, List.length_singleton]
     rw [← hw.cnt]
     omega
+  · rw [hrows, List.length_append, List.length_singleton, ← hw.cnt]
+    exact Http1BridgeLines.putList_inside ..
   · rw [ho, Http1Bridge.Encoder.overwrite_length, hww, hwe]
     omega
   · simp only [List.length_append, List.length_singleton]
@@ -351,7 +359,7 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     simp only [List.length_append, List.length_singleton] at hk
     by_cases hkn : k < fs.length
     · have hne : k ≠ e.count.val := by rw [hw.cnt]; omega
-      rw [hr, if_f hne]
+      rw [hr k (by rw [hw.cnt]; omega), if_f hne]
       obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hw.rows k hkn
       have hget : (fs ++ [⟨Http1Bridge.sb nm, Http1Bridge.sb vl⟩])[k]'(by simp; omega) = fs[k] :=
         List.getElem_append_left hkn
@@ -360,7 +368,7 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
       rw [htake, Http1Bridge.Field.seg, range_prefix _ _ _ _ h4 (by rw [htl]; exact h5)]
       exact h6
     · have hke : k = e.count.val := by rw [hw.cnt]; omega
-      rw [hr, if_t hke]
+      rw [hr k hke.le, if_t hke]
       have hget : (fs ++ [⟨Http1Bridge.sb nm, Http1Bridge.sb vl⟩])[k]'(by simp; omega) =
           ⟨Http1Bridge.sb nm, Http1Bridge.sb vl⟩ := by
         rw [List.getElem_append_right (by omega)]
@@ -404,13 +412,13 @@ theorem written_field (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     by_cases hkn : k < fs.length
     · obtain ⟨h1, h2, h3⟩ := hw.names.names k hkn
       have hne : k ≠ e.count.val := by rw [hw.cnt]; omega
-      rw [hr, if_f hne, List.getElem_append_left hkn, hwl]
+      rw [hr k (by rw [hw.cnt]; omega), if_f hne, List.getElem_append_left hkn, hwl]
       rw [htl] at h2
       refine ⟨h1, by omega, ?_⟩
       rw [htake, Http1Bridge.Field.seg, range_prefix _ _ _ _ h1 (by rw [htl]; exact h2)]
       exact h3
     · have hke : k = e.count.val := by rw [hw.cnt]; omega
-      rw [hr, if_t hke, List.getElem_append_right (by omega), List.getElem_singleton, hwl]
+      rw [hr k hke.le, if_t hke, List.getElem_append_right (by omega), List.getElem_singleton, hwl]
       have hs : (UScalar.cast .U32 e.filled : U32).val = e.filled.val := cast32_small _ (by omega)
       have hn : (UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)) : U32).val =
           e.filled.val + nm.val.length := by
@@ -441,17 +449,18 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
     (h : http1.encoder.Encoder.head inst e out ctx kind = ok (.Ok w, eb, ob)) :
     e.state = .Head ∧ eb.limits = e.limits ∧ eb.state = kindState kind ∧
       ∃ sec s2 s3 hd n facts,
-        http1.head.written_section (Std.Array.to_slice e.rows) e.count = ok (sec, s2) ∧
+        http1.head.written_section e.rows.list.deref e.count = ok (sec, s2) ∧
         http1.class.part out 0#usize e.filled = ok s3 ∧
-        http1.send.Headers.new s3 (Std.Array.to_slice (Std.Array.from_slice e.rows s2)) e.count sec =
+        http1.send.Headers.new s3 s2 e.count sec =
           ok hd ∧
         http1.encoder.Encoder.head_facts inst
-          { e with state := .Head, rows := Std.Array.from_slice e.rows s2, head_names := n } hd n
+          { e with
+            state := .Head, rows := Http1BridgeLines.tableOf (L := LINES) s2, head_names := n } hd n
           ctx kind = ok facts ∧ facts.valid = true := by
   cases hs : e.state
   case Head =>
     unfold http1.encoder.Encoder.head at h
-    simp [hs, lift, Std.Array.to_slice_mut] at h
+    simp [hs, lift] at h
     split at h
     · simp [Http1Bridge.Encoder.refuse_eq] at h
     obtain ⟨⟨sec, s2⟩, hws, h⟩ := bind_ok_iff.mp h
@@ -474,12 +483,13 @@ theorem head_ok_inv (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encode
       | none => simp [Http1Bridge.Encoder.refuse_eq] at h
       | some en =>
         have hex : ∃ sec s2 s3 hd n facts,
-            http1.head.written_section (Std.Array.to_slice e.rows) e.count = ok (sec, s2) ∧
+            http1.head.written_section e.rows.list.deref e.count = ok (sec, s2) ∧
             http1.class.part out 0#usize e.filled = ok s3 ∧
-            http1.send.Headers.new s3 (Std.Array.to_slice (Std.Array.from_slice e.rows s2)) e.count
+            http1.send.Headers.new s3 s2 e.count
               sec = ok hd ∧
             http1.encoder.Encoder.head_facts inst
-              { e with state := .Head, rows := Std.Array.from_slice e.rows s2, head_names := n } hd n
+              { e with
+            state := .Head, rows := Http1BridgeLines.tableOf (L := LINES) s2, head_names := n } hd n
               ctx kind = ok facts ∧ facts.valid = true :=
           ⟨sec, s2, s3, hd, n, facts, hws, hpart, hnew, hfacts, hv⟩
         refine ⟨rfl, ?_⟩
@@ -512,7 +522,7 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
   cases hs : e.state
   case Head =>
     unfold http1.encoder.Encoder.head at h
-    simp [hs, lift, Std.Array.to_slice_mut] at h
+    simp [hs, lift] at h
     split at h
     · simp [Http1Bridge.Encoder.refuse_eq] at h
     obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff.mp h
@@ -546,13 +556,13 @@ theorem head_ok_bytes (inst : http1.send.Knowledge K) {e eb : http1.encoder.Enco
     simp [hs, Http1Bridge.Encoder.refuse_eq] at h
 
 theorem head_facts_response_eq (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
-    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (hd : http1.send.Headers) (names : http1.send.Names) (ctx : http1.send.ServerSendCtx)
     (kind : http1.head.BodyKind) :
     http1.encoder.Encoder.head_facts inst e hd names (.Response ctx) kind =
       http1.encoder.Encoder.response_facts inst e hd names ctx kind := rfl
 
 theorem response_facts_eq (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
-    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (hd : http1.send.Headers) (names : http1.send.Names) (ctx : http1.send.ServerSendCtx)
     (kind : http1.head.BodyKind) :
     http1.encoder.Encoder.response_facts inst e hd names ctx kind = (do
       let a ← http1.head.asked ctx.method
@@ -563,7 +573,7 @@ theorem response_facts_eq (inst : http1.send.Knowledge K) (e : http1.encoder.Enc
   rfl
 
 theorem response_facts_valid_head (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
-    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (hd : http1.send.Headers) (names : http1.send.Names) (ctx : http1.send.ServerSendCtx)
     (kind : http1.head.BodyKind) (facts : http1.encoder.HeadFacts)
     (h : http1.encoder.Encoder.head_facts inst e hd names (.Response ctx) kind = ok facts)
     (hv : facts.valid = true) :
@@ -579,21 +589,21 @@ theorem response_facts_valid_head (inst : http1.send.Knowledge K) (e : http1.enc
   exact hb1
 
 theorem head_empty_ok (inst : http1.send.Knowledge K) {e : http1.encoder.Encoder K LINES}
-    {o s3 ob : Slice U8} {n : http1.send.Names LINES} {ctx : http1.send.ServerSendCtx}
+    {o s3 ob : Slice U8} {n : http1.send.Names} {ctx : http1.send.ServerSendCtx}
     {kind : http1.head.BodyKind} {w : Usize} {facts : http1.encoder.HeadFacts}
     (hst : e.state = .Head) (hc : e.count = 0#usize)
     (hp : http1.class.part o 0#usize e.filled = ok s3)
     (hn : http1.send.Names.build e.head_names
       { bytes := s3,
-        rows := Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)),
+        rows := e.rows.list.deref,
         count := 0#usize, «section» := http1.head.Section.EMPTY } = ok n)
     (hfacts : http1.encoder.Encoder.response_facts inst
       { e with
         state := .Head,
-        rows := Std.Array.from_slice e.rows (Std.Array.to_slice e.rows),
+        rows := e.rows,
         head_names := n }
       { bytes := s3,
-        rows := Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)),
+        rows := e.rows.list.deref,
         count := 0#usize, «section» := http1.head.Section.EMPTY } n ctx kind = ok facts)
     (hv : facts.valid = true)
     (hw : http1.encoder.write o e.filled (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) =
@@ -616,8 +626,9 @@ theorem head_empty_ok (inst : http1.send.Knowledge K) {e : http1.encoder.Encoder
   rw [hc] at hfacts
   unfold http1.encoder.Encoder.head
   rcases hkind with rfl | rfl <;>
-  · simp only [hst, lift, Std.Array.to_slice_mut, hc, written_section_zero, hp, headers_new_eq, hn,
-      head_facts_response_eq, hfacts, hv, hw, hsec', room, bind_ok, ↓reduceIte,
+  · simp only [hst, lift, Http1BridgeLines.all_mut_eq, Http1BridgeLines.all_eq,
+      Http1BridgeLines.back_deref, Http1BridgeLines.back_self, hc, written_section_zero, hp,
+      headers_new_eq, hn, head_facts_response_eq, hfacts, hv, hw, hsec', room, bind_ok, ↓reduceIte,
       Aeneas.Std.uncurry_apply_pair]
     rw [show (true && false) = false from rfl,
       show (decide (¬ True) || decide False) = false from rfl]
@@ -625,7 +636,7 @@ theorem head_empty_ok (inst : http1.send.Knowledge K) {e : http1.encoder.Encoder
     exact ⟨_, rfl, rfl⟩
 
 theorem request_facts_framed (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
-    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ClientSendCtx)
+    (hd : http1.send.Headers) (names : http1.send.Names) (ctx : http1.send.ClientSendCtx)
     (kind : http1.head.BodyKind) (facts : http1.encoder.HeadFacts)
     (h : http1.encoder.Encoder.request_facts inst e hd names ctx kind = ok facts)
     (hv : facts.valid = true) :
@@ -676,7 +687,7 @@ def framesBody : http1.head.BodyKind → Prop
   | _ => False
 
 theorem response_facts_framed (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES)
-    (hd : http1.send.Headers) (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (hd : http1.send.Headers) (names : http1.send.Names) (ctx : http1.send.ServerSendCtx)
     (kind : http1.head.BodyKind) (facts : http1.encoder.HeadFacts)
     (h : http1.encoder.Encoder.response_facts inst e hd names ctx kind = ok facts)
     (hv : facts.valid = true) (hk : framesBody kind) :
@@ -835,9 +846,8 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     head_ok_inv inst h
   refine ⟨hlim, hstate, ?_⟩
   -- the section `head` chained
-  have hrl : e.rows.val.length = LINES.val := Http1Bridge.Encoder.array_length e.rows
-  obtain ⟨out', rows', hws', hsi, hra⟩ := written_section_spec (Std.Array.to_slice e.rows) e.count
-    (by rw [Http1Bridge.Encoder.to_slice_val, hrl, hw.cnt]; exact hw.tbl)
+  obtain ⟨out', rows', hws', hsi, hra⟩ := written_section_spec e.rows.list.deref e.count
+    (by simpa [hw.cnt] using hw.held)
     (by rw [hw.cnt]; exact hw.small)
     (fun k hk => by rw [hw.cnt] at hk; exact (hw.rows k hk).2.2.1)
   rw [hws] at hws'
@@ -856,12 +866,8 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
   rw [headers_new_eq] at hnew
   simp only [ok.injEq] at hnew
   subst hnew
-  have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by
-    rw [Http1Bridge.Encoder.to_slice_val]
-    exact Std.Array.from_slice_val _ _ (by
-      rw [hra.length, Http1Bridge.Encoder.to_slice_val, hrl])
   -- the framing the check accepted
-  have hfr : ∃ req, http1.encoder.framed_as s3 (Std.Array.to_slice (Std.Array.from_slice e.rows s2))
+  have hfr : ∃ req, http1.encoder.framed_as s3 s2
       sec req kind = ok true := by
     unfold http1.encoder.Encoder.head_facts at hfacts
     rcases ctx with c | c
@@ -874,7 +880,7 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
   obtain ⟨req, hfr⟩ := hfr
   obtain ⟨te, hte, hte0, hte1⟩ := framed_as_te _ _ _ _ _ hfr
   -- the lines as the section reads them
-  have hl : Http1Rfc.LinesAre s3.val fieldShape (rowsOf (Std.Array.to_slice e.rows)) fs := by
+  have hl : Http1Rfc.LinesAre s3.val fieldShape (rowsOf e.rows.list.deref) fs := by
     refine ⟨fun _ _ => rfl, fun k hk => (hw.rows k hk).1, fun k hk => (hw.rows k hk).2.1,
       fun k hk => (hw.rows k hk).2.2.2.1, fun k hk => ?_, fun k hk => ?_⟩
     · rw [hs3v, List.length_take]
@@ -883,13 +889,13 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
       omega
     · rw [hs3v]
       exact (hw.rows k hk).2.2.2.2.2
-  have hsi' : SectionIs fieldShape (rowsOf (Std.Array.to_slice e.rows)) fs.length sec := by
+  have hsi' : SectionIs fieldShape (rowsOf e.rows.list.deref) fs.length sec := by
     rw [← hw.cnt]; exact hsi
-  have hra' : RowsAre (Std.Array.to_slice e.rows) s2 fieldShape (rowsOf (Std.Array.to_slice e.rows))
+  have hra' : RowsAre e.rows.list.deref s2 fieldShape (rowsOf e.rows.list.deref)
       fs.length := by
     rw [← hw.cnt]; exact hra
-  obtain ⟨-, hz, hj, -⟩ := Http1Rfc.section_known s3 (Std.Array.to_slice e.rows) s2 fieldShape
-    (rowsOf (Std.Array.to_slice e.rows)) sec fs hsi' hra' hl 3 (str "Transfer-Encoding")
+  obtain ⟨-, hz, hj, -⟩ := Http1Rfc.section_known s3 e.rows.list.deref s2 fieldShape
+    (rowsOf e.rows.list.deref) sec fs hsi' hra' hl 3 (str "Transfer-Encoding")
     (by decide) (by decide) Http1Rfc.knownRef_te
   obtain ⟨fi, hfi, hfiv⟩ := Http1Rfc.first_cast sec http1.field.TRANSFER_ENCODING
   rw [hte] at hfi
@@ -903,11 +909,11 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     rw [hz.mp h0] at htv
     cases htv
   obtain ⟨found, htf, hvalid, hcf, hkind⟩ := hte1 hne
-  have hjoin : Http1Bridge.Field.Joined s3 (Std.Array.to_slice (Std.Array.from_slice e.rows s2))
+  have hjoin : Http1Bridge.Field.Joined s3 s2
       te.val tv := by
     have := hj tv htv
     unfold Http1Bridge.Field.Joined at this ⊢
-    rw [hrows, hfiv]
+    rw [hfiv]
     exact this
   have hvl : tv.length ≤ Usize.max := by
     have h1 := combined_le fs _ tv htv
@@ -916,7 +922,7 @@ theorem head_te (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder K 
     have h4 : out.val.length ≤ Usize.max := by scalar_tac
     omega
   obtain ⟨found', hf', hm⟩ := Http1Bridge.Field.transfer_encoding_spec s3
-    (Std.Array.to_slice (Std.Array.from_slice e.rows s2)) te tv hjoin hvl true
+    s2 te tv hjoin hvl true
   rw [htf] at hf'
   simp only [ok.injEq] at hf'
   subst hf'

@@ -459,7 +459,7 @@ theorem ref_not_start (server : Bool) (mt ml : Nat) (W : Bytes) (f : Flaw) :
 line after the empty line, its rows the lines `ls` before it, the rows
 already checked passed: a flaw exactly when a line fails the trailer check. -/
 theorem trailer_flaw_end {L : Usize} (server : Bool) (mt ml : Nat)
-    (check : http1.decoder.TrailerCheck) (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
+    (check : http1.decoder.TrailerCheck) (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes)
     (hq : (sb bytes).take s.pos = joinLines ls ++ [bCR, bLF])
@@ -467,7 +467,7 @@ theorem trailer_flaw_end {L : Usize} (server : Bool) (mt ml : Nat)
     (hline : s.line = s.pos) (hph : s.phase = .plain) (hdirty : s.dirty = false)
     (hbare : s.bare = false) (hck1 : check.rows.val ≤ ls.length)
     (hck2 : ∀ i (h : i < ls.length), i < check.rows.val → trailerLineOk (i ≠ 0) ls[i] = true) :
-    ∃ flaw check', http1.decoder.trailer_flaw check st (Array.to_slice rows) bytes =
+    ∃ flaw check', http1.decoder.trailer_flaw check st rows.list.deref bytes =
         ok (flaw, check') ∧ flaw = !trailerLinesOk false ls := by
   have hrel' := hrel
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcnt, -⟩ := hrel'
@@ -477,7 +477,7 @@ theorem trailer_flaw_end {L : Usize} (server : Bool) (mt ml : Nat)
     rw [hcnt, hrows, tr_placed, List.length_map, Http1Rfc.Lines.fieldsFrom_length]; simp
   let okLine : Nat → Bool := fun i => if h : i < ls.length then trailerLineOk (i ≠ 0) ls[i] else true
   have hlineok : ∀ i : Usize, i.val < st.count.val →
-      http1.decoder.trailer_line_ok bytes (Array.to_slice rows) i = ok (okLine i.val) := by
+      http1.decoder.trailer_line_ok bytes rows.list.deref i = ok (okLine i.val) := by
     intro i hi
     rw [hcntls] at hi
     obtain ⟨row, hr, h1, h2, h3, h4, h5⟩ :=
@@ -489,7 +489,7 @@ theorem trailer_flaw_end {L : Usize} (server : Bool) (mt ml : Nat)
       (by rw [h3]; exact h5), h3]
     simp [okLine, hi]
   obtain ⟨r, f, hloop, hr1, hr2, hf, hfr⟩ :=
-    flaw_loop st (Array.to_slice rows) bytes okLine hlineok _ check le_rfl
+    flaw_loop st rows.list.deref bytes okLine hlineok _ check le_rfl
       (by rw [hcntls]; exact hck1)
   have hlinesOk : f = false ↔ trailerLinesOk false ls = true := by
     rw [hf, linesOk_iff]
@@ -674,10 +674,10 @@ theorem check_end {d : Decoder HEAD LINES} {T : List U8} (hT : TAt b d0 d T) {W 
     rwa [List.IsPrefix.getElem hp1 hi'] at this
 
 /-- The rows of the lines before the empty line, as the scanner keeps them. -/
-theorem rows_end {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
+theorem rows_end {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (server : Bool) (mt ml : Nat) (ls : List Bytes)
     (hrows : s.rows = (placed (trLB server mt ml) ls).2.map (fun p => rowM p.1 p.2)) :
-    st.count.val = ls.length ∧ ∀ i (h : i < ls.length), ∃ row, rows.val[i]? = some row ∧
+    st.count.val = ls.length ∧ ∀ i (h : i < ls.length), ∃ row, rows.list.val[i]? = some row ∧
       RowIs row (rowM (off ls i) ls[i]) := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcnt, hrr⟩ := hrel
   have hfl : (Http1Rfc.Lines.fieldsFrom ls 0).length = ls.length := by

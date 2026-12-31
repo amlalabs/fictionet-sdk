@@ -353,15 +353,15 @@ theorem new_eq (HEAD LINES : Usize) (config : http1.head.Config) (server : Bool)
         let b1 ← http1.decoder.bounds config.limits server true
         let b2 ← http1.decoder.bounds config.limits server false
         let cl ← http1.chunk_line.ChunkLine.new 0#u64 false
-        let a := Array.repeat LINES http1.lines.Row.EMPTY
-        let a1 := Array.repeat HEAD 0#u8
+        let r ← http1.lines.Rows.new LINES
+        let a := Array.repeat HEAD 0#u8
         ok (some {
           config, server, asked := .Other, state := .Stopped .Next, scanner := s,
           buffered := false, filled := 0#usize, origin := 0#usize, fields := 0#usize,
           budget := 0#u64, after := .Close, head_bounds := b1, trailer_bounds := b2,
           check := http1.decoder.TrailerCheck.NEW, line := cl,
           request := http1.head.RequestHead.EMPTY, response := http1.head.ResponseHead.EMPTY,
-          rows := a, buffer := a1 })
+          rows := r, buffer := a })
       else ok none) := by rfl
 
 theorem server_eq (HEAD LINES : Usize) (config : http1.head.Config) :

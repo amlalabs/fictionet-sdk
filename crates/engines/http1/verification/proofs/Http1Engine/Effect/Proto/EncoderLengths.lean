@@ -53,7 +53,7 @@ theorem head_length (inst : http1.send.Knowledge K)
   cases state : e.state
   case Head =>
     unfold http1.encoder.Encoder.head at run
-    simp [state, lift, Std.Array.to_slice_mut] at run
+    simp [state, lift] at run
     split at run
     · simp [Http1Bridge.Encoder.refuse_eq] at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run

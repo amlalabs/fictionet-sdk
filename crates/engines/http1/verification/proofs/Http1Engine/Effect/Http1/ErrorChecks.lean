@@ -166,8 +166,8 @@ private theorem error_dates (rows : ErrorRows h src date) (own : ErrorContext ct
       simpa [errorFields.dates] using this) 0#usize
     simpa [one, dates_equal] using pass
 
-private theorem error_head_pass {k : K} {names : Names L} {b : Bool}
-    (indexed : names.indexed = true) (single : ∀ i < h.count.val, names.repeated.val[i]? = some false)
+private theorem error_head_pass {k : K} {names : Names} {b : Bool}
+    (single : ∀ i : Usize, i.val < h.count.val → Names.impl.repeated names i = ok false)
     (rows : ErrorRows h src date) (stamp : ∀ now ∈ date, (parseImfFixdate (sb now)).isSome = true)
     (own : ErrorContext ctx date status kind)
     (run : response_head api k ctx h names (http1.start.Version.HTTP_11, status) kind = ok b) :
@@ -175,7 +175,7 @@ private theorem error_head_pass {k : K} {names : Names L} {b : Bool}
   rw [response_head_connection api k ctx h names http1.start.Version.HTTP_11 status kind rfl
     (.inl (by have := own.error; omega))
     (fields_pass rows.chain rows.count (error_known (by simpa using stamp)) 0#usize)
-    (repeats_pass api k indexed single 0#usize) (error_codings rows _) (error_length rows own)
+    (repeats_pass api k single 0#usize) (error_codings rows _) (error_length rows own)
     (error_body own) (error_upgrade api rows k own) (error_dates rows own)] at run
   exact error_connection api rows own run
 
@@ -229,8 +229,7 @@ private theorem error_ok (rows : ErrorRows h src date) (own : ErrorContext ctx d
 
 /-- Every check of the encoder passes the engine's own error response. -/
 theorem error_facts {e : http1.encoder.Encoder K L} {facts : http1.encoder.HeadFacts}
-    (indexed : e.head_names.indexed = true)
-    (single : ∀ i < h.count.val, e.head_names.repeated.val[i]? = some false)
+    (single : ∀ i : Usize, i.val < h.count.val → Names.impl.repeated e.head_names i = ok false)
     (rows : ErrorRows h src date) (stamp : ∀ now ∈ date, (parseImfFixdate (sb now)).isSome = true)
     (own : ErrorContext ctx date status kind) (coded_as : e.status = status)
     (version : e.version = http1.start.Version.HTTP_11) (response : e.request = false)
@@ -240,7 +239,7 @@ theorem error_facts {e : http1.encoder.Encoder K L} {facts : http1.encoder.HeadF
   rw [head_facts_response_eq, response_facts_eq, method, bind_ok,
     error_ok api rows own coded_as method, bind_ok, version, coded_as, response] at run
   obtain ⟨_, checked, eq⟩ := bind_eq_ok.mp run
-  cases error_head_pass api indexed single rows stamp own checked
+  cases error_head_pass api single rows stamp own checked
   cases Result.ok_injective eq
   rfl
 

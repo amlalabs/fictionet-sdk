@@ -28,7 +28,7 @@ open Http1EnginePorts Http1EngineRules
 open Http1EnginePorts.Offer
 
 private theorem values_loop {pos : Nat → Nat}
-    (rows : ∀ k, k < s.decoder.fields.val → ∃ row, s.decoder.rows.val[k]? = some row ∧
+    (rows : ∀ k, k < s.decoder.fields.val → ∃ row, s.decoder.rows.list.val[k]? = some row ∧
       pos k + width row + 1 ≤ pos (k+1))
     (limit : pos s.decoder.fields.val ≤ Usize.max)
     {octets} (bytes : Http1.octets aR aM cB hH kK cC s = ok octets)
@@ -82,7 +82,7 @@ private theorem values_loop {pos : Nat → Nat}
       simp only [inserted, take, copied, bind_ok]
       exact ih out true k (by simp only [used, inc, ↓reduceIte]; omega) (by omega)
 
-theorem field_values_returns (packed : Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+theorem field_values_returns (packed : Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) (key : Slice U8) :
     Returns (rules.Http1.request_field_values aR aM cB hH kK cC s key) := by
   obtain ⟨pos, bound, rows⟩ := packed
@@ -93,7 +93,8 @@ theorem field_values_returns (packed : Packed s.decoder.rows.val s.decoder.field
   rw [run, bind_ok]
   cases found <;> exact ⟨_, rfl⟩
 
-theorem received_request_returns (packed : Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+theorem received_request_returns
+    (packed : Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) :
     Returns (rules.Http1.received_request aR aM cB hH kK cC s) := by
   obtain ⟨bytes, octets⟩ := octets_returns aR aM cB hH kK cC s read

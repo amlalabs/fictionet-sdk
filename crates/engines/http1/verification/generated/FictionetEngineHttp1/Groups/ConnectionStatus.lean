@@ -80,8 +80,7 @@ structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
   segment : Option (Held B)
   carry : Option fictionet_codec.parse.Span
   head_at : Std.Usize
-  field_rows : Array Std.Usize LINES
-  visible_fields : Option Std.Usize
+  hidden_field : Option Std.Usize
   below : Below
   overrun : Bool
   connection : ConnectionStatus

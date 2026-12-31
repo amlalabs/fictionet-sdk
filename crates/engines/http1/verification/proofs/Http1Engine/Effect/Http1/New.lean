@@ -51,8 +51,7 @@ structure Http1NewFields (opened : fictionet_core.Time) (config : Config) (isSer
   segment_eq : s0.segment = none
   carry_eq : s0.carry = none
   head_at_eq : s0.head_at = 0#usize
-  field_rows_eq : s0.field_rows = Array.repeat LINES 0#usize
-  visible_fields_eq : s0.visible_fields = none
+  hidden_field_eq : s0.hidden_field = none
   below_eq : s0.below = .Open
   overrun_eq : s0.overrun = false
   live_eq : s0.connection.live = true
@@ -124,7 +123,7 @@ theorem http1_new_iff (opened : fictionet_core.Time) (config : Config) (isServer
             handed_eq := rfl, pending_handoff_eq := rfl, now_eq := rfl, last_activity_eq := rfl
             wire_eq := rfl, front_eq := rfl, wire_octets_eq := rfl, user_eq := rfl, user_octets_eq := rfl
             parked_eq := rfl, abandoned_eq := rfl, segment_eq := rfl, carry_eq := rfl, head_at_eq := rfl
-            field_rows_eq := rfl, visible_fields_eq := rfl, below_eq := rfl, overrun_eq := rfl
+            hidden_field_eq := rfl, below_eq := rfl, overrun_eq := rfl
             live_eq := rfl, peer_ended_eq := rfl, peer11_eq := rfl, started_eq := rfl, again_eq := rfl
             settled_eq := rfl, last_complete_closed_eq := rfl, pipelined_eq := rfl }
   · intro h

@@ -31,7 +31,7 @@ theorem comma {v w : alloc.vec.Vec U8} {found : Bool}
   exact push run
 
 private theorem values {key v w found result i} {pos : Nat → Nat}
-    (rows : ∀ k, k < s.decoder.fields.val → ∃ row, s.decoder.rows.val[k]? = some row ∧
+    (rows : ∀ k, k < s.decoder.fields.val → ∃ row, s.decoder.rows.list.val[k]? = some row ∧
       pos k + width row + 1 ≤ pos (k+1))
     (run : rules.Http1.request_field_values_loop0 aR aM cB hH kK cC s key v found i = ok (w, result))
     (inside : i.val ≤ s.decoder.fields.val) (bound : used v found ≤ pos i.val) :
@@ -69,7 +69,7 @@ private theorem values {key v w found result i} {pos : Nat → Nat}
         omega
       exact ih run (by omega) (by rw [inc]; omega) (by omega)
 
-theorem joined {key offer} (packed : Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+theorem joined {key offer} (packed : Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (run : rules.Http1.request_field_values aR aM cB hH kK cC s key = ok (some offer)) :
     offer.val.length < HEAD.val := by
   obtain ⟨pos, stop, rows⟩ := packed
@@ -82,7 +82,7 @@ theorem joined {key offer} (packed : Packed s.decoder.rows.val s.decoder.fields.
   have size := values aR aM cB hH kK cC rows read (by simp) (by simp [used, alloc.vec.Vec.new])
   exact (show offer.val.length + 1 ≤ _ from size).trans stop
 
-theorem received {req} (packed : Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+theorem received {req} (packed : Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (run : rules.Http1.received_request aR aM cB hH kK cC s = ok req) : OfferFits HEAD req := by
   simp only [rules.Http1.received_request, lift, bind_ok] at run
   iterate 5 obtain ⟨_, _, run⟩ := bind_eq_ok.mp run

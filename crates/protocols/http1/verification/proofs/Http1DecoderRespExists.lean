@@ -28,7 +28,7 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
     (hfill : d.buffered = true → d.filled.val = nn.val)
     (hrest : d.buffered = false → bytes = rest)
     (hcnt : d.scanner.count.val = fls.length)
-    (hrow : ∀ k (hk : k < fls.length), ∃ r, (Array.to_slice d.rows).val[k]? = some r ∧
+    (hrow : ∀ k (hk : k < fls.length), ∃ r, d.rows.list.deref.val[k]? = some r ∧
       r.start.val = st.length + 2 + off fls k ∧ r.end.val = r.start.val + fls[k].length ∧
       r.next.val = 0 ∧ r.clean = fls[k].all valueOctet ∧
       bytes.val[r.end.val]? = some 13#u8 ∧ seg bytes.val r.start.val r.end.val = fls[k])
@@ -41,7 +41,7 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
   cases b
   · exact ⟨_, rfl⟩
   have hHl : (Array.to_slice d.buffer).val.length = HEAD.val := by simp [Array.to_slice]
-  have hR : d.scanner.count.val ≤ (Array.to_slice d.rows).val.length := by
+  have hR : d.scanner.count.val ≤ d.rows.list.deref.val.length := by
     rcases Nat.eq_zero_or_pos fls.length with hz | hz
     · omega
     · obtain ⟨r, hr, -⟩ := hrow (fls.length - 1) (by omega)
@@ -49,15 +49,15 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
       omega
   -- `unfold` returns on any octets that agree with the head's up to its end
   have hunf : ∀ (a2 : Std.Array U8 HEAD), (∀ j, j < nn.val → a2.val[j]? = bytes.val[j]?) →
-      ∃ r, http1.head.unfold (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count = ok r := by
+      ∃ r, http1.head.unfold (Array.to_slice a2) d.rows.list.deref d.scanner.count = ok r := by
     intro a2 hag
     have hA2 : (Array.to_slice a2).val.length = HEAD.val := by simp [Array.to_slice]
-    obtain ⟨hL, -, -⟩ := resp_lines (Array.to_slice a2).val (Array.to_slice d.rows).val
+    obtain ⟨hL, -, -⟩ := resp_lines (Array.to_slice a2).val d.rows.list.deref.val
       d.scanner.count.val st fls nn.val bytes.val hcnt.symm hR hrow hnn hnb
       (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
       (by rw [hA2]; omega) (usize_le nn)
     obtain ⟨kept, bytes3, rows3, h, -⟩ :=
-      Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
+      Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) d.rows.list.deref d.scanner.count
         fls hL
     exact ⟨_, h⟩
   cases hbu : d.buffered
@@ -76,8 +76,8 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
     obtain ⟨r, hr⟩ := hunf (Array.from_slice d.buffer s3') (fun j hj => by
       rw [Array.from_slice_val d.buffer s3' (by rw [hs3l]; simp; omega), hs3l,
         List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt hj])
-    simp only [Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair,
-      hs2', hs3', bind_ok, hr]
+    simp only [Bool.false_eq_true, ↓reduceIte, Array.to_slice_mut, Http1BridgeLines.all_mut_eq,
+      Aeneas.Std.uncurry_apply_pair, hs2', hs3', bind_ok, hr]
     exact ⟨_, rfl⟩
   · simp only [hbu, ↓reduceIte] at hbytes
     obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice d.buffer) d.filled (by
@@ -87,7 +87,8 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
     subst hbytes
     obtain ⟨r, hr⟩ := hunf d.buffer (fun j hj => by
       rw [hxv, List.getElem?_take_of_lt (by rw [hfill hbu]; omega), Array.val_to_slice])
-    simp only [↓reduceIte, Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair, bind_ok, hr]
+    simp only [↓reduceIte, Array.to_slice_mut, Http1BridgeLines.all_mut_eq,
+      Aeneas.Std.uncurry_apply_pair, bind_ok, hr]
     exact ⟨_, rfl⟩
 
 /-- `response_done` returns, with what the scanner found and kept as
@@ -101,7 +102,7 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
         else ok rest) = ok bytes ∧
       sb bytes = P.take k ∧ ref (cltB lim) (P.take k) = ref (cltB lim) P ∧
-      HeadScanned (cltB lim) (sb bytes) d.scanner (Array.to_slice d.rows) ∧
+      HeadScanned (cltB lim) (sb bytes) d.scanner d.rows.list.deref ∧
       (d.buffered = true → d.filled.val = nn.val))
     (hask : http1.head.asked m = ok d.asked)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296) :
@@ -113,8 +114,8 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     have hdn : (ref (cltB lim) (sb bytes)).out = .done nn.val := by
       rw [hW, href, ← hout]; rfl
     obtain ⟨st, fls, hc, hnn, hnm, hnb, -, hs0, hse, hscl, hcnt, hrow⟩ :=
-      clt_scanned lim ch h0 bytes d.scanner (Array.to_slice d.rows) nn.val hscan hdn h32
-    have hfold := folded_spec bytes (Array.to_slice d.rows) d.scanner.count fls hcnt.symm
+      clt_scanned lim ch h0 bytes d.scanner d.rows.list.deref nn.val hscan hdn h32
+    have hfold := folded_spec bytes d.rows.list.deref d.scanner.count fls hcnt.symm
       (fun k hk => by
         obtain ⟨r, hr, h1, h2, -, -, h5, h6⟩ := hrow k (by omega)
         have he : r.end.val < bytes.val.length := (List.getElem?_eq_some_iff.mp h5).1
@@ -153,12 +154,12 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       have := fields_fit fls
       omega
     obtain ⟨res, rows', read', hres, -, -⟩ := response_head_reads ch hC hka bytes'
-      d.scanner (Array.to_slice a) count' m d.asked d.response st fls hask (by rw [hs0]; omega)
+      d.scanner a.list.deref count' m d.asked d.response st fls hask (by rw [hs0]; omega)
       hp1 hp2 hscl hp3 hp4 hp5 hp6 (by omega)
     have ht' := ht
     unfold respFold at ht'
     simp only [lift, bind_ok] at ht'
-    simp only [lift, bind_ok]
+    simp only [lift, bind_ok, Http1BridgeLines.all_eq]
     rw [hbytes]
     simp only [bind_ok]
     rw [hfold]
@@ -166,7 +167,7 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     rw [ht']
     simp only [bind_ok, Aeneas.Std.uncurry_apply_pair]
     rw [hbytes']
-    simp only [bind_ok, Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair]
+    simp only [bind_ok, Http1BridgeLines.all_mut_eq, Aeneas.Std.uncurry_apply_pair]
     rw [hres]
     simp only [bind_ok, Aeneas.Std.uncurry_apply_pair]
     cases res with

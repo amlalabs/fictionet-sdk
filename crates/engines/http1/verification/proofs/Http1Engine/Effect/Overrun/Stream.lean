@@ -30,8 +30,7 @@ theorem decoded_fits {event base}
   cases (decoded_iff ..).mp run
   case reqHead event call =>
     subst event
-    have count : s.decoder.fields.val ≤ LINES.val := by simpa using (report (.inl rfl)).count
-    have h := head_fits aR aM cB hH kK cC (by exact (takes (.inl rfl)).same rfl rfl rfl rfl) (by exact count) call
+    have h := head_fits aR aM cB hH kK cC (by exact (takes (.inl rfl)).same rfl rfl rfl rfl) call
     exact Fits.mono h (by simp) (by simp)
   case rejHead err event call =>
     have h := refusal_fits aR aM cB hH kK cC (by exact (takes (.inr ⟨err, event⟩)).same rfl rfl rfl rfl) call

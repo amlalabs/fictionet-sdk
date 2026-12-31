@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_Headers_count_of_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,25 +19,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::repeated]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names}::repeated]:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.impl.repeated
-  {LINES : Std.Usize} (self : http1.send.Names LINES) (h : http1.send.Headers)
-  (i : Std.Usize) :
-  Result Bool
-  := do
-  if self.indexed
-  then
-    let s ← lift (Array.to_slice self.repeated)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s i
-    match o with
-    | none => ok false
-    | some r => ok r
-  else
-    let s ← http1.send.Headers.name h i
-    let i1 ← http1.send.Headers.count_of h s
-    ok (i1 >= 2#usize)
+  (self : http1.send.Names) (i : Std.Usize) : Result Bool := do
+  let s := alloc.vec.Vec.deref self.repeated
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s i
+  match o with
+  | none => ok false
+  | some r => ok r
 
 end fictionet_proto_http1

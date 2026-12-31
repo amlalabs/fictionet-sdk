@@ -82,24 +82,25 @@ def HeadValidation (e : Encoder K L) (out : Slice U8)
     (ctx : SendContext) (kind : http1.head.BodyKind) : Prop :=
   ¬ core.num.Usize.saturating_sub out.len e.filled < 2#usize →
   ∀ sec rows bytes h names,
-    http1.head.written_section e.rows.to_slice e.count = ok (sec, rows) →
+    http1.head.written_section e.rows.list.deref e.count = ok (sec, rows) →
     http1.class.part out 0#usize e.filled = ok bytes →
-    Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h →
+    Headers.new bytes rows e.count sec = ok h →
     Names.build e.head_names h = ok names →
     ∃ facts, Encoder.head_facts api
-      { e with state := .Head, rows := e.rows.from_slice rows, head_names := names }
+      { e with state := .Head, rows := Http1BridgeLines.tableOf (L := L) rows, head_names := names }
       h names ctx kind = ok facts
 
 theorem head_iff_validation {e : Encoder K L} {out : Slice U8} (started : Started e out)
     (ctx : SendContext) (kind : http1.head.BodyKind) :
     (∃ result, Encoder.head api e out ctx kind = ok result) ↔ HeadValidation api e out ctx kind := by
   obtain ⟨fs, written⟩ := started
-  have table : e.count.val ≤ L.val := by rw [written.cnt]; exact written.tbl
+  have held : e.count.val ≤ e.rows.list.val.length := by rw [written.cnt]; exact written.held
   have width : (Array.make 2#usize [13#u8, 10#u8]).to_slice.len = 2#usize := by
     apply UScalar.eq_of_val_eq
     simp
   simp only [Encoder.head, written.st, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
-    Array.to_slice_mut, refuse_eq, width]
+    Http1BridgeLines.all_mut_eq, Http1BridgeLines.all_eq, Http1BridgeLines.back_deref,
+    refuse_eq, width]
   split
   · rename_i short
     exact ⟨fun _ fit => False.elim (fit short), fun _ => ⟨_, rfl⟩⟩
@@ -110,20 +111,20 @@ theorem head_iff_validation {e : Encoder K L} {out : Slice U8} (started : Starte
     obtain ⟨facts, call, _⟩ := bind_eq_ok.mp run
     exact ⟨_, call⟩
   · intro validate
-    obtain ⟨sec, rows, sectionRun, _⟩ := written_section_spec e.rows.to_slice e.count
-      (by simpa using table) (by rw [written.cnt]; exact written.small)
+    obtain ⟨sec, rows, sectionRun, after⟩ := written_section_spec e.rows.list.deref e.count
+      (by simpa using held) (by rw [written.cnt]; exact written.small)
       (fun i lt => by rw [written.cnt] at lt; exact And.left (And.right (And.right (written.rows i lt))))
     obtain ⟨bytes, part, _⟩ := part_spec out 0#usize e.filled
-    have headers : ∃ h, Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h :=
+    have headers : ∃ h, Headers.new bytes rows e.count sec = ok h :=
       ⟨_, headers_new_eq _ _ _ _⟩
     obtain ⟨h, made⟩ := headers
-    have counts : h.count.val ≤ L.val ∧ h.count.val ≤ h.rows.val.length := by
+    have counts : h.count.val ≤ h.rows.val.length := by
       rw [headers_new_eq] at made
       cases Result.ok_injective made
-      exact ⟨table, by simpa using table⟩
-    obtain ⟨names, built, _⟩ := names_build_returns e.head_names h counts.1
+      simpa [after.2.length] using held
+    obtain ⟨names, built, _⟩ := names_build_returns e.head_names h
     obtain ⟨facts, call⟩ := validate fit sec rows bytes h names sectionRun part made built
-    obtain ⟨saved, keep⟩ := kept_returns e.accepted h counts.2
+    obtain ⟨saved, keep⟩ := kept_returns e.accepted h counts
     simp only [sectionRun, part, made, built, call, bind_ok, uncurry_apply_pair, keep]
     obtain ⟨⟨last, buf⟩, write⟩ := write_returns out e.filled
       (Array.make 2#usize [13#u8, 10#u8]).to_slice

@@ -37,7 +37,7 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
     {out ob : Slice U8} {ctx : http1.send.SendContext} {kind : http1.head.BodyKind} {w : Usize}
     {fs : List Field} (hw : Written e out fs)
     (h : http1.encoder.Encoder.head inst e out ctx kind = ok (.Ok w, eb, ob)) :
-    ∃ (hd : http1.send.Headers) (n : http1.send.Names LINES) (facts : http1.encoder.HeadFacts)
+    ∃ (hd : http1.send.Headers) (n : http1.send.Names) (facts : http1.encoder.HeadFacts)
       (e' : http1.encoder.Encoder K LINES),
       e'.status = e.status ∧ e'.version = e.version ∧ e'.request = e.request ∧
       e'.knowledge = e.knowledge ∧
@@ -49,9 +49,8 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
           JoinedOpt hd.bytes hd.rows fi.val (combinedValue fs N) := by
   obtain ⟨-, -, -, sec, s2, s3, hd, n, facts, hws, hpart, hnew, hfacts, hv⟩ :=
     head_ok_inv inst h
-  have hrl : e.rows.val.length = LINES.val := Http1Bridge.Encoder.array_length e.rows
-  obtain ⟨out', rows', hws', hsi, hra⟩ := written_section_spec (Std.Array.to_slice e.rows) e.count
-    (by rw [Http1Bridge.Encoder.to_slice_val, hrl, hw.cnt]; exact hw.tbl)
+  obtain ⟨out', rows', hws', hsi, hra⟩ := written_section_spec e.rows.list.deref e.count
+    (by simpa [hw.cnt] using hw.held)
     (by rw [hw.cnt]; exact hw.small)
     (fun k hk => by rw [hw.cnt] at hk; exact (hw.rows k hk).2.2.1)
   rw [hws] at hws'
@@ -69,11 +68,7 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
   rw [Http1Rfc.SendHead.headers_new_eq] at hnew
   simp only [ok.injEq] at hnew
   subst hnew
-  have hrows : (Std.Array.to_slice (Std.Array.from_slice e.rows s2)).val = s2.val := by
-    rw [Http1Bridge.Encoder.to_slice_val]
-    exact Std.Array.from_slice_val _ _ (by
-      rw [hra.length, Http1Bridge.Encoder.to_slice_val, hrl])
-  have hl : Http1Rfc.LinesAre s3.val fieldShape (rowsOf (Std.Array.to_slice e.rows)) fs := by
+  have hl : Http1Rfc.LinesAre s3.val fieldShape (rowsOf e.rows.list.deref) fs := by
     refine ⟨fun _ _ => rfl, fun k hk => (hw.rows k hk).1, fun k hk => (hw.rows k hk).2.1,
       fun k hk => (hw.rows k hk).2.2.2.1, fun k hk => ?_, fun k hk => ?_⟩
     · rw [hs3v, List.length_take]
@@ -82,20 +77,20 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
       omega
     · rw [hs3v]
       exact (hw.rows k hk).2.2.2.2.2
-  have hsi' : SectionIs fieldShape (rowsOf (Std.Array.to_slice e.rows)) fs.length sec := by
+  have hsi' : SectionIs fieldShape (rowsOf e.rows.list.deref) fs.length sec := by
     rw [← hw.cnt]; exact hsi
-  have hra' : RowsAre (Std.Array.to_slice e.rows) s2 fieldShape (rowsOf (Std.Array.to_slice e.rows))
+  have hra' : RowsAre e.rows.list.deref s2 fieldShape (rowsOf e.rows.list.deref)
       fs.length := by
     rw [← hw.cnt]; exact hra
   let e' : http1.encoder.Encoder K LINES :=
-    { e with state := .Head, rows := Std.Array.from_slice e.rows s2, head_names := n }
+    { e with state := .Head, rows := Http1BridgeLines.tableOf (L := LINES) s2, head_names := n }
   let hd' : http1.send.Headers :=
-    { bytes := s3, rows := Std.Array.to_slice (Std.Array.from_slice e.rows s2),
+    { bytes := s3, rows := s2,
       count := e.count, «section» := sec }
   refine ⟨hd', n, facts, e', rfl, rfl, rfl, rfl, hfacts, hv, rfl, ?_⟩
   intro j N hj0 hj8 hN
-  obtain ⟨-, hz, hj, -⟩ := Http1Rfc.section_known s3 (Std.Array.to_slice e.rows) s2 fieldShape
-    (rowsOf (Std.Array.to_slice e.rows)) sec fs hsi' hra' hl j.val N hj0 hj8 hN
+  obtain ⟨-, hz, hj, -⟩ := Http1Rfc.section_known s3 e.rows.list.deref s2 fieldShape
+    (rowsOf e.rows.list.deref) sec fs hsi' hra' hl j.val N hj0 hj8 hN
   obtain ⟨fi, hfi, hfiv⟩ := Http1Rfc.first_cast sec j
   refine ⟨fi, hfi, ?_⟩
   cases hc : combinedValue fs N with
@@ -104,7 +99,7 @@ theorem head_view (inst : http1.send.Knowledge K) {e eb : http1.encoder.Encoder 
     have := hj v hc
     show Http1Bridge.Field.Joined _ _ fi.val v
     unfold Http1Bridge.Field.Joined at this ⊢
-    rw [hrows, hfiv]
+    rw [hfiv]
     exact this
 
 /-- Over the head `head` takes, `Headers::option` is the spec's reading of the
@@ -122,8 +117,8 @@ theorem head_option {fs : List Field} (hd : http1.send.Headers)
   rw [Http1Rfc.SendOption.option_spec hd nm fi hfi _ hj, Http1Rfc.SendOption.option_reading]
 
 /-- `send::response_head` took the head: each of its checks passed. -/
-theorem response_head_true {L : Usize} (inst : http1.send.Knowledge K) (k : K)
-    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names L)
+theorem response_head_true (inst : http1.send.Knowledge K) (k : K)
+    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names)
     (v : http1.start.Version) (s : U16) (kind : http1.head.BodyKind)
     (h : http1.send.response_head inst k ctx hd names (v, s) kind = ok true) :
     http1.send.fields_ok hd = ok true ∧ http1.send.repeats inst k hd names = ok true ∧

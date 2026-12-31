@@ -1,4 +1,5 @@
 import Http1BridgeEncoder
+import Http1BridgeRows
 
 /-! # Bridge: `encoder.rs`, the body
 
@@ -357,7 +358,7 @@ theorem finish_trailers_ok (inst : http1.send.Knowledge K) {e e' : http1.encoder
   unfold http1.encoder.Encoder.finish at h
   split at h
   · exact absurd ‹_› hnot
-  simp [hst, lift, Std.Array.to_slice_mut] at h
+  simp [hst, lift] at h
   split at h
   · simp at h
   obtain ⟨⟨sec, s2⟩, -, h⟩ := bind_ok_iff'.mp h

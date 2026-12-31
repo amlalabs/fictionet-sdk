@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 private theorem stop {bytes e} (scan : Scan H bd s rs)
     (run : s.stop bytes e = ok (f, t)) : After H bd f t rs := by

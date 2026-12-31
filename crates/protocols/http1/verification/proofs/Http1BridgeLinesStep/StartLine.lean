@@ -106,7 +106,7 @@ theorem eq16 (a : U16) (k : U8) : (a = UScalar.cast .U16 k) ↔ a.val = k.val :=
 theorem taken_spec (st : http1.lines.Scanner) : http1.lines.Scanner.taken st = ok st.at := rfl
 
 /-- `Scanner::started`. -/
-theorem started_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem started_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) : http1.lines.Scanner.impl.started st = ok s.started := by
   rw [started_eq, hrel.2.2.2.2.2.2.2.1]
 
@@ -140,7 +140,7 @@ theorem may_end_fields (st : http1.lines.Scanner) (bd : http1.lines.Bounds) (sta
         simp [hc, lift, usize_eq, wrap, hat, hn, hs]
 
 /-- `Scanner::may_end`. -/
-theorem may_end_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem may_end_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (w : Bytes) (s : MS)
     (hrel : Rel st rows s) (hwf : WF w L.val s) :
     http1.lines.Scanner.may_end st bd = ok (mayEnd (lbOf startLine bd) s) := by
@@ -149,7 +149,7 @@ theorem may_end_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.
   exact may_end_fields st bd startLine s hat hline hbare hstd (by omega)
 
 /-- `Scanner::length`. -/
-theorem length_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem length_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (hlp : s.line ≤ s.pos) :
     ∃ n, http1.lines.Scanner.length st = ok n ∧ n.val = Http1BridgeLinesModel.length s := by
   obtain ⟨hat, hline, hph, -, -, hfcr, -⟩ := hrel
@@ -177,7 +177,7 @@ theorem line_over_spec (st : http1.lines.Scanner) (bd : http1.lines.Bounds) (sta
 
 /-- `Scanner::section_over`, read as far as a position past the field
 section's start. -/
-theorem section_over_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem section_over_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (s : MS) (hrel : Rel st rows s) (e : Usize)
     (he : s.sect ≤ e.val) (hsl : s.sect ≤ s.line) (hl : s.phase = .cr → s.line < Usize.max) :
     http1.lines.Scanner.section_over st bd e = ok (sectionOver (lbOf startLine bd) s e.val) := by
@@ -206,7 +206,7 @@ theorem section_over_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array h
     · simp [hc, hsize, phOf]
 
 /-- `Scanner::start_length`. -/
-theorem start_length_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem start_length_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (hlp : s.line ≤ s.pos) (hcr : s.phase = .cr → s.line < s.pos) :
     ∃ n, http1.lines.Scanner.start_length st = ok n ∧ n.val = startLength s := by
   obtain ⟨hat, hline, hph, -⟩ := hrel
@@ -230,7 +230,7 @@ def optMax : Option Nat → Nat
   | some n => n
 
 /-- `Scanner::cr_at`. -/
-theorem cr_at_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem cr_at_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s)
     (hcr : s.phase = .cr ∨ s.phase = .bare → s.line + s.firstCr ≤ Usize.max) :
     ∃ c, http1.lines.Scanner.cr_at st = ok c ∧ c.val = optMax (crAt s) := by
@@ -245,7 +245,7 @@ theorem cr_at_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
   · exact ⟨_, rfl, by rw [wadd _ _ (by rw [hline, hfcr]; exact hcr (Or.inr rfl)), hline, hfcr]; rfl⟩
 
 /-- `Scanner::quiet`: the model's offset, cut at `usize::MAX`. -/
-theorem quiet_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem quiet_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (s : MS) (hrel : Rel st rows s) :
     ∃ q, http1.lines.Scanner.quiet st bd = ok q ∧
       q.val = min (quiet (lbOf startLine bd) s) Usize.max := by
@@ -328,7 +328,7 @@ theorem cut_cr_spec (bytes : Slice U8) (E A : Usize) (X pos : Nat) (m : Bool)
       exact cut_spec bytes E X hE hlen
 
 /-- `Scanner::window`. -/
-theorem window_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem window_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) :
     ∃ e, http1.lines.Scanner.window st bytes bd = ok e ∧
@@ -382,7 +382,7 @@ theorem lit13 : ((13#u8 : U8)).val = 13 := by simp
 theorem lit10 : ((10#u8 : U8)).val = 10 := by simp
 
 /-- `Scanner::stop`. -/
-theorem stop_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem stop_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bytes : Slice U8) (s : MS) (hrel : Rel st rows s) (hlp : s.line ≤ s.pos) (e : Usize) :
     ∃ f st', http1.lines.Scanner.stop st bytes e = ok (f, st') ∧
       outOf f = (Http1BridgeLinesModel.stop (sb bytes) s e.val).1 ∧
@@ -433,7 +433,7 @@ theorem take_drop_length (l : List U8) (a e : Nat) (he : e ≤ l.length) :
   simp [List.length_drop, List.length_take, Nat.min_eq_left he]
 
 /-- The loop of `Scanner::words`. -/
-theorem words_loop_spec {L : Usize} (rows : Array http1.lines.Row L) (bytes : Slice U8)
+theorem words_loop_spec {L : Usize} (rows : http1.lines.Rows L) (bytes : Slice U8)
     (upto : Usize) (line : Slice U8) (hl : line.val = bytes.val.take upto.val)
     (hu : upto.val ≤ bytes.val.length) :
     ∀ (n : Nat) (st : http1.lines.Scanner) (s : MS), upto.val - s.wordsAt = n → Rel st rows s →
@@ -511,7 +511,7 @@ theorem words_loop_spec {L : Usize} (rows : Array http1.lines.Row L) (bytes : Sl
     exact ⟨st, rfl, hrel0⟩
 
 /-- `Scanner::words`. -/
-theorem words_spec {L : Usize} (rows : Array http1.lines.Row L) (bytes : Slice U8) (upto : Usize)
+theorem words_spec {L : Usize} (rows : http1.lines.Rows L) (bytes : Slice U8) (upto : Usize)
     (hu : upto.val ≤ bytes.val.length) (st : http1.lines.Scanner) (s : MS) (hrel : Rel st rows s) :
     ∃ st', http1.lines.Scanner.words st bytes upto = ok st' ∧
       Rel st' rows (Http1BridgeLinesModel.words (sb bytes) upto.val s) := by
@@ -570,7 +570,7 @@ theorem token_all (bytes : Slice U8) (a b : Usize) (hab : a.val ≤ b.val)
 /-- `Scanner::start_flaw`, with `cr` where `cr_at` puts the line's first CR
 (`usize::MAX` for none), the SP found inside the line before `upto`, and
 `upto` inside the octets. -/
-theorem start_flaw_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem start_flaw_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (frm upto cr : Usize) (c : Option Nat) (hcr : cr.val = optMax c)
     (hfu : frm.val ≤ upto.val) (hu : upto.val ≤ bytes.val.length)

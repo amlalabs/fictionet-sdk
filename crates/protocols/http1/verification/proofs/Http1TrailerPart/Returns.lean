@@ -93,19 +93,19 @@ theorem ruled_returns (st : http1.lines.Scanner) (rows : Slice http1.lines.Row)
 
 theorem flaw_returns {L : Usize} {server : Bool} {mt ml : Nat}
     (check : http1.decoder.TrailerCheck) (st : http1.lines.Scanner)
-    (rows : Std.Array http1.lines.Row L) (s : MS)
+    (rows : http1.lines.Rows L) (s : MS)
     (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes) (t : Bytes)
     (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
     (hls : LsOk (trLB server mt ml) ls s) :
-    ∃ f c, http1.decoder.trailer_flaw check st (Array.to_slice rows) bytes = ok (f, c) := by
+    ∃ f c, http1.decoder.trailer_flaw check st rows.list.deref bytes = ok (f, c) := by
   obtain ⟨_, lines⟩ := trailer_rows st rows s hrel bytes h32 hpos ls t hsplit hls
-  have loop : ∃ r f, http1.decoder.trailer_flaw_loop check st (Array.to_slice rows) bytes false =
+  have loop : ∃ r f, http1.decoder.trailer_flaw_loop check st rows.list.deref bytes false =
       ok (r, check.line, check.name_at, check.named, st.at, st.line, st.phase, st.dirty,
         st.bare, st.first_cr, st.empties, st.started, st.section, st.proper, st.words_at,
         st.spaces, st.first_sp, st.second_sp, st.start, st.count, f) := by
     by_cases le : check.rows.val ≤ st.count.val
-    · obtain ⟨r, f, eq, _⟩ := flaw_loop st (Array.to_slice rows) bytes _ lines _ check le_rfl le
+    · obtain ⟨r, f, eq, _⟩ := flaw_loop st rows.list.deref bytes _ lines _ check le_rfl le
       exact ⟨r, f, eq⟩
     · rw [http1.decoder.trailer_flaw_loop.eq_1]
       have done : ¬ check.rows < st.count := by change ¬ check.rows.val < st.count.val; omega

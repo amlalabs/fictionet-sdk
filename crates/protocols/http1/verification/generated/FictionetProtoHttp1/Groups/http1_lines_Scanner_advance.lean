@@ -11,6 +11,7 @@ public import FictionetProtoHttp1.Groups.http1_class_NotLf
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_Rows
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_close
@@ -35,10 +36,9 @@ namespace fictionet_proto_http1
     Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.advance
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
-  (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds)
+  (rows : http1.lines.Rows LINES) (bounds : http1.lines.Bounds)
   («end» : Std.Usize) :
-  Result (http1.lines.Found × http1.lines.Scanner × (Array http1.lines.Row
-    LINES))
+  Result (http1.lines.Found × http1.lines.Scanner × (http1.lines.Rows LINES))
   := do
   let s ← http1.class.part bytes 0#usize «end»
   let rest ← http1.class.tail s self.at

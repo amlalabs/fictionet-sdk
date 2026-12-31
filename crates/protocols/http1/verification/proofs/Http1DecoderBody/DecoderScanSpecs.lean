@@ -194,13 +194,13 @@ theorem trailers_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINE
           | _ => ok false
         let (tc, flaw) ←
           if (b1 || (b2 && (i1 != core.num.Usize.MAX))) || b3 then do
-            let s ← lift (Array.to_slice self2.rows)
+            let s ← self2.rows.all
             let (flaw1, tc1) ← http1.decoder.trailer_flaw self2.check self2.scanner s bytes
             ok (tc1, flaw1)
           else ok (self2.check, true)
         let flaw1 ←
           if flaw && (b1 || (b2 && (i1 != core.num.Usize.MAX))) then do
-            let s ← lift (Array.to_slice self2.rows)
+            let s ← self2.rows.all
             let ruled ← http1.decoder.ruled_out_at self2.scanner s bytes
             if self2.server then ok (ruled < i1) else ok (ruled <= i1)
           else ok flaw
@@ -222,7 +222,7 @@ theorem trailers_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINE
                     let s ← lift (Array.to_slice self2.buffer)
                     http1.class.part s 0#usize self2.filled
                   else ok rest
-                let s ← lift (Array.to_slice self2.rows)
+                let s ← self2.rows.all
                 let b5 ← http1.decoder.folded rest1 s self2.scanner.count
                 if b5 then
                   let (b6, i3, a2) ←
@@ -234,7 +234,7 @@ theorem trailers_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINE
                       let a3 := to_slice_mut_back s3
                       ok (true, length, a3)
                   let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-                  let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self2.rows)
+                  let (s2, to_slice_mut_back1) ← http1.lines.Rows.all_mut self2.rows
                   let (count1, s3, s4) ← http1.head.unfold s1 s2 self2.scanner.count
                   let a3 := to_slice_mut_back1 s4
                   let a4 := to_slice_mut_back s3
@@ -245,12 +245,12 @@ theorem trailers_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINE
               if b4 then do
                 let s ← lift (Array.to_slice a1)
                 let s1 ← http1.class.part s 0#usize i2
-                let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+                let (s2, to_slice_mut_back) ← http1.lines.Rows.all_mut a
                 let (section1, s3) ← http1.head.field_section s1 s2 count
                 let a3 := to_slice_mut_back s3
                 ok (a3, section1)
               else do
-                let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+                let (s, to_slice_mut_back) ← http1.lines.Rows.all_mut a
                 let (section1, s1) ← http1.head.field_section rest s count
                 let a3 := to_slice_mut_back s1
                 ok (a3, section1)

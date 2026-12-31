@@ -6,6 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_Rows
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_start_Form
@@ -56,7 +57,7 @@ structure http1.decoder.Decoder (HEAD : Std.Usize) (LINES : Std.Usize) where
   line : http1.chunk_line.ChunkLine
   request : http1.head.RequestHead
   response : http1.head.ResponseHead
-  rows : Array http1.lines.Row LINES
+  rows : http1.lines.Rows LINES
   buffer : Array Std.U8 HEAD
 
 end fictionet_proto_http1

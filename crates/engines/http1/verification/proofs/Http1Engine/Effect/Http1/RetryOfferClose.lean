@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 private theorem narrow {x : Usize} (le : x.val ≤ 4294967295) :
     (UScalar.cast .U32 x : U32).val = x.val := by
@@ -38,7 +38,7 @@ theorem close {bytes lf} (lim : Limits H bd) (scan : Scan H bd s rs)
     · cases ok_eq_ok.mp run
       exact ⟨rows, by simp⟩
     rename_i room
-    simp only [Array.to_slice_mut, Http1BridgeLines.set_row_eq, bind_ok] at run
+    rw [Http1BridgeLines.put_eq _ _ _ (by scalar_tac), bind_ok] at run
     cases ok_eq_ok.mp run
     apply Scan.after
     have top := lim.narrow
@@ -47,9 +47,8 @@ theorem close {bytes lf} (lim : Limits H bd) (scan : Scan H bd s rs)
       cap := by dsimp; scalar_tac, cursor := le_rfl, cr := by simp,
       first := by simp [started], base := fun _ => scan.base started, raw := ?_ }
     dsimp only
-    rw [Array.from_slice_val _ _ (by simp), Slice.from_val, step,
-      show rs.to_slice.val = rs.val by simp [Array.to_slice], show (1#usize).val = 1 by rfl]
-    apply Raw.store scan.raw (by simp; scalar_tac)
+    rw [alloc.vec.Vec.from_val, step, show (1#usize).val = 1 by rfl]
+    apply Raw.store scan.raw
     · exact narrow (by omega)
     · dsimp only
       rw [narrow (by scalar_tac)]

@@ -118,7 +118,7 @@ theorem eos_reads (s : Http1 B H K C HEAD LINES PENDING USER WIRE) {m : U64} {n 
         subst heq_ev
         have hen : e = n := by omega
         have hre : rules.Http1.receive_end aR aM cB hH kK cC
-            { s with decoder := d', head_at := 0#usize, visible_fields := none,
+            { s with decoder := d', head_at := 0#usize, hidden_field := none,
                      reading := { s.reading with started := false, settled := true } } rd =
             ok self1 := by
           match Http1EngineRuns.decoded_effect aR aM cB hH kK cC _ self1 .EndBody 0#usize hdec_call with

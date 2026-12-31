@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all_mut
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_write
-public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
+public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0_loop0
 public import FictionetProtoHttp1.Groups.http1_send_Headers_new
 public import FictionetProtoHttp1.Groups.http1_head_written_section_loop
 public import FictionetProtoHttp1.Groups.http1_send_trailers_ok_loop
@@ -64,11 +66,11 @@ def http1.encoder.Encoder.finish
         ok (core.result.Result.Err http1.encoder.Refused.Room,
           { self with state := s }, out)
       else
-        let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+        let (s2, all_mut_back) ← http1.lines.Rows.all_mut self.rows
         let («section», s3) ← http1.head.written_section s2 self.count
         let s4 ← http1.class.part out 0#usize self.filled
-        let a := to_slice_mut_back s3
-        let s5 ← lift (Array.to_slice a)
+        let r := all_mut_back s3
+        let s5 ← http1.lines.Rows.all r
         let trailers ← http1.send.Headers.new s4 s5 self.count «section»
         let n ← http1.send.Names.build self.trailer_names trailers
         let h ← http1.send.Kept.view self.accepted
@@ -85,7 +87,7 @@ def http1.encoder.Encoder.finish
                 self
                   with
                   state := http1.encoder.Sending.Idle,
-                  rows := a,
+                  rows := r,
                   trailer_names := n
               }, out)
           | http1.encoder.Sending.Head =>
@@ -94,7 +96,7 @@ def http1.encoder.Encoder.finish
                 self
                   with
                   state := http1.encoder.Sending.Head,
-                  rows := a,
+                  rows := r,
                   trailer_names := n
               }, out)
           | http1.encoder.Sending.Length i3 =>
@@ -105,12 +107,12 @@ def http1.encoder.Encoder.finish
                   self
                     with
                     state := http1.encoder.Sending.Idle,
-                    rows := a,
+                    rows := r,
                     trailer_names := n
                 }, out)
             | _ =>
               ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-                { self with state := s, rows := a, trailer_names := n }, out)
+                { self with state := s, rows := r, trailer_names := n }, out)
           | http1.encoder.Sending.Chunked =>
             let s6 ←
               lift (Array.to_slice
@@ -123,7 +125,7 @@ def http1.encoder.Encoder.finish
                   self
                     with
                     state := http1.encoder.Sending.Chunked,
-                    rows := a,
+                    rows := r,
                     trailer_names := n
                 }, out1)
             | some «end» =>
@@ -132,7 +134,7 @@ def http1.encoder.Encoder.finish
                   self
                     with
                     state := http1.encoder.Sending.Idle,
-                    rows := a,
+                    rows := r,
                     trailer_names := n
                 }, out1)
           | http1.encoder.Sending.Chunk =>
@@ -141,7 +143,7 @@ def http1.encoder.Encoder.finish
                 self
                   with
                   state := http1.encoder.Sending.Chunk,
-                  rows := a,
+                  rows := r,
                   trailer_names := n
               }, out)
           | http1.encoder.Sending.Trailers =>
@@ -155,7 +157,7 @@ def http1.encoder.Encoder.finish
                   self
                     with
                     state := http1.encoder.Sending.Trailers,
-                    rows := a,
+                    rows := r,
                     trailer_names := n
                 }, out1)
             | some «end» =>
@@ -166,7 +168,7 @@ def http1.encoder.Encoder.finish
                     state := http1.encoder.Sending.Idle,
                     filled := 0#usize,
                     count := 0#usize,
-                    rows := a,
+                    rows := r,
                     trailer_names := n
                 }, out1)
           | http1.encoder.Sending.UntilClose =>
@@ -175,12 +177,12 @@ def http1.encoder.Encoder.finish
                 self
                   with
                   state := http1.encoder.Sending.UntilClose,
-                  rows := a,
+                  rows := r,
                   trailer_names := n
               }, out)
         else
           ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-            { self with state := s, rows := a, trailer_names := n }, out)
+            { self with state := s, rows := r, trailer_names := n }, out)
     else
       match s with
       | http1.encoder.Sending.Idle =>

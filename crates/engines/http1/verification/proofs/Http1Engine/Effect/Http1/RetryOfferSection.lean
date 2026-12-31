@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 /-- A value and its separator fit between successive positions. -/
 def Packed (rows : List Row) (n limit : Nat) : Prop :=

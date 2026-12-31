@@ -92,12 +92,11 @@ theorem Chained.value {h : Headers} {src fs} (chain : Chained h src fs) (i : Usi
 
 theorem prepare_written {sec rows bytes h fs} (hw : Written e out fs)
     (valid : ∀ f ∈ fs, fieldValueB f.value = true)
-    (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (run : http1.head.written_section e.rows.list.deref e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
-    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
+    (made : Headers.new bytes rows e.count sec = ok h) :
     ∃ src, Chained h src fs ∧ h.count.val = fs.length := by
-  have len : e.count.val ≤ L.val := hw.cnt.symm ▸ hw.tbl
-  refine (written_section_spec e.rows.to_slice e.count (by simpa using len)
+  refine (written_section_spec e.rows.list.deref e.count (by simpa [hw.cnt] using hw.held)
     (by rw [hw.cnt]; exact hw.small)
     (fun i lt => by rw [hw.cnt] at lt; exact (hw.rows i lt).2.2.1)).elim fun _ rest =>
       rest.elim fun _ spec => ?_
@@ -108,14 +107,10 @@ theorem prepare_written {sec rows bytes h fs} (hw : Written e out fs)
   have prefixEq : bytes.val = out.val.take e.filled.val := by
     rw [val, Http1Bridge.range, Http1ChunkLine.if_t ⟨by simp, hw.fit⟩]
     simp
-  have same : (e.rows.from_slice rows).to_slice = rows := by
-    apply Slice.ext
-    rw [Http1Bridge.Encoder.to_slice_val]
-    exact Std.Array.from_slice_val _ _ (by rw [chained.length]; simp)
-  rw [same, headers_new_eq] at made
+  rw [headers_new_eq] at made
   cases Result.ok_injective made
   rw [hw.cnt] at index chained
-  refine ⟨e.rows.to_slice, {
+  refine ⟨e.rows.list.deref, {
     index, rows := chained, values := valid, size := hw.sum.trans (by scalar_tac)
     names := by rw [prefixEq]; exact hw.names
     lines := { length := fun _ _ => rfl, known := fun i hi => (hw.rows i hi).1
@@ -131,18 +126,18 @@ theorem prepare_written {sec rows bytes h fs} (hw : Written e out fs)
     exact And.right (And.right (And.right (And.right (And.right (hw.rows i hi)))))
 
 theorem prepare_counted {sec rows bytes h} (written : Clean e out)
-    (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (run : http1.head.written_section e.rows.list.deref e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
-    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
+    (made : Headers.new bytes rows e.count sec = ok h) :
     ∃ src fs, Chained h src fs ∧ h.count.val = fs.length := by
   obtain ⟨fs, rows, valid⟩ := written
   obtain ⟨src, chain⟩ := prepare_written rows valid run part made
   exact ⟨src, fs, chain⟩
 
 theorem prepare {sec rows bytes h} (written : Clean e out)
-    (run : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (run : http1.head.written_section e.rows.list.deref e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
-    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h) :
+    (made : Headers.new bytes rows e.count sec = ok h) :
     Prepared h := by
   obtain ⟨src, fs, chain, _⟩ := prepare_counted written run part made
   exact ⟨src, fs, chain⟩

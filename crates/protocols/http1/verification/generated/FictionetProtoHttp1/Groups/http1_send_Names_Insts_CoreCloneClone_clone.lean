@@ -19,18 +19,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Names<LINES>}::clone]:
+/-- [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Names}::clone]:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.Insts.CoreCloneClone.clone
-  {LINES : Std.Usize} (self : http1.send.Names LINES) :
-  Result (http1.send.Names LINES)
-  := do
-  let a ← core.array.CloneArray.clone core.clone.CloneU32 self.buckets
-  let a1 ← core.array.CloneArray.clone core.clone.CloneU32 self.chain
-  let a2 ← core.array.CloneArray.clone core.clone.CloneBool self.repeated
+  (self : http1.send.Names) : Result http1.send.Names := do
+  let v ← alloc.vec.CloneVec.clone core.clone.CloneU32 self.buckets
+  let v1 ← alloc.vec.CloneVec.clone core.clone.CloneU32 self.chain
+  let v2 ← alloc.vec.CloneVec.clone core.clone.CloneBool self.repeated
   let i ← lift (core.clone.impls.CloneUsize.clone self.count)
-  let b ← lift (core.clone.impls.CloneBool.clone self.indexed)
-  ok { buckets := a, chain := a1, repeated := a2, count := i, indexed := b }
+  ok { buckets := v, chain := v1, repeated := v2, count := i }
 
 end fictionet_proto_http1

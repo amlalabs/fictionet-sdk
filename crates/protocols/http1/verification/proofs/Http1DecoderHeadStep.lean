@@ -140,7 +140,7 @@ theorem request_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       else ok rest) = ok bytes)
     (hW : sb bytes = P.take k) (href : ref (srvLB lim) (P.take k) = ref (srvLB lim) P)
     (hfound : found ≠ .More) (hout : outOf found = (ref (srvLB lim) P).out)
-    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner (Array.to_slice d.rows))
+    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner d.rows.list.deref)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
@@ -153,7 +153,7 @@ theorem request_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       ∃ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind) ∧
     (o.event = some .RequestHead →
       (∀ start fls ah rl fs kind, ServerAccepts lim ch P start fls ah rl fs kind →
-        RequestHeadReads ch bytes d'.request (Array.to_slice d'.rows) rl fs kind ∧
+        RequestHeadReads ch bytes d'.request d'.rows.list.deref rl fs kind ∧
           d'.fields.val = fs.length) ∧
       d'.buffer = d.buffer ∧ d'.filled = d.filled ∧ d'.buffered = d.buffered ∧
       d'.origin = d.origin) := by
@@ -238,7 +238,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
         o.consumed.val + q.length = settledAt (srvLB lim) (q ++ sb seg) ∧
         ∀ start fls ah rl fs kind, ServerAccepts lim ch (q ++ sb seg) start fls ah rl fs kind →
           ∃ bytes, http1.decoder.Decoder.octets d' seg = ok bytes ∧
-            RequestHeadReads ch bytes d'.request (Array.to_slice d'.rows) rl fs kind ∧
+            RequestHeadReads ch bytes d'.request d'.rows.list.deref rl fs kind ∧
             d'.fields.val = fs.length)) := by
   have hh := step_in_head d seg hd.state h
   rw [Http1DecoderBody.head_eq] at hh

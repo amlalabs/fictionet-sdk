@@ -18,7 +18,7 @@ variable {H L : Usize} {d : Decoder H L}
 lines of the prefix. No extra scan at the end of the stream is needed. -/
 private theorem unfinished_rows {B : LB} {q : Bytes} (more : (ref B q).out = .more)
     (tracking : Tracks B q d.scanner d.rows) :
-    HeadScanned B q d.scanner (Array.to_slice d.rows) := by
+    HeadScanned B q d.scanner d.rows.list.deref := by
   refine tracking.elim fun s held => ?_
   refine held.elim fun rel facts => ?_
   obtain ⟨_, ready⟩ := facts

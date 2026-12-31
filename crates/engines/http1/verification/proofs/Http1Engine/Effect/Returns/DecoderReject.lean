@@ -49,7 +49,7 @@ private theorem request_says {rest f} {out : Step} (finished : f ≠ http1.lines
       cases ok_eq_ok.mp run
       simp
     · obtain ⟨_, _, read⟩ := bind_eq_ok.mp read
-      simp only [Array.to_slice_mut, uncurry_eq] at read
+      simp only [Http1BridgeLines.all_mut_eq, bind_ok, uncurry_eq] at read
       refine (bind_eq_ok.mp read).elim fun result pair => ?_
       obtain ⟨_, _, _⟩ := result
       obtain ⟨seen, read⟩ := pair

@@ -347,7 +347,7 @@ s.pos`, whose finished lines `ls` are none of them empty: the threshold of
 the scanner is in the bare-CR phase right after a CR and the octet after it,
 neither LF nor CR, is known; positions up to `K + 2` within `usize`. -/
 theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
-    (rows : Std.Array http1.lines.Row L) (s : MS) (hrel : Rel st rows s) (bytes : Slice U8)
+    (rows : http1.lines.Rows L) (s : MS) (hrel : Rel st rows s) (bytes : Slice U8)
     (h32 : s.pos < 4294967296) (hpos : s.pos ≤ bytes.val.length)
     (ls : List Bytes) (t : Bytes) (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
     (hline : s.line = s.pos - t.length) (hph : PhaseOk t s)
@@ -356,7 +356,7 @@ theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
       ((sb bytes).take s.pos).getLast? = some bCR ∧
       ∃ x, (sb bytes)[s.pos]? = some x ∧ x ≠ bLF ∧ x ≠ bCR))
     (hbigK : K + 2 < Usize.max) :
-    ∃ r, http1.decoder.ruled_out_at st (Array.to_slice rows) bytes = ok r ∧
+    ∃ r, http1.decoder.ruled_out_at st rows.list.deref bytes = ok r ∧
       ∀ j, j ≤ K → okq ((sb bytes).take j) = decide (j < r.val) := by
   have hKb : K ≤ bytes.val.length := by
     rcases hK with h | ⟨h, -, -, x, hx, -⟩
@@ -453,7 +453,7 @@ theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
         · simp at h; exact hxl h.symm
   -- each row
   have hex : ∀ i : Nat, ∃ r : Usize, i < ls.length →
-      (∀ iu : Usize, iu.val = i → ∃ row, http1.lines.row (Array.to_slice rows) iu = ok row ∧
+      (∀ iu : Usize, iu.val = i → ∃ row, http1.lines.row rows.list.deref iu = ok row ∧
         http1.decoder.line_ruled_out bytes (UScalar.cast .Usize row.start)
           (UScalar.cast .Usize row.end) true (iu != 0#usize) = ok r) ∧
       off ls i < r.val ∧
@@ -499,7 +499,7 @@ theorem ruled_out_at_spec {L : Usize} (st : http1.lines.Scanner)
     · exact ⟨0#usize, fun h => absurd h hi⟩
   choose res hres using hex
   obtain ⟨k, f, hloop, -, hkn, hbefore, hcase⟩ :=
-    ro_loop st (Array.to_slice rows) bytes res
+    ro_loop st rows.list.deref bytes res
       (fun iu hiu => ((hres iu.val (by omega)).1 iu rfl)) _ 0#usize le_rfl (by simp)
   rw [hcntls] at hkn hcase
   -- the rows before `k` are lines of a section

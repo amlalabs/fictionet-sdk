@@ -148,7 +148,7 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
           ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum + q.length =
             w.length - ah.length ∧
           ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
-            RequestHeadReads ch bytes s.request (Array.to_slice s.rows) rl fs kind ∧
+            RequestHeadReads ch bytes s.request s.rows.list.deref rl fs kind ∧
             s.fields.val = fs.length) ∧
       ((∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind) →
         ∃ i o, FirstAnswer outs i o ∧ o.event = some .RequestHead) ∧
@@ -321,7 +321,7 @@ theorem run_request_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS 
       ∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind ∧
         ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum = w.length - ah.length ∧
         ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
-          RequestHeadReads ch bytes s.request (Array.to_slice s.rows) rl fs kind ∧
+          RequestHeadReads ch bytes s.request s.rows.list.deref rl fs kind ∧
           s.fields.val = fs.length) ∧
     ((∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind) →
       ∃ i o, FirstAnswer outs i o ∧ o.event = some .RequestHead) ∧

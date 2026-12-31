@@ -1,4 +1,4 @@
-import Http1Engine.Effect.Http1.ExposeRequestFields
+import Http1Engine.Effect.Http1.HideHost
 import Http1Engine.Effect.Overrun.Table
 
 /-! # What a request head puts out -/
@@ -54,20 +54,19 @@ private theorem row_found {info number r n} (takes : Takes s)
   cases some.symm.trans number
   exact takes.paired.inserts aR aM cB hH kK cC run rfl rfl took rfl
 
-private theorem expose_fits {absolute} (count : s.decoder.fields.val ≤ LINES.val)
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next) :
+private theorem hide_host_fits {absolute}
+    (run : rules.Http1.hide_host aR aM cB hH kK cC s absolute = ok next) :
     Fits s next 0 0 := by
-  have calm := expose_overrun aR aM cB hH kK cC count run
-  cases (expose_request_fields_iff ..).mp run <;> grind only [Fits]
+  obtain ⟨_, rfl⟩ := hide_host_kept aR aM cB hH kK cC run
+  grind only [Fits]
 
-theorem head_fits (takes : Takes s) (count : s.decoder.fields.val ≤ LINES.val)
+theorem head_fits (takes : Takes s)
     (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next) : Fits s next 2 0 := by
   cases (server_head_iff ..).mp run with
   | overrun p none => cases none.symm.trans (takes.took p.hrr).1
   | insertNone p _ some row => exact absurd row (row_found aR aM cB hH kK cC takes p.hrr some)
   | accepted p _ _ s1 _ _ _ _ _ _ _ _ row _ _ shown _ active told last =>
-    have same := (http1_insert_sameCore aR aM cB hH kK cC _ _ _ _ _ row).1.decoder
-    have shown := expose_fits aR aM cB hH kK cC (by exact same ▸ count) shown
+    have shown := hide_host_fits aR aM cB hH kK cC shown
     split at last <;> grind only [Fits, → insert_fits, active_eq, ok.injEq, → emit_fits]
 
 theorem refusal_fits {err} (takes : Takes s)

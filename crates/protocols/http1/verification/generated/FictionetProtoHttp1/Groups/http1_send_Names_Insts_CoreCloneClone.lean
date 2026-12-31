@@ -20,11 +20,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Names<LINES>}]
+/-- Trait implementation: [fictionet_proto_http1::http1::send::{impl core::clone::Clone for fictionet_proto_http1::http1::send::Names}]
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
-def http1.send.Names.Insts.CoreCloneClone (LINES : Std.Usize) :
-  core.clone.Clone (http1.send.Names LINES) := {
+def http1.send.Names.Insts.CoreCloneClone : core.clone.Clone http1.send.Names
+  := {
   clone := http1.send.Names.Insts.CoreCloneClone.clone
 }
 

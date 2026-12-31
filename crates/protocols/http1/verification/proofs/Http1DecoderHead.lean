@@ -286,31 +286,31 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
     (hout : (ref (srvLB lim) (sb bytes)).out = if over then .doneOver n else .done n)
-    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner (Array.to_slice d.rows))
+    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner d.rows.list.deref)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent) :
     ∃ start fls, headOf ch true (sb bytes) = .complete start fls ((sb bytes).drop n) ∧
       (over = true ↔ headerTooLargeAt lim ch ((sb bytes).take n)) ∧
-      ∃ v rows' read', http1.head.request_head bytes d.scanner (Array.to_slice d.rows) d.config
+      ∃ v rows' read', http1.head.request_head bytes d.scanner d.rows.list.deref d.config
           (if over then .WholeOver else .Whole) d.request = ok (v, rows', read') ∧
         (v = .Head → ∀ rl fs kind, decodeHead start fls = some (rl, fs) →
           framingF ch ⟨true, [], 0, fs⟩ = .ok kind →
           (∀ m, kind = .length m → m ≤ d.config.max_content.val) →
           RequestHeadReads ch bytes read' rows' rl fs kind ∧ fs.length = d.scanner.count.val ∧
-            rows'.val.length = (Array.to_slice d.rows).val.length) ∧
+            rows'.val.length = d.rows.list.deref.val.length) ∧
         ∃ d1 o1, http1.decoder.Decoder.request_done d rest
             (if over then .EndOver nn else .End nn) out = ok (d1, o1) ∧
           (o1.event = some .RequestHead ↔
             ∃ x, Http1Bridge.Head.headVerdict ch lim.maxTarget lim.maxMethod chunkedOnly over
               start fls = .ok x) ∧
           (o1.event = some .RequestHead → v = .Head ∧ d1.request = read' ∧
-            d1.fields = d.scanner.count ∧ d1.rows = Array.from_slice d.rows rows' ∧
+            d1.fields = d.scanner.count ∧ d1.rows = Http1BridgeLines.tableOf rows' ∧
             d1.buffer = d.buffer ∧ d1.filled = d.filled ∧ d1.buffered = d.buffered ∧
             d1.origin = d.origin) := by
   obtain ⟨start, fls, hc, hover, v, rows', read', hrh, hva, hreads⟩ := request_head_scanned lim ch
-    hS hinv hka bytes d.scanner (Array.to_slice d.rows) d.config d.request n over hout hscan hfit32
+    hS hinv hka bytes d.scanner d.rows.list.deref d.config d.request n over hout hscan hfit32
     hT hM hmc
   refine ⟨start, fls, hc, hover, v, rows', read', hrh, hreads, ?_⟩
   have hagree : v = .Head →
@@ -331,8 +331,8 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     cases v with
     | Head =>
       cases over <;> simp only [Bool.false_eq_true, ↓reduceIte] at hrh <;>
-        simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes, Array.to_slice_mut,
-          hrh, uncurry_apply_pair, lift] <;>
+        simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes,
+          Http1BridgeLines.all_mut_eq, hrh, uncurry_apply_pair, lift] <;>
         apply enter_intro <;> intro d1 o1 hev hreq hf hr hb hfi hbu hor <;>
         simp only at hev hreq hf hr hb hfi hbu hor <;>
         exact ⟨by simp only [hev, true_iff]; exact hagree rfl,
@@ -344,8 +344,8 @@ theorem request_done_scanned {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         rw [hx] at hva
         simp [Http1Bridge.Head.VerdictAgrees] at hva
       cases over <;> simp only [Bool.false_eq_true, ↓reduceIte] at hrh <;>
-        simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes, Array.to_slice_mut,
-          hrh, uncurry_apply_pair, lift, Http1DecoderBody.stop_eq] <;>
+        simp only [↓reduceIte, Bool.false_eq_true, Std.bind_ok, hbytes,
+          Http1BridgeLines.all_mut_eq, hrh, uncurry_apply_pair, lift, Http1DecoderBody.stop_eq] <;>
         exact ⟨_, _, rfl, by simp [hno], by simp⟩
     | Unfinished => exact absurd hva (by simp [Http1Bridge.Head.VerdictAgrees])
 
@@ -388,7 +388,7 @@ theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
     (hout : (ref (srvLB lim) (sb bytes)).out = if over then .doneOver n else .done n)
-    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner (Array.to_slice d.rows))
+    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner d.rows.list.deref)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
@@ -401,7 +401,7 @@ theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       (o1.event = some .RequestHead →
         (∀ start fls rl fs kind, ServerAccepts lim ch (sb bytes) start fls ((sb bytes).drop n)
           rl fs kind →
-          RequestHeadReads ch bytes d1.request (Array.to_slice d1.rows) rl fs kind ∧
+          RequestHeadReads ch bytes d1.request d1.rows.list.deref rl fs kind ∧
             d1.fields.val = fs.length) ∧
         d1.buffer = d.buffer ∧ d1.filled = d.filled ∧ d1.buffered = d.buffered ∧
         d1.origin = d.origin) := by
@@ -435,12 +435,9 @@ theorem request_done_accepts {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       have h7 := (hacc.2.2 trustedContext .open).2.2.2.2.2.2 m rfl
       rw [contentTooLarge_length hS hc hpass.decode hpass.framing, ← hmc] at h7
       omega
-    obtain ⟨hr, hcnt, hrl⟩ := hreads hv rl fs kind hpass.decode hpass.framing hlen
+    obtain ⟨hr, hcnt, -⟩ := hreads hv rl fs kind hpass.decode hpass.framing hlen
     rw [hreq, hrows, hfields]
-    refine ⟨reads_rows hr ?_, by rw [hcnt]⟩
-    have hl : rows'.val.length = LINES.val := by
-      rw [hrl]; simp [Array.to_slice]
-    simp [Array.to_slice, Array.from_slice_val _ _ hl]
+    exact ⟨reads_rows hr (by simp), by rw [hcnt]⟩
 
 end Http1Rfc
 

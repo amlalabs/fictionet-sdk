@@ -259,13 +259,13 @@ def rowVerdict (ls : List Bytes) (i : Nat) : Bool :=
   if h : i < ls.length then trailerLineOk (i ≠ 0) ls[i] else true
 
 theorem trailer_rows {L : Usize} (st : http1.lines.Scanner)
-    (rows : Std.Array http1.lines.Row L) (s : MS)
+    (rows : http1.lines.Rows L) (s : MS)
     (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes) (t : Bytes)
     (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
     (hls : LsOk (trLB server mt ml) ls s) :
     st.count.val = ls.length ∧ ∀ i : Usize, i.val < st.count.val →
-      http1.decoder.trailer_line_ok bytes (Array.to_slice rows) i = ok (rowVerdict ls i.val) := by
+      http1.decoder.trailer_line_ok bytes rows.list.deref i = ok (rowVerdict ls i.val) := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcnt, -⟩ := id hrel
   have hrows := hls.2.2.2.2.2
   have hsp := split_shape _ _ _ hsplit
@@ -288,13 +288,13 @@ section (the reference's `trailerLinesOk` and `trailerTailOk` of the
 unfinished line), or the unfinished line holds a bare CR. When they do not,
 every row is checked and the check is kept for the next octets. -/
 theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
-    (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L) (s : MS)
+    (st : http1.lines.Scanner) (rows : http1.lines.Rows L) (s : MS)
     (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes) (t : Bytes)
     (hsplit : split ((sb bytes).take s.pos) = some (ls, t)) (hline : s.line = s.pos - t.length)
     (hph : PhaseOk t s) (hls : LsOk (trLB server mt ml) ls s)
     (hck : CheckOk (sb bytes) ls s.line s.pos check) :
-    ∃ flaw check', http1.decoder.trailer_flaw check st (Array.to_slice rows) bytes =
+    ∃ flaw check', http1.decoder.trailer_flaw check st rows.list.deref bytes =
         ok (flaw, check') ∧
       flaw = (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) || s.bare) ∧
       (flaw = false → CheckOk (sb bytes) ls s.line s.pos check' ∧ check'.rows.val = ls.length) := by
@@ -304,7 +304,7 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
   have hlenq : ((sb bytes).take s.pos).length = s.pos := by rw [List.length_take, sb_length]; omega
   obtain ⟨hcntls, hlineok⟩ := trailer_rows st rows s hrel bytes h32 hpos ls t hsplit hls
   obtain ⟨r, f, hloop, hr1, hr2, hf, hfr⟩ :=
-    flaw_loop st (Array.to_slice rows) bytes (rowVerdict ls) hlineok _ check le_rfl
+    flaw_loop st rows.list.deref bytes (rowVerdict ls) hlineok _ check le_rfl
       (by rw [hcntls]; exact hck.1)
   have hlinesOk : f = false ↔ trailerLinesOk false ls = true := by
     rw [hf, linesOk_iff]

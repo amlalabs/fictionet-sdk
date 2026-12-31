@@ -6,8 +6,10 @@ public import FictionetProtoHttp1.Groups.http1_class_keep
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Found
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all_mut
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_enter
 public import FictionetProtoHttp1.Groups.http1_head_unfold_loop
 public import FictionetProtoHttp1.Groups.http1_head_response_head
@@ -49,13 +51,13 @@ def http1.decoder.Decoder.response_done
         let s ← lift (Array.to_slice self.buffer)
         http1.class.part s 0#usize self.filled
       else ok rest
-    let s ← lift (Array.to_slice self.rows)
+    let s ← http1.lines.Rows.all self.rows
     let b ← http1.decoder.folded rest1 s self.scanner.count
-    let (b1, i, a, a1, count) ←
+    let (b1, i, r, a, count) ←
       if b
       then
         do
-        let (b2, i1, a2) ←
+        let (b2, i1, a1) ←
           if self.buffered
           then ok (self.buffered, self.filled, self.buffer)
           else
@@ -64,30 +66,30 @@ def http1.decoder.Decoder.response_done
               lift (Array.to_slice_mut self.buffer)
             let s2 ← http1.class.part rest 0#usize length
             let s3 ← http1.class.keep s1 0#usize s2
-            let a3 := to_slice_mut_back s3
-            ok (true, length, a3)
-        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-        let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.rows)
+            let a2 := to_slice_mut_back s3
+            ok (true, length, a2)
+        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a1)
+        let (s2, all_mut_back) ← http1.lines.Rows.all_mut self.rows
         let (count1, s3, s4) ← http1.head.unfold s1 s2 self.scanner.count
-        let a3 := to_slice_mut_back1 s4
-        let a4 := to_slice_mut_back s3
-        ok (b2, i1, a3, a4, count1)
+        let r1 := all_mut_back s4
+        let a2 := to_slice_mut_back s3
+        ok (b2, i1, r1, a2, count1)
       else
         ok (self.buffered, self.filled, self.rows, self.buffer,
           self.scanner.count)
     let bytes ←
       if b1
       then do
-           let s1 ← lift (Array.to_slice a1)
+           let s1 ← lift (Array.to_slice a)
            http1.class.part s1 0#usize i
       else ok rest
-    let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+    let (s1, all_mut_back) ← http1.lines.Rows.all_mut r
     let (read, s2, rh) ←
       http1.head.response_head bytes self.scanner s1 count self.asked
         self.response
     match read with
     | core.result.Result.Ok _ =>
-      let a2 := to_slice_mut_back s2
+      let r1 := all_mut_back s2
       http1.decoder.Decoder.enter
         {
           self
@@ -98,11 +100,11 @@ def http1.decoder.Decoder.response_done
             budget := core.num.U64.MAX,
             after := rh.after,
             response := rh,
-            rows := a2,
-            buffer := a1
+            rows := r1,
+            buffer := a
         } rh.kind { out with event := (some http1.decoder.Event.ResponseHead) }
     | core.result.Result.Err error =>
-      let a2 := to_slice_mut_back s2
+      let r1 := all_mut_back s2
       http1.decoder.Decoder.stop
         {
           self
@@ -111,8 +113,8 @@ def http1.decoder.Decoder.response_done
             filled := i,
             fields := count,
             response := rh,
-            rows := a2,
-            buffer := a1
+            rows := r1,
+            buffer := a
         } out (http1.decoder.Event.RejectedResponse error)
         http1.head.After.Close
   | http1.lines.Found.EndOver _ =>

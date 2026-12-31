@@ -539,35 +539,26 @@ impl<
 
     // ---- The current head ----
 
-    /// Build the application's view once; accessors then resolve fields
-    /// by index without rescanning or copying their octets.
-    fn expose_request_fields(&mut self, absolute: bool) {
-        self.visible_fields = None;
+    /// The Host line of the current head, which the application does not see
+    /// in an absolute-form request. An accepted request has one at most.
+    fn hide_host(&mut self, absolute: bool) {
+        self.hidden_field = None;
         if !absolute {
             return;
         }
-        let mut visible = 0usize;
         let mut i = 0usize;
-        let count = self.decoder.fields();
-        while i < count {
-            let keep = match self.decoder.field(i) {
-                Some(field) => !same(
+        while i < self.decoder.fields() {
+            if let Some(field) = self.decoder.field(i)
+                && same(
                     part(self.octets(), field.name.start, field.name.end),
                     b"host",
-                ),
-                None => false,
-            };
-            if keep {
-                if visible < LINES {
-                    self.field_rows[visible] = i;
-                    visible += 1;
-                } else {
-                    self.overrun = true;
-                }
+                )
+            {
+                self.hidden_field = Some(i);
+                return;
             }
             i += 1;
         }
-        self.visible_fields = Some(visible);
     }
 
     /// Only Upgrade values outlive the decoder's head. The decoder's
@@ -1105,18 +1096,18 @@ impl<
             }
             proto::Event::RejectedHead(error) => {
                 self.head_at = base;
-                self.visible_fields = None;
+                self.hidden_field = None;
                 self.server_rejected(error);
             }
             proto::Event::ResponseHead => {
                 self.head_at = base;
-                self.visible_fields = None;
+                self.hidden_field = None;
                 self.response_head();
             }
             proto::Event::RejectedResponse(framing) => self.client_rejected(framing),
             proto::Event::EndBody => {
                 self.head_at = base;
-                self.visible_fields = None;
+                self.hidden_field = None;
                 if let Read::Body(rd) = self.read {
                     self.receive_end(rd);
                 }
@@ -1212,7 +1203,7 @@ impl<
         if let Some(exchange) = self.exchanges.get_mut(row) {
             exchange.request = request;
         }
-        self.expose_request_fields(matches!(head.form, proto::Form::Absolute));
+        self.hide_host(matches!(head.form, proto::Form::Absolute));
         self.connection.peer11 |= modern;
         self.read = if empty {
             after_request(head.close, connect)

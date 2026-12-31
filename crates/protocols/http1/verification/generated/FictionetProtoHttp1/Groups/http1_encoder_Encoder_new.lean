@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_Limits
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_new
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_send_Kept
@@ -34,9 +34,9 @@ def http1.encoder.Encoder.new
   (knowledge : K) (limits : http1.head.Limits) :
   Result (http1.encoder.Encoder K LINES)
   := do
-  let a := Array.repeat LINES http1.lines.Row.EMPTY
+  let r ← http1.lines.Rows.new LINES
   let k ← http1.send.Kept.empty
-  let n ← http1.send.Names.new LINES
+  let n ← http1.send.Names.new
   ok
     {
       knowledge,
@@ -48,7 +48,7 @@ def http1.encoder.Encoder.new
       status := 0#u16,
       filled := 0#usize,
       count := 0#usize,
-      rows := a,
+      rows := r,
       start_end := 0#usize,
       line := none,
       accepted := k,

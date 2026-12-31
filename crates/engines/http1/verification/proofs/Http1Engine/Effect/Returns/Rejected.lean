@@ -51,7 +51,7 @@ theorem error_for_returns (err : http1.head.RequestError) : Returns (rules.error
 
 private theorem rejection_prefix (fit : PendingFits s.rules)
     (space : s.rules.stop_requests = false → s.rules.errors.val < Usize.max ∧ s.rules.last.val < Usize.max)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) (err : http1.head.RequestError) :
     Nonempty (ServerRejectedPrefix aR aM cB hH kK cC s err) := by
   obtain ⟨reason, reasonEq⟩ := error_for_returns err
@@ -72,7 +72,7 @@ private theorem rejection_prefix (fit : PendingFits s.rules)
 
 theorem rejected_returns (held : RetryQueues s) (fit : PendingFits s.rules)
     (space : s.rules.stop_requests = false → s.rules.errors.val < Usize.max ∧ s.rules.last.val < Usize.max)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) (err : http1.head.RequestError) :
     Returns (rules.Http1.server_rejected aR aM cB hH kK cC s err) := by
   obtain ⟨p⟩ := rejection_prefix aR aM cB hH kK cC (s := s) fit space packed read err

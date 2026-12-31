@@ -25,11 +25,11 @@ private structure TrailersWritten (e : Encoder K L) (out : Slice U8) : Prop wher
   saved : SavedHead e
   state : e.state = .Trailers
   fits : e.filled.val ≤ out.val.length
-  table : e.count.val ≤ L.val
+  held : e.count.val ≤ e.rows.list.val.length
   lines : e.count.val ≤ e.filled.val
   small : e.count.val < 2 ^ 32
   rows : ∀ i, i < e.count.val →
-    AllowedRow (out.val.take e.filled.val) (rowsOf e.rows.to_slice i)
+    AllowedRow (out.val.take e.filled.val) (rowsOf e.rows.list.deref i)
 
 private theorem AllowedRow.append {a : List U8} {r : http1.lines.Row}
     (good : AllowedRow a r) (b : List U8) : AllowedRow (a ++ b) r := by
@@ -39,13 +39,13 @@ private theorem AllowedRow.append {a : List U8} {r : http1.lines.Row}
 private theorem record_field {e : Encoder K L} {out nm v o : Slice U8}
     (written : TrailersWritten e out)
     (allowed : Http1Spec.headerOnlyField (sb nm) = false)
-    (last next : Usize) (rows : Array http1.lines.Row L)
+    (last next : Usize) (rows : http1.lines.Rows L)
     (room : e.count.val < L.val)
     (size : last.val = e.filled.val + (nm.val ++ [58#u8, 32#u8] ++ v.val).length)
     (stop : next.val = last.val + 2) (fits : next.val ≤ out.val.length) (small : next.val < 2^32)
     (bytes : o.val = overwrite out.val e.filled.val
       (nm.val ++ [58#u8, 32#u8] ++ v.val ++ [13#u8, 10#u8]))
-    (row : rows.val = e.rows.val.set e.count.val
+    (row : rows.list.val = Http1BridgeLines.putList e.rows.list.val e.count.val
       { http1.lines.Row.EMPTY with
         start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 last,
         name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled nm.len),
@@ -64,20 +64,18 @@ private theorem record_field {e : Encoder K L} {out nm v o : Slice U8}
     wadd_val _ _ (by scalar_tac)
   have lines := written.lines
   have bound : e.count.val + 1 ≤ next.val := by omega
-  refine { saved := written.saved, state := written.state, fits := ?_, table := ?_, lines := ?_,
+  refine { saved := written.saved, state := written.state, fits := ?_, held := ?_, lines := ?_,
            small := ?_, rows := ?_ }
   · simpa only [bytes, overwrite_length] using fits
-  · exact inc ▸ room
+  · rw [row]
+    exact inc ▸ Http1BridgeLines.putList_inside ..
   · exact inc ▸ bound
   · exact inc ▸ lt_of_le_of_lt bound small
   · intro i lt
     change i < (core.num.Usize.wrapping_add e.count 1#usize).val at lt
-    simp only [rowsOf, joined, Array.val_to_slice, row]
-    by_cases earlier : i < e.count.val
-    · rw [List.getElem?_set_ne (by omega)]
-      simpa only [rowsOf, Array.val_to_slice] using (written.rows i earlier).append suffix
-    have same : i = e.count.val := by omega
-    rw [same, List.getElem?_set_self (by simpa using room)]
+    simp only [joined, rowsOf_put row (show i ≤ e.count.val by omega)]
+    split
+    case isFalse => exact (written.rows i (by omega)).append suffix
     have lastByte : (core.num.Usize.wrapping_add e.filled nm.len).val = e.filled.val + nm.val.length := by
       simp only [List.length_append] at size
       rw [wadd_val _ _ (by simp; scalar_tac)]
@@ -85,7 +83,7 @@ private theorem record_field {e : Encoder K L} {out nm v o : Slice U8}
     have nameEnd : e.filled.val + nm.val.length < 2^32 := by
       simp only [List.length_append] at size
       omega
-    simp only [Option.getD_some, AllowedRow, Http1BridgeLines.row_EMPTY_eq,
+    simp only [AllowedRow, Http1BridgeLines.row_EMPTY_eq,
       cast32_small e.filled (by omega), cast32_small _ (by rw [lastByte]; omega), lastByte]
     refine ⟨trivial, by omega, by simp [suffix, alen], ?_⟩
     rw [← alen]
@@ -203,8 +201,9 @@ decreasing_by scalar_tac
 private theorem read_trailers {e : Encoder K L} {out : Slice U8} (written : TrailersWritten e out)
     (sec : http1.head.Section) (rows : Slice http1.lines.Row) (bytes : Slice U8)
     (data : bytes.val = Http1Bridge.range out.val 0 e.filled.val)
-    (linked : Http1Bridge.Head.RowsAre e.rows.to_slice rows fieldShape (rowsOf e.rows.to_slice) e.count.val) :
-    ∃ t, http1.send.Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok t ∧
+    (linked : Http1Bridge.Head.RowsAre e.rows.list.deref rows fieldShape
+      (rowsOf e.rows.list.deref) e.count.val) :
+    ∃ t, http1.send.Headers.new bytes rows e.count sec = ok t ∧
       TrailerNames t := by
   refine ⟨_, headers_new_eq _ _ _ _, ?_⟩
   intro i lt
@@ -212,14 +211,11 @@ private theorem read_trailers {e : Encoder K L} {out : Slice U8} (written : Trai
   have valid : AllowedRow (out.val.take e.filled.val) r := by
     rw [same]
     exact written.rows i.val lt
-  have rowsEq : (e.rows.from_slice rows).to_slice.val = rows.val := by
-    rw [Array.val_to_slice, Std.Array.from_slice_val]
-    simp [linked.length]
   have sameBytes : bytes.val = out.val.take e.filled.val := by
     simp [data, Http1Bridge.range, written.fits]
   obtain ⟨nm, part, view⟩ := part_spec bytes (UScalar.cast .Usize r.start) (UScalar.cast .Usize r.name_end)
   refine ⟨nm, ?_, ?_⟩
-  · simp only [http1.send.Headers.name, Http1BridgeLines.row_spec, rowsEq, found, Option.getD_some,
+  · simp only [http1.send.Headers.name, Http1BridgeLines.row_spec, found, Option.getD_some,
       bind_ok, lift, part]
   · rw [Http1Bridge.Field.cast_usize_u32, Http1Bridge.Field.cast_usize_u32, sameBytes] at view
     unfold sb
@@ -237,26 +233,24 @@ private theorem finish_returns (calls : TrailerCalls api) {e : Encoder K L} {out
   unfold Encoder.finish
   split
   · exact ⟨_, rfl⟩
-  simp only [written.state, lift, bind_ok, uncurry_apply_pair, ↓reduceIte, Array.to_slice_mut]
+  simp only [written.state, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
+    Http1BridgeLines.all_mut_eq, Http1BridgeLines.all_eq, Http1BridgeLines.back_deref]
   split
   · exact ⟨_, rfl⟩
-  have sectionRun := written_section_spec e.rows.to_slice e.count
-    (by simpa using written.table) written.small (fun i lt => (written.rows i lt).1)
+  have sectionRun := written_section_spec e.rows.list.deref e.count
+    (by simpa using written.held) written.small (fun i lt => (written.rows i lt).1)
   refine sectionRun.elim fun sec result => ?_
   obtain ⟨rows, sectionRead, _, linked⟩ := result
   obtain ⟨bytes, part, data⟩ := part_spec out 0#usize e.filled
   obtain ⟨t, made, names⟩ := read_trailers written sec rows bytes data linked
-  have fit : t.count.val ≤ L.val := by
-    rw [headers_new_eq] at made
-    cases Result.ok_injective made
-    exact written.table
-  obtain ⟨tail, built, good, _⟩ := names_build_returns e.trailer_names t fit
+  obtain ⟨tail, built, _⟩ := names_build_returns e.trailer_names t
   have view : ∃ h, http1.send.Kept.view e.accepted = ok h := by
     unfold http1.send.Kept.view
     exact ⟨_, rfl⟩
   obtain ⟨h, viewed⟩ := view
-  obtain ⟨_, checked⟩ := trailers_return api e.knowledge calls (written.saved.2 h viewed)
-    written.saved.1 names good e.request e.trace e.has_clock
+  obtain ⟨_, checked⟩ := trailers_return (tail := tail) api e.knowledge calls
+    (written.saved.2 h viewed)
+    written.saved.1 names e.request e.trace e.has_clock
   obtain ⟨pair, write⟩ := write_returns out e.filled (Array.to_slice (Array.make 2#usize [13#u8, 10#u8]))
   simp only [sectionRead, bind_ok, uncurry_apply_pair, part, made, built, viewed, checked, write]
   split
@@ -287,7 +281,7 @@ theorem write_trailers_returns (calls : TrailerCalls api) (head : fields.Head H)
     rw [write] at ran
     cases Result.ok_injective ran
     rw [eq]
-    refine { saved := saved state, state := rfl, fits := ?_, table := Nat.zero_le _,
+    refine { saved := saved state, state := rfl, fits := ?_, held := Nat.zero_le _,
              lines := Nat.zero_le _, small := by simp, rows := by simp }
     rw [bytes, overwrite_length]
     simp only [Option.map_some] at size

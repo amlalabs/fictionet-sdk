@@ -144,18 +144,16 @@ termination_by h.count.val - i.val
 decreasing_by scalar_tac
 
 /-- No name is refused as a repeated one when none is marked as repeated. -/
-theorem repeats_pass (k : K) {names : Names L} (indexed : names.indexed = true)
-    (single : ∀ k < h.count.val, names.repeated.val[k]? = some false) (i : Usize) :
+theorem repeats_pass (k : K) {names : Names}
+    (single : ∀ i : Usize, i.val < h.count.val → Names.impl.repeated names i = ok false)
+    (i : Usize) :
     http1.send.repeats_loop api k h.bytes h.rows h.count h.section names i true = ok true := by
   rw [http1.send.repeats_loop.eq_1]
   split
   · have inside : i.val < h.count.val := by simp at *; scalar_tac
-    have flag : Names.impl.repeated names h i = ok false := by
-      simp only [Names.impl.repeated, indexed, ↓reduceIte, lift, core.slice.Slice.get,
-        core.slice.index.Usize.get, Slice.getElem?_Usize_eq, Array.val_to_slice, single _ inside,
-        bind_ok]
+    have flag := single i inside
     obtain ⟨j, inc, step⟩ := usize_add_ok i 1#usize (by scalar_tac)
-    have rest := repeats_pass k indexed single j
+    have rest := repeats_pass k single j
     cases h
     simp only [flag, inc, bind_ok, Bool.false_eq_true, ↓reduceIte]
     exact rest

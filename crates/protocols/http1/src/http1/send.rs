@@ -362,15 +362,13 @@ pub(super) fn append(out: &mut Vec<u8>, bytes: &[u8]) {
 /// bucket plus one. Built over one field section, with as many buckets as
 /// it has lines, so a lookup compares a name with the few of its bucket.
 #[derive(Clone)]
-pub(super) struct Names<const LINES: usize> {
-    buckets: [u32; LINES],
-    chain: [u32; LINES],
+pub(super) struct Names {
+    buckets: Vec<u32>,
+    chain: Vec<u32>,
     /// Each line's name is also another line's.
-    repeated: [bool; LINES],
+    repeated: Vec<bool>,
     /// The section the table was built over has this many lines.
     count: usize,
-    /// It was built: the section fits in the table.
-    indexed: bool,
 }
 
 /// A hash of a name without regard to ASCII case: its length and its first
@@ -406,31 +404,25 @@ fn set_entry(entries: &mut [u32], i: usize, value: usize) {
     }
 }
 
-impl<const LINES: usize> Names<LINES> {
+impl Names {
     pub fn new() -> Self {
         Self {
-            buckets: [0; LINES],
-            chain: [0; LINES],
-            repeated: [false; LINES],
+            buckets: Vec::new(),
+            chain: Vec::new(),
+            repeated: Vec::new(),
             count: 0,
-            indexed: true,
         }
     }
 
-    /// The names of `h`'s lines. A section with more lines than the table
-    /// keeps (which the encoder never writes) is not indexed: then every
-    /// lookup compares with every line.
+    /// The names of `h`'s lines.
+    // `resize(0, ..)` empties a table, as in `Kept::keep`.
+    #[allow(clippy::vec_resize_to_zero)]
     pub fn build(&mut self, h: Headers<'_>) {
         self.count = h.count;
-        self.indexed = h.count <= LINES;
-        if !self.indexed {
-            return;
-        }
-        let mut b = 0;
-        while b < h.count {
-            set_entry(&mut self.buckets, b, 0);
-            b += 1;
-        }
+        self.buckets.resize(0, 0);
+        self.buckets.resize(h.count, 0);
+        self.chain.resize(h.count, 0);
+        self.repeated.resize(h.count, false);
         let mut i = 0;
         while i < h.count {
             let name = h.name(i);
@@ -459,12 +451,9 @@ impl<const LINES: usize> Names<LINES> {
         }
     }
 
-    /// Whether line `i` of `h`, the section the table was built over, has a
-    /// name another line has.
-    pub fn repeated(&self, h: Headers<'_>, i: usize) -> bool {
-        if !self.indexed {
-            return h.count_of(h.name(i)) >= 2;
-        }
+    /// Whether line `i` of the section the table was built over has a name
+    /// another line has.
+    pub fn repeated(&self, i: usize) -> bool {
         match self.repeated.get(i) {
             Some(r) => *r,
             None => false,
@@ -474,9 +463,6 @@ impl<const LINES: usize> Names<LINES> {
     /// Whether a line of `h`, the section the table was built over, is
     /// named `name`.
     pub fn has(&self, h: Headers<'_>, name: &[u8]) -> bool {
-        if !self.indexed {
-            return h.count_of(name) != 0;
-        }
         if self.count == 0 {
             return false;
         }
@@ -667,12 +653,12 @@ pub(super) fn header_only(name: &[u8]) -> bool {
 /// (RFC 9110 6.5.1), no forbidden repeat across both sections, and the
 /// connection options. `head_names` and `trailer_names` are built over the
 /// two sections; the head passed its own checks when it was sent.
-pub(super) fn trailers_ok<K: Knowledge, const L: usize>(
+pub(super) fn trailers_ok<K: Knowledge>(
     k: &K,
     head: Headers<'_>,
-    head_names: &Names<L>,
+    head_names: &Names,
     trailers: Headers<'_>,
-    trailer_names: &Names<L>,
+    trailer_names: &Names,
     facts: (bool, bool, bool),
 ) -> bool {
     let (request, trace, has_clock) = facts;
@@ -700,15 +686,11 @@ pub(super) fn trailers_ok<K: Knowledge, const L: usize>(
 
 /// `noForbiddenRepeatsB` for a head: a name on two of its lines is a
 /// list-based field or Set-Cookie.
-pub(super) fn repeats<K: Knowledge, const L: usize>(
-    k: &K,
-    h: Headers<'_>,
-    names: &Names<L>,
-) -> bool {
+pub(super) fn repeats<K: Knowledge>(k: &K, h: Headers<'_>, names: &Names) -> bool {
     let mut i = 0;
     let mut valid = true;
     while (i < h.count) & valid {
-        if names.repeated(h, i) {
+        if names.repeated(i) {
             let n = h.name(i);
             valid = list_based(k, n) | same(n, b"Set-Cookie");
         }
@@ -721,18 +703,18 @@ pub(super) fn repeats<K: Knowledge, const L: usize>(
 /// own and its trailer section: a name on two lines of the two sections is
 /// a list-based field or Set-Cookie. Each such pair holds a trailer line,
 /// one repeated within the trailers or also in the head.
-fn repeats_across<K: Knowledge, const L: usize>(
+fn repeats_across<K: Knowledge>(
     k: &K,
     head: Headers<'_>,
-    head_names: &Names<L>,
+    head_names: &Names,
     trailers: Headers<'_>,
-    trailer_names: &Names<L>,
+    trailer_names: &Names,
 ) -> bool {
     let mut i = 0;
     let mut valid = true;
     while (i < trailers.count) & valid {
         let n = trailers.name(i);
-        if trailer_names.repeated(trailers, i) || head_names.has(head, n) {
+        if trailer_names.repeated(i) || head_names.has(head, n) {
             valid = list_based(k, n) | same(n, b"Set-Cookie");
         }
         i += 1;
@@ -862,12 +844,12 @@ fn request_target<K: Knowledge>(
 
 /// `requestHeadB`: every request sender check not already decided by
 /// framing. `names` is built over `h`.
-pub(super) fn request_head<K: Knowledge, const L: usize>(
+pub(super) fn request_head<K: Knowledge>(
     k: &K,
     ctx: ClientSendCtx<'_>,
     line: &RequestLine,
     h: Headers<'_>,
-    names: &Names<L>,
+    names: &Names,
     kind: BodyKind,
 ) -> bool {
     let version_ok = (line.version == Version::HTTP_11)
@@ -1132,11 +1114,11 @@ fn canonical_protocols(bytes: &[u8], ranges: &[Range]) -> Vec<u8> {
 /// Every response sender check not already decided by framing.
 /// `responseHeadB`: every response sender check not already decided by
 /// framing. `names` is built over `h`.
-pub(super) fn response_head<K: Knowledge, const L: usize>(
+pub(super) fn response_head<K: Knowledge>(
     k: &K,
     ctx: ServerSendCtx<'_>,
     h: Headers<'_>,
-    names: &Names<L>,
+    names: &Names,
     status_line: (Version, u16),
     kind: BodyKind,
 ) -> bool {

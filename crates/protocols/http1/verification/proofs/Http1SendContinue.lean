@@ -137,10 +137,10 @@ theorem dates_100 (ctx : http1.send.ServerSendCtx) (bytes : Slice U8)
 
 /-- `response_head` for a 1.1 status line of 100 with no field lines, for a
 request of HTTP/1.1 or later. -/
-theorem response_head_100 {K : Type} {L : Usize} (inst : http1.send.Knowledge K) (k : K)
+theorem response_head_100 {K : Type} (inst : http1.send.Knowledge K) (k : K)
     (ctx : http1.send.ServerSendCtx)
     (hver : http1.start.Version.at_least_11 ctx.request_version = ok true)
-    (bytes : Slice U8) (rows : Slice http1.lines.Row) (names : http1.send.Names L) :
+    (bytes : Slice U8) (rows : Slice http1.lines.Row) (names : http1.send.Names) :
     http1.send.response_head inst k ctx (h0 bytes rows) names
       (http1.start.Version.HTTP_11, 100#u16) .None = ok true :=
   (Http1Rfc.SendHead.response_head_connection inst k ctx (h0 bytes rows) names
@@ -154,7 +154,7 @@ theorem response_head_100 {K : Type} {L : Usize} (inst : http1.send.Knowledge K)
 method, every knowledge instance and every request context of HTTP/1.1 or later. -/
 theorem facts_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
     (e : http1.encoder.Encoder K LINES) (bytes : Slice U8) (rows : Slice http1.lines.Row)
-    (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
+    (names : http1.send.Names) (ctx : http1.send.ServerSendCtx)
     (hver : http1.start.Version.at_least_11 ctx.request_version = ok true)
     (hs : e.status = 100#u16) (hv : e.version = http1.start.Version.HTTP_11)
     (hreq : e.request = false) :
@@ -180,15 +180,15 @@ theorem head_100 {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
       w.val = e.filled.val + 2 ∧ eb.state = .Idle := by
   obtain ⟨s3, hp, -⟩ := Http1Bridge.part_spec o 0#usize e.filled
   obtain ⟨n, hn⟩ := build_empty e.head_names s3
-    (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
+    e.rows.list.deref
   obtain ⟨w, ob, hw, hwv, -⟩ := Http1Bridge.Encoder.write_fit o e.filled
     (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) (by simpa using hf)
   have hfacts := facts_100 inst
     { e with
       state := .Head,
-      rows := Std.Array.from_slice e.rows (Std.Array.to_slice e.rows),
+      rows := e.rows,
       head_names := n } s3
-    (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
+    e.rows.list.deref
     n ctx hver hs hv hreq
   obtain ⟨eb, heb, hebs⟩ :=
     Http1Rfc.SendHead.head_empty_ok inst hst hc hp hn hfacts rfl hw hsec (Or.inl rfl)

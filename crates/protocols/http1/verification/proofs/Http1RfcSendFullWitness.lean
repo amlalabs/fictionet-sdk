@@ -42,16 +42,19 @@ theorem headers_new_empty (bytes : Slice U8) (rows : Slice http1.lines.Row) :
     http1.send.Headers.new bytes rows 0#usize http1.head.Section.EMPTY = ok (h0 bytes rows) :=
   Http1Rfc.SendHead.headers_new_eq bytes rows 0#usize http1.head.Section.EMPTY
 
-theorem build_empty {L : Usize} (names : http1.send.Names L) (bytes : Slice U8)
+theorem build_empty (names : http1.send.Names) (bytes : Slice U8)
     (rows : Slice http1.lines.Row) : ∃ n, http1.send.Names.build names (h0 bytes rows) = ok n := by
-  unfold http1.send.Names.build
-  simp only [h0, UScalar.le_equiv]
-  rw [if_t (by simp)]
+  obtain ⟨fresh, emptied, _⟩ := Library.ok_of_spec (alloc.vec.Vec.resize_spec
+    core.clone.CloneU32 names.buckets 0#usize 0#u32 rfl)
+  obtain ⟨_, buckets, _⟩ := Library.ok_of_spec (alloc.vec.Vec.resize_spec
+    core.clone.CloneU32 fresh 0#usize 0#u32 rfl)
+  obtain ⟨_, chain, _⟩ := Library.ok_of_spec (alloc.vec.Vec.resize_spec
+    core.clone.CloneU32 names.chain 0#usize 0#u32 rfl)
+  obtain ⟨_, repeated, _⟩ := Library.ok_of_spec (alloc.vec.Vec.resize_spec
+    core.clone.CloneBool names.repeated 0#usize false rfl)
+  simp only [http1.send.Names.build, h0, emptied, buckets, chain, repeated, bind_ok]
   rw [http1.send.Names.build_loop0]
-  simp only [lt_irrefl, ↓reduceIte, bind_ok]
-  rw [http1.send.Names.build_loop1]
   simp
-
 
 theorem at_least_11_v11 : http1.start.Version.at_least_11 v11 = ok true := by
   rw [Http1Bridge.at_least_11_spec]
@@ -87,8 +90,8 @@ theorem fields_ok_empty : http1.send.fields_ok (h0 bytes rows) = ok true := by
   rw [http1.send.fields_ok_loop]
   simp [h0]
 
-theorem repeats_empty {K : Type} {L : Usize} (inst : http1.send.Knowledge K) (k : K)
-    (names : http1.send.Names L) : http1.send.repeats inst k (h0 bytes rows) names = ok true := by
+theorem repeats_empty {K : Type} (inst : http1.send.Knowledge K) (k : K)
+    (names : http1.send.Names) : http1.send.repeats inst k (h0 bytes rows) names = ok true := by
   unfold http1.send.repeats
   rw [http1.send.repeats_loop]
   simp [h0]
@@ -179,8 +182,8 @@ theorem response_connection_empty {K : Type} (inst : http1.send.Knowledge K) (k 
     (h0_section bytes rows) (option_empty bytes rows) (connection_options_empty bytes rows inst k)
     (Or.inl ⟨rfl, rfl, rfl⟩)
 
-theorem response_head_empty {K : Type} {L : Usize} (inst : http1.send.Knowledge K) (k : K)
-    (names : http1.send.Names L) :
+theorem response_head_empty {K : Type} (inst : http1.send.Knowledge K) (k : K)
+    (names : http1.send.Names) :
     http1.send.response_head inst k ctxGET (h0 bytes rows) names (v11, 200#u16) .UntilClose =
       ok true :=
   (Http1Rfc.SendHead.response_head_connection inst k ctxGET (h0 bytes rows) names v11 200#u16
@@ -207,7 +210,7 @@ theorem head_empty (e : http1.encoder.Encoder http1.send.Known 4#usize) (o : Sli
   simp at hsec'
   obtain ⟨s3, hp, -⟩ := Http1Bridge.part_spec o 0#usize e.filled
   obtain ⟨n, hn⟩ := build_empty e.head_names s3
-    (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows)))
+    e.rows.list.deref
   obtain ⟨w, ob, hw, -, -⟩ := Http1Bridge.Encoder.write_fit o e.filled
     (Array.to_slice (Array.make 2#usize [13#u8, 10#u8])) (by simpa using hf)
   have hasked : http1.head.asked methodGET = ok .Other := by
@@ -219,7 +222,7 @@ theorem head_empty (e : http1.encoder.Encoder http1.send.Known 4#usize) (o : Sli
   have hro := fun (e' : http1.encoder.Encoder http1.send.Known 4#usize)
       (bytes : Slice U8) (rows : Slice http1.lines.Row) (h1 : e'.status = 200#u16)
       (h2 : e'.version = v11) => response_ok_empty KnownInst e' bytes rows h1 h2
-  have hrh := fun (names : http1.send.Names 4#usize) (bytes : Slice U8)
+  have hrh := fun (names : http1.send.Names) (bytes : Slice U8)
       (rows : Slice http1.lines.Row) =>
     response_head_empty bytes rows KnownInst e.knowledge names
   have hcm : ctxGET.method = methodGET := rfl
@@ -227,9 +230,9 @@ theorem head_empty (e : http1.encoder.Encoder http1.send.Known 4#usize) (o : Sli
   have hfacts : http1.encoder.Encoder.response_facts KnownInst
       { e with
         state := .Head,
-        rows := Std.Array.from_slice e.rows (Std.Array.to_slice e.rows),
+        rows := e.rows,
         head_names := n }
-      (h0 s3 (Std.Array.to_slice (Std.Array.from_slice e.rows (Std.Array.to_slice e.rows))))
+      (h0 s3 e.rows.list.deref)
       n ctxGET .UntilClose =
       ok ⟨true, e.status != 205#u16, false, false, false⟩ := by
     rw [Http1Rfc.SendHead.response_facts_eq]

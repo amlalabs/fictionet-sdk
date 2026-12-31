@@ -71,7 +71,7 @@ theorem decoded_returns (ops : Supplied aR aM cB hH kK cC) (space : ReadSpace s)
     exact ⟨_, call⟩
   | ResponseHead =>
     obtain ⟨_, result⟩ := response_head_returns aR aM cB hH kK cC
-      (s := { s with head_at := base, visible_fields := none }) ops space.queues
+      (s := { s with head_at := base, hidden_field := none }) ops space.queues
       (side.symm.trans (client event)) space.free
     exact ⟨_, (decoded_iff ..).mpr (.respHead rfl result)⟩
   | RejectedResponse framing =>

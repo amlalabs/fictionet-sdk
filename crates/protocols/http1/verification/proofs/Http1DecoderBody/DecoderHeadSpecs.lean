@@ -92,7 +92,7 @@ theorem request_done_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD 
               let s ← lift (Array.to_slice self.buffer)
               http1.class.part s 0#usize self.filled
             else ok rest
-          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+          let (s, to_slice_mut_back) ← http1.lines.Rows.all_mut self.rows
           let (verdict1, s1, rh1) ←
             http1.head.request_head bytes self.scanner s self.config extent self.request
           let a1 := to_slice_mut_back s1
@@ -133,7 +133,7 @@ theorem response_done_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD
             let s ← lift (Array.to_slice self.buffer)
             http1.class.part s 0#usize self.filled
           else ok rest
-        let s ← lift (Array.to_slice self.rows)
+        let s ← self.rows.all
         let b ← http1.decoder.folded rest1 s self.scanner.count
         let (b1, i, a, a1, count) ←
           if b then do
@@ -146,7 +146,7 @@ theorem response_done_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD
                 let a3 := to_slice_mut_back s3
                 ok (true, length, a3)
             let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-            let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.rows)
+            let (s2, to_slice_mut_back1) ← http1.lines.Rows.all_mut self.rows
             let (count1, s3, s4) ← http1.head.unfold s1 s2 self.scanner.count
             let a3 := to_slice_mut_back1 s4
             let a4 := to_slice_mut_back s3
@@ -157,7 +157,7 @@ theorem response_done_eq {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD
             let s1 ← lift (Array.to_slice a1)
             http1.class.part s1 0#usize i
           else ok rest
-        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+        let (s1, to_slice_mut_back) ← http1.lines.Rows.all_mut a
         let (read, s2, rh) ←
           http1.head.response_head bytes self.scanner s1 count self.asked self.response
         match read with

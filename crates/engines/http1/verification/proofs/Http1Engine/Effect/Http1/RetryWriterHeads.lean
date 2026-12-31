@@ -20,16 +20,14 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 namespace WriterSafe
 
-theorem exposeFields {absolute}
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next)
-    (count : s.decoder.fields.val ≤ LINES.val) :
+theorem hideHost {absolute}
+    (run : rules.Http1.hide_host aR aM cB hH kK cC s absolute = ok next) :
     Observed origin s → Observed origin next := by
-  cases (expose_request_fields_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    have same := expose_overrun aR aM cB hH kK cC count run <;>
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady]
+  obtain ⟨_, rfl⟩ := hide_host_kept aR aM cB hH kK cC run
+  grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady]
 
 theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val) :
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val) :
     Observed origin s → Observed origin next := by
   cases (server_head_iff aR aM cB hH kK cC _ _).mp run
   case accepted p _ _ s1 _ _ _ _ _ _ _ _ added read row _ _ _ _ _ =>
@@ -40,8 +38,7 @@ theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next)
     have save := Offers.record fits row
     have received := p.hrr
     have clean := Replied.clean p.hinfo.error_eq
-    have count : s1.decoder.fields.val ≤ LINES.val := by simpa using packed.count
-    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin), → (@exposeFields B origin), → (@active B origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, Agrees, Outgoing, Incoming, EncoderReady, → PendingFits.receive, → (@insert B origin), → (@hideHost B origin), → (@active B origin),
       → (@emit B origin), ok.injEq]
   all_goals
     have received := (show ServerHeadPrefix aR aM cB hH kK cC s from by assumption).hrr
@@ -56,7 +53,7 @@ private theorem _root_.Http1EngineRuns.ServerRejectedPrefix.replied {err}
 
 theorem serverRejected {err}
     (run : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok next)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val) :
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val) :
     Observed origin s → Observed origin next := by
   cases (server_rejected_iff aR aM cB hH kK cC _ _ _).mp run
   case inserted p _ _ _ _ _ _ _ _ row _ _ =>

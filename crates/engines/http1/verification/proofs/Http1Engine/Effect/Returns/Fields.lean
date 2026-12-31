@@ -15,7 +15,7 @@ variable (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
 
 theorem fields_returns : Returns (Http1.fields aR aM cB hH kK cC s) :=
   by
-    unfold Http1.fields
-    cases s.visible_fields <;> exact ⟨_, rfl⟩
+    simp only [Http1.fields, fictionet_proto_http1.http1.decoder.Decoder.impl.fields, bind_ok]
+    cases s.hidden_field <;> exact ⟨_, rfl⟩
 
 end Http1EngineReturns

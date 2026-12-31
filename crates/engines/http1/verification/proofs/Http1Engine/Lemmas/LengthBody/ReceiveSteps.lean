@@ -342,7 +342,7 @@ theorem decoded_go (x : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | respHead hev hrh =>
     by_cases hT : x.decoder.response.kind = .Tunnel
     · obtain ⟨fr, es, p, hes⟩ := response_head_tunnel aR aM cB hH kK cC
-        { x with head_at := base, visible_fields := none } hT s' hrh
+        { x with head_at := base, hidden_field := none } hT s' hrh
       have hdec : s'.decoder = x.decoder := fr.decoder
       refine ⟨good_of_carry (fr.carry.trans hc), es, p, ?_⟩
       intro m len hp

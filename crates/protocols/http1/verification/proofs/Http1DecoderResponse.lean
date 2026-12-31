@@ -76,7 +76,7 @@ def Delivered (ch : Choices) (method : Bytes) (conn : ConnEnd)
       resp.reason = ((bytes.val.take s.response.reason.end.val).drop
         s.response.reason.start.val).map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) ∧
       resp.headers.length = s.fields.val ∧
-      ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.val[k]? = some row ∧
+      ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.list.val[k]? = some row ∧
         (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
           (bytes.val.take row.name_end.val).drop row.start.val else []).map
             (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = resp.headers[k].name ∧
@@ -107,14 +107,14 @@ def Delivered (ch : Choices) (method : Bytes) (conn : ConnEnd)
 head `readResponse` reads. -/
 theorem resp_head_part {ch : Choices} {bytes : Slice U8} {s : Decoder HEAD LINES}
     {sl : StatusLine} {fs : List Field} {kind : BodyKind} (resp : Response)
-    (hRH : ResponseHeadReads ch bytes s.response (Array.to_slice s.rows) sl fs kind)
+    (hRH : ResponseHeadReads ch bytes s.response s.rows.list.deref sl fs kind)
     (hfl : s.fields.val = fs.length) :
     (resp.version = ⟨s.response.version.major.val, s.response.version.minor.val⟩ ∧
       resp.status = s.response.status.val ∧
       resp.reason = ((bytes.val.take s.response.reason.end.val).drop
         s.response.reason.start.val).map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) ∧
       resp.headers.length = s.fields.val ∧
-      ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.val[k]? = some row ∧
+      ∀ k (hk : k < resp.headers.length), ∃ row, s.rows.list.val[k]? = some row ∧
         (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
           (bytes.val.take row.name_end.val).drop row.start.val else []).map
             (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = resp.headers[k].name ∧
@@ -129,7 +129,7 @@ theorem resp_head_part {ch : Choices} {bytes : Slice U8} {s : Decoder HEAD LINES
   have hfs := hRH.fields
   unfold spanOctets at hre
   unfold Http1Bridge.Head.specVersion at hv
-  have hrows : (Array.to_slice s.rows).val = s.rows.val := by simp [Array.to_slice]
+  have hrows : s.rows.list.deref.val = s.rows.list.val := by simp
   rw [hrows] at hfs
   have key : ∀ f g : Field, f.name = g.name → f.value = g.value → f = g := by
     intro f g h1 h2; cases f; cases g; simp_all
@@ -552,7 +552,7 @@ theorem client_made (config : http1.head.Config) (d0 : Decoder HEAD LINES)
     obtain ⟨b2, hb2, h⟩ := h
     rw [Http1DecoderBody.bind_eq_ok] at h
     obtain ⟨cl, -, h⟩ := h
-    simp only [Result.ok.injEq, Option.some.injEq] at h
+    simp only [http1.lines.Rows.new, Std.bind_ok, Result.ok.injEq, Option.some.injEq] at h
     subst h
     exact ⟨rfl, rfl, hb1, hb2, hf⟩
   · simp [hf] at h

@@ -214,7 +214,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
           · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
             have hsr := decoded_rej_head_effect aR aM cB hH kK cC s_e s1 err 0#usize hdec
             have hpre : ServerHeadPre ctx
-                { s_e with head_at := 0#usize, visible_fields := none } log := {
+                { s_e with head_at := 0#usize, hidden_field := none } log := {
               is_server := hI.is_server, cfg := hI.cfg
               dec_server := hem.dmeta.server.trans hI.dec_server
               dec_config := hem.dmeta.config.trans hI.dec_config
@@ -282,7 +282,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
               have hsr := decoded_rej_head_effect aR aM cB hH kK cC s_e s1 err 0#usize hdec
               obtain ⟨sc, hu1⟩ := server_rejected_stopped aR aM cB hH kK cC
-                (s := { s_e with head_at := 0#usize, visible_fields := none }) hsr1 err hsr
+                (s := { s_e with head_at := 0#usize, hidden_field := none }) hsr1 err hsr
               exact ⟨[], {
                 is_server := sc.server.trans hI.is_server, cfg := sc.config.trans hI.cfg
                 dec_server := by rw [sc.decoder]; exact hem.dmeta.server.trans hI.dec_server

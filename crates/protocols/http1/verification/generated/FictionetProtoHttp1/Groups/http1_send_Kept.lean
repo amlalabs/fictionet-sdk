@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
+public import FictionetProtoHttp1.Groups.http1_lines_Rows
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_start_Target
@@ -46,12 +47,12 @@ structure http1.encoder.Encoder (K : Type _) (LINES : Std.Usize) where
   status : Std.U16
   filled : Std.Usize
   count : Std.Usize
-  rows : Array http1.lines.Row LINES
+  rows : http1.lines.Rows LINES
   start_end : Std.Usize
   line : Option http1.start.RequestLine
   accepted : http1.send.Kept
-  head_names : http1.send.Names LINES
-  trailer_names : http1.send.Names LINES
+  head_names : http1.send.Names
+  trailer_names : http1.send.Names
   allow_content : Bool
   need_content : Bool
   saw_content : Bool

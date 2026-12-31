@@ -19,21 +19,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::new]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names}::new]:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
-def http1.send.Names.new
-  (LINES : Std.Usize) : Result (http1.send.Names LINES) := do
-  let a := Array.repeat LINES 0#u32
-  let a1 := Array.repeat LINES 0#u32
-  let a2 := Array.repeat LINES false
+def http1.send.Names.new : Result http1.send.Names := do
   ok
     {
-      buckets := a,
-      chain := a1,
-      repeated := a2,
-      count := 0#usize,
-      indexed := true
+      buckets := (alloc.vec.Vec.new Std.U32),
+      chain := (alloc.vec.Vec.new Std.U32),
+      repeated := (alloc.vec.Vec.new Bool),
+      count := 0#usize
     }
 
 end fictionet_proto_http1

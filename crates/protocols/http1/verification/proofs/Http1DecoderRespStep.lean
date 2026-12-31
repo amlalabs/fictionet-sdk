@@ -45,7 +45,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         o.consumed.val + q.length = settledAt (cltB lim) (q ++ sb seg) ∧
         ∀ sl fs kind ah, ClientHead lim ch (sb m) (q ++ sb seg) sl fs kind ah →
           ∃ bytes, http1.decoder.Decoder.octets d' seg = ok bytes ∧
-            ResponseHeadReads ch bytes d'.response (Array.to_slice d'.rows) sl fs kind ∧
+            ResponseHeadReads ch bytes d'.response d'.rows.list.deref sl fs kind ∧
             d'.fields.val = fs.length)) := by
   have hHEAD : ∀ w n, n ≤ w.length → NoDec (cltB lim) w n → n < HEAD.val := by
     intro w n hn hd
@@ -99,7 +99,7 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             (if buffered then http1.class.part (Array.to_slice buffer) 0#usize filled
               else ok rest) = ok bytes ∧
             sb bytes = (sb rest).take k ∧ ref (cltB lim) ((sb rest).take k) = ref (cltB lim) (sb rest) ∧
-            HeadScanned (cltB lim) (sb bytes) sc (Array.to_slice rows) ∧
+            HeadScanned (cltB lim) (sb bytes) sc rows.list.deref ∧
             (buffered = true → filled.val = nn.val) := by
           intro _ nn _
           simp only at hb1

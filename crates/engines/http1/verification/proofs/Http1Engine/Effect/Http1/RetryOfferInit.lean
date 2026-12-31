@@ -25,7 +25,7 @@ theorem Ready.initial {config} {server : Bool}
     unfold Http1BridgeDecoder.Fits at size
     obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
     obtain ⟨bd, bounds, created⟩ := bind_eq_ok.mp created
-    iterate 2 obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
+    iterate 3 obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
     cases Option.some.inj (ok_eq_ok.mp created)
     intro srv
     change server = true at srv

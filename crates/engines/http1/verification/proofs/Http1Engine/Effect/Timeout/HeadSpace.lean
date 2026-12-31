@@ -61,17 +61,18 @@ theorem response_space (room : ReadSpace s)
     cases (client_upgrade_iff ..).mp call <;>
       grind only [Cost, → handed, → drop_frame, cases Fixed, → emit_cost]
 
-private theorem expose_cost {absolute}
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next) :
+private theorem hide_host_cost {absolute}
+    (run : rules.Http1.hide_host aR aM cB hH kK cC s absolute = ok next) :
     Cost s next 0 0 := by
-  cases (expose_request_fields_iff ..).mp run <;> grind only [Cost]
+  obtain ⟨_, rfl⟩ := hide_host_kept aR aM cB hH kK cC run
+  grind only [Cost]
 
 theorem request_space (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next) :
     Cost s next 2 0 := by
   cases (server_head_iff ..).mp run
   case accepted =>
     rename_i tail
-    split at tail <;> grind only [Cost, → inserted_frame, cases Fixed, → expose_cost,
+    split at tail <;> grind only [Cost, → inserted_frame, cases Fixed, → hide_host_cost,
       active_eq, ok.injEq, → emit_cost]
   all_goals grind only [Cost, → inserted_frame, cases Fixed]
 

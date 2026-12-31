@@ -22,9 +22,9 @@ namespace Http1Rfc
 /-- The rows the scanner keeps, as the model states them, are the lines the
 reference finds. -/
 theorem rowsOf_rel {L : Usize} (B : LB) (w : Bytes) (o : Out)
-    (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L) (s : MS)
+    (st : http1.lines.Scanner) (rows : http1.lines.Rows L) (s : MS)
     (hrel : Rel st rows s) (hf : foundOf B (o, s) = refRows B w) :
-    RowsOf (ref B w) st (Array.to_slice rows) := by
+    RowsOf (ref B w) st rows.list.deref := by
   obtain ⟨-, -, -, -, -, -, -, hst, -, -, -, -, -, -, hstart, hcnt, hrows⟩ := hrel
   simp only [foundOf, refRows, Prod.mk.injEq] at hf
   obtain ⟨-, hs, hr⟩ := hf
@@ -52,13 +52,13 @@ theorem rowsOf_rel {L : Usize} (B : LB) (w : Bytes) (o : Out)
 state it stands for, with the reference's lines and where the scanner stopped
 (`Halt`). -/
 def StopAt {L : Usize} (B : LB) (q w : Bytes) (f : http1.lines.Found) (st : http1.lines.Scanner)
-    (rows : Std.Array http1.lines.Row L) : Prop :=
+    (rows : http1.lines.Rows L) : Prop :=
   ∃ s, Rel st rows s ∧ foundOf B (outOf f, s) = refRows B w ∧ q.length ≤ s.pos ∧
     s.pos ≤ w.length ∧ Halt B w (outOf f, s) ∧ (B.startLine = false → s.started = true) ∧
     (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → s.pos = m)
 
 theorem StopAt.within {L : Usize} {B : LB} {q : Bytes} {rest : Slice U8}
-    {found : http1.lines.Found} {st : http1.lines.Scanner} {rows : Std.Array http1.lines.Row L}
+    {found : http1.lines.Found} {st : http1.lines.Scanner} {rows : http1.lines.Rows L}
     {taken : Usize} (stop : StopAt B q (sb rest) found st rows)
     (count : taken.val ≤ rest.val.length ∨ taken = st.at) : taken.val ≤ rest.val.length := by
   rcases count with small | rfl
@@ -147,7 +147,7 @@ theorem run_request_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Choi
       ∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind ∧
         ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum = w.length - ah.length ∧
         ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
-          RequestHeadReads ch bytes s.request (Array.to_slice s.rows) rl fs kind ∧
+          RequestHeadReads ch bytes s.request s.rows.list.deref rl fs kind ∧
           s.fields.val = fs.length) ∧
     ((∃ start fls ah rl fs kind, ServerAccepts lim ch w start fls ah rl fs kind) →
       ∃ i o, FirstAnswer outs i o ∧ o.event = some .RequestHead) ∧

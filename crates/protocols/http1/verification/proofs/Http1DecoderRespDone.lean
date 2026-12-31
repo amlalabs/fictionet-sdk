@@ -340,10 +340,6 @@ theorem resp_lines (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (st 
 
 /-! ## `response_done` -/
 
-theorem to_from_slice {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α)
-    (h : s.val.length = n.val) : Array.to_slice (Array.from_slice a s) = s :=
-  Slice.ext _ _ (by rw [Array.val_to_slice, Array.from_slice_val a s h])
-
 /-- `enter` keeps what a response head left in the decoder. -/
 theorem enter_keeps {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (kind : http1.head.BodyKind) (out : http1.decoder.Step)
@@ -391,7 +387,7 @@ theorem part_zero (l : Slice U8) (n : Usize) (hn : n.val ≤ l.val.length) :
 first starts with whitespace. As the translation writes it. -/
 def respFold {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
     (length : Usize) (b : Bool) :
-    Result (Bool × Usize × Std.Array http1.lines.Row LINES × Std.Array U8 HEAD × Usize) := do
+    Result (Bool × Usize × http1.lines.Rows LINES × Std.Array U8 HEAD × Usize) := do
   if b
   then
     do
@@ -407,7 +403,7 @@ def respFold {HEAD LINES : Usize} (self : http1.decoder.Decoder HEAD LINES) (res
         let a3 := to_slice_mut_back s3
         ok (true, length, a3)
     let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-    let (s2, to_slice_mut_back1) ← lift (Array.to_slice_mut self.rows)
+    let (s2, to_slice_mut_back1) ← http1.lines.Rows.all_mut self.rows
     let (count1, s3, s4) ← http1.head.unfold s1 s2 self.scanner.count
     let a3 := to_slice_mut_back1 s4
     let a4 := to_slice_mut_back s3
@@ -421,7 +417,7 @@ unfolded or not: the start-line and the field lines with each obs-fold
 replaced, as rows over the octets `Decoder::octets` names. -/
 theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     (d : http1.decoder.Decoder HEAD LINES) (rest bytes bytes' : Slice U8) (nn : Usize)
-    (b b1 : Bool) (i count' : Usize) (a : Std.Array http1.lines.Row LINES)
+    (b b1 : Bool) (i count' : Usize) (a : http1.lines.Rows LINES)
     (a1 : Std.Array U8 HEAD) (st : Bytes) (fls : List Bytes)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
@@ -431,7 +427,7 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     (hst : ((bytes.val.take d.scanner.start.end.val).drop d.scanner.start.start.val).map
       (fun b : U8 => UInt8.ofNat b.val) = st)
     (hcnt : d.scanner.count.val = fls.length)
-    (hrow : ∀ k (hk : k < fls.length), ∃ r, (Array.to_slice d.rows).val[k]? = some r ∧
+    (hrow : ∀ k (hk : k < fls.length), ∃ r, d.rows.list.deref.val[k]? = some r ∧
       r.start.val = st.length + 2 + off fls k ∧ r.end.val = r.start.val + fls[k].length ∧
       r.next.val = 0 ∧ r.clean = fls[k].all valueOctet ∧
       bytes.val[r.end.val]? = some 13#u8 ∧ seg bytes.val r.start.val r.end.val = fls[k])
@@ -445,9 +441,9 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     d.scanner.start.end.val ≤ bytes'.val.length ∧
     ((bytes'.val.take d.scanner.start.end.val).drop d.scanner.start.start.val).map
       (fun b : U8 => UInt8.ofNat b.val) = st ∧
-    count'.val ≤ (Array.to_slice a).val.length ∧ count'.val < 2 ^ 32 ∧
+    count'.val ≤ a.list.deref.val.length ∧ count'.val < 2 ^ 32 ∧
     (unfoldLines fls).length = count'.val ∧
-    (∀ k, k < count'.val → ∃ row, (Array.to_slice a).val[k]? = some row ∧
+    (∀ k, k < count'.val → ∃ row, a.list.deref.val[k]? = some row ∧
       row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes'.val.length ∧ row.next.val = 0 ∧
       (unfoldLines fls)[k]? = some (((bytes'.val.take row.end.val).drop row.start.val).map
         (fun b : U8 => UInt8.ofNat b.val)) ∧
@@ -544,12 +540,13 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     obtain ⟨hb2, hi1, hag⟩ := hA'
     subst b2
     subst i1
-    simp only [Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair] at hbr
+    simp only [Array.to_slice_mut, Http1BridgeLines.all_mut_eq, bind_ok,
+      Aeneas.Std.uncurry_apply_pair] at hbr
     -- the lines `unfold` reads
     have hA2 : (Array.to_slice a2).val.length = HEAD.val := by
       simp [Array.to_slice]
     obtain ⟨hL, hlast, hfirst⟩ := resp_lines (Array.to_slice a2).val
-      (Array.to_slice d.rows).val d.scanner.count.val st fls nn.val bytes.val hcnt.symm
+      d.rows.list.deref.val d.scanner.count.val st fls nn.val bytes.val hcnt.symm
       (by
         rcases Nat.eq_zero_or_pos fls.length with hz | hz
         · omega
@@ -559,7 +556,7 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
       hrow hnn hnb (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
       (by rw [hA2]; omega) (usize_le nn)
     obtain ⟨kept, bytes3, rows3, hunf, hbl3, hkept, hdone, htop, hbot, hrl3⟩ :=
-      Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
+      Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) d.rows.list.deref d.scanner.count
         fls hL
     rw [hunf] at hbr
     simp only [bind_ok, Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr
@@ -567,12 +564,8 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     have hlast' := hlast (by omega)
     have hfirst' := hfirst (by omega)
     have hb3 : bytes3.val.length = HEAD.val := by rw [hbl3, hA2]
-    have hr3 : rows3.val.length = LINES.val := by
-      rw [hrl3]; simp [Array.to_slice]
     have ha1 : (Array.to_slice (Array.from_slice a2 bytes3)).val = bytes3.val := by
       rw [Array.val_to_slice, Array.from_slice_val a2 bytes3 hb3]
-    have ha : (Array.to_slice (Array.from_slice d.rows rows3)).val = rows3.val := by
-      rw [Array.val_to_slice, Array.from_slice_val d.rows rows3 hr3]
     -- the octets `response_head` reads: the unfolded head
     simp only [↓reduceIte] at hbytes'
     obtain ⟨x, hx, hxv⟩ := part_zero (Array.to_slice (Array.from_slice a2 bytes3)) nn
@@ -599,10 +592,8 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
       · rw [hxv, List.getElem?_take_of_lt (by omega), hbot j (by omega), Array.val_to_slice]
         exact hag j (by omega)
       · rfl
-    · rw [ha, hr3]
-      have := hcnt
-      have : d.scanner.count.val ≤ (Array.to_slice d.rows).val.length := hL.count_le
-      simp [Array.to_slice] at this
+    · have := hL.count_le
+      simp only [Http1BridgeLines.back_deref, hrl3]
       omega
     · obtain ⟨r, hr, h1, h2, h3, h4, h5⟩ := hdone k hk
       obtain ⟨r', hr', h6⟩ := htop k hk
@@ -613,7 +604,7 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
       have hseg : Http1Bridge.Field.seg bytes3.val r.start.val r.end.val =
           ((x.val.take r.end.val).drop r.start.val).map (fun b : U8 => UInt8.ofNat b.val) := by
         rw [Fold.seg_map _ h1 h2, hxv, List.take_take, Nat.min_eq_left h6']
-      refine ⟨r, by rw [ha]; exact hr, h1, by rw [hxl]; exact h6', h3, ?_, ?_⟩
+      refine ⟨r, by simpa using hr, h1, by rw [hxl]; exact h6', h3, ?_, ?_⟩
       · rw [h4, hseg]
       · rw [h5, hseg]; rfl
 
@@ -631,7 +622,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
         else ok rest) = ok bytes ∧
       sb bytes = P.take k ∧ ref (cltB lim) (P.take k) = ref (cltB lim) P ∧
-      HeadScanned (cltB lim) (sb bytes) d.scanner (Array.to_slice d.rows) ∧
+      HeadScanned (cltB lim) (sb bytes) d.scanner d.rows.list.deref ∧
       (d.buffered = true → d.filled.val = nn.val))
     (hask : http1.head.asked m = ok d.asked)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
@@ -643,7 +634,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (o.event = some .ResponseHead → ∀ sl fs kind ah, ClientHead lim ch (sb m) P sl fs kind ah →
       ∃ bytes', (if d'.buffered then http1.class.part (Array.to_slice d'.buffer) 0#usize d'.filled
         else ok rest) = ok bytes' ∧
-        ResponseHeadReads ch bytes' d'.response (Array.to_slice d'.rows) sl fs kind ∧
+        ResponseHeadReads ch bytes' d'.response d'.rows.list.deref sl fs kind ∧
         d'.fields.val = fs.length) := by
   have hU : respMax lim ≤ Usize.max := by
     have := HEAD.hBounds; scalar_tac
@@ -655,7 +646,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     have hdn : (ref (cltB lim) (sb bytes)).out = .done nn.val := by
       rw [hW, href, ← hout]; rfl
     obtain ⟨st, fls, hc, hnn, hnm, hnb, hstarted, hs0, hse, hscl, hcnt, hrow⟩ :=
-      clt_scanned lim ch h0 bytes d.scanner (Array.to_slice d.rows) nn.val hscan hdn h32
+      clt_scanned lim ch h0 bytes d.scanner d.rows.list.deref nn.val hscan hdn h32
     simp only at h
     rw [bind_ok_iff] at h
     obtain ⟨rest1, hrest1, h⟩ := h
@@ -668,7 +659,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         simp only [ok.injEq] at hbytes
         exact hbytes
     subst rest1
-    simp only [lift, bind_ok] at h
+    simp only [lift, Http1BridgeLines.all_eq, bind_ok] at h
     rw [bind_ok_iff] at h
     obtain ⟨b, hb, h⟩ := h
     rw [bind_ok_iff] at h
@@ -676,13 +667,13 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     simp only [Aeneas.Std.uncurry_apply_pair] at h
     rw [bind_ok_iff] at h
     obtain ⟨bytes', hbytes', h⟩ := h
-    simp only [Array.to_slice_mut, Aeneas.Std.uncurry_apply_pair] at h
+    simp only [Http1BridgeLines.all_mut_eq, bind_ok, Aeneas.Std.uncurry_apply_pair] at h
     rw [bind_ok_iff] at h
     obtain ⟨⟨read, s2, rh⟩, hrh, h⟩ := h
     simp only [Aeneas.Std.uncurry_apply_pair] at h
     -- `folded`
     have hbv : b = (fls.drop 1).any startsWs := by
-      rw [folded_spec bytes (Array.to_slice d.rows) d.scanner.count fls hcnt.symm (fun k hk => by
+      rw [folded_spec bytes d.rows.list.deref d.scanner.count fls hcnt.symm (fun k hk => by
         obtain ⟨r, hr, h1, h2, -, -, h5, h6⟩ := hrow k (by omega)
         have he : r.end.val < bytes.val.length := (List.getElem?_eq_some_iff.mp h5).1
         refine ⟨r, hr, by omega, ?_⟩
@@ -732,7 +723,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     obtain ⟨hp1, hp2, hp3, hp4, hp5, hp6, hp7⟩ := prep
     have hUs : nn.val ≤ Usize.max := by omega
     obtain ⟨res, rows', read', hres, hiff, hreads⟩ := response_head_reads ch hC hka bytes'
-      d.scanner (Array.to_slice a) count' m d.asked d.response st fls hask (by rw [hs0]; omega)
+      d.scanner a.list.deref count' m d.asked d.response st fls hask (by rw [hs0]; omega)
       hp1 hp2 hscl hp3 hp4 hp5 hp6 (by omega)
     rw [hres] at hrh
     simp only [ok.injEq, Prod.mk.injEq] at hrh
@@ -777,7 +768,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       obtain ⟨-, hs, hf, hk, -⟩ := (hCH _ _ _ _).mp hch
       obtain ⟨hrd, hfl, hrl⟩ := hreads rfl sl fs kind hs hf hk
       refine ⟨bytes', by rw [hbu1, hfil1, hbd1]; exact hbytes', ?_, ?_⟩
-      · rw [hres1, hro1, to_from_slice a rows' (by rw [hrl]; simp [Array.to_slice])]
+      · rw [hres1, hro1, Http1BridgeLines.back_deref]
         exact hrd
       · rw [hfi1, hfl]
     | Err e =>

@@ -63,9 +63,9 @@ def rules.Http1.selects_offered_loop
   (q1 : fictionet_core.queue.Queue (Event B) USER) (i4 : Std.Usize)
   (i5 : Std.Usize) (o2 : Option Std.U64) (o3 : Option (Held B))
   (o4 : Option fictionet_codec.parse.Span) (i6 : Std.Usize)
-  (a : Array Std.Usize LINES) (o5 : Option Std.Usize) (b2 : Below) (b3 : Bool)
-  (cs : ConnectionStatus) (ra : ReadActivity) (rh : RecoveryHistory)
-  (count : Std.Usize) (all : Bool) (i7 : Std.Usize) :
+  (o5 : Option Std.Usize) (b2 : Below) (b3 : Bool) (cs : ConnectionStatus)
+  (ra : ReadActivity) (rh : RecoveryHistory) (count : Std.Usize) (all : Bool)
+  (i7 : Std.Usize) :
   Result Bool
   := do
   if all
@@ -101,8 +101,7 @@ def rules.Http1.selects_offered_loop
             segment := o3,
             carry := o4,
             head_at := i6,
-            field_rows := a,
-            visible_fields := o5,
+            hidden_field := o5,
             below := b2,
             overrun := b3,
             connection := cs,
@@ -113,7 +112,7 @@ def rules.Http1.selects_offered_loop
       rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w r1
-        t1 i b1 o i1 i2 q o1 i3 q1 i4 i5 o2 o3 o4 i6 a o5 b2 b3 cs ra rh count
+        t1 i b1 o i1 i2 q o1 i3 q1 i4 i5 o2 o3 o4 i6 o5 b2 b3 cs ra rh count
         all1 i8
     else ok all
   else ok all
@@ -141,7 +140,7 @@ def rules.Http1.selects_offered
     self.rules self.exchanges self.oldest self.handed self.pending_handoff
     self.now self.last_activity self.wire self.front self.wire_octets 
     self.user self.user_octets self.parked self.abandoned self.segment
-    self.carry self.head_at self.field_rows self.visible_fields self.below
-    self.overrun self.connection self.reading self.history count true 0#usize
+    self.carry self.head_at self.hidden_field self.below self.overrun
+    self.connection self.reading self.history count true 0#usize
 
 end fictionet_engine_http1

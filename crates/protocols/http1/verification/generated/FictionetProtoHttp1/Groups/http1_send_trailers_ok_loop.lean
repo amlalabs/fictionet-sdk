@@ -76,9 +76,9 @@ partial_fixpoint
 /-- [fictionet_proto_http1::http1::send::trailers_ok]:
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.trailers_ok
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (head : http1.send.Headers) (head_names : http1.send.Names L)
-  (trailers : http1.send.Headers) (trailer_names : http1.send.Names L)
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (head : http1.send.Headers) (head_names : http1.send.Names)
+  (trailers : http1.send.Headers) (trailer_names : http1.send.Names)
   (facts : (Bool × Bool × Bool)) :
   Result Bool
   := do

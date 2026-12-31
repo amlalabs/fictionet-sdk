@@ -28,17 +28,16 @@ theorem Opening.head {r : core.result.Result Usize Refused} {e₂ : Encoder K L}
   have filled := open_.filled
   have long := open_.room
   have start := open_.start
-  have table : e.count.val ≤ L.val := by rw [written.cnt]; exact written.tbl
-  obtain ⟨sec, rows, sectionRun, _⟩ := written_section_spec e.rows.to_slice e.count
-    (by simpa using table) (by rw [written.cnt]; exact written.small)
+  obtain ⟨sec, rows, sectionRun, _⟩ := written_section_spec e.rows.list.deref e.count
+    (by simpa [written.cnt] using written.held) (by rw [written.cnt]; exact written.small)
     (fun i lt => by rw [written.cnt] at lt; exact And.left (And.right (And.right (written.rows i lt))))
   obtain ⟨bytes, view, _⟩ := part_spec out 0#usize e.filled
-  obtain ⟨h, made, same⟩ : ∃ h, Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec =
-      ok h ∧ h.count = e.count := ⟨_, headers_new_eq _ _ _ _, rfl⟩
+  have made := headers_new_eq bytes rows e.count sec
   obtain ⟨src, chain, count⟩ := prepare_written written open_.values sectionRun view made
-  obtain ⟨names, built, valid, apart⟩ := names_build_returns e.head_names h (by rw [same]; exact table)
+  obtain ⟨names, built, _, apart⟩ := names_build_returns e.head_names _
   have checks {facts} := error_facts (facts := facts) api
-    (e := { e with state := .Head, rows := e.rows.from_slice rows, head_names := names }) valid.1
+    (e := { e with
+      state := .Head, rows := Http1BridgeLines.tableOf (L := L) rows, head_names := names })
     (apart (error_distinct chain count)) ⟨chain, count⟩ stamp own open_.code open_.version
     open_.response
   obtain ⟨⟨w, last⟩, wrote, _, stop⟩ := Encoder.write_spec out e.filled
@@ -53,8 +52,9 @@ theorem Opening.head {r : core.result.Result Usize Refused} {e₂ : Encoder K L}
   have short : ¬ core.num.Usize.wrapping_sub e.filled e.start_end > e.limits.max_header := by
     rw [gt_iff_lt, UScalar.lt_equiv, wsub_val _ _ (by omega), open_.limits]
     omega
-  simp only [Encoder.head, written.st, lift, Std.Array.to_slice_mut, sectionRun, view, made, built,
-    fits, bind_ok, ↓reduceIte, uncurry_apply_pair] at run
+  simp only [Encoder.head, written.st, lift, Http1BridgeLines.all_mut_eq,
+    Http1BridgeLines.all_eq, Http1BridgeLines.back_deref, sectionRun, view, made, built, fits,
+    bind_ok, ↓reduceIte, uncurry_apply_pair] at run
   obtain ⟨facts, check, rest⟩ := bind_eq_ok.mp run
   have good := checks check
   have which := own.kind_eq

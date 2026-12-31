@@ -499,7 +499,7 @@ name and value in the octets `octets` gives over the segment `z` of the call
 that reported it. -/
 def TrailersRead (s : Decoder HEAD LINES) (z : List U8) (tr : List Field) : Prop :=
   s.fields.val = tr.length ∧ ∀ xs : Slice U8, xs.val = z → ∀ k (hk : k < tr.length),
-    ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧ ∃ row, s.rows.val[k]? = some row ∧
+    ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧ ∃ row, s.rows.list.val[k]? = some row ∧
       (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
         (bytes.val.take row.name_end.val).drop row.start.val else []).map
           (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = tr[k].name ∧

@@ -3,13 +3,15 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all_mut
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_refuse
-public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
+public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0_loop0
 public import FictionetProtoHttp1.Groups.http1_send_Headers_new
 public import FictionetProtoHttp1.Groups.http1_send_Kept_keep
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
@@ -67,16 +69,16 @@ def http1.encoder.Encoder.head
           http1.encoder.Refused.Room
       ok (core.result.Result.Err r, self1, out)
     else
-      let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s2, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let («section», s3) ← http1.head.written_section s2 self.count
       let s4 ← http1.class.part out 0#usize self.filled
-      let a := to_slice_mut_back s3
-      let s5 ← lift (Array.to_slice a)
+      let r := all_mut_back s3
+      let s5 ← http1.lines.Rows.all r
       let head ← http1.send.Headers.new s4 s5 self.count «section»
       let n ← http1.send.Names.build self.head_names head
       let facts ←
         http1.encoder.Encoder.head_facts sendKnowledgeInst
-          { self with state := s, rows := a, head_names := n } head n context
+          { self with state := s, rows := r, head_names := n } head n context
           kind
       let b1 ←
         match kind with
@@ -94,21 +96,21 @@ def http1.encoder.Encoder.head
         lift (core.num.Usize.wrapping_sub self.filled self.start_end)
       if (¬ facts.valid) || (section1 > self.limits.max_header)
       then
-        let (r, self1) ←
+        let (r1, self1) ←
           http1.encoder.Encoder.refuse sendKnowledgeInst
-            { self with state := s, rows := a, accepted := k, head_names := n }
+            { self with state := s, rows := r, accepted := k, head_names := n }
             http1.encoder.Refused.Invalid
-        ok (core.result.Result.Err r, self1, out)
+        ok (core.result.Result.Err r1, self1, out)
       else
         let s6 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
         let (o, out1) ← http1.encoder.write out self.filled s6
         match o with
         | none =>
-          let (r, self1) ←
+          let (r1, self1) ←
             http1.encoder.Encoder.refuse sendKnowledgeInst
-              { self with state := s, rows := a, accepted := k, head_names := n
+              { self with state := s, rows := r, accepted := k, head_names := n
               } http1.encoder.Refused.Room
-          ok (core.result.Result.Err r, self1, out1)
+          ok (core.result.Result.Err r1, self1, out1)
         | some «end» =>
           match kind with
           | http1.head.BodyKind.None =>
@@ -119,7 +121,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows := a,
+                  rows := r,
                   accepted := k,
                   head_names := n,
                   allow_content := facts.allow_content,
@@ -136,7 +138,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows := a,
+                  rows := r,
                   accepted := k,
                   head_names := n,
                   allow_content := facts.allow_content,
@@ -153,7 +155,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows := a,
+                  rows := r,
                   accepted := k,
                   head_names := n,
                   allow_content := facts.allow_content,
@@ -170,7 +172,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Chunked,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows := a,
+                  rows := r,
                   accepted := k,
                   head_names := n,
                   allow_content := facts.allow_content,
@@ -187,7 +189,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.UntilClose,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows := a,
+                  rows := r,
                   accepted := k,
                   head_names := n,
                   allow_content := facts.allow_content,
@@ -206,7 +208,7 @@ def http1.encoder.Encoder.head
                     state := http1.encoder.Sending.Idle,
                     filled := 0#usize,
                     count := 0#usize,
-                    rows := a,
+                    rows := r,
                     accepted := k,
                     head_names := n,
                     allow_content := facts.allow_content,
@@ -223,7 +225,7 @@ def http1.encoder.Encoder.head
                     state := (http1.encoder.Sending.Length length),
                     filled := 0#usize,
                     count := 0#usize,
-                    rows := a,
+                    rows := r,
                     accepted := k,
                     head_names := n,
                     allow_content := facts.allow_content,

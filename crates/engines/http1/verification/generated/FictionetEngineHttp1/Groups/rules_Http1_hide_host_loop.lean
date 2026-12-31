@@ -44,10 +44,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::expose_request_fields]: loop 0:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::hide_host]: loop 0:
     Source: 'crates/engines/http1/src/rules.rs' -/
 @[rust_loop]
-def rules.Http1.expose_request_fields_loop
+def rules.Http1.hide_host_loop
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -65,86 +65,78 @@ def rules.Http1.expose_request_fields_loop
   (o1 : Option (Wire B)) (i3 : Std.Usize)
   (q1 : fictionet_core.queue.Queue (Event B) USER) (i4 : Std.Usize)
   (i5 : Std.Usize) (o2 : Option Std.U64) (o3 : Option (Held B))
-  (o4 : Option fictionet_codec.parse.Span) (i6 : Std.Usize)
-  (a : Array Std.Usize LINES) (b2 : Below) (b3 : Bool) (cs : ConnectionStatus)
-  (ra : ReadActivity) (rh : RecoveryHistory) (visible : Std.Usize)
-  (i7 : Std.Usize) (count : Std.Usize) :
-  Result ((Array Std.Usize LINES) × Bool × Std.Usize)
+  (o4 : Option fictionet_codec.parse.Span) (i6 : Std.Usize) (b2 : Below)
+  (b3 : Bool) (cs : ConnectionStatus) (ra : ReadActivity)
+  (rh : RecoveryHistory) (i7 : Std.Usize) :
+  Result (Option Std.Usize)
   := do
-  if i7 < count
+  let i8 ← fictionet_proto_http1.http1.decoder.Decoder.impl.fields d
+  if i7 < i8
   then
     let o5 ← fictionet_proto_http1.http1.decoder.Decoder.field d i7
-    let keep ←
-      match o5 with
-      | none => ok false
-      | some field =>
-        do
-        let s ←
-          Http1.octets coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            fictionet_proto_http1http1sendKnowledgeInst ClockInst
-            {
-              config := c,
-              clock := t,
-              server := b,
-              decoder := d,
-              encoder := e,
-              read := r,
-              write := w,
-              rules := r1,
-              exchanges := t1,
-              oldest := i,
-              handed := b1,
-              pending_handoff := o,
-              now := i1,
-              last_activity := i2,
-              wire := q,
-              front := o1,
-              wire_octets := i3,
-              user := q1,
-              user_octets := i4,
-              parked := i5,
-              abandoned := o2,
-              segment := o3,
-              carry := o4,
-              head_at := i6,
-              field_rows := a,
-              visible_fields := none,
-              below := b2,
-              overrun := b3,
-              connection := cs,
-              reading := ra,
-              history := rh
-            }
-        let s1 ← fields.part s field.name.start field.name.end
-        let s2 ←
-          lift (Array.to_slice
-            (Array.make 4#usize [ 104#u8, 111#u8, 115#u8, 116#u8 ]))
-        let b4 ← fields.same s1 s2
-        ok (¬ b4)
-    let (a1, b4, visible1) ←
-      if keep
-      then
-        if visible < LINES
-        then
-          do
-          let a2 ← Array.update a visible i7
-          let visible2 ← visible + 1#usize
-          ok (a2, b3, visible2)
-        else ok (a, true, visible)
-      else ok (a, b3, visible)
-    let i8 ← i7 + 1#usize
-    rules.Http1.expose_request_fields_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w r1 t1
-      i b1 o i1 i2 q o1 i3 q1 i4 i5 o2 o3 o4 i6 a1 b2 b4 cs ra rh visible1 i8
-      count
-  else ok (a, b3, visible)
+    match o5 with
+    | none =>
+      let i9 ← i7 + 1#usize
+      rules.Http1.hide_host_loop coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w r1
+        t1 i b1 o i1 i2 q o1 i3 q1 i4 i5 o2 o3 o4 i6 b2 b3 cs ra rh i9
+    | some field =>
+      let s ←
+        Http1.octets coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+          {
+            config := c,
+            clock := t,
+            server := b,
+            decoder := d,
+            encoder := e,
+            read := r,
+            write := w,
+            rules := r1,
+            exchanges := t1,
+            oldest := i,
+            handed := b1,
+            pending_handoff := o,
+            now := i1,
+            last_activity := i2,
+            wire := q,
+            front := o1,
+            wire_octets := i3,
+            user := q1,
+            user_octets := i4,
+            parked := i5,
+            abandoned := o2,
+            segment := o3,
+            carry := o4,
+            head_at := i6,
+            hidden_field := none,
+            below := b2,
+            overrun := b3,
+            connection := cs,
+            reading := ra,
+            history := rh
+          }
+      let s1 ← fields.part s field.name.start field.name.end
+      let s2 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 104#u8, 111#u8, 115#u8, 116#u8 ]))
+      let b4 ← fields.same s1 s2
+      if b4
+      then ok (some i7)
+      else
+        let i9 ← i7 + 1#usize
+        rules.Http1.hide_host_loop coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w
+          r1 t1 i b1 o i1 i2 q o1 i3 q1 i4 i5 o2 o3 o4 i6 b2 b3 cs ra rh i9
+  else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::expose_request_fields]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::hide_host]:
     Source: 'crates/engines/http1/src/rules.rs' -/
-def rules.Http1.expose_request_fields
+def rules.Http1.hide_host
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -157,24 +149,17 @@ def rules.Http1.expose_request_fields
   := do
   if absolute
   then
-    let count ←
-      fictionet_proto_http1.http1.decoder.Decoder.impl.fields self.decoder
-    let (a, b, visible) ←
-      rules.Http1.expose_request_fields_loop coreconvertAsRefBSliceU8Inst
+    let o ←
+      rules.Http1.hide_host_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self.config
         self.clock self.server self.decoder self.encoder self.read self.write
         self.rules self.exchanges self.oldest self.handed self.pending_handoff
         self.now self.last_activity self.wire self.front self.wire_octets
         self.user self.user_octets self.parked self.abandoned self.segment
-        self.carry self.head_at self.field_rows self.below self.overrun
-        self.connection self.reading self.history 0#usize 0#usize count
-    ok
-      {
-        self
-          with
-          field_rows := a, visible_fields := (some visible), overrun := b
-      }
-  else ok { self with visible_fields := none }
+        self.carry self.head_at self.below self.overrun self.connection
+        self.reading self.history 0#usize
+    ok { self with hidden_field := o }
+  else ok { self with hidden_field := none }
 
 end fictionet_engine_http1

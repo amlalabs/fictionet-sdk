@@ -27,17 +27,17 @@ octets that extend `q`, that answers `More` while `ref B` settles nothing and
 otherwise gives `ref B`'s verdict and lines, having read up to where it
 settled. -/
 structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
-  Inv : Bytes → http1.lines.Scanner → Std.Array http1.lines.Row LINES → Prop
+  Inv : Bytes → http1.lines.Scanner → http1.lines.Rows LINES → Prop
   /-- What else holds of a scan that settled the octets, with the scanner and
   rows it left (a trailer section's reader needs where the scanner stopped). -/
   Stop : Bytes → Bytes → http1.lines.Found → http1.lines.Scanner →
-    Std.Array http1.lines.Row LINES → Prop
+    http1.lines.Rows LINES → Prop
   fresh : ∀ st rows, http1.lines.Scanner.new B.startLine = ok st → Inv [] st rows
   scan : ∀ q st rows (bytes : Slice U8), Inv q st rows → q <+: sb bytes →
     ∃ found st' rows', http1.lines.Scanner.scan st bytes rows bd = ok (found, st', rows') ∧
       ((ref B (sb bytes)).out = .more → found = .More ∧ Inv (sb bytes) st' rows') ∧
       ((ref B (sb bytes)).out ≠ .more → outOf found = (ref B (sb bytes)).out ∧
-        HeadScanned B (sb bytes) st' (Array.to_slice rows') ∧
+        HeadScanned B (sb bytes) st' (rows'.list.deref) ∧
         (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → st'.at.val = m) ∧
         Stop q (sb bytes) found st' rows')
 
@@ -122,7 +122,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         d'.buffered = true ∧ d'.filled.val = rest.val.length ∧
         d'.buffer.val.take rest.val.length = rest.val ∧ S.Inv (sb rest) d'.scanner d'.rows) ∧
       ((ref B (sb rest)).out ≠ .more → outOf found = (ref B (sb rest)).out ∧
-        HeadScanned B (sb rest) d'.scanner (Array.to_slice d'.rows) ∧ d'.buffered = false ∧
+        HeadScanned B (sb rest) d'.scanner d'.rows.list.deref ∧ d'.buffered = false ∧
         (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) ∧
         S.Stop [] (sb rest) found d'.scanner d'.rows) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
@@ -251,14 +251,14 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       ((ref B (q ++ sb rest)).out ≠ .more → outOf found = (ref B (q ++ sb rest)).out ∧
         (∃ bytes, http1.class.part (Array.to_slice d'.buffer) 0#usize d'.filled = ok bytes ∧
           outOf found = (ref B (sb bytes)).out ∧
-          HeadScanned B (sb bytes) d'.scanner (Array.to_slice d'.rows)) ∧
+          HeadScanned B (sb bytes) d'.scanner d'.rows.list.deref) ∧
         ((∃ n, found = .End n ∨ found = .EndOver n) →
           taken.val + q.length = settledAt B (q ++ sb rest) ∧
           d'.filled.val = settledAt B (q ++ sb rest) ∧
           Http1ChunkLine.specBytes (d'.buffer.val.take d'.filled.val) =
             (q ++ sb rest).take (settledAt B (q ++ sb rest)) ∧
           HeadScanned B ((q ++ sb rest).take (settledAt B (q ++ sb rest))) d'.scanner
-            (Array.to_slice d'.rows)) ∧
+            d'.rows.list.deref) ∧
         S.Stop q ((q ++ sb rest).take (q.length + min rest.val.length (HEAD.val - q.length)))
           found d'.scanner d'.rows ∧
         ((∀ n, found ≠ .End n ∧ found ≠ .EndOver n) →
@@ -364,7 +364,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         s5.at.val = settledAt B P ∧
         Http1ChunkLine.specBytes ((Array.from_slice d.buffer s2).val.take s5.at.val) =
           P.take (settledAt B P) ∧
-        HeadScanned B (P.take (settledAt B P)) s5 (Array.to_slice a1) := by
+        HeadScanned B (P.take (settledAt B P)) s5 a1.list.deref := by
       intro n hn
       have hr : (ref B P).out = .done n.val ∨ (ref B P).out = .doneOver n.val := by
         rcases hn with rfl | rfl
@@ -397,14 +397,14 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         rw [List.take_take, Nat.min_eq_left hkm] at h4
         rw [← h4]
         simp only [Http1Bridge.sb, hs4v', Http1ChunkLine.specBytes, List.map_take]
-      · show RowsOf (ref B (P.take (settledAt B P))) s5 (Array.to_slice a1)
+      · show RowsOf (ref B (P.take (settledAt B P))) s5 a1.list.deref
         rw [hkset, hreft, ← hrefm, ← hsb4]
         exact hhs
     -- the octets of a head read to its end, kept in the buffer
     have hwhole : ∀ n, (found = .End n ∨ found = .EndOver n) →
         ∃ bytes, http1.class.part (Array.to_slice (Array.from_slice d.buffer s2)) 0#usize s5.at =
           ok bytes ∧ outOf found = (ref B (sb bytes)).out ∧
-          HeadScanned B (sb bytes) s5 (Array.to_slice a1) := by
+          HeadScanned B (sb bytes) s5 a1.list.deref := by
       intro n hn
       obtain ⟨-, hat, hsp, hsc⟩ := hdone n hn
       obtain ⟨b, hb, hbv⟩ := Http1Bridge.part_spec (Array.to_slice (Array.from_slice d.buffer s2))

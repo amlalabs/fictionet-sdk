@@ -5,12 +5,13 @@ public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_Rows
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-public import FictionetProtoHttp1.Groups.http1_lines_set_row
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_put
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,10 +33,9 @@ namespace fictionet_proto_http1
     Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.close
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
-  (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds)
+  (rows : http1.lines.Rows LINES) (bounds : http1.lines.Bounds)
   (lf : Std.Usize) :
-  Result (http1.lines.Found × http1.lines.Scanner × (Array http1.lines.Row
-    LINES))
+  Result (http1.lines.Found × http1.lines.Scanner × (http1.lines.Rows LINES))
   := do
   let «end» ← lift (core.num.Usize.wrapping_sub lf 1#usize)
   let next ← lift (core.num.Usize.wrapping_add lf 1#usize)
@@ -115,9 +115,8 @@ def http1.lines.Scanner.close
                 proper := b1
             }, rows)
         else
-          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut rows)
-          let s1 ←
-            http1.lines.set_row s self.count
+          let rows1 ←
+            http1.lines.Rows.put rows self.count
               {
                 http1.lines.Row.EMPTY
                   with
@@ -127,7 +126,6 @@ def http1.lines.Scanner.close
                   bare_cr := self.bare
               }
           let i4 ← lift (core.num.Usize.wrapping_add self.count 1#usize)
-          let rows1 := to_slice_mut_back s1
           ok (http1.lines.Found.More,
             {
               self

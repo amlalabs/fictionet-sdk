@@ -20,11 +20,11 @@ was given as its own. -/
 theorem new_spec (inst : http1.send.Knowledge K) (k : K) (lim : http1.head.Limits) :
     ∃ enc, http1.encoder.Encoder.new LINES inst k lim = ok enc ∧
       enc.knowledge = k ∧ enc.limits = lim ∧ enc.state = .Idle ∧ enc.filled.val = 0 ∧ enc.count.val = 0 ∧
-      enc.rows = Std.Array.repeat LINES http1.lines.Row.EMPTY ∧
+      enc.rows = ⟨alloc.vec.Vec.new http1.lines.Row⟩ ∧
       enc.allow_content = false ∧ enc.need_content = false ∧ enc.saw_content = false ∧
       enc.trace = false ∧ enc.has_clock = false ∧
       enc.accepted.bytes.val = [] ∧ enc.accepted.rows.val = [] ∧ enc.accepted.count.val = 0 := by
-  unfold http1.encoder.Encoder.new http1.send.Kept.empty http1.send.Names.new
+  unfold http1.encoder.Encoder.new http1.send.Kept.empty http1.send.Names.new http1.lines.Rows.new
   simp [alloc.vec.Vec.new]
 
 /-- `Encoder::cancel_pending`. -/

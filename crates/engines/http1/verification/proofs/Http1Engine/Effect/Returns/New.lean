@@ -39,8 +39,8 @@ private theorem decoder_returns (HEAD LINES : Usize) (cfg : Config) (server : Bo
   simp only [same, Http1DecoderBody.new_eq, Http1BridgeDecoder.fits_spec, bind_ok]
   split
   · cases server <;>
-      simp [Returns, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,
-        http1.numeral.Numeral.new, http1.decoder.bounds, cap]
+      simp [Returns, http1.lines.Scanner.new, http1.lines.Rows.new,
+        http1.chunk_line.ChunkLine.new, http1.numeral.Numeral.new, http1.decoder.bounds, cap]
   · exact ⟨_, rfl⟩
 
 theorem new_returns (HEAD LINES PENDING USER WIRE : Usize)

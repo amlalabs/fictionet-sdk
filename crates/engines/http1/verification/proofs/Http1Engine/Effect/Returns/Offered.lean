@@ -1,5 +1,5 @@
 import Http1Engine.PublicReturns
-import Http1Engine.Effect.Returns.Expose
+import Http1Engine.Effect.Returns.HideHost
 import Http1Engine.Effect.Returns.HeadDispatch
 import Http1Engine.Effect.Http1.RetrySelection
 
@@ -96,7 +96,7 @@ theorem selects_offered_returns (s : Engine) (ops : Supplied aR aM cB hH kK cC) 
       Returns (rules.Http1.selects_offered_loop aR aM cB hH kK cC s.config s.clock s.server
         s.decoder s.encoder s.read s.write s.rules s.exchanges s.oldest s.handed s.pending_handoff
         s.now s.last_activity s.wire s.front s.wire_octets s.user s.user_octets s.parked s.abandoned
-        s.segment s.carry s.head_at s.field_rows s.visible_fields s.below s.overrun s.connection
+        s.segment s.carry s.head_at s.hidden_field s.below s.overrun s.connection
         s.reading s.history s.decoder.fields all i) := by
     generalize distance : s.decoder.fields.val - i.val = n
     induction n generalizing all i with

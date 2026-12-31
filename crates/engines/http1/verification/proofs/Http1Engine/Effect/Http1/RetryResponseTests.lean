@@ -63,9 +63,9 @@ theorem response_validation_iff_fields {h response room closes}
     have step := all octets out back reason first buf written data facts e output req info date ctx
       read view part started lines checked extra item current today context
   · refine (head_tests kK clean _ response.kind _ ?_).mp step
-    exact fun enc _ good indexed => response_facts kK calls enc good indexed
+    exact fun enc _ good => response_facts kK calls enc good
   · refine (head_tests kK clean _ response.kind _ ?_).mpr step
-    exact fun enc _ good indexed => response_facts kK calls enc good indexed
+    exact fun enc _ good => response_facts kK calls enc good
 
 theorem encode_response_iff_fields {h response room closes info facts}
     (refs : ∀ b, ∃ bytes, aR.as_ref b = ok bytes)

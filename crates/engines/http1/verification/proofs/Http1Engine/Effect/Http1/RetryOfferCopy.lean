@@ -54,7 +54,7 @@ private theorem part {bytes start stop value}
     simp [Slice.from_val, List.slice]
 
 theorem valueSize {i : Usize} {row bytes field value}
-    (read : s.decoder.rows.val[i.val]? = some row)
+    (read : s.decoder.rows.list.val[i.val]? = some row)
     (get : s.decoder.field i = ok (some field))
     (take : fields.part bytes field.value.start field.value.end = ok value) :
     value.val.length ≤ width row := by

@@ -4,7 +4,7 @@ public import Http1Engine.Effect.Rules.AfterRequest
 public import Http1Engine.Effect.Http1.Active
 public import Http1Engine.Effect.Http1.Emit
 public import Http1Engine.Effect.Http1.Insert
-public import Http1Engine.Effect.Http1.ExposeRequestFields
+public import Http1Engine.Effect.Http1.HideHost
 public import Http1Engine.Effect.Http1.ReceivedRequest
 import all FictionetEngineHttp1.Groups.rules_Http1_server_head
 @[expose] public section
@@ -103,7 +103,7 @@ inductive ServerHeadRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Pr
       (hins : rules.Http1.insert aR aM cB hH kK cC { s with rules := p.rr } number none = ok (some row, s1))
       (hreq : rules.Http1.received_request aR aM cB hH kK cC s1 = ok req)
       (hgm : fictionet_core.table.Table.get_mut s1.exchanges row = ok (o2, gmb))
-      (hexp : rules.Http1.expose_request_fields aR aM cB hH kK cC
+      (hexp : rules.Http1.hide_host aR aM cB hH kK cC
         { s1 with exchanges := o2.elim (gmb none) (fun ex => gmb (some { ex with request := req })) }
         (formIsAbsolute s.decoder.request.form) = ok s2)
       (hr1 : (p.empty = true ∧ rules.after_request s.decoder.request.close (askedIsConnect p.asked) = ok r1) ∨
@@ -418,7 +418,7 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
   | accepted p number row s1 s2 s3 s4 req o2 gmb r1 ho hins hreq hgm hexp hr1 hact he1 he2 =>
     obtain ⟨hins_sc, hins_u⟩ :=
       http1_insert_sameCore aR aM cB hH kK cC { s with rules := p.rr } s1 number none (some row) hins
-    obtain ⟨sc2, hu2⟩ := expose_request_fields_core aR aM cB hH kK cC _ _ s2 hexp
+    obtain ⟨sc2, hu2⟩ := hide_host_core aR aM cB hH kK cC _ _ s2 hexp
     obtain ⟨sc3, hu3⟩ := active_core aR aM cB hH kK cC _ s3 hact
     obtain ⟨sc4, hp4⟩ := emit_core aR aM cB hH kK cC s3 (Event.RequestHead number) s4 he1
     have hu30 : s3.user = s.user := hu3.trans (hu2.trans hins_u)

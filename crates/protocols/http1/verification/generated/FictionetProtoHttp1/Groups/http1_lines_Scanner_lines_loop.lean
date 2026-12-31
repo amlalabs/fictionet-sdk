@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_Rows
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_cr_at
@@ -36,10 +37,9 @@ namespace fictionet_proto_http1
 @[rust_loop]
 def http1.lines.Scanner.lines_loop
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
-  (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds)
+  (rows : http1.lines.Rows LINES) (bounds : http1.lines.Bounds)
   (found : http1.lines.Found) (going : Bool) :
-  Result (http1.lines.Scanner × (Array http1.lines.Row LINES) ×
-    http1.lines.Found)
+  Result (http1.lines.Scanner × (http1.lines.Rows LINES) × http1.lines.Found)
   := do
   if going
   then
@@ -79,9 +79,8 @@ partial_fixpoint
     Source: 'crates/protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.lines
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
-  (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds) :
-  Result (http1.lines.Found × http1.lines.Scanner × (Array http1.lines.Row
-    LINES))
+  (rows : http1.lines.Rows LINES) (bounds : http1.lines.Bounds) :
+  Result (http1.lines.Found × http1.lines.Scanner × (http1.lines.Rows LINES))
   := do
   let (self1, rows1, found) ←
     http1.lines.Scanner.lines_loop self bytes rows bounds

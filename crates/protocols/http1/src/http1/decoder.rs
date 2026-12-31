@@ -13,7 +13,7 @@ use super::head::{
     After, Asked, BodyKind, Config, Extent, FramingError, Limits, RequestError, RequestHead,
     ResponseHead, Verdict, field_section, request_head, response_head, unfold,
 };
-use super::lines::{Bounds, Found, Row, Scanner, StartFlaw, row};
+use super::lines::{Bounds, Found, Row, Rows, Scanner, StartFlaw, row};
 use fictionet_codec::ascii::{Token, leading_short};
 use fictionet_codec::parse::Parse;
 use fictionet_codec::parse::{Bytewise, Fed, Span};
@@ -86,8 +86,8 @@ enum State {
 }
 
 /// The decoder of one side of a connection. `HEAD` is the size of the
-/// buffer a head that straddles segments is copied to, and `LINES` the
-/// number of field lines a head or a trailer section can have; `server` and
+/// buffer a head that straddles segments is copied to, and `LINES` the most
+/// field lines a head or a trailer section can have; `server` and
 /// `client` say what they must be for the limits.
 #[derive(Clone)]
 pub struct Decoder<const HEAD: usize, const LINES: usize> {
@@ -113,7 +113,7 @@ pub struct Decoder<const HEAD: usize, const LINES: usize> {
     line: ChunkLine,
     request: RequestHead,
     response: ResponseHead,
-    rows: [Row; LINES],
+    rows: Rows<LINES>,
     buffer: [u8; HEAD],
 }
 
@@ -147,7 +147,7 @@ fn client_head(limits: &Limits) -> Option<usize> {
     }
 }
 
-/// Whether a buffer of `head` octets and a table of `lines` rows hold every
+/// Whether a buffer of `head` octets and a table of `lines` rows can hold every
 /// head and trailer section within `limits`, for a server or a client.
 fn fits(limits: &Limits, head: usize, lines: usize, server: bool) -> bool {
     let start = match max_start(limits) {
@@ -207,7 +207,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             line: ChunkLine::new(0, false),
             request: RequestHead::EMPTY,
             response: ResponseHead::EMPTY,
-            rows: [Row::EMPTY; LINES],
+            rows: Rows::new(),
             buffer: [0; HEAD],
         })
     }
@@ -274,7 +274,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         if index >= self.fields {
             return None;
         }
-        match self.rows.get(index) {
+        match self.rows.all().get(index) {
             Some(row) => Some(Field {
                 name: Span {
                     start: row.start as usize,
@@ -376,7 +376,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             request_head(
                 bytes,
                 &self.scanner,
-                &mut self.rows,
+                self.rows.all_mut(),
                 &self.config,
                 extent,
                 &mut self.request,
@@ -415,7 +415,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             } else {
                 rest
             },
-            &self.rows,
+            self.rows.all(),
             count,
         ) {
             if !self.buffered {
@@ -423,7 +423,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
                 self.buffered = true;
                 self.filled = length;
             }
-            count = unfold(&mut self.buffer, &mut self.rows, count);
+            count = unfold(&mut self.buffer, self.rows.all_mut(), count);
         }
         let bytes = if self.buffered {
             part(&self.buffer, 0, self.filled)
@@ -433,7 +433,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         let read = response_head(
             bytes,
             &self.scanner,
-            &mut self.rows,
+            self.rows.all_mut(),
             count,
             self.asked,
             &mut self.response,
@@ -538,14 +538,14 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         let known = over | matches!(found, Found::More | Found::End(_));
         let mut flaw = true;
         if known {
-            flaw = trailer_flaw(&mut self.check, &self.scanner, &self.rows, bytes);
+            flaw = trailer_flaw(&mut self.check, &self.scanner, self.rows.all(), bytes);
         }
         if flaw & over {
             // Which came first decides. With both at one octet a server
             // answers the limit, which has a required status; a client
             // reports the body it has seen fail (the reference's
             // `trailerRun`).
-            let ruled = ruled_out_at(&self.scanner, &self.rows, bytes);
+            let ruled = ruled_out_at(&self.scanner, self.rows.all(), bytes);
             let passed = self.scanner.over_at(bytes, &bounds);
             flaw = if self.server {
                 ruled < passed
@@ -586,7 +586,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
                 } else {
                     rest
                 },
-                &self.rows,
+                self.rows.all(),
                 count,
             ) {
                 if !self.buffered {
@@ -594,13 +594,17 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
                     self.buffered = true;
                     self.filled = length;
                 }
-                count = unfold(&mut self.buffer, &mut self.rows, count);
+                count = unfold(&mut self.buffer, self.rows.all_mut(), count);
             }
         }
         let section = if self.buffered {
-            field_section(part(&self.buffer, 0, self.filled), &mut self.rows, count)
+            field_section(
+                part(&self.buffer, 0, self.filled),
+                self.rows.all_mut(),
+                count,
+            )
         } else {
-            field_section(rest, &mut self.rows, count)
+            field_section(rest, self.rows.all_mut(), count)
         };
         self.fields = count;
         // Every line is a field line or a continuation. A server rejects

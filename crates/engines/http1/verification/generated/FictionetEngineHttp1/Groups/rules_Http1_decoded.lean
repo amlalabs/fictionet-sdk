@@ -55,12 +55,12 @@ def rules.Http1.decoded
     rules.Http1.server_rejected coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self with head_at := base, visible_fields := none } error
+      { self with head_at := base, hidden_field := none } error
   | fictionet_proto_http1.http1.decoder.Event.ResponseHead =>
     rules.Http1.response_head coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self with head_at := base, visible_fields := none }
+      { self with head_at := base, hidden_field := none }
   | fictionet_proto_http1.http1.decoder.Event.RejectedResponse framing =>
     rules.Http1.client_rejected coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -82,15 +82,15 @@ def rules.Http1.decoded
     | Read.Ended => ok self
   | fictionet_proto_http1.http1.decoder.Event.EndBody =>
     match self.read with
-    | Read.Head => ok { self with head_at := base, visible_fields := none }
+    | Read.Head => ok { self with head_at := base, hidden_field := none }
     | Read.Body rd =>
       rules.Http1.receive_end coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst
-        { self with head_at := base, visible_fields := none } rd
-    | Read.Paused => ok { self with head_at := base, visible_fields := none }
-    | Read.Discard => ok { self with head_at := base, visible_fields := none }
-    | Read.Ended => ok { self with head_at := base, visible_fields := none }
+        { self with head_at := base, hidden_field := none } rd
+    | Read.Paused => ok { self with head_at := base, hidden_field := none }
+    | Read.Discard => ok { self with head_at := base, hidden_field := none }
+    | Read.Ended => ok { self with head_at := base, hidden_field := none }
   | fictionet_proto_http1.http1.decoder.Event.BrokenBody error =>
     match self.read with
     | Read.Head => ok self

@@ -285,7 +285,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
                        reading := { s.reading with
                          started := b3,
                          again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) },
-                       head_at := held.at, visible_fields := none } log := {
+                       head_at := held.at, hidden_field := none } log := {
             is_server := hI.is_server, cfg := hI.cfg
             dec_server := hm.server.trans hI.dec_server
             dec_config := hm.config.trans hI.dec_config

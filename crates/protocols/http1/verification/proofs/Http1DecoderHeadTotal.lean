@@ -141,7 +141,7 @@ theorem request_done_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
     (hns : ∀ f, found ≠ .Start f)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
-    (hrh : ∃ r, http1.head.request_head bytes d.scanner (Array.to_slice d.rows) d.config extent
+    (hrh : ∃ r, http1.head.request_head bytes d.scanner d.rows.list.deref d.config extent
       d.request = ok r) :
     ∃ d1 o1, http1.decoder.Decoder.request_done d rest found out = ok (d1, o1) := by
   obtain ⟨⟨v, rows', read'⟩, hr⟩ := hrh
@@ -151,7 +151,7 @@ theorem request_done_of_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEA
   | _ =>
     simp only at hext
     subst hext
-    simp only [Std.bind_ok, Array.to_slice_mut, lift, uncurry_eq]
+    simp only [Std.bind_ok, Http1BridgeLines.all_mut_eq, lift, uncurry_eq]
     rw [hbytes, Std.bind_ok, hr, Std.bind_ok]
     cases v with
     | Head =>
@@ -172,14 +172,14 @@ theorem request_done_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hbytes : (if d.buffered then http1.class.part (Array.to_slice d.buffer) 0#usize d.filled
       else ok rest) = ok bytes)
     (hout : outOf found = (ref (srvLB lim) (sb bytes)).out)
-    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner (Array.to_slice d.rows))
+    (hscan : HeadScanned (srvLB lim) (sb bytes) d.scanner d.rows.list.deref)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent) :
     ∃ d1 o1, http1.decoder.Decoder.request_done d rest found out = ok (d1, o1) := by
-  obtain ⟨hlen, hsmall, hb⟩ := rows_within lim bytes d.scanner (Array.to_slice d.rows) hscan hfit32
-  have hrows : (Array.to_slice d.rows).val = d.rows.val := by simp [Array.to_slice]
+  obtain ⟨hlen, hsmall, hb⟩ := rows_within lim bytes d.scanner d.rows.list.deref hscan hfit32
+  have hrows : d.rows.list.deref.val = d.rows.list.val := by simp
   cases found with
   | More => exact absurd rfl hne
   | End nn =>

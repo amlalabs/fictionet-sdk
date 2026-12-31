@@ -9,8 +9,10 @@
 //! State is fixed by the types: at most `PENDING` exchanges, `USER` queued
 //! application events and `WIRE` queued writes, with the content octets
 //! each queue may hold set in `Config`. The decoder holds one head of at
-//! most `HEAD` octets and `LINES` field lines. Each pending server exchange
-//! retains its method, version, TE and Upgrade fields, bounded by the decoder's header limit.
+//! most `HEAD` octets and `LINES` field lines. The tables of lines take
+//! memory from the global allocator as heads need it, and keep it for later
+//! heads. Each pending server exchange retains its method, version, TE and
+//! Upgrade fields, bounded by the decoder's header limit.
 //! Content goes up as ranges of the segment it came in.
 //!
 //! Each rule of the spec's `Move` relation is one function in `rules`,
@@ -567,10 +569,9 @@ pub struct Http1<
     carry: Option<Span>,
     /// Where in the segment the step that reported the current head began.
     head_at: usize,
-    /// Field indexes exposed for an absolute-form request. Host is
-    /// replaced by its target authority at delivery (RFC 9112 3.2.2).
-    field_rows: [usize; LINES],
-    visible_fields: Option<usize>,
+    /// The Host line of an absolute-form request, not shown: the target's
+    /// authority replaces it at delivery (RFC 9112 3.2.2).
+    hidden_field: Option<usize>,
     below: Below,
     overrun: bool,
     connection: ConnectionStatus,
@@ -616,8 +617,7 @@ impl<
             segment: fictionet_core::clone_option(&self.segment),
             carry: self.carry,
             head_at: self.head_at,
-            field_rows: self.field_rows,
-            visible_fields: self.visible_fields,
+            hidden_field: self.hidden_field,
             below: self.below,
             overrun: self.overrun,
             connection: self.connection,
@@ -706,8 +706,7 @@ impl<
             segment: None,
             carry: None,
             head_at: 0,
-            field_rows: [0; LINES],
-            visible_fields: None,
+            hidden_field: None,
             below: Below::Open,
             overrun: false,
             connection: ConnectionStatus {
@@ -764,22 +763,18 @@ impl<
     /// How many field lines the current head has; after
     /// `Event::EndMessage`, how many trailer fields.
     pub fn fields(&self) -> usize {
-        match self.visible_fields {
-            Some(count) => count,
-            None => self.decoder.fields(),
+        let read = self.decoder.fields();
+        match self.hidden_field {
+            Some(_) => read.saturating_sub(1),
+            None => read,
         }
     }
 
     /// Field line `index` of the current head or trailer section.
     pub fn field(&self, index: usize) -> Option<Field> {
-        let source = match self.visible_fields {
-            Some(count) => {
-                if (index >= count) || (index >= LINES) {
-                    return None;
-                }
-                self.field_rows[index]
-            }
-            None => index,
+        let source = match self.hidden_field {
+            Some(host) if index >= host => index.saturating_add(1),
+            _ => index,
         };
         self.decoder.field(source)
     }

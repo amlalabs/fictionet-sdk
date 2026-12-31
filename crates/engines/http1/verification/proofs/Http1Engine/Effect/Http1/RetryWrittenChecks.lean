@@ -16,8 +16,8 @@ structure Queries : Prop where
   sensitive : ∀ k nm v, ∃ b, api.sensitive_field k nm v = ok b
   port : ∀ k proto, ∃ p, api.other_default_port k proto = ok p
 
-theorem repeats (calls : Queries api) (k : K) (h : Headers) {names : Names L}
-    (indexed : names.indexed = true) (i : Usize) (valid : Bool) :
+theorem repeats (calls : Queries api) (k : K) (h : Headers) (names : Names)
+    (i : Usize) (valid : Bool) :
     ∃ b, http1.send.repeats_loop api k h.bytes h.rows h.count h.section names i valid = ok b := by
   rw [http1.send.repeats_loop.eq_1]
   split
@@ -29,15 +29,10 @@ theorem repeats (calls : Queries api) (k : K) (h : Headers) {names : Names L}
       simp only [http1.send.list_based, lift, send_same_spec, query, bind_ok]
       split <;> exact ⟨_, rfl⟩
     obtain ⟨_, check⟩ := check
-    have flag : ∃ b, Names.impl.repeated names h i = ok b := by
-      simp only [Names.impl.repeated, indexed, ↓reduceIte, lift, core.slice.Slice.get,
-        core.slice.index.Usize.get, bind_ok]
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨_, flag⟩ := flag
     obtain ⟨j, inc, size⟩ := usize_add_ok i 1#usize (by scalar_tac)
-    have again := repeats calls k h indexed j
+    have again := repeats calls k h names j
     cases h
-    simp only [read, flag, check, lift, send_same_spec, bind_ok, inc]
+    simp only [read, repeated_eq, check, lift, send_same_spec, bind_ok, inc]
     split <;> rw [bind_ok] <;> exact again _
   · exact ⟨_, rfl⟩
 termination_by h.count.val - i.val

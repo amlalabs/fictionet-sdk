@@ -32,7 +32,7 @@ namespace fictionet_proto_http1
 def http1.encoder.Encoder.head_facts
   {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
   (self : http1.encoder.Encoder K LINES) (headers : http1.send.Headers)
-  (names : http1.send.Names LINES) (context : http1.send.SendContext)
+  (names : http1.send.Names) (context : http1.send.SendContext)
   (kind : http1.head.BodyKind) :
   Result http1.encoder.HeadFacts
   := do

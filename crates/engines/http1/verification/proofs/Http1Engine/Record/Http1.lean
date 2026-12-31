@@ -37,8 +37,7 @@ inductive Http1Part where
   | segment
   | carry
   | head_at
-  | field_rows
-  | visible_fields
+  | hidden_field
   | below
   | overrun
   | connection
@@ -76,8 +75,7 @@ def Http1Part.Same (p : Http1Part)
   | .segment => s'.segment = s.segment
   | .carry => s'.carry = s.carry
   | .head_at => s'.head_at = s.head_at
-  | .field_rows => s'.field_rows = s.field_rows
-  | .visible_fields => s'.visible_fields = s.visible_fields
+  | .hidden_field => s'.hidden_field = s.hidden_field
   | .below => s'.below = s.below
   | .overrun => s'.overrun = s.overrun
   | .connection => s'.connection = s.connection

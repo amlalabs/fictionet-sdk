@@ -133,8 +133,8 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
         have h1 : taken.val = rest.val.length := htk
         have h2 : out.consumed.val + taken.val = x.val.length := by omega
         rw [Http1BridgeLines.wadd _ _ (by omega), h2]
-      simp only [hv, hfl, bind_ok, Bool.false_and, Bool.or_true, Bool.and_false,
-        Bool.or_false, ↓reduceIte, Std.uncurry_apply_pair]
+      simp only [Http1BridgeLines.all_eq, hv, hfl, bind_ok, Bool.false_and, Bool.or_true,
+        Bool.and_false, Bool.or_false, ↓reduceIte, Std.uncurry_apply_pair]
       cases hok : okq (specBytes T ++ sb rest)
       · -- the lines are ruled out: a broken body
         have hf1 : flaw = true := by rw [hflaw, hok]; rfl
@@ -234,10 +234,10 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
         obtain ⟨_, over⟩ := over_returns d2.scanner bytes d.trailer_bounds
         obtain ⟨_, _, flaw⟩ := flaw_returns d2.check d2.scanner d2.rows s hrel bytes
           (by omega) pos ls t (by rw [hsb]; exact sp) hls
-        obtain ⟨_, ruled⟩ := ruled_returns d2.scanner (Array.to_slice d2.rows) bytes
+        obtain ⟨_, ruled⟩ := ruled_returns d2.scanner d2.rows.list.deref bytes
         rcases bad with rfl | rfl | rfl
         all_goals
-          simp only [over, bind_ok, flaw, ruled, Std.uncurry_apply_pair,
+          simp only [over, Http1BridgeLines.all_eq, bind_ok, flaw, ruled, Std.uncurry_apply_pair,
             Bool.true_or, Bool.false_or, Bool.and_true, Bool.or_false]
           repeat' first
             | exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp [hev]⟩,
@@ -318,8 +318,8 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
           d2.rows s hrel bytes (by omega) (by omega) ls (by rw [hpn, hbn, hjn]) hrowsS
           (by omega) hph1 hd1 hb1 hc1 hc2
         obtain ⟨_, hv⟩ := over_returns d2.scanner bytes d.trailer_bounds
-        simp only [hv, hfl, Bool.or_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair,
-          Bool.false_or]
+        simp only [Http1BridgeLines.all_eq, hv, hfl, Bool.or_true, ↓reduceIte, bind_ok,
+          Std.uncurry_apply_pair, Bool.false_or]
         cases hlo : trailerLinesOk false ls
         · -- a line is no field line or continuation: a broken body
           rw [hflv, hlo]
@@ -353,7 +353,7 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
           obtain ⟨b4, i2, a, a1, count, a2, sect, he1, he2, hb4, hcont, hread⟩ :=
             Http1TrailerEnd.end_branch d2 rest bytes n ls hbytes hfill hbl hnH (by omega)
               (by rw [hbn]; exact hspn) hne hlo hcount hrows
-          simp only [lift, bind_ok] at he1 he2
+          simp only [lift, Http1BridgeLines.all_eq, bind_ok] at he1 he2
           rw [hbytes', bind_ok] at he1
           rw [he1, bind_ok]
           simp only [Std.uncurry_apply_pair]
@@ -474,8 +474,8 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
           rw [hsp] at hs'
           simp only [Option.some.injEq, Prod.mk.injEq] at hs'
           rw [hs'.1]; exact hne'
-        simp only [hv, hfl, bind_ok, Bool.true_or, Bool.or_false, Bool.and_true, ↓reduceIte,
-          Std.uncurry_apply_pair]
+        simp only [Http1BridgeLines.all_eq, hv, hfl, bind_ok, Bool.true_or, Bool.or_false,
+          Bool.and_true, ↓reduceIte, Std.uncurry_apply_pair]
         have hKp : K ≤ s.pos + 1 := by rcases hK with h | ⟨h, -⟩ <;> omega
         cases hfw : flaw
         · -- the lines can still be a section's: the limits are passed first
@@ -651,8 +651,8 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
           have hbne : (v != core.num.Usize.MAX) = true := by simpa using hvm
           obtain ⟨flaw, check', hfl, hflv, -⟩ := trailer_flaw_spec d2.check d2.scanner d2.rows s
             hrel bytes (by omega) (by omega) ls t hsplitb hline hph hls hck
-          simp only [hv, hbne, hfl, Bool.and_true, Bool.or_false, Bool.false_or, ↓reduceIte,
-            bind_ok, Std.uncurry_apply_pair]
+          simp only [Http1BridgeLines.all_eq, hv, hbne, hfl, Bool.and_true, Bool.or_false,
+            Bool.false_or, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
           cases hfw : flaw
           · -- the lines can still be a section's: the limits were passed first
             have h0 : (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) || s.bare) =
@@ -794,8 +794,8 @@ theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : 
         have htl1 : tlq b (W'.take (s.pos + 1)) = true := (hsrvb hsv).mp hob
         obtain ⟨flaw, check', hfl, hflv, -⟩ := trailer_flaw_spec d2.check d2.scanner d2.rows s
           hrel bytes (by omega) (by omega) ls t hsplitb hline hph hls hck
-        simp only [hv, hfl, Bool.true_or, Bool.and_true, ↓reduceIte, bind_ok,
-          Std.uncurry_apply_pair, hsv2]
+        simp only [Http1BridgeLines.all_eq, hv, hfl, Bool.true_or, Bool.and_true, ↓reduceIte,
+          bind_ok, Std.uncurry_apply_pair, hsv2]
         cases hfw : flaw
         · -- the lines can still be a section's: the limits are passed first
           have h0 : (!(trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) || s.bare) =

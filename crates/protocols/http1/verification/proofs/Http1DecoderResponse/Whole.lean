@@ -305,7 +305,7 @@ def ResponseOk (lim : Limits) (ch : Choices) (b : BodyLimits) (method : Bytes) (
     ∃ pre x o s1 post, outs = pre ++ (x, o, s1) :: post ∧ (∀ a ∈ pre, Quiet a.2.1) ∧
       o.event = some .ResponseHead ∧
       (∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s1 xs = ok bytes ∧
-        ResponseHeadReads ch bytes s1.response (Array.to_slice s1.rows) sl fs kind ∧
+        ResponseHeadReads ch bytes s1.response s1.rows.list.deref sl fs kind ∧
         s1.fields.val = fs.length) ∧
       s1.after = s1.response.after ∧
       specBytes (Feed.taken took (pre ++ [(x, o, s1)])) ++ ah = specBytes w ∧

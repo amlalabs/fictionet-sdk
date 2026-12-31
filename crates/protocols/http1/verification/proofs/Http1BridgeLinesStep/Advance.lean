@@ -22,49 +22,29 @@ theorem rowIs_mk (a b : U32) (c d : Bool) (m : MRow) (ha : a.val = m.start) (hb 
     RowIs { http1.lines.Row.EMPTY with start := a, «end» := b, clean := c, bare_cr := d } m := by
   simp [RowIs, row_EMPTY_eq, ha, hb, hc, hd]
 
-/-- `lines::set_row` as an equation. -/
-theorem set_row_eq (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
-    http1.lines.set_row rows i r =
-      ok (Slice.from (rows.val.set i.val r) (by have := rows.property; simp)) := by
-  obtain ⟨out, h, hv⟩ := set_row_spec rows i r
-  rw [h]
-  congr 1
-  apply Slice.ext
-  rw [hv, Slice.from_val]
-
 /-- The table with one more row written after the rows found. -/
-theorem rows_push {L : Usize} (rows : Array http1.lines.Row L) (sl : Slice http1.lines.Row)
-    (hsl : sl.val = rows.val) (ms : List MRow) (k : Nat) (r : http1.lines.Row) (m : MRow)
-    (hb : (sl.val.set k r).length ≤ Usize.max)
-    (hrows : ∀ i (h : i < ms.length), ∃ hi : i < rows.val.length, RowIs (rows.val[i]'hi) (ms[i]'h))
-    (hk : k = ms.length) (hlt : ms.length < L.val) (hr : RowIs r m) :
+theorem rows_push {rows : List http1.lines.Row} {ms : List MRow} {k : Nat}
+    {r : http1.lines.Row} {m : MRow}
+    (found : ∀ i (h : i < ms.length), ∃ hi : i < rows.length, RowIs (rows[i]'hi) (ms[i]'h))
+    (count : k = ms.length) (last : RowIs r m) :
     ∀ i (h : i < (ms ++ [m]).length),
-      ∃ hi : i < (Array.from_slice rows (Slice.from (sl.val.set k r) hb)).val.length,
-      RowIs ((Array.from_slice rows (Slice.from (sl.val.set k r) hb)).val[i]'hi)
-        ((ms ++ [m])[i]'h) := by
-  subst hk
-  have hL : rows.val.length = L.val := rows.property
-  have hol : (Slice.from (sl.val.set ms.length r) hb).val.length = L.val := by
-    rw [Slice.from_val, List.length_set, hsl, hL]
-  rw [Array.from_slice_val rows _ hol, Slice.from_val, hsl]
+      ∃ hi : i < (putList rows k r).length,
+        RowIs ((putList rows k r)[i]'hi) ((ms ++ [m])[i]'h) := by
+  subst count
   intro i h
-  rw [List.length_append, List.length_singleton] at h
-  have hi : i < (rows.val.set ms.length r).length := by rw [List.length_set, hL]; omega
+  have hi := lt_of_le_of_lt (show i ≤ ms.length by simpa using h) (putList_inside rows ms.length r)
   refine ⟨hi, ?_⟩
-  by_cases hm : i < ms.length
-  · obtain ⟨hi', hri⟩ := hrows i hm
-    have h1 : (rows.val.set ms.length r)[i]'hi = rows.val[i]'hi' := by
-      simp only [List.getElem_set]; rw [if_f (by omega)]
-    rw [h1, List.getElem_append_left hm]
-    exact hri
-  · have he : i = ms.length := by omega
-    subst he
-    have h1 : (rows.val.set ms.length r)[ms.length]'hi = r := by simp
-    rw [h1, List.getElem_append_right (by omega)]
-    simpa using hr
+  by_cases old : i < ms.length
+  · obtain ⟨inside, is⟩ := found i old
+    rw [(List.getElem?_eq_some_iff.mp (putList_kept old (List.getElem?_eq_getElem inside))).2,
+      List.getElem_append_left old]
+    exact is
+  · obtain rfl : i = ms.length := by simp at h; omega
+    rw [(List.getElem?_eq_some_iff.mp (putList_last rows ms.length r)).2]
+    simpa using last
 
 /-- The scanner after a line's end: at the next line, its state reset. -/
-theorem rel_next {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L) (s : MS)
+theorem rel_next {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L) (s : MS)
     (hrel : Rel st rows s) (next : Usize) :
     Rel { st with «at» := next, line := next, phase := .Plain, dirty := false, bare := false } rows
       { s with
@@ -76,7 +56,7 @@ theorem rel_next {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.line
 
 /-- `Scanner::close`, for a line from `s.line` that ends with a CRLF whose LF
 is at `lf`, inside the octets. -/
-theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) (lf : Usize)
     (hlf1 : s.line + 1 ≤ lf.val) (hlf2 : lf.val < bytes.val.length)
@@ -163,15 +143,15 @@ theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
             exact ⟨_, _, _, rfl, rfl, hN, hN, rfl, rfl, rfl, hfcr, hemp, rfl, hsect, rfl, hwa',
               hsp, hfsp, hssp, hstart, hcount, hrows⟩
           · rw [if_f (fun h => hc (hcnt.mp h)), if_f hc]
-            simp only [Array.to_slice_mut, set_row_eq, bind_ok]
-            have hc' : s.rows.length < L.val := by omega
+            rw [put_eq rows st.count _ (by have := usize_le L; omega), bind_ok]
             refine ⟨_, _, _, rfl, rfl, hN, hN, rfl, rfl, rfl, hfcr, hemp, rfl, hsect, rfl, hwa',
               hsp, hfsp, hssp, hstart, ?_, ?_⟩
             · dsimp only
               rw [wadd _ _ (by have := usize_le L; simp; omega), hcount]
               simp
             · dsimp only
-              refine rows_push rows _ (by simp [Array.to_slice]) s.rows _ _ _ _ hrows hcount hc' ?_
+              simp only [alloc.vec.Vec.from_val]
+              refine rows_push hrows hcount ?_
               simp [RowIs, row_EMPTY_eq, cast32_val, hline, hE, hdirty, hbare]
         · rw [if_f hP, bind_ok]
           simp only [hP, Bool.false_eq_true, ↓reduceIte]
@@ -180,15 +160,15 @@ theorem close_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
             exact ⟨_, _, _, rfl, rfl, hN, hN, rfl, rfl, rfl, hfcr, hemp, rfl, hsect, hprop, hwa',
               hsp, hfsp, hssp, hstart, hcount, hrows⟩
           · rw [if_f (fun h => hc (hcnt.mp h)), if_f hc]
-            simp only [Array.to_slice_mut, set_row_eq, bind_ok]
-            have hc' : s.rows.length < L.val := by omega
+            rw [put_eq rows st.count _ (by have := usize_le L; omega), bind_ok]
             refine ⟨_, _, _, rfl, rfl, hN, hN, rfl, rfl, rfl, hfcr, hemp, rfl, hsect, hprop, hwa',
               hsp, hfsp, hssp, hstart, ?_, ?_⟩
             · dsimp only
               rw [wadd _ _ (by have := usize_le L; simp; omega), hcount]
               simp
             · dsimp only
-              refine rows_push rows _ (by simp [Array.to_slice]) s.rows _ _ _ _ hrows hcount hc' ?_
+              simp only [alloc.vec.Vec.from_val]
+              refine rows_push hrows hcount ?_
               simp [RowIs, row_EMPTY_eq, cast32_val, hline, hE, hdirty, hbare]
   · have hs' : s.started = false := by simpa using hs
     have hst' : st.started = false := hstd ▸ hs'
@@ -347,7 +327,7 @@ theorem rest_spec (bytes : Slice U8) (e at_ : Usize) (he : e.val ≤ bytes.val.l
   simp [Http1Bridge.range, he]
 
 /-- `Scanner::advance`, from a position inside the window. -/
-theorem advance_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem advance_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) (e : Usize)
     (he : e.val ≤ bytes.val.length) (hpe : s.pos < e.val) :

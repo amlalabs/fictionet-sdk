@@ -1,7 +1,7 @@
 import Http1Engine.Effect.Http1.RetryQueueRequest
 import Http1Engine.Effect.Http1.ServerHead
 import Http1Engine.Effect.Http1.ServerRejected
-import Http1Engine.Effect.Http1.ExposeRequestFields
+import Http1Engine.Effect.Http1.HideHost
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (ok_eq_ok)
@@ -17,11 +17,11 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
   {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-private theorem expose_request_fields_retryQueues {absolute} (held : RetryQueues s)
-    (run : rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute = ok next) :
+private theorem hide_host_retryQueues {absolute} (held : RetryQueues s)
+    (run : rules.Http1.hide_host aR aM cB hH kK cC s absolute = ok next) :
     RetryQueues next := by
-  cases (expose_request_fields_iff aR aM cB hH kK cC s next absolute).mp run <;>
-    subst next <;> exact held
+  obtain ⟨_, rfl⟩ := hide_host_kept aR aM cB hH kK cC run
+  exact held
 
 theorem server_head_retryQueues (held : RetryQueues s)
     (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next) : RetryQueues next := by
@@ -34,7 +34,7 @@ theorem server_head_retryQueues (held : RetryQueues s)
   case accepted =>
     rename_i insert _ _ expose _ active head tail
     have inserted := insert_retryQueues aR aM cB hH kK cC (by exact held) insert
-    have exposed := expose_request_fields_retryQueues aR aM cB hH kK cC (by exact inserted) expose
+    have exposed := hide_host_retryQueues aR aM cB hH kK cC (by exact inserted) expose
     have timed := active_retryQueues aR aM cB hH kK cC (by exact exposed) active
     have queued := emit_retryQueues aR aM cB hH kK cC timed head
     split at tail

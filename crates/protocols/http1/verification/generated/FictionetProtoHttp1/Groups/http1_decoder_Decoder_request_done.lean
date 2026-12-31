@@ -10,6 +10,7 @@ public import FictionetProtoHttp1.Groups.http1_head_RequestHead_EMPTY
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 public import FictionetProtoHttp1.Groups.http1_lines_Found
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all_mut
 public import FictionetProtoHttp1.Groups.http1_head_Verdict
 public import FictionetProtoHttp1.Groups.http1_head_Extent
 public import FictionetProtoHttp1.Groups.http1_head_request_head
@@ -48,7 +49,7 @@ def http1.decoder.Decoder.request_done
     | http1.lines.Found.Start _ => ok http1.head.Extent.Cut
     | http1.lines.Found.TooLarge => ok http1.head.Extent.Over
     | http1.lines.Found.BareLfOver => ok http1.head.Extent.UnsplittableOver
-  let (rh, a, verdict) ←
+  let (rh, r, verdict) ←
     match found with
     | http1.lines.Found.More =>
       do
@@ -59,12 +60,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
     | http1.lines.Found.End _ =>
       do
       let bytes ←
@@ -74,12 +75,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
     | http1.lines.Found.EndOver _ =>
       do
       let bytes ←
@@ -89,12 +90,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
     | http1.lines.Found.BareLf =>
       do
       let bytes ←
@@ -104,12 +105,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
     | http1.lines.Found.Start flaw =>
       do
       let re ←
@@ -131,12 +132,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
     | http1.lines.Found.BareLfOver =>
       do
       let bytes ←
@@ -146,12 +147,12 @@ def http1.decoder.Decoder.request_done
           let s ← lift (Array.to_slice self.buffer)
           http1.class.part s 0#usize self.filled
         else ok rest
-      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (s, all_mut_back) ← http1.lines.Rows.all_mut self.rows
       let (verdict1, s1, rh1) ←
         http1.head.request_head bytes self.scanner s self.config extent
           self.request
-      let a1 := to_slice_mut_back s1
-      ok (rh1, a1, verdict1)
+      let r1 := all_mut_back s1
+      ok (rh1, r1, verdict1)
   match verdict with
   | http1.head.Verdict.Head =>
     http1.decoder.Decoder.enter
@@ -162,11 +163,11 @@ def http1.decoder.Decoder.request_done
           budget := self.config.max_content,
           after := http1.head.After.Next,
           request := rh,
-          rows := a
+          rows := r
       } rh.kind { out with event := (some http1.decoder.Event.RequestHead) }
   | http1.head.Verdict.Rejected error =>
     http1.decoder.Decoder.stop
-      { self with fields := self.scanner.count, request := rh, rows := a } out
+      { self with fields := self.scanner.count, request := rh, rows := r } out
       (http1.decoder.Event.RejectedHead error) http1.head.After.Close
   | http1.head.Verdict.Unfinished =>
     ok
@@ -176,7 +177,7 @@ def http1.decoder.Decoder.request_done
            state := (http1.decoder.State.Stopped http1.head.After.Close),
            fields := self.scanner.count,
            request := rh,
-           rows := a
+           rows := r
        }, { out with stop := (some http1.head.After.Close) })
 
 end fictionet_proto_http1

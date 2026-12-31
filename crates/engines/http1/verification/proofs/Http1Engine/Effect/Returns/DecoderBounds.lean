@@ -39,7 +39,7 @@ theorem initial_bounds {config} {server : Bool}
     obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
     obtain ⟨_, head, created⟩ := bind_eq_ok.mp created
     obtain ⟨_, trailers, created⟩ := bind_eq_ok.mp created
-    obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
+    iterate 2 obtain ⟨_, _, created⟩ := bind_eq_ok.mp created
     cases Option.some.inj (ok_eq_ok.mp created)
     exact ⟨⟨of_decide_eq_true fits, head, trailers⟩, by simp [Offer.BodyStart, Offer.Plain]⟩
   cases ok_eq_ok.mp created

@@ -93,7 +93,7 @@ theorem request_done_not_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HE
         intro hv
         rw [bind_ok_iff] at hv
         obtain ⟨bytes, -, hv⟩ := hv
-        simp only [Array.to_slice_mut, uncurry_eq] at hv
+        simp only [Http1BridgeLines.all_mut_eq, Std.bind_ok, uncurry_eq] at hv
         rw [bind_ok_iff] at hv
         obtain ⟨⟨vv, s1, rh1⟩, hrh, hv⟩ := hv
         simp only [uncurry_eq, Result.ok.injEq, Prod.mk.injEq] at hv

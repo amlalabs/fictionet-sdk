@@ -8,7 +8,7 @@ public import FictionetProtoHttp1.Groups.http1_class_all_loop
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
 public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
-public import FictionetProtoHttp1.Groups.http1_lines_set_row
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_put
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
@@ -167,10 +167,8 @@ def http1.encoder.Encoder.field
                 let i12 ← lift (UScalar.cast .U32 i11)
                 let i13 ← lift (UScalar.cast .U32 «end»)
                 let i14 ← http1.field.known_name «name»
-                let (s3, to_slice_mut_back) ←
-                  lift (Array.to_slice_mut self.rows)
-                let s4 ←
-                  http1.lines.set_row s3 self.count
+                let r ←
+                  http1.lines.Rows.put self.rows self.count
                     {
                       http1.lines.Row.EMPTY
                         with
@@ -184,12 +182,11 @@ def http1.encoder.Encoder.field
                     }
                 let i15 ←
                   lift (core.num.Usize.wrapping_add self.count 1#usize)
-                let a := to_slice_mut_back s4
                 ok (core.result.Result.Ok (),
                   {
                     self
                       with
-                      state := s, filled := next, count := i15, rows := a
+                      state := s, filled := next, count := i15, rows := r
                   }, out4)
               else
                 let (r, self1) ←

@@ -3,7 +3,7 @@ public import Http1Engine.Lemmas.LengthBody.Basics
 public import Http1Engine.Effect.Http1.Drive
 public import Http1Engine.Effect.Http1.Insert
 public import Http1Engine.Effect.Http1.DropOldest
-public import Http1Engine.Effect.Http1.ExposeRequestFields
+public import Http1Engine.Effect.Http1.HideHost
 public import Http1Engine.Effect.Http1.StartRequestBody
 public import Http1Engine.Effect.Http1.MayCloseLocally
 public import Http1Engine.Effect.Http1.Octets

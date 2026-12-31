@@ -39,7 +39,7 @@ theorem words_wf (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s) (hst : s.starte
 
 /-- `Scanner::judge`, with the window's end at or past the field section's
 start, inside the octets. -/
-theorem judge_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem judge_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) (e : Usize) (he : s.sect ≤ e.val) :
     ∃ f st', http1.lines.Scanner.judge st bytes bd e = ok (f, st') ∧
@@ -170,7 +170,7 @@ private theorem judge_ne_bareLF (B : LB) (w : Bytes) (s : MS) (e : Nat) :
 /-! ## The loop -/
 
 theorem lines_loop_stop {L : Usize} (st : http1.lines.Scanner) (bytes : Slice U8)
-    (rows : Array http1.lines.Row L) (bd : http1.lines.Bounds) (f : http1.lines.Found) :
+    (rows : http1.lines.Rows L) (bd : http1.lines.Bounds) (f : http1.lines.Found) :
     http1.lines.Scanner.lines_loop st bytes rows bd f false = ok (st, rows, f) := by
   rw [http1.lines.Scanner.lines_loop]
   simp
@@ -178,7 +178,7 @@ theorem lines_loop_stop {L : Usize} (st : http1.lines.Scanner) (bytes : Slice U8
 /-- The loop of `Scanner::lines` computes the model's `loop` with any fuel above
 `mu`: it ends, and the model never runs out. -/
 theorem loop_spec {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) :
-    ∀ (n : Nat) (st : http1.lines.Scanner) (rows : Array http1.lines.Row L) (s : MS),
+    ∀ (n : Nat) (st : http1.lines.Scanner) (rows : http1.lines.Rows L) (s : MS),
       Rel st rows s → WF (sb bytes) L.val s → mu (sb bytes) s < n →
       ∃ st' rows' f, http1.lines.Scanner.lines_loop st bytes rows bd .More true =
           ok (st', rows', f) ∧
@@ -248,7 +248,7 @@ theorem loop_spec {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool) (byte
         exact ⟨_, _, _, rfl, rfl, h2, fun h => by simp at h, fun h => by simp at h⟩
 
 /-- `Scanner::lines`, with fuel above `mu`. -/
-theorem lines_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem lines_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) (n : Nat) (hn : mu (sb bytes) s < n) :
     ∃ f st' rows', http1.lines.Scanner.lines st bytes rows bd = ok (f, st', rows') ∧
@@ -377,7 +377,7 @@ theorem with_phase (st : http1.lines.Scanner) (p : http1.lines.Phase) (h : st.ph
 with `fuel`, on the spec octets of the slice. The model's loop never runs out
 of that fuel (`mu_lt_fuel`, `loop_spec`), so the translated loop ends with the
 model's result. When the scan goes on, its state is `WF` again. -/
-theorem scan_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+theorem scan_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (hwf : WF (sb bytes) L.val s) :
     ∃ f st' rows', http1.lines.Scanner.scan st bytes rows bd = ok (f, st', rows') ∧

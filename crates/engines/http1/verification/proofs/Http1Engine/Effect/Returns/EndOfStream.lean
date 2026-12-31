@@ -30,7 +30,7 @@ theorem end_body_returns (held : RetryQueues s) (fit : PendingFits s.rules)
       RetryQueues next ∧ BodyRoom next := by
   by_cases body : ∃ rd, s.read = .Body rd
   · obtain ⟨rd, reading⟩ := body
-    have queue : RetryQueues { s with head_at := base, visible_fields := none } := held
+    have queue : RetryQueues { s with head_at := base, hidden_field := none } := held
     obtain ⟨_, complete⟩ := receive_end_returns aR aM cB hH kK cC queue fit space rd
     refine ⟨_, (decoded_iff ..).mpr (.endBody rfl rd reading complete),
       receive_end_retryQueues aR aM cB hH kK cC queue complete, ?_⟩
@@ -40,11 +40,11 @@ theorem end_body_returns (held : RetryQueues s) (fit : PendingFits s.rules)
 
 theorem reject_event_returns (held : RetryQueues s) (fit : PendingFits s.rules)
     (space : s.rules.stop_requests = false → s.rules.errors.val < Usize.max ∧ s.rules.last.val < Usize.max)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) (base : Usize) (err : http1.head.RequestError) :
     ∃ next, rules.Http1.decoded aR aM cB hH kK cC s (.RejectedHead err) base = ok next ∧
       RetryQueues next ∧ BodyRoom next := by
-  have queue : RetryQueues { s with head_at := base, visible_fields := none } := held
+  have queue : RetryQueues { s with head_at := base, hidden_field := none } := held
   obtain ⟨_, rejected⟩ := rejected_returns aR aM cB hH kK cC queue fit space packed read err
   refine ⟨_, (decoded_iff ..).mpr (.rejHead err rfl rejected),
     server_rejected_retryQueues aR aM cB hH kK cC queue rejected, ?_⟩

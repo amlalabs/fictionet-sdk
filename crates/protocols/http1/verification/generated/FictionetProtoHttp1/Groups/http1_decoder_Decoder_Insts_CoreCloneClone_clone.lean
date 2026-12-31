@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_decoder_State
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds_Insts_CoreCloneClone_clone
-public import FictionetProtoHttp1.Groups.http1_lines_Row_Insts_CoreCloneClone_clone
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_head_ResponseHead_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_head_Asked_Insts_CoreCloneClone_clone
 public import FictionetProtoHttp1.Groups.http1_head_RequestHead_Insts_CoreCloneClone_clone
@@ -55,9 +55,8 @@ def http1.decoder.Decoder.Insts.CoreCloneClone.clone
   let cl ← http1.chunk_line.ChunkLine.Insts.CoreCloneClone.clone self.line
   let rh ← http1.head.RequestHead.Insts.CoreCloneClone.clone self.request
   let rh1 ← http1.head.ResponseHead.Insts.CoreCloneClone.clone self.response
-  let a2 ←
-    core.array.CloneArray.clone http1.lines.Row.Insts.CoreCloneClone self.rows
-  let a3 ← core.array.CloneArray.clone core.clone.CloneU8 self.buffer
+  let r ← http1.lines.Rows.Insts.CoreCloneClone.clone self.rows
+  let a2 ← core.array.CloneArray.clone core.clone.CloneU8 self.buffer
   ok
     {
       config := c,
@@ -77,8 +76,8 @@ def http1.decoder.Decoder.Insts.CoreCloneClone.clone
       line := cl,
       request := rh,
       response := rh1,
-      rows := a2,
-      buffer := a3
+      rows := r,
+      buffer := a2
     }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::decoder::{impl core::clone::Clone for fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}]

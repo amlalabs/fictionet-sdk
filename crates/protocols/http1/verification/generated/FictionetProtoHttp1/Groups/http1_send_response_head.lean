@@ -39,9 +39,9 @@ namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::response_head]:
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 def http1.send.response_head
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers)
-  (names : http1.send.Names L) (status_line : (http1.start.Version × Std.U16))
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers)
+  (names : http1.send.Names) (status_line : (http1.start.Version × Std.U16))
   (kind : http1.head.BodyKind) :
   Result Bool
   := do

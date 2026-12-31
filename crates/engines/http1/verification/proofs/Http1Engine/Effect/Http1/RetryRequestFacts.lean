@@ -12,7 +12,7 @@ variable {K : Type} {L : Usize} (api : Knowledge K)
 
 open Http1EngineLengthBody (bind_eq_ok)
 
-variable {h : Headers} {names : Names L} {ctx : http1.send.ClientSendCtx}
+variable {h : Headers} {names : Names} {ctx : http1.send.ClientSendCtx}
   {kind : http1.head.BodyKind}
 
 /-- The sender consults both sets of field rules for a valid start line
@@ -30,11 +30,11 @@ def RequestTests (k : K) (ctx : http1.send.ClientSendCtx) (line : http1.start.Re
     (∃ b, http1.send.request_connection api k ctx h = ok b)
 
 private theorem request_head (calls : Queries api) (k : K) (line : http1.start.RequestLine)
-    (good : Prepared h) (indexed : names.indexed = true) :
+    (good : Prepared h) :
     (∃ b, http1.send.request_head api k ctx line h names kind = ok b) ↔
       RequestTests api k ctx line h := by
   obtain ⟨_, _, chain⟩ := good
-  obtain ⟨_, rep⟩ := repeats api calls k h indexed 0#usize true
+  obtain ⟨_, rep⟩ := repeats api calls k h names 0#usize true
   obtain ⟨_, trace⟩ := request_content api calls k ctx line h kind
   obtain ⟨_, _, first, expect⟩ := expectations chain false
   have wait : ∃ b, http1.send.request_expect ctx h kind = ok b := by
@@ -83,7 +83,7 @@ def RequestFields (e : Encoder K L) (h : Headers) (ctx : http1.send.ClientSendCt
       http1.start.request_line bytes true = ok line → RequestTests api e.knowledge ctx line h
 
 theorem request_facts (calls : Queries api) (e : Encoder K L)
-    (good : Prepared h) (indexed : names.indexed = true) :
+    (good : Prepared h) :
     (∃ facts, Encoder.head_facts api e h names (.Request ctx) kind = ok facts) ↔
       RequestFields api e h ctx := by
   have rest (line : http1.start.RequestLine) (cached : Option http1.start.RequestLine) :
@@ -101,7 +101,8 @@ theorem request_facts (calls : Queries api) (e : Encoder K L)
         RequestTests api e.knowledge ctx line h := by
     obtain ⟨m, method⟩ := part h.bytes 0#usize line.method_end
     obtain ⟨_, allow⟩ := allows m h
-    have reads := request_head api (kind := kind) (ctx := ctx) calls e.knowledge line good indexed
+    have reads := request_head api (names := names) (kind := kind) (ctx := ctx)
+      calls e.knowledge line good
     obtain ⟨_, _, chain⟩ := good
     obtain ⟨_, _, first, expect⟩ := expectations chain false
     obtain ⟨_, checked⟩ := request_ok api chain { e with line := cached } kind
@@ -132,35 +133,28 @@ def WrittenTests (e : Encoder K L) (out : Slice U8)
     (test : Encoder K L → Headers → Prop) : Prop :=
   ¬ core.num.Usize.saturating_sub out.len e.filled < 2#usize →
   ∀ sec rows bytes h names,
-    http1.head.written_section e.rows.to_slice e.count = ok (sec, rows) →
+    http1.head.written_section e.rows.list.deref e.count = ok (sec, rows) →
     http1.class.part out 0#usize e.filled = ok bytes →
-    Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h →
+    Headers.new bytes rows e.count sec = ok h →
     Names.build e.head_names h = ok names →
-    test { e with state := .Head, rows := e.rows.from_slice rows, head_names := names } h
+    test { e with
+      state := .Head, rows := Http1BridgeLines.tableOf (L := L) rows, head_names := names } h
 
 theorem head_tests {e : Encoder K L} {out : Slice U8} (clean : Clean e out)
     (context : SendContext) (kind : http1.head.BodyKind) (test : Encoder K L → Headers → Prop)
-    (check : ∀ updated h, Prepared h → updated.head_names.indexed = true →
+    (check : ∀ updated h, Prepared h →
       ((∃ facts, Encoder.head_facts api updated h updated.head_names context kind = ok facts) ↔
         test updated h)) :
     HeadValidation api e out context kind ↔ WrittenTests e out test := by
   have tests {sec rows bytes h names}
-      (sectionRead : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+      (sectionRead : http1.head.written_section e.rows.list.deref e.count = ok (sec, rows))
       (view : http1.class.part out 0#usize e.filled = ok bytes)
-      (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h)
-      (built : Names.build e.head_names h = ok names) :=
-    check { e with state := .Head, rows := e.rows.from_slice rows, head_names := names } h
-      (prepare clean sectionRead view made) (by
-        have fit : h.count.val ≤ L.val := by
-          obtain ⟨_, written, _⟩ := clean
-          rw [headers_new_eq] at made
-          cases Result.ok_injective made
-          exact written.cnt.symm ▸ written.tbl
-        obtain ⟨_, ran, valid, _⟩ := names_build_returns e.head_names h fit
-        cases Result.ok_injective (ran.symm.trans built)
-        exact valid.1)
+      (made : Headers.new bytes rows e.count sec = ok h) :=
+    check { e with
+      state := .Head, rows := Http1BridgeLines.tableOf (L := L) rows, head_names := names } h
+      (prepare clean sectionRead view made)
   constructor <;> intro all fit sec rows bytes h names read view made built
-  · exact (tests read view made built).mp (all fit sec rows bytes h names read view made built)
-  · exact (tests read view made built).mpr (all fit sec rows bytes h names read view made built)
+  · exact (tests read view made).mp (all fit sec rows bytes h names read view made built)
+  · exact (tests read view made).mpr (all fit sec rows bytes h names read view made built)
 
 end Http1EnginePorts.Sender

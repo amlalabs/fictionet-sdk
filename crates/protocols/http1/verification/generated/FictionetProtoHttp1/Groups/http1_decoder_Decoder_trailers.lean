@@ -7,10 +7,12 @@ public import FictionetProtoHttp1.Groups.http1_class_keep
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
 public import FictionetProtoHttp1.Groups.http1_head_After
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_give_up
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_scan
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all_mut
 public import FictionetProtoHttp1.Groups.http1_head_field_section_loop
 public import FictionetProtoHttp1.Groups.http1_head_unfold_loop
 public import FictionetProtoHttp1.Groups.http1_decoder_folded_loop
@@ -94,7 +96,7 @@ def http1.decoder.Decoder.trailers
       if (b1 || (b2 && (i1 != core.num.Usize.MAX))) || b3
       then
         do
-        let s ← lift (Array.to_slice self2.rows)
+        let s ← http1.lines.Rows.all self2.rows
         let (flaw1, tc1) ←
           http1.decoder.trailer_flaw self2.check self2.scanner s bytes
         ok (tc1, flaw1)
@@ -103,7 +105,7 @@ def http1.decoder.Decoder.trailers
       if flaw && (b1 || (b2 && (i1 != core.num.Usize.MAX)))
       then
         do
-        let s ← lift (Array.to_slice self2.rows)
+        let s ← http1.lines.Rows.all self2.rows
         let ruled ← http1.decoder.ruled_out_at self2.scanner s bytes
         if self2.server
         then ok (ruled < i1)
@@ -121,7 +123,7 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.More =>
         ok (false, { self2 with check := tc }, { out with consumed := i })
       | http1.lines.Found.End length =>
-        let (b4, i2, a, a1, count) ←
+        let (b4, i2, r, a, count) ←
           if self2.server
           then
             ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
@@ -135,11 +137,11 @@ def http1.decoder.Decoder.trailers
                 let s ← lift (Array.to_slice self2.buffer)
                 http1.class.part s 0#usize self2.filled
               else ok rest
-            let s ← lift (Array.to_slice self2.rows)
+            let s ← http1.lines.Rows.all self2.rows
             let b5 ← http1.decoder.folded rest1 s self2.scanner.count
             if b5
             then
-              let (b6, i3, a2) ←
+              let (b6, i3, a1) ←
                 if self2.buffered
                 then ok (self2.buffered, self2.filled, self2.buffer)
                 else
@@ -148,35 +150,34 @@ def http1.decoder.Decoder.trailers
                     lift (Array.to_slice_mut self2.buffer)
                   let s2 ← http1.class.part rest 0#usize length
                   let s3 ← http1.class.keep s1 0#usize s2
-                  let a3 := to_slice_mut_back s3
-                  ok (true, length, a3)
-              let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
-              let (s2, to_slice_mut_back1) ←
-                lift (Array.to_slice_mut self2.rows)
+                  let a2 := to_slice_mut_back s3
+                  ok (true, length, a2)
+              let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a1)
+              let (s2, all_mut_back) ← http1.lines.Rows.all_mut self2.rows
               let (count1, s3, s4) ←
                 http1.head.unfold s1 s2 self2.scanner.count
-              let a3 := to_slice_mut_back1 s4
-              let a4 := to_slice_mut_back s3
-              ok (b6, i3, a3, a4, count1)
+              let r1 := all_mut_back s4
+              let a2 := to_slice_mut_back s3
+              ok (b6, i3, r1, a2, count1)
             else
               ok (self2.buffered, self2.filled, self2.rows, self2.buffer,
                 self2.scanner.count)
-        let (a2, «section») ←
+        let (r1, «section») ←
           if b4
           then
             do
-            let s ← lift (Array.to_slice a1)
+            let s ← lift (Array.to_slice a)
             let s1 ← http1.class.part s 0#usize i2
-            let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+            let (s2, all_mut_back) ← http1.lines.Rows.all_mut r
             let (section1, s3) ← http1.head.field_section s1 s2 count
-            let a3 := to_slice_mut_back s3
-            ok (a3, section1)
+            let r2 := all_mut_back s3
+            ok (r2, section1)
           else
             do
-            let (s, to_slice_mut_back) ← lift (Array.to_slice_mut a)
+            let (s, all_mut_back) ← http1.lines.Rows.all_mut r
             let (section1, s1) ← http1.head.field_section rest s count
-            let a3 := to_slice_mut_back s1
-            ok (a3, section1)
+            let r2 := all_mut_back s1
+            ok (r2, section1)
         if «section».continuation
         then
           let (self3, out1) ←
@@ -188,8 +189,8 @@ def http1.decoder.Decoder.trailers
                   filled := i2,
                   fields := count,
                   check := tc,
-                  rows := a2,
-                  buffer := a1
+                  rows := r1,
+                  buffer := a
               } { out with consumed := i } (http1.decoder.Event.BrokenBody
               http1.head.RequestError.ObsFold) http1.head.After.Close
           ok (false, self3, out1)
@@ -203,8 +204,8 @@ def http1.decoder.Decoder.trailers
                   filled := i2,
                   fields := count,
                   check := tc,
-                  rows := a2,
-                  buffer := a1
+                  rows := r1,
+                  buffer := a
               } { out with consumed := i } http1.decoder.Event.EndBody
               self2.after
           ok (false, self3, out1)

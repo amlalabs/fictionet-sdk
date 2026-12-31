@@ -30,17 +30,15 @@ namespace fictionet_proto_http1
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.repeats_loop
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (names : http1.send.Names L) (i1 : Std.Usize)
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
+  (s2 : http1.head.Section) (names : http1.send.Names) (i1 : Std.Usize)
   (valid : Bool) :
   Result Bool
   := do
   if (i1 < i) && valid
   then
-    let b ←
-      http1.send.Names.impl.repeated names
-        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b ← http1.send.Names.impl.repeated names i1
     let valid1 ←
       if b
       then
@@ -67,8 +65,8 @@ partial_fixpoint
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.repeats
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (h : http1.send.Headers) (names : http1.send.Names L) :
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (h : http1.send.Headers) (names : http1.send.Names) :
   Result Bool
   := do
   http1.send.repeats_loop KnowledgeInst k h.bytes h.rows h.count h.section

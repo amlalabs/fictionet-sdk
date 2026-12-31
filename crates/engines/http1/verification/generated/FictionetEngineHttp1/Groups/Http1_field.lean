@@ -38,17 +38,13 @@ def Http1.field
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (index : Std.Usize) :
   Result (Option fictionet_proto_http1.http1.decoder.Field)
   := do
-  match self.visible_fields with
-  | none =>
-    fictionet_proto_http1.http1.decoder.Decoder.field self.decoder index
-  | some count =>
-    if index >= count
-    then ok none
-    else
-      if index >= LINES
-      then ok none
-      else
-        let source ← Array.index_usize self.field_rows index
-        fictionet_proto_http1.http1.decoder.Decoder.field self.decoder source
+  let source ←
+    match self.hidden_field with
+    | none => ok index
+    | some host =>
+      if index >= host
+      then ok (core.num.Usize.saturating_add index 1#usize)
+      else ok index
+  fictionet_proto_http1.http1.decoder.Decoder.field self.decoder source
 
 end fictionet_engine_http1

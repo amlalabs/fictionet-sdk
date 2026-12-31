@@ -18,7 +18,7 @@ theorem automatic_head_returns (calls : RetryCalls hH kK)
     (kind : http1.head.BodyKind) : Returns (Encoder.head kK e out (.Response ctx) kind) := by
   apply (head_iff_validation kK clean.started _ _).mpr
   apply (head_tests kK clean _ _ (fun enc headers => ResponseTests kK enc headers ctx)
-    (fun enc _ good indexed => response_facts kK calls.fields enc good indexed)).mpr
+    (fun enc _ good => response_facts kK calls.fields enc good)).mpr
   intro _ _ _ _ _ _ read view made _
   obtain ⟨_, _, chain, count⟩ := prepare_counted clean read view made
   exact response_fields kK calls.options calls.upgrade _ ctx chain count

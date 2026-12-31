@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 private theorem judge {bytes e} (scan : Scan H bd s rs)
     (run : s.judge bytes bd e = ok (f, t)) : Scan H bd t rs := by
@@ -24,18 +24,19 @@ private theorem judge {bytes e} (scan : Scan H bd s rs)
   · invert run <;> cases ok_eq_ok.mp run <;> exact scan
 
 private theorem loop (bytes : Slice U8) (lim : Limits H bd) :
-    ∀ (s : Scanner) (rs : Array Row L) (f : Found) (go : Bool),
+    ∀ (s : Scanner) (rs : Rows L) (f : Found) (go : Bool),
       Ok (s.lines_loop bytes rs bd f go) (fun out =>
         (if go then Scan H bd s rs else After H bd f s rs) → After H bd out.2.2 out.1 out.2.1) := by
-  let keeps := fun (s : Scanner) (rs : Array Row L) (f : Found) (go : Bool)
-      (out : Scanner × Array Row L × Found) =>
+  let keeps := fun (s : Scanner) (rs : Rows L) (f : Found) (go : Bool)
+      (out : Scanner × Rows L × Found) =>
     (if go then Scan H bd s rs else After H bd f s rs) → After H bd out.2.2 out.1 out.2.1
   apply Scanner.lines_loop.fixpoint_induct bytes bd
     (motive := fun fn => ∀ s rs f go, Ok (fn s rs f go) (keeps s rs f go))
   · apply Lean.Order.admissible_pi
     intro a
-    exact Lean.Order.admissible_apply (fun a (fn : Array Row L → Found → Bool → Result (Scanner × Array Row L × Found)) =>
-      ∀ rs f go, Ok (fn rs f go) (keeps a rs f go)) a (Ok.admissible3 _)
+    exact Lean.Order.admissible_apply
+      (fun a (fn : Rows L → Found → Bool → Result (Scanner × Rows L × Found)) =>
+        ∀ rs f go, Ok (fn rs f go) (keeps a rs f go)) a (Ok.admissible3 _)
   · intro fn ih a rows found go out run held
     cases go with
     | false =>

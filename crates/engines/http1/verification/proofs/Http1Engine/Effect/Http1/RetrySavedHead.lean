@@ -68,36 +68,32 @@ variable {K : Type} {L : Usize} (api : Knowledge K)
 
 private theorem kept_options {e : Encoder K L} {out : Slice U8} {fs : List Http1Spec.Field}
     (written : Written e out fs) {sec rows bytes h saved}
-    (sectionRun : http1.head.written_section e.rows.to_slice e.count = ok (sec, rows))
+    (sectionRun : http1.head.written_section e.rows.list.deref e.count = ok (sec, rows))
     (part : http1.class.part out 0#usize e.filled = ok bytes)
-    (made : Headers.new bytes (e.rows.from_slice rows).to_slice e.count sec = ok h)
+    (made : Headers.new bytes rows e.count sec = ok h)
     (keep : Kept.keep e.accepted h = ok saved) (view : Headers) (read : Kept.view saved = ok view) :
     HeaderOptions view := by
   rw [headers_new_eq] at made
   cases Result.ok_injective made
-  have table : e.count.val ≤ L.val := by rw [written.cnt]; exact written.tbl
-  obtain ⟨bytesEq, rowsEq, secEq⟩ := kept_data (by simpa using table) keep read
-  obtain ⟨_, _, run, facts⟩ := written_section_spec e.rows.to_slice e.count (by simpa using table)
+  have held : e.count.val ≤ e.rows.list.val.length := by rw [written.cnt]; exact written.held
+  obtain ⟨_, _, run, facts⟩ := written_section_spec e.rows.list.deref e.count (by simpa using held)
     (by rw [written.cnt]; exact written.small)
     (fun i lt => by rw [written.cnt] at lt; exact And.left (And.right (And.right (written.rows i lt))))
   rw [sectionRun] at run
   cases Result.ok_injective run
+  obtain ⟨bytesEq, rowsView, secEq⟩ := kept_data (by simpa [facts.2.length] using held) keep read
   obtain ⟨_, got, data⟩ := part_spec out 0#usize e.filled
   rw [part] at got
   cases Result.ok_injective got
   have bytesView : view.bytes.val = out.val.take e.filled.val := by
     simpa [data, Http1Bridge.range, written.fit] using bytesEq
-  have rowsView : view.rows.val = rows.val.take e.count.val := by
-    have len := (And.right facts).length
-    simp only [Array.val_to_slice] at len
-    simpa only [Array.val_to_slice, Std.Array.from_slice_val _ _ (by simpa using len)] using rowsEq
   rw [written.cnt] at facts rowsView
-  have linked : RowsAre view.rows view.rows fieldShape (rowsOf e.rows.to_slice) fs.length := by
+  have linked : RowsAre view.rows view.rows fieldShape (rowsOf e.rows.list.deref) fs.length := by
     refine ⟨rfl, ?_, fun _ _ => rfl⟩
     intro i lt
     rw [rowsView, List.getElem?_take_of_lt lt]
     exact (And.right facts).read i lt
-  have lines : Http1Rfc.LinesAre view.bytes.val fieldShape (rowsOf e.rows.to_slice) fs := by
+  have lines : Http1Rfc.LinesAre view.bytes.val fieldShape (rowsOf e.rows.list.deref) fs := by
     rw [bytesView]
     refine { length := fun _ _ => rfl, known := fun i lt => (written.rows i lt).1,
              next := fun i lt => (written.rows i lt).2.1, le := ?_, fits := ?_, value := ?_ }
@@ -131,18 +127,15 @@ private theorem chunked_saved {ctx len fs}
     (written : Written e out fs)
     (run : Encoder.head api e out ctx .Chunked = ok (.Ok len, next, buf)) : SavedHead next := by
   simp only [Encoder.head, written.st, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
-    Array.to_slice_mut, Http1Bridge.Encoder.refuse_eq] at run
+    Http1BridgeLines.all_mut_eq, Http1BridgeLines.all_eq, Http1BridgeLines.back_deref,
+    Http1Bridge.Encoder.refuse_eq] at run
   split at run
   · simp at run
   obtain ⟨⟨sec, rows⟩, sectionRun, run⟩ := bind_ok_iff.mp run
   simp only [uncurry_apply_pair] at run
   obtain ⟨bytes, part, run⟩ := bind_ok_iff.mp run
   obtain ⟨h, made, run⟩ := bind_ok_iff.mp run
-  have fits : h.count.val ≤ L.val := by
-    rw [headers_new_eq] at made
-    cases Result.ok_injective made
-    simpa [written.cnt] using written.tbl
-  obtain ⟨names, built, good, _⟩ := names_build_returns e.head_names h fits
+  obtain ⟨names, built, good, _⟩ := names_build_returns e.head_names h
   rw [built, bind_ok] at run
   obtain ⟨facts, _, run⟩ := bind_ok_iff.mp run
   cases valid : facts.valid with
@@ -180,7 +173,7 @@ theorem head_safe {ctx kind r} (before : EncoderSafe e)
     cases state : e.state
     case Head =>
       simp only [Encoder.head, state, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
-        Array.to_slice_mut, Http1Bridge.Encoder.refuse_eq] at run
+        Http1BridgeLines.all_mut_eq, Http1BridgeLines.all_eq, Http1Bridge.Encoder.refuse_eq] at run
       suffices next.state = .Head by simp [EncoderSafe, this]
       split at run
       · cases Result.ok_injective run; rfl

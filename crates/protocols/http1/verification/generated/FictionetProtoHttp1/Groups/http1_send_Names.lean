@@ -20,11 +20,10 @@ set_option maxRecDepth 8192
 namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::Names]
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
-structure http1.send.Names (LINES : Std.Usize) where
-  buckets : Array Std.U32 LINES
-  chain : Array Std.U32 LINES
-  repeated : Array Bool LINES
+structure http1.send.Names where
+  buckets : alloc.vec.Vec Std.U32
+  chain : alloc.vec.Vec Std.U32
+  repeated : alloc.vec.Vec Bool
   count : Std.Usize
-  indexed : Bool
 
 end fictionet_proto_http1

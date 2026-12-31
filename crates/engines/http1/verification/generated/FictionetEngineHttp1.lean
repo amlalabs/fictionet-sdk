@@ -186,7 +186,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_received_request
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_Http1_server_rejected
-public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_hide_host_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_server_head
 public import FictionetEngineHttp1.Groups.rules_Http1_decoded
 public import FictionetEngineHttp1.Groups.rules_Http1_end_of_stream

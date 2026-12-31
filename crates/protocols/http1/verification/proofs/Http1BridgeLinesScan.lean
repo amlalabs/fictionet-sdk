@@ -94,11 +94,11 @@ theorem outOf_more (f : http1.lines.Found) : outOf f = .more ↔ f = .More := by
 /-- The translated scanner after the octets `q`: it stands for a model state
 that is ready for more octets after `q`. -/
 def Tracks {L : Usize} (B : LB) (q : Bytes) (st : http1.lines.Scanner)
-    (rows : Array http1.lines.Row L) : Prop :=
+    (rows : http1.lines.Rows L) : Prop :=
   ∃ s, Rel st rows s ∧ WF q L.val s ∧ Ready B q s
 
 /-- `Scanner::new` is ready for the section's first octets. -/
-theorem new_tracks {L : Usize} (rows : Array http1.lines.Row L) (startLine : Bool)
+theorem new_tracks {L : Usize} (rows : http1.lines.Rows L) (startLine : Bool)
     (bd : http1.lines.Bounds) :
     ∃ st, http1.lines.Scanner.new startLine = ok st ∧ Tracks (lbOf startLine bd) [] st rows := by
   obtain ⟨st, hst, hrel⟩ := new_rel rows startLine
@@ -189,7 +189,7 @@ the section when it ends; and when it answers `More`, nothing in the slice
 settles the section and the scanner is ready after it. -/
 theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val)
-    (q : Bytes) (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
+    (q : Bytes) (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (ht : Tracks (lbOf startLine bd) q st rows) (bytes : Slice U8) (hq : q <+: sb bytes) :
     ∃ f st' rows' s', http1.lines.Scanner.scan st bytes rows bd = ok (f, st', rows') ∧
       Rel st' rows' s' ∧
@@ -231,8 +231,8 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
 `Decoder::scan` calls it: until a call answers other than `More`. The answers,
 the scanner and the row table after the last call. -/
 def scans {L : Usize} (bd : http1.lines.Bounds) :
-    http1.lines.Scanner → Array http1.lines.Row L → List (Slice U8) →
-      Result (List http1.lines.Found × http1.lines.Scanner × Array http1.lines.Row L)
+    http1.lines.Scanner → http1.lines.Rows L → List (Slice U8) →
+      Result (List http1.lines.Found × http1.lines.Scanner × http1.lines.Rows L)
   | st, rows, [] => ok ([], st, rows)
   | st, rows, b :: bs => do
     let (f, st1, rows1) ← http1.lines.Scanner.scan st b rows bd
@@ -263,7 +263,7 @@ end the section where it ends. When no slice settles it, the scanner is ready
 after the last. -/
 theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val) :
-    ∀ (bs : List (Slice U8)) (q : Bytes) (st : http1.lines.Scanner) (rows : Array http1.lines.Row L),
+    ∀ (bs : List (Slice U8)) (q : Bytes) (st : http1.lines.Scanner) (rows : http1.lines.Rows L),
       Tracks (lbOf startLine bd) q st rows → Grows q (bs.map sb) →
       ∃ fs st' rows', scans bd st rows bs = ok (fs, st', rows') ∧
         fs.map outOf = refRun (lbOf startLine bd) (bs.map sb) ∧
@@ -330,7 +330,7 @@ bounds of the decoder's sections and a row table that holds the field lines
 of a section within its limit. -/
 theorem scans_ref {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val)
-    (rows : Array http1.lines.Row L) (bs : List (Slice U8))
+    (rows : http1.lines.Rows L) (bs : List (Slice U8))
     (hg : Grows [] (bs.map sb)) :
     ∃ st, http1.lines.Scanner.new startLine = ok st ∧
       ∃ fs st' rows', scans bd st rows bs = ok (fs, st', rows') ∧

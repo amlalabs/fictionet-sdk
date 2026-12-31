@@ -220,7 +220,7 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
           obtain ⟨hrd⟩ := step_resp_head_data hst.head_at hI.dec_server hmsb hask_m hempty hstep_dec hev
           have hhe := hstep_ent.on_resp hev
           have hpre : ClientHeadPre ctx
-              { s_mid with head_at := held.at, visible_fields := none } log hst.info hst.m := {
+              { s_mid with head_at := held.at, hidden_field := none } log hst.info hst.m := {
             is_client := hI.is_client, cfg := hI.cfg
             dec_server := hm.server.trans hI.dec_server
             dec_config := hm.config.trans hI.dec_config

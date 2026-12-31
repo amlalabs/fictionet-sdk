@@ -8,8 +8,8 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_decoder_fits
-public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_new
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_new
 public import FictionetProtoHttp1.Groups.http1_head_ResponseHead_EMPTY
 public import FictionetProtoHttp1.Groups.http1_head_RequestHead_EMPTY
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck_NEW
@@ -45,8 +45,8 @@ def http1.decoder.Decoder.new
     let b1 ← http1.decoder.bounds config.limits server true
     let b2 ← http1.decoder.bounds config.limits server false
     let cl ← http1.chunk_line.ChunkLine.new 0#u64 false
-    let a := Array.repeat LINES http1.lines.Row.EMPTY
-    let a1 := Array.repeat HEAD 0#u8
+    let r ← http1.lines.Rows.new LINES
+    let a := Array.repeat HEAD 0#u8
     ok (some
       {
         config,
@@ -66,8 +66,8 @@ def http1.decoder.Decoder.new
         line := cl,
         request := http1.head.RequestHead.EMPTY,
         response := http1.head.ResponseHead.EMPTY,
-        rows := a,
-        buffer := a1
+        rows := r,
+        buffer := a
       })
   else ok none
 

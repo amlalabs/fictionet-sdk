@@ -31,12 +31,11 @@ namespace fictionet_proto_http1
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.repeats_across_loop
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (head_names : http1.send.Names L)
-  (s3 : Slice Std.U8) (s4 : Slice http1.lines.Row) (i1 : Std.Usize)
-  (s5 : http1.head.Section) (trailer_names : http1.send.Names L)
-  (i2 : Std.Usize) (valid : Bool) :
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
+  (s2 : http1.head.Section) (head_names : http1.send.Names) (s3 : Slice Std.U8)
+  (s4 : Slice http1.lines.Row) (i1 : Std.Usize) (s5 : http1.head.Section)
+  (trailer_names : http1.send.Names) (i2 : Std.Usize) (valid : Bool) :
   Result Bool
   := do
   if (i2 < i1) && valid
@@ -44,9 +43,7 @@ def http1.send.repeats_across_loop
     let n ←
       http1.send.Headers.name
         { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
-    let b ←
-      http1.send.Names.impl.repeated trailer_names
-        { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
+    let b ← http1.send.Names.impl.repeated trailer_names i2
     let valid1 ←
       if b
       then
@@ -87,9 +84,9 @@ partial_fixpoint
     Source: 'crates/protocols/http1/src/http1/send.rs' -/
 @[expose, reducible]
 def http1.send.repeats_across
-  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
-  (k : K) (head : http1.send.Headers) (head_names : http1.send.Names L)
-  (trailers : http1.send.Headers) (trailer_names : http1.send.Names L) :
+  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
+  (head : http1.send.Headers) (head_names : http1.send.Names)
+  (trailers : http1.send.Headers) (trailer_names : http1.send.Names) :
   Result Bool
   := do
   http1.send.repeats_across_loop KnowledgeInst k head.bytes head.rows

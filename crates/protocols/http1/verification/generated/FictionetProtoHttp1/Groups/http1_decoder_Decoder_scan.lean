@@ -48,62 +48,62 @@ def http1.decoder.Decoder.scan
     let a := to_slice_mut_back s2
     let s3 ← lift (Array.to_slice a)
     let s4 ← http1.class.part s3 0#usize «end»
-    let (found, s5, a1) ←
+    let (found, s5, r) ←
       http1.lines.Scanner.scan self.scanner s4 self.rows bounds
     let i1 ← http1.lines.Scanner.taken s5
     let taken ← lift (core.num.Usize.wrapping_sub i1 self.filled)
     match found with
     | http1.lines.Found.More =>
       ok ((http1.lines.Found.More, count),
-        { self with scanner := s5, filled := «end», rows := a1, buffer := a })
+        { self with scanner := s5, filled := «end», rows := r, buffer := a })
     | http1.lines.Found.End _ =>
       ok ((found, taken),
-        { self with scanner := s5, filled := i1, rows := a1, buffer := a })
+        { self with scanner := s5, filled := i1, rows := r, buffer := a })
     | http1.lines.Found.EndOver _ =>
       ok ((found, taken),
-        { self with scanner := s5, filled := i1, rows := a1, buffer := a })
+        { self with scanner := s5, filled := i1, rows := r, buffer := a })
     | http1.lines.Found.BareLf =>
       if taken < count
       then
         ok ((http1.lines.Found.BareLf, taken),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
       else
         ok ((http1.lines.Found.BareLf, count),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
     | http1.lines.Found.Start _ =>
       if taken < count
       then
         ok ((found, taken),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
       else
         ok ((found, count),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
     | http1.lines.Found.TooLarge =>
       if taken < count
       then
         ok ((http1.lines.Found.TooLarge, taken),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
       else
         ok ((http1.lines.Found.TooLarge, count),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
     | http1.lines.Found.BareLfOver =>
       if taken < count
       then
         ok ((http1.lines.Found.BareLfOver, taken),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
       else
         ok ((http1.lines.Found.BareLfOver, count),
-          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          { self with scanner := s5, filled := «end», rows := r, buffer := a
           })
   else
-    let (found, s, a) ←
+    let (found, s, r) ←
       http1.lines.Scanner.scan self.scanner rest self.rows bounds
     let b ←
       match found with
@@ -125,10 +125,10 @@ def http1.decoder.Decoder.scan
       let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.buffer)
       let s2 ← http1.class.part rest 0#usize count
       let s3 ← http1.class.keep s1 0#usize s2
-      let a1 := to_slice_mut_back s3
-      let s4 ← lift (Array.to_slice a1)
+      let a := to_slice_mut_back s3
+      let s4 ← lift (Array.to_slice a)
       let s5 ← http1.class.part s4 0#usize «end»
-      let (found1, s6, a2) ← http1.lines.Scanner.scan s s5 a bounds
+      let (found1, s6, r1) ← http1.lines.Scanner.scan s s5 r bounds
       let i1 ← http1.lines.Scanner.taken s6
       let taken ← lift (core.num.Usize.wrapping_sub i1 0#usize)
       match found1 with
@@ -140,8 +140,8 @@ def http1.decoder.Decoder.scan
               scanner := s6,
               buffered := true,
               filled := «end»,
-              rows := a2,
-              buffer := a1
+              rows := r1,
+              buffer := a
           })
       | http1.lines.Found.End _ =>
         ok ((found1, taken),
@@ -151,8 +151,8 @@ def http1.decoder.Decoder.scan
               scanner := s6,
               buffered := true,
               filled := i1,
-              rows := a2,
-              buffer := a1
+              rows := r1,
+              buffer := a
           })
       | http1.lines.Found.EndOver _ =>
         ok ((found1, taken),
@@ -162,8 +162,8 @@ def http1.decoder.Decoder.scan
               scanner := s6,
               buffered := true,
               filled := i1,
-              rows := a2,
-              buffer := a1
+              rows := r1,
+              buffer := a
           })
       | http1.lines.Found.BareLf =>
         if taken < count
@@ -175,8 +175,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
         else
           ok ((http1.lines.Found.BareLf, count),
@@ -186,8 +186,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
       | http1.lines.Found.Start _ =>
         if taken < count
@@ -199,8 +199,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
         else
           ok ((found1, count),
@@ -210,8 +210,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
       | http1.lines.Found.TooLarge =>
         if taken < count
@@ -223,8 +223,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
         else
           ok ((http1.lines.Found.TooLarge, count),
@@ -234,8 +234,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
       | http1.lines.Found.BareLfOver =>
         if taken < count
@@ -247,8 +247,8 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
         else
           ok ((http1.lines.Found.BareLfOver, count),
@@ -258,11 +258,11 @@ def http1.decoder.Decoder.scan
                 scanner := s6,
                 buffered := true,
                 filled := «end»,
-                rows := a2,
-                buffer := a1
+                rows := r1,
+                buffer := a
             })
     else
       let i ← http1.lines.Scanner.taken s
-      ok ((found, i), { self with scanner := s, rows := a })
+      ok ((found, i), { self with scanner := s, rows := r })
 
 end fictionet_proto_http1

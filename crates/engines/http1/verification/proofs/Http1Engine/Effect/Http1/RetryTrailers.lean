@@ -92,7 +92,7 @@ termination_by t.count.val - i.val
 decreasing_by scalar_tac
 
 private theorem repeats_return (calls : TrailerCalls api) (h t : Headers)
-    (head tail : Names L) (good : NamesValid head) (indexed : tail.indexed = true)
+    (head tail : Names) (good : NamesValid head)
     (i : Usize) (valid : Bool) :
     ∃ b, http1.send.repeats_across_loop api k h.bytes h.rows h.count h.section head
       t.bytes t.rows t.count t.section tail i valid = ok b := by
@@ -107,16 +107,11 @@ private theorem repeats_return (calls : TrailerCalls api) (h t : Headers)
       simp only [http1.send.list_based, lift, send_same_spec, query, bind_ok]
       split <;> exact ⟨_, rfl⟩
     obtain ⟨_, check⟩ := check
-    have flag : ∃ b, Names.impl.repeated tail t i = ok b := by
-      simp only [Names.impl.repeated, indexed, ↓reduceIte, lift, core.slice.Slice.get,
-        core.slice.index.Usize.get, bind_ok]
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨_, flag⟩ := flag
     obtain ⟨j, inc, size⟩ := usize_add_ok i 1#usize (by scalar_tac)
-    have again := repeats_return calls h t head tail good indexed j
+    have again := repeats_return calls h t head tail good j
     cases h
     cases t
-    simp only [read, find, check, flag, lift, send_same_spec, bind_ok, inc]
+    simp only [read, find, check, repeated_eq, lift, send_same_spec, bind_ok, inc]
     repeat' split
     all_goals simp only [bind_ok]; exact again _
   · exact ⟨_, rfl⟩
@@ -146,12 +141,12 @@ private theorem checks_return (calls : TrailerCalls api) (t : Headers)
 termination_by t.count.val - i.val
 decreasing_by scalar_tac
 
-theorem trailers_return (calls : TrailerCalls api) {h t : Headers} {head tail : Names L}
+theorem trailers_return (calls : TrailerCalls api) {h t : Headers} {head tail : Names}
     (options : HeaderOptions h) (good : NamesValid head) (names : TrailerNames t)
-    (indexed : NamesValid tail) (request trace clock : Bool) :
+    (request trace clock : Bool) :
     ∃ b, http1.send.trailers_ok api k h head t tail (request, trace, clock) = ok b := by
   obtain ⟨_, fields⟩ := fields_return t names 0#usize true
-  obtain ⟨_, repeats⟩ := repeats_return api k calls h t head tail good indexed.1 0#usize true
+  obtain ⟨_, repeats⟩ := repeats_return api k calls h t head tail good 0#usize true
   obtain ⟨_, connections⟩ := connections_return api k (calls.specific k) h t options 0#usize true
   simp only [http1.send.trailers_ok, http1.send.fields_ok, http1.send.repeats_across,
     http1.send.connection_options_across, http1.send.connection_fields,

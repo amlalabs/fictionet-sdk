@@ -184,12 +184,6 @@ theorem cond_trailer_iff (nm vl : Slice U8) (first last : U16)
   generalize headerOnlyField (specBytes nm.val) = h
   cases a <;> cases b <;> cases c <;> cases d <;> cases k <;> cases h <;> simp
 
-/-- `set_row` at a row that exists. -/
-theorem set_row_spec (rows : Slice http1.lines.Row) (i : Usize) (row : http1.lines.Row)
-    (_h : i.val < rows.val.length) :
-    ∃ s, http1.lines.set_row rows i row = ok s ∧ s.val = rows.val.set i.val row :=
-  Http1BridgeLines.set_row_spec rows i row
-
 /-- The line `field` writes is the reference's `fieldLineOf`. -/
 theorem field_line (nm vl : Slice U8) :
     specBytes (nm.val ++ [58#u8, 32#u8] ++ vl.val) = fieldLineOf ⟨sb nm, sb vl⟩ := by
@@ -253,10 +247,10 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
         e.filled.val + L.length + 2 ≤ out.val.length → e.filled.val + L.length + 2 ≤ 4294967295 →
         (trailer = true → withinOk e L = true) →
         (trailer = false → L.length ≤ e.limits.max_field_line.val) →
-        ∃ (we w : Usize) (rows : Std.Array http1.lines.Row LINES),
+        ∃ (we w : Usize) (rows : http1.lines.Rows LINES),
           we.val = e.filled.val + L.length ∧ w.val = we.val + 2 ∧ r = .Ok () ∧
           o.val = overwrite out.val e.filled.val (L ++ [13#u8, 10#u8]) ∧
-          rows.val = e.rows.val.set e.count.val
+          rows.list.val = Http1BridgeLines.putList e.rows.list.val e.count.val
             { http1.lines.Row.EMPTY with
               start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we,
               name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
@@ -403,28 +397,29 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
         fun _ _ _ h => absurd h (by omega), fun _ _ _ _ h => absurd h (by simp),
         fun _ _ _ _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ _ _ h => absurd (h rfl) hline⟩
     -- the row
-    obtain ⟨s5, hset, hs5⟩ := set_row_spec (Array.to_slice e.rows) e.count
+    obtain ⟨t5, hset, ht5⟩ := Http1BridgeLines.put_spec e.rows e.count
       { http1.lines.Row.EMPTY with
         start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3,
         name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
         value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub w3 (Slice.len vl)),
         value_end := UScalar.cast .U32 w3, clean := true,
         known := Http1Bridge.Field.knownRef (sb nm) }
-      (by rw [to_slice_val, array_length]; omega)
+      (by have : LINES.val ≤ Usize.max := by scalar_tac
+          omega)
     have hrun : http1.encoder.Encoder.field inst e out nm vl =
         ok (.Ok (), { e with
           filled := w4, count := core.num.Usize.wrapping_add e.count 1#usize,
-          rows := Std.Array.from_slice e.rows s5 }, s4) := by
+          rows := t5 }, s4) := by
       unfold http1.encoder.Encoder.field; simp only [refuse_eq]
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
-        Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec, within_spec, hngt,
+        hset, Http1Bridge.Field.known_name_spec, within_spec, hngt,
         hlwe, hline]
     refine ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
       fun _ h => absurd h hcnt, fun _ _ h => absurd h (by omega),
       fun _ _ _ h => absurd h (by omega), fun _ _ _ _ h => absurd h (by simp),
       fun _ _ _ _ _ h => absurd h (by omega),
-      fun _ _ _ _ _ _ => ⟨w3, w4, Std.Array.from_slice e.rows s5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩
+      fun _ _ _ _ _ _ => ⟨w3, w4, t5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩
     · rw [hw3v]
       simp only [L, List.length_append, List.length_cons, List.length_nil]
       omega
@@ -443,8 +438,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       rw [show w3.val = e.filled.val + (nm.val ++ c2.val ++ vl.val).length by
         rw [hw3v, hc2]; simp only [List.length_append, List.length_cons, List.length_nil]; omega, k3]
       rfl
-    · rw [Std.Array.from_slice_val _ _ (by rw [hs5]; simp), hs5,
-        to_slice_val]
+    · exact ht5
   · have hcond := cond_trailer_iff nm vl first last hfirstv hlastv
     by_cases hok : fieldOk true ⟨sb nm, sb vl⟩ = true
     swap
@@ -553,14 +547,15 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
         fun _ _ _ h => absurd h (by omega), fun _ _ _ h => absurd h (by omega)⟩
     have hngt : w4.val ≤ 4294967295 := by rw [h4v]; omega
     -- the row
-    obtain ⟨s5, hset, hs5⟩ := set_row_spec (Array.to_slice e.rows) e.count
+    obtain ⟨t5, hset, ht5⟩ := Http1BridgeLines.put_spec e.rows e.count
       { http1.lines.Row.EMPTY with
         start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3,
         name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
         value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub w3 (Slice.len vl)),
         value_end := UScalar.cast .U32 w3, clean := true,
         known := Http1Bridge.Field.knownRef (sb nm) }
-      (by rw [to_slice_val, array_length]; omega)
+      (by have : LINES.val ≤ Usize.max := by scalar_tac
+          omega)
     -- the encoder's own limits (RFC 9110 2.3)
     have hLl2 : 2 ≤ L.length := by simp only [hLl]; omega
     have hwl : (core.num.Usize.wrapping_sub w3 e.filled).val = L.length := by
@@ -609,17 +604,17 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     have hrun : http1.encoder.Encoder.field inst e out nm vl =
         ok (.Ok (), { e with
           filled := w4, count := core.num.Usize.wrapping_add e.count 1#usize,
-          rows := Std.Array.from_slice e.rows s5 }, s4) := by
+          rows := t5 }, s4) := by
       unfold http1.encoder.Encoder.field; simp only [refuse_eq]
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
-        Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec, hwv, hwin, hngt,
+        hset, Http1Bridge.Field.known_name_spec, hwv, hwin, hngt,
         hlw, hlt]
     refine ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
       fun _ h => absurd h hcnt, fun _ _ h => absurd h (by omega),
       fun _ _ _ h => absurd h (by omega), fun _ _ _ _ _ h => absurd h (by simp [hwin]),
       fun _ _ _ _ h => absurd h (by simp),
-      fun _ _ _ _ _ _ => ⟨w3, w4, Std.Array.from_slice e.rows s5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩
+      fun _ _ _ _ _ _ => ⟨w3, w4, t5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩
     · rw [hw3v]
       simp only [L, List.length_append, List.length_cons, List.length_nil]
       omega
@@ -638,12 +633,10 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       rw [show w3.val = e.filled.val + (nm.val ++ c2.val ++ vl.val).length by
         rw [hw3v, hc2]; simp only [List.length_append, List.length_cons, List.length_nil]; omega, k3]
       rfl
-    · rw [Std.Array.from_slice_val _ _ (by rw [hs5]; simp), hs5,
-        to_slice_val]
+    · exact ht5
 
 #print axioms cond_head_iff
 #print axioms cond_trailer_iff
-#print axioms set_row_spec
 #print axioms field_line
 #print axioms line_within_spec
 #print axioms field_spec

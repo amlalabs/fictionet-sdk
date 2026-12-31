@@ -13,6 +13,7 @@
 //! on from where it stopped; nothing is looked at twice.
 
 use super::class::{FieldByte, NotCrLf, NotLf, NotSp, WordByte, at, part, scan, tail};
+use alloc::vec::Vec;
 use fictionet_codec::ascii::{Token, leading_short};
 
 /// One line of a section: where its octets are, and what the parser found
@@ -67,6 +68,44 @@ pub(super) fn row(rows: &[Row], index: usize) -> Row {
 pub(super) fn set_row(rows: &mut [Row], index: usize, row: Row) {
     if let Some(slot) = rows.get_mut(index) {
         *slot = row;
+    }
+}
+
+/// The rows of a head or of a trailer section, which has at most `LINES`
+/// lines. They take memory as lines come, and keep it for the next section.
+#[derive(Clone)]
+pub(super) struct Rows<const LINES: usize> {
+    list: Vec<Row>,
+}
+
+impl<const LINES: usize> Rows<LINES> {
+    pub(super) const fn new() -> Self {
+        Self { list: Vec::new() }
+    }
+
+    pub(super) fn all(&self) -> &[Row] {
+        &self.list
+    }
+
+    pub(super) fn all_mut(&mut self) -> &mut [Row] {
+        &mut self.list
+    }
+
+    /// Writes `row` at `index`, the number of rows the section has so far.
+    #[inline]
+    pub(super) fn put(&mut self, index: usize, row: Row) {
+        if index >= self.list.len() {
+            self.grow(index);
+        }
+        set_row(&mut self.list, index, row);
+    }
+
+    /// Makes a place for row `index`. It runs seldom: a section writes over
+    /// the rows of the ones before.
+    #[cold]
+    #[inline(never)]
+    fn grow(&mut self, index: usize) {
+        self.list.resize(index + 1, Row::EMPTY);
     }
 }
 
@@ -454,7 +493,7 @@ impl Scanner {
     fn close<const LINES: usize>(
         &mut self,
         bytes: &[u8],
-        rows: &mut [Row; LINES],
+        rows: &mut Rows<LINES>,
         bounds: &Bounds,
         lf: usize,
     ) -> Found {
@@ -524,12 +563,11 @@ impl Scanner {
         if !found.bare_cr & (first != b' ' as u16) & (first != b'\t' as u16) {
             self.proper = true;
         }
-        // The table holds every line a section within its limit can have;
-        // a section with more is over its limit.
+        // No section within its limit has more than `LINES` lines.
         if self.count >= LINES {
             return Found::TooLarge;
         }
-        set_row(rows, self.count, found);
+        rows.put(self.count, found);
         self.count = self.count.wrapping_add(1);
         Found::More
     }
@@ -539,7 +577,7 @@ impl Scanner {
     fn advance<const LINES: usize>(
         &mut self,
         bytes: &[u8],
-        rows: &mut [Row; LINES],
+        rows: &mut Rows<LINES>,
         bounds: &Bounds,
         end: usize,
     ) -> Found {
@@ -685,7 +723,7 @@ impl Scanner {
     pub(super) fn scan<const LINES: usize>(
         &mut self,
         bytes: &[u8],
-        rows: &mut [Row; LINES],
+        rows: &mut Rows<LINES>,
         bounds: &Bounds,
     ) -> Found {
         if matches!(self.phase, Phase::Plain) & (bytes.len() <= self.quiet(bounds)) {
@@ -712,7 +750,7 @@ impl Scanner {
     fn lines<const LINES: usize>(
         &mut self,
         bytes: &[u8],
-        rows: &mut [Row; LINES],
+        rows: &mut Rows<LINES>,
         bounds: &Bounds,
     ) -> Found {
         let mut found = Found::More;

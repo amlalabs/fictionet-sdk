@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 theorem scan {bytes} (lim : Limits H bd) (held : Scan H bd s rs)
     (run : s.scan bytes rs bd = ok (f, t, rt)) : After H bd f t rt := by

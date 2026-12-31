@@ -61,13 +61,13 @@ theorem finish_safe {writing r} (safe : EncoderSafe e writing)
   split at run
   · cases Result.ok_injective run; exact safe
   cases st : e.state <;> simp only [st, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
-    Bool.false_eq_true, Array.to_slice_mut] at run
+    Bool.false_eq_true, Http1BridgeLines.all_mut_eq] at run
   case Trailers =>
     have saved := safe.1 (.inr (.inr st))
     split at run
     · cases Result.ok_injective run; exact ⟨fun _ => saved, fun _ => safe.2 st⟩
     obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_iff.mp run
-    simp only [uncurry_apply_pair] at run
+    simp only [uncurry_apply_pair, Http1BridgeLines.all_eq, bind_ok] at run
     iterate 5 obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
     split at run
     · obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;>
@@ -112,7 +112,6 @@ theorem field_frame {r nm v} (run : Encoder.field api e out nm v = ok (r, next, 
   iterate 2 obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
   split at run
   · obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
-    simp only [Array.to_slice_mut, uncurry_apply_pair] at run
     obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
     cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩
   · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl, rfl⟩

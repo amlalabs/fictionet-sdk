@@ -30,7 +30,7 @@ theorem server_ok : ∃ d0, http1.decoder.Decoder.impl.server 256#usize 32#usize
     simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed, config]
     scalar_tac
   simp [this, Http1BridgeLines.scanner_new_eq, Http1DecoderBody.chunk_line_new_eq,
-    Http1DecoderBody.bounds_eq]
+    Http1DecoderBody.bounds_eq, http1.lines.Rows.new]
 
 theorem request_ok (d0 : http1.decoder.Decoder 256#usize 32#usize) :
     ∃ d, http1.decoder.Decoder.impl.request d0 = ok d := by

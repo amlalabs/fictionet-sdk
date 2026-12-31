@@ -48,9 +48,9 @@ theorem request_validation_iff_fields {h line room kind wait ctx}
     have step := all bytes method out back target first buf written data uri read meth view part started
       lines targetUri
   · refine (head_tests kK clean _ kind _ ?_).mp step
-    exact fun e _ good indexed => request_facts kK calls e good indexed
+    exact fun e _ good => request_facts kK calls e good
   · refine (head_tests kK clean _ kind _ ?_).mpr step
-    exact fun e _ good indexed => request_facts kK calls e good indexed
+    exact fun e _ good => request_facts kK calls e good
 
 theorem encode_request_iff_fields {h line room kind wait ctx}
     (refs : ∀ b, ∃ bytes, aR.as_ref b = ok bytes)

@@ -14,7 +14,7 @@ use super::head::{
     Asked, BodyKind, Limits, Section, bodiless, first_of, framing, host_ok, lines_of,
     written_section,
 };
-use super::lines::{Row, set_row};
+use super::lines::{Row, Rows};
 use super::send::{
     self, ClientSendCtx, Headers, Kept, Knowledge, Names, SendContext, ServerSendCtx, header_only,
 };
@@ -59,7 +59,7 @@ struct HeadFacts {
     has_clock: bool,
 }
 
-/// The encoder of one side of a connection. `LINES` is the number of field
+/// The encoder of one side of a connection. `LINES` is the most field
 /// lines a head or a trailer section can have.
 pub struct Encoder<K: Knowledge, const LINES: usize> {
     knowledge: K,
@@ -77,7 +77,7 @@ pub struct Encoder<K: Knowledge, const LINES: usize> {
     filled: usize,
     /// Field lines written so far.
     count: usize,
-    rows: [Row; LINES],
+    rows: Rows<LINES>,
     start_end: usize,
     /// The request-line of the request head being written, as `request_line`
     /// read it.
@@ -86,9 +86,9 @@ pub struct Encoder<K: Knowledge, const LINES: usize> {
     accepted: Kept,
     /// The names of the last head checked, which for a chunked message is
     /// the one kept.
-    head_names: Names<LINES>,
+    head_names: Names,
     /// The names of the trailer section being checked.
-    trailer_names: Names<LINES>,
+    trailer_names: Names,
     allow_content: bool,
     need_content: bool,
     saw_content: bool,
@@ -108,7 +108,7 @@ impl<K: Knowledge + Clone, const LINES: usize> Clone for Encoder<K, LINES> {
             status: self.status,
             filled: self.filled,
             count: self.count,
-            rows: self.rows,
+            rows: self.rows.clone(),
             start_end: self.start_end,
             line: self.line,
             accepted: self.accepted.clone(),
@@ -233,7 +233,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             status: 0,
             filled: 0,
             count: 0,
-            rows: [Row::EMPTY; LINES],
+            rows: Rows::new(),
             start_end: 0,
             line: None,
             accepted: Kept::empty(),
@@ -441,7 +441,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
                 line.value_end = end as u32;
                 line.clean = true;
                 line.known = known_name(name);
-                set_row(&mut self.rows, self.count, line);
+                self.rows.put(self.count, line);
                 self.count = self.count.wrapping_add(1);
                 self.filled = next;
                 Ok(())
@@ -548,9 +548,14 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         // `field` wrote each row as the decoder reads its line, so the
         // section is only the rows of each known field chained in order.
         // A head refused here chains the same when it is checked again.
-        let section = written_section(&mut self.rows, self.count);
+        let section = written_section(self.rows.all_mut(), self.count);
         let facts = {
-            let head = Headers::new(part(out, 0, self.filled), &self.rows, self.count, section);
+            let head = Headers::new(
+                part(out, 0, self.filled),
+                self.rows.all(),
+                self.count,
+                section,
+            );
             self.head_names.build(head);
             let facts = self.head_facts(head, &self.head_names, context, kind);
             if facts.valid & matches!(kind, BodyKind::Chunked) {
@@ -590,7 +595,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
     fn head_facts(
         &self,
         headers: Headers<'_>,
-        names: &Names<LINES>,
+        names: &Names,
         context: SendContext<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
@@ -603,7 +608,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
     fn request_facts(
         &self,
         h: Headers<'_>,
-        names: &Names<LINES>,
+        names: &Names,
         ctx: ClientSendCtx<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
@@ -631,7 +636,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
     fn response_facts(
         &self,
         h: Headers<'_>,
-        names: &Names<LINES>,
+        names: &Names,
         ctx: ServerSendCtx<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
@@ -746,8 +751,13 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             if out.len().saturating_sub(self.filled) < b"\r\n".len() {
                 return Err(Refused::Room);
             }
-            let section = written_section(&mut self.rows, self.count);
-            let trailers = Headers::new(part(out, 0, self.filled), &self.rows, self.count, section);
+            let section = written_section(self.rows.all_mut(), self.count);
+            let trailers = Headers::new(
+                part(out, 0, self.filled),
+                self.rows.all(),
+                self.count,
+                section,
+            );
             self.trailer_names.build(trailers);
             if !send::trailers_ok(
                 &self.knowledge,

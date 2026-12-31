@@ -85,7 +85,7 @@ theorem tr_shape : Shape (trLB server mt ml) := by
 /-- What `Scanner::tail` gives, on the model's fields: the line's start; its
 end, before a last CR that can still begin its CRLF; whether there is such a
 CR; whether the line holds a control character or a bare CR. -/
-theorem tail_spec {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
+theorem tail_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (hlim : s.phase = .cr → s.line + s.firstCr ≤ Usize.max) :
     ∃ tl, http1.lines.Scanner.tail st = ok tl ∧ tl.start.val = s.line ∧
       tl.pending = decide (s.phase = .cr ∧ s.bare = false) ∧
@@ -133,7 +133,7 @@ theorem length_le (s : MS) (hlp : s.line ≤ s.pos)
   · have := hcr (Or.inr hp); omega
 
 /-- `Scanner::over_at` on the scanner the model's state `s` stands for. -/
-theorem over_at_spec {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
+theorem over_at_spec {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (bd : http1.lines.Bounds)
     (startLine : Bool) (hpos : s.pos < Usize.max) (hlp : s.line ≤ s.pos)
     (hcr : (s.phase = .cr ∨ s.phase = .bare) → s.line + s.firstCr < s.pos) :
@@ -428,13 +428,13 @@ theorem seg_take (bytes : Slice U8) (p a b : Nat) (hab : a ≤ b) (hbp : b ≤ p
 
 /-- Row `i` of the table the scanner keeps, after it looked at octets whose
 finished lines are `ls`: where line `i` is, its octets, and its flags. -/
-theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.lines.Row L)
+theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : http1.lines.Rows L)
     (s : MS) (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
     (ls : List Bytes) (X : Bytes) (hq : (sb bytes).take s.pos = joinLines ls ++ X)
     (hpos : s.pos ≤ bytes.val.length)
     (hrows : s.rows = (placed (trLB server mt ml) ls).2.map (fun p => rowM p.1 p.2))
     (i : Nat) (hi : i < ls.length) :
-    ∃ row, (Array.to_slice rows).val[i]? = some row ∧ row.start.val = off ls i ∧
+    ∃ row, rows.list.deref.val[i]? = some row ∧ row.start.val = off ls i ∧
       row.end.val = off ls i + ls[i].length ∧
       Http1Bridge.Field.seg bytes.val row.start.val row.end.val = ls[i] ∧
       row.clean = ls[i].all Http1Bridge.fieldByte ∧ row.bare_cr = ls[i].contains bCR := by
@@ -454,7 +454,7 @@ theorem row_line {L : Usize} (st : http1.lines.Scanner) (rows : Std.Array http1.
   obtain ⟨h1, h2, h3, h4, -⟩ := hR
   have hlo : off ls i < 4294967296 := by omega
   have hle : off ls i + ls[i].length < 4294967296 := by omega
-  refine ⟨rows.val[i]'hix, by simp [Array.to_slice], ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨rows.list.val[i]'hix, by simp, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h1]; simp [rowM, Nat.mod_eq_of_lt hlo]
   · rw [h2]; simp [rowM, Nat.mod_eq_of_lt hle]
   · rw [h1, h2]

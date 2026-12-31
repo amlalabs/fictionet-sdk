@@ -99,7 +99,7 @@ theorem run_resp_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hC : S
           ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum + q.length =
             w.length - ah.length ∧
           ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
-            ResponseHeadReads ch bytes s.response (Array.to_slice s.rows) sl fs kind ∧
+            ResponseHeadReads ch bytes s.response s.rows.list.deref sl fs kind ∧
             s.fields.val = fs.length) ∧
       ((∃ sl fs kind ah, ClientHead lim ch (sb m) w sl fs kind ah) →
         ∃ i o, FirstAnswer outs i o ∧ o.event = some .ResponseHead) ∧
@@ -306,7 +306,7 @@ theorem run_response_head_segments {HEAD LINES : Usize} (lim : Limits) (ch : Cho
       ∃ sl fs kind ah, ClientHead lim ch (sb m) w sl fs kind ah ∧
         ((outs.take (i + 1)).map (fun e => Http1DecoderRun.took e.2.1)).sum = w.length - ah.length ∧
         ∀ xs : Slice U8, xs.val = x → ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧
-          ResponseHeadReads ch bytes s.response (Array.to_slice s.rows) sl fs kind ∧
+          ResponseHeadReads ch bytes s.response s.rows.list.deref sl fs kind ∧
           s.fields.val = fs.length) ∧
     ((∃ sl fs kind ah, ClientHead lim ch (sb m) w sl fs kind ah) →
       ∃ i o, FirstAnswer outs i o ∧ o.event = some .ResponseHead) ∧

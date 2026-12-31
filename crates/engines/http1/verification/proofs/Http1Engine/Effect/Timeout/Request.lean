@@ -44,7 +44,8 @@ theorem request_receipt (clean : Delivers s.read) (free : s.user.len.val + 6 ≤
         subst mode
         simpa [Delivers] using spec.discard_eq
     have frame : s2.write = s.write ∧ s2.now = s.now ∧ s2.user = s.user := by
-      cases (expose_request_fields_iff ..).mp expose <;> subst s2 <;> exact ⟨f.write, f.now, user⟩
+      obtain ⟨_, rfl⟩ := hide_host_kept aR aM cB hH kK cC expose
+      exact ⟨f.write, f.now, user⟩
     rw [active_eq, ok.injEq] at act
     subst s3
     have g := emit_frame aR aM cB hH kK cC emit

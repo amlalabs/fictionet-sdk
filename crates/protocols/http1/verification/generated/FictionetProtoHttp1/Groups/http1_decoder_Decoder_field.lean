@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_decoder_Field
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
+public import FictionetProtoHttp1.Groups.http1_lines_Rows_all
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +33,7 @@ def http1.decoder.Decoder.field
   if index >= self.fields
   then ok none
   else
-    let s ← lift (Array.to_slice self.rows)
+    let s ← http1.lines.Rows.all self.rows
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         http1.lines.Row) s index

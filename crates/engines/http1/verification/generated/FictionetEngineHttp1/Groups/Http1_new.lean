@@ -77,7 +77,6 @@ def Http1.new
       let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
       let q ← fictionet_core.queue.Queue.new (Wire B) WIRE
       let q1 ← fictionet_core.queue.Queue.new (Event B) USER
-      let a := Array.repeat LINES 0#usize
       ok (some
         {
           config,
@@ -104,8 +103,7 @@ def Http1.new
           segment := none,
           carry := none,
           head_at := 0#usize,
-          field_rows := a,
-          visible_fields := none,
+          hidden_field := none,
           below := Below.Open,
           overrun := false,
           connection := { live := true, peer_ended := false, peer11 := false },

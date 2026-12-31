@@ -20,7 +20,7 @@ def Ready (d : Decoder H L) : Prop :=
 
 def Report (d : Decoder H L) (ev : Option Event) : Prop :=
   ev = some .RequestHead ∨ (∃ err, ev = some (.RejectedHead err)) →
-    Packed d.rows.val d.fields.val H.val
+    Packed d.rows.list.val d.fields.val H.val
 
 /-- A body outside the chunked reader. One with a length still has octets
 to come. -/
@@ -45,26 +45,25 @@ theorem enter {kind out} (run : d.enter kind out = ok (next, st)) :
   exact more
 
 theorem done {rest f out} (lim : Limits H d.head_bounds)
-    (raw : Raw d.rows.val d.scanner.count.val H.val)
+    (raw : Raw d.rows.list.val d.scanner.count.val H.val)
     (run : d.request_done rest f out = ok (next, st)) :
-    next.state ≠ .Head ∧ Packed next.rows.val next.fields.val H.val := by
+    next.state ≠ .Head ∧ Packed next.rows.list.val next.fields.val H.val := by
   unfold Decoder.request_done at run
   obtain ⟨ext, _, run⟩ := bind_eq_ok.mp run
   refine (bind_eq_ok.mp run).elim fun res pair => ?_
   obtain ⟨rh, rows, verdict⟩ := res
   obtain ⟨read, run⟩ := pair
-  have packed : Packed rows.val d.scanner.count.val H.val := by
-    cases f <;> simp only [lift, bind_ok, Array.to_slice_mut] at read
+  have packed : Packed rows.list.val d.scanner.count.val H.val := by
+    cases f <;> simp only [lift, bind_ok, Http1BridgeLines.all_mut_eq] at read
     all_goals obtain ⟨_, _, read⟩ := bind_eq_ok.mp read
     all_goals try cases ok_eq_ok.mp read; exact raw.packed
     all_goals
       refine (bind_eq_ok.mp read).elim fun result pair => ?_
       obtain ⟨v, rs, r⟩ := result
       obtain ⟨step, read⟩ := pair
-      have post := request lim (s := d.scanner) (rows := Array.to_slice d.rows) (by simpa) step
+      have post := request lim (s := d.scanner) (rows := d.rows.list.deref) (by simpa) step
       simp only [uncurry_apply_pair] at read
       cases ok_eq_ok.mp read
-      rw [Array.from_slice_val _ _ (by rw [post.1]; simp)]
       exact post.2
   simp only [uncurry_apply_pair] at run
   cases verdict

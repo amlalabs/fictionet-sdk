@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 /-- Reading words in the start line leaves the scanner's row positions alone. -/
 theorem words {bytes upto} (run : s.words bytes upto = ok t) :

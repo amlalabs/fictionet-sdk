@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 namespace Http1EnginePorts.Offer
 
-variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Array Row L} {f : Found}
+variable {H L : Usize} {bd : Bounds} {s t : Scanner} {rs rt : Rows L} {f : Found}
 
 /-- Endpoints between successive lines leave at least one byte for each
 separator. The scanner clears the old value span when it stores a line. -/
@@ -29,18 +29,20 @@ theorem Raw.more {rows : List Row} {n lo hi : Nat} (raw : Raw rows n lo)
   exact { len := raw.len, size := raw.size.trans le, placed := ⟨pos, endPos.trans le, lines⟩ }
 
 theorem Raw.store {rows : List Row} {n lo hi : Nat} {row : Row}
-    (raw : Raw rows n lo) (room : n < rows.length) (start : row.start.val = lo)
+    (raw : Raw rows n lo) (start : row.start.val = lo)
     (order : lo ≤ row.end.val) (stop : row.end.val < hi) (empty : row.value_end.val = 0) :
-    Raw (rows.set n row) (n+1) hi := by
+    Raw (Http1BridgeLines.putList rows n row) (n+1) hi := by
   obtain ⟨pos, endPos, lines⟩ := raw.placed
   have := raw.size
-  refine { len := by simpa, size := by omega, placed := ⟨fun i => if i ≤ n then pos i else hi, by simp, ?_⟩ }
+  refine { len := Http1BridgeLines.putList_inside .., size := by omega,
+           placed := ⟨fun i => if i ≤ n then pos i else hi, by simp, ?_⟩ }
   intro i inside
   by_cases last : i = n
   · subst i
-    simp [List.getElem?_set_self room, start, endPos, order, stop, empty]
+    exact ⟨row, Http1BridgeLines.putList_last ..,
+      by simpa [start, order, empty] using ⟨endPos, stop⟩⟩
   obtain ⟨r, atRow, fits⟩ := lines i (by omega)
-  exact ⟨r, by simpa [List.getElem?_set, Ne.symm last],
+  exact ⟨r, Http1BridgeLines.putList_kept (by omega) atRow,
     by simpa [show i ≤ n by omega, show i+1 ≤ n by omega]⟩
 
 /-- Head capacity includes the ignored empty line, start line and lookahead. -/
@@ -52,16 +54,16 @@ structure Limits (H : Usize) (bd : Bounds) : Prop where
   whole : bd.whole = false
   counts : bd.counts_end = true
 
-structure Scan (H : Usize) (bd : Bounds) (s : Scanner) (rs : Array Row L) : Prop where
-  raw : Raw rs.val s.count.val s.line.val
+structure Scan (H : Usize) (bd : Bounds) (s : Scanner) (rs : Rows L) : Prop where
+  raw : Raw rs.list.val s.count.val s.line.val
   cap : s.line.val ≤ H.val
   cursor : s.line.val ≤ s.at.val
   cr : s.phase = .Cr ∨ s.phase = .Bare → s.line.val < s.at.val
   first : s.started = false → s.line.val ≤ 2 * s.empties.val ∧ s.empties.val ≤ 1
   base : s.started = true → s.section.val ≤ bd.max_method.val + bd.max_target.val + 15
 
-def After (H : Usize) (bd : Bounds) (f : Found) (s : Scanner) (rs : Array Row L) : Prop :=
-  Raw rs.val s.count.val H.val ∧ (f = .More → Scan H bd s rs)
+def After (H : Usize) (bd : Bounds) (f : Found) (s : Scanner) (rs : Rows L) : Prop :=
+  Raw rs.list.val s.count.val H.val ∧ (f = .More → Scan H bd s rs)
 
 theorem Scan.after (h : Scan H bd s rs) : After H bd f s rs :=
   ⟨h.raw.more h.cap, fun _ => h⟩

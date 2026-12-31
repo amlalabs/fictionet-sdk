@@ -1,5 +1,5 @@
 import Http1Engine.PublicReturns
-import Http1Engine.Effect.Returns.Expose
+import Http1Engine.Effect.Returns.HideHost
 import Http1Engine.Effect.Returns.DecoderEnd
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -42,7 +42,7 @@ private theorem after_fields (held : RetryQueues s) (space : s.parked.val < Usiz
     (read : ∀ b, Returns (aR.as_ref b)) (absolute empty modern : Bool) (number : U64)
     (mode : Result Read) (ready : Returns mode) :
     Returns (do
-      let shown ← rules.Http1.expose_request_fields aR aM cB hH kK cC s absolute
+      let shown ← rules.Http1.hide_host aR aM cB hH kK cC s absolute
       let r ← mode
       let active ← rules.Http1.active aR aM cB hH kK cC { shown with
         read := r,
@@ -50,7 +50,7 @@ private theorem after_fields (held : RetryQueues s) (space : s.parked.val < Usiz
       let mid ← rules.Http1.emit aR aM cB hH kK cC active (.RequestHead number)
       if empty then rules.Http1.emit aR aM cB hH kK cC mid (.EndMessage number 0#usize)
       else ok mid) := by
-  obtain ⟨_, visible, park, queue⟩ := expose_returns aR aM cB hH kK cC held read absolute
+  obtain ⟨_, visible, park, queue⟩ := hide_host_returns aR aM cB hH kK cC held read absolute
   obtain ⟨_, set⟩ := ready
   rw [visible, bind_ok, set, bind_ok, active_eq, bind_ok]
   apply head_events aR aM cB hH kK cC
@@ -60,7 +60,7 @@ private theorem after_fields (held : RetryQueues s) (space : s.parked.val < Usiz
 theorem server_head_returns (held : RetryQueues s) (fit : PendingFits s.rules)
     (free : s.parked.val < Usize.max)
     (space : s.rules.stop_requests = false → s.rules.errors.val < Usize.max ∧ s.rules.last.val < Usize.max)
-    (packed : Offer.Packed s.decoder.rows.val s.decoder.fields.val HEAD.val)
+    (packed : Offer.Packed s.decoder.rows.list.val s.decoder.fields.val HEAD.val)
     (read : ∀ b, Returns (aR.as_ref b)) :
     Returns (rules.Http1.server_head aR aM cB hH kK cC s) := by
   obtain ⟨bytes, octets⟩ := octets_returns aR aM cB hH kK cC s read

@@ -46,7 +46,7 @@ structure PostHeadReadback {HEAD LINES : Usize}
   consumed : answer.consumed.val = 48
   kind : d'.request.kind = .Length 5#u64
   octets : http1.decoder.Decoder.octets d' seg = ok bytes
-  parsed : RequestHeadReads serverChoices bytes d'.request (Array.to_slice d'.rows)
+  parsed : RequestHeadReads serverChoices bytes d'.request d'.rows.list.deref
     postLine postFields (.length 5)
   fieldCount : d'.fields.val = postFields.length
 

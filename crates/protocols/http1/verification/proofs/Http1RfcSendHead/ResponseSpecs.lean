@@ -20,8 +20,8 @@ theorem headers_new_eq (bytes : Slice U8) (rows : Slice http1.lines.Row) (count 
 theorem headers_lines_eq (h : http1.send.Headers) (known : U8) :
     http1.send.Headers.lines h known = http1.head.lines_of h.section known := rfl
 
-theorem response_head_true {L : Usize} (inst : http1.send.Knowledge K) (k : K)
-    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names L)
+theorem response_head_true (inst : http1.send.Knowledge K) (k : K)
+    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names)
     (v : http1.start.Version) (s : U16) (kind : http1.head.BodyKind)
     (h : http1.send.response_head inst k ctx hd names (v, s) kind = ok true) :
     http1.send.fields_ok hd = ok true ∧ http1.send.repeats inst k hd names = ok true ∧
@@ -163,8 +163,8 @@ theorem response_connection_empty_sec (inst : http1.send.Knowledge K) (k : K)
 
 /-- When a head passes the other checks, `send::response_head` answers what the
 check of its connection answers. -/
-theorem response_head_connection {L : Usize} (inst : http1.send.Knowledge K) (k : K)
-    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names L)
+theorem response_head_connection (inst : http1.send.Knowledge K) (k : K)
+    (ctx : http1.send.ServerSendCtx) (hd : http1.send.Headers) (names : http1.send.Names)
     (v : http1.start.Version) (s : U16) (kind : http1.head.BodyKind)
     (hv : v = http1.start.Version.HTTP_11)
     (hver : 200 ≤ s.val ∨ http1.start.Version.at_least_11 ctx.request_version = ok true)

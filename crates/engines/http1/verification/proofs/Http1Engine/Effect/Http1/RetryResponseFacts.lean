@@ -97,8 +97,7 @@ def ResponseTests (e : Encoder K L) (h : Headers) (ctx : http1.send.ServerSendCt
 
 variable {ctx : http1.send.ServerSendCtx} {kind : http1.head.BodyKind}
 
-private theorem response_head (calls : Queries api) (e : Encoder K L)
-    (indexed : e.head_names.indexed = true) :
+private theorem response_head (calls : Queries api) (e : Encoder K L) :
     (∃ b, http1.send.response_head api e.knowledge ctx h e.head_names (e.version, e.status) kind =
       ok b) ↔ ResponseTests api e h ctx := by
   obtain ⟨_, datesEq⟩ := response_dates ctx h e.status
@@ -131,7 +130,7 @@ private theorem response_head (calls : Queries api) (e : Encoder K L)
     rename_i version
     obtain ⟨_, fields, check⟩ := checks _ _ _ ver ten req version
     have repeated : ∃ b, http1.send.repeats api e.knowledge h e.head_names = ok b :=
-      repeats api calls e.knowledge h indexed _ _
+      repeats api calls e.knowledge h _ _ _
     obtain ⟨_, rep⟩ := repeated
     rw [fields, bind_ok, rep, bind_ok]
     split
@@ -150,14 +149,14 @@ private theorem response_head (calls : Queries api) (e : Encoder K L)
     exact ⟨_, rfl⟩
 
 theorem response_facts (calls : Queries api) (e : Encoder K L)
-    (good : Prepared h) (indexed : e.head_names.indexed = true) :
+    (good : Prepared h) :
     (∃ facts, Encoder.head_facts api e h e.head_names (.Response ctx) kind = ok facts) ↔
       ResponseTests api e h ctx := by
   obtain ⟨_, _, chain⟩ := good
   obtain ⟨a, asked⟩ := Http1Rfc.SendContinue.asked_ok ctx.method
   obtain ⟨_, checked⟩ := response_ok api chain e a kind
   simp only [Encoder.head_facts, response_facts_eq, asked, checked, bind_ok]
-  rw [← response_head api (kind := kind) calls e indexed]
+  rw [← response_head api (kind := kind) calls e]
   constructor
   · rintro ⟨_, run⟩
     obtain ⟨_, call, _⟩ := bind_eq_ok.mp run

@@ -28,10 +28,10 @@ inductive DecodedOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | rejHead (err : fictionet_proto_http1.http1.head.RequestError)
       (hev : ev = .RejectedHead err)
       (h : rules.Http1.server_rejected aR aM cB hH kK cC
-        { s with head_at := base, visible_fields := none } err = ok s')
+        { s with head_at := base, hidden_field := none } err = ok s')
   | respHead (hev : ev = .ResponseHead)
       (h : rules.Http1.response_head aR aM cB hH kK cC
-        { s with head_at := base, visible_fields := none } = ok s')
+        { s with head_at := base, hidden_field := none } = ok s')
   | rejResp (framing : Option fictionet_proto_http1.http1.head.FramingError)
       (hev : ev = .RejectedResponse framing)
       (h : rules.Http1.client_rejected aR aM cB hH kK cC s framing = ok s')
@@ -46,9 +46,9 @@ inductive DecodedOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hnb : ∀ rd, s.read ≠ .Body rd) (eq : s' = s)
   | endBody (hev : ev = .EndBody) (rd : Receiving) (hrd : s.read = .Body rd)
       (h : rules.Http1.receive_end aR aM cB hH kK cC
-        { s with head_at := base, visible_fields := none } rd = ok s')
+        { s with head_at := base, hidden_field := none } rd = ok s')
   | endOther (hev : ev = .EndBody) (hnb : ∀ rd, s.read ≠ .Body rd)
-      (eq : s' = { s with head_at := base, visible_fields := none })
+      (eq : s' = { s with head_at := base, hidden_field := none })
   | brokenBody (err : fictionet_proto_http1.http1.head.RequestError)
       (hev : ev = .BrokenBody err) (rd : Receiving) (hrd : s.read = .Body rd)
       (h : rules.Http1.body_failure aR aM cB hH kK cC s rd err = ok s')
@@ -142,7 +142,8 @@ theorem decoded_req_head_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
 theorem decoded_rej_head_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (err : fictionet_proto_http1.http1.head.RequestError) (at0 : Usize)
     (h : rules.Http1.decoded aR aM cB hH kK cC s (.RejectedHead err) at0 = ok s') :
-    rules.Http1.server_rejected aR aM cB hH kK cC { s with head_at := at0, visible_fields := none } err = ok s' := by
+    rules.Http1.server_rejected aR aM cB hH kK cC
+      { s with head_at := at0, hidden_field := none } err = ok s' := by
   match decoded_effect aR aM cB hH kK cC s s' (.RejectedHead err) at0 h with
   | .rejHead _ hc h1 => cases hc; exact h1
   | .reqHead hc _ | .respHead hc _ | .rejResp _ hc _ | .contentBody _ hc .. | .contentOther _ hc ..
@@ -150,7 +151,8 @@ theorem decoded_rej_head_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
 
 theorem decoded_resp_head_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (at0 : Usize)
     (h : rules.Http1.decoded aR aM cB hH kK cC s .ResponseHead at0 = ok s') :
-    rules.Http1.response_head aR aM cB hH kK cC { s with head_at := at0, visible_fields := none } = ok s' := by
+    rules.Http1.response_head aR aM cB hH kK cC
+      { s with head_at := at0, hidden_field := none } = ok s' := by
   match decoded_effect aR aM cB hH kK cC s s' .ResponseHead at0 h with
   | .respHead _ h1 => exact h1
   | .reqHead hc _ | .rejHead _ hc _ | .rejResp _ hc _ | .contentBody _ hc .. | .contentOther _ hc ..
@@ -184,7 +186,7 @@ theorem decoded_end_body_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
     (h : rules.Http1.decoded aR aM cB hH kK cC s .EndBody at0 = ok s') :
     ∃ s_act tr,
       rules.Http1.active aR aM cB hH kK cC
-        { s with head_at := at0, visible_fields := none } = ok s_act ∧
+        { s with head_at := at0, hidden_field := none } = ok s_act ∧
       rules.Http1.finish_receive aR aM cB hH kK cC s_act rd tr = ok s' := by
   match decoded_effect aR aM cB hH kK cC s s' .EndBody at0 h with
   | .endBody _ rd' hrd' h1 =>
@@ -228,7 +230,7 @@ theorem decoded_broken_body_client_effect (s s' : Http1 B H K C HEAD LINES PENDI
 theorem decoded_nonbody_end_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnd : s.read = .Ended) (at0 : Usize)
     (h : rules.Http1.decoded aR aM cB hH kK cC s .EndBody at0 = ok s') :
-    s' = { s with head_at := at0, visible_fields := none } := by
+    s' = { s with head_at := at0, hidden_field := none } := by
   match decoded_effect aR aM cB hH kK cC s s' .EndBody at0 h with
   | .endOther _ _ eq => exact eq
   | .endBody _ rd hrd _ => rw [hnd] at hrd; cases hrd
@@ -238,7 +240,7 @@ theorem decoded_nonbody_end_effect (s s' : Http1 B H K C HEAD LINES PENDING USER
 theorem decoded_nonbody_client_end_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnb : ∀ rd, s.read ≠ .Body rd) (at0 : Usize)
     (h : rules.Http1.decoded aR aM cB hH kK cC s .EndBody at0 = ok s') :
-    s' = { s with head_at := at0, visible_fields := none } := by
+    s' = { s with head_at := at0, hidden_field := none } := by
   match decoded_effect aR aM cB hH kK cC s s' .EndBody at0 h with
   | .endOther _ _ eq => exact eq
   | .endBody _ rd hrd _ => exact absurd hrd (hnb rd)

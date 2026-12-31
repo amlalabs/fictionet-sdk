@@ -14,7 +14,7 @@ import Http1Engine.Effect.Http1.FinishClosure
 import Http1Engine.Effect.Http1.HandOver
 import Http1Engine.Effect.Http1.Insert
 import Http1Engine.Effect.Http1.DropOldest
-import Http1Engine.Effect.Http1.ExposeRequestFields
+import Http1Engine.Effect.Http1.HideHost
 import Http1Engine.Effect.Http1.StartRequestBody
 import Http1Engine.Effect.Http1.MayCloseLocally
 import Http1Engine.Effect.Http1.Octets

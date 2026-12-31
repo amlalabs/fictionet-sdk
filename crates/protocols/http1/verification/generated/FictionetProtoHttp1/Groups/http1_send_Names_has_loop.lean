@@ -8,7 +8,6 @@ public import FictionetProtoHttp1.Groups.http1_send_entry
 public import FictionetProtoHttp1.Groups.http1_send_bucket_of
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
-public import FictionetProtoHttp1.Groups.http1_send_Headers_count_of_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,14 +25,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::has]: loop 0:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names}::has]: loop 0:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.send.Names.has_loop
-  {LINES : Std.Usize} (a : Array Std.U32 LINES) (s : Slice Std.U8)
-  (s1 : Slice http1.lines.Row) (i : Std.Usize) (s2 : http1.head.Section)
-  («name» : Slice Std.U8) (next : Std.Usize) (found : Bool) :
+  (v : alloc.vec.Vec Std.U32) (s : Slice Std.U8) (s1 : Slice http1.lines.Row)
+  (i : Std.Usize) (s2 : http1.head.Section) («name» : Slice Std.U8)
+  (next : Std.Usize) (found : Bool) :
   Result Bool
   := do
   if (next != 0#usize) && (¬ found)
@@ -43,31 +42,27 @@ def http1.send.Names.has_loop
       http1.send.Headers.name
         { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let found1 ← http1.send.same s3 «name»
-    let s4 ← lift (Array.to_slice a)
+    let s4 := alloc.vec.Vec.deref v
     let next1 ← http1.send.entry s4 i1
-    http1.send.Names.has_loop a s s1 i s2 «name» next1 found1
+    http1.send.Names.has_loop v s s1 i s2 «name» next1 found1
   else ok found
 partial_fixpoint
 
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names<LINES>}::has]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Names}::has]:
     Source: 'crates/protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Names.has
-  {LINES : Std.Usize} (self : http1.send.Names LINES) (h : http1.send.Headers)
-  («name» : Slice Std.U8) :
+  (self : http1.send.Names) (h : http1.send.Headers) («name» : Slice Std.U8)
+  :
   Result Bool
   := do
-  if self.indexed
-  then
-    if self.count = 0#usize
-    then ok false
-    else
-      let bucket ← http1.send.bucket_of «name» self.count
-      let s ← lift (Array.to_slice self.buckets)
-      let next ← http1.send.entry s bucket
-      http1.send.Names.has_loop self.chain h.bytes h.rows h.count h.section
-        «name» next false
-  else let i ← http1.send.Headers.count_of h «name»
-       ok (i != 0#usize)
+  if self.count = 0#usize
+  then ok false
+  else
+    let bucket ← http1.send.bucket_of «name» self.count
+    let s := alloc.vec.Vec.deref self.buckets
+    let next ← http1.send.entry s bucket
+    http1.send.Names.has_loop self.chain h.bytes h.rows h.count h.section
+      «name» next false
 
 end fictionet_proto_http1

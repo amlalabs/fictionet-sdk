@@ -29,7 +29,7 @@ theorem client_ok : ∃ d0, http1.decoder.Decoder.client 256#usize 64#usize conf
     scalar_tac
   obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec config.limits
   simp [this, hr, Http1BridgeLines.scanner_new_eq, Http1DecoderBody.chunk_line_new_eq,
-    Http1DecoderBody.bounds_eq]
+    Http1DecoderBody.bounds_eq, http1.lines.Rows.new]
 
 /-- The request method `GET`. -/
 def getM : Slice U8 := Slice.from [71#u8, 69#u8, 84#u8] (by scalar_tac)
