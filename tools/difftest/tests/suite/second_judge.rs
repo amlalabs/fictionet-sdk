@@ -300,12 +300,14 @@ fn segment(at: u32, flags: u8, octets: u32) -> wire::Segment {
 }
 
 /// What the judge says of a host with `fault` and the socket options `tcp` that
-/// gets `segments`, and after each `polls` polls 50 ms apart.
+/// gets `segments`, and after each `polls` polls 50 ms apart. Its program closes
+/// before the segment of the number `close`.
 fn scripted<F: planted::Fault + 'static>(
     name: &str,
     fault: F,
     tcp: TcpOptions,
     polls: u32,
+    close: Option<usize>,
     segments: Vec<wire::Segment>,
 ) -> Report {
     const PORTS: (u16, u16) = (40_000, 24_000);
@@ -327,7 +329,10 @@ fn scripted<F: planted::Fault + 'static>(
     host.poll(now, &mut Vec::new());
     host.receive(wire::build_arp_reply(macs.0, peer, macs.1, subject));
     let mut their_next = 0;
-    for segment in segments {
+    for (index, segment) in segments.into_iter().enumerate() {
+        if close == Some(index) {
+            host.tcp_close(socket);
+        }
         let segment = wire::Segment {
             sport: PORTS.0,
             dport: PORTS.1,
@@ -371,7 +376,7 @@ fn fin_past_edge<F: planted::Fault + 'static>(fault: F) -> Report {
     let mut tcp = subject_host(1).tcp;
     tcp.rx_bytes = 4096;
     // Longer than an ACK is delayed.
-    scripted("fin-past-edge", fault, tcp, 20, segments)
+    scripted("fin-past-edge", fault, tcp, 20, None, segments)
 }
 
 #[test]
@@ -414,11 +419,11 @@ fn a_pace_without_its_ack_is_refused() {
     };
     let mut tcp = subject_host(1).tcp;
     tcp.timestamps = true;
-    let said = scripted("pace-no-ack", Sound, tcp, 2, segments());
+    let said = scripted("pace-no-ack", Sound, tcp, 2, None, segments());
     assert_eq!(said.ran, Ran::Passed, "{}", said.text);
     let pace = "read with: Answers to unacceptable segments are paced per connection (";
     assert!(said.text.contains(pace), "{}", said.text);
-    let said = scripted("pace-no-ack", Mute, tcp, 2, segments());
+    let said = scripted("pace-no-ack", Mute, tcp, 2, None, segments());
     assert_eq!(said.ran, Ran::Failed, "{}", said.text);
     let why = "no ACK for a segment with an old timestamp";
     assert!(said.text.contains(why), "{}", said.text);
@@ -456,9 +461,9 @@ fn a_missing_ack_is_refused() {
             ]
         };
         let tcp = subject_host(1).tcp;
-        let said = scripted("missing-ack", Sound, tcp, 20, segments());
+        let said = scripted("missing-ack", Sound, tcp, 20, None, segments());
         assert_eq!(said.ran, Ran::Passed, "{what}: {}", said.text);
-        let said = scripted("missing-ack", Mute, tcp, 20, segments());
+        let said = scripted("missing-ack", Mute, tcp, 20, None, segments());
         if said.ran == Ran::Passed {
             passed.push(what);
         } else {
@@ -467,6 +472,48 @@ fn a_missing_ack_is_refused() {
         }
     }
     assert!(passed.is_empty(), "passed without an ACK: {passed:?}");
+}
+
+/// Sends so many TCP segments, and then no more.
+struct First(usize);
+
+impl planted::Fault for First {
+    fn says(&mut self, sent: &mut Vec<Vec<u8>>) {
+        sent.retain(|f| {
+            let goes = planted::tcp(f).is_none() || self.0 > 0;
+            self.0 -= usize::from(goes && planted::tcp(f).is_some());
+            goes
+        });
+    }
+}
+
+/// In TIME-WAIT a SYN is not one of the segments that the entry on the pace has
+/// go without an answer, though an ACK went 100 ms before it.
+/// The SYN is that of a SYN,ACK: one alone may open a new connection, and the
+/// judge does not read that.
+#[test]
+fn a_syn_in_time_wait_is_not_paced() {
+    let mut fin = segment(1, flag::ACK | flag::FIN, 0);
+    fin.ack = 1;
+    let segments = || {
+        vec![
+            segment(0, flag::SYN, 0),
+            segment(1, flag::ACK, 0),
+            segment(1, flag::ACK, 0),
+            fin.clone(),
+            segment(0, flag::ACK, 0),
+            segment(0, flag::SYN | flag::ACK, 0),
+        ]
+    };
+    let tcp = subject_host(1).tcp;
+    let said = scripted("time-wait-syn", Sound, tcp, 2, Some(2), segments());
+    assert_eq!(said.ran, Ran::Passed, "{}", said.text);
+    // Its SYN,ACK, its FIN, the ACK of the peer's and that of the empty segment.
+    let said = scripted("time-wait-syn", First(4), tcp, 2, Some(2), segments());
+    assert_eq!(said.ran, Ran::Failed, "{}", said.text);
+    let why = "no ACK for a segment that is not acceptable";
+    assert!(said.text.contains(why), "{}", said.text);
+    assert!(said.text.contains("State.timeWait"), "{}", said.text);
 }
 
 /// A run of the difftest.
