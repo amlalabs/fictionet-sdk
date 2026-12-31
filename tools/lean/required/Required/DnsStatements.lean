@@ -765,7 +765,7 @@ DnsEngine.Lemmas.Responder.Echoed 12200425607836978137
 DnsEngine.Lemmas.Responder.Lookup 5926273733471723987
 DnsEngine.Lemmas.Responder.Lookup.Frame.Stage 1278549585359026772
 DnsEngine.Lemmas.Responder.Lookup.Start 15301214195220547740
-DnsEngine.Lemmas.Responder.Store.Inv 11340224520276128464
+DnsEngine.Lemmas.Responder.Store.Inv 2360720057415909501
 DnsEngine.Lemmas.Responder.Store.ZoneShare 2003159105675565682
 DnsEngine.Record.Build 12020511566234948432
 DnsEngine.Record.Responder.Arena 11832262712919782746
