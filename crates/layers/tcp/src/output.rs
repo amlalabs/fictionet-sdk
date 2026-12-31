@@ -1325,12 +1325,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         field as u16
     }
 
-    /// Whether the segment needs the full header builder (SYN options or any
-    /// cold TX feature: SACK blocks, ECN flags, or URG pointer) rather than
-    /// the fast 20/32-byte established header writer.
+    /// Whether the segment needs the full header builder: a SYN's options,
+    /// SACK blocks, ECN flags or the URG pointer. All others, with or without
+    /// Timestamps, take the fast 20/32-byte established header writer. With
+    /// `COLD_TX` clear the row holds none of the three.
     #[inline]
     const fn needs_full_header(&self, plan: &Plan) -> bool {
-        ((plan.flags & SYN) != 0) | ((self.incarnation.cold_mask & COLD_TX) != 0)
+        ((plan.flags & SYN) != 0)
+            | ((self.incarnation.cold_mask & COLD_TX) != 0
+                && ((self.early.len > 0)
+                    | matches!(self.incarnation.agreed.ecn, Ecn::On)
+                    | self.incarnation.send_cold.urgent_active))
     }
 
     /// The header of the planned segment with window field `window`,

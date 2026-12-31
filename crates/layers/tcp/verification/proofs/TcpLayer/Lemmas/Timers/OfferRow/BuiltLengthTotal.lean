@@ -109,22 +109,15 @@ theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR 
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ ob, output.Conn.build bR bM eR eM row plan = ok ob := by
   obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt
-  have hnf := TcpEffect.needs_full_header_val bR bM eR eM row plan
-  by_cases hfull :
-      ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = true
-  · rw [hfull] at hnf
-    obtain ⟨oh, hoh⟩ :=
+  rcases (TcpEffect.needs_full_header_cases row plan).symm with hnf | hnf
+  · obtain ⟨oh, hoh⟩ :=
       full_header_len_total bR bM eR eM lwE row plan win (UScalar.cast .Usize plan.text) hEarly
     cases oh with
     | none =>
       exact ⟨none, (TcpEffect.build_effect bR bM eR eM row plan none).mpr (.full_none hwin hnf hoh)⟩
     | some _ =>
       exact ⟨_, (TcpEffect.build_effect bR bM eR eM row plan _).mpr (.full_some hwin hnf hoh)⟩
-  · have hfalse :
-        ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
-      Bool.eq_false_iff.mpr hfull
-    rw [hfalse] at hnf
-    by_cases hfit : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps
+  · by_cases hfit : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps
     · exact ⟨_, (TcpEffect.build_effect bR bM eR eM row plan _).mpr (.fast hwin hnf hfit)⟩
     · obtain ⟨oh, hoh⟩ :=
         full_header_len_total bR bM eR eM lwE row plan win (UScalar.cast .Usize plan.text) hEarly

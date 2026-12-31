@@ -42,12 +42,10 @@ theorem built_header_ge {c : conn.Conn B E} {b : output.Built}
     (built : output.Conn.build bR bM eR eM c b.plan = ok (some b)) :
     20 + (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤ b.header.val := by
   obtain ⟨_, _, _, short, full⟩ := build_header_and_len bR bM eR eM c b.plan b cold tx built
-  cases needs : ((b.plan.flags &&& arrive.SYN != 0#u8) ||
-      (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8))
-  · have header := short (by rw [TcpEffect.needs_full_header_val, needs])
-    rw [header]
+  rcases TcpEffect.needs_full_header_cases c b.plan with needs | needs
+  · rw [short needs]
     cases c.incarnation.agreed.stamps <;> simp
-  · obtain ⟨o, outgoing, length⟩ := full (by rw [TcpEffect.needs_full_header_val, needs])
+  · obtain ⟨o, outgoing, length⟩ := full needs
     simp only [TcpSegmentRfc.HlOut] at length
     obtain ⟨_, _, headerLen, _⟩ := length
     match (TcpEffect.outgoing_effect bR bM eR eM c b.plan b.window o).mp outgoing with

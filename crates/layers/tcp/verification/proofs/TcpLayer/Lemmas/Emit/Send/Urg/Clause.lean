@@ -124,21 +124,10 @@ theorem text_lt_of_ctx
       exact Nat.mod_eq_of_lt (by omega)
   rw [hcast] at htot
   have hhdr : 20 ≤ s'.built.header.val := by
-    have hnf : output.Conn.needs_full_header mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built.plan =
-        ok ((s'.built.plan.flags &&& arrive.SYN != 0#u8) ||
-          (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) :=
-      TcpEffect.needs_full_header_val _ _ _ _ row s'.built.plan
-    cases hb : ((s'.built.plan.flags &&& arrive.SYN != 0#u8) ||
-        (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) with
-    | false =>
-      rw [hb] at hnf
-      rw [hfast hnf]
+    rcases TcpEffect.needs_full_header_cases row s'.built.plan with short | full
+    · rw [hfast short]
       cases row.incarnation.agreed.stamps <;> simp
-    | true =>
-      rw [hb] at hnf
-      obtain ⟨o, _, hl⟩ := hfull hnf
+    · obtain ⟨o, _, hl⟩ := hfull full
       simp only [TcpSegmentRfc.HlOut] at hl
       omega
   omega

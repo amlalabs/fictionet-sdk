@@ -324,13 +324,8 @@ theorem build_some_of_fits {B E : Type}
   have hml_ge : 65515 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf c.incarnation.ends.network) := by
     cases c.incarnation.ends.network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
   intro hb
-  by_cases h0 : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · -- The fast header: `data_mss` is SendMSS, within the fast cap.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c pl = ok false := by
-      rw [TcpEffect.needs_full_header_val, hsynb, h0]
-      rfl
-    rw [TcpEffect.data_mss_hot iR iM eR eM c h0] at hdm
-    obtain rfl := ok_inj hdm
+  rcases TcpEffect.needs_full_header_cases c pl with hnf | hnf
+  · -- The short header: `data_mss` is at most SendMSS, within the fast cap.
     match (TcpEffect.build_effect iR iM eR eM c pl none).mp hb with
     | .full_none (needs_full := hn) .. => rw [hnf] at hn; cases ok_inj hn
     | .fallback_none (exceeds := hex) .. =>
@@ -344,11 +339,7 @@ theorem build_some_of_fits {B E : Type}
       exact hcap _ rfl
   · -- The full header: Timestamps when agreed and SACK blocks within `sack_blocks_cap`,
     -- whose octets `data_mss_cold` took off the text.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c pl = ok true := by
-      rw [TcpEffect.needs_full_header_val, hsynb]
-      have : (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = true := bne_iff_ne.mpr h0
-      rw [this]
-      rfl
+    have h0 := TcpEffect.cold_of_needs_full_header hnf (bne_eq_false_iff_eq.mp hsynb)
     rw [TcpEffect.data_mss_cold_eq iR iM eR eM c h0] at hdm
     have hfull : ∀ (win : U16), output.Conn.full_header_len iR iM eR eM c pl win
         (UScalar.cast UScalarTy.Usize pl.text) = ok none → False := by

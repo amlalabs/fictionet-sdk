@@ -25,7 +25,18 @@ def output.Conn.needs_full_header
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (plan.flags &&& arrive.SYN))
   let i1 ← _root_.Counted.lift (lift (self.incarnation.cold_mask &&& conn.COLD_TX))
-  _root_.Counted.C.pure ((i != 0#u8) || (i1 != 0#u8))
+  let b ←
+    if i1 != 0#u8
+    then
+      counted_do
+      let b1 ←
+        match self.incarnation.agreed.ecn with
+        | conn.Ecn.Off => _root_.Counted.C.pure false
+        | conn.Ecn.On => _root_.Counted.C.pure true
+      _root_.Counted.C.pure (((self.early.len > 0#usize) || b1) ||
+        self.incarnation.send_cold.urgent_active)
+    else _root_.Counted.C.pure false
+  _root_.Counted.C.pure ((i != 0#u8) || b)
 
 theorem output.Conn.needs_full_header.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

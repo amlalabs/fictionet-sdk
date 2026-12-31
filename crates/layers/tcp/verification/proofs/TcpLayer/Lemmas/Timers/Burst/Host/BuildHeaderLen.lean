@@ -4,6 +4,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Timers.Burst.Host.ShortHeader
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
@@ -11,7 +12,6 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.FullHeaderLen
-import TcpLayer.Effect.Output.NeedsFullHeader
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Write
 import TcpLayer.Effect.Output.BeginSyn
@@ -127,18 +127,7 @@ theorem build_header_and_len {B E : Type}
       cases hs : c.incarnation.agreed.stamps <;>
         simp [hs, TcpEffect.buildFastHeader]
   | .fallback_some (header := hl) (not_full := hnf) (header_ok := ho_hl) .. =>
-    have hnf_vals : (pl.flags &&& arrive.SYN) = 0#u8 ∧ (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-      rw [TcpEffect.needs_full_header_val] at hnf
-      have hf := ok_inj hnf
-      simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hf
-      exact ⟨hf.1, by have := congrArg UScalar.val hf.2; simpa [UScalar.val_and] using this⟩
-    have hnoearly : c.early.len = 0#usize := by
-      by_contra hne
-      have hpos : 0 < c.early.len.val := by
-        by_contra h0; apply hne; apply UScalar.eq_of_val_eq
-        have h0v : (0#usize).val = 0 := rfl; omega
-      have hct : coldTx c = true := by unfold coldTx; simp [hpos]
-      exact hcm hct hnf_vals.2
+    have short := ShortHeader.of_run hcm hnf
     match (TcpEffect.full_header_len_effect iR iM eR eM c pl _ (UScalar.cast .Usize pl.text) (some hl)).mp ho_hl with
     | .mk (outgoing := outg) (outgoing_ok := houtg) (header_ok := ho_hl) =>
       obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
@@ -150,7 +139,7 @@ theorem build_header_and_len {B E : Type}
           (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
         match (TcpEffect.outgoing_effect iR iM eR eM c pl _ outg).mp houtg with
         | .mk (options_ok := hopts) .. =>
-          exact options_when_no_syn_no_early iR iM eR eM c pl.flags _ _ hnf_vals.1 hnoearly hopts
+          exact options_when_no_syn_no_early iR iM eR eM c pl.flags _ _ short.noSyn short.early hopts
       have hhl_v : hl.val = (match c.incarnation.agreed.stamps with | .On => 32 | .Off => 20) := by
         have h1 := hhl.2.2.1
         rw [hopts_len] at h1

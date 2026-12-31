@@ -41,8 +41,8 @@ A row's segment with text, written by `output.Conn.write`, is at most the fixed 
 Timestamps option octets the row uses (`rowOptions`: 12 when Timestamps are agreed) and
 SendMSS (`agreed.send_mss`) long (RFC 9293 section 3.7.1, MUST-16):
 
-* the fast header (no `COLD_TX` work) is 20 or 32 octets, and the text is at most SendMSS
-  (`data_mss` is SendMSS there);
+* the short header is 20 or 32 octets, and the text is at most `data_mss`, which is
+  at most SendMSS;
 * the full header carries no SYN options on a segment with text, the Timestamps option when
   agreed, and SACK blocks only up to `sack_blocks_cap`; the text is at most `data_mss_cold`,
   which is SendMSS less those blocks' octets (`data_mss_cold_extra`).
@@ -60,7 +60,7 @@ open TcpProtoSpec.HostCalls (tcpOcts)
 open TcpLayerTopRowPath (rowOptions)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmitActive (stampsIsOn options_wire_facts fill_sack_preserves_header_opts)
-open TcpLayerTopEmitPlanText (TextFits data_mss_hot data_mss_cold_eq data_mss_cold_le)
+open TcpLayerTopEmitPlanText (TextFits data_mss_cold_eq data_mss_cold_le)
 
 set_option autoImplicit false
 
@@ -139,7 +139,6 @@ theorem write_out_len (c : conn.Conn B E) (b : output.Built) (out out' : Slice U
     show out.val.length = _
     rw [hlen', hi1v]
 
-export TcpEffect (needs_full_header_val)
 
 /-- `sack_blocks_cap` is at most four blocks. -/
 theorem sack_blocks_cap_le4 (c : conn.Conn B E) (ht : Bool) (k : Usize)
@@ -254,22 +253,13 @@ theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
     rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
-  by_cases h0 : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · -- The fast header: 20 or 32 octets, and `data_mss` is SendMSS.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok false := by
-      rw [needs_full_header_val, hsynb, h0]
-      rfl
-    have hh := hfast hnf
-    rw [data_mss_hot iR iM eR eM c h0] at hdm
-    obtain rfl := ok_inj hdm
-    rw [hh]
+  rcases TcpEffect.needs_full_header_cases c b.plan with hnf | hnf
+  · -- The short header: 20 or 32 octets, and `data_mss` is at most SendMSS.
+    have hdms := TcpLayerSegmentOut.data_mss_le iR iM eR eM c dm hdm
+    rw [hfast hnf]
     cases c.incarnation.agreed.stamps <;> simp only <;> omega
   · -- The full header: Timestamps when agreed, and SACK blocks within `sack_blocks_cap`.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok true := by
-      rw [needs_full_header_val, hsynb]
-      have : (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = true := bne_iff_ne.mpr h0
-      rw [this]
-      rfl
+    have h0 := TcpEffect.cold_of_needs_full_header hnf (bne_eq_false_iff_eq.mp hsynb)
     obtain ⟨o, ho, hhl⟩ := hfull hnf
     have hopts := outgoing_options iR iM eR eM c b.plan b.window o ho
     obtain ⟨hmss, hws, hsp, htsome, -⟩ :=
@@ -367,7 +357,7 @@ theorem syn_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = true := by
     rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok true := by
-    rw [needs_full_header_val, hsynb]
+    rw [TcpEffect.needs_full_header_val, hsynb]
     rfl
   obtain ⟨o, ho, hhl⟩ := hfull hnf
   have hopts := outgoing_options iR iM eR eM c b.plan b.window o ho
@@ -396,19 +386,11 @@ theorem bare_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
     rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
-  by_cases hc : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · -- The fast header: 20 or 32 octets.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok false := by
-      rw [needs_full_header_val, hsynb, hc]
-      rfl
+  rcases TcpEffect.needs_full_header_cases c b.plan with hnf | hnf
+  · -- The short header: 20 or 32 octets.
     rw [hfast hnf]
     cases c.incarnation.agreed.stamps <;> simp only <;> omega
   · -- The full header: Timestamps when agreed, and SACK blocks within `sack_blocks_cap`.
-    have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok true := by
-      rw [needs_full_header_val, hsynb]
-      have : (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = true := bne_iff_ne.mpr hc
-      rw [this]
-      rfl
     obtain ⟨o, ho, hhl⟩ := hfull hnf
     have hopts := outgoing_options iR iM eR eM c b.plan b.window o ho
     obtain ⟨hmss, hws, hsp, htsome, -⟩ :=

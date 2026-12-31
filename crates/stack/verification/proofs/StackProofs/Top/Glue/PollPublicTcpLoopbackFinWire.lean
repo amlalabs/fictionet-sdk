@@ -67,11 +67,11 @@ theorem loopback_native_fin_write_window
   let plan := loopbackFinPlan row
   let built : output.Built := { plan, header := 20#usize, window }
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
-    rw [TcpEffect.needs_full_header_val, coldClear]
-    change ok ((((arrive.ACK ||| arrive.FIN) &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false
-    congr 1
-    rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
-    decide
+    have noSyn : plan.flags &&& arrive.SYN = 0#u8 := by
+      change (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8
+      rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
+      decide
+    simp [TcpEffect.needs_full_header_val, coldClear, noSyn]
   have build : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) :=
     loopback_native_fin_build_window row window windowField stamps coldClear
   obtain ⟨⟨pc, pseudo, sumEq⟩, maxEq⟩ := checksum

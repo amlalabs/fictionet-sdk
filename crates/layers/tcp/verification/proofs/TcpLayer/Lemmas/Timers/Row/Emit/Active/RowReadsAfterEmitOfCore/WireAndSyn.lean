@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
+import TcpLayer.Lemmas.Timers.Burst.Host.ShortHeader
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.OurSynsWsAfterEmit
@@ -44,7 +45,6 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Output.BeginSyn
-import TcpLayer.Effect.Output.NeedsFullHeader
 import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Write
@@ -63,7 +63,7 @@ open TcpLayerTopTimersEmitSent
 open TcpLayerTopTimersBurstSent
 open TcpLayerTopRowReads
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopTimersBurstHost (PreparedRowReady)
+open TcpLayerTopTimersBurstHost (PreparedRowReady ShortHeader)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -763,16 +763,10 @@ theorem write_wire_facts {B E : Type}
         · rw [hfl_eq]; exact hurg
     | .established (ack := ack) (seqWire := sq) (timestamps := timestamps)
         (hdr := s1) (hdr1 := s2) (back := back) hnf _ hts_run _ hs1 hbeg =>
-      rw [TcpEffect.needs_full_header_val] at hnf
-      have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
-        ok_inj hnf
+      have short := ShortHeader.of_run ready.cold_tx_sound hnf
       have hsyn_f : b.plan.flags.val.testBit 1 = false := by
-        have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-        rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
-      have warm := coldTxClear_of_bit ready.cold_tx_sound (bne_eq_false_iff_eq.mp (Bool.or_eq_false_iff.mp hor_f).2)
-      have hece_f : c.incarnation.ecn.ece_owed = false := warm.eceOwed
-      have hcwr_f : c.incarnation.ecn.cwr_owed = false := warm.cwrOwed
-      have hurg_f : c.incarnation.send_cold.urgent_active = false := warm.urgent
+        rw [← testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])]
+        exact bne_eq_false_iff_eq.mpr short.noSyn
       have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
           ∀ tv te, timestamps = some (tv, te) → conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧ te = c.incarnation.ts_recent := by
         cases hts_run with
@@ -834,9 +828,9 @@ theorem write_wire_facts {B E : Type}
           obtain ⟨htv_ok, hec_eq⟩ := hts_facts.2 tv te ht
           rw [hsyn_f, hec_eq]
           exact ⟨⟨tv, htv_ok, rfl⟩, rfl⟩
-      · rw [hfl_eq, hsyn_f, hece_f]; simp [Flags.ofNat, hno_ece]
-      · rw [hfl_eq, hsyn_f, hcwr_f]; simp [Flags.ofNat, hno_cwr]
-      · rw [hfl_eq, hsyn_f, hurg_f]; simp [Flags.ofNat, hno_urg]
+      · rw [hfl_eq, hsyn_f, short.ecn]; simp [Flags.ofNat, hno_ece, ecnIsOn]
+      · rw [hfl_eq, hsyn_f, short.ecn]; simp [Flags.ofNat, hno_cwr, ecnIsOn]
+      · rw [hfl_eq, hsyn_f, short.urgent]; simp [Flags.ofNat, hno_urg]
 
 /-- **100% unconditional `RowMatchesInc.syn_sent_syns` discharge** across `Layer.emit`
 (all 5 clauses: `wsValues`, `tsValues`, `isEcnSetup`, `isNonEcnSetup`, and `window` via

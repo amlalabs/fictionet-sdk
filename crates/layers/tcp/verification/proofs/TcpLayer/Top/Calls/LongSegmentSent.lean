@@ -27,11 +27,9 @@ private theorem built_header_le {B E : Type} {iR : core.convert.AsRef B (Slice U
     {eM : core.convert.AsMut E (Slice assemble.Run)} {c : conn.Conn B E} {b : output.Built} {len : Usize}
     (ready : PreparedRowReady iR iM eR eM c b len) : b.header.val ≤ 60 := by
   obtain ⟨-, -, -, fast, full⟩ := build_header_and_len _ _ _ _ c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
-  rw [TcpEffect.needs_full_header_val] at fast full
-  cases needs : (b.plan.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) with
-  | false => rw [fast (by rw [needs])]; split <;> decide
-  | true =>
-    obtain ⟨o, -, -, options, is, -⟩ := full (by rw [needs])
+  rcases TcpEffect.needs_full_header_cases c b.plan with needs | needs
+  · rw [fast needs]; split <;> decide
+  · obtain ⟨o, -, -, options, is, -⟩ := full needs
     omega
 
 /-- Octets given to SEND come from a SEND of at least one. -/

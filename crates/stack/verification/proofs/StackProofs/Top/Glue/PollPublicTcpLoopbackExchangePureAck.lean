@@ -58,11 +58,11 @@ theorem loopback_native_pure_ack_build (row : LoopbackTcpRow) (window : U16)
   let plan := TcpEffect.ackPlan row
   let built : output.Built := { plan, header := 20#usize, window }
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
-    rw [TcpEffect.needs_full_header_val, coldClear]
-    change ok (((arrive.ACK &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false
-    congr 1
-    rw [arrive.ACK_eq, arrive.SYN_eq]
-    decide
+    have noSyn : plan.flags &&& arrive.SYN = 0#u8 := by
+      change arrive.ACK &&& arrive.SYN = 0#u8
+      rw [arrive.ACK_eq, arrive.SYN_eq]
+      decide
+    simp [TcpEffect.needs_full_header_val, coldClear, noSyn]
   change output.Conn.build bRef bMut eRef eMut row plan = ok (some built)
   rw [TcpEffect.build_effect]
   have fits : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps := by
@@ -112,11 +112,11 @@ theorem loopback_native_pure_ack_write_exact
   let built : output.Built := { plan, header := 20#usize, window }
   have place : plan.seq = row.incarnation.send.max := TcpEffect.emptySeqOf_idle allAcked
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
-    rw [TcpEffect.needs_full_header_val, coldClear]
-    change ok (((arrive.ACK &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false
-    congr 1
-    rw [arrive.ACK_eq, arrive.SYN_eq]
-    decide
+    have noSyn : plan.flags &&& arrive.SYN = 0#u8 := by
+      change arrive.ACK &&& arrive.SYN = 0#u8
+      rw [arrive.ACK_eq, arrive.SYN_eq]
+      decide
+    simp [TcpEffect.needs_full_header_val, coldClear, noSyn]
   have build : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) :=
     loopback_native_pure_ack_build row window windowField coldClear stamps
   obtain ⟨⟨pc, pseudo, sumEq⟩, maxEq⟩ := checksum

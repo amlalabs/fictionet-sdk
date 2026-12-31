@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
+import TcpLayer.Lemmas.Timers.Burst.Host.ShortHeader
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
@@ -32,7 +33,6 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.BeginSyn
-import TcpLayer.Effect.Output.NeedsFullHeader
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Write
 import TcpLayer.Lemmas.Cookie.Tag
@@ -45,7 +45,7 @@ open TcpLayerTopInv
 open TcpLayerTopEmitSendCtx
 open TcpLayerTopTimersRowEmit (rowNet)
 open TcpLayerTopTimersRowEmitActive (stampsIsOn options_wire_facts)
-open TcpLayerTopTimersBurstHost (PreparedRowReady)
+open TcpLayerTopTimersBurstHost (PreparedRowReady ShortHeader)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -373,13 +373,9 @@ theorem write_opts {B E : Type}
       exact ⟨o.options, hopt_eq, Or.inl (outgoing_options iR iM eR eM c b.plan b.window o ho)⟩
     | .established (ack := ack) (seqWire := sq) (timestamps := timestamps)
         (hdr := s1) (hdr1 := s2) (back := back) hnf _ hts_run _ hs1 hbeg =>
-      rw [TcpEffect.needs_full_header_val] at hnf
-      have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) ||
-          (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
-        ok_inj hnf
       have hsyn_f : b.plan.flags.val.testBit 1 = false := by
-        have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-        rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
+        rw [← testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])]
+        exact bne_eq_false_iff_eq.mpr (ShortHeader.of_run ready.cold_tx_sound hnf).noSyn
       have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
           ∀ p, timestamps = some p →
             conn.Conn.tx_tsval iR iM eR eM c = ok p.1 ∧ p.2 = c.incarnation.ts_recent := by

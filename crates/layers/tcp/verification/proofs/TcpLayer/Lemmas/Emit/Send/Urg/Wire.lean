@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
+import TcpLayer.Lemmas.Timers.Burst.Host.ShortHeader
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
@@ -32,7 +33,6 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.Write
 import TcpLayer.Effect.Output.BeginSyn
-import TcpLayer.Effect.Output.NeedsFullHeader
 
 /-! # Row emit: the urgent field `write` puts on the wire
 
@@ -53,7 +53,7 @@ namespace TcpLayerTopEmitSendUrgWire
 section Wire
 
 open TcpLayerTopTimersRowEmit (rowNet)
-open TcpLayerTopTimersBurstHost (PreparedRowReady)
+open TcpLayerTopTimersBurstHost (PreparedRowReady ShortHeader)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 /-- `outgoing` writes the urgent field `min(SND.UP - SEG.SEQ, 65535)` under the URG guard, and 0
@@ -369,11 +369,6 @@ theorem write_urgent {B E : Type}
     | .established (ack := ack) (seqWire := sq) (timestamps := timestamps)
         (hdr := s1) (hdr1 := s2) (back := back) (not_full := hnf)
         (slice_hdr := hs1) (begin_est_ok := hbeg) .. =>
-      rw [TcpEffect.needs_full_header_val] at hnf
-      have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
-        ok_inj hnf
-      have warm := coldTxClear_of_bit ready.cold_tx_sound (bne_eq_false_iff_eq.mp (Bool.or_eq_false_iff.mp hor_f).2)
-      have hurg_f : c.incarnation.send_cold.urgent_active = false := warm.urgent
       obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
         (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
           (by show b.header.val ≤ out.length; omega))
@@ -388,7 +383,7 @@ theorem write_urgent {B E : Type}
       have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf _ [] pay) :=
         Except.ok.inj (hencs.1.symm.trans hencs_s.1)
       subst hseg_eq
-      rw [hurg_f]
+      rw [(ShortHeader.of_run ready.cold_tx_sound hnf).urgent]
       exact TcpSegmentRfc.u16_toNat 0#u16
 
 end Wire
