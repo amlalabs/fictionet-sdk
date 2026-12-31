@@ -45,16 +45,17 @@ const A: u16 = 1;
 const NS: u16 = 2;
 const MX: u16 = 15;
 const SRV: u16 = 33;
+const ANY: u16 = 255;
 
-/// A server with the zone `t.`, and the count of the reads of its record and
-/// section tables.
-fn server() -> (Server<CountedTables>, ZoneId, Rc<Cell<u64>>) {
+/// A server with the zone `t.` and replies of at most `reply_records` records,
+/// and the count of the reads of its record and section tables.
+fn server(reply_records: usize) -> (Server<CountedTables>, ZoneId, Rc<Cell<u64>>) {
     let limits = Limits {
         zones: 1,
         records: 1000,
         blocked: 0,
         octets: 65536,
-        reply_records: 1000,
+        reply_records,
     };
     let size = layout(&limits).unwrap();
     let counter = Rc::new(Cell::new(0));
@@ -109,6 +110,17 @@ fn add(server: &mut Server<CountedTables>, zone: ZoneId, owner: &Name, kind: u16
     server.add_record(zone, &record).unwrap();
 }
 
+/// A query for the records of TYPE `kind` at `name`.
+fn query(name: &Name, kind: u16) -> Vec<u8> {
+    [
+        &[0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+        name.wire(),
+        &kind.to_be_bytes(),
+        &[0, 1],
+    ]
+    .concat()
+}
+
 /// The reads for one query for the records of TYPE `kind` at `name`, and how
 /// many records its reply has in the additional section.
 fn ask(
@@ -117,13 +129,7 @@ fn ask(
     name: &Name,
     kind: u16,
 ) -> (u64, u16) {
-    let query = [
-        &[0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-        name.wire(),
-        &kind.to_be_bytes(),
-        &[0, 1],
-    ]
-    .concat();
+    let query = query(name, kind);
     let mut out = vec![0; 65535];
     counter.set(0);
     let outcome = server.answer(Transport::Tcp, &query, &mut out, Ask::Never);
@@ -134,7 +140,7 @@ fn ask(
 /// The reads for one query for the records of TYPE `kind` at `m.t.`, of which
 /// there are `count`, all to a host that has `count` addresses.
 fn reads(kind: u16, count: u16) -> u64 {
-    let (mut server, zone, counter) = server();
+    let (mut server, zone, counter) = server(1000);
     let [many, host] = ["m.t.", "h.t."].map(|text| Name::from_text(text).unwrap());
     for i in 0..count {
         let [high, low] = i.to_be_bytes();
@@ -162,7 +168,7 @@ fn reads(kind: u16, count: u16) -> u64 {
 /// addresses below the zone cut `c.t.`. It is the name server of `count` names
 /// below that cut, and not of the cut, so its addresses may not be sent.
 fn reads_below_a_cut(count: u16) -> u64 {
-    let (mut server, zone, counter) = server();
+    let (mut server, zone, counter) = server(1000);
     let [mail, cut, host, other] =
         ["m.t.", "c.t.", "h.c.t.", "o.c.t."].map(|text| Name::from_text(text).unwrap());
     add(&mut server, zone, &cut, NS, other.wire());
@@ -184,6 +190,41 @@ fn reads_below_a_cut(count: u16) -> u64 {
     reads
 }
 
+/// The reads for one query of TYPE `*` over UDP for a name whose records do not
+/// fit a reply, with `count` other TYPEs held at other names. The name is that
+/// of two mail servers: `h.c.t.`, whose addresses may not be sent, as in
+/// [`reads_below_a_cut`], and `f.t.`, which has more addresses than a reply has
+/// room for.
+fn reads_of_any(count: u16) -> u64 {
+    const REPLY_RECORDS: u16 = 20;
+    let (mut server, zone, counter) = server(REPLY_RECORDS.into());
+    let [mail, cut, host, other, full, elsewhere] =
+        ["m.t.", "c.t.", "h.c.t.", "o.c.t.", "f.t.", "e.t."]
+            .map(|text| Name::from_text(text).unwrap());
+    add(&mut server, zone, &cut, NS, other.wire());
+    for (preference, server_name) in [(1, &host), (2, &full)] {
+        let data = [&[0, preference], server_name.wire()].concat();
+        add(&mut server, zone, &mail, MX, &data);
+    }
+    for i in 0..count {
+        let [high, low] = i.to_be_bytes();
+        let below = Name::from_text(&format!("d{i}.c.t.")).unwrap();
+        add(&mut server, zone, &below, NS, host.wire());
+        add(&mut server, zone, &elsewhere, 1000 + i, &[high, low]);
+    }
+    for i in 0..REPLY_RECORDS {
+        let [high, low] = i.to_be_bytes();
+        add(&mut server, zone, &full, A, &[10, 0, high, low]);
+    }
+    let query = query(&mail, ANY);
+    let mut out = vec![0; 65535];
+    counter.set(0);
+    let outcome = server.answer(Transport::Udp, &query, &mut out, Ask::Never);
+    assert!(matches!(outcome, Outcome::Reply { .. }), "{outcome:?}");
+    assert_eq!(out[3] & 0xf, 2, "the reply is a server failure");
+    counter.get()
+}
+
 /// Records that share a host: twice as many of them, and twice as many
 /// addresses, are at most four times the work, and not eight.
 #[test]
@@ -203,5 +244,14 @@ fn records_that_share_a_host_look_it_up_once() {
 #[test]
 fn a_host_below_a_cut_is_judged_once() {
     let (once, twice) = (reads_below_a_cut(100), reads_below_a_cut(200));
+    assert!(twice <= 4 * once + once / 2, "{once} reads, then {twice}");
+}
+
+/// A query of TYPE `*` over UDP is tried again only with the TYPEs that the
+/// name has: twice as many records of other TYPEs elsewhere are at most four
+/// times the work, and not eight.
+#[test]
+fn any_tries_only_the_types_of_the_name() {
+    let (once, twice) = (reads_of_any(100), reads_of_any(200));
     assert!(twice <= 4 * once + once / 2, "{once} reads, then {twice}");
 }
