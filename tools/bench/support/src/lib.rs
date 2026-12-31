@@ -183,9 +183,9 @@ impl<'a, 'b> Bench<'a, 'b> {
 
     /// The operation is steady state: after its first call, a call
     /// allocates nothing. [`Bench::run`] and [`Bench::run_with`] then make
-    /// one call, then [`STEADY_STATE_CALLS`] more with this thread's
-    /// allocations counted, and panic if any allocated. The check runs
-    /// under `cargo test --benches` as well as `cargo bench`.
+    /// one call, then more with this thread's allocations counted, and
+    /// panic if any allocated. The check runs under `cargo test --benches`
+    /// as well as `cargo bench`.
     #[must_use]
     pub const fn steady_state(mut self) -> Self {
         self.steady_state = true;

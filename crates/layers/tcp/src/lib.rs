@@ -2229,9 +2229,9 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// The device is full and takes no segment at `now`. What the connections
-    /// owe waits for the next `prepare`: the timer of a first segment starts
-    /// ([`put_off_firsts`](Self::put_off_firsts)), and the timers due of every
-    /// connection run (RFC 6298 section 5, RFC 9293 sections 3.8.3 and 3.10.8).
+    /// owe waits for the next `prepare`: the timer of a first segment starts,
+    /// and the timers due of every connection run (RFC 6298 section 5, RFC 9293
+    /// sections 3.8.3 and 3.10.8).
     #[cold]
     #[inline(never)]
     pub fn run_timers(&mut self, now: u64) {

@@ -2,7 +2,7 @@
 //! told before a scenario, drawn from a seed or written by hand.
 //!
 //! A setup is a list of `name=value` words. Each name is one line of
-//! [`SYSCTLS`], of [`SOCKET`] or one of the interface's words ([`IFACE`]);
+//! `SYSCTLS`, of `SOCKET` or one of the interface's words (`IFACE`);
 //! what a setup does not name stays as the kernel starts, so the words
 //! alone say how the guest was set up. `--linux-setup "cc=bbr sack=0"`
 //! sets one by hand, so a finding shrinks by leaving words out.

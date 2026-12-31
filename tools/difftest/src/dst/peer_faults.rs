@@ -1,7 +1,7 @@
 //! What the peer did wrong when a connection went nowhere, read off the
 //! frames: a stack that gives an OPEN or a FIN up early, or puts a wrong
 //! sequence number on its ACKs, leaves the stack under test waiting as RFC
-//! 9293 has it wait. [`super::judge`] asks here for a connection it found
+//! 9293 has it wait. [`judge`](mod@super::judge) asks here for a connection it found
 //! stuck or broken, so the failure goes to the end that caused it.
 
 use super::judge::{Class, Finding, Level, Who};

@@ -207,7 +207,7 @@ pub struct Outcome {
     pub peer_error: Vec<Option<String>>,
     /// Why the peer did not start at all, if it did not.
     pub peer_start: Option<String>,
-    /// When the machine stopped a run in real time, and went on ([`STALL_US`]).
+    /// When the machine stopped a run in real time, and went on (`STALL_US`).
     pub stalled: Option<(i64, i64)>,
     /// The words of a guest's setup its kernel has no setting for.
     pub unknown: Vec<String>,
@@ -2588,7 +2588,7 @@ fn flood_syn(
 /// does not move the stream (DST fan-out 2026-11-30, 13847687).
 ///
 /// An Echo program sends back what it read: a stream without the urgent
-/// octets it was not given is right ([`echo::without_urgent`]).
+/// octets it was not given is right (`echo::without_urgent`).
 ///
 /// Gives the first of each side of each connection, with the connection.
 #[must_use]

@@ -1229,7 +1229,7 @@ impl<M: Memory> Link<M> {
     }
 
     /// Merges the IPv4 pair <`address`, `link`> at `now`, as the pair of an ARP
-    /// packet is ([`Link::merge`]). Answers whether `address` was held.
+    /// packet is. Answers whether `address` was held.
     pub fn learn(
         &mut self,
         address: u32,

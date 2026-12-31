@@ -2,7 +2,7 @@
 //! reader. It is written from the RFC text, and shares no code with the
 //! engine or its rules.
 //!
-//! Where the RFC leaves a server a choice, the reader asks [`Choices`], and
+//! Where the RFC leaves a server a choice, the reader asks `Choices`, and
 //! [`readings`] runs it once for each way to choose. So a request has as many
 //! readings as there are things that a server may do with it.
 

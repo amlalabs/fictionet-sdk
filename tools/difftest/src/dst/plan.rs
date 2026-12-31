@@ -1080,25 +1080,25 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
 )]
 pub struct DrawSettings {
     /// `DST_ROUND9_DRAW=1`: seeds draw as the round 9 generator did,
-    /// without [`aimed`] (reruns of round 5-9 seeds).
+    /// without `aimed` (reruns of round 5-9 seeds).
     pub round9: bool,
     /// `DST_ROUND10_DRAW=1`: seeds draw as the round 10 generator did,
-    /// without [`round11`] (reruns of round 10 seeds).
+    /// without `round11` (reruns of round 10 seeds).
     pub round10: bool,
     /// `DST_ROUND11_DRAW=1`: seeds draw as the round 11 generator did,
-    /// without [`round12`] (reruns of round 11 seeds).
+    /// without `round12` (reruns of round 11 seeds).
     pub round11: bool,
     /// `DST_ROUND12_DRAW=1`: seeds draw as the round 12 generator did,
-    /// without [`round13`] (reruns of round 12 seeds).
+    /// without `round13` (reruns of round 12 seeds).
     pub round12: bool,
     /// `DST_ROUND13_DRAW=1`: seeds draw as the round 13 generator did,
-    /// without [`round14`] (reruns of round 13 seeds).
+    /// without `round14` (reruns of round 13 seeds).
     pub round13: bool,
     /// `DST_ROUND14_DRAW=1`: seeds draw as the round 14 generator did,
     /// without pings (reruns of round 14 seeds).
     pub round14: bool,
     /// `DST_ROUND15_DRAW=1`: seeds draw as the round 15 generator did,
-    /// whose streams need not end in time ([`in_time`]). The settings of the
+    /// whose streams need not end in time (`in_time`). The settings of the
     /// rounds before leave that out too.
     pub round15: bool,
     /// `DST_ROUND16_DRAW=1`: seeds draw as the round 16 generator did,
@@ -1109,7 +1109,7 @@ pub struct DrawSettings {
     /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
     /// lwIP top-ups).
     pub no_v6_smaller_path: bool,
-    /// `DST_PROFILE=stress`: every seed's scenario is [`stressed`]
+    /// `DST_PROFILE=stress`: every seed's scenario is `stressed`
     /// (in-process only).
     pub stress: bool,
 }

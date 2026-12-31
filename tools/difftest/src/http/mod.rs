@@ -3,7 +3,7 @@
 //! [`draw`] makes a run from a seed: some requests on one connection, right
 //! ones or with something odd or wrong in one, cut into pieces. [`link`] sends it to each
 //! server, whose application says in its response what it understood
-//! ([`seen`]). [`judge`] holds every server to the ways in which the RFCs let
+//! ([`seen`]). [`judge`](mod@judge) holds every server to the ways in which the RFCs let
 //! the octets be read ([`reading`]), and names the passage behind every
 //! difference between two servers.
 //!
