@@ -7,8 +7,8 @@ The DNS has response codes for almost any query, and "a nameserver should be abl
 section 1). So a server is silent only to a message that is no query (`RepliesToEveryQuery`): one that has no whole header, or one that is
 itself a reply. Two servers that replied to replies would never stop.
 
-When there is a reply that the program does not have yet, the program hears why. Its buffer is too short, and then it is told how much room
-is enough. Or it asked to hear of names that the server does not have.
+When there is a reply that the program does not have yet, the program hears why. Its buffer is too short, and then it is told how long the
+reply is. Or it asked to hear of names that the server does not have.
 
 Whether the reply is right is said by `AnswersFromWhatWasLoaded` for a query that decodes. `TruncatesWhatItAnswers` says that
 `answer_truncated` is silent for the same messages, and `KeepsEveryQuery` that `serve` leaves out no query of its stream.
@@ -27,9 +27,9 @@ inductive Replied (query : Dns.Bytes) (out : Slice U8) (ask : responder.Ask) (ag
     responder.Outcome → Prop
   | dropped (none : ¬ IsQuery query) : Replied query out ask again .Dropped
   | reply {length : Usize} (isQuery : IsQuery query) (inside : length.val ≤ out.length) : Replied query out ask again (.Reply length)
-  /-- The buffer is too short. One of `length` octets is enough, and no message is longer than 65,535. -/
+  /-- The buffer is too short: the reply has `length` octets, and goes into any buffer that is as long. No message is longer than 65,535. -/
   | noRoom {length : Usize} (isQuery : IsQuery query) (short : out.length < length.val) (isMessage : length.val ≤ 65535)
-      (enough : ∀ more, RustSlice more → length.val ≤ more.length → ∃ sent, again more (.Reply sent)) :
+      (enough : ∀ more, RustSlice more → length.val ≤ more.length → again more (.Reply length)) :
       Replied query out ask again (.NoRoom length)
   | missing {unheld : names.Name} (isQuery : IsQuery query) (asked : ask = .Missing) : Replied query out ask again (.Missing unheld)
 
