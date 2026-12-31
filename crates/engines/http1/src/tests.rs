@@ -1951,6 +1951,39 @@ fn absolute_form_delivery_omits_host_without_hiding_other_fields() {
 }
 
 #[test]
+fn a_connection_takes_no_memory_for_lines_no_head_had() {
+    /// A server for heads of 4,096 octets, which can have 1,365 lines.
+    type Large<const LINES: usize> =
+        Http1<Buf, Parts, 8227, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
+    assert_eq!(size_of::<Large<1366>>(), size_of::<Large<3>>());
+}
+
+#[test]
+fn a_head_with_the_most_lines_its_limit_allows_is_taken_whole() {
+    // The shortest line of a valid head is four octets, "a:" and its CRLF.
+    // The limit counts Host and the empty line at the end too.
+    let host = "Host: x\r\n";
+    let lines = (config().decoder.limits.max_header - host.len() - 2) / 4;
+    let few = "GET /few HTTP/1.1\r\nHost: x\r\nb: 1\r\n\r\n";
+    let many = std::format!("GET /many HTTP/1.1\r\n{host}{}\r\n", "a:\r\n".repeat(lines));
+    // Few lines before and after, so that the rows of one head are never
+    // taken for those of another.
+    let octets = std::format!("{few}{many}{few}");
+    for size in [1, 7, 64, CAPACITY] {
+        let counts: Vec<usize> = serve_raw(pieces(octets.as_bytes(), size), false)
+            .0
+            .seen
+            .iter()
+            .filter_map(|seen| match seen {
+                Seen::Request { fields, .. } => Some(fields.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(counts, [2, lines + 1, 2], "in segments of {size}");
+    }
+}
+
+#[test]
 fn absolute_form_field_view_ends_before_trailers_and_the_next_head() {
     let bytes = b"POST http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: kept\r\n\r\nGET /next HTTP/1.1\r\nHost: next.test\r\n\r\n";
     for size in [1, 13, bytes.len()] {
