@@ -13,6 +13,8 @@ pub struct Script {
     pub suite: Suite,
     pub identification: &'static str,
     pub steps: Vec<(Step, Fault)>,
+    /// Whether a step up to the login was changed.
+    pub early: bool,
 }
 
 /// The identifications that are right.
@@ -48,31 +50,31 @@ fn exchange(rng: &mut Rng, suite: Suite) -> Vec<Step> {
     vec![init, good, Step::NewKeys]
 }
 
-/// The logins that every server has to count as failed.
-const FAILING: [Method; 4] = [
+/// The requests before the login: first the ones that every server has to count
+/// as failed, then the ones that it may count, then one that does not fail.
+const REQUESTS: [Method; 7] = [
     Method::Password,
     Method::SignedWrong,
     Method::SignedStranger,
     Method::Unknown,
+    Method::None,
+    Method::QueryStranger,
+    Method::Query,
 ];
 
 /// Logs in: most often after a few other requests, now and then after about as
-/// many as may fail, and now and then only after more failures than that.
+/// many as may fail, and now and then only after more than that.
 fn login(rng: &mut Rng) -> Vec<Step> {
     let request = |method| Step::Auth {
         user: true,
         service: true,
         method,
     };
-    let any = [
-        &FAILING[..],
-        &[Method::None, Method::Query, Method::QueryStranger],
-    ]
-    .concat();
-    let (count, methods) = match rng.weighted(&[18, 1, 1]) {
-        0 => (rng.range(0, 2), &any[..]),
-        1 => (rng.range(ATTEMPTS - 2, ATTEMPTS), &any[..]),
-        _ => (rng.range(ATTEMPTS + 1, ATTEMPTS + 3), &FAILING[..]),
+    let (count, methods) = match rng.weighted(&[17, 1, 1, 1]) {
+        0 => (rng.range(0, 2), &REQUESTS[..]),
+        1 => (rng.range(ATTEMPTS - 2, ATTEMPTS), &REQUESTS[..]),
+        2 => (rng.range(ATTEMPTS + 1, ATTEMPTS + 2), &REQUESTS[..6]),
+        _ => (rng.range(ATTEMPTS + 1, ATTEMPTS + 3), &REQUESTS[..4]),
     };
     let mut steps = vec![Step::Service("ssh-userauth")];
     for _ in 0..count {
@@ -328,8 +330,8 @@ fn insert(steps: &mut Vec<(Step, Fault)>, at: usize, mut step: (Step, Fault)) {
     steps.insert(at, step);
 }
 
-/// Changes one thing at the step `from` or a later one.
-fn change(rng: &mut Rng, suite: Suite, steps: &mut Vec<(Step, Fault)>, from: usize) {
+/// Changes one thing at the step `from` or a later one; gives at which.
+fn change(rng: &mut Rng, suite: Suite, steps: &mut Vec<(Step, Fault)>, from: usize) -> usize {
     let last = steps.len() - 1;
     let at = rng.range(from.min(last) as u64, last as u64) as usize;
     match rng.weighted(&[2, 2, 2, 5, 1, 1]) {
@@ -351,6 +353,7 @@ fn change(rng: &mut Rng, suite: Suite, steps: &mut Vec<(Step, Fault)>, from: usi
         }
         _ => steps[at].1 = Fault::Longer(rng.range(1, 6) as usize),
     }
+    at
 }
 
 impl Script {
@@ -381,10 +384,13 @@ impl Script {
             steps.splice(at..at, exchange(rng, suite));
         }
         let mut steps = steps.into_iter().map(|step| (step, Fault::None)).collect();
+        // A server mostly ends the connection at a change before the login, so
+        // half of the scripts have few of those.
+        let late = if rng.chance(50) { 0 } else { 80 };
+        let mut early = false;
         for _ in 0..rng.weighted(&[3, 5, 2]) {
-            // A server mostly ends the connection at a change before the login.
-            let from = if rng.chance(80) { logged_in } else { 0 };
-            change(rng, suite, &mut steps, from);
+            let from = if rng.chance(late) { logged_in } else { 0 };
+            early |= change(rng, suite, &mut steps, from) < logged_in;
         }
         let identification = if rng.chance(95) {
             IDENTIFICATIONS[0]
@@ -402,6 +408,7 @@ impl Script {
             suite,
             identification,
             steps,
+            early,
         }
     }
 

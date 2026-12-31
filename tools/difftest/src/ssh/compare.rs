@@ -14,7 +14,7 @@ use ed25519_dalek::SigningKey;
 use fictionet_engine_ssh::{Method, Settings};
 
 use super::folder::Folder;
-use super::judge::{judge, outlasts};
+use super::judge::{failures, judge};
 use super::peer::Ours;
 use super::play::play;
 use super::rivals::Rival;
@@ -130,6 +130,18 @@ struct Difference {
     ended: bool,
 }
 
+/// Whether `script` goes on where a server may have ended the connection for the
+/// failed logins, but does not have to.
+fn may_end(script: &Script) -> bool {
+    let (sure, all) = failures(script);
+    sure <= ATTEMPTS && all > ATTEMPTS
+}
+
+/// Whether it goes on where every server has to have ended it.
+fn must_end(script: &Script) -> bool {
+    failures(script).0 > ATTEMPTS
+}
+
 /// How many seeds are named with each sort.
 const EXAMPLES: usize = 3;
 
@@ -175,12 +187,18 @@ pub fn run(setting: &Setting, seeds: &[u64], threads: usize) -> io::Result<(Stri
         whole.into_inner(),
         ended.into_inner(),
     );
-    let count = seeds.iter().filter(|&&seed| outlasts(&Script::new(seed)));
+    let count = |of: fn(&Script) -> bool| {
+        let scripts = seeds.iter().map(|&seed| Script::new(seed));
+        scripts.filter(of).count()
+    };
     let _ = writeln!(
         out,
-        "ssh: {} of them go on after {} failed logins",
-        count.count(),
-        ATTEMPTS + 1,
+        "ssh: {} of them have a change up to the login\n\
+         ssh: {} of them go on after more than {ATTEMPTS} failed logins that a server may count\n\
+         ssh: {} of them go on after more than {ATTEMPTS} that every server has to count",
+        count(|script| script.early),
+        count(may_end),
+        count(must_end),
     );
     for rival in &setting.rivals {
         let played = |&&seed: &&u64| rival.has(Script::new(seed).suite);
@@ -249,7 +267,7 @@ mod tests {
     #[test]
     fn a_server_without_a_limit_is_found() -> io::Result<()> {
         let login = Login::new("someone".to_owned())?;
-        let scripts: Vec<_> = (1..=500).map(Script::new).filter(outlasts).collect();
+        let scripts: Vec<_> = (1..=500).map(Script::new).filter(must_end).collect();
         assert_ne!(scripts.len(), 0);
         for script in scripts {
             let seen = play(&script, &mut ours(&login, u64::MAX)?, &login, secret()?);

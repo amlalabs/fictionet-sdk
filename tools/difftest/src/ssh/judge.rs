@@ -204,27 +204,24 @@ impl Judge<'_> {
     }
 }
 
-/// Whether `script` goes on after so many failed logins that every server has to
-/// have ended the connection.
-pub fn outlasts(script: &Script) -> bool {
-    if !IDENTIFICATIONS.contains(&script.identification) {
-        return false;
-    }
+/// How many logins fail before the last step that `script` sends to a server
+/// that goes on for as long as it may: those that every server has to count, and
+/// all that a server may count.
+pub fn failures(script: &Script) -> (u64, u64) {
     let mut state = State::new(script.suite, script.may_be_strict());
+    let mut failed = (0, 0);
+    if !IDENTIFICATIONS.contains(&script.identification) {
+        return failed;
+    }
     for &(step, fault) in &script.steps {
+        failed = state.failed;
         let rule = state.rule(step, fault, Known::default());
-        if rule.passage == p::AUTH_ATTEMPTS && rule.answers.is_empty() {
-            return true;
-        }
-        let Some(answers) = rule.answers.first() else {
-            return false;
+        let Some(answers) = rule.answers.first().filter(|_| !state.astray(step, fault)) else {
+            break;
         };
-        if state.astray(step, fault) {
-            return false;
-        }
         state.apply(step, Known::default(), answers);
     }
-    false
+    failed
 }
 
 /// How many of `answers` are the ones `rule` allows; all of them must be when

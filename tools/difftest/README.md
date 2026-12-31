@@ -168,8 +168,10 @@ or that allows them all (`BothRight`). Once a script has sent something that no 
 gives a meaning, the rest of it is only compared, and a difference there is
 `NotPlaced`. The command fails when Fictionet's server is wrong. Its last lines count
 the scripts that were judged to the end, among them those that stopped early
-because Fictionet's server ended the connection there, as it may or must, and the
-scripts that go on after more failed logins than a server may take.
+because Fictionet's server ended the connection there, as it may or must. They also
+count the scripts that have a change in the key exchange or the login, and those that
+go on after so many failed logins that a server may, or has to, have ended the
+connection.
 
 Fictionet's engine has no ports of its own. For a forwarded port the rules judge what
 the engine does: that it grants the request, refuses a low port and cancels, and what
@@ -183,6 +185,13 @@ other process, no environment and no network except a loopback. The scripts need
 system on which every user may make namespaces (`unshare --user`) and stop without
 one. The servers can log in only the account that runs the test, and no password, so
 logins by password are tried with the real clients alone.
+
+A test looks from behind the wall. It is ignored, since not every system allows such
+namespaces, so run it by name:
+
+```sh
+cargo test -p fictionet-difftest -- --ignored a_server_sees_no_home_and_no_network
+```
 
 Dropbear needs the options below, so that it has the harness's algorithms and
 likes them in the same order. It has no `hmac-sha2-256-etm@openssh.com`; scripts with

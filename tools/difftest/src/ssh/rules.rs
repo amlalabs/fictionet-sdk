@@ -112,7 +112,7 @@ pub struct State {
     /// How many logins failed: those that every server must count, and with
     /// them the requests that may be no attempts, `none` and the questions
     /// whether a key would do.
-    failed: (u64, u64),
+    pub failed: (u64, u64),
     /// The ports that the client had forwarded.
     forwards: BTreeSet<Port>,
     pub channels: BTreeMap<u32, Channel>,
