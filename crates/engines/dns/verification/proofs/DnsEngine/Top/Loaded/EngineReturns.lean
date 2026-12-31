@@ -1,3 +1,4 @@
+import DnsEngine.Effect.Responder.Resolve.AnswerAndQuestion
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.ServeReturns
 import DnsEngine.Top.Loaded.Short
@@ -38,5 +39,19 @@ theorem engine_returns (hlaw : DnsResponderArena.MemoryLawful MI) : ReturnsFromE
     let ⟨_, good⟩ := reached_good hlaw reached
     let ⟨_, _, _, _, run⟩ := serve_returns hlaw good ask isStream.short isBuffer.short
     ⟨_, run⟩
+
+/-- On every reachable server, logging the question returns the same outcome,
+reply buffer and next server as `answer`. Thus a run may include any number
+of these calls, including refusals and replies without room. -/
+theorem answer_and_question_returns (hlaw : DnsResponderArena.MemoryLawful MI)
+    {s : responder.Server M Z R B O S X} (reached : Reached (engine MI) s)
+    (on : responder.Transport) {query out : Slice U8} (ask : responder.Ask)
+    (isQuery : RustSlice query) (isOut : RustSlice out) :
+    ∃ outcome question s' out',
+      responder.resolve.Server.answer_and_question MI s on query out ask = ok ((outcome, question), s', out') ∧
+      (engine MI).answer s on query out ask = ok (outcome, s', out') ∧ Reached (engine MI) s' := by
+  obtain ⟨⟨outcome, s', out'⟩, run⟩ := (engine_returns hlaw).answer reached on ask isQuery isOut
+  obtain ⟨question, logged⟩ := DnsEffect.Responder.Resolve.answer_and_question_agrees hlaw run
+  exact ⟨outcome, question, s', out', logged, run, .answered reached run⟩
 
 end DnsLoaded

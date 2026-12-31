@@ -174,6 +174,20 @@ private theorem short_eq (query : Slice U8) (flags : Std.U8) :
 private theorem transfer_eq (kind : Std.U16) :
     ((kind = 251#u16) || (kind = 252#u16)) = transferB kind := rfl
 
+/-- Forgetting the optional question leaves the underlying result unchanged. -/
+private theorem forget_question {A B C D : Type} (answer : Result (A × B × C)) (asked : D) :
+    (do
+      let ((o, _), s, out) ← (do
+        let (a, b, c) ← answer
+        ok ((a, asked), b, c))
+      ok (o, s, out)) = answer := by
+  rw [Aeneas.Std.bind_assoc]
+  refine Eq.trans ?_ (show (answer >>= fun x => ok x) = answer from Aeneas.Std.bind_pure _)
+  apply congrArg (Aeneas.Std.bind answer)
+  funext x
+  rcases x with ⟨_, _, _⟩
+  simp only [uncurry_apply_pair, bind_ok]
+
 private theorem count_ok (qdcount : Std.U16) (vok : Bool) :
     (if qdcount = 0#u16 then (if vok then ok responder.write.FORMERR else ok responder.write.BADVERS)
       else ok responder.write.FORMERR : Result Std.U16) = ok (countRcode qdcount vok) := by
@@ -205,32 +219,34 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
     {ask : responder.Ask} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
     (run : Run MI s on truncate query out ask res) :
     responder.resolve.Server.reply_to MI s on truncate query out ask = ok res := by
-  unfold responder.resolve.Server.reply_to
+  unfold responder.resolve.Server.reply_to responder.resolve.Server.respond
   match run with
   | .dropped (octet := octet) (short := short) .. =>
     rw [octet, bind_ok, short_eq, short]
-    simp only [↓reduceIte]
+    simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
   | .unsupported (op := op) (head := head) (opcode := opcode) (notQuery := notQuery) (unsup := unsup) .. =>
     head_mpr
     have hq : (op != 0#u16) = true := by simp [notQuery]
-    simp only [opcode, bind_ok, hq, ↓reduceIte, unsup]
+    simp only [opcode, bind_ok, hq, ↓reduceIte, forget_question]
+    exact unsup
   | .malformed (op := op) (head := head) (opcode := opcode) (isQuery := isQuery) (notWhole := notWhole) (mal := mal) .. =>
     head_mpr
     have hq : (op != 0#u16) = false := by simp [isQuery]
-    simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole, mal]
+    simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole, forget_question]
+    exact mal
   | .count (q := q) (op := op) (vok := vok) (whole := whole) (notOne := notOne) (empty := empty) (fin := fin) .. =>
     have hc := count_ok q.qdcount vok
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = true := by simp [notOne]
       rw [hc]
-      simp only [eq_true hn, ite_true, bind_ok, empty]
+      simp only [eq_true hn, ite_true, bind_ok, empty, forget_question]
       exact fin
   | .noQuestion (q := q) (op := op) (whole := whole) (one := one) (noFirst := noFirst) .. =>
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
-      simp only [hn, Bool.false_eq_true, ↓reduceIte, noFirst]
+      simp only [hn, Bool.false_eq_true, ↓reduceIte, noFirst, bind_ok, uncurry_apply_pair]
   | .unexpanded (q := q) (op := op) (whole := whole) (expanded := expanded) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
     have any := expanded.any; have view := expanded.view; have expand := expanded.expand
@@ -246,7 +262,7 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
       simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
-        uncurry_apply_pair, versionBad, Bool.false_eq_true]
+        uncurry_apply_pair, versionBad, Bool.false_eq_true, forget_question]
       rw [← first]; exact fin
   | .transfer (q := q) (op := op) (whole := whole) (versionOk := versionOk) (expanded := expanded) (xfr := xfr) (fin := fin) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
@@ -257,7 +273,7 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
       simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
       rw [transfer_eq, xfr]
-      simp only [↓reduceIte]
+      simp only [↓reduceIte, forget_question]
       rw [← first]; exact fin
   | .standard (q := q) (op := op) (whole := whole) (versionOk := versionOk) (expanded := expanded) (notXfr := notXfr) (std := std) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
@@ -268,18 +284,18 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
       simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
       rw [transfer_eq, notXfr]
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.false_eq_true, ↓reduceIte, forget_question]
       rw [← first]; exact std
 
 theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate} {query out : Slice U8}
     {ask : responder.Ask} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
     (h : responder.resolve.Server.reply_to MI s on truncate query out ask = ok res) :
     Run MI s on truncate query out ask res := by
-  unfold responder.resolve.Server.reply_to at h
+  simp only [responder.resolve.Server.reply_to, responder.resolve.Server.respond, Aeneas.Std.bind_assoc] at h
   obtain ⟨flags, octet, h⟩ := bind_inv h
   rw [short_eq] at h
   cases hs : shortB query flags
-  · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
+  · simp only [hs, Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_assoc] at h
     obtain ⟨q, read, h⟩ := bind_inv h
     have head : Head query flags q := { octet := octet, kept := hs, read := read }
     obtain ⟨op, opcode, h⟩ := bind_inv h
@@ -287,9 +303,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
     · have hq : (op != 0#u16) = false := by simp [isQuery]
       simp only [hq, Bool.false_eq_true, ↓reduceIte] at h
       cases hw : q.whole
-      · simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
+      · simp only [hw, Bool.false_eq_true, ↓reduceIte, forget_question] at h
         exact .malformed head opcode isQuery hw h
-      · simp only [hw, ↓reduceIte] at h
+      · simp only [hw, ↓reduceIte, Aeneas.Std.bind_assoc] at h
         obtain ⟨⟨o, vok⟩, hv, h⟩ := bind_inv h
         have version : Version q o vok := by
           cases hopt : q.opt with
@@ -310,43 +326,45 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
           simp only [hn, Bool.false_eq_true, ↓reduceIte] at h
           cases hf : q.first with
           | none =>
-            simp only [hf] at h
+            simp only [hf, bind_ok, uncurry_apply_pair] at h
             rw [← DnsEffect.Lib.ok_inj h]
             exact .noQuestion whole one hf
           | some asked =>
-            simp only [hf] at h
+            simp only [hf, Aeneas.Std.bind_assoc] at h
             obtain ⟨reply, empty, h⟩ := bind_inv h
             obtain ⟨aa, any, h⟩ := bind_inv h
             obtain ⟨⟨st, back⟩, view, h⟩ := bind_inv h
+            simp only [uncurry_apply_pair, Aeneas.Std.bind_assoc] at h
             obtain ⟨⟨o1, st1⟩, expand, h⟩ := bind_inv h
             have expanded : Expanded MI s on query q asked reply aa st back st1 o1 :=
               { one := one, first := hf, empty := empty, any := any, view := view, expand := expand }
             simp only [uncurry_apply_pair] at h
             cases o1 with
             | none =>
-              simp only at h
+              simp only [bind_ok, uncurry_apply_pair] at h
               rw [← DnsEffect.Lib.ok_inj h]
               exact .unexpanded whole expanded
             | some len =>
               simp only at h
               cases hv : vok
-              · simp only [hv, Bool.false_eq_true, ↓reduceIte] at h
+              · simp only [hv, Bool.false_eq_true, ↓reduceIte, forget_question] at h
                 exact .badVersion whole hv expanded h
               · simp only [hv, ↓reduceIte] at h
                 rw [transfer_eq] at h
                 cases hx : transferB asked.kind
-                · simp only [hx, Bool.false_eq_true, ↓reduceIte] at h
+                · simp only [hx, Bool.false_eq_true, ↓reduceIte, forget_question] at h
                   exact .standard whole hv expanded hx h
-                · simp only [hx, ↓reduceIte] at h
+                · simp only [hx, ↓reduceIte, forget_question] at h
                   exact .transfer whole hv expanded hx h
         · have hn : (q.qdcount != 1#u16) = true := by simp [one]
-          simp only [hn, ↓reduceIte, count_ok, bind_ok] at h
+          simp only [hn, ↓reduceIte, count_ok, bind_ok, Aeneas.Std.bind_assoc] at h
           obtain ⟨r, empty, h⟩ := bind_inv h
+          rw [← Aeneas.Std.bind_assoc, forget_question] at h
           exact .count whole one empty h
     · have hq : (op != 0#u16) = true := by simp [isQuery]
-      simp only [hq, ↓reduceIte] at h
+      simp only [hq, ↓reduceIte, forget_question] at h
       exact .unsupported head opcode isQuery h
-  · simp only [hs, ↓reduceIte] at h
+  · simp only [hs, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
     rw [← DnsEffect.Lib.ok_inj h]
     exact .dropped octet hs
 
@@ -373,12 +391,12 @@ theorem eq_unsupported {s : responder.Server M Z R B O S X} {on : responder.Tran
     (notQuery : op ≠ 0#u16) :
     responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.resolve.Server.unsupported MI s q on truncate out := by
-  unfold responder.resolve.Server.reply_to
+  unfold responder.resolve.Server.reply_to responder.resolve.Server.respond
   rw [head.octet, bind_ok, short_eq, head.kept]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [head.read, bind_ok]
   have hq : (op != 0#u16) = true := by simp [notQuery]
-  simp only [opcode, bind_ok, hq, ↓reduceIte]
+  simp only [opcode, bind_ok, hq, ↓reduceIte, forget_question]
 
 theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
@@ -386,17 +404,17 @@ theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transp
     (isQuery : op = 0#u16) (notWhole : q.whole = false) :
     responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.resolve.Server.error MI s q query responder.write.FORMERR on truncate out := by
-  unfold responder.resolve.Server.reply_to
+  unfold responder.resolve.Server.reply_to responder.resolve.Server.respond
   rw [head.octet, bind_ok, short_eq, head.kept]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [head.read, bind_ok]
   have hq : (op != 0#u16) = false := by simp [isQuery]
-  simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole]
+  simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole, forget_question]
 
 set_option hygiene false in
 /-- `reply_to` past the EDNS version, off a `Whole` named `whole`. -/
 local macro "whole_eq" : tactic => `(tactic| (
-    unfold responder.resolve.Server.reply_to
+    unfold responder.resolve.Server.reply_to responder.resolve.Server.respond
     rw [whole.head.octet, bind_ok, short_eq, whole.head.kept]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [whole.head.read, bind_ok]
@@ -424,7 +442,7 @@ theorem eq_count {s : responder.Server M Z R B O S X} {on : responder.Transport}
   all_goals
     have hn : (q.qdcount != 1#u16) = true := by simp [notOne]
     rw [hc]
-    simp only [eq_true hn, ite_true, bind_ok, empty]
+    simp only [eq_true hn, ite_true, bind_ok, empty, forget_question]
 
 /-- One question staged as `len` octets and a VERSION other than 0: `finish`
 of the BADVERS reply echoing the question. -/
@@ -452,7 +470,7 @@ theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Trans
   all_goals
     have hn : (q.qdcount != 1#u16) = false := by simp [one]
     simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
-      uncurry_apply_pair, versionBad, Bool.false_eq_true]
+      uncurry_apply_pair, versionBad, Bool.false_eq_true, forget_question]
 
 /-- One question staged as `len` octets, VERSION 0, AXFR or IXFR: `finish`
 of the REFUSED reply echoing the question. -/
@@ -483,7 +501,7 @@ theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transpo
     simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
       uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
     rw [transfer_eq, xfr]
-    simp only [↓reduceIte]
+    simp only [↓reduceIte, forget_question]
 
 /-- One question staged as `len` octets, VERSION 0, not a transfer: `standard`
 with the reply echoing the question. -/
@@ -513,7 +531,7 @@ theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transpo
     simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
       uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
     rw [transfer_eq, notXfr]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.false_eq_true, ↓reduceIte, forget_question]
 
 /-- The OPT a `Version` names is the query's own. -/
 theorem _root_.DnsEffect.Responder.Resolve.Version.opt_eq {q : responder.read.Query}
