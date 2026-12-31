@@ -39,6 +39,14 @@ theorem origin_named : IsName origin [[97]] where
 
 theorem origin_ok : NameOk origin := ⟨_, origin_named⟩
 
+/-- `*.a.` -/
+def star : names.Name where
+  len := 5#u8
+  wire := Array.make 255#usize ([1#u8, 42#u8, 1#u8, 97#u8] ++ List.replicate 251 0#u8) (by decide +kernel)
+
+theorem star_ok : NameOk star :=
+  ⟨[[42], [97]], by simp [Dns.Name.Valid, Dns.Label.Valid, Dns.Name.wireLength], by decide +kernel⟩
+
 def zone : responder.store.Zone where
   origin := origin
   «class» := 1#u16

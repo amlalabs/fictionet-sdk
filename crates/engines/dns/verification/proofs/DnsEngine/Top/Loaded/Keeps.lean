@@ -68,9 +68,9 @@ theorem serves_keep {Inv : responder.Server M Z R B O S X → Prop} {lacks : Dns
     {turns : Usize} {fin : ServeState M Z R B O S X} {stop : responder.stream.Stop}
     (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turns fin stop) :
     ∀ {messages replies}, Inv st.server → st.buffer.length = room → turns.val ≤ st.consumed.val → Kept rel stream st messages replies →
-      ∃ messages replies, Kept rel stream fin messages replies ∧ ∀ {loads},
-        (∀ {message missing}, lacks message missing → ask = .Missing ∧ Lacks loads message (nameOf missing)) →
-        Left loads (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room ask stop := by
+      ∃ messages replies, Kept rel stream fin messages replies ∧ ∀ {loads udp},
+        (∀ {message missing}, lacks message missing → ask = .Missing ∧ Lacks loads udp message (nameOf missing)) →
+        Left loads udp (wireOf (stream.val.drop fin.consumed.val)) (st.out.length - fin.written.val) room ask stop := by
   -- One message is answered.
   have answered {st : ServeState M Z R B O S X} {taken : Usize} {message : fictionet_proto_dns.dns_framing.StreamMessage}
       {outcome : responder.Outcome} {s1 : responder.Server M Z R B O S X} {buffer1 : Slice U8} (held : Inv st.server)
@@ -169,7 +169,7 @@ theorem engine_keeps (hlaw : DnsResponderArena.MemoryLawful MI) : KeepsEveryQuer
   cases (serve_effect MI s stream out buffer ask _).mp run with
   | run walk consumed written stopped =>
     obtain ⟨messages, replies, kept, left⟩ := serves_keep (rel := Settled) (Inv := Tables MI udp loads)
-      (lacks := fun message missing => ask = .Missing ∧ Lacks loads message (nameOf missing)) isStream
+      (lacks := fun message missing => ask = .Missing ∧ Lacks loads udp message (nameOf missing)) isStream
       (fun held isRoom isQuery _ _ run => by
         have writes := DnsResponderWrites.answer_or_fail_writes hlaw (held.rowsShort hlaw) run
         obtain ⟨_, good, -⟩ := held.good

@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Lookup.Full.Lookup
 import DnsEngine.Lemmas.Responder.Lookup.Missing
 import DnsEngine.Lemmas.Responder.Writes.Taken
 
@@ -40,8 +41,8 @@ theorem finish_never_missing {query : responder.read.Query} {reply : responder.w
 theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} (good : DnsResponderStore.StoreGood MI config s)
     {query : Slice U8} (short : query.val.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (.Missing missing, s', out')) :
-    ∃ message question answer n, Dns.decodeLenient (wireOf query.val) = .ok message ∧ message.question = [question] ∧ IsName missing n ∧
-      DnsResponderLookupMissing.Missed ask (dataOf MI s).held (dataOf MI s).zones question answer n := by
+    ∃ message question n, Dns.decodeLenient (wireOf query.val) = .ok message ∧ message.question = [question] ∧ IsName missing n ∧
+      DnsResponderLookupMissing.Missed ask (dataOf MI s).zones message question n := by
   cases (reply_to_effect MI s on truncate query out ask _).mp run with
   | unsupported _ _ _ unsupported =>
     cases (unsupported_effect MI s _ on truncate out _).mp unsupported with
@@ -57,16 +58,12 @@ theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     | missing _ lookup view' copied =>
       obtain ⟨message, question, taken⟩ := question_taken hlaw good short whole version expanded
       rw [DnsResponderEchoed.echoReply_noerror_of_empty expanded.empty] at lookup
-      obtain ⟨_, _, _, kept, -, taken, follow⟩ := taken.last_run hlaw lookup
-      obtain ⟨good, empty, -⟩ := DnsResponderLookupDone.lookup_start MI taken.good taken.name_valid taken.stage_ref taken.qname_len
-        taken.stage_len_eq taken.qname_at _ _ _
-      obtain ⟨answer, n, ⟨valid, isLength, staged⟩, missed⟩ := DnsResponderLookupMissing.follow_missed hlaw taken.question_eq
-        (.start (.start good empty) rfl ⟨taken.name_valid, taken.qname_len, fun _ isView => by
-          rw [taken.stage_ref, ok.injEq] at isView; exact isView ▸ taken.qname_at⟩ taken.kind_eq taken.class_eq) follow
-      have frame := (expanded_frame hlaw expanded.view expanded.expand).1
-      rw [kept.frame.data, frame.data] at missed
+      obtain ⟨_, _, _, keeps, -, -, follow⟩ := taken.last_run hlaw lookup
+      obtain ⟨_, seats⟩ := DnsResponderFull.seats_of taken.good
+      obtain ⟨n, ⟨valid, isLength, staged⟩, missed⟩ :=
+        DnsResponderLookupMissing.follow_missed hlaw taken.question_eq (DnsResponderFull.starts taken seats keeps _ _) follow
       obtain ⟨_, same, isName⟩ := DnsResponderLookupDone.copied_isName valid isLength (staged _ view')
       rw [copied, ok.injEq] at same
-      exact ⟨message, question, answer, n, taken.decode, taken.question_eq, same ▸ isName, missed⟩
+      exact ⟨message, question, n, taken.decode, taken.question_eq, same ▸ isName, missed⟩
 
 end DnsResponderWrites

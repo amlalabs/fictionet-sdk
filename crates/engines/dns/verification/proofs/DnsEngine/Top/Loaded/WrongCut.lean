@@ -24,14 +24,6 @@ open Example WrongGiven
 /-- A TYPE that has no meaning, so its data is any octets (RFC 3597). -/
 def kind : U16 := 65280#u16
 
-/-- `*.a.` -/
-def star : names.Name where
-  len := 5#u8
-  wire := Array.make 255#usize ([1#u8, 42#u8, 1#u8, 97#u8] ++ List.replicate 251 0#u8) (by decide +kernel)
-
-theorem star_ok : NameOk star :=
-  ⟨[[42], [97]], by simp [Dns.Name.Valid, Dns.Label.Valid, Dns.Name.wireLength], by decide +kernel⟩
-
 /-- 512 octets that are all `octet`. -/
 def filled (octet : UInt8) : Dns.Bytes := List.replicate 512 octet
 

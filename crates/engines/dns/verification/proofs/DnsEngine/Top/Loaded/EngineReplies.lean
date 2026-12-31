@@ -28,7 +28,7 @@ theorem engine_replies (hlaw : DnsResponderArena.MemoryLawful MI) : RepliesToEve
   cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isSlice.short isQuery run with
   | missing missing =>
     cases DnsEffect.Lib.ok_inj (missing.symm.trans run)
-    obtain ⟨_, _, _, _, -, -, -, missed⟩ := answer_missed hlaw good isSlice.short run
+    obtain ⟨_, _, _, -, -, -, missed⟩ := answer_missed hlaw good isSlice.short run
     exact .missing isQuery missed.asks
   | replies sends _ =>
     obtain ⟨_, sent, limit, enough, chosen, -, answers⟩ := sends.sendable.as_needed hlaw on

@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Responder.Writes.Missing
-import DnsEngine.Top.Loaded.Alias
+import DnsEngine.Top.Loaded.Owes
+import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.ZoneAt
 
 /-! # A name that is reported missing was not loaded
@@ -9,7 +10,6 @@ records of a cut, or its own SOA record. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderStoreShare
-open DnsEffect.Responder.Store (dataOctets)
 
 set_option autoImplicit false
 
@@ -39,40 +39,15 @@ theorem held_here {config : responder.Config} (good : StoreGood MI config s) {i 
     obtain ⟨a, held, owner, -⟩ := base.soa i inUse
     exact ⟨a, held, below_trans (below_of_eqv (eqv_trans owner (eqv_symm atOrigin))) below⟩
 
-/-- An alias that the server holds is one that was loaded. -/
-theorem Tables.alias (tables : Tables MI udp loads s) {r : Dns.RR} (mem : r ∈ (dataOf MI s).held) {target : Dns.Name} (isAlias : AliasTo r target) :
-    ∃ record ∈ loads.records, fin16 record.1.class = r.rclass ∧ aliasTarget record.2.data = some target := by
-  have type : r.type.val = Dns.RRType.cname ∨ r.type.val = 39 := by cases isAlias <;> simp [*]
-  rcases tables.given r mem with ⟨_, is⟩ | ⟨_, is⟩ | ⟨isRecord, is⟩
-  · exact absurd (is.type ▸ type) (by decide)
-  · exact absurd (is.type ▸ type) (by decide)
-  · exact ⟨_, isRecord, is.rclass.symm, aliasTarget_eq (kind_typeOf _) is isAlias⟩
-
-/-- A CNAME of an answer, made from the RRs that the server holds, points to a target that was loaded, or below it. -/
-theorem Tables.alias_loaded (tables : Tables MI udp loads s) {x : Dns.RR} {target : Dns.Name}
-    (fromZones : DnsResponderLookupBuilt.FromZones (dataOf MI s).held x) (type : x.type.val = Dns.RRType.cname) (rdata : x.rdata = .cname target) :
-    ∃ record ∈ loads.records, fin16 record.1.class = x.rclass ∧
-      ∃ loaded, aliasTarget record.2.data = some loaded ∧ Dns.Name.AtOrBelow target loaded := by
-  rcases fromZones with ⟨r, mem, same⟩ | ⟨r, _, soa, _, same⟩ | ⟨r, mem, dname, _, rclass, _, n, loaded, isTarget, _, isLoaded, below⟩
-  · rw [same] at type rdata ⊢
-    obtain ⟨record, isRecord, cls, isTarget⟩ := tables.alias mem (.cname type rdata)
-    exact ⟨record, isRecord, cls, target, isTarget, below_refl _⟩
-  · rw [same] at type
-    rw [soa] at type
-    cases type
-  · rw [rdata, Dns.RData.cname.injEq] at isTarget
-    obtain ⟨record, isRecord, cls, isAlias⟩ := tables.alias mem (.dname dname isLoaded)
-    exact ⟨record, isRecord, cls.trans rclass.symm, loaded, isAlias, isTarget ▸ below⟩
-
 /-- A name that is reported missing was not loaded, and the query asked for it, by its own name or through an alias. -/
 theorem Tables.lacks (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables MI udp loads s) {query out out' : Slice U8} {ask : responder.Ask}
     {missing : names.Name} (short : query.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.answer MI s .Tcp query out ask = ok (.Missing missing, s', out')) :
-    ask = .Missing ∧ Lacks loads (wireOf query.val) (nameOf missing) := by
+    ask = .Missing ∧ Lacks loads udp (wireOf query.val) (nameOf missing) := by
   obtain ⟨_, good, -⟩ := tables.good
   have base := base_of MI (good.toW MI none)
-  obtain ⟨message, question, answer, n, decoded, one, named, missed⟩ := DnsResponderWrites.answer_missed hlaw good short run
-  obtain ⟨z, isZone, rclass, contains, absent⟩ := missed.absent
+  obtain ⟨message, question, n, decoded, one, named, missed⟩ := DnsResponderWrites.answer_missed hlaw good short run
+  obtain ⟨z, isZone, rclass, contains, absent, noStar⟩ := missed.absent
   obtain ⟨i, at_⟩ := zone_at_of_mem isZone
   have notHeld {y : Dns.RR} (mem : y ∈ (dataOf MI s).held) (cls : y.rclass = question.qclass) : ¬ Dns.Name.AtOrBelow y.name n := fun below => by
     obtain ⟨j, inUse, mem⟩ := (held_zone good).mp mem
@@ -81,7 +56,8 @@ theorem Tables.lacks (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables
     obtain ⟨cls, inside⟩ := base.inZone i at_.inUse r mem
     exact absent ⟨r, at_.rrs ▸ mem, cls.trans at_.rclass.symm, at_.origin ▸ inside, below⟩
   rw [nameOf_eq named]
-  refine ⟨missed.asks, message, decoded, question, by simp [one], ?_, fun zone isZone cls low => ?_, fun record isRecord cls low => ?_, ?_⟩
+  refine ⟨missed.asks, message, _, decoded, tables.serves, question, by simp [one], ?_, fun zone isZone cls low => ?_,
+    fun record isRecord cls low => ?_, fun z' isZone' cls star covers => ?_, ?_⟩
   · obtain ⟨zone, isLoaded, same⟩ := List.mem_map.mp
       (tables.zones ▸ List.mem_map_of_mem (f := fun z : Dns.Zone × Fin (2 ^ 16) × List Dns.RR => (z.1.origin, z.2.1)) isZone)
     obtain ⟨origin, cls⟩ := Prod.mk.inj same
@@ -93,11 +69,9 @@ theorem Tables.lacks (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables
     obtain ⟨y, mem, same, -⟩ := tables.kept r (.record isRecord is)
     have set_ := sameRRSet_iff.mp same.1
     exact notHeld mem (set_.rclass.trans (is.rclass.trans cls)) (below_trans (below_of_eqv set_.owner) (is.owner ▸ low))
-  · cases missed.reached with
-    | question same => exact .inl same
-    | cname _ _ x via =>
-      obtain ⟨target, isTarget, same⟩ := via.target
-      obtain ⟨record, isRecord, cls, loaded, isLoaded, below⟩ := tables.alias_loaded (missed.rows x via.mem) via.kind isTarget
-      exact .inr ⟨record, isRecord, cls.trans via.rclass, loaded, isLoaded, below_congr same (eqv_refl _) below⟩
+  · obtain rfl := (DnsResponderFull.wellKept_of good).apart z isZone z' isZone' (rclass.trans cls.symm) n contains covers.1
+    exact noStar ⟨star, covers⟩
+  · obtain ⟨here, way, same⟩ := missed.reached
+    exact ⟨here, Relation.ReflTransGen.mono (fun _ _ => LeadsTo.on (p := authority (dataOf MI s) udp)) _ _ way, same⟩
 
 end DnsLoaded
