@@ -24,6 +24,7 @@ import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongSynLeft
+import StackProofs.Acceptance.WrongLifetime
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongListenerEnds.Refused
 import StackProofs.Acceptance.WrongListeners
@@ -157,6 +158,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.right_router
   StackAccept.wrongHop6_refuted
   StackAccept.second_default_refuted
+  StackAccept.lateHop6_refuted
   StackAccept.asksEight_refuted
   StackAccept.byOldRoute_refuted
   StackAccept.hidesGroups_refuted

@@ -25,7 +25,11 @@ RFC 4861 8.1: the Redirect came from "the current first-hop router for the speci
 Not asked: which of two hardware addresses that came for one hop is the one in force (Link's rules judge it); that a host that
 moved goes back to the first default route when addresses or routes are set; and the hop of a frame whose source the interface does
 not hold now. The host stays where it moved when a router that failed answers later, so an answer from then on does not count. The
-ICMP messages of the host itself have their hop from `RoutedOwn`. -/
+ICMP messages of the host itself have their hop from `RoutedOwn`.
+
+What the text allows. A failure counts for good: once the router of the first default route failed, a packet may go by it or by the
+next one, in any order. And the record is read at the end of the call for a failure, and at any time of it for a listed router. So
+one that failed or came on the list later in a call than a frame of that call counts for the frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip.given (GivenRoute)

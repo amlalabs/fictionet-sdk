@@ -129,10 +129,13 @@ section Sent
 
 variable {o : Offsets} {s : Settings} {r now : Records} {step : Step} {calls : List UserCall} {g g' : Program}
 
-/-- What was sent, and the datagrams that the program placed. -/
-private abbrev Program.passing (g : Program) := (g.sent, g.draft)
+/-- The frames that went and came, and the routes. -/
+private abbrev Program.wire (g : Program) := (g.sent, g.got, g.routes)
 
-/-! What a call on TCP tells changes nothing of it, and no call changes what was sent. -/
+/-- These, and the datagrams that the program placed. -/
+private abbrev Program.passing (g : Program) := (g.wire, g.draft)
+
+/-! What a call on TCP tells changes nothing of it, and no call changes the frames or the routes. -/
 
 private theorem TellsTcp.passing {call : ProgramCall} (tells : TellsTcp o s r step calls g g' call) (tcp : onTcp call = true) :
     g'.passing = g.passing := by
@@ -189,7 +192,7 @@ private theorem OpensListener.passing {at_ : sockets.ListenEndpoint} {backlog : 
     | obtain ⟨-, -, _, _, _, _, -, fills, -, -, gives⟩ := opens
       exact gives.passing.trans fills.passing
 
-theorem TellsSockets.sent {more : Records} (tells : TellsSockets o s r more g g' step) : g'.sent = g.sent := by
+private theorem TellsSockets.wire {more : Records} (tells : TellsSockets o s r more g g' step) : g'.wire = g.wire := by
   obtain ⟨tcp, udp, own⟩ := tells
   generalize step.call = call at tcp udp own
   cases call
@@ -204,8 +207,17 @@ theorem TellsSockets.sent {more : Records} (tells : TellsSockets o s r more g g'
     rcases a with a | a <;> try cases a
     all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
   all_goals first
-    | exact congrArg Program.sent (own rfl)
+    | exact congrArg Program.wire (own rfl)
     | exact (Prod.mk.inj (TellsTcp.passing tcp rfl)).1
+
+theorem TellsSockets.sent {more : Records} (tells : TellsSockets o s r more g g' step) : g'.sent = g.sent :=
+  congrArg (·.1) tells.wire
+
+theorem TellsSockets.got {more : Records} (tells : TellsSockets o s r more g g' step) : g'.got = g.got :=
+  congrArg (·.2.1) tells.wire
+
+theorem TellsSockets.routes {more : Records} (tells : TellsSockets o s r more g g' step) : g'.routes = g.routes :=
+  congrArg (·.2.2) tells.wire
 
 theorem TellsOne.sent {more : Records} (tells : TellsOne o s r more g g' step) : g'.sent = g.sent := by
   cases on : onListener step.call with

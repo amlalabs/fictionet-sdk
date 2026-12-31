@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.NextHop6
+import StackProofs.Acceptance.NdAlone
 
 /-! # An IPv6 datagram to the wrong router
 
@@ -51,61 +51,14 @@ def datagram6 (last : U8) : List U8 :=
 
 /-! ## What the advertisements say -/
 
-/-- With Next Header 58 the message is all that follows the IPv6 header. -/
-theorem message_alone {layer : _root_.Link.Nd.Ipv6Layer} {packet icmp rest headers : _root_.Link.Bytes} {sending first : Bool}
-    {next extra : Nat} {route : Option _root_.Link.Nd.Ip6}
-    (chain : _root_.Link.Nd.ExtensionChain layer packet icmp sending first next rest headers extra route) (is : next = 58) :
-    icmp = rest := by
-  cases chain with
-  | upper => rfl
-  | options _ _ _ _ _ _ _ other => omega
-  | routing | authentication | esp => omega
-
 open _root_.Link _root_.Link.Nd in
 /-- The message: the router's own address as the target, with the router's station. -/
 def told (second : Bool) : Message :=
   ⟨.na true false true (ip6At ((advert second).map ofWire) 62), [.targetLinkAddr (((advert second).drop 80).map ofWire)]⟩
 
-open _root_.Link _root_.Link.Eth _root_.Link.Nd in
-/-- The frame brings no other message. -/
-theorem advert_says {second : Bool} {ip : IpFields} {m : Message} (brings : BringsNd (advert second) ip m) : m = told second := by
-  obtain ⟨receiver, ether, icmp, ⟨reads, _, data, payload, packet, _⟩, _, kind, isKind, _, _, decoded⟩ := brings
-  have ether_ : ether = ⟨macAt ((advert second).map ofWire) 0, macAt ((advert second).map ofWire) 6, none,
-      .typed etherTypeIPv6 (((advert second).map ofWire).drop 14)⟩ :=
-    reads.ok_unique ⟨.envelope, true, .inl (by cases second <;> decide +kernel)⟩
-  subst ether_
-  cases payload
-  obtain ⟨h, rest, route, split, long, _, _, _, _, _, chain, _⟩ := packet
-  have h_ : h = (((advert second).map ofWire).drop 14).take 40 := by
-    rw [← long, ← List.take_left (l₁ := h) (l₂ := rest), ← split, List.take_take, long]
-    cases second <;> decide +kernel
-  have rest_ : rest = ((advert second).map ofWire).drop 54 := by
-    rw [← List.drop_left (l₁ := h) (l₂ := rest), ← split, long]
-    cases second <;> decide +kernel
-  subst h_ rest_
-  obtain rfl := message_alone chain (by cases second <;> decide +kernel)
-  have kind_ : kind = .neighborAdvertisement := Option.some.inj (isKind.symm.trans (by cases second <;> decide +kernel))
-  subst kind_
-  refine Option.some.inj (decoded.symm.trans ?_)
-  cases second <;> decide +kernel
-
-open _root_.Link _root_.Link.Eth _root_.Link.Nd in
-/-- It is a valid message. -/
-theorem advert_brings (second : Bool) : ∃ ip, BringsNd (advert second) ip (told second) := by
-  let octets := (advert second).map ofWire
-  refine ⟨⟨ip6At octets 22, ip6At octets 38, 255, [], 0, none⟩,
-    ⟨.host, fun _ => none, fun _ => false, fun _ => false, fun _ => false, none⟩,
-    ⟨macAt octets 0, macAt octets 6, none, .typed etherTypeIPv6 (octets.drop 14)⟩, octets.drop 54,
-    ⟨⟨.envelope, true, .inl (by cases second <;> decide +kernel)⟩, (fun _ tagged => nomatch tagged), _, rfl,
-      ⟨(octets.drop 14).take 40, octets.drop 54, none, by cases second <;> decide +kernel, by cases second <;> decide +kernel,
-        by cases second <;> decide +kernel, by cases second <;> decide +kernel, by cases second <;> decide +kernel,
-        by cases second <;> decide +kernel, by cases second <;> decide +kernel, ?_, by cases second <;> decide +kernel, rfl⟩,
-      by cases second <;> decide +kernel⟩,
-    ⟨by simp, by simp⟩, .neighborAdvertisement, by cases second <;> decide +kernel, by cases second <;> decide +kernel, nofun,
-      by cases second <;> decide +kernel⟩
-  have next : byteAt ((octets.drop 14).take 40) 6 = 58 := by cases second <;> decide +kernel
-  rw [next]
-  exact .upper true
+/-- It is all that the frame brings. -/
+theorem advert_alone (second : Bool) : NdAlone ((advert second).map _root_.Link.ofWire) .neighborAdvertisement (told second) := by
+  constructor <;> cases second <;> decide +kernel
 
 /-- The number of the router that sent `advert second`, and its station. -/
 def routerIn (second : Bool) : Nat := valueOf (linkLocal (if second then 8#u8 else 7#u8))
@@ -119,7 +72,7 @@ theorem names_iff {hop : Nat} {second : Bool} : Names bothCame hop (stationIn se
   · rintro ⟨frame, mem, ip, m, address, mac, brings, station, same, is⟩
     obtain ⟨sender, rfl⟩ : ∃ sender, frame = advert sender := by
       rcases List.mem_pair.mp mem with rfl | rfl <;> exact ⟨_, rfl⟩
-    cases advert_says brings
+    cases (advert_alone sender).says brings
     obtain ⟨rfl, inIt⟩ := is
     cases List.mem_singleton.mp inIt
     have mac_ := Option.some.inj (station.symm.trans (show _ =
@@ -129,7 +82,7 @@ theorem names_iff {hop : Nat} {second : Bool} : Names bothCame hop (stationIn se
     revert same
     cases sender <;> cases second <;> decide +kernel
   · rintro rfl
-    obtain ⟨ip, brings⟩ := advert_brings second
+    obtain ⟨ip, brings⟩ := (advert_alone second).brings
     exact ⟨advert second, by cases second <;> simp, ip, told second, ((advert second).drop 80).map _root_.Link.ofWire,
       _root_.Link.Eth.macAt ((advert second).map _root_.Link.ofWire) 80, brings, by cases second <;> decide +kernel,
       by cases second <;> decide +kernel, by cases second <;> decide +kernel, List.mem_singleton.mpr rfl⟩
