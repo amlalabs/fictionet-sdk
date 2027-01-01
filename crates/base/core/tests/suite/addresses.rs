@@ -10,6 +10,7 @@ const V6: Address = Address::V6(Ipv6Addr::new(0xfd00, 0, 0, 1, 0, 0, 0, 9).octet
 #[test]
 fn a_prefix_longer_than_the_address_is_refused() {
     for (address, width) in [(V4, 32), (V6, 128)] {
+        assert_eq!(address.byte_len() * 8, usize::from(width));
         assert_eq!(Cidr::new(address, width).unwrap().length(), width);
         assert_eq!(Cidr::new(address, width + 1), Err(PrefixTooLong));
     }

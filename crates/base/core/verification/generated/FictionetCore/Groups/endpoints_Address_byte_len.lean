@@ -19,12 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- [fictionet_core::endpoints::{fictionet_core::addresses::Address}::octets]:
+/-- [fictionet_core::endpoints::{fictionet_core::addresses::Address}::byte_len]:
     Source: 'crates/base/core/src/endpoints.rs'
     Visibility: public -/
-def endpoints.Address.octets (self : addresses.Address) : Result Std.U64 := do
+def endpoints.Address.byte_len
+  (self : addresses.Address) : Result Std.Usize := do
   match self with
-  | addresses.Address.V4 _ => ok 4#u64
-  | addresses.Address.V6 _ => ok 16#u64
+  | addresses.Address.V4 _ => ok 4#usize
+  | addresses.Address.V6 _ => ok 16#usize
 
 end fictionet_core

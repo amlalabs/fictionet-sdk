@@ -36,7 +36,7 @@ impl Address {
     /// The number of octets the address takes in an IP header: 4 for IPv4,
     /// 16 for IPv6.
     #[must_use]
-    pub const fn octets(&self) -> u64 {
+    pub const fn byte_len(&self) -> usize {
         match self {
             Self::V4(_) => 4,
             Self::V6(_) => 16,

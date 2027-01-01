@@ -153,7 +153,7 @@ public import FictionetCore.Groups.deque_Deque_pop_front
 public import FictionetCore.Groups.deque_Deque_clear_loop_body
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Address_is_v6
-public import FictionetCore.Groups.endpoints_Address_octets
+public import FictionetCore.Groups.endpoints_Address_byte_len
 public import FictionetCore.Groups.endpoints_Address_same
 public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetCore.Groups.endpoints_Binding
