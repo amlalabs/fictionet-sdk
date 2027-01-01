@@ -94,8 +94,8 @@ fn a_connection_that_ends_in_a_poll_gives_its_memory_back_in_it() {
     net.close(server).expect("it was open");
     settle(&mut net, &mut device, 0);
     // The end that closed second is over. The other waits four minutes for
-    // segments still on their way (TIME-WAIT).
-    assert_eq!(ledger.live(), empty + 2 * BLOCKS);
+    // segments still on their way (TIME-WAIT), and needs no memory for it.
+    assert_eq!(ledger.live(), empty + BLOCKS);
     settle(&mut net, &mut device, 241_000);
     assert_eq!(ledger.live(), empty + BLOCKS);
     net.close(listener).expect("it was open");

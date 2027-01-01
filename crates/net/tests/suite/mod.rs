@@ -102,6 +102,7 @@ mod tcp_full_polls;
 mod tcp_memory_at_open;
 mod tcp_read_after_end;
 mod tcp_table_grows;
+mod time_wait_memory;
 mod two_answers_in_one_millisecond;
 mod typed_set;
 mod udp_any_ip_source_duplicate;
