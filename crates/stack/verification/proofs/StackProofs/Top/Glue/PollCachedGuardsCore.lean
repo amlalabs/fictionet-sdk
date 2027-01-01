@@ -1,6 +1,5 @@
 import Library
 import StorageLaws
-import StackProofs.Top.Glue.PollPrepareQuiet
 import StackProofs.Top.Glue.PollTurnDispatch
 import TcpLayer.Top.Wake.Reads
 import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due

@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollCachedGuardsCache
-import StackProofs.Top.Glue.PollTcpPrepareRows
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 import TcpLayer.Effect.Tcp.LayerEmit
 import TcpLayer.Effect.Tcp.WriteChosen
