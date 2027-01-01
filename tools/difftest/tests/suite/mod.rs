@@ -1,5 +1,6 @@
 mod cookie_timestamps;
 mod determinism;
+mod extension_headers;
 mod full_send_buffer_busy_poll;
 mod harness;
 mod initial_window;

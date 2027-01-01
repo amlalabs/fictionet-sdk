@@ -27,6 +27,7 @@ pub mod arp_change;
 pub mod configs;
 pub mod dnswire;
 pub mod dst;
+pub mod extension_headers;
 mod fin_edge;
 #[cfg(feature = "formal-tcpip")]
 pub mod formal_tcpip;
