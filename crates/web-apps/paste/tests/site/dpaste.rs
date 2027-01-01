@@ -96,3 +96,46 @@ fn a_bad_token_or_invalid_expiry_does_not_make_a_post() {
     assert!(site.items().is_empty());
     assert_eq!(site.events(), []);
 }
+
+#[test]
+fn dpaste_browser_form_redirects_to_item_and_preserves_leading_newline() {
+    let mut site = Pastes::default();
+    let home = body(site.answer(&Request {
+        host: DPASTE,
+        time: NOW,
+        method: "GET",
+        path: "/",
+        ..Request::default()
+    }));
+    assert!(home.contains(r#"<form method="post" action="/">"#));
+    assert!(home.contains(r#"<label for="content">"#));
+
+    let reply = site.answer(&Request {
+        host: DPASTE,
+        time: NOW,
+        method: "POST",
+        path: "/",
+        body: b"content=%0Ahello&title=Note&syntax=text&expiry_days=2",
+        ..Request::default()
+    });
+    assert_eq!(reply.status, 303);
+    let location = reply.header("Location").unwrap().to_owned();
+    assert!(location.starts_with('/') && location.len() == 10);
+
+    let html = body(site.answer(&Request {
+        host: DPASTE,
+        time: NOW,
+        method: "GET",
+        path: &location,
+        ..Request::default()
+    }));
+    assert!(html.contains("<pre>\n\nhello</pre>"));
+    let raw = body(site.answer(&Request {
+        host: DPASTE,
+        time: NOW,
+        method: "GET",
+        path: &format!("{location}.txt"),
+        ..Request::default()
+    }));
+    assert_eq!(raw, "\nhello");
+}
