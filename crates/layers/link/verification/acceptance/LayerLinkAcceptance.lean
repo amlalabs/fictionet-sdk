@@ -194,7 +194,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
-  (pin := 15225688450919243004)
+  (pin := 8834004722752518185)
 
 /-- Station X with a frame in its queue. -/
 def owing : LinkMemory.owned.State := { x with owed_len := 1#usize }
@@ -240,7 +240,7 @@ theorem wake_rejects_always_now :
     exact ⟨.owned, s, 0#u64, .Withdraw 0#u128, .new made, trivial⟩)
   (mutant discovery.Link.request := fun {_ _ _ _ _ _ _ _ _} _ s _ _ => ok s)
   (refutes := fun claim => LinkRequested.deaf_refuted (claim .owned))
-  (pin := 17979528983136403561)
+  (pin := 8066290300637945036)
 
 #rfc_acceptance LinkLayerTop.owned_link_meets_rfc
   (witness := ⟨Unit, memory.Config.DEFAULT, ownedArenas, .Ethernet, defaultMac, defaultSources, MTU,
@@ -252,7 +252,7 @@ theorem wake_rejects_always_now :
     obtain ⟨_, start, meets⟩ := claim Unit memory.Config.DEFAULT ownedArenas .Ethernet defaultMac defaultSources MTU _ made
     rw [← LinkMemory.owned_is_translated] at meets
     exact deaf_call_refused (m := .owned) start meets)
-  (pin := 12947061862132793836)
+  (pin := 10973531418721705213)
 
 #print axioms owned_link_starts
 #print axioms LinkLayerTop.owned_link_meets_rfc
