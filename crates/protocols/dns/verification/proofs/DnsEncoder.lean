@@ -38,6 +38,74 @@ theorem forall₂_left {α β : Type} {R : α → β → Prop} :
     · exact ⟨_, hab⟩
     · exact forall₂_left h a ha
 
+/-- For fields that stand for a message, what the encoder answers is `accepts`. -/
+theorem emitter_mean {msg : dns_message.Message} {bytes : Slice U8} {m : Dns.Message} (sc : dns_message.Scratch)
+    (hmax : bytes.length + 65600 ≤ Usize.max) (hm : Mean msg bytes m) :
+    ∃ res sc', dns_message.Message.emitter msg bytes sc = ok (res, sc') ∧
+      (accepts msg bytes = true → ∃ (c0 c1 c2 c3 : U16) (h : dns_message.Header)
+          (p : dns_message.Pieces),
+        c0.val = msg.questions.length ∧ c1.val = msg.answers.length ∧
+        c2.val = msg.authorities.length ∧ c3.val = msg.additionals.length ∧
+        dns_message.Header.new msg.id msg.flags c0 c1 c2 c3 = ok h ∧
+        dns_message.Pieces.new h = ok p ∧
+        res = .Ok { questions := msg.questions, answers := msg.answers,
+                    authorities := msg.authorities, additionals := msg.additionals, bytes,
+                    chains := sc'.chains, pieces := p, current := none, «at» := 0#usize }) ∧
+      (accepts msg bytes = false → ∃ err, res = .Err err) := by
+  have hq' : ∀ q ∈ msg.questions.val, q.name.wire.end.val ≤ bytes.length ∧
+      ∃ n t, Dns.decodeName (spec bytes) [] q.name.wire.end.val q.name.wire.start.val =
+        .ok (n, q.name.wire.end.val, t) := by
+    intro q hmem
+    obtain ⟨x, hl, ⟨t, hd⟩, -⟩ := forall₂_left hm.2.1 q hmem
+    exact ⟨hl, x.qname, t, hd⟩
+  have hrr : ∀ (r : dns_message.Record) (x : Dns.RR), RMean bytes r x →
+      r.name.wire.end.val ≤ bytes.length ∧
+      (∃ n t, Dns.decodeName (spec bytes) [] r.name.wire.end.val r.name.wire.start.val =
+        .ok (n, r.name.wire.end.val, t)) ∧
+      r.data.start.val ≤ r.data.end.val ∧ r.data.end.val ≤ bytes.length ∧
+      ∃ rd t, Dns.decodeRData (spec bytes) false []
+        (Dns.rdataFormat r.kind.val r.class.val) r.data.start.val r.data.end.val = .ok (rd, t) ∧
+        Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) =
+          Dns.flatRData rd := by
+    intro r x hx
+    obtain ⟨hl, ⟨t, hd⟩, -, -, -, hse, he, ⟨t', hr⟩, hf⟩ := hx
+    exact ⟨hl, ⟨x.name, t, hd⟩, hse, he, x.rdata, t', hr, hf⟩
+  have hr' : ∀ (sec : Nat) (rs : Slice dns_message.Record),
+      (sec = 1 ∧ rs = msg.answers ∨ sec = 2 ∧ rs = msg.authorities ∨
+        sec = 3 ∧ rs = msg.additionals) → ∀ r ∈ rs.val,
+      r.name.wire.end.val ≤ bytes.length ∧
+      (∃ n t, Dns.decodeName (spec bytes) [] r.name.wire.end.val r.name.wire.start.val =
+        .ok (n, r.name.wire.end.val, t) ∧ (r.kind.val = 41 → sec = 3 → n = [])) ∧
+      r.data.start.val ≤ r.data.end.val ∧ r.data.end.val ≤ bytes.length ∧
+      (r.kind.val = 41 → sec = 3 → ∃ os,
+        Dns.decodeOptions (spec bytes) r.data.end.val r.data.start.val = .ok os) ∧
+      (r.kind.val ≠ 41 → ∃ rd t, Dns.decodeRData (spec bytes) false []
+        (Dns.rdataFormat r.kind.val r.class.val) r.data.start.val r.data.end.val = .ok (rd, t) ∧
+        Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) =
+          Dns.flatRData rd) := by
+    intro sec rs hsec r hmem
+    rcases hsec with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · obtain ⟨x, hx⟩ := forall₂_left hm.2.2.1 r hmem
+      obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
+      exact ⟨hl, ⟨n, t, hd, fun _ h => absurd h (by decide)⟩, hse, he,
+        fun _ h => absurd h (by decide), fun _ => hrd⟩
+    · obtain ⟨x, hx⟩ := forall₂_left hm.2.2.2.1 r hmem
+      obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
+      exact ⟨hl, ⟨n, t, hd, fun _ h => absurd h (by decide)⟩, hse, he,
+        fun _ h => absurd h (by decide), fun _ => hrd⟩
+    · obtain ⟨a, ha⟩ := forall₂_left hm.2.2.2.2 r hmem
+      cases a with
+      | rr x =>
+        obtain ⟨hk, hx⟩ := ha
+        obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
+        exact ⟨hl, ⟨n, t, hd, fun h => absurd h hk⟩, hse, he,
+          fun h => absurd h hk, fun _ => hrd⟩
+      | opt o =>
+        obtain ⟨hk, hl, ⟨t, hd⟩, -, -, -, -, -, hse, he, hopts⟩ := ha
+        exact ⟨hl, ⟨[], t, hd, fun _ _ => rfl⟩, hse, he, fun _ _ => ⟨o.options, hopts⟩,
+          fun h => absurd hk h⟩
+  exact emitter_accepts msg bytes sc hmax hq' hr'
+
 theorem emitter_rfc (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_message.Scratch)
     (m : Dns.Message) (hmax : bytes.length + 65600 ≤ Usize.max)
     (hh : m.header = Dns.decodeHeader (Dns.beBytes 2 msg.id.val ++ Dns.beBytes 2 msg.flags.val))
@@ -103,59 +171,7 @@ theorem emitter_rfc (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_mes
             out'.length = out.length
       | .Err _ => ¬ (Dns.Wire.MessageFits m ∧ Dns.SenderRules m) := by
   have hm : Mean msg bytes m := ⟨hh, hq, han, hns, har⟩
-  have hq' : ∀ q ∈ msg.questions.val, q.name.wire.end.val ≤ bytes.length ∧
-      ∃ n t, Dns.decodeName (spec bytes) [] q.name.wire.end.val q.name.wire.start.val =
-        .ok (n, q.name.wire.end.val, t) := by
-    intro q hmem
-    obtain ⟨x, hl, ⟨t, hd⟩, -⟩ := forall₂_left hq q hmem
-    exact ⟨hl, x.qname, t, hd⟩
-  have hrr : ∀ (r : dns_message.Record) (x : Dns.RR), RMean bytes r x →
-      r.name.wire.end.val ≤ bytes.length ∧
-      (∃ n t, Dns.decodeName (spec bytes) [] r.name.wire.end.val r.name.wire.start.val =
-        .ok (n, r.name.wire.end.val, t)) ∧
-      r.data.start.val ≤ r.data.end.val ∧ r.data.end.val ≤ bytes.length ∧
-      ∃ rd t, Dns.decodeRData (spec bytes) false []
-        (Dns.rdataFormat r.kind.val r.class.val) r.data.start.val r.data.end.val = .ok (rd, t) ∧
-        Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) =
-          Dns.flatRData rd := by
-    intro r x hx
-    obtain ⟨hl, ⟨t, hd⟩, -, -, -, hse, he, ⟨t', hr⟩, hf⟩ := hx
-    exact ⟨hl, ⟨x.name, t, hd⟩, hse, he, x.rdata, t', hr, hf⟩
-  have hr' : ∀ (sec : Nat) (rs : Slice dns_message.Record),
-      (sec = 1 ∧ rs = msg.answers ∨ sec = 2 ∧ rs = msg.authorities ∨
-        sec = 3 ∧ rs = msg.additionals) → ∀ r ∈ rs.val,
-      r.name.wire.end.val ≤ bytes.length ∧
-      (∃ n t, Dns.decodeName (spec bytes) [] r.name.wire.end.val r.name.wire.start.val =
-        .ok (n, r.name.wire.end.val, t) ∧ (r.kind.val = 41 → sec = 3 → n = [])) ∧
-      r.data.start.val ≤ r.data.end.val ∧ r.data.end.val ≤ bytes.length ∧
-      (r.kind.val = 41 → sec = 3 → ∃ os,
-        Dns.decodeOptions (spec bytes) r.data.end.val r.data.start.val = .ok os) ∧
-      (r.kind.val ≠ 41 → ∃ rd t, Dns.decodeRData (spec bytes) false []
-        (Dns.rdataFormat r.kind.val r.class.val) r.data.start.val r.data.end.val = .ok (rd, t) ∧
-        Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) =
-          Dns.flatRData rd) := by
-    intro sec rs hsec r hmem
-    rcases hsec with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · obtain ⟨x, hx⟩ := forall₂_left han r hmem
-      obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
-      exact ⟨hl, ⟨n, t, hd, fun _ h => absurd h (by decide)⟩, hse, he,
-        fun _ h => absurd h (by decide), fun _ => hrd⟩
-    · obtain ⟨x, hx⟩ := forall₂_left hns r hmem
-      obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
-      exact ⟨hl, ⟨n, t, hd, fun _ h => absurd h (by decide)⟩, hse, he,
-        fun _ h => absurd h (by decide), fun _ => hrd⟩
-    · obtain ⟨a, ha⟩ := forall₂_left har r hmem
-      cases a with
-      | rr x =>
-        obtain ⟨hk, hx⟩ := ha
-        obtain ⟨hl, ⟨n, t, hd⟩, hse, he, hrd⟩ := hrr r x hx
-        exact ⟨hl, ⟨n, t, hd, fun h => absurd h hk⟩, hse, he,
-          fun h => absurd h hk, fun _ => hrd⟩
-      | opt o =>
-        obtain ⟨hk, hl, ⟨t, hd⟩, -, -, -, -, -, hse, he, hopts⟩ := ha
-        exact ⟨hl, ⟨[], t, hd, fun _ _ => rfl⟩, hse, he, fun _ _ => ⟨o.options, hopts⟩,
-          fun h => absurd hk h⟩
-  obtain ⟨res, sc', hem, hok, herr⟩ := emitter_accepts msg bytes sc hmax hq' hr'
+  obtain ⟨res, sc', hem, hok, herr⟩ := emitter_mean sc hmax hm
   refine ⟨res, sc', hem, ?_⟩
   have hiff := accepts_iff msg bytes m hmax hm
   cases hacc : accepts msg bytes with

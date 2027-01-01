@@ -1,0 +1,38 @@
+import FictionetProtoDnsCounted.dns_message_Header
+import FictionetProtoDnsCounted.dns_message_Header_Insts_Fictionet_pzFromBytes_read_from_prefix
+import FictionetProtoDnsCounted.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_byte
+import FictionetProtoDnsCounted.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_full
+import FictionetProtoDnsCounted.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
+import FictionetProtoDnsCounted.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_next
+import FictionetProtoDnsCounted.dns_message_ReadMessage_advance_byte
+import FictionetProtoDnsCounted.dns_message_ReadMessage_complete
+import FictionetProtoDnsCounted.dns_message_ReadMessage_fixed_done
+import FictionetProtoDnsCounted.dns_message_ReadMessage_fixed_size
+import FictionetProtoDnsCounted.dns_message_ReadMessage_name_step
+import FictionetProtoDnsCounted.dns_message_ReadMessage_opt_present
+import FictionetProtoDnsCounted.dns_message_ReadMessage_record_done
+import FictionetProtoDnsCounted.dns_message_ReadMessage_settle
+import FictionetProtoDnsCounted.dns_message_Stage
+import ProtoDnsWork.DataOctet
+
+/-! # One octet of a message
+
+And the calls that take none: `next`, `end` and a new reader. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_proto_dns.Counted
+
+theorem dns_message.ReadMessage.advance.bounded (reader : dns_message.ReadMessage) : Bounded (dns_message.ReadMessage.advance reader) 6 := by
+  unfold dns_message.ReadMessage.advance
+  bound_done
+
+counted_cost dns_message.ReadMessage.complete
+counted_cost dns_message.ReadMessage.record_done
+counted_cost dns_message.ReadMessage.fixed_done
+counted_cost dns_message.ReadMessage.advance_byte
+counted_cost dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.byte
+
+end fictionet_proto_dns.Counted

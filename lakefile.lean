@@ -751,6 +751,13 @@ input_file protoDhcpAcceptancePins where
 @[default_target] lean_lib FictionetProtoDnsCounted where
   srcDir := "crates/protocols/dns/verification/counted"
 
+-- The work bounds over the DNS message reader's counted twins.
+@[default_target] lean_lib protoDnsWork where
+  srcDir := "crates/protocols/dns/verification/work"
+  roots := #[`ProtoDnsWork]
+  globs := #[.andSubmodules `ProtoDnsWork]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib FictionetProtoDnsPz where
   srcDir := "crates/protocols/dns/verification"
   roots := #[`FictionetProtoDnsPz]

@@ -1,0 +1,42 @@
+import FictionetProtoDnsCounted.dns_message_Bitmaps_byte
+import FictionetProtoDnsCounted.dns_message_Bitmaps_whole
+import FictionetProtoDnsCounted.dns_message_Caa_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_a6_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_advance_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_at_name
+import FictionetProtoDnsCounted.dns_message_DataRule_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_finish
+import FictionetProtoDnsCounted.dns_message_DataRule_name_taken
+import FictionetProtoDnsCounted.dns_message_DataRule_naptr_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_new
+import FictionetProtoDnsCounted.dns_message_DataRule_plain_byte
+import FictionetProtoDnsCounted.dns_message_DataRule_run_length
+import FictionetProtoDnsCounted.dns_message_DataRule_skip
+import FictionetProtoDnsCounted.dns_message_Nxt_byte
+import FictionetProtoDnsCounted.dns_message_Nxt_whole
+import FictionetProtoDnsCounted.dns_message_SvcParams_byte
+import FictionetProtoDnsCounted.dns_message_Tail
+import FictionetProtoDnsCounted.dns_message_TailRule_byte
+import FictionetProtoDnsCounted.dns_message_TailRule_finish
+import FictionetProtoDnsCounted.dns_message_TailRule_run_length
+import FictionetProtoDnsCounted.dns_message_TailRule_skip
+import FictionetProtoDnsCounted.dns_message_Tsig_byte
+import FictionetProtoDnsCounted.dns_message_ascii_alphanumeric
+import FictionetProtoDnsCounted.dns_message_rdata_layout
+import FictionetProtoDnsCounted.dns_message_whole
+import ProtoDnsWork.NameOctet
+
+/-! # One octet of the data of a record
+
+And the calls for the start and the end of the data. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_proto_dns.Counted
+
+counted_cost dns_message.DataRule.advance_byte
+counted_cost dns_message.DataRule.byte
+
+end fictionet_proto_dns.Counted

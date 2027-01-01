@@ -140,8 +140,7 @@ theorem q_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.R
       p'.header = p.header ∧
       ([.Bytes q.name.wire, .Question q.kind q.class] : List dns_message.Piece).flatMap
         (pieceOcts bytes) = Dns.Encode.question x ∧
-      (∀ y ∈ ([.Bytes q.name.wire, .Question q.kind q.class] : List dns_message.Piece),
-        PieceOk bytes y) := by
+      Whole bytes [.Bytes q.name.wire, .Question q.kind q.class] := by
   obtain ⟨hl, ⟨t, hd⟩, hkind, hclass⟩ := hQ
   obtain ⟨p', hA, h1, h2, h3, h4⟩ := adv_question qs an ns ar bytes ch p q hsec hpart hq hd hl hmax
   have hlen : q.name.wire.end.val ≤ (spec bytes).length := by rw [spec_length]; exact hl
@@ -150,13 +149,71 @@ theorem q_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.R
   · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, pieceOcts]
     rw [hsl, ← hkind, ← hclass]
     simp [Dns.Encode.question, List.append_assoc]
-  · intro y hy
-    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hy
-    rcases hy with rfl | rfl
-    · exact ⟨le_of_lt hpe, hl⟩
-    · trivial
+  · exact ⟨by simp [PieceOk, le_of_lt hpe, hl], by simp [announced]⟩
 
 /-! ## The runs over each section -/
+
+/-- A name written in full fills its span. -/
+theorem flat_length {bytes : Slice U8} {sp : fictionet_codec.parse.Span} {n : Dns.Name} {t : Dns.Table}
+    (hd : Dns.decodeName (spec bytes) [] sp.end.val sp.start.val = .ok (n, sp.end.val, t)) (hl : sp.end.val ≤ bytes.length) :
+    sp.start.val < sp.end.val ∧ n.wireLength = sp.end.val - sp.start.val := by
+  obtain ⟨hpe, _, hsl, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) _ _ hd (by rw [spec_length]; exact hl)
+  refine ⟨hpe, ?_⟩
+  rw [← Dns.Wire.length_flat, ← hsl, slice_length _ _ _ (by rw [spec_length]; omega)]
+
+/-- A record that stands for an entry has its name and data inside the octets, written in full; the passes over the data accept it, with
+its length as size and the chains as they were. -/
+theorem amean_flat {bytes : Slice U8} {r : dns_message.Record} {a : Dns.AdditionalRecord} (hA : AMean bytes r a)
+    (hmax : bytes.length + 65600 ≤ Usize.max) :
+    r.name.wire.end.val ≤ bytes.length ∧
+      (∃ n t, Dns.decodeName (spec bytes) [] r.name.wire.end.val r.name.wire.start.val = .ok (n, r.name.wire.end.val, t)) ∧
+      r.data.start.val ≤ r.data.end.val ∧ r.data.end.val ≤ bytes.length ∧
+      ∀ ch, ∃ w, dns_message.rdata_check r bytes ch = ok (.Ok w, ch) ∧ dns_message.rdata_walk r bytes ch = ok (.Ok w) ∧
+        WalkOut bytes r.data.start.val r.data.end.val w := by
+  cases a with
+  | rr x =>
+    obtain ⟨hk41, hl, ⟨tn, hd⟩, -, -, -, hse, he, ⟨tr, hdr⟩, hflat⟩ := hA
+    obtain ⟨r0, hnew, hpath⟩ := walkPath_all r.kind r.class bytes r.data.start.val
+      r.data.end.val hdr hflat hse he hmax hk41
+    rw [usize_mk_self] at hnew
+    exact ⟨hl, ⟨_, tn, hd⟩, hse, he, fun ch => rdata_check_path r bytes ch r0 hnew hpath hse he hmax⟩
+  | opt o =>
+    obtain ⟨hk41, hl, ⟨tn, hd⟩, -, -, -, -, -, hse, he, hopts⟩ := hA
+    have hk41' : r.kind = 41#u16 := UScalar.eq_of_val_eq (by rw [hk41]; rfl)
+    obtain ⟨r0, hnew, hpath⟩ := walkPath_opt r.class bytes r.data.start.val r.data.end.val
+      hopts hse he hmax
+    rw [usize_mk_self, ← hk41'] at hnew
+    exact ⟨hl, ⟨_, tn, hd⟩, hse, he, fun ch => rdata_check_path r bytes ch r0 hnew hpath hse he hmax⟩
+
+/-- What the spec writes for the entry: the record's name, its fixed fields and its data. -/
+theorem amean_encode {bytes : Slice U8} {r : dns_message.Record} {a : Dns.AdditionalRecord} (hA : AMean bytes r a) :
+    Dns.Encode.additional a = Dns.slice (spec bytes) r.name.wire.start.val (r.name.wire.end.val - r.name.wire.start.val) ++
+      (Dns.beBytes 2 r.kind.val ++ Dns.beBytes 2 r.class.val ++ Dns.beBytes 4 r.ttl.val ++
+        Dns.beBytes 2 (r.data.end.val - r.data.start.val)) ++
+      Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) := by
+  cases a with
+  | rr x =>
+    obtain ⟨-, hl, ⟨tn, hd⟩, htype, hcls, httl, hse, he, -, hflat⟩ := hA
+    obtain ⟨-, -, hsl, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) _ _ hd (by rw [spec_length]; exact hl)
+    have hlen : (Dns.flatRData x.rdata).length = r.data.end.val - r.data.start.val := by
+      rw [← hflat, slice_length _ _ _ (by rw [spec_length]; omega)]
+    simp only [Dns.Encode.additional, Dns.Encode.rr]
+    rw [hsl, hflat, htype, hcls, httl, hlen]
+    simp only [List.append_assoc]
+  | opt o =>
+    obtain ⟨hk41, hl, ⟨tn, hd⟩, hudp, hext, hver, hdo, hz, hse, he, hopts⟩ := hA
+    obtain ⟨-, -, hsl, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) _ _ hd (by rw [spec_length]; exact hl)
+    obtain ⟨hdata, -⟩ := DnsEncFlat.decodeOptions_nil (spec bytes) hopts hse (by rw [spec_length]; exact he)
+    have hdlen : (o.options.flatMap Dns.Encode.option).length = r.data.end.val - r.data.start.val := by
+      rw [hdata, slice_length _ _ _ (by rw [spec_length]; omega)]
+    have hTTL : Dns.beBytes 4 r.ttl.val = Dns.beBytes 4 (o.extendedRcode.val * 2 ^ 24 +
+        o.version.val * 2 ^ 16 + Dns.Encode.bit o.dnssecOk * 2 ^ 15 + o.z.val) := by
+      congr 1
+      rw [hext, hver, hz, hdo]
+      exact ttl_split _ (by scalar_tac)
+    simp only [Dns.Encode.additional, Dns.Encode.opt, show Dns.RRType.opt = 41 from rfl]
+    rw [hsl, show Dns.Name.flat [] = [0] from rfl, hudp, hTTL, hdlen, hdata, hk41]
+    simp only [List.append_assoc]
 
 theorem a_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
     (bytes : Slice U8) (ch : dns_message.Chains) (p : dns_message.Pieces)
@@ -168,86 +225,19 @@ theorem a_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.R
     (hmax : bytes.length + 65600 ≤ Usize.max) :
     ∃ ps p', Adv qs an ns ar bytes ch p ps p' ∧
       ps.flatMap (pieceOcts bytes) = Dns.Encode.additional a ∧
-      (∀ x ∈ ps, PieceOk bytes x) ∧ p'.section.val = sec ∧ p'.index.val = p.index.val + 1 ∧
+      Whole bytes ps ∧ p'.section.val = sec ∧ p'.index.val = p.index.val + 1 ∧
       p'.part = .Start ∧ p'.header = p.header := by
-  have hsec' : 1 ≤ p.section.val ∧ p.section.val ≤ 3 := by omega
-  cases a with
-  | rr x =>
-    obtain ⟨hk41, hRM⟩ := hA
-    obtain ⟨hl, ⟨tn, hd⟩, htype, hcls, httl, hse, he, ⟨tr, hdr⟩, hflat⟩ := hRM
-    obtain ⟨r0, hnew0, hpath⟩ := walkPath_all r.kind r.class bytes r.data.start.val
-      r.data.end.val hdr hflat hse he hmax hk41
-    have hnew : dns_message.DataRule.new r.kind r.class
-        ⟨BitVec.ofNat _ (r.data.end.val - r.data.start.val)⟩ r.data.start = ok (.Ok r0) := by
-      rw [usize_mk_self] at hnew0
-      exact hnew0
-    obtain ⟨w, -, hwalk, hW⟩ := rdata_check_path r bytes ch r0 hnew hpath hse he hmax
-    obtain ⟨hsz, hnm, hcnt, ⟨q, hseq⟩, hnone⟩ := hW
-    have hsz' : w.size.val = r.data.end.val - r.data.start.val := hsz
-    have hw16 : w.size.val < 2 ^ 16 := by rw [hsz']; exact h16
-    obtain ⟨hpe, -, hsl, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) r.name.wire.end.val
-      r.name.wire.start.val hd (by rw [spec_length]; exact hl)
-    obtain ⟨ps, p', hadv, hok, hflat', hs', hi', hp', hh'⟩ :=
-      adv_record qs an ns ar bytes ch p r w hsec' hpart hr hd hl hwalk hsz' hw16 hse he hnm hcnt
-        hseq hnone hmax
-    refine ⟨_, p', hadv, ?_, ?_, ?_, hi', hp', hh'⟩
-    · simp only [List.flatMap_cons, pieceOcts, hflat', hsl, off16_val _ hw16]
-      have hlen : (Dns.flatRData x.rdata).length = w.size.val := by
-        rw [← hflat, slice_length _ _ _ (by rw [spec_length]; omega), hsz']
-      simp only [Dns.Encode.additional, Dns.Encode.rr]
-      rw [hflat, htype, hcls, httl, hlen]
-      simp only [List.append_assoc]
-    · intro y hy
-      simp only [List.mem_cons] at hy
-      rcases hy with rfl | rfl | hy
-      · exact ⟨le_of_lt hpe, hl⟩
-      · trivial
-      · exact hok y hy
-    · rw [hs']; exact hps
-  | opt o =>
-    obtain ⟨hk41, hl, ⟨tn, hd⟩, hudp, hext, hver, hdo, hz, hse, he, hopts⟩ := hA
-    have hk41' : r.kind = 41#u16 := UScalar.eq_of_val_eq (by rw [hk41]; rfl)
-    obtain ⟨r0, hnew0, hpath⟩ := walkPath_opt r.class bytes r.data.start.val r.data.end.val
-      hopts hse he hmax
-    have hnew : dns_message.DataRule.new r.kind r.class
-        ⟨BitVec.ofNat _ (r.data.end.val - r.data.start.val)⟩ r.data.start = ok (.Ok r0) := by
-      rw [usize_mk_self] at hnew0
-      rw [hk41']
-      exact hnew0
-    obtain ⟨w, -, hwalk, hW⟩ := rdata_check_path r bytes ch r0 hnew hpath hse he hmax
-    obtain ⟨hsz, hnm, hcnt, ⟨q, hseq⟩, hnone⟩ := hW
-    have hsz' : w.size.val = r.data.end.val - r.data.start.val := hsz
-    have hw16 : w.size.val < 2 ^ 16 := by rw [hsz']; exact h16
-    obtain ⟨hpe, -, hsl, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) r.name.wire.end.val
-      r.name.wire.start.val hd (by rw [spec_length]; exact hl)
-    obtain ⟨ps, p', hadv, hok, hflat', hs', hi', hp', hh'⟩ :=
-      adv_record qs an ns ar bytes ch p r w hsec' hpart hr hd hl hwalk hsz' hw16 hse he hnm hcnt
-        hseq hnone hmax
-    refine ⟨_, p', hadv, ?_, ?_, ?_, hi', hp', hh'⟩
-    · have hdl := DnsEncFlat.decodeOptions_nil (spec bytes) hopts hse
-        (by rw [spec_length]; exact he)
-      obtain ⟨hdata, -⟩ := hdl
-      have hname0 : Dns.Name.flat [] = [0] := rfl
-      have hopt : Dns.RRType.opt = 41 := rfl
-      have hdlen : (o.options.flatMap Dns.Encode.option).length = r.data.end.val - r.data.start.val := by
-        rw [hdata, slice_length _ _ _ (by rw [spec_length]; omega)]
-      have hT : r.ttl.val < 2 ^ 32 := by scalar_tac
-      have hTTL : Dns.beBytes 4 r.ttl.val = Dns.beBytes 4 (o.extendedRcode.val * 2 ^ 24 +
-          o.version.val * 2 ^ 16 + Dns.Encode.bit o.dnssecOk * 2 ^ 15 + o.z.val) := by
-        congr 1
-        rw [hext, hver, hz, hdo]
-        exact ttl_split _ hT
-      simp only [List.flatMap_cons, pieceOcts, hflat', hsl, off16_val _ hw16]
-      simp only [Dns.Encode.additional, Dns.Encode.opt, hname0, hopt]
-      rw [hudp, hTTL, hdlen, hdata, hk41, hsz']
-      simp only [List.append_assoc]
-    · intro y hy
-      simp only [List.mem_cons] at hy
-      rcases hy with rfl | rfl | hy
-      · exact ⟨le_of_lt hpe, hl⟩
-      · trivial
-      · exact hok y hy
-    · rw [hs']; exact hps
+  obtain ⟨hl, ⟨n, tn, hd⟩, hse, he, hwalk⟩ := amean_flat hA hmax
+  obtain ⟨w, -, hwalk, hsz, hnm, hcnt, ⟨q, hseq⟩, hnone⟩ := hwalk ch
+  have hw16 : w.size.val < 2 ^ 16 := by rw [hsz]; exact h16
+  obtain ⟨hpe, -, -, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) _ _ hd (by rw [spec_length]; exact hl)
+  obtain ⟨ps, p', hadv, hok, hflat, hs, hi, hp, hh⟩ :=
+    adv_record qs an ns ar bytes ch p r w (by omega) hpart hr hd hl hwalk hsz hw16 hse he hnm hcnt
+      hseq hnone hmax
+  refine ⟨_, p', hadv, ?_, .record ⟨le_of_lt hpe, hl⟩ hok ?_, by rw [hs]; exact hps, hi, hp, hh⟩
+  · simp only [List.flatMap_cons, pieceOcts, hflat, off16_val _ hw16, amean_encode hA, List.append_assoc]
+    rw [hsz]
+  · rw [hflat, slice_length _ _ _ (by rw [spec_length]; omega), off16_val _ hw16, hsz]
 
 theorem a_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
     (bytes : Slice U8) (ch : dns_message.Chains) (sec : Nat) (hsec : 1 ≤ sec ∧ sec ≤ 3)
@@ -261,13 +251,13 @@ theorem a_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Re
       rl.val.drop p.index.val = xs →
     ∃ ps p', Adv qs an ns ar bytes ch p ps p' ∧
       ps.flatMap (pieceOcts bytes) = L.flatMap Dns.Encode.additional ∧
-      (∀ x ∈ ps, PieceOk bytes x) ∧ p'.section.val = sec ∧
+      Whole bytes ps ∧ p'.section.val = sec ∧
       p'.index.val = p.index.val + xs.length ∧ p'.part = .Start ∧ p'.header = p.header := by
   intro xs L hF
   induction hF with
   | nil =>
     intro p hs hpart _
-    exact ⟨[], p, Adv.refl p, rfl, by simp, hs, by simp, hpart, rfl⟩
+    exact ⟨[], p, Adv.refl p, rfl, .nil bytes, hs, by simp, hpart, rfl⟩
   | @cons r a xs' L' hra hF' ih =>
     intro p hs hpart hdrop
     have hr : rl.val[p.index.val]? = some r := by
@@ -286,12 +276,8 @@ theorem a_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Re
       rw [hi1, e, hdrop]
       rfl
     obtain ⟨ps2, p2, hB, ho2, hok2, hs2, hi2, hp2, hh2⟩ := ih p1 hs1 hp1 hdrop1
-    refine ⟨ps1 ++ ps2, p2, adv_append hA1 hB, ?_, ?_, hs2, ?_, hp2, hh2.trans hh1⟩
+    refine ⟨ps1 ++ ps2, p2, adv_append hA1 hB, ?_, hok1.append hok2, hs2, ?_, hp2, hh2.trans hh1⟩
     · rw [List.flatMap_append, ho1, ho2, List.flatMap_cons]
-    · intro z hz
-      rcases List.mem_append.1 hz with h | h
-      · exact hok1 z h
-      · exact hok2 z h
     · rw [hi2, hi1, List.length_cons]
       omega
 
@@ -303,13 +289,13 @@ theorem q_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Re
       qs.val.drop p.index.val = xs →
     ∃ ps p', Adv qs an ns ar bytes ch p ps p' ∧
       ps.flatMap (pieceOcts bytes) = L.flatMap Dns.Encode.question ∧
-      (∀ x ∈ ps, PieceOk bytes x) ∧ p'.section = 0#usize ∧
+      Whole bytes ps ∧ p'.section = 0#usize ∧
       p'.index.val = p.index.val + xs.length ∧ p'.part = .Start ∧ p'.header = p.header := by
   intro xs L hF
   induction hF with
   | nil =>
     intro p hs hpart _
-    exact ⟨[], p, Adv.refl p, rfl, by simp, hs, by simp, hpart, rfl⟩
+    exact ⟨[], p, Adv.refl p, rfl, .nil bytes, hs, by simp, hpart, rfl⟩
   | @cons x y xs' L' hxy hF' ih =>
     intro p hs hpart hdrop
     have hq : qs.val[p.index.val]? = some x := by
@@ -323,32 +309,23 @@ theorem q_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Re
       rw [hi1, e, hdrop]
       rfl
     obtain ⟨ps2, p2, hB, hO2, hok2, hs2, hi2, hp2, hh2⟩ := ih p1 hs1 hp1 hdrop1
-    refine ⟨_, p2, adv_append hA hB, ?_, ?_, hs2, ?_, hp2, hh2.trans hh1⟩
+    refine ⟨_, p2, adv_append hA hB, ?_, hok.append hok2, hs2, ?_, hp2, hh2.trans hh1⟩
     · rw [List.flatMap_append, hO, hO2, List.flatMap_cons]
-    · intro z hz
-      rcases List.mem_append.1 hz with h | h
-      · exact hok z h
-      · exact hok2 z h
     · rw [hi2, hi1, List.length_cons]
       omega
 
-theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Message)
+/-- The pieces of a message after its header, which together are what RFC 1035 writes. -/
+theorem message_pieces (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Message)
     (hmax : bytes.length + 65600 ≤ Usize.max) (hm : Mean msg bytes m)
     (hacc : accepts msg bytes = true)
     (c0 c1 c2 c3 : U16) (h : dns_message.Header) (p : dns_message.Pieces)
     (hc : c0.val = msg.questions.length ∧ c1.val = msg.answers.length ∧
       c2.val = msg.authorities.length ∧ c3.val = msg.additionals.length)
     (hh : dns_message.Header.new msg.id msg.flags c0 c1 c2 c3 = ok h)
-    (hp : dns_message.Pieces.new h = ok p) (ch : dns_message.Chains)
-    (out : Slice U8) (hroom : (Dns.Encode.message m).length ≤ out.length)
-    (hmo : out.length + 65600 ≤ Usize.max) :
-    ∃ (n : Usize) (w' : dns_message.WriteMessage) (out' : Slice U8),
-      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
-        { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
-          additionals := msg.additionals, bytes, chains := ch, pieces := p, current := none,
-          «at» := 0#usize } out = ok ((n, true), w', out') ∧
-      n.val = (Dns.Encode.message m).length ∧
-      (spec out').take n.val = Dns.Encode.message m ∧ out'.length = out.length := by
+    (hp : dns_message.Pieces.new h = ok p) (ch : dns_message.Chains) :
+    ∃ ps p2, Adv msg.questions msg.answers msg.authorities msg.additionals bytes ch
+        { p with header := none } ps p2 ∧ 4 ≤ p2.section.val ∧ Whole bytes ps ∧
+      (.Header h :: ps).flatMap (pieceOcts bytes) = Dns.Encode.message m := by
   obtain ⟨hAn, hAu, hAd⟩ := accepts_recs msg bytes hacc
   obtain ⟨hmh, hmq, hma, hmau, hmad⟩ := hm
   have hpf := pieces_new_fields h p hp
@@ -414,22 +391,35 @@ theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Me
       m.answer.length m.authority.length m.additional.length := by
     rw [header_octs bytes msg.id msg.flags c0 c1 c2 c3 h hh, ← hmh, hc.1, hc.2.1, hc.2.2.1,
       hc.2.2.2, hqlen, hanlen, haulen, hadlen]
-  have hEnc : ((dns_message.Piece.Header h :: (psQ ++ ([] ++ (psA ++
-      ([] ++ (psU ++ ([] ++ (psD ++ []))))))))).flatMap (pieceOcts bytes) =
-      Dns.Encode.message m := by
-    rw [List.flatMap_cons, hHdr, hFl]
-    simp only [Dns.Encode.message, List.append_assoc]
-  have hok : ∀ x ∈ psQ ++ ([] ++ (psA ++ ([] ++ (psU ++ ([] ++ (psD ++ [])))))),
-      PieceOk bytes x := by
-    intro x hx
-    simp only [List.mem_append, List.nil_append,
-      List.append_nil] at hx
-    rcases hx with hx | hx | hx | hx <;>
-      first | exact hokQ x hx | exact hokA x hx | exact hokU x hx | exact hokD x hx
+  refine ⟨_, pE4, hAdv, by omega, hokQ.append (.append (.nil _) (hokA.append (.append (.nil _)
+    (hokU.append (.append (.nil _) (hokD.append (.nil _))))))), ?_⟩
+  rw [List.flatMap_cons, hHdr, hFl]
+  simp only [Dns.Encode.message, List.append_assoc]
+
+theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Message)
+    (hmax : bytes.length + 65600 ≤ Usize.max) (hm : Mean msg bytes m)
+    (hacc : accepts msg bytes = true)
+    (c0 c1 c2 c3 : U16) (h : dns_message.Header) (p : dns_message.Pieces)
+    (hc : c0.val = msg.questions.length ∧ c1.val = msg.answers.length ∧
+      c2.val = msg.authorities.length ∧ c3.val = msg.additionals.length)
+    (hh : dns_message.Header.new msg.id msg.flags c0 c1 c2 c3 = ok h)
+    (hp : dns_message.Pieces.new h = ok p) (ch : dns_message.Chains)
+    (out : Slice U8) (hroom : (Dns.Encode.message m).length ≤ out.length)
+    (hmo : out.length + 65600 ≤ Usize.max) :
+    ∃ (n : Usize) (w' : dns_message.WriteMessage) (out' : Slice U8),
+      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
+        { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
+          additionals := msg.additionals, bytes, chains := ch, pieces := p, current := none,
+          «at» := 0#usize } out = ok ((n, true), w', out') ∧
+      n.val = (Dns.Encode.message m).length ∧
+      (spec out').take n.val = Dns.Encode.message m ∧ out'.length = out.length := by
+  have hpf := pieces_new_fields h p hp
+  obtain ⟨ps, p2, hAdv, hend, hok, hEnc⟩ :=
+    message_pieces msg bytes m hmax hm hacc c0 c1 c2 c3 h p hc hh hp ch
   obtain ⟨n, w', out', he, hn, hs, hlen⟩ := emit_pieces
     { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
       additionals := msg.additionals, bytes := bytes, chains := ch, pieces := p, current := none,
-      «at» := 0#usize } out h _ pE4 rfl hpf.2.2.2 hAdv (by omega) hok
+      «at» := 0#usize } out h ps p2 rfl hpf.2.2.2 hAdv hend hok.ok
     (by dsimp only; rw [hEnc]; exact hroom) hmo
   exact ⟨n, w', out', he, hn.trans (congrArg List.length hEnc), hs.trans hEnc, hlen⟩
 

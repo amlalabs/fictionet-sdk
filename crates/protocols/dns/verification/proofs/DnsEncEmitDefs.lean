@@ -33,6 +33,36 @@ def PieceOk (bytes : Slice U8) : dns_message.Piece → Prop
   | .Bytes sp => sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ bytes.length
   | _ => True
 
+/-- The octets of data that the fixed fields of a record announce. -/
+def announced : dns_message.Piece → Nat
+  | .Record _ _ _ len => len.val
+  | _ => 0
+
+/-- Pieces that can each be written whole, and that give the data their records announce. -/
+structure Whole (bytes : Slice U8) (ps : List dns_message.Piece) : Prop where
+  ok : ∀ x ∈ ps, PieceOk bytes x
+  given : (ps.map announced).sum ≤ (ps.flatMap (pieceOcts bytes)).length
+
+theorem Whole.nil (bytes : Slice U8) : Whole bytes [] := ⟨by simp, by simp⟩
+
+theorem Whole.append {bytes : Slice U8} {ps qs : List dns_message.Piece} (first : Whole bytes ps) (rest : Whole bytes qs) :
+    Whole bytes (ps ++ qs) := by
+  refine ⟨fun x hx => (List.mem_append.1 hx).elim (first.ok x) (rest.ok x), ?_⟩
+  have := first.given
+  have := rest.given
+  simp only [List.map_append, List.sum_append, List.flatMap_append, List.length_append]
+  omega
+
+/-- A record: its name, its fixed fields, and spans of at least the octets these announce. -/
+theorem Whole.record {bytes : Slice U8} {sp : fictionet_codec.parse.Span} {k c len : U16} {ttl : U32} {ps : List dns_message.Piece}
+    (owner : PieceOk bytes (.Bytes sp)) (data : ∀ x ∈ ps, PieceOk bytes x ∧ announced x = 0)
+    (long : len.val ≤ (ps.flatMap (pieceOcts bytes)).length) : Whole bytes (.Bytes sp :: .Record k c ttl len :: ps) := by
+  have none' : (ps.map announced).sum = 0 := List.sum_eq_zero_iff.2 (by simpa using fun x hx => (data x hx).2)
+  refine ⟨?_, ?_⟩
+  · exact List.forall_mem_cons.2 ⟨owner, List.forall_mem_cons.2 ⟨trivial, fun x hx => (data x hx).1⟩⟩
+  · simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append, announced]
+    omega
+
 /-- Moves of `Pieces::advance` from `p` to `p2`, each from a section below
 4, giving the pieces `ps` (moves giving no piece are skipped). -/
 inductive Adv (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)

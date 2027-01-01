@@ -146,13 +146,13 @@ theorem nonemptyList_flat (bytes : Slice U8) (a b : Usize) (h : a.val ≤ b.val)
       List.flatMap_nil]
 
 theorem nonemptyList_ok (bytes : Slice U8) (a b : Usize) (hb : b.val ≤ bytes.length) :
-    ∀ y ∈ nonemptyList a b, PieceOk bytes y := by
+    ∀ y ∈ nonemptyList a b, PieceOk bytes y ∧ announced y = 0 := by
   unfold nonemptyList
   by_cases hab : a < b
   · intro y hy
     simp only [hab, ↓reduceIte, List.mem_singleton] at hy
     subst hy
-    exact ⟨le_of_lt hab, hb⟩
+    exact ⟨⟨le_of_lt hab, hb⟩, rfl⟩
   · intro y hy
     simp only [hab, ↓reduceIte] at hy
     simp at hy
@@ -247,7 +247,7 @@ theorem names_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_messag
       P.cursor = freshCur x e → P.names.val = k → P.record.data.end = e →
       P.section.val < 4 →
       ∃ (ps : List dns_message.Piece) (P' : dns_message.Pieces),
-        Adv qs an ns ar bytes ch P ps P' ∧ (∀ y ∈ ps, PieceOk bytes y) ∧
+        Adv qs an ns ar bytes ch P ps P' ∧ (∀ y ∈ ps, PieceOk bytes y ∧ announced y = 0) ∧
         ps.flatMap (pieceOcts bytes) = Dns.slice (spec bytes) p0 (q - p0) ∧
         x.val ≤ q ∧ q ≤ e.val ∧
         P'.part = .Tail ∧ P'.cursor.end.val = q ∧ P'.section = P.section ∧
@@ -278,8 +278,8 @@ theorem names_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_messag
       · intro y hy
         rw [List.mem_singleton] at hy
         subst hy
-        show x.val ≤ ev.val ∧ ev.val ≤ bytes.val.length
-        exact ⟨by omega, by omega⟩
+        have inside : x.val ≤ ev.val ∧ ev.val ≤ bytes.val.length := ⟨by omega, by omega⟩
+        exact ⟨inside, rfl⟩
       · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, pieceOcts]
         rw [hev, hq, hx]
       · omega
@@ -310,8 +310,8 @@ theorem names_run (qs : Slice dns_message.Question) (an ns ar : Slice dns_messag
       · intro y hy
         rcases List.mem_cons.1 hy with h' | h'
         · subst h'
-          show x.val ≤ ev.val ∧ ev.val ≤ bytes.val.length
-          exact ⟨by omega, by omega⟩
+          have inside : x.val ≤ ev.val ∧ ev.val ≤ bytes.val.length := ⟨by omega, by omega⟩
+          exact ⟨inside, rfl⟩
         · exact hO' y h'
       · simp only [List.flatMap_cons, pieceOcts]
         rw [hF', ← hx, hev]
@@ -334,7 +334,7 @@ theorem names_seg (qs : Slice dns_message.Question) (an ns ar : Slice dns_messag
     (hsec : P.section.val < 4) (hz : k = 0 → x.val = e.val ∧ P.part = .Tail)
     (hpos : 1 ≤ k → P.part = .Names) :
     ∃ (ps : List dns_message.Piece) (P' : dns_message.Pieces),
-      Adv qs an ns ar bytes ch P ps P' ∧ (∀ y ∈ ps, PieceOk bytes y) ∧
+      Adv qs an ns ar bytes ch P ps P' ∧ (∀ y ∈ ps, PieceOk bytes y ∧ announced y = 0) ∧
       ps.flatMap (pieceOcts bytes) = Dns.slice (spec bytes) x.val (q - x.val) ∧
       x.val ≤ q ∧ q ≤ e.val ∧
       P'.part = .Tail ∧ P'.cursor.end.val = q ∧ P'.section = P.section ∧
@@ -413,7 +413,7 @@ theorem adv_record (qs : Slice dns_message.Question) (an ns ar : Slice dns_messa
     (hmax : bytes.length + 65600 ≤ Usize.max) :
     ∃ ps p', Adv qs an ns ar bytes ch p (.Bytes r.name.wire :: .Record r.kind r.class r.ttl
         ⟨BitVec.ofNat _ w.size.val⟩ :: ps) p' ∧
-      (∀ x ∈ ps, PieceOk bytes x) ∧
+      (∀ x ∈ ps, PieceOk bytes x ∧ announced x = 0) ∧
       ps.flatMap (pieceOcts bytes) =
         Dns.slice (spec bytes) r.data.start.val (r.data.end.val - r.data.start.val) ∧
       p'.section = p.section ∧ p'.index.val = p.index.val + 1 ∧ p'.part = .Start ∧
