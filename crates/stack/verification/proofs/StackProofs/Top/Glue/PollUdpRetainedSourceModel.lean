@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollUdpConfiguredSyncSpec
+import StackProofs.Top.Glue.PollEntryUdpSizeReplay
+import UdpLayer.Top.Form.Configured
+import UdpLayer.Top.Form.PullProjection
+import UdpLayer.Top.Form.RetainedProjects
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Top.Form.CommittedSource

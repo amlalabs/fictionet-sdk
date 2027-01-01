@@ -1,10 +1,5 @@
 import StackProofs.Top.Glue.PollUdpArriveTxFrame
-import UdpLayer.Step.Close
-import UdpLayer.Step.Query
-import UdpLayer.Step.Receive
-import UdpLayer.Step.Boot
 import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
-import UdpLayer.Step.Bind
 
 /-! The choice of a port, on rows that differ only in what their send queues hold. -/
 

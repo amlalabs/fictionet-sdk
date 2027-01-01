@@ -59,7 +59,7 @@ theorem udpConfiguredForm_lift_retained {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     exact hKept.down
 
 /-- Appending `.refresh lv` updates `q.live` on unchanged boundary history `h`
-without requiring `QueueSourcesCompatible`, empty queues, or unchanged defaults. -/
+without requiring empty queues or unchanged defaults. -/
 theorem retainedUdpForm_refresh_step {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
     (lv : UdpLiveCfg)

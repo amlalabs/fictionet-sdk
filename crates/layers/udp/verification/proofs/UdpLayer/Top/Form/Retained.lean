@@ -18,7 +18,7 @@ modifying `RfcFormUdp` or `udpConfiguredForm`:
 - `configured`: any existing `UdpConfiguredEvent`,
 - `refresh`: source-refresh update to live configuration `live` preserving
   queued requests, selected sources, payloads, and FIFO positions without
-  requiring `QueueSourcesCompatible`, empty queues, or unchanged defaults,
+  requiring empty queues or unchanged defaults,
 - `retainedSend`: dequeuing and sending a queued datagram under
   `RetainedSendAllowed` from its committed historical source,
 - `retainedRefuse`: dequeuing and refusing a queued datagram under
