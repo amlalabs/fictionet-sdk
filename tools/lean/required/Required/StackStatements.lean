@@ -156,6 +156,7 @@ LayerRfc.Form 13183904435510456514
 LayerRfc.Items 14697163681285694078
 LayerRfc.Resolution 8670672954583467114
 Link.Spec.ArpStation 15592879743822271548
+Link.Spec.ArpTable 3025662461657327260
 Link.Spec.Core 13955663919962830554
 Link.Spec.HostRules 2360755232337622660
 Link.Spec.Interface 1525966146685707481
@@ -201,7 +202,7 @@ StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 11493599331409788856
 StackProofs.Acceptance.Late 10121039567523199565
 StackProofs.Acceptance.LeftOnly 13028534710664566964
-StackProofs.Acceptance.LinkRules 5468345694163612162
+StackProofs.Acceptance.LinkRules 6568973030259459218
 StackProofs.Acceptance.Listeners 4129100909332926982
 StackProofs.Acceptance.Messages 7720277353057335915
 StackProofs.Acceptance.NewOptions 13679450164988934923
@@ -226,7 +227,7 @@ StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 17360583560940619894
 StackProofs.Acceptance.TellsCall 542142667733267320
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
-StackProofs.Acceptance.WholeStack 8277167361595708681
+StackProofs.Acceptance.WholeStack 5113563008763989555
 StackProofs.Acceptance.Wire 4670576634485283001
 StackProofs.Top.Accept.Final 15102696995768552317
 StackProofs.Top.Accept.RunSteps 11091431008103341702
