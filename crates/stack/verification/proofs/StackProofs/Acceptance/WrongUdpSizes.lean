@@ -7,6 +7,7 @@ Each UDP socket has the queues it was opened with, and is judged by its own. Ref
 * a stack that opens a socket for queues of 9,000 octets on ones of 1,500, whether its record says so
   (`other_queues_refuted`) or says 9,000 and it then turns down a datagram that would fit (`own_size_refuted`);
 * a stack that judges a send by the queues of another socket on the same port (`own_size_refuted`, `small_refuses`);
+* a stack that asks for a datagram longer than the whole queue again later (`small_waits_refuted`);
 * a stack that changes the queues of an open socket (`taken_away_refuted`);
 * a stack that turns down every opening though its storage refused nothing (`refuses_every_opening_refuted`). -/
 
@@ -49,15 +50,21 @@ theorem own_size_refuted {slot : Usize} {port : U16} (at_ : g.port large = some 
     ¬ DatagramRefused s r g addressing now large 1460 to_ .WouldBlock := by
   intro refused
   cases refused with
-  | full _ _ there no =>
+  | full _ _ there _ no =>
     obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj (at_.symm.trans there))
     simp [idle, size] at no
 
-/-- The socket with 1,452 octets may. -/
-theorem small_refuses {slot : Usize} {port : U16} (at_ : g.port small = some (slot, port))
-    (size : g.udpQueues small = ⟨2#usize, 1452#usize⟩) :
-    DatagramRefused s r g addressing now small 1460 to_ .WouldBlock :=
-  .full slot port at_ (.inr (.inl (by simp [size])))
+/-- The socket with 1,452 octets has room for 1,460 at no time, so it says that they are too many. -/
+theorem small_refuses (size : g.udpQueues small = ⟨2#usize, 1452#usize⟩) :
+    DatagramRefused s r g addressing now small 1460 to_ .TooLarge :=
+  .never (by simp [size])
+
+/-- It may not say that it has room later. -/
+theorem small_waits_refuted (size : g.udpQueues small = ⟨2#usize, 1452#usize⟩) :
+    ¬ DatagramRefused s r g addressing now small 1460 to_ .WouldBlock := by
+  intro refused
+  cases refused with
+  | full _ _ _ fits => simp [size] at fits
 
 /-- The queues of a socket the program has stay as they are, whatever it calls. -/
 theorem taken_away_refuted {g' : Program} {step : Step} {h : sockets.UdpHandle} (has : h ∈ g'.udps)

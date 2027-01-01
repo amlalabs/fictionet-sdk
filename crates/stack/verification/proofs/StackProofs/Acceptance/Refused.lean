@@ -411,10 +411,12 @@ inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ :
   | whole (asked : (g.udpOptions h).df_mode = .Do) (leaves : ¬ StaysHere s r now (RfcFormIpReading.ipAddrOf to_.remote.address))
       (from_ : addresses.Address)
       (less : PathTakesLess s r from_ to_.remote.address len) : DatagramRefused now h len to_ .TooLarge
-  /-- The socket's own queue holds as many datagrams as it can, or no run of octets as long as this one is free:
-  one is, when twice as many are. -/
-  | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port))
-      (no : (g.udpQueues h).entries.val ≤ (waiting r slot).length ∨ (g.udpQueues h).payload_bytes.val < len ∨
+  /-- The socket's own queue has fewer octets, so there is no room for it later either. -/
+  | never (longer : (g.udpQueues h).payload_bytes.val < len) : DatagramRefused now h len to_ .TooLarge
+  /-- The socket's own queue has as many octets, but it holds as many datagrams as it can, or no run of octets as long as this
+  one is free: one is, when twice as many are. -/
+  | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port)) (fits : len ≤ (g.udpQueues h).payload_bytes.val)
+      (no : (g.udpQueues h).entries.val ≤ (waiting r slot).length ∨
         (waiting r slot ≠ [] ∧
           (g.udpQueues h).payload_bytes.val <
             ((waiting r slot).map fun x => x.2.options.length + x.2.data.length).sum + 2 * len)) :

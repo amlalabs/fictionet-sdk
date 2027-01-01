@@ -141,6 +141,18 @@
   is made, so that it has that packet without a heap too.
 - **Goes away** No.
 
+## A UDP socket sends no datagram longer than its send queue
+
+- **Does** A datagram that has more octets, with its IP options, than the send
+  queue that the socket was opened with (`UdpBuffers::bytes`) is refused as too
+  large, also when the queue is empty. The default queue, 65,536 octets, has
+  room for every datagram. Linux takes a datagram longer than `SO_SNDBUF` when
+  nothing waits to be sent (`sock_alloc_send_pskb`, net/core/sock.c).
+- **Kind** Adds a limit.
+- **Why** The queue is memory set aside when the socket opens. A later poll makes
+  no room for such a datagram, so the program is not told to try again.
+- **Goes away** No.
+
 ## A Fragmentation Needed about a datagram inside the host changes nothing there
 
 - **Does** When an ICMP Fragmentation Needed quotes a datagram that the host

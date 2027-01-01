@@ -136,6 +136,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.other_queues_refuted
   StackAccept.own_size_refuted
   StackAccept.small_refuses
+  StackAccept.small_waits_refuted
   StackAccept.taken_away_refuted
   StackAccept.refuses_every_opening_refuted
   StackAccept.closes_another_refuted

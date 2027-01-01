@@ -109,6 +109,11 @@ example {now to_} : ¬ DatagramRefused settings {}
     StackEffect.noAddressing now asks 1460 to_ .WouldBlock :=
   own_size_refuted rfl rfl rfl
 
+/-- One with 1,452 octets, in the same place. -/
+example {now to_} : ¬ DatagramRefused settings {} { program with udpQueues := fun _ => ⟨2#usize, 1452#usize⟩ }
+    StackEffect.noAddressing now asks 1460 to_ .WouldBlock :=
+  small_waits_refuted rfl
+
 example {octets done} : ¬ TellsQueues settings [⟨0, octets, done⟩] { program with udps := [asks] } .other :=
   taken_away_refuted (h := asks) (step := step) (List.mem_singleton_self _) nofun octets done
 
