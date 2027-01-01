@@ -39,6 +39,8 @@ import DnsEngine.Top.Rate.Wrong
 import DnsName.Top.ReadsText
 import DnsName.Top.WrongReaders
 import DnsName.Top.WrongRefusals
+import DnsWork.Top.EngineInTime
+import DnsWork.Top.WrongInTime
 import RestsOnFoundations
 
 /-! The release theorems about a DNS server that a program has loaded, with a program that the server passes, and the wrong servers that
@@ -57,6 +59,7 @@ a server that always fails. -/
 #rests_on_foundations
   DnsLoaded.engine_answers
   DnsLoaded.engine_answers_from_loaded
+  DnsLoaded.engine_answers_in_time
   DnsLoaded.engine_asks_for_what_it_needs
   DnsLoaded.engine_counts
   DnsLoaded.engine_errs
@@ -93,6 +96,9 @@ a server that always fails. -/
   DnsLoaded.WrongErrors.refusing_refuted
   DnsLoaded.WrongErrors.refusing_refuted_for_room
   DnsLoaded.WrongErrors.failing_refuted
+  DnsLoaded.WrongInTime.one_step_in_time
+  DnsLoaded.WrongInTime.pairs_refuted
+  DnsLoaded.WrongInTime.cuts_refuted
   DnsLoaded.WrongGiven.lost_refuted
   DnsLoaded.WrongGiven.mixed_refuted
   DnsLoaded.WrongGiven.half_refused_refuted
