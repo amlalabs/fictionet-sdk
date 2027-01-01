@@ -1596,20 +1596,8 @@ fn pmtu6_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<
     }
     // A peer receive window no larger than 1220 octets caps every segment
     // payload so no IPv6 packet can exceed 1280 octets.
-    let max_peer_win = segs
-        .iter()
-        .filter(|g| !g.out && g.t.has(flag::ACK))
-        .map(|g| {
-            let shift = if g.t.has(flag::SYN) {
-                None
-            } else {
-                a.peer_shift
-            };
-            scaled(g.t.window, shift)
-        })
-        .max()
-        .unwrap_or(0);
-    if max_peer_win <= 1220 {
+    let max_peer_win = windows_read(segs, a).iter().map(|w| w.1).max();
+    if max_peer_win.is_none_or(|w| w <= 1220) {
         return;
     }
     // New data alone: one octet sent again as a probe says nothing of the
@@ -1653,29 +1641,38 @@ fn pmtu6_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<
     }
 }
 
+/// The peer's windows that the stack under test read, each with its time.
+/// Before the peer's SYN it reads none (RFC 9293 3.10.7.3), nor that of an
+/// ACK of "something not yet sent", which it drops (3.10.7.4, fifth step;
+/// 300040022579: a forged one, 131072 octets beside the peer's own 512).
+fn windows_read(segs: &[Seg], a: Agreed) -> Vec<(i64, u32)> {
+    let syn = segs.iter().position(|g| !g.out && g.t.has(flag::SYN));
+    let mut nxt: Option<u32> = None;
+    let mut read = Vec::new();
+    for (k, g) in segs.iter().enumerate() {
+        let t = &g.t;
+        if g.out {
+            let end = t.seq.wrapping_add(t.len());
+            if nxt.is_none_or(|n| lt(n, end)) {
+                nxt = Some(end);
+            }
+        } else if syn.is_some_and(|syn| k >= syn)
+            && !t.has(flag::RST)
+            && !(t.has(flag::ACK) && nxt.is_some_and(|n| lt(n, t.ack)))
+        {
+            let shift = if t.has(flag::SYN) { None } else { a.peer_shift };
+            read.push((g.at, scaled(t.window, shift)));
+        }
+    }
+    read
+}
+
 /// Whether any of the segments of new `data` of connection `i` could have
 /// gone in a packet over 1280 octets, each cut to half the largest window
 /// the peer had offered by then (its SYN's unscaled).
 fn could_pass_1280(s: &Scenario, i: usize, segs: &[Seg], data: &[&Seg], a: Agreed) -> bool {
     let c = &s.conns[i];
-    // A window sent before the peer's SYN is dropped in SYN-SENT (RFC 9293
-    // 3.10.7.3).
-    let syn = segs
-        .iter()
-        .position(|g| !g.out && g.t.has(flag::SYN))
-        .unwrap_or(segs.len());
-    let windows: Vec<(i64, u64)> = segs[syn..]
-        .iter()
-        .filter(|g| !g.out && !g.t.has(flag::RST))
-        .map(|g| {
-            let shift = if g.t.has(flag::SYN) {
-                None
-            } else {
-                a.peer_shift
-            };
-            (g.at, u64::from(scaled(g.t.window, shift)))
-        })
-        .collect();
+    let windows = windows_read(segs, a);
     data.iter().any(|g| {
         let max_window = windows
             .iter()
@@ -1684,7 +1681,7 @@ fn could_pass_1280(s: &Scenario, i: usize, segs: &[Seg], data: &[&Seg], a: Agree
             .max()
             .unwrap_or(0);
         let mss = eff_snd_mss(s.mtu, c.v6, a.peer_mss, g.t.options_len);
-        let full = half_window_cut(mss, max_window, g.t.options_len, a.timestamps);
+        let full = half_window_cut(mss, u64::from(max_window), g.t.options_len, a.timestamps);
         60 + g.t.options_len as u64 + full > 1280
     })
 }
@@ -3108,6 +3105,30 @@ mod tests {
         assert!(
             !found(&s, run(8940)).contains(&"ipv6-initial-pmtu"),
             "control"
+        );
+    }
+
+    #[test]
+    fn a_window_on_an_ack_of_what_was_never_sent_is_not_read() {
+        // 300040022579 (ours>gvisor): the peer's windows are 512 at most, and
+        // a forged segment that acknowledges unsent text says 131072.
+        let windows = |ack: u32| {
+            let s = plain();
+            let events = [
+                seg(&s, 0, true, 0, 0, S, 64_000, 0, Some(1440)),
+                seg(&s, 100, false, 1000, 1, S | A, 512, 0, Some(1440)),
+                seg(&s, 200, true, 1, 1001, A, 64_000, 512, None),
+                seg(&s, 300, false, 1001, ack, A, 1024, 0, None),
+            ];
+            let segs = conn_segments(&s, &outcome(events.to_vec()), 0);
+            let heard = windows_read(&segs, Agreed::default());
+            heard.iter().map(|w| w.1).collect::<Vec<_>>()
+        };
+        assert_eq!(windows(514), [512]);
+        assert_eq!(
+            windows(513),
+            [512, 1024],
+            "control: an ACK of what was sent"
         );
     }
 

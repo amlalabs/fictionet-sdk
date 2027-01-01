@@ -672,7 +672,9 @@ fn datagram_replaced_while_resolving(s: &Scenario, out: &Outcome, i: usize, v6: 
 /// `timeout_ms` or longer after it first sent it, though it came to the peer:
 /// the user timeout then ends the connection as asked (RFC 9293 3.8.3).
 /// 131397 (ours>formal): the peer never took text that came to it in
-/// SYN-RECEIVED, and the program had set 723 ms.
+/// SYN-RECEIVED, and the program had set 723 ms. A reset's ACK acknowledges
+/// nothing: the RST bit is looked at first, the ACK field after it (RFC 9293
+/// 3.10.7.4, second and fifth step; 300040021722, a forged one).
 fn user_timeout_ran_out(out: &Outcome, c: &super::plan::Conn, i: usize, timeout_ms: u64) -> bool {
     let Some((closed, TcpState::Closed)) = out.subject[i].states.last().copied() else {
         return false;
@@ -681,7 +683,9 @@ fn user_timeout_ran_out(out: &Outcome, c: &super::plan::Conn, i: usize, timeout_
     let all = segments(out);
     let until = || segments_of(&all, c).filter(|(at, ..)| *at <= closed);
     let una = until()
-        .filter(|(_, d, sent, _, t)| *d == Direction::In && !*sent && t.has(flag::ACK))
+        .filter(|(_, d, sent, _, t)| {
+            *d == Direction::In && !*sent && t.has(flag::ACK) && !t.has(flag::RST)
+        })
         .map(|(.., t)| t.ack)
         .reduce(|una, ack| if past(ack, una) { ack } else { una });
     let Some(una) = una else { return false };
@@ -8556,7 +8560,7 @@ mod tests {
     fn a_user_timeout_that_ran_out_ends_a_connection_as_asked() {
         // 131397 (ours>formal): the peer never takes 449 octets that came to
         // it in SYN-RECEIVED, and the program set 723 ms.
-        let ended = |closed: i64, came: bool, acked: u32| {
+        let ended_by = |closed: i64, came: bool, acked: u32, rst: u8| {
             let mut s = plain();
             s.conns[0].tcp.timeout_ms = Some(723);
             let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
@@ -8564,7 +8568,7 @@ mod tests {
                 ev(&s, 1_000, i, false, 5, 101, flag::SYN | a, 0, &[]),
                 ev(&s, 2_000, o, true, 101, 6, a, 449, &[]),
                 ev(&s, 2_500, o, false, 101, 6, a, 449, &[]),
-                ev(&s, 4_000, i, false, 6, acked, a, 0, &[]),
+                ev(&s, 4_000, i, false, 6, acked, rst | a, 0, &[]),
             ];
             if !came {
                 events.remove(2);
@@ -8574,7 +8578,9 @@ mod tests {
                 vec![(1_000, TcpState::Established), (closed, TcpState::Closed)];
             user_timeout_ran_out(&out, &s.conns[0], 0, 723)
         };
+        let ended = |closed, came, acked| ended_by(closed, came, acked, 0);
         assert!(ended(725_500, true, 101));
+        assert!(ended_by(725_500, true, 550, flag::RST), "a reset's ACK");
         assert!(!ended(600_000, true, 101), "control: too early");
         assert!(!ended(725_500, false, 101), "control: it never came");
         assert!(!ended(725_500, true, 550), "control: all acknowledged");
