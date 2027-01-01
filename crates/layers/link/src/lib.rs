@@ -153,7 +153,7 @@ pub enum When {
 /// without `u64` addition overflow.
 #[must_use]
 pub const fn elapsed(now: u64, since: u64, duration: u64) -> bool {
-    (now >= since) & (now.saturating_sub(since) >= duration)
+    (now >= since) & (now.wrapping_sub(since) >= duration)
 }
 
 /// Whether `duration` milliseconds passed since `when` (true when `Never`).
