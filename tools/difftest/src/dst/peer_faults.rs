@@ -183,6 +183,68 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
     ))
 }
 
+/// The peer's last word we can read is a window of 0, and it opened the
+/// window again only on empty segments below its own SND.NXT, which the first
+/// check drops, their window unread ("If an incoming segment is not
+/// acceptable, an acknowledgment should be sent in reply ... After sending
+/// the acknowledgment, drop the unacceptable segment"). 300230002267,
+/// 300230235842, 300230334720 (ours>freertos): `FreeRTOS`, its FIN sent, sent
+/// its window on the FIN's own number and answered the probes the same way
+/// or not at all.
+fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
+    let empty = |t: &Tcp| t.is_empty() && !t.has(flag::SYN) && !t.has(flag::FIN);
+    let mut snd_max: Option<u32> = None;
+    let mut rcv_nxt: Option<u32> = None;
+    let mut low = Vec::new();
+    let mut shut = false;
+    let mut opened: Option<(u32, u16, i64)> = None;
+    for (k, x) in seen.iter().enumerate() {
+        let t = &x.tcp;
+        let end = t.seq.wrapping_add(t.len());
+        if t.has(flag::RST) || !t.has(flag::ACK) {
+            continue;
+        }
+        match (x.way, x.sent) {
+            (Direction::In, true) => {
+                if empty(t) && snd_max.is_some_and(|m| lt(t.seq, m)) {
+                    low.push((t.seq, t.ack, t.window));
+                }
+                if snd_max.is_none_or(|m| lt(m, end)) {
+                    snd_max = Some(end);
+                }
+            }
+            (Direction::Out, true) => {
+                if rcv_nxt.is_none_or(|r| lt(r, t.ack)) {
+                    rcv_nxt = Some(t.ack);
+                }
+            }
+            (Direction::In, false) => {
+                if empty(t) && rcv_nxt.is_some_and(|r| lt(t.seq, r)) {
+                    if shut && t.window > 0 && low.contains(&(t.seq, t.ack, t.window)) {
+                        opened.get_or_insert((t.seq, t.window, x.at));
+                    }
+                    continue;
+                }
+                shut = t.window == 0;
+                opened = None;
+                // What we acknowledge at once is taken before the next one.
+                let taken = seen[k..]
+                    .iter()
+                    .take_while(|y| y.at == x.at)
+                    .any(|y| y.way == Direction::Out && y.sent && !lt(y.tcp.ack, end));
+                if taken && rcv_nxt.is_some_and(|r| !lt(r, t.seq) && lt(r, end)) {
+                    rcv_nxt = Some(end);
+                }
+            }
+            (Direction::Out, false) => {}
+        }
+    }
+    let (seq, window, at) = opened?;
+    Some(format!(
+        "after a window of 0 the peer opened it ({window}) only on empty segments below its SND.NXT (SEQ {seq}, first at {at} us), which are not acceptable: their window is not read"
+    ))
+}
+
 /// The peer said nothing more on the connection though three or more
 /// segments that each owed an ACK reached it over more than 500 ms, and
 /// the stack under test ended it (its user timeout, or its keep-alives).
@@ -707,9 +769,43 @@ fn fin_wait_2_given_up(seen: &[Seen]) -> Option<String> {
 
 /// Whether the peer, in SYN-SENT, went on from a SYN,ACK that does not
 /// acknowledge its SYN, where RFC 9293 3.10.7.3 has it send a reset: the
-/// streams' octets are then out of step by its fault.
+/// streams' octets are then out of step by its fault. So too in
+/// SYN-RECEIVED ([`wrong_ack_of_its_syn`]).
 pub(super) fn took_a_wrong_syn_ack(s: &Scenario, out: &Outcome, i: usize) -> bool {
-    wrong_syn_ack(&read(s, out, i).0)
+    let seen = read(s, out, i).0;
+    wrong_syn_ack(&seen) || wrong_ack_of_its_syn(&seen)
+}
+
+/// Whether the peer, in SYN-RECEIVED with only its SYN sent, went on from
+/// an ACK under its RCV.NXT of what it never sent. RFC 9293 3.10.7.4, fifth
+/// step: "If the segment acknowledgment is not acceptable, form a reset
+/// segment <SEQ=SEG.ACK><CTL=RST> and send it." 300230015300, 300230125911
+/// (ours>freertos): a forged SYN came to us before its SYN,ACK, and it took
+/// our ACK of the forged one.
+fn wrong_ack_of_its_syn(seen: &[Seen]) -> bool {
+    let mut syn: Option<(u32, u32)> = None;
+    for (k, x) in seen.iter().enumerate() {
+        let t = &x.tcp;
+        match (x.way, x.sent) {
+            (Direction::In, true) if t.has(flag::SYN) && t.has(flag::ACK) => {
+                syn = Some((t.seq, t.ack));
+            }
+            (Direction::In, true) => return false,
+            (Direction::Out, false) if t.has(flag::ACK) && !t.has(flag::SYN) => {
+                let Some((iss, rcv)) = syn else { continue };
+                if t.has(flag::RST) || t.seq != rcv {
+                    continue;
+                }
+                return t.ack != iss.wrapping_add(1)
+                    && seen[k..]
+                        .iter()
+                        .find(|y| y.way == Direction::In && y.sent)
+                        .is_some_and(|y| !y.tcp.has(flag::RST) && !y.tcp.has(flag::SYN));
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn wrong_syn_ack(seen: &[Seen]) -> bool {
@@ -1730,6 +1826,13 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
                 .flatten(),
         ),
         (
+            "window-below-its-sequence",
+            "RFC 9293 3.10.7.4 first check (a segment not acceptable is dropped), 3.4 (an ACK's SEQ is SND.NXT)",
+            matches!(class, Class::Stuck | Class::Broken)
+                .then(|| window_below_its_sequence(&seen))
+                .flatten(),
+        ),
+        (
             "segments-unanswered",
             "RFC 9293 3.8.6.3 (MUST-58: an ACK within 0.5 s), 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.4",
             (class == Class::Broken)
@@ -1984,8 +2087,8 @@ mod tests {
         held_back, irs_from_another_syn, keep_alive_answered_below, last_copy_unanswered,
         misplaced_fin, never_closed, never_sent_again, probes_unanswered, reads_after_its_fin,
         resent_unanswered, reset_for_nothing, shutdown_refused, syn_ack_given_up,
-        syn_received_fin_reset, taken, text_never_acknowledged, window_never_probed,
-        window_shut_for_good, wrong_syn_ack,
+        syn_received_fin_reset, taken, text_never_acknowledged, window_below_its_sequence,
+        window_never_probed, window_shut_for_good, wrong_ack_of_its_syn, wrong_syn_ack,
     };
     use crate::link::Direction::{self, In, Out};
     use crate::wire::{Tcp, TcpOptions, flag};
@@ -2044,6 +2147,69 @@ mod tests {
         let mut kept = run(101);
         kept.push(seen(3, In, false, (100, 529, flag::ACK, 0)));
         assert!(acks_below_its_sequence(&kept).is_none());
+    }
+
+    #[test]
+    fn a_window_opened_below_its_sequence_is_not_read() {
+        // 300230002267 (ours>freertos): a FIN with a window of 0, then the
+        // window of 327 on the FIN's own number.
+        let run = |seq: u32, window: u16| {
+            let fin = (83, 989, flag::FIN | flag::ACK, 0);
+            let mut shut = [seen(2, In, true, fin), seen(6, In, false, fin)];
+            for x in &mut shut {
+                x.tcp.window = 0;
+            }
+            let [sent, came] = shut;
+            let mut open = [(2, true), (6, false)]
+                .map(|(at, sent)| seen(at, In, sent, (seq, 989, flag::ACK, 0)));
+            for x in &mut open {
+                x.tcp.window = window;
+            }
+            let [open_sent, open_came] = open;
+            let first = seen(1, Out, true, (662, 83, flag::ACK, 327));
+            let ours = seen(6, Out, true, (989, 84, flag::ACK, 0));
+            vec![first, sent, open_sent, came, open_came, ours]
+        };
+        assert!(window_below_its_sequence(&run(83, 327)).is_some());
+        assert!(
+            window_below_its_sequence(&run(84, 327)).is_none(),
+            "control: SND.NXT"
+        );
+        assert!(
+            window_below_its_sequence(&run(83, 0)).is_none(),
+            "control: still 0"
+        );
+        // An old segment the network held back was right when it was sent.
+        let mut old = run(83, 327);
+        old.swap(1, 2);
+        assert!(window_below_its_sequence(&old).is_none(), "control: late");
+    }
+
+    #[test]
+    fn an_ack_of_another_syn_taken_in_syn_received_is_the_peers_fault() {
+        // 300230015300 (ours>freertos).
+        let run = |ack: u32, seq: u32, answer: u8| {
+            vec![
+                seen(1, Out, true, (241, 0, flag::SYN, 0)),
+                seen(1, Out, false, (241, 0, flag::SYN, 0)),
+                seen(1, In, true, (886, 242, flag::SYN | flag::ACK, 0)),
+                seen(3, Out, false, (seq, ack, flag::ACK, 0)),
+                seen(3, In, true, (887, 242, answer, 1460)),
+            ]
+        };
+        assert!(wrong_ack_of_its_syn(&run(3_656, 242, flag::ACK)));
+        assert!(
+            !wrong_ack_of_its_syn(&run(887, 242, flag::ACK)),
+            "control: its SYN"
+        );
+        assert!(
+            !wrong_ack_of_its_syn(&run(3_656, 242, flag::RST)),
+            "control: a reset"
+        );
+        assert!(
+            !wrong_ack_of_its_syn(&run(3_656, 241, flag::ACK)),
+            "control: dropped first"
+        );
     }
 
     #[test]

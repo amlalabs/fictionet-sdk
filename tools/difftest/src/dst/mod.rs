@@ -1525,6 +1525,13 @@ fn print_frames(out: &world::Outcome) -> String {
             };
             lines.push(format!("{:>10.6} {to} {line}", e.time_us as f64 / 1e6));
         }
+        // As the network cut them up on their last hop.
+        for (at, src, dst, id, offset, len, more) in &out.fragments_in {
+            lines.push(format!(
+                "{:>10.6} >S cut up: {src} > {dst} id={id} off={offset} len={len} more={more}",
+                *at as f64 / 1e6
+            ));
+        }
     }
     for (t, l) in &out.injected_lines {
         lines.push(format!("{:>10.6} N> {l}", *t as f64 / 1e6));
