@@ -46,7 +46,7 @@ variable {p : PublicProfile}
 /-- The stack with no receive limit. The Link relation is of the link as it reads a frame
 within the limit; a longer one never reaches its decoder. -/
 abbrev unlimitedStack {im : IpMemory} (s : stackOn! lm im) : stackOn! lm im :=
-  { s with link := { s.link with receive_limit := core.num.Usize.MAX } }
+  { s with link := LinkLayerTop.limited core.num.Usize.MAX s.link }
 
 /-- The IP layer at `point` is `ip`. -/
 structure PublicOwedAt (ip : StackDriven.IpState p.ip) (l : List IpNativeRoutedEv) (point : IpOwedPoint p.ip) :

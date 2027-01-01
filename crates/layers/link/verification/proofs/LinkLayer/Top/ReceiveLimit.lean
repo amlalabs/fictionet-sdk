@@ -20,6 +20,10 @@ theorem receive_limit_eq (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link 
     Link.impl.receive_limit mem s = ok s.receive_limit :=
   LinkEffect.receive_limit_eq mem s
 
+/-- The link that `Link::set_receive_limit` leaves. -/
+@[irreducible] def limited (limit : Usize) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
+  { s with receive_limit := limit }
+
 /-- The setter stores the limit it is given and changes nothing else. -/
 theorem set_receive_limit_eq (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
     (limit : Usize) : Link.set_receive_limit mem s limit = ok { s with receive_limit := limit } :=
@@ -38,10 +42,11 @@ theorem new_receive_limit {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {config :
 theorem learn_any_receive_limit (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
     (limit : Usize) (address : U32) (mac : Std.Array U8 6#usize) (now : U64) (insert : Insert)
     (heard : Heard) :
-    Link.learn mem { s with receive_limit := limit } address mac now insert heard =
-      Link.learn mem s address mac now insert heard >>= fun r => ok (r.1, { r.2 with receive_limit := limit }) :=
-  LinkEffect.learn_eq.trans ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert heard).trans
-    (by rw [LinkEffect.learn_eq]; rfl))
+    Link.learn mem (limited limit s) address mac now insert heard =
+      Link.learn mem s address mac now insert heard >>= fun r => ok (r.1, limited limit r.2) := by
+  simp only [limited]
+  exact LinkEffect.learn_eq.trans
+    ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert heard).trans (by rw [LinkEffect.learn_eq]; rfl))
 
 #print axioms receive_limit_eq
 #print axioms set_receive_limit_eq
