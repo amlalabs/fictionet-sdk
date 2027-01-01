@@ -1354,30 +1354,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return reply;
         }
         if paws | (!is_acc & !zw_allow) {
-            // A SYN on a synchronized connection gets the challenge ACK
-            // (RFC 5961 section 4.2), paced as the ACKs of the other
-            // unacceptable segments (section 7; Linux `syn_challenge`, whose
-            // `tcp_send_challenge_ack` goes through `__tcp_oow_rate_limited`).
-            let synchronized = matches!(
-                self.incarnation.state,
-                State::Established
-                    | State::FinWait1
-                    | State::FinWait2
-                    | State::CloseWait
-                    | State::Closing
-                    | State::LastAck
-            );
-            let paced_length = if has(seg.flags, SYN) & synchronized {
+            // The answer to a SYN is paced as those to empty segments are
+            // (Linux `tcp_oow_rate_limited`): in SYN-RECEIVED the ACK of
+            // `tcp_check_req`, on a synchronized connection the challenge
+            // ACK (RFC 5961 sections 4.2 and 7). A SYN,ACK crossing our SYN
+            // counts when it is answered, as in `arrive_open_syn`.
+            let time_wait = matches!(self.incarnation.state, State::TimeWait);
+            let paced_length = if has(seg.flags, SYN) & !time_wait {
                 0
             } else {
                 length
             };
-            if !self.invalid_ack_paced(paced_length) {
+            let paced = self.invalid_ack_paced(paced_length);
+            if !paced {
                 self.incarnation.ack_owed = true;
                 self.owes = true;
             }
             if !paws {
-                if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
+                if !paced & ((seg.flags & (SYN | ACK)) == (SYN | ACK)) {
                     self.crossing_syn_ack_arrived(seg);
                 }
                 self.time_wait_again(seg.flags, seg.seq, seg.text);

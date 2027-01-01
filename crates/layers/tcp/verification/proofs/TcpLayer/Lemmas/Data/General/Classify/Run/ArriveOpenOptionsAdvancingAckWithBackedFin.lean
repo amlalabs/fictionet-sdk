@@ -245,21 +245,21 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
   have hzw_iff := zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls
   have hprej := pawsRejects_eq c hseg
-  have hsyncNonTw : TcpEffect.isSyncedNonTw c.incarnation.state = true := by
-    change TcpEffect.isSyncedNonTw c.state = true
+  have hsynPaced : TcpEffect.synPaced c.incarnation.state = true := by
+    change TcpEffect.synPaced c.state = true
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> rfl
   have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
       TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
     fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
   have hLs := (segLen_eq hseg L hL).1
-  let pl : U64 := if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+  let pl : U64 := if (Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
     then 0#u64 else L
   let oowPaceable : Bool :=
     arv.segment.header.flags.syn ||
       (arv.segment.data.isEmpty && !arv.segment.header.flags.syn && !arv.segment.header.flags.fin)
   have hpl_iff : (pl.val = 0) ↔ oowPaceable = true := by
     dsimp only [pl, oowPaceable]
-    rw [hsyncNonTw, Bool.and_true, ← hfl]
+    rw [hsynPaced, Bool.and_true, ← hfl]
     cases hs : arv.segment.header.flags.syn
     · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or, Bool.not_false, Bool.true_and]
       rw [← hLs]; unfold Segment.segLen
@@ -288,7 +288,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
           oowPaceable := by
         dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]
-        rw [env.phase, env.time_wait]; simp
+        rw [env.time_wait]; simp
       rw [hel, hoow_eq]
       exact hinv
   · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
@@ -414,7 +414,8 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         rw [TcpEffect.oowAckRow_frame]; exact hntw
       have hchal_B2 : (TcpEffect.oowAckRow c pl).recv.next.val < 2 ^ 62 := by
         rw [TcpEffect.oowAckRow_frame]; exact hB2
-      change (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+      change (if (TcpEffect.invalidAckPacedRow c pl).1 = false ∧
+          sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM (TcpEffect.oowAckRow c pl) sg
         else ok (TcpEffect.oowAckRow c pl)) = ok crossed at hcrossed
       simp only [TcpLayerArrive.crossing_arrived_inactive iR iM eR eM
@@ -465,7 +466,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
             oowPaceable := by
           dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]
-          rw [env.phase, env.time_wait]; simp
+          rw [env.time_wait]; simp
         rw [hel, hoow_eq]
         exact hinv
 

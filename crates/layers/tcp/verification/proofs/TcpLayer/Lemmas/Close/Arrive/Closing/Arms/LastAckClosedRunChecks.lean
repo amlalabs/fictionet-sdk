@@ -69,21 +69,6 @@ theorem decodedArrival_unique {b : Bl}
 
 #print axioms decodedArrival_unique
 
-/-- Marking a crossed SYN,ACK leaves a LAST-ACK row unchanged. -/
-theorem crossing_syn_ack_arrived_lastAck {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c d : conn.Conn B E) (sg : arrive.Seg) (hst : c.incarnation.state = .LastAck)
-    (h : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok d) :
-    d = c := by
-  have inactive : c.incarnation.state ≠ .SynReceived := by
-    rw [hst]
-    exact conn.State.noConfusion
-  rw [TcpLayerArrive.crossing_arrived_inactive iR iM eR eM c sg (.inl inactive)] at h
-  exact (Result.ok_injective h).symm
-
-#print axioms crossing_syn_ack_arrived_lastAck
-
 /-- A native open-row run on a LAST-ACK row that leaves the row CLOSED passed
 the timestamp check and the first check: every early drop leaves the row in
 LAST-ACK. -/
@@ -130,21 +115,13 @@ theorem lastAck_closed_run_checks {B E : Type}
       obtain ⟨-, crossed, hcrossed, htwa⟩ := hfail hp hia hz
       have hcr : crossed.incarnation.state = c.incarnation.state ∧
           crossed.incarnation.recv.next = c.incarnation.recv.next := by
-        let oow := TcpEffect.oowAckRow c
-          (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
-        have hoow_f := TcpEffect.oowAckRow_frame c
-          (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
-        change oow = _ at hoow_f
-        have hoow_st : oow.state = .LastAck := by
-          change oow.incarnation.state = _; rw [hoow_f]; exact hst
-        split at hcrossed
-        · have e := crossing_syn_ack_arrived_lastAck iR iM eR eM oow crossed sg hoow_st hcrossed
-          rw [e, hoow_f]
-          exact ⟨rfl, rfl⟩
-        · rw [← Result.ok_injective hcrossed]
-          change oow.incarnation.state = _ ∧ oow.incarnation.recv.next = _
-          rw [hoow_f]
-          exact ⟨rfl, rfl⟩
+        generalize (if (Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
+          then 0#u64 else L) = pl at hcrossed
+        have frame := TcpEffect.oowAckRow_frame c pl
+        rw [TcpLayerArrive.crossing_arrived_inactive iR iM eR eM (TcpEffect.oowAckRow c pl) sg
+          (.inl (by rw [frame]; exact inactive)), ite_self] at hcrossed
+        rw [← Result.ok_injective hcrossed, frame]
+        exact ⟨rfl, rfl⟩
       obtain ⟨c'', htw', -, hnf⟩ := TcpLayerTopCloseArriveSpec.time_wait_again_spec iR iM eR eM crossed
         sg.flags sg.seq sg.text (by rw [hcr.2]; exact hlim) htext
       rw [htwa] at htw'

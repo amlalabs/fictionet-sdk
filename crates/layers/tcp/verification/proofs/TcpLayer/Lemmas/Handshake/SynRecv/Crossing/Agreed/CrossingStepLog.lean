@@ -188,7 +188,8 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (aw : AwaitedLog row inc.proto)
-    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
+    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (bounded : eff.val < seq.FAR.val) :
     crossingSynAck inc.proto (crossingDecision { row with now := eff } eff.val bts arv rs.queued) = true ∧
     Same inc.agreed (crossingAgreed inc.agreed c') inc.proto ∧
     (crossingAgreed inc.agreed c').tsOk = inc.agreed.tsOk ∧
@@ -289,13 +290,8 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
       crossing.peer crossing.covers (by omega) env.send_max_lim (by omega) crossing.checks.1
       crossing.checks.2 rfl hfinSeq hacked
   have hpo : passiveOpen inc.proto = false := aw.active
-  have hans : rxVerd { row with now := eff } arv.segment = .outsideWindow ∨
-      rxInWin { row with now := eff } arv.segment = true := by
-    rcases crossing.answered with h0 | h0
-    · exact Or.inl h0
-    · exact Or.inr h0.1
   have hact := actionOk_crossing (net := net) (config.receive_bytes (slotRecordId at_ row)) key env eff.val bts arv crossing.rst hsyn hpo
-    crossing.checks.1 crossing.checks.2 hans
+    crossing.checks.1 crossing.checks.2 rfl bounded (crossing.answered.imp_right And.left)
   have hrecvA := recvOk_crossing net (config.receive_bytes (slotRecordId at_ row)) key env eff.val bts arv hrecv rfl hdisc
     (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.checks.2 hact
   refine ⟨hcsa, hsame, hTS,
@@ -349,7 +345,8 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (aw : AwaitedLog row inc.proto)
-    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
+    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (bounded : eff.val < seq.FAR.val) :
     crossingSynAck inc.proto
         (crossingDecision { row with now := eff } eff.val segIn.bytes
           (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) = true ∧
@@ -395,7 +392,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
     rw [localUnicast, Bool.and_false]
   obtain ⟨hcsa, hsame, hTS, hag, hagNew, hrecvA⟩ := crossing_agreed_parts hR hRows hslot hsr hcs_nm hm hnet env
-    hseg crossing hfin hrecv hdisc aw hsshift
+    hseg crossing hfin hrecv hdisc aw hsshift bounded
   -- The log facts of the row match.
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [hcs_nm]; simp
   obtain ⟨net0, hnet0, -, htr0⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc hinc_mem

@@ -126,10 +126,10 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   by_cases hz : isAcc = false ∧ zeroWindowAllow c sg W ls = false
   · -- Outside the window: the ACK owed, the crossing mark, the TIME-WAIT test.
     obtain ⟨-, crossed, hcr, htw⟩ := hnot hp hz.1 hz.2
-    let oow := TcpEffect.oowAckRow c
-      (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
-    have hoow_f := TcpEffect.oowAckRow_frame c
-      (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
+    generalize (if (Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state then 0#u64 else L)
+      = pl at hcr
+    let oow := TcpEffect.oowAckRow c pl
+    have hoow_f := TcpEffect.oowAckRow_frame c pl
     change oow = _ at hoow_f
     have hcr' : crossed = oow ∨
         crossed = { oow with incarnation.send_cold := { oow.incarnation.send_cold with crossing := .Arrived } } := by

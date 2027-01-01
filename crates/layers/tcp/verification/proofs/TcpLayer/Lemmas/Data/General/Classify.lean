@@ -375,6 +375,18 @@ theorem oow_silent_ack {c : conn.Conn B E} (pl : U64) (paceable : Bool)
     simp [TcpEffect.oowAckRow, TcpEffect.invalidAckPacedRow, zero, interval]
   · simp [paced] at silent
 
+/-- The length the first check paces by is zero exactly for a paced SYN and for a segment without
+text, SYN or FIN. -/
+theorem paced_length_zero_iff {segment : Segment} {length : U64} (read : segment.segLen = length.val) :
+    (if segment.header.flags.syn then 0#u64 else length).val = 0 ↔
+      (segment.header.flags.syn || (segment.data.isEmpty && !segment.header.flags.syn &&
+        !segment.header.flags.fin)) = true := by
+  cases syn : segment.header.flags.syn
+  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
+    rw [← read]; unfold Segment.segLen
+    cases segment.data <;> cases segment.header.flags.fin <;> simp [syn]
+  · simp
+
 /-- The row left by `oowAckRow` on an unacceptable segment. -/
 theorem oow_nonProc_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
     (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val)

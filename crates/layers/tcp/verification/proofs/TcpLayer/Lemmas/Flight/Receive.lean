@@ -209,10 +209,10 @@ theorem arrive_open_syn_preserves_planning_flight
 
 /-- The rejected segment's challenge and timer checks preserve an open row's flight bounds. -/
 private theorem unacceptable_open_preserves_flight
-    {law : PoolProofs.Lawful eR eM} {row out : conn.Conn B E} {seg : arrive.Seg} {paws : Bool}
-    (flight : PlanningFlightWf law row)
+    {law : PoolProofs.Lawful eR eM} {row out : conn.Conn B E} {seg : arrive.Seg}
+    {paws paced : Bool} (flight : PlanningFlightWf law row)
     (notSynReceived : row.incarnation.state ≠ .SynReceived) (notTimeWait : row.incarnation.state ≠ .TimeWait)
-    (run : TcpEffect.Unacceptable iR iM eR eM row seg paws out) :
+    (run : TcpEffect.Unacceptable iR iM eR eM row seg paws paced out) :
     PlanningFlightWf law out := by
   have timeWaitSkip := TcpEffect.time_wait_again_not_time_wait_eq iR iM eR eM
     row seg.flags seg.seq seg.text notTimeWait

@@ -144,6 +144,7 @@ mod smoltcp_row_state;
 mod snd_sync_first_syn;
 mod stack_calls;
 mod syn_loss_window;
+mod syn_received_old_syn;
 mod syn_received_owed_ack_reply;
 mod syn_received_r2_device_mtu;
 mod syn_window_scale;

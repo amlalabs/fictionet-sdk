@@ -300,7 +300,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
           (paws = true ∨ (acc = false ∧ zwAllow = false)) →
           let pl : U64 :=
-            if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64
+            if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c.incarnation.state then 0#u64
             else UScalar.mk (BitVec.ofNat 64 lenNat)
           let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
           (paws = true → c' = challenge) ∧
@@ -471,13 +471,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         · simp [h]
         · simp [h1, h2]
       have hplEq : r.pacedLength c.incarnation.state =
-          (if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state
+          (if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c.incarnation.state
             then 0#u64 else UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) := by
         unfold TcpEffect.OpenReads.pacedLength
         have hrl : r.length = len := TcpLayerArrive.ok_inj (checks.segmentLength.symm.trans hlen)
         rw [hsynR, hrl, hlenEq]
       let pl : U64 :=
-        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64
+        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c.incarnation.state then 0#u64
         else UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)
       let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
       have hchFrame := TcpEffect.oowAckRow_frame c pl
@@ -499,7 +499,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         have miss : r.pawsHit = false := hpawsHit.trans hp
         have crossed := TcpLayerArrive.crossing_arrived_inactive iR iM eR eM
           challenge seg (Or.inl (by dsimp only [challenge]; rw [hchFrame]; exact hns))
-        by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
+        by_cases synAck : (TcpEffect.invalidAckPacedRow c pl).1 = false ∧
+            seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
             (.unacceptable checks rejected retry pacing rfl (.crossing miss synAck crossed htw))
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr

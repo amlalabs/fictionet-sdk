@@ -102,7 +102,8 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hna : isAcc = false) (hnz : zeroWindowAllow c sg W ls = false)
       (declined : arrive.Conn.retry_passive_syn iR iM eR eM c sg ls false true = ok (none, c))
       (hreply : reply = .None)
-      (hrow : c' = TcpEffect.oowAckRow c L)
+      (hrow : c' = TcpEffect.oowAckRow c
+        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then 0#u64 else L))
   | syn (L W : U64) (isAcc : Bool) (ls : U64)
       (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
       (hL : arrive.segment_length sg = ok L)
@@ -177,12 +178,13 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     exact .passiveRetry r checks retry rfl
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
       (rejected := rejected) (retry := retry) (pacing := pacing) (answer := answer) (after := after) .. =>
-    have hplEq : r.pacedLength c.incarnation.state = r.length := by
-      unfold TcpEffect.OpenReads.pacedLength TcpEffect.isSyncedNonTw
-      rw [hsr]; simp
+    let pl : U64 := if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn then 0#u64 else r.length
+    have hplEq : r.pacedLength c.incarnation.state = pl := by
+      unfold TcpEffect.OpenReads.pacedLength
+      rw [hsr, checks_syn checks, show TcpEffect.synPaced .SynReceived = true from rfl, Bool.and_true]
     rw [hplEq, TcpEffect.invalid_ack_paced_eq] at pacing
     obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
-    have hrow1Eq : row1 = TcpEffect.oowAckRow c r.length := by
+    have hrow1Eq : row1 = TcpEffect.oowAckRow c pl := by
       rw [answer, ← hp, ← hr0]; rfl
     rw [hrow1Eq] at after
     have unsent : r.unsent = true := ok_inj (checks.synAckUnsent.symm.trans hunsent)
@@ -191,8 +193,8 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     obtain ⟨hna, hnz⟩ := checks_outside checks rejected miss
     rw [miss, unsent] at retry
     have hr := checks_rst checks
-    let challenge : conn.Conn B E := TcpEffect.oowAckRow c r.length
-    have hchFrame := TcpEffect.oowAckRow_frame c r.length
+    let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+    have hchFrame := TcpEffect.oowAckRow_frame c pl
     -- A segment PAWS did not judge goes to `time_wait_again`, which keeps a row outside
     -- TIME-WAIT.
     have quiet {out : conn.Conn B E} (crossed : conn.Conn B E)

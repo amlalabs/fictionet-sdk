@@ -89,30 +89,31 @@ def arrive.Conn.arrive_open_general_with
         b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
         ((lifted_seq = i) && b3)))))
       then
-        let (s, synchronized) ←
+        let (s, time_wait) ←
           match self1.incarnation.state with
           | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, false)
           | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
           | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
           | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, false)
-          | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, true)
-          | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, true)
-          | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, true)
-          | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, true)
-          | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, true)
-          | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, true)
-          | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-        let paced_length ← if b2 && synchronized
-                             then _root_.Counted.C.pure 0#u64
-                             else _root_.Counted.C.pure length
-        let (b5, self2) ←
+          | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
+          | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
+          | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
+          | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
+          | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
+          | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, true)
+        let paced_length ←
+          if b2 && (¬ time_wait)
+          then _root_.Counted.C.pure 0#u64
+          else _root_.Counted.C.pure length
+        let (paced, self2) ←
           conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self1 with incarnation := { self1.incarnation with state := s } }
             paced_length
         let self3 ←
-          if b5
+          if paced
           then _root_.Counted.C.pure self2
           else
             _root_.Counted.C.pure
@@ -129,7 +130,7 @@ def arrive.Conn.arrive_open_general_with
           let i2 ← _root_.Counted.lift (lift (seg.flags &&& i1))
           let i3 ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.ACK))
           let self4 ←
-            if i2 = i3
+            if (¬ paced) && (i2 = i3)
             then
               arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

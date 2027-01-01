@@ -164,7 +164,7 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   deferred : k.mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val
   /-- The invalid-ACK pacing clock update from the crossing SYN,ACK. -/
   inv_at_eq : k.invAt =
-    if x.d.inWindow && !TcpEffect.invalidAckWithinPace { row with now := eff } then eff
+    if !TcpEffect.invalidAckWithinPace { row with now := eff } then eff
     else row.incarnation.recv_cold.invalid_ack_at
   /-- The crossing arrival's timestamp equals `eff` and is strictly below `seq.FAR`. -/
   xt : x.t = eff.val

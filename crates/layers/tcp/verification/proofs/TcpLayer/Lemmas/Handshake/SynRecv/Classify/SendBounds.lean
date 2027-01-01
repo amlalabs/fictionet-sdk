@@ -142,8 +142,8 @@ def crossingMarked (c : conn.Conn B E) : conn.Conn B E :=
 
 /-- The run marked the first SYN,ACK crossing this end's SYN: on a
 SYN-RECEIVED row awaiting it, a SYN,ACK with SEG.SEQ the peer's ISN and SEG.ACK
-covering our SYN, answered with an ACK, outside the window, or inside it by the
-challenge ACK the SYN check owes or by an ACK already owed (RFC 9293 section
+covering our SYN, answered with an ACK: outside the window by one the pace lets go, or inside it
+by the challenge ACK the SYN check owes or by an ACK already owed (RFC 9293 section
 3.10.7.4, RFC 5961 sections 4.2 and 7). The row is the marked row with only what it owes changed;
 `arrive_open_with` then takes the SYN,ACK's options (`crossing_syn_ack`). -/
 structure CrossingTimestampOutcome (c c' : conn.Conn B E) (sg : arrive.Seg)
@@ -154,7 +154,7 @@ structure CrossingTimestampOutcome (c c' : conn.Conn B E) (sg : arrive.Seg)
   awaited : c.send_cold.crossing = .Awaited
   peer : seq.wire c.recv.irs = ok sg.seq
   covers : ∃ ack, seq.lift_seq c.send.iss sg.ack = ok ack ∧ c.send.iss < ack ∧ ack ≤ c.send.max
-  answered : rxVerd c arv.segment = .outsideWindow ∨
+  answered : (rxVerd c arv.segment = .outsideWindow ∧ TcpEffect.invalidAckWithinPace c = false) ∨
     (rxInWin c arv.segment = true ∧
       (TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true ∨ c.ack_owed = true))
   row : NonProcRow (crossingMarked c) c'
@@ -163,9 +163,9 @@ structure CrossingTimestampOutcome (c c' : conn.Conn B E) (sg : arrive.Seg)
   rst : arv.segment.header.flags.rst = false
   /-- Past the Timestamps checks (RFC 7323 sections 3.2 and 5.3). -/
   checks : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs
-  /-- The invalid-ACK pacing timestamp update: refreshed only on the in-window challenge path. -/
+  /-- The answer starts a new pace unless one is running. -/
   inv_at : c'.incarnation.recv_cold.invalid_ack_at =
-    if rxInWin c arv.segment && !TcpEffect.invalidAckWithinPace c then c.now
+    if !TcpEffect.invalidAckWithinPace c then c.now
     else c.incarnation.recv_cold.invalid_ack_at
 
 theorem crossing_mask_of_flags (fl : U8) (hs : (Flags.ofNat fl.val).syn = true)

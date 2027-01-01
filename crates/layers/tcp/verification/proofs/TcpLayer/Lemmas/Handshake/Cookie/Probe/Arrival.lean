@@ -217,7 +217,7 @@ theorem probe_open
         have syn := syn_of_synAck_mask sg.flags m
         rw [hsynF] at syn
         cases syn
-      rw [ite_eq_right hmask] at hcrossed
+      rw [ite_eq_right (mt And.right hmask)] at hcrossed
       have hcr : crossed = TcpEffect.oowAckRow c rd.length := (TcpLayerArrive.ok_inj hcrossed).symm
       subst hcr
       have hchFrame := TcpEffect.oowAckRow_frame c rd.length

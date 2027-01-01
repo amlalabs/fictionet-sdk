@@ -394,12 +394,16 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hreply := crossing.reply_none
   subst hreply
+  have heff_far : eff.val < seq.FAR.val := by
+    have := TcpLayerStepClock.callTime_lt_far now
+    have := hRel.clock_inv.clock_lt_far
+    rw [F.eff_eq]; omega
   -- the record's log and the agreed options after the crossing
   obtain ⟨aw, hshift⟩ := TcpLayerTopHandshakeSynRecvCrossingStep.awaitedLog_of_reads hm hreads hsr
     crossing.awaited env.phase
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
-      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin aw hshift
+      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin aw hshift heff_far
   have hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none := by
     obtain ⟨_, _, _, traceOld⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
     exact TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
@@ -441,10 +445,6 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
     hgen (Or.inr rfl) hdisc (fun e => by cases e)
     (congrArg (·.state) crossing.row.eq) (fun e => by cases e)
   have hn1 : c1.now = eff := congrArg (·.now) crossing.row.eq
-  have heff_far : eff.val < seq.FAR.val := by
-    have := TcpLayerStepClock.callTime_lt_far now
-    have := hRel.clock_inv.clock_lt_far
-    rw [F.eff_eq]; omega
   obtain ⟨k, rfl, RF, -, -, hkch⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.finalRow_of
     (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
     crossing (TcpLayerTopHandshakeSynRecvCrossingRowEce.crossing_ece_kept (c := { row with now := eff }) env

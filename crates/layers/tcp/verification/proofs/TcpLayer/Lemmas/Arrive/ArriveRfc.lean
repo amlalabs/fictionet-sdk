@@ -132,10 +132,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let pacedNow : Bool :=
       decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
         c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
-    let syncedNonTw : Bool := match c.incarnation.state with
-      | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
-      | _ => false
-    let oowPaceable : Bool := (f.syn && syncedNonTw) || (s.data.isEmpty && !f.syn && !f.fin)
+    let synPaced : Bool := match c.incarnation.state with
+      | .TimeWait => false
+      | _ => true
+    let oowPaceable : Bool := (f.syn && synPaced) || (s.data.isEmpty && !f.syn && !f.fin)
     let oowPaced : Bool := oowPaceable && pacedNow
     let cPacedOow : conn.Conn B E :=
       if oowPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
@@ -146,7 +146,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let cPacedAck : conn.Conn B E :=
       if ackPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
     let rejected : Result (conn.Conn B E) :=
-      if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+      if verdict = .outsideWindow ∧ oowPaced = false ∧
+          sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
     let resetState : conn.State := resetStateAfter c
@@ -339,10 +340,10 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     let pacedNow : Bool :=
       decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
         c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
-    let syncedNonTw : Bool := match c.incarnation.state with
-      | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
-      | _ => false
-    let oowPaceable : Bool := (f.syn && syncedNonTw) || (s.data.isEmpty && !f.syn && !f.fin)
+    let synPaced : Bool := match c.incarnation.state with
+      | .TimeWait => false
+      | _ => true
+    let oowPaceable : Bool := (f.syn && synPaced) || (s.data.isEmpty && !f.syn && !f.fin)
     let oowPaced : Bool := oowPaceable && pacedNow
     let cPacedOow : conn.Conn B E :=
       if oowPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
@@ -353,7 +354,8 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     let cPacedAck : conn.Conn B E :=
       if ackPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
     let rejected : Result (conn.Conn B E) :=
-      if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+      if verdict = .outsideWindow ∧ oowPaced = false ∧
+          sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
     let resetState : conn.State := resetStateFor(c)
@@ -453,7 +455,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
-    pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
+    pacedNow synPaced oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
     rejected resetState restart zwAllow oldSyn firstSyn pastR1 heard again synAckAgain
   unfold arrive.Conn.arrive_open at h
   obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h

@@ -69,10 +69,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let pacedNow : Bool :=
       decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
         c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
-    let syncedNonTw : Bool := match c.incarnation.state with
-      | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
-      | _ => false
-    let oowPaceable : Bool := (f.syn && syncedNonTw) || (s.data.isEmpty && !f.syn && !f.fin)
+    let synPaced : Bool := match c.incarnation.state with
+      | .TimeWait => false
+      | _ => true
+    let oowPaceable : Bool := (f.syn && synPaced) || (s.data.isEmpty && !f.syn && !f.fin)
     let oowPaced : Bool := oowPaceable && pacedNow
     let cPacedOow : conn.Conn B E :=
       if oowPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
@@ -83,7 +83,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let cPacedAck : conn.Conn B E :=
       if ackPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
     let rejected : Result (conn.Conn B E) :=
-      if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+      if verdict = .outsideWindow ∧ oowPaced = false ∧
+          sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
     let resetState : conn.State := resetStateAfter c
@@ -183,7 +184,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
-    pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
+    pacedNow synPaced oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
     rejected resetState restart zwAllow oldSyn firstSyn pastR1 heard again synAckAgain
   -- What the octets are.
   obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
@@ -443,16 +444,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         | cons _ _ => cases f.syn <;> cases f.fin <;> simp
       have hpl0 : (r.pacedLength c.incarnation.state).val = 0 ↔ oowPaceable = true := by
         unfold TcpEffect.OpenReads.pacedLength
-        have hsync : TcpEffect.isSyncedNonTw c.incarnation.state = syncedNonTw := by
-          unfold TcpEffect.isSyncedNonTw; rfl
+        have hsync : TcpEffect.synPaced c.incarnation.state = synPaced := by
+          unfold TcpEffect.synPaced; rfl
         rw [hsyn_r, hsync, hlen]
-        cases hss : (f.syn && syncedNonTw)
+        cases hss : (f.syn && synPaced)
         · simp only [oowPaceable, hss, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
           exact hL0
         · simp only [oowPaceable, hss, Bool.true_or, ↓reduceIte]; simp
       rw [TcpEffect.invalid_ack_paced_eq] at pacing
       unfold TcpEffect.invalidAckPacedRow at pacing
-      have hrow1_eq : row1 = challenge := by
+      obtain ⟨hrow1_eq, hpaced⟩ : row1 = challenge ∧ paced = oowPaced := by
         have hp_eq : TcpEffect.invalidAckWithinPace c = pacedNow := rfl
         by_cases hpos : r.pacedLength c.incarnation.state > 0#u64
         · have hne0 : (r.pacedLength c.incarnation.state).val ≠ 0 := by
@@ -486,7 +487,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         refine ⟨fun x => absurd x hnr, fun _ => Or.inl ⟨rfl, ?_⟩⟩
         simp only [rejected, hnot, false_and, ↓reduceIte]
         rw [hrow1_eq]
-      | .crossing (row2 := row2) (miss := miss) (synAck := mask) (crossed := crossed)
+      | .crossing (row2 := row2) (miss := miss) (synAck := answered) (crossed := crossed)
           (timeWait := timeWait) .. =>
         rw [hrow1_eq] at crossed
         have hpf : P = false := hit.symm.trans miss
@@ -495,15 +496,15 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
           exact hG.1
         have hout : verdict = .outsideWindow := houtside.mpr ⟨hinF, hpf⟩
-        have syn := syn_on_crossing_mask sg.flags mask
+        have syn := syn_on_crossing_mask sg.flags answered.2
         have synFlag : f.syn = true := hsyn.trans syn
         have hnr : ¬ restart := fun r => Bool.noConfusion (synFlag.symm.trans r.2.2.2.1)
         obtain rfl := ok_inj (timeWait.symm.trans
           (time_wait_again_of_syn iR iM eR eM row2 sg.flags sg.seq sg.text syn))
         refine ⟨fun x => absurd x hnr, fun _ => Or.inl ⟨rfl, ?_⟩⟩
-        simp only [rejected, hout, mask, true_and, ↓reduceIte]
+        simp only [rejected, hout, hpaced.symm.trans answered.1, answered.2, true_and, ↓reduceIte]
         exact crossed
-      | .outside (miss := miss) (notSynAck := mask) (timeWait := timeWait) .. =>
+      | .outside (miss := miss) (notSynAck := unanswered) (timeWait := timeWait) .. =>
         rw [hrow1_eq] at timeWait
         have hpf : P = false := hit.symm.trans miss
         have hinF : inW = false := by
@@ -541,7 +542,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mp e'
         refine ⟨fun hre => ⟨rfl, by rw [← hch_now]; exact t1 (hiff.mp hre)⟩,
           fun hre => Or.inl ⟨rfl, ?_⟩⟩
-        simp only [rejected, hout, mask, and_false, ↓reduceIte]
+        rw [hpaced] at unanswered
+        simp only [rejected, hout, unanswered, and_false, ↓reduceIte]
         rw [t2 (fun x => hre (hiff.mpr x))]
     | .syn (checks := checks) (accepted := accepted) .. => exact (turned checks accepted).elim
     | .noAck (checks := checks) (accepted := accepted) .. => exact (turned checks accepted).elim

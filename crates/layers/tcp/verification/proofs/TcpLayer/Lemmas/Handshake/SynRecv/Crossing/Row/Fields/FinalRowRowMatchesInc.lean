@@ -259,7 +259,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     have hact_f : (x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst) = false := by
       rw [L.act]; rfl
     have eligible (rb : Usize) (key : Std.Array U8 32#usize) :
-        invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x = x.d.inWindow := by
+        invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x = true := by
       have hzw : zeroWindowAllowed x = false := by unfold zeroWindowAllowed; simp [hsyn]
       have hrst := F.checks.2.2
       have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true := rfl
@@ -284,7 +284,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
           if invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x &&
               !TcpEffect.invalidAckWithinPace ({ row with now := eff } : conn.Conn Bf Rn) then eff
           else row.incarnation.recv_cold.invalid_ack_at
-        rw [eligible rb key]
+        rw [eligible rb key, Bool.true_and]
         exact F.inv_at_eq)
       rb' k'
 

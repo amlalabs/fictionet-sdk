@@ -223,7 +223,7 @@ def OrdinaryChecks {B E : Type}
     (c : conn.Conn B E) (sg : arrive.Seg) (r : TcpEffect.OpenReads)
     (reply : arrive.Reply) (c' : conn.Conn B E) : Prop :=
   let pl : U64 :=
-    if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+    if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
     then 0#u64 else r.length
   let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
   arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent = ok (none, c) ∧
@@ -232,7 +232,8 @@ def OrdinaryChecks {B E : Type}
     zeroWindowAllow c sg r.window r.lifted = false →
     reply = .None ∧
       ∃ crossed,
-      (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+      (if (TcpEffect.invalidAckPacedRow c pl).1 = false ∧
+          sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge) = ok crossed ∧
       arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text = ok c')
@@ -270,16 +271,15 @@ theorem aogw_checks_or_retry {B E : Type}
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
       (retry := retry) (pacing := pacing) (answer := answer) (after := after) .. =>
     have hplEq : r.pacedLength c.incarnation.state =
-        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
           then 0#u64 else r.length) := by
       unfold TcpEffect.OpenReads.pacedLength
       rw [ok_inj (checks.readSyn.symm.trans (has_syn sg.flags))]
     rw [hplEq, TcpEffect.invalid_ack_paced_eq] at pacing
-    obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
+    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp (ok_inj pacing)
     have hrow1Eq : row1 = TcpEffect.oowAckRow c
-        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
-          then 0#u64 else r.length) := by
-      rw [answer, ← hp, ← hr0]; rfl
+        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
+          then 0#u64 else r.length) := answer
     rw [hrow1Eq] at after
     refine ⟨r, checks, Or.inr ⟨retry, fun hp => ?_, fun hp _ _ => ?_⟩⟩
     · match after with
@@ -329,13 +329,14 @@ theorem aogw_checks {B E : Type}
       arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
       seq.lift_seq c.recv.next sg.seq = ok ls ∧
       let pl : U64 :=
-        if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+        if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state
         then 0#u64 else L
       let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
       (pawsRejects c sg = true → reply = .None ∧ c' = challenge) ∧
       (pawsRejects c sg = false → isAcc = false → zeroWindowAllow c sg W ls = false →
         reply = .None ∧ ∃ crossed,
-          (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+          (if (TcpEffect.invalidAckPacedRow c pl).1 = false ∧
+              sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
             arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
           else ok challenge) = ok crossed ∧
           arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text = ok c') := by

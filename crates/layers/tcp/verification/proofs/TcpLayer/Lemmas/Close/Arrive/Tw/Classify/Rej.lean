@@ -72,7 +72,7 @@ theorem tw_branch_rej
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
       let pl : U64 :=
-        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c1.incarnation.state then 0#u64
+        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c1.incarnation.state then 0#u64
         else UScalar.mk (BitVec.ofNat 64 lenNat)
       c2 = TcpEffect.oowAckRow c1 pl)
     (h1_oob : twPawsBool c1 seg = false →
@@ -80,7 +80,7 @@ theorem tw_branch_rej
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
       let pl : U64 :=
-        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c1.incarnation.state then 0#u64
+        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c1.incarnation.state then 0#u64
         else UScalar.mk (BitVec.ofNat 64 lenNat)
       arrive.Conn.time_wait_again
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -92,11 +92,11 @@ theorem tw_branch_rej
     (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
     (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
   let pl : U64 :=
-    if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c1.incarnation.state then 0#u64
+    if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.synPaced c1.incarnation.state then 0#u64
     else UScalar.mk (BitVec.ofNat 64 lenNat)
   have hpl_val : pl.val = lenNat := by
-    have htw_s : TcpEffect.isSyncedNonTw c1.incarnation.state = false := by
-      change TcpEffect.isSyncedNonTw c1.state = false
+    have htw_s : TcpEffect.synPaced c1.incarnation.state = false := by
+      change TcpEffect.synPaced c1.state = false
       rw [env.hc1_st]; rfl
     dsimp only [pl]
     rw [htw_s, Bool.and_false]

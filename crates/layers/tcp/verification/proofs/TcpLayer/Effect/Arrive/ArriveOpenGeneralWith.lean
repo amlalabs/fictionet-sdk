@@ -190,22 +190,22 @@ private theorem ite_ok {α : Type} {c : Prop} [Decidable c] {a b : Result α} {x
   · exact Or.inl ⟨hc, by rwa [ite_eq_left hc] at h⟩
   · exact Or.inr ⟨hc, by rwa [ite_eq_right hc] at h⟩
 
-private theorem synced_read (row : conn.Conn B E) (s : conn.State) (b : Bool)
+private theorem time_wait_read (row : conn.Conn B E) (s : conn.State) (b : Bool)
     (h : (match row.incarnation.state with
           | conn.State.Closed => (ok (conn.State.Closed, false) : Result (conn.State × Bool))
           | conn.State.Listen => ok (conn.State.Listen, false)
           | conn.State.SynSent => ok (conn.State.SynSent, false)
           | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-          | conn.State.Established => ok (conn.State.Established, true)
-          | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
-          | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
-          | conn.State.CloseWait => ok (conn.State.CloseWait, true)
-          | conn.State.Closing => ok (conn.State.Closing, true)
-          | conn.State.LastAck => ok (conn.State.LastAck, true)
-          | conn.State.TimeWait => ok (conn.State.TimeWait, false)) = ok (s, b)) :
-    s = row.incarnation.state ∧ b = isSyncedNonTw row.incarnation.state := by
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, true)) = ok (s, b)) :
+    s = row.incarnation.state ∧ b = !synPaced row.incarnation.state := by
   revert h
-  unfold isSyncedNonTw
+  unfold synPaced
   cases row.incarnation.state <;> intro h <;>
     exact Prod.mk.inj (Result.ok_injective h) |>.imp Eq.symm Eq.symm
 
@@ -303,16 +303,16 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   subst retryRow
   rcases ite_ok h with ⟨turned, h⟩ | ⟨passed, h⟩
   · have rejected : r.rejected row.incarnation.recv.next = true := by rw [← test]; exact turned
-    obtain ⟨⟨s1, synced⟩, readSynced, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rfl, rfl⟩ := synced_read row s1 synced readSynced
+    obtain ⟨⟨s1, timeWait⟩, readTimeWait, h⟩ := Library.bind_ok_inv h
+    obtain ⟨rfl, rfl⟩ := time_wait_read row s1 timeWait readTimeWait
     simp only [uncurry_apply_pair, state_eta] at h
     obtain ⟨pl, readPl, h⟩ := Library.bind_ok_inv h
     have plEq : pl = r.pacedLength row.incarnation.state := by
       unfold OpenReads.pacedLength
       dsimp only [r]
-      cases hb : (syn && isSyncedNonTw row.incarnation.state) <;>
-        simp only [hb, Bool.false_eq_true, ↓reduceIte] at readPl ⊢ <;>
-        exact (Result.ok_injective readPl).symm
+      revert readPl
+      cases syn <;> cases synPaced row.incarnation.state <;>
+        exact fun read => (Result.ok_injective read).symm
     subst plEq
     obtain ⟨⟨paced, row0⟩, pacing, h⟩ := Library.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
@@ -332,10 +332,10 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       split at crossStep
       · rename_i synAck
-        exact .unacceptable checks rejected retry pacing answer (.crossing miss' synAck crossStep timeWait)
+        exact .unacceptable checks rejected retry pacing answer (.crossing miss' (by simpa using synAck) crossStep timeWait)
       · rename_i notSynAck
         rw [← Result.ok_injective crossStep] at timeWait
-        exact .unacceptable checks rejected retry pacing answer (.outside miss' notSynAck timeWait)
+        exact .unacceptable checks rejected retry pacing answer (.outside miss' (by simpa using notSynAck) timeWait)
   have accepted : r.rejected row.incarnation.recv.next = false := by
     rw [← test]; exact Bool.eq_false_iff.mpr passed
   obtain ⟨⟨s, b5⟩, readState, h⟩ := Library.bind_ok_inv h
@@ -543,14 +543,14 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     open_declined row r checks retry
     rw [ite_eq_left rejected]
     refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (row.incarnation.state, isSyncedNonTw row.incarnation.state))).trans ?_
-    · unfold isSyncedNonTw; cases row.incarnation.state <;> rfl
+      (?_ : _ = ok (row.incarnation.state, !synPaced row.incarnation.state))).trans ?_
+    · unfold synPaced; cases row.incarnation.state <;> rfl
     rw [bind_ok]
     simp only [uncurry_apply_pair, state_eta]
     refine (congrArg (fun x => Std.bind x _)
       (?_ : _ = ok (r.pacedLength row.incarnation.state))).trans ?_
     · unfold OpenReads.pacedLength
-      cases (r.syn && isSyncedNonTw row.incarnation.state) <;> rfl
+      cases r.syn <;> cases synPaced row.incarnation.state <;> rfl
     rw [bind_ok, pacing, bind_ok]
     simp only [uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row1)).trans ?_
@@ -562,12 +562,18 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
       rw [ite_eq_left hit]
     | .crossing (row2 := row2) (row' := row') (miss := miss) (synAck := synAck)
         (crossed := crossed) (timeWait := timeWait) .. =>
-      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_left synAck]
+      have answered : (decide (¬ paced = true) &&
+          decide (seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK)) = true := by
+        simpa using synAck
+      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_left answered]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row2)).trans ?_
       · exact crossed
       rw [bind_ok, timeWait, bind_ok]
     | .outside (miss := miss) (notSynAck := notSynAck) (timeWait := timeWait) .. =>
-      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_right notSynAck, bind_ok]
+      have passed : ¬ (decide (¬ paced = true) &&
+          decide (seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK)) = true := by
+        simpa using notSynAck
+      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_right passed, bind_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row')).trans ?_
       · exact timeWait
       rw [bind_ok]

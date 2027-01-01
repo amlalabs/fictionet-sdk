@@ -58,7 +58,7 @@ theorem rstEchoAccepted_local (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-- Whether an unacceptable-segment reply on `p` can be paced under `tcpLocalConfigOf`. -/
 def oowPaceableOf (a : Agreed) (p : List Event) (x : Rx) : Bool :=
-  (x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+  (x.seg.header.flags.syn && !timeWait a p) ||
     (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)
 
 theorem passiveSynRetry_of_synchronized (a : Agreed) (p : List Event) (x : Rx)

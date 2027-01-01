@@ -339,7 +339,7 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     match after with
     | .paws .. => exact hcr1
     | .crossing (synAck := synAck) .. =>
-      exact absurd (syn_on_crossing_mask _ synAck) (by rw [hsyn]; exact Bool.false_ne_true)
+      exact absurd (syn_on_crossing_mask _ synAck.2) (by rw [hsyn]; exact Bool.false_ne_true)
     | .outside (timeWait := timeWait) .. =>
       exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ timeWait).trans hcr1
   | .syn (checks := checks) (syn := syn) .. =>

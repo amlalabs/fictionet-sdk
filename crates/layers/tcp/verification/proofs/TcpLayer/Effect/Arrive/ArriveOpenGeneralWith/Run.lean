@@ -111,41 +111,42 @@ structure OpenChecks (row : conn.Conn B E) (seg : arrive.Seg) (r : OpenReads) : 
 def ackOwed (row : conn.Conn B E) : conn.Conn B E :=
   { row with owes := true, incarnation.ack_owed := true }
 
-/-- Whether the row is in a synchronized non-TIME-WAIT state (`Established`
-through `LastAck`), so a `<SYN>` on the unacceptable path is paced as a
-zero-length challenge ACK. -/
-def isSyncedNonTw (s : conn.State) : Bool :=
+/-- Whether the answer to a `<SYN>` outside the window is paced in state `s`: in every state
+but TIME-WAIT. -/
+def synPaced (s : conn.State) : Bool :=
   match s with
-  | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
-  | _ => false
+  | .TimeWait => false
+  | _ => true
 
-/-- The length passed to `invalid_ack_paced` on the unacceptable path: zero for
-a `<SYN>` in a synchronized non-TIME-WAIT state, otherwise the segment's
-sequence length. -/
+/-- The length passed to `invalid_ack_paced` on the unacceptable path: zero for a `<SYN>` whose
+answer is paced (`synPaced`), otherwise the segment's sequence length. -/
 def OpenReads.pacedLength (r : OpenReads) (state : conn.State) : U64 :=
-  if r.syn && isSyncedNonTw state then 0#u64 else r.length
+  if r.syn && synPaced state then 0#u64 else r.length
 
 /-- What an unacceptable segment does after the ACK it owes, on the row
 `row1`: a segment PAWS rejected stops there; any other may be a crossing
-SYN,ACK (`crossing_syn_ack_arrived`), then goes to `time_wait_again`. -/
-inductive Unacceptable (row1 : conn.Conn B E) (seg : arrive.Seg) (pawsHit : Bool) :
+SYN,ACK (`crossing_syn_ack_arrived`) if its answer was not `paced`, then goes to
+`time_wait_again`. -/
+inductive Unacceptable (row1 : conn.Conn B E) (seg : arrive.Seg) (pawsHit paced : Bool) :
     conn.Conn B E → Prop
   /-- PAWS rejected the segment: nothing more. -/
-  | paws (hit : pawsHit = true) : Unacceptable row1 seg pawsHit row1
-  /-- A SYN,ACK outside the window: `crossing_syn_ack_arrived`, then
+  | paws (hit : pawsHit = true) : Unacceptable row1 seg pawsHit paced row1
+  /-- An answered SYN,ACK outside the window: `crossing_syn_ack_arrived`, then
   `time_wait_again`. -/
   | crossing {row2 row' : conn.Conn B E} (miss : pawsHit = false)
-      (synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK)
+      (synAck : paced = false ∧
+        seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK)
       (crossed : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM row1 seg = ok row2)
       (timeWait : arrive.Conn.time_wait_again iR iM eR eM row2 seg.flags seg.seq seg.text =
         ok row') :
-      Unacceptable row1 seg pawsHit row'
+      Unacceptable row1 seg pawsHit paced row'
   /-- Any other segment outside the window: `time_wait_again`. -/
   | outside {row' : conn.Conn B E} (miss : pawsHit = false)
-      (notSynAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) ≠ arrive.SYN ||| arrive.ACK)
+      (notSynAck : ¬ (paced = false ∧
+        seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK))
       (timeWait : arrive.Conn.time_wait_again iR iM eR eM row1 seg.flags seg.seq seg.text =
         ok row') :
-      Unacceptable row1 seg pawsHit row'
+      Unacceptable row1 seg pawsHit paced row'
 
 /-- What a `Step` other than `Go` answers. -/
 def stepReply : arrive.Step → arrive.Reply
@@ -333,7 +334,7 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
       (pacing : conn.Conn.invalid_ack_paced iR iM eR eM row
         (r.pacedLength row.incarnation.state) = ok (paced, row0))
       (answer : row1 = if paced then row0 else ackOwed row0)
-      (after : Unacceptable iR iM eR eM row1 seg r.pawsHit row') :
+      (after : Unacceptable iR iM eR eM row1 seg r.pawsHit paced row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
   /-- An accepted SYN that is neither a repeated passive one nor an old one that is trimmed
   (`synEnds`): `arrive_open_syn`. -/

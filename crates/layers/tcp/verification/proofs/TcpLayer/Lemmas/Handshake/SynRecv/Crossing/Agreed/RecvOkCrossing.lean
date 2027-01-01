@@ -551,7 +551,7 @@ variable {B E : Type}
 /-! ## The crossing decision meets `RecvOk` -/
 
 /-- `ActionOk` of the crossing decision (RFC 9293 section 3.10.7.4, RFC 5961
-sections 4.2 and 7): outside the window, an ACK; in the window, the SYN
+sections 4.2 and 7): outside the window, an ACK that the pace lets go; in the window, the SYN
 check's challenge ACK on an actively opened row. -/
 theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -560,10 +560,13 @@ theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.A
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = true)
     (hpo : passiveOpen p = false)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
-    (hanswered : rxVerd c arv.segment = .outsideWindow ∨ rxInWin c arv.segment = true) :
+    (time : t = c.now.val) (bounded : c.now.val < seq.FAR.val)
+    (hanswered : (rxVerd c arv.segment = .outsideWindow ∧ TcpEffect.invalidAckWithinPace c = false) ∨
+      rxInWin c arv.segment = true) :
     ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
-  rcases hanswered with hv | hin
-  · have hin : rxInWin c arv.segment = false := by
+  rcases hanswered with ⟨hv, unpaced⟩ | hin
+  · rw [TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync bounded rb key time] at unpaced
+    have hin : rxInWin c arv.segment = false := by
       cases h : rxInWin c arv.segment
       · rfl
       · exfalso
@@ -577,7 +580,7 @@ theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.A
       (by
         simp [crossingDecision, TcpLayerTopDataGeneralRxAction.oowReplyActionOf,
           TcpLayerTopDataGeneralRxAction.oowPaceableOf, TcpLayerTopDataGeneralRx.openRx, Rx.seg,
-          env.phase, hsyn, passiveSynRetry, relistens, hpo])
+          hsyn, passiveSynRetry, relistens, hpo, unpaced])
     rintro ⟨-, hs, -⟩
     exact absurd (hsyn.symm.trans hs) (by decide)
   · have hch : ChallengeOk (tcpLocalConfigOf rb deviceMtu key) false .replyAck := by

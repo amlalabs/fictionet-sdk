@@ -65,7 +65,7 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGeneralRxRecv
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralOpenBranch
 open TcpLayerTopDataGeneralClassify (NonProcRow NonProcRow.owing challenge_row challengeOk_of
-  oow_nonProc_row)
+  oow_nonProc_row paced_length_zero_iff)
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopHandshakeSynRecvClassifyEnv (refusedRow syn_pos_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
@@ -386,19 +386,18 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
       fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hLs := (segLen_eq hseg L hL).1
-    let oowPaceable : Bool :=
-      arv.segment.data.isEmpty && !arv.segment.header.flags.syn && !arv.segment.header.flags.fin
-    have hpl_iff : (L.val = 0) ↔ oowPaceable = true := by
-      dsimp only [oowPaceable]
-      rw [← hLs]; unfold Segment.segLen
-      cases arv.segment.data <;> cases arv.segment.header.flags.syn <;> cases arv.segment.header.flags.fin <;> simp
+    rw [← hfl] at hrow
+    let pl : U64 := if arv.segment.header.flags.syn then 0#u64 else L
+    let oowPaceable : Bool := arv.segment.header.flags.syn ||
+      (arv.segment.data.isEmpty && !arv.segment.header.flags.syn && !arv.segment.header.flags.fin)
+    have hpl_iff : (pl.val = 0) ↔ oowPaceable = true := paced_length_zero_iff hLs
     let act : RxAction := if oowPaceable && TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
     have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
     let x := openRxWithThrottle (offRow c) t bts arv act false rs.queued none false
     obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
     have noRetry := passiveSynRetry_of_declined x hseg env.state hB hB2 env.recv_irs_nxt
       env.irs_near hls recorded peerSeq env.retry_listener.mpr declined
-    obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le L oowPaceable hpl_iff
+    obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le pl oowPaceable hpl_iff
     rw [hrow]
     refine UnsentOutcome.nonProc act false false hrep hact_or (refusesEcn_of_no_retry noRetry).symm ?_
       hnp (hece.trans (Bool.or_false _)) hreply (fun hh => by cases hh) ?_
@@ -434,7 +433,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false) =
           oowPaceable := by
         dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]
-        rw [env.phase, env.time_wait]; simp
+        rw [env.time_wait]; simp
       rw [hel, hoow_eq]
       exact hinv
   | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn ends declined hrep hrow =>

@@ -230,7 +230,7 @@ private theorem rejected_syn_received_marker {row paced answered next : conn.Con
     (opening : row.incarnation.state = .SynReceived)
     (pace : conn.Conn.invalid_ack_paced iR iM eR eM row (r.pacedLength row.incarnation.state) = ok (paws, paced))
     (shape : answered = if paws then paced else ackOwed paced)
-    (after : Unacceptable iR iM eR eM answered seg r.pawsHit next) :
+    (after : Unacceptable iR iM eR eM answered seg r.pawsHit paws next) :
     next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
   rw [invalid_ack_paced_eq] at pace
   have same := (Library.ok_pair_inj pace).2

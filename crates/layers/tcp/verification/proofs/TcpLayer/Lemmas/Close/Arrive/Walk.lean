@@ -104,7 +104,8 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     have hrow1_iss : row1.incarnation.send.iss = c.incarnation.send.iss := by dsimp only [row1]; rw [hrow1_frame]
     have hrow1_recv : row1.incarnation.recv = c.incarnation.recv := by dsimp only [row1]; rw [hrow1_frame]
     cases hit : r.pawsHit
-    · by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
+    · by_cases synAck : (TcpEffect.invalidAckPacedRow c pl).1 = false ∧
+          seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
       · obtain ⟨crossed, crossRun, guard⟩ :=
           TcpLayerArrive.crossing_arrived_run iR iM eR eM row1 seg
             (by rw [hrow1_iss]; rwa [← limit])

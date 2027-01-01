@@ -403,10 +403,10 @@ theorem nonProcExtra_of_sr_run {M : Type}
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),
              Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inr h0))⟩
           obtain ⟨_, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
-          let challenge : conn.Conn B E := TcpEffect.oowAckRow c
-            (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
-          have hch_frame := TcpEffect.oowAckRow_frame c
-            (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
+          generalize (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.synPaced c.incarnation.state) = true then 0#u64
+            else L) = pl at hcrossed
+          let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+          have hch_frame := TcpEffect.oowAckRow_frame c pl
           change challenge = _ at hch_frame
           by_cases quiet : crossed = challenge
           · rw [quiet] at htwa
@@ -416,10 +416,9 @@ theorem nonProcExtra_of_sr_run {M : Type}
               sg.flags sg.seq sg.text hB2_ch htwa
             rw [htw2 (fun hh => hntw (by have h1 := hh.1; rw [hch_frame] at h1; exact h1))]
             exact Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])
-          · have mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) := by
-              by_contra missing; simp only [missing, ↓reduceIte] at hcrossed
-              exact quiet (ok_inj hcrossed).symm
-            simp only [mask, ↓reduceIte] at hcrossed
+          · split at hcrossed
+            swap
+            · exact (quiet (ok_inj hcrossed).symm).elim
             have bound : challenge.incarnation.send.iss.val < 2 ^ 62 := by
               rw [hch_frame]; change c.send.iss.val < 2 ^ 62; rw [← env.una_iss]; exact hU2
             obtain ⟨observed, run, guard⟩ :=

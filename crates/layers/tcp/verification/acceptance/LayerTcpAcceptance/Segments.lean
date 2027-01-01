@@ -140,7 +140,7 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c (r.pacedLength c.incarnation.state)
     have retry := TcpEffect.retry_passive_syn_of_other_state iR iM eR eM c sg r.lifted r.pawsHit r.unsent
       (by rw [hst]; intro h; cases h)
-    by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
+    by_cases mask : pRes.1 = false ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
     · exact .unacceptable checks rejected retry pacing rfl (.crossing rfl mask same tw)
     · exact .unacceptable checks rejected retry pacing rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
