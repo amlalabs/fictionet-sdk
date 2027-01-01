@@ -66,10 +66,10 @@ ip and curl. It runs curl and its local byte relay in a fresh namespace
 with only loopback. The simulated peer uses Fictionet TCP.
 
 Ordinary `cargo test` leaves out checks that start an external client.
-Run the Reddit login over Fictionet TCP and the two Paste checks with
+Run the Reddit login over Fictionet TCP and the Paste and Git checks with
 
 ```sh
-cargo test -p fictionet-web -p fictionet-web-app-paste --test curl --test site -- --ignored
+cargo test -p fictionet-web -p fictionet-web-app-paste -p fictionet-web-app-github --test git --test curl --test site -- --ignored
 ```
 
 The `test-web-clients` step of `cargo xtask verify` runs these checks.

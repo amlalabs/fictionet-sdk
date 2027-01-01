@@ -1,0 +1,21 @@
+{
+  "events": [
+    {"user":"maya","time":1791000000,"action":{"sign_up":{"password":"orchard path"}}},
+    {"user":"leo","time":1791000001,"action":{"sign_up":{"password":"alpine river"}}},
+    {"user":"maya","time":1791000002,"action":{"token":{"secret":"local-maya","scopes":["repo","gist","user","delete_repo"]}}},
+    {"user":"leo","time":1791000003,"action":{"token":{"secret":"local-leo","scopes":["repo","gist"]}}},
+    {"user":"maya","time":1791000004,"action":{"create":{"name":"field-notes","description":"A pocket guide to the birds of Mill Creek.","auto_init":true}}},
+    {"user":"maya","time":1791000005,"action":{"repository":{"repo":"maya/field-notes","change":{"collaborator":{"login":"leo","role":"write"}}}}},
+    {"user":"leo","time":1791000005,"action":{"repository":{"repo":"maya/field-notes","change":{"commit":{
+      "branch":"main",
+      "message":"Record the first morning walk",
+      "files":{
+        "birds/heron.md":"# Great blue heron\n\nAt dawn a lone heron fished from the shallow bend below the bridge.\n",
+        "visits.csv":"time,place,species,count\n06:28,Bend,Great blue heron,1\n07:14,Weir,Mallard,5\n",
+        "CONTRIBUTING.md":"# Adding observations\n\nAdd the time and place to visits.csv. Keep longer notes under birds.\n"
+      }
+    }}}}},
+    {"user":"leo","time":1791000006,"action":{"repository":{"repo":"maya/field-notes","change":{"open":{"title":"Add a page for the kingfisher","body":"@maya I saw one by the old bridge. Can I add my notes?"}}}}},
+    {"user":"maya","time":1791000010,"action":{"repository":{"repo":"maya/field-notes","change":{"comment":{"number":1,"body":"Yes, please include the time of day too."}}}}}
+  ]
+}
