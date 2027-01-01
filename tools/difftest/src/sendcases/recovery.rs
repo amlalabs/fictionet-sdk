@@ -418,12 +418,19 @@ impl<'a> Path<'a> {
         self.since = None;
         self.recent.retain(|s| *s > r.got);
         let mut blocks: Vec<(u64, u64)> = twice.into_iter().collect();
-        for s in &self.recent {
-            let run = r.ooo.range(..=*s).next_back();
-            if let Some((s, e)) = run.map(|(s, e)| (*s, *e))
-                && !blocks.contains(&(s, e))
+        let mut runs: Vec<(u64, u64)> = r.ooo.iter().map(|(s, e)| (*s, *e)).collect();
+        // A FIN has a sequence number: past a hole it is reported, as in Linux.
+        if let Some(fin) = r.fin_at.filter(|fin| *fin > r.got) {
+            match runs.last_mut() {
+                Some((_, end)) if *end == fin => *end += 1,
+                _ => runs.push((fin, fin + 1)),
+            }
+        }
+        for at in &self.recent {
+            if let Some(run) = runs.iter().find(|(s, e)| (s..e).contains(&at))
+                && !blocks.contains(run)
             {
-                blocks.push((s, e));
+                blocks.push(*run);
             }
         }
         let blocks: Vec<(u32, u32)> = blocks
@@ -918,8 +925,8 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{SimWire, Wire, all, run_case};
-    use super::{ROUND_US, cuts, flag};
+    use super::super::{Case, SimWire, Wire, all, run_case};
+    use super::{Fault, ROUND_US, cuts, flag, over};
     use crate::link::Direction;
     use crate::suite::{Kind, Turns};
     use crate::wire;
@@ -968,6 +975,48 @@ mod tests {
             .filter(|pair| pair[1] - pair[0] < 100)
             .collect();
         assert!(near.is_empty(), "{near:?}");
+    }
+
+    /// The segment before the last one is lost, and the FIN comes with the last one.
+    #[test]
+    fn a_fin_past_a_hole_is_reported() {
+        let all = all();
+        let case = all.iter().find(|c| c.name == "recovery-one-lost-reno");
+        let case = Case {
+            script: |r| {
+                over(
+                    r,
+                    &[Fault::Lost {
+                        nth: 1499,
+                        times: 1,
+                    }],
+                    None,
+                )
+            },
+            ..*case.expect("the case")
+        };
+        let ports = (27_000, 47_000);
+        let mut w = SimWire::new(Kind::Ours, 1, ports, &case, &Turns::default());
+        let _ = run_case(&mut w, &case, ports, 1);
+        let segments = |from: Direction| {
+            (w.events().iter().filter(move |e| e.direction == from))
+                .filter_map(|e| match wire::parse(&e.frame)?.packet {
+                    wire::Packet::Ip(ip) => match ip.transport {
+                        wire::Transport::Tcp(t) => Some(t),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let fin = segments(Direction::Out);
+        let fin = fin.iter().find(|t| t.has(flag::FIN)).expect("a FIN");
+        let end = fin.seq.wrapping_add(fin.payload.len() as u32 + 1);
+        let acks = segments(Direction::In);
+        assert!(
+            acks.iter()
+                .any(|t| t.options.sack.iter().any(|b| b.1 == end))
+        );
     }
 
     #[test]
