@@ -36,6 +36,7 @@ import StackProofs.Acceptance.WrongFirstHop
 import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
+import StackProofs.Acceptance.WrongForgetful
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongSynLeft
 import StackProofs.Acceptance.WrongLifetime
