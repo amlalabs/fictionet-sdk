@@ -3633,18 +3633,22 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             let mut data: Vec<&Tcp> = Vec::new();
             let (mut window_open, mut una, mut max_wnd) = (true, None::<u32>, 0u32);
             let (mut cover, mut acked) = (1u32, 1u32);
+            // The receiver's SND.NXT.
+            let mut snd_nxt = None::<u32>;
             let (mut edge, mut recent) = (None::<u32>, None::<u32>);
             for (_, d, sent, _, t) in &segs {
                 let delivered = !*sent && *d == sender && mine(t);
+                // RFC 5961 5.2: a segment whose ACK is out of range is discarded
+                // whole, with its text, its ACK and its window.
+                let discarded = una
+                    .is_some_and(|una| (una.wrapping_sub(max_wnd).wrapping_sub(t.ack) as i32) > 0)
+                    || snd_nxt.is_some_and(|n| (t.ack.wrapping_sub(n) as i32) > 0);
                 if delivered && !t.payload.is_empty() && window_open {
-                    let stale = una.is_some_and(|una| {
-                        (una.wrapping_sub(max_wnd).wrapping_sub(t.ack) as i32) > 0
-                    });
                     let old = recent
                         .zip(t.options.timestamps)
                         .is_some_and(|(recent, (v, _))| (recent.wrapping_sub(v) as i32) > 0);
                     if let Some(from) = rel(t.seq, isn).filter(|a| *a <= cover)
-                        && !stale
+                        && !discarded
                         && !old
                     {
                         let end = from.saturating_add(t.payload.len() as u32);
@@ -3664,6 +3668,10 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 }
                 if *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK) {
                     window_open = t.window > 0;
+                    let end = t.seq.wrapping_add(t.len());
+                    if snd_nxt.is_none_or(|n| (end.wrapping_sub(n) as i32) > 0) {
+                        snd_nxt = Some(end);
+                    }
                     if let Some(ack) = rel(t.ack, isn) {
                         acked = acked.max(ack);
                         cover = cover.max(ack);
@@ -3673,7 +3681,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                         recent = Some(echo);
                     }
                 }
-                if delivered && t.has(flag::ACK) && !t.has(flag::RST) {
+                if delivered && t.has(flag::ACK) && !t.has(flag::RST) && !discarded {
                     una = Some(una.map_or(t.ack, |x| {
                         if (t.ack.wrapping_sub(x) as i32) > 0 {
                             t.ack
@@ -7147,7 +7155,7 @@ mod tests {
                 8,
                 Direction::In,
                 true,
-                6,
+                68_606,
                 isn.wrapping_add(1),
                 a,
                 1400,
@@ -7185,6 +7193,49 @@ mod tests {
         ));
         let found = rules(&s, &outcome(&s, events, log));
         assert!(!found.contains(&"seq-wrap-stall"), "{found:?}");
+    }
+
+    #[test]
+    fn an_ack_out_of_range_moves_no_bound_of_the_wrap_rules() {
+        // RFC 5961 5.2: a segment whose ACK is below SND.UNA - MAX.SND.WND
+        // or past SND.NXT is discarded, and its ACK and window with it
+        // (300033001764: a forged one).
+        let mut s = plain();
+        s.conns[0].extra.wrap[0] = Some(super::super::plan::Wrap {
+            seq_before: Some(100),
+            ts_before: None,
+        });
+        let isn = 0u32.wrapping_sub(100);
+        let log = EdgeLog {
+            shift: [(Some(7), None), (None, None)],
+            ..EdgeLog::default()
+        };
+        let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+        let first = isn.wrapping_add(1);
+        // Every window is 60000, the forged segment's 65535. The receiver
+        // sent up to 62000, and the text past 2^32 has the ACK `ack`.
+        let stall = |ack: u32, forged: Option<u32>| {
+            let mut events = vec![
+                ev(&s, 0, o, true, isn, 0, flag::SYN, 0, &[]),
+                ev(&s, 1, i, true, 5, first, flag::SYN | a, 0, &[]),
+                ev(&s, 2, i, true, 61_000, first, a, 1000, &[]),
+                ev(&s, 3, o, false, first, 62_000, a, 0, &[]),
+            ];
+            if let Some(ack) = forged {
+                let mut event = ev(&s, 4, o, false, first, ack, a, 0, &[]);
+                let tcp = super::super::frames::ETH + 20;
+                super::super::edge::patch(&mut event.frame, tcp, tcp + 16, tcp + 14, &[0xff, 0xff]);
+                events.push(event);
+            }
+            events.push(ev(&s, 5, o, false, first, ack, a, 200, &[]));
+            events.push(ev(&s, 6, i, true, 62_000, first, a, 0, &[]));
+            rules(&s, &outcome(&s, events, log.clone())).contains(&"seq-wrap-stall")
+        };
+        assert!(!stall(1999, Some(1998)), "too old, and the text too");
+        assert!(stall(62_000, Some(1_000_000)), "past SND.NXT");
+        assert!(!stall(1999, None), "control: the text alone");
+        assert!(stall(1999, Some(2000)), "control: an ACK in range");
+        assert!(stall(62_000, None), "control: the text alone");
     }
 
     #[test]

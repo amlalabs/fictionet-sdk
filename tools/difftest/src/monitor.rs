@@ -2253,6 +2253,13 @@ impl Monitor {
         } else {
             None
         };
+        // An ACK below SND.UNA - MAX.SND.WND, once the peer gave any window,
+        // be it 0: the segment is discarded (RFC 5961 5.2).
+        let old_ack = t.has(flag::ACK)
+            && side.wl.is_some()
+            && side
+                .heard_una
+                .is_some_and(|una| seq_lt(t.ack, una.wrapping_sub(side.max_heard_window)));
         if stale_timestamp(side, now, t, sender_syn.as_ref()) {
             // PAWS (RFC 7323 5.3) by the TSecr this side last sent: the
             // receiver's TS.Recent may be older, so it may take the data.
@@ -2320,13 +2327,7 @@ impl Monitor {
                 // "If the segment acknowledgment is not acceptable", in
                 // SYN-RECEIVED, its text is not taken (RFC 9293 3.10.7.4).
                 || t.has(flag::ACK) && side.isn.is_some_and(|iss| !seq_lt(iss, t.ack))
-                || t.has(flag::ACK)
-                    // Once it gave any window, be it 0 (RFC 5961 5.2:
-                    // MAX.SND.WND).
-                    && side.wl.is_some()
-                    && side
-                        .heard_una
-                        .is_some_and(|una| seq_lt(t.ack, una.wrapping_sub(side.max_heard_window)));
+                || old_ack;
             let past_cap = cap.is_some_and(|most| opens_run_past(side, t.seq, data_end, most));
             if too_old || past_cap {
                 side.maybe_next |= rcv_nxt == Some(t.seq);
@@ -2367,9 +2368,11 @@ impl Monitor {
             // `tcp_validate_incoming` before `tcp_ack`, which alone moves
             // `max_window`). DST 1432500002969 (ours>gvisor): the ACK of
             // the SYN,ACK, 29184 << 7, came after the first 1128 octets.
-            // So is one that begins past every window offered.
+            // So is one that begins past every window offered, and one
+            // whose ACK is too old.
             let reaches = t.seq.wrapping_add(t.len().saturating_sub(1));
-            let read = rcv_nxt.is_none_or(|n| !seq_lt(reaches, n))
+            let read = !old_ack
+                && rcv_nxt.is_none_or(|n| !seq_lt(reaches, n))
                 && side.own_right_edge.is_none_or(|e| seq_le(t.seq, e));
             if read {
                 side.max_heard_window = side.max_heard_window.max(edge.wrapping_sub(t.ack));
@@ -4692,6 +4695,43 @@ mod tests {
         assert_eq!(owed(905), 0);
         // Control: 906 is in MAX.SND.WND.
         assert_eq!(owed(906), 1);
+    }
+
+    #[test]
+    fn the_window_of_a_segment_with_a_too_old_ack_is_not_heard() {
+        // 300033001764 (ours>smol): the peer never gave more than 146, and a
+        // forged segment far below SND.UNA said 1024. It is discarded (RFC
+        // 5961 5.2), so its window is no MAX.SND.WND.
+        let (syn, ip) = syn_packet();
+        let sender = reverse(&key_of(&ip, &syn));
+        let heard = |ack: u32| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(899),
+                    snd_max: Some(900),
+                    own_right_edge: Some(1301),
+                    ..Side::default()
+                },
+            );
+            let told = |seq, flags, ack, window| Tcp {
+                seq,
+                ack,
+                flags: flag::ACK | flags,
+                window,
+                payload: Vec::new(),
+                ..syn.clone()
+            };
+            monitor.delivered(1, &ip, &told(300, flag::SYN, 900, 146));
+            monitor.sides.get_mut(&sender).unwrap().snd_max = Some(2000);
+            monitor.delivered(2, &ip, &told(301, 0, 2000, 146));
+            monitor.delivered(3, &ip, &told(301, 0, ack, 1024));
+            monitor.sides[&sender].max_heard_window
+        };
+        assert_eq!(heard(1853), 146);
+        assert_eq!(heard(1854), 1024, "control: 146 below SND.UNA");
     }
 
     #[test]
