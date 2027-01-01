@@ -71,21 +71,11 @@ theorem RoomMade.run (room : RoomMade hc now expiry q drops rest unanswered) (t 
   room.went.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun _ long _ =>
     outTooBig_step (q := { q with owed := _ }) rfl long t
 
-/-- The rule by which the reassembly `k` ends with an ICMPv6 error to report: the packet it completes
-has an error. No room is made for that report, though a packet that comes whole with the same error gets it: **ours**,
-`rfc/ip/DEVIATIONS.md`. -/
-def EndsInError6 (hc : HostConfig) (q : Whole.State) (k : Key) : Prop :=
-  ∃ r n z body code e, (k, r) ∈ q.reasm ∧ Finished r n z ∧ Reassembles r.fragments n body ∧
-    ReassemblyEcn r.fragments code ∧
-    FictionetSpec.Ip.Ipv6HasError (protocolConfig6 hc) (rebuildEcn6 z body code) e
-
-/-- The event `ev` ends in `q` a reassembly whose datagram asks for a reply, and only because the
-ring is full: with nothing owed the rules do not let `ev` happen. An IPv6 reassembly that ends in an error is left out
-(`¬ EndsInError6`): for it no room is made. -/
+/-- The event `ev` ends in `q` a reassembly whose datagram asks for a reply or has an error to report,
+and only because the ring is full: with nothing owed the rules do not let `ev` happen. -/
 def RingRefuses (hc : HostConfig) (q : Whole.State) : Whole.Ev → Prop
   | .dropReasm4 k => ¬ ∃ q', Whole.Step hc ipChoices { q with owed := [] } (.dropReasm4 k) q'
-  | .dropReasm6 k =>
-    (¬ ∃ q', Whole.Step hc ipChoices { q with owed := [] } (.dropReasm6 k) q') ∧ ¬ EndsInError6 hc q k
+  | .dropReasm6 k => ¬ ∃ q', Whole.Step hc ipChoices { q with owed := [] } (.dropReasm6 k) q'
   | _ => False
 
 /-- An IPv4 reassembly dropped for a reason other than the ring. -/
@@ -98,6 +88,6 @@ theorem not_ringRefuses_drop4 {hc : HostConfig} {q : Whole.State} {k : Key} {r :
 theorem not_ringRefuses_drop6 {hc : HostConfig} {q : Whole.State} {k : Key} {r : Reassembly}
     (mem : (k, r) ∈ q.reasm) (key : ∃ s d i, k = .v6 s d i)
     (reason : ∀ q, Nonempty (Reasm6DropReason hc ipChoices q r)) : ¬ RingRefuses hc q (.dropReasm6 k) :=
-  fun refused => refused.1 ⟨_, StepDropReasm6Facts.step_of (r := r) mem key (reason _) rfl⟩
+  fun refused => refused ⟨_, StepDropReasm6Facts.step_of (r := r) mem key (reason _) rfl⟩
 
 end IpLayerFrontFitting

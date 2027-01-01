@@ -476,26 +476,6 @@
   or cut-short Hop-by-Hop headers silently.
 - **Goes away** No.
 
-## A fault in an IPv6 packet that came in fragments is not reported while every place for an owed message is taken
-
-- **Does** When a packet that came whole has a fault that calls for an ICMPv6
-  error, the host first drops the owed messages at the front that are now too
-  long for their path, and reports the fault in a place that gets free. For a
-  packet put together from fragments it drops nothing: with every place taken
-  the fault is not reported, and the messages that can no longer be sent stay
-  until the next call that drops them.
-- **RFC 8200 section 4.2** For an unrecognized option whose type begins with
-  10: "discard the packet and, regardless of whether or not the packet's
-  Destination Address was a multicast address, send an ICMP Parameter Problem,
-  Code 2, message to the packet's Source Address, pointing to the unrecognized
-  Option Type."
-- **Kind** Adds a limit.
-- **Why** Ours: the memory for owed messages is fixed, and only an Echo Request
-  in fragments makes room so far. IPv4 has no such difference: it reports no
-  fault in the header or options of a datagram, whole or in fragments.
-- **Goes away** Yes, once a packet put together from fragments drops those
-  messages too.
-
 ## A full queue may drop an IPv6 Echo Reply to the host itself
 
 - **Does** The host makes room in a full queue of owed ICMP messages by
