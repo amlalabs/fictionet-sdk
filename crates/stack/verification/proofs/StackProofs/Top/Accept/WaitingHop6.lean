@@ -51,8 +51,9 @@ theorem waiting_hop6 {t : Nat} {hop : List UInt8} (stood : Stood codeOffsets s n
     (family : isV6 d.source = isV6 d.remote.address) (goes : GoesTo s r t (d.path r) hop)
     (waits : LinkWaits s r hop) (six : hop.length ≠ 4) :
     (∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) ∨ NoRequestYet s r t hop ∨ NotHeld s r (d.path r).source := by
-  obtain ⟨q, runs, ⟨_, arp⟩ | ⟨a, e, rfl, looks⟩⟩ := waits
-  · exact absurd (stood.installs.unanswered stood.with_.made.refused runs arp) six
+  obtain ⟨q, runs, asked | ⟨a, e, rfl, looks⟩⟩ := waits
+  · obtain ⟨_, open_⟩ := unanswered_of_tries asked
+    exact absurd (stood.installs.unanswered stood.with_.made.refused runs open_) six
   refine (looked_up6 stood (stood.lower rest) ⟨q, runs, e, looks⟩).imp_right (.imp_right fun ⟨ethernet, none_⟩ => ?_)
   cases source : d.source with
   | V6 b => rw [Dial.path, source]; exact source_unassigned6 stood ethernet none_ b

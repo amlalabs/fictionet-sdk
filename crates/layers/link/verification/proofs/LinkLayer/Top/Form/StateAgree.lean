@@ -12,6 +12,7 @@ sampled `vars.reachableTime` and list ordering of `owedNa`/`owedNs`/`owedUp`). -
 structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   arp_eq : q₁.arp = q₂.arp
   addrs4_eq : q₁.addrs4 = q₂.addrs4
+  failed4_eq : q₁.failed4 = q₂.failed4
   dups_eq : q₁.dups = q₂.dups
   cache_eq : q₁.nd.cache = q₂.nd.cache
   since_eq : q₁.nd.since = q₂.nd.since

@@ -43,6 +43,14 @@ theorem request_octets {st : _root_.Link.Arp.Station} {type : Nat} {hop wire : _
     List.drop_append, List.take_append, ends, six, spa, tha, four, op, _root_.Link.Arp.opRequest]
   decide
 
+/-- A request that counts for `hop` has no answer on the record. -/
+theorem unanswered_of_tries {q : _root_.Link.Calls.State} {hop : List UInt8} (some_ : 0 < tries q hop) :
+    ∃ at_, (hop, at_) ∈ q.arp.unanswered := by
+  obtain ⟨⟨_, at_⟩, counted⟩ := List.exists_mem_of_length_pos some_
+  obtain ⟨open_, is⟩ := List.mem_filter.mp counted
+  obtain rfl := (of_decide_eq_true is).1
+  exact ⟨at_, open_⟩
+
 /-- What makes a request unanswered. -/
 theorem step_unanswered {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (step : _root_.Link.Calls.Step c q e q') (told : ∀ why dropped, e ≠ .deviceRefusedOwn why dropped)

@@ -84,8 +84,9 @@ theorem LinkSent.asks {state : p.State} {m : PublicModel p} (kept : LinkSent g r
 theorem waiting_hop_made {s : Settings} {r : Records} {hop : List UInt8} (waits : LinkWaits s r hop) (four : hop.length = 4)
     (told : ∀ why dropped, .rule (.deviceRefusedOwn why dropped) ∉ r.linkLog) :
     s.link.bareIp = false ∧ ∃ wire, .frame wire ∈ (linkRules s).madeDown r.linkLog ∧ RequestFor wire hop := by
-  obtain ⟨_, runs, ⟨_, open_⟩ | ⟨_, _, rfl, -⟩⟩ := waits
-  · exact unanswered_made runs told open_ four
+  obtain ⟨_, runs, asked | ⟨_, _, rfl, -⟩⟩ := waits
+  · obtain ⟨_, open_⟩ := unanswered_of_tries asked
+    exact unanswered_made runs told open_ four
   · simp at four
 
 /-- **An IPv4 hop that Link waits for was asked for in a frame that went out.** -/

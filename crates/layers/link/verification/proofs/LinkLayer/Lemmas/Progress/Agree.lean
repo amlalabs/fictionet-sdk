@@ -98,7 +98,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       | arp _ _ t _ _ | request t _ _ _ _ | flush t _ _ => exact h.missedAt_eq t hm1 hm2
       | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | forget _ _ =>
         rw [hm1, hm2, h.missedDeadline_eq]
-    exact { h with arp_eq := harp, missedDeadline_eq := hm }
+    exact { h with arp_eq := harp, missedDeadline_eq := hm, failed4_eq := by simp only [harp, h.arp_eq, h.failed4_eq] }
   | ipv6DisabledDrop _ _ =>
     replace h1 := LinkStep.ipv6DisabledDrop_iff.mp h1; obtain rfl := h1.next; replace h2 := LinkStep.ipv6DisabledDrop_iff.mp h2; obtain rfl := h2.next; exact h
   | tick t =>
@@ -118,7 +118,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain rfl := h1.next
     replace h2 := LinkStep.arpResolutionFailed_iff.mp h2
     obtain rfl := h2.next
-    exact { h with owedUp_perm := h.owedUp_perm.append_right _ }
+    exact { h with owedUp_perm := h.owedUp_perm.append_right _, failed4_eq := by simp only [h.arp_eq, h.failed4_eq] }
   | nd _ _ _ _ _ _ _ _ => exact step_agree_nd h h1 h2
   | na t s reply opts ip icmp r w =>
     replace h1 := LinkStep.na_iff.mp h1

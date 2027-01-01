@@ -64,7 +64,7 @@ theorem waits_by_record (stood : Stood o s n state m g r) (rest : LowerAtRest st
   | Ethernet =>
     obtain ⟨q, runs, asked | ⟨noPair, kept⟩⟩ := reached.linkNow holds stood.starts stood.with_.records
       (P := (WaitRecorded _ · _ t.val)) (wait_recorded reached medium rest.clock waits) fun _ _ => id
-    · exact .inl ⟨q, runs, .inl asked⟩
+    · exact .inl ⟨q, runs, .inl (List.length_pos_iff.mpr asked)⟩
     · exact .inr (.inl ⟨by rw [← four_octets]; rfl, q, runs, fun entry there same => (noPair entry there same).elim,
         kept.imp_right stood.with_.sizes.neighbours.ge.trans⟩)
 

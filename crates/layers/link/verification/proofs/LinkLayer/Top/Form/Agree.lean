@@ -239,16 +239,15 @@ theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
           LinkLayerProgress.step_agree hag hdb1 hdb2 hs₁.1 (hcfg ▸ hs₂.1)⟩
       | directSetIpv4Broadcasts bs =>
         rw [hs₁, hs₂]
-        refine ⟨⟨rfl, hb_eq.2⟩, { hag with arp_eq := ?_ }⟩
-        simp only [filterBroadcastArp, hag.arp_eq]
+        refine ⟨⟨rfl, hb_eq.2⟩, { hag with arp_eq := ?_, failed4_eq := ?_ }⟩ <;>
+          simp only [filterBroadcastArp, hag.arp_eq, hag.failed4_eq]
       | directSetAddress address =>
         rw [hs₁, hs₂]
         refine ⟨⟨hb_eq.1, rfl⟩, { hag with arp_eq := ?_ }⟩
         simp only [readdressed, hag.arp_eq]
       | directLearn4 address mac clock =>
         rw [hs₁.2, hs₂.2]
-        refine ⟨hb_eq, { hag with arp_eq := ?_ }⟩
-        simp only [taughtState, hag.arp_eq]
+        refine ⟨hb_eq, { hag with arp_eq := ?_, failed4_eq := ?_ }⟩ <;> simp only [taughtState, hag.arp_eq, hag.failed4_eq]
 
 /-- The log settles the held IPv4 addresses: two `linkConfigRfc c₀` runs over the same event
 log hold the same ones, in the same order. -/

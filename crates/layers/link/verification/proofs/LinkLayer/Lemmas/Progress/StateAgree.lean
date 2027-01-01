@@ -20,7 +20,7 @@ namespace LinkLayerProgress
 /-! ### Log determinism (`StateAgree`, `runs_agree`) and full `not_recoverable` theorems -/
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     .refl _, .refl _, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
     fun _ _ _ _ _ => rfl, rfl, rfl⟩
 

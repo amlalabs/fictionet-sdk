@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.PutOffAtRest
 import StackProofs.Top.Accept.LateIp
 import StackProofs.Top.Accept.LateLink
+import StackProofs.Top.Accept.LateLookup
 import StackProofs.Top.Accept.LateSolicitation
 import StackProofs.Top.Accept.LateTcpAck
 import StackProofs.Top.Accept.LateTcpAgain
@@ -47,9 +48,10 @@ private theorem held_at_rest (stood : Stood codeOffsets s n state m g r) (rest :
 theorem not_late_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {polled : List (Nat × Records)}
     (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (state.ifaceState.stack.last_now.val ≤ x.1 ∧ x.2 = r)) :
     ¬ Late codeOffsets s r polled False False t := by
-  rintro (late | late | late | ⟨nm, cs, c, log, named, reads, now_, took, live, late, free⟩ | ⟨nm, late⟩)
+  rintro (late | late | ⟨ether, -, late⟩ | late | ⟨nm, cs, c, log, named, reads, now_, took, live, late, free⟩ | ⟨nm, late⟩)
   · exact link_not_late_at_rest stood (stood.lower rest) late
   · exact solicitation_not_late_at_rest stood (stood.lower rest) late
+  · exact lookup_not_late_at_rest stood (stood.lower rest) ether late
   · exact ip_not_late_at_rest stood (stood.lower rest) late
   · rw [or_self] at free
     refine free (held_at_rest stood rest ⟨cs, c, log, named, reads, now_, took, rfl⟩ ?_)

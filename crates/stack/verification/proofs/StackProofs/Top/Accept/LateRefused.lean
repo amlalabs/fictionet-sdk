@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Late
 import StackProofs.Top.Accept.FinalDone
+import StackProofs.Top.Accept.LateLookup
 import StackProofs.Top.Accept.LateSolicitation
 import StackProofs.Top.Accept.LateTcpEnded
 import StackProofs.Top.Accept.LinkLateRefused
@@ -13,7 +14,7 @@ import StackProofs.Top.Glue.PollEndReasm
 (`CallRan.lateFull`), by the arms of `Late`: no timer of Neighbor Discovery is late
 (`CallRan.link_not_late`), no reassembly is overdue (`CallRan.ip_not_overdue`, whatever the device took), no connection
 is over (`RefusedTcpEnds`), and none waits whose last ACK came. What TCP has to send may wait,
-by the text, and a Router Solicitation for a refused frame. -/
+by the text, and a Router Solicitation and an ARP request for a refused frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -45,12 +46,15 @@ theorem CallRan.ip_not_overdue (c : CallRan codeOffsets s n call m next seen ent
 private theorem CallRan.late_held (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true) {full : Prop} (held : step.noRoom ∨ full)
     (solicited : ¬ LinkNow s (r.and (recordsSeen seen items)) fun q => SolicitationLate step.noRoom q (msOf step.now))
+    (looked : s.link.bareIp = false → ¬ step.noRoom →
+      ¬ LinkNow s (r.and (recordsSeen seen items)) fun q => ArpLate q.state (msOf step.now))
     {polledAt : List (Nat × Records)} : ¬ Late codeOffsets s (r.and (recordsSeen seen items)) polledAt step.noRoom full
         (msOf step.now) := by
-  rintro (late | late | late | ⟨_, _, _, _, _, _, _, _, _, _, free⟩ |
+  rintro (late | late | ⟨ether, taken, late⟩ | late | ⟨_, _, _, _, _, _, _, _, _, _, free⟩ |
     ⟨_, cs, c', log, named, reads, now_, took, live, over | closed | over⟩)
   · exact c.link_not_late sending late
   · exact solicited late
+  · exact looked ether taken late
   · exact c.ip_not_overdue sending late
   · exact free (.refused held)
   · exact c.time_wait_not_over sending ⟨cs, c', log, named, reads, now_, took, live, over⟩
@@ -61,7 +65,7 @@ private theorem CallRan.late_held (c : CallRan codeOffsets s n call m next seen 
 theorem CallRan.lateRefused (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true) (refused : step.refused ≠ []) {polledAt : List (Nat × Records)}
     {full : Prop} : ¬ Late codeOffsets s (r.and (recordsSeen seen items)) polledAt step.noRoom full (msOf step.now) :=
-  c.late_held sending (.inl refused) fun ⟨_, _, _, _, _, _, took⟩ => took refused
+  c.late_held sending (.inl refused) (fun ⟨_, _, _, _, _, _, took⟩ => took refused) fun _ taken => (taken refused).elim
 
 /-- `PollDoes.late` when the device took every frame, and the poll sent all it has to inside the host. -/
 theorem CallRan.lateFull (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
@@ -69,8 +73,9 @@ theorem CallRan.lateFull (c : CallRan codeOffsets s n call m next seen entries c
         (r.and (recordsSeen seen items)))
     (rest : LowerAtRest after (msOf step.now)) {full : Prop} (is : full) {polledAt : List (Nat × Records)} :
     ¬ Late codeOffsets s (r.and (recordsSeen seen items)) polledAt step.noRoom full (msOf step.now) :=
-  c.late_held sending (.inr is) fun ⟨q, runs, late⟩ =>
-    solicitation_not_late_at_rest stood rest ⟨q, runs, late.imp_right (.imp_right (.imp_right (.imp_right fun _ => not_false)))⟩
+  c.late_held sending (.inr is) (fun ⟨q, runs, late⟩ =>
+    solicitation_not_late_at_rest stood rest ⟨q, runs, late.imp_right (.imp_right (.imp_right (.imp_right fun _ => not_false)))⟩)
+    fun ether _ => lookup_not_late_at_rest stood rest ether
 
 #print axioms CallRan.lateRefused
 #print axioms CallRan.lateFull

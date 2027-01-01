@@ -6,7 +6,7 @@ import LinkLayer.Top.Waits
 /-! # What the rules' record shows of a lookup that waits
 
 While a lookup waits (`Waits4`), the record of the same Link says why (`WaitRecorded`): a request for the address has no
-answer yet; or none went out for it, and the address, or as many others as there are places, had one in the last
+answer yet, and no failure was told since; or none went out for it, and the address, or as many others as there are places, had one in the last
 second. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
@@ -18,15 +18,13 @@ namespace LinkLayerTop
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- The rules' state at a lookup of `address` that waits past `now`. Or each of the `places` of the table is held by
+/-- The rules' state at a lookup of `address` that waits past `now`: a request went since its last failure. Or each of the `places` of the table is held by
 another, asked no more than three times since its last failure, and no failure of it is in force. -/
 def WaitRecorded (places : Nat) (q : _root_.Link.Calls.State) (address : _root_.Link.Bytes) (now : Nat) : Prop :=
-  (∃ at_, (address, at_) ∈ q.arp.unanswered) ∨
+  arpAttempts q.arp.unanswered q.failed4 address ≠ [] ∨
     (∀ entry ∈ q.arp.table, entry.1.spa ≠ address) ∧
       let asked := (q.arp.asked.filter fun x => now < x.2 + 1000).map Prod.fst
-      (address ∈ asked ∨ places ≤ (asked.filter fun a => a ≠ address ∧
-        (q.arp.unanswered.filter fun x =>
-          decide (x.1 = a ∧ ((q.failed4.find? (·.1 == a)).map Prod.snd).getD 0 ≤ x.2)).length ≤ 3 ∧
+      (address ∈ asked ∨ places ≤ (asked.filter fun a => a ≠ address ∧ (arpAttempts q.arp.unanswered q.failed4 a).length ≤ 3 ∧
         ¬ q.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)
 
 variable {c c₀ : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {address : U32} {t target : U64}
@@ -50,7 +48,7 @@ private theorem recorded (inv : StateInv c s q) (hold : c.unreachableMs ≤ 3000
   rcases waits with ⟨row, member, open_, rfl, rests⟩ | all
   · by_cases sent : 0 < row.sent.val
     · obtain ⟨_, history⟩ := ((inv.nb_arp_attempts row member open_).2 sent).2
-      exact .inl ⟨_, history.on_record⟩
+      exact .inl fun none_ => by simpa [none_] using history.last_attempt
     · refine .inr ⟨fun entry there same => ?_, .inl (lately member rests)⟩
       obtain ⟨pair, inside, kept, -, named⟩ := table entry there
       obtain rfl := inv.row_unique inside member (by rw [kept]; nofun) (isPending_ne_empty open_) (bytes4_inj (named.trans same))
