@@ -92,6 +92,8 @@ textarea:focus { background: white; }
 input[type=checkbox] { accent-color: #285a8c; width: 17px; height: 17px; margin: 0; }
 .entry { max-width: 380px; margin: 20px 0; }
 .entry input { display: block; width: 100%; margin: 5px 0 15px; }
+.find { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.find input { flex: 1 1 180px; min-width: 0; }
 summary { color: #0366a5; }
 details label { display: inline-block; margin: 10px 0; }
 .hint, .error { padding: 13px; background: #f3f7fa; border: 1px solid #d9e5ee; }

@@ -55,7 +55,7 @@ impl<'a> Page<'a> {
 </nav></header><div class="sheet"><main>{body}</main>
 <aside><h2><a href="/archive">Public Pastes</a></h2><ul>{public}</ul></aside></div>
 <footer><a href="/">create new paste</a> / <a href="/archive">archive</a> /
-<a href="/faq">faq</a> / <a href="/doc_api">api</a></footer>
+<a href="/search">search</a> / <a href="/faq">faq</a> / <a href="/doc_api">api</a></footer>
 <!-- Bootstrap Icons
 {license} --></body></html>"#,
             escape(title),

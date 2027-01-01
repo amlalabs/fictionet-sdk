@@ -34,9 +34,21 @@ impl Page<'_> {
                 || (!p.draft.burn && p.draft.text.to_lowercase().contains(&term))
         });
         let table = self.table(results.take(50), false);
+        let escaped = escape(query);
+        let heading = if query.is_empty() {
+            "Search".to_string()
+        } else {
+            format!("Search results for {escaped}")
+        };
         self.whole(
             "Search",
-            &format!("<h1>Search results for {}</h1>{table}", escape(query)),
+            &format!(
+                r#"<h1>{heading}</h1>
+                <form class="find" action="/search">
+                <label for="search-q">Search</label>
+                <input id="search-q" type="search" name="q" value="{escaped}">
+                <button class="primary">Search</button></form>{table}"#
+            ),
         )
     }
 
