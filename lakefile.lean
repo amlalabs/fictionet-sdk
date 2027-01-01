@@ -582,7 +582,7 @@ input_file layerTcpAcceptanceReleasePins where
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "crates/layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcp.Theorems,
-    `RfcFormTcpHost, `RfcFormTcpHost.Facts1, `RfcFormTcpHost.Facts2, `RfcFormTcpHost.Facts3, `RfcFormTcpHost.Facts4,
+    `RfcFormTcpHost, `RfcFormTcpHost.Facts1, `RfcFormTcpHost.Facts2, `RfcFormTcpHost.Facts3, `RfcFormTcpHost.Facts4, `RfcFormTcpHost.Alone,
     `RfcFormTcpCalls, `RfcFormTcpCalls.Bridge, `RfcFormTcpCalls.OldestTo, `RfcFormTcpCalls.LastRules, `RfcFormTcpCalls.Witnesses, `RfcFormTcpCalls.UnsentKept, `RfcFormTcpReplyPorts,
     `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqAnswers, `RfcFormTcpUniqAccepted, `RfcFormTcpUniqStartPrefix,
     `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqPlaces, `RfcFormTcpUniqOwnSyns, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,

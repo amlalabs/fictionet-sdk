@@ -1,3 +1,4 @@
+import RfcFormTcpHost.Alone
 import RfcFormTcpR3Fixtures
 import TcpProtoSpec.EndpointSatisfiable
 
@@ -575,144 +576,19 @@ section Host
 variable (used : Bool)
 
 /-- The record's events: the log above, each for the pair of the connection. -/
-def events (used : Bool) : List (Tagged Unit) :=
-  evOpenActive p1 1 :: ((log used).drop 1).map fun e => ⟨some p1, none, .entry e⟩
-
-def hostLog (used : Bool) : List (HostEv Unit) := (events used).map (.conn 1)
-
-def connection (used : Bool) : Inc Unit :=
-  ⟨⟨.fresh, agreedStamps used, [], (events used).map Tagged.ev⟩, p1⟩
+def hostLog (used : Bool) : List (HostEv Unit) := ((log used).map (dialledEntry p1)).map (.conn 1)
 
 /-- The reading: one connection, with PAWS `used` or not. -/
-def reading (used : Bool) : Nat → List (Inc Unit)
-  | 1 => [connection used]
-  | _ => []
-
-theorem connection_log : entries (connection used).log = log used := rfl
-
-theorem hostLog_names {nm : Nat} (named : nm ∈ names (hostLog used)) : nm = 1 := by
-  have all_ : names (hostLog used) = List.replicate 8 1 := rfl
-  rw [all_] at named
-  exact List.eq_of_mem_replicate named
-
-theorem host_subLog : subLog 1 (hostLog used) = events used := rfl
-
-theorem connection_ok : (connection used).Ok exWireCfgOf 0 0 ecfg := by
-  refine ⟨net12, network_p1, ?_, ?_⟩
-  · intro e he
-    simp only [connection, events, log, List.drop, List.map_cons, List.map_nil, List.mem_cons,
-      List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> trivial
-  · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg (agreedStamps used)
-      _ false).mp (log_endpointTrace used)).1
-
-theorem connection_open : ended (connection used).proto = false := by cases used <;> decide +kernel
-
-/-- Split `h : (events used)[i]? = some x` into the events. -/
-macro "event_at" i:ident h:ident : tactic => `(tactic| (
-  have hlt := (List.getElem?_eq_some_iff.1 $h).1
-  rw [show (events _).length = 8 from rfl] at hlt
-  rcases (show $i:ident = 0 ∨ $i:ident = 1 ∨ $i:ident = 2 ∨ $i:ident = 3 ∨ $i:ident = 4 ∨
-    $i:ident = 5 ∨ $i:ident = 6 ∨ $i:ident = 7 by omega) with hi | hi | hi | hi | hi | hi | hi | hi <;>
-  subst hi <;>
-  simp only [events, log, List.drop, List.map_cons, List.map_nil, List.getElem?_cons_succ,
-    List.getElem?_cons_zero, Option.some.injEq] at $h:ident <;>
-  subst $h:ident))
-
-theorem events_times : List.Pairwise (fun a b : Ev Unit => ∀ ta tb, a.time = some ta →
-    b.time = some tb → ta ≤ tb) ((events used).map Tagged.ev) := by
-  have sorted : ((events used).map fun x => x.ev.time.getD 0).Pairwise (· ≤ ·) := by
-    cases used <;> decide +kernel
-  rw [List.pairwise_map] at sorted ⊢
-  refine sorted.imp fun {a b} le ta tb ha hb => ?_
-  rwa [ha, hb] at le
-
-theorem recReads : RecReads exWireCfgOf 0 0 ecfg (events used) (reading used 1) := by
-  refine ⟨⟨_, [], rfl, rfl, rfl⟩, trivial, trivial, trivial, ?_, ?_, events_times used, ?_, ?_⟩
-  · intro c last over
-    have same : connection used = c := by simpa [reading] using last
-    subst same
-    rw [connection_open] at over; cases over
-  · simp [reading, connection]
-  · intro k x found
-    event_at k found
-    all_goals refine ⟨connection used, rfl, fun _ h => (Option.some.inj h).symm, fun _ => rfl, ?_, ?_⟩
-    all_goals first
-      | (intro _ _ _ h; simp only [evOpenActive, Ev.ends, reduceCtorEq] at h; done)
-      | (intro lp rp la h
-         simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at h
-         obtain ⟨rfl, rfl, rfl⟩ := h
-         exact ⟨by cases used <;> decide +kernel, by cases used <;> decide +kernel, rfl⟩)
-      | exact ⟨rfl, rfl⟩
-      | trivial
-  · intro c mem
-    obtain rfl := List.mem_singleton.mp mem
-    exact connection_ok used
+def reading (used : Bool) (nm : Nat) : List (Inc Unit) := if nm = 1 then [dialled p1 (agreedStamps used) (log used)] else []
 
 /-- The log meets the host's rules as well: a reading without PAWS is one of `HostReads`. -/
 theorem hostReads : HostReads (fun secret => .all (exWireCfgOf secret)) 0 0 ecfg (hostLog used) (reading used) := by
-  refine ⟨fun nm named => ?_, ?_⟩
-  · obtain rfl := hostLog_names used named
-    rw [host_subLog]
-    refine recReads_replace_handedOff (h₁ := fun _ => false) (fun _ _ _ => rfl)
-      ((recReads_iff_of_all_none (s := hostStaleOffer (hostLog used) (reading used) 1)
-        fun c mem i x m found dropped => ?_).mpr (recReads used))
-    obtain rfl := List.mem_singleton.mp mem
-    rw [connection_log] at found dropped
-    log_at i found
-    all_goals obtain ⟨rfl, rfl⟩ := found
-    all_goals exact absurd dropped (by cases used <;> decide +kernel)
-  · have at_ {i : Nat} {e : HostEv Unit} (found : (hostLog used)[i]? = some e) :
-        ∃ x, (events used)[i]? = some x ∧ e = .conn 1 x := by
-      rw [hostLog, List.getElem?_map] at found
-      obtain ⟨x, inside, rfl⟩ := Option.map_eq_some_iff.mp found
-      exact ⟨x, inside, rfl⟩
-    have first_ {l : List (HostEv Unit)} {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-        (inside : p ∈ (recordAt (reading used) l nm).tcbs) : nm = 1 := by
-      match nm with
-      | 1 => rfl
-      | 0 | _ + 2 => simp [recordAt, stateOf, current, reading] at inside
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro i e found
-      obtain ⟨x, inside, rfl⟩ := at_ found
-      event_at i inside
-      all_goals first
-        | trivial
-        | (refine ⟨.tcb p1, ⟨by cases used <;> decide +kernel, by cases used <;> decide +kernel,
-             by cases used <;> decide +kernel⟩, ?_, fun l no => by cases no⟩
-           show (recordAt _ _ _).tcbs = [p1]
-           cases used <;> decide +kernel)
-    · intro i nm x found ⟨t, la, open_⟩
-      obtain ⟨x, inside, same⟩ := at_ found
-      cases same
-      event_at i inside
-      all_goals cases open_
-    · intro i t l la found
-      obtain ⟨x, -, same⟩ := at_ found
-      cases same
-    · intro i nm₁ nm₂ p other one two
-      exact other ((first_ one).trans (first_ two).symm)
-    · intro i nm x t l b r p found _ _ nm' other inside
-      obtain ⟨x, -, same⟩ := at_ found
-      cases same
-      exact other (first_ inside)
-    · intro nm named k c found over
-      obtain rfl := hostLog_names used named
-      obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? found)
-      rw [connection_open] at over; cases over
-    · rw [hostLog, List.pairwise_map]
-      have times := events_times used
-      rwa [List.pairwise_map] at times
-    · intro i nm x t found handed
-      obtain ⟨x, inside, same⟩ := at_ found
-      cases same
-      event_at i inside
-      all_goals cases handed
-    · refine (cookieOpensOk_none_iff _ _).mpr fun i nm x e found rebuilt => ?_
-      obtain ⟨x, inside, same⟩ := at_ found
-      cases same
-      event_at i inside
-      all_goals cases rebuilt
+  refine hostReads_dialled network_p1
+    ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg (agreedStamps used) _ false).mp (log_endpointTrace used)).1
+    (by cases used <;> decide +kernel) (fun e mem => ?_) fun i x more came => ?_
+  · obtain ⟨i, found⟩ := List.mem_iff_getElem?.mp mem
+    log_at i found <;> subst found <;> trivial
+  · log_at i came <;> cases used <;> decide +kernel
 
 /-- A log of a connection with Timestamps, read as one that does not use PAWS, meets today's
 rules, and the segment older than TS.Recent has the verdict of the window. -/
