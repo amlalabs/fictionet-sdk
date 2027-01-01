@@ -9,3 +9,4 @@ public import FictionetPzCounted.byteorder_U32_Insts_Fictionet_pzIntoWire4_to_wi
 public import FictionetPzCounted.byteorder_U32_get
 public import FictionetPzCounted.byteorder_U32_new
 public import FictionetPzCounted.split
+public import FictionetPzCounted.take

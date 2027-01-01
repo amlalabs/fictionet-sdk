@@ -328,6 +328,10 @@ input_file engineDhcpAcceptancePins where
 @[default_target] lean_lib FictionetEngineDns where
   srcDir := "crates/engines/dns/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetEngineDnsCounted where
+  srcDir := "crates/engines/dns/verification/counted"
+
 @[default_target] lean_lib engineDns where
   srcDir := "crates/engines/dns/verification/proofs"
   roots := #[`DnsEngine]
@@ -736,6 +740,10 @@ input_file protoDhcpAcceptancePins where
 @[default_target] lean_lib FictionetProtoDns where
   srcDir := "crates/protocols/dns/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoDnsCounted where
+  srcDir := "crates/protocols/dns/verification/counted"
+
 @[default_target] lean_lib FictionetProtoDnsPz where
   srcDir := "crates/protocols/dns/verification"
   roots := #[`FictionetProtoDnsPz]
@@ -770,6 +778,10 @@ input_file protoDnsAcceptancePins where
 
 @[default_target] lean_lib FictionetProtoDomainNames where
   srcDir := "crates/protocols/domain-names/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoDomainNamesCounted where
+  srcDir := "crates/protocols/domain-names/verification/counted"
 
 @[default_target] lean_lib protoDomainNames where
   srcDir := "crates/protocols/domain-names/verification/proofs"

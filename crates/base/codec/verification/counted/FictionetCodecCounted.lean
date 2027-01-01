@@ -43,3 +43,5 @@ public import FictionetCodecCounted.emit_room
 public import FictionetCodecCounted.parse_Feed_Blanket_feed_loop
 public import FictionetCodecCounted.parse_Seq
 public import FictionetCodecCounted.parse_Seq_new
+public import FictionetCodecCounted.parse_Span_len
+public import FictionetCodecCounted.parse_Span_of
