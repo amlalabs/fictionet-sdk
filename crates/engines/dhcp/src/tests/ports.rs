@@ -3,7 +3,7 @@
 use super::*;
 use core::cell::Cell;
 
-const OPENED: Time = Time((1 << 63) + 777);
+const OPENED: Time = Time::from_micros((1 << 63) + 777_999);
 
 #[derive(Default)]
 struct Draws(Cell<u64>);
@@ -30,7 +30,7 @@ fn boot(time: Time, outputs: usize, draws: &Draws) -> C {
     let mut c: C = Client::builder(Hardware::Ethernet(HW), Limits { offers: 4, outputs })
         .build(time)
         .unwrap();
-    assert_eq!(c.now(), time);
+    assert_eq!(c.now().as_millis(), time.as_millis());
     assert_eq!(c.wake(), None);
     assert_eq!(
         c.take_above(draws, Application::Command(Command::Boot(None))),
@@ -51,9 +51,9 @@ fn sent(c: &mut C, draws: &Draws, kind: SendType) -> Send {
 fn absolute_wake_and_repeated_or_older_readings() {
     let draws = Draws::default();
     let mut c = boot(OPENED, 8, &draws);
-    let first = Time(OPENED.0 + 1000);
+    let first = Time::from_millis(OPENED.as_millis() + 1000);
     assert_eq!(c.wake(), Some(first));
-    assert!(c.step(Time(first.0 - 1), &draws));
+    assert!(c.step(Time::from_millis(first.as_millis() - 1), &draws));
     assert!(c.give(&draws).is_none());
     assert!(c.step(first, &draws));
     let count = draws.0.get();
@@ -135,17 +135,28 @@ fn no_room_returns_the_owner_without_advancing_or_drawing() {
 }
 
 #[test]
-fn the_last_instant_is_distinct_from_an_unrepresentable_wake() {
+fn a_deadline_past_the_last_moment_is_the_last_moment() {
     let draws = Draws::default();
-    let mut c = boot(Time(u64::MAX - 1000), 8, &draws);
-    assert_eq!(c.wake(), Some(Time(u64::MAX)));
-    assert!(c.step(Time(u64::MAX), &draws));
+    let mut c = boot(Time::from_micros(u64::MAX - 1_000_000), 8, &draws);
+    assert_eq!(c.wake(), Some(Time::from_millis(u64::MAX / 1000)));
+    assert!(c.step(Time::LAST, &draws));
     sent(&mut c, &draws, SendType::Discover);
-    assert_eq!(c.wake(), None);
-    let mut stopped: C = config().build(Time(10)).unwrap();
-    assert!(stopped.step(Time(LIMIT + 10), &draws));
-    assert!(!stopped.step(Time(LIMIT + 11), &draws));
-    assert_eq!(stopped.now(), Time(LIMIT + 10));
+    assert_eq!(c.wake(), Some(Time::LAST));
+}
+
+/// The client is made in the middle of a millisecond, and counts whole ones.
+#[test]
+fn each_wake_has_work_and_no_moment_before_it_has() {
+    let draws = Draws::default();
+    let mut c = boot(Time::from_micros(1_999), 8, &draws);
+    for _ in 0..6 {
+        let wake = c.wake().unwrap();
+        assert!(c.step(Time::from_micros(wake.as_micros() - 1), &draws));
+        assert!(c.give(&draws).is_none());
+        assert!(c.step(wake, &draws));
+        sent(&mut c, &draws, SendType::Discover);
+        assert!(c.wake() > Some(wake));
+    }
 }
 
 #[test]

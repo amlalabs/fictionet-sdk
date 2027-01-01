@@ -5,12 +5,11 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(ENTRIES).bytes(OCTETS);
@@ -26,12 +25,12 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.arrives.take()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             return None;
         }
@@ -70,7 +69,7 @@ struct Host {
     link: Link,
     net: OwnedNet,
     socket: UdpSocket,
-    now: i64,
+    now: u64,
     queued: VecDeque<Vec<u8>>,
     next: u8,
 }
@@ -80,7 +79,7 @@ impl Host {
         let mut link = Link::default();
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .udp_capacity(1)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
@@ -136,8 +135,7 @@ impl Host {
     /// each with its own octets.
     fn poll(&mut self, room: usize) {
         self.link.room = room;
-        self.net
-            .poll(Instant::from_millis(self.now), &mut self.link);
+        self.net.poll(Time::from_millis(self.now), &mut self.link);
         self.now += 1;
         for packet in self.link.sent.drain(..) {
             let oldest = self.queued.pop_front().expect("nothing else was queued");
@@ -279,8 +277,7 @@ fn a_receive_queue_drops_only_without_room() {
         let room = host.has_room(len);
         let before = host.net.udp(&host.socket).status().unwrap().recv_queue;
         host.link.arrives = Some(arrival(&data));
-        host.net
-            .poll(Instant::from_millis(host.now), &mut host.link);
+        host.net.poll(Time::from_millis(host.now), &mut host.link);
         host.now += 1;
         let after = host.net.udp(&host.socket).status().unwrap().recv_queue;
         if after > before {

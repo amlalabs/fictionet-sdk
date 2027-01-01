@@ -10,11 +10,11 @@
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
+use fictionet_core::Time;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::Error;
 use fictionet_net::error::UdpRecvError;
 use fictionet_net::socket::udp::UdpOptions;
-use fictionet_net::time::Instant as Moment;
 
 use crate::dst::frames::{self, Checksum, Ip4};
 use crate::link::Direction;
@@ -64,7 +64,7 @@ fn ours(from: IpAddr, to: IpAddr, port: u16) -> Result<Reads, String> {
         let (mut net, mut wire, now_ms) = network(GUEST_MAC, to)?;
         let socket = net.bind_udp(port, UDP, UdpOptions::new())?;
         wire.rx.extend(datagrams(from, to, port));
-        net.poll(Moment::from_millis(now_ms), &mut wire);
+        net.poll(Time::from_millis(now_ms), &mut wire);
         let mut udp = net.udp_mut(&socket);
         let first = match udp.recv_from(&mut [0; SHORT]) {
             Ok((n, _)) => n as u64,

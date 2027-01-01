@@ -10,10 +10,9 @@ use std::rc::Rc;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 
 const TCP: TcpBuffers = super::memory::tcp_of(65535);
 
@@ -29,12 +28,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -61,7 +60,7 @@ fn net(device: &mut Pipe, last: u8, v6: bool, packets: usize) -> OwnedNet {
     };
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .packet_bytes(packets)
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     let own = [
         Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
@@ -97,7 +96,7 @@ struct World {
     listener: TcpListener,
     /// B's end of the connection, once accepted.
     server: Option<TcpStream>,
-    now: i64,
+    now: u64,
     fragment: Option<usize>,
     /// The longest TCP segment, header options and data, A sent.
     longest: usize,
@@ -183,7 +182,7 @@ impl World {
     }
 
     fn settle(&mut self) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         for _ in 0..100 {
             self.a.poll(now, &mut self.da);
             let sent: Vec<Vec<u8>> = self.db.rx.borrow_mut().drain(..).collect();
@@ -478,7 +477,7 @@ fn both_ends_advertise_the_ipv4_device_mss() {
         (9000, 8960),
     ] {
         let mut w = World::opening(Medium::Ip, mtu);
-        let now = Instant::from_millis(w.now);
+        let now = Time::from_millis(w.now);
         w.a.poll(now, &mut w.da);
         assert_eq!(offered_mss(&w.db.rx.borrow()[0], 0x02), Some(mss), "{mtu}");
         w.b.poll(now, &mut w.db);

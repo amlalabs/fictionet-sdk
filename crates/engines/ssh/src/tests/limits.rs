@@ -30,7 +30,7 @@ fn receiving_two_to_the_31_packets_starts_a_rekey() {
     let mut e = connected();
     e.receive_sequence = e.receive_sequence.wrapping_add(1 << 31);
     receive(&mut e, Msg::Ignore { data: b(b"") });
-    e.step(Time(e.now().0 + 1000));
+    e.step(Time::from_micros(e.now().as_micros() + 1000));
     assert!(
         messages(&mut e)
             .iter()

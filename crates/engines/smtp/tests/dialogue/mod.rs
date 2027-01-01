@@ -290,7 +290,7 @@ fn eight_bit_body_permission_does_not_cover_enclosed_headers() {
     };
     let send = Command::Send(Box::new(m.clone()), Transfer::Data);
     assert!(matches!(
-        c.take_above(super::Time(1), send),
+        c.take_above(super::Time::from_micros(1), send),
         Err((super::Refusal::Invalid, _))
     ));
     assert_eq!(output(&mut c), b"");

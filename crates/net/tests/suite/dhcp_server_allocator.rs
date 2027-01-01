@@ -43,7 +43,7 @@ fn every_table_comes_from_the_allocator_and_goes_back() {
     let server = Server::builder(LIMITS, &pools())
         .parameters(&PARAMETERS)
         .allocator(&ledger)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert_eq!(ledger.live(), BLOCKS);
     drop(server);
@@ -57,7 +57,7 @@ fn a_refusal_at_any_request_gives_everything_back() {
         let refused = Server::builder(LIMITS, &pools())
             .parameters(&PARAMETERS)
             .allocator(&ledger)
-            .build(Time(0));
+            .build(Time::ZERO);
         assert_eq!(refused.err(), Some(BuildError::Allocation), "after {room}");
         assert_eq!((ledger.granted.get(), ledger.live()), (room, 0));
     }
@@ -70,7 +70,7 @@ fn a_wrong_setting_gives_everything_back() {
         .parameters(&PARAMETERS)
         .bindings(&[Binding::EMPTY])
         .allocator(&ledger)
-        .build(Time(0));
+        .build(Time::ZERO);
     let error = BindingError::Address;
     assert_eq!(refused.err(), Some(BuildError::Binding { row: 0, error }));
     assert_eq!((ledger.granted.get(), ledger.live()), (BLOCKS, 0));

@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 
 const ALICE: &str = "alice@first.test";
 const BOB: &str = "bob@second.test";
-const NOW: Time = Time(9_000_000);
+const NOW: Time = Time::from_micros(9_000_000);
 
 fn site(user: &str) -> Webmail {
     let mut site = Webmail::default();

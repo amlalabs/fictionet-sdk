@@ -124,7 +124,7 @@ impl Shared<Wire> {
     }
 }
 
-unsafe extern "C" fn receive(user: *mut c_void, _: i64, len: *mut usize) -> *const u8 {
+unsafe extern "C" fn receive(user: *mut c_void, _: u64, len: *mut usize) -> *const u8 {
     // SAFETY: `user` is the wire `device` was made from, alive for the test.
     let w = unsafe { &mut *user.cast::<Wire>() };
     // SAFETY: as above.
@@ -147,7 +147,7 @@ unsafe extern "C" fn release(user: *mut c_void) {
     w.current.clear();
 }
 
-unsafe extern "C" fn transmit(user: *mut c_void, _: i64, len: usize) -> *mut u8 {
+unsafe extern "C" fn transmit(user: *mut c_void, _: u64, len: usize) -> *mut u8 {
     // SAFETY: `user` is the wire.
     let w = unsafe { &mut *user.cast::<Wire>() };
     // SAFETY: as above.
@@ -338,7 +338,7 @@ impl Host {
     }
 
     /// Polls at `ms` milliseconds.
-    pub fn poll(&mut self, ms: i64) -> i32 {
+    pub fn poll(&mut self, ms: u64) -> i32 {
         // SAFETY: the network and the device are live.
         unsafe { fnet_poll(self.net, &raw const self.device, ms * 1000, ptr::null_mut()) }
     }

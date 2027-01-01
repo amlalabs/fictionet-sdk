@@ -5,12 +5,11 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 
 const TCP: TcpBuffers = super::memory::tcp_of(4096);
@@ -27,14 +26,14 @@ struct QueueDevice {
 }
 
 impl Device for QueueDevice {
-    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _timestamp: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _timestamp: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0u8; len];
         Some(&mut self.frame)
     }
@@ -98,7 +97,7 @@ fn first_syn(secrets: Secrets) -> (u16, u32) {
         frame: Vec::new(),
     };
     let mut net = Net::builder(HardwareAddress::Ethernet(CLIENT_MAC), secrets)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::from(CLIENT_IP), 24).unwrap()])
         .unwrap();
@@ -106,7 +105,7 @@ fn first_syn(secrets: Secrets) -> (u16, u32) {
     let _client = net
         .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    let now = Instant::from_millis(1000);
+    let now = Time::from_millis(1000);
     for _ in 0..4 {
         let _ = net.poll(now, &mut device);
         let sent: Vec<Vec<u8>> = device.tx.drain(..).collect();

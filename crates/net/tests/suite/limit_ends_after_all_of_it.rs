@@ -3,9 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, peer};
+use core::time::Duration;
+use fictionet_core::Time;
 use fictionet_net::TcpStream;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 
 const TCP: TcpBuffers = TcpBuffers::new();
 
@@ -15,16 +16,16 @@ fn set_limit(host: &mut Host, stream: &TcpStream, limit: Duration) {
 }
 
 /// When the next poll is needed, after the one at `now`.
-fn due(host: &mut Host, now: i64) -> i64 {
+fn due(host: &mut Host, now: u64) -> u64 {
     host.net
-        .poll_at(Instant::from_micros(now))
+        .poll_at(Time::from_micros(now))
         .unwrap()
-        .total_micros()
+        .as_micros()
 }
 
 /// Polls and gives the flags of the segments that go.
-fn poll(host: &mut Host, now: i64) -> Vec<u8> {
-    host.net.poll(Instant::from_micros(now), &mut host.wire);
+fn poll(host: &mut Host, now: u64) -> Vec<u8> {
+    host.net.poll(Time::from_micros(now), &mut host.wire);
     host.wire.tx.drain(..).map(|packet| packet[33]).collect()
 }
 
@@ -33,14 +34,14 @@ fn poll(host: &mut Host, now: i64) -> Vec<u8> {
 fn ends_after(
     host: &mut Host,
     stream: &TcpStream,
-    start: i64,
-    mut now: i64,
+    start: u64,
+    mut now: u64,
     limit: Duration,
-) -> i64 {
-    let end = start + limit.total_micros() as i64;
+) -> u64 {
+    let end = start + limit.as_micros() as u64;
     loop {
         now = due(host, now);
-        host.net.poll(Instant::from_micros(now), &mut host.wire);
+        host.net.poll(Time::from_micros(now), &mut host.wire);
         let sent = host.wire.tx.drain(..).count();
         if !host.net.tcp(stream).status().unwrap().is_open {
             break;
@@ -56,18 +57,18 @@ fn ends_after(
 }
 
 /// Dials 900 us into a millisecond, where nobody answers. Gives when the connection is over.
-fn dials(limit: Duration) -> i64 {
+fn dials(limit: Duration) -> u64 {
     let mut host = Host::new();
-    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    host.net.poll(Time::from_micros(900), &mut host.wire);
     let stream = host.dial();
     set_limit(&mut host, &stream, limit);
-    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    host.net.poll(Time::from_micros(900), &mut host.wire);
     ends_after(&mut host, &stream, 900, 900, limit)
 }
 
 /// Sends octets 900 us into a millisecond on a connection that is up, and the peer acknowledges none. The limit is
 /// set at `set`.
-fn sends(limit: Duration, set: i64) {
+fn sends(limit: Duration, set: u64) {
     let mut host = Host::new();
     let (stream, ..) = host.open(0, 1000);
     let start = 10_900;
@@ -75,10 +76,10 @@ fn sends(limit: Duration, set: i64) {
         set_limit(&mut host, &stream, limit);
     }
     host.net.tcp_mut(&stream).send(b"abc").unwrap();
-    host.net.poll(Instant::from_micros(start), &mut host.wire);
+    host.net.poll(Time::from_micros(start), &mut host.wire);
     assert_eq!(host.wire.tx.drain(..).count(), 1);
     if set > start {
-        host.net.poll(Instant::from_micros(set), &mut host.wire);
+        host.net.poll(Time::from_micros(set), &mut host.wire);
         set_limit(&mut host, &stream, limit);
     }
     ends_after(&mut host, &stream, start, set.max(start), limit);
@@ -107,10 +108,10 @@ fn a_dial_ends_after_a_limit_that_is_no_whole_number_of_milliseconds() {
 #[test]
 fn a_dial_without_a_limit_goes_on_for_three_minutes() {
     let mut host = Host::new();
-    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    host.net.poll(Time::from_micros(900), &mut host.wire);
     let stream = host.dial();
     for at in [900, 1_001_000, 3_002_000, 7_003_000, 180_000_000] {
-        host.net.poll(Instant::from_micros(at), &mut host.wire);
+        host.net.poll(Time::from_micros(at), &mut host.wire);
     }
     assert!(host.net.tcp(&stream).status().unwrap().is_open);
 }
@@ -125,23 +126,23 @@ fn a_limit_set_with_data_in_flight_runs_from_when_the_data_went() {
     sends(Duration::from_millis(1002), 500_300);
 }
 
-/// What the program reads back is its limit in whole milliseconds, rounded down. Setting that again changes nothing.
+/// What the program reads back is its limit in whole milliseconds, rounded up. Setting that again changes nothing.
 /// The dial ends at `ends`: TCP counts the limit rounded up and a millisecond more, from the millisecond the dial is
 /// in. A dial is over after three minutes, so none shows the end of the longest.
 #[test]
 fn a_limit_read_back_and_set_again_stays() {
     for (set, whole, ends) in [
         (0, 0, Some(1_000)),
-        (999, 0, Some(2_000)),
-        (1_000_000, 1_000_000, Some(1_001_000)),
-        (1_001_300, 1_001_000, Some(1_003_000)),
-        (u64::MAX, u64::MAX / 1000 * 1000, None),
+        (999, 1, Some(2_000)),
+        (1_000_000, 1_000, Some(1_001_000)),
+        (1_001_300, 1_002, Some(1_003_000)),
+        (u64::MAX, u64::MAX.div_ceil(1000), None),
     ] {
         if let Some(ends) = ends {
             assert_eq!(dials(Duration::from_micros(set)), ends, "{set} us set");
         }
         let mut host = Host::new();
-        host.net.poll(Instant::from_micros(900), &mut host.wire);
+        host.net.poll(Time::from_micros(900), &mut host.wire);
         let stream = host.dial();
         let mut limit = Duration::from_micros(set);
         for _ in 0..2 {
@@ -153,10 +154,10 @@ fn a_limit_read_back_and_set_again_stays() {
                 .unwrap()
                 .get_timeout()
                 .unwrap();
-            assert_eq!(limit, Duration::from_micros(whole), "{set} us set");
+            assert_eq!(limit, Duration::from_millis(whole), "{set} us set");
         }
         if set == 1_001_300 {
-            host.net.poll(Instant::from_micros(900), &mut host.wire);
+            host.net.poll(Time::from_micros(900), &mut host.wire);
             host.wire.tx.clear();
             ends_after(&mut host, &stream, 900, 900, limit);
         }
@@ -183,9 +184,9 @@ fn a_listeners_syn_ack_goes_on_for_three_minutes() {
 #[test]
 fn data_goes_on_for_three_minutes_after_the_dial() {
     let mut host = Host::new();
-    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    host.net.poll(Time::from_micros(900), &mut host.wire);
     let stream = host.dial();
-    host.net.poll(Instant::from_micros(900), &mut host.wire);
+    host.net.poll(Time::from_micros(900), &mut host.wire);
     let syn = host.wire.tx.remove(0);
     let port = u16::from_be_bytes([syn[20], syn[21]]);
     let nxt = u32::from_be_bytes([syn[24], syn[25], syn[26], syn[27]]).wrapping_add(1);
@@ -200,8 +201,8 @@ fn data_goes_on_for_three_minutes_after_the_dial() {
 /// The peer is heard last at `HEARD`. Keep-alives go `every` so often, but for the first no sooner than the
 /// retransmission timeout of a second after the one before, and each 900 us into a millisecond. Gives when the last
 /// one went and when the connection is over.
-const HEARD: i64 = 10_900;
-fn keeps_alive(every: Duration, limit: Option<Duration>) -> (i64, i64) {
+const HEARD: u64 = 10_900;
+fn keeps_alive(every: Duration, limit: Option<Duration>) -> (u64, u64) {
     let mut host = Host::new();
     let (stream, port, nxt) = host.open(0, 1000);
     host.wire.rx.push(peer(port, ISS + 1, nxt, ACK, 1000, b""));
@@ -216,7 +217,7 @@ fn keeps_alive(every: Duration, limit: Option<Duration>) -> (i64, i64) {
     host.net.tcp_mut(&stream).set_options(options).unwrap();
     poll(&mut host, HEARD);
     let mut last = HEARD;
-    let mut wait = every.total_micros() as i64;
+    let mut wait = every.as_micros() as u64;
     loop {
         let at = due(&mut host, last);
         let sent = poll(&mut host, at + 900);
@@ -239,7 +240,7 @@ fn keeps_alive(every: Duration, limit: Option<Duration>) -> (i64, i64) {
 fn keep_alives_wait_for_all_of_the_interval() {
     for every in [1_000, 1_002_000] {
         let (last, over) = keeps_alive(Duration::from_micros(every), None);
-        let end = last + every.max(1_000_000) as i64;
+        let end = last + every.max(1_000_000);
         assert!(
             (end..end + 2000).contains(&over),
             "over at {over}, not {end}"
@@ -253,7 +254,7 @@ fn keep_alives_wait_for_all_of_the_interval() {
 fn a_limit_with_keep_alives_ends_the_connection_when_all_of_it_has_passed() {
     for limit in [7_005_000, 7_005_700, 6_500_000] {
         let (last, over) = keeps_alive(Duration::from_secs(3), Some(Duration::from_micros(limit)));
-        let end = (HEARD + limit as i64).max(last + 1_000_000);
+        let end = (HEARD + limit).max(last + 1_000_000);
         assert!(
             (end..end + 2000).contains(&over),
             "over at {over}, not {end}"

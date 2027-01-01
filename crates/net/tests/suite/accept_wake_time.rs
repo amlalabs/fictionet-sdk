@@ -9,12 +9,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
@@ -44,12 +43,12 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         (!self.full).then_some(&mut self.frame[..])
     }
@@ -92,7 +91,7 @@ fn host(last: u8) -> Host {
     )
     .tcp_capacity(4)
     .udp_capacity(1)
-    .build(&mut link, Instant::from_millis(0))
+    .build(&mut link, Time::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(ip(last), 24).unwrap()])
         .unwrap();
@@ -110,14 +109,14 @@ fn host(last: u8) -> Host {
 type Arms = BTreeMap<&'static str, u64>;
 
 /// One life of a pair: every frame sent, with when and by whom.
-fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(i64, usize, Vec<u8>)> {
+fn life(seed: u64, sleeps: bool, arms: &mut Arms) -> Vec<(u64, usize, Vec<u8>)> {
     let mut program = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
     let mut loss = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x55);
     let mut hosts = [host(1), host(2)];
     let mut log = Vec::new();
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
-    for ms in 0..20_000i64 {
-        let now = Instant::from_millis(ms);
+    for ms in 0..20_000u64 {
+        let now = Time::from_millis(ms);
         let mut called = [ms == 0; 2];
         if ms < 8000 && program.below(40) == 0 {
             let who = program.below(2) as usize;
@@ -252,7 +251,7 @@ fn has_text_or_fin(frame: &[u8]) -> bool {
 /// segment.
 #[test]
 fn a_call_after_a_sleep_waits_from_the_next_poll() {
-    const LAST: i64 = 4000;
+    const LAST: u64 = 4000;
     for (left, wait) in [(300, 200), (0, 0)] {
         for (closes, sleep) in [0, 50, 100, 150, 199, 200, 500, 999, 1001, 1002, 5000]
             .into_iter()
@@ -262,7 +261,7 @@ fn a_call_after_a_sleep_waits_from_the_next_poll() {
             let mut sent = None;
             let called = LAST + sleep;
             for ms in 0..called + 2000 {
-                let now = Instant::from_millis(ms);
+                let now = Time::from_millis(ms);
                 for (who, h) in hosts.iter_mut().enumerate() {
                     if who == 0 && ms == called {
                         let send = h.net.tcp_mut(&h.streams[0]).send(&[7; 400]);
@@ -329,7 +328,7 @@ enum Refused {
 /// range 0.1 - 1.0 seconds").
 #[test]
 fn text_waits_from_a_poll_in_which_the_device_was_full() {
-    const LAST: i64 = 4000;
+    const LAST: u64 = 4000;
     let mut went = Vec::new();
     for (refused, in_place) in [
         Refused::Nothing,
@@ -344,7 +343,7 @@ fn text_waits_from_a_poll_in_which_the_device_was_full() {
         let mut hosts = [host(1), host(2)];
         let mut sent = None;
         for ms in 0..LAST + 7000 {
-            let now = Instant::from_millis(ms);
+            let now = Time::from_millis(ms);
             for (who, h) in hosts.iter_mut().enumerate() {
                 if who == 0 && ms == LAST {
                     let mut stream = h.net.tcp_mut(&h.streams[held]);
@@ -424,12 +423,12 @@ fn text_waits_from_a_poll_in_which_the_device_was_full() {
 /// sends what fits (RFC 9293 section 3.8.6.2.1).
 #[test]
 fn text_waits_from_a_syn_ack_that_comes_again() {
-    const LAST: i64 = 4000;
+    const LAST: u64 = 4000;
     let mut hosts = [host(1), host(2)];
     let mut syn_ack = None;
     let mut sent = None;
     for ms in 0..LAST + 7000 {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         for (who, h) in hosts.iter_mut().enumerate() {
             if who == 0 && ms == LAST {
                 let send = h.net.tcp_mut(&h.streams[0]).send(&[7; 400]);

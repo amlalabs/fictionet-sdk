@@ -3,12 +3,11 @@
 //! section 3.9.1.9, MUST-48), as in Linux: `tcp_v4_send_synack` and
 //! `tcp_v6_send_synack` take it from the listener's socket.
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::ListenEndpoint;
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener};
 
 use super::accept_wire::{ACK, SYN, Wire};
@@ -16,7 +15,7 @@ use super::memory::tcp_of;
 use super::reset_type_of_service::{address, packet, read};
 
 pub(super) const PORT: u16 = 5000;
-const NOW: Instant = Instant::from_millis(5000);
+const NOW: Time = Time::from_millis(5000);
 
 /// The type of service of every segment of the peer.
 const PEER: u8 = 0x20;
@@ -33,13 +32,13 @@ impl Host {
         let mut wire = Wire::new(Medium::Ip);
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .syn_cookies([7; 32])
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut wire, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(address(v6, 1), if v6 { 64 } else { 24 }).unwrap()])
             .unwrap();
         // An IPv6 address is the host's once its uniqueness test has ended.
         for ms in (0..5000).step_by(100) {
-            net.poll(Instant::from_millis(ms), &mut wire);
+            net.poll(Time::from_millis(ms), &mut wire);
         }
         wire.tx.clear();
         Self { v6, net, wire }

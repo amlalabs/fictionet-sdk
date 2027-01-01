@@ -138,7 +138,7 @@ impl Client<'_> {
 
     fn turn(&mut self) -> bool {
         self.port.write()
-            | self.port.engine.step(Time(0))
+            | self.port.engine.step(Time::ZERO)
             | self.event()
             | self.port.command()
             | self.ask()

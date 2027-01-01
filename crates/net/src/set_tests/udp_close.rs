@@ -17,9 +17,8 @@ use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
 use crate::socket::tcp::{TcpBuffers, TcpOptions};
 use crate::socket::udp::{UdpBuffers, UdpOptions};
-use crate::time::Instant;
 use crate::{Limits, Net, OwnedNet, Route, Secrets, UdpSocket};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_stack::sockets::{
     self, InvalidHandle, TcpMemory, UdpHandle, UdpMemory, UdpRecvError, UdpSendError, UdpTo,
 };
@@ -45,12 +44,12 @@ pub(super) struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -117,7 +116,7 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemo
     peer_port: Port,
     pub(super) peer_socket: UdpSocket,
     pub(super) family: Family,
-    now: i64,
+    now: u64,
     /// Every datagram the network under test sent: its source port and data.
     pub(super) sent: Vec<(u16, Vec<u8>)>,
 }
@@ -128,7 +127,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     pub(super) fn new(mut net: Net<TM, UM, LM, IM>, port: Port, family: Family) -> Self {
         let mut peer_port = Port::default();
         let mut peer = Net::builder(station(2), secrets(2))
-            .build(&mut peer_port, Instant::ZERO)
+            .build(&mut peer_port, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(address(family, 1), 24).unwrap()])
             .unwrap();
@@ -153,8 +152,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     /// Polls the network under test alone; its frames stay in its port.
     pub(super) fn poll(&mut self) {
         let before = self.port.tx.len();
-        self.net
-            .poll(Instant::from_millis(self.now), &mut self.port);
+        self.net.poll(Time::from_millis(self.now), &mut self.port);
         let sent = self.port.tx.iter().skip(before);
         let sent = sent.filter_map(|f| datagram(f));
         self.sent.extend(sent);
@@ -166,7 +164,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
             self.poll();
             self.peer_port.rx.append(&mut self.port.tx);
             self.peer
-                .poll(Instant::from_millis(self.now), &mut self.peer_port);
+                .poll(Time::from_millis(self.now), &mut self.peer_port);
             self.port.rx.append(&mut self.peer_port.tx);
             if self.port.rx.is_empty() {
                 return;
@@ -176,7 +174,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     }
 
     /// Runs both for `ms` milliseconds.
-    pub(super) fn run(&mut self, ms: i64) {
+    pub(super) fn run(&mut self, ms: u64) {
         let until = self.now + ms;
         while self.now < until {
             self.now += 10;
@@ -186,7 +184,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
 
     /// Runs the network under test alone for `ms` milliseconds: every frame
     /// it sends is lost.
-    fn run_alone(&mut self, ms: i64) {
+    fn run_alone(&mut self, ms: u64) {
         let until = self.now + ms;
         while self.now < until {
             self.now += 10;
@@ -248,7 +246,7 @@ macro_rules! on_each {
                 &mut crate::iface::HeapOf(std::alloc::Global),
                 (crate::iface::NoHeap, crate::iface::NoHeap),
                 &mut port,
-                crate::time::Instant::ZERO,
+                fictionet_core::Time::ZERO,
             )
             .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
@@ -260,7 +258,7 @@ macro_rules! on_each {
                 crate::set_tests::udp_close::secrets(1),
                 $limits,
             )
-            .build_in(&mut memory, &mut port, crate::time::Instant::ZERO)
+            .build_in(&mut memory, &mut port, fictionet_core::Time::ZERO)
             .unwrap();
             $rule(crate::set_tests::udp_close::World::new(net, port, family));
         }
@@ -289,7 +287,7 @@ fn closed_datagrams_go_at_the_next_poll<
     }
     w.net.close(s).unwrap();
     assert!(w.port.tx.is_empty(), "close sends nothing");
-    let now = Instant::from_millis(w.now);
+    let now = Time::from_millis(w.now);
     assert_eq!(w.net.poll_at(now), Some(now), "a poll is due");
     w.poll();
     assert_eq!(w.sent, named(PORT, &[b"one", b"two", b"three"]));
@@ -604,7 +602,7 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
             &mut HeapOf(Global),
             (NoHeap, NoHeap),
             &mut port,
-            Instant::ZERO,
+            Time::ZERO,
         )
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
@@ -615,7 +613,7 @@ fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
         net.bind_udp(68, UDP, UdpOptions::new()).err(),
         Some(BindError::Full)
     );
-    net.poll(Instant::ZERO, &mut port);
+    net.poll(Time::ZERO, &mut port);
     assert!(port.tx.iter().all(|f| datagram(f).is_none()));
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     net.close(s).unwrap();
@@ -629,7 +627,7 @@ fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
     let mut port = Port::default();
     let mut net = Net::builder(station(1), secrets(1))
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
@@ -644,7 +642,7 @@ fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
         Some(ConnectError::Unaddressable)
     );
     assert_eq!(net.udp_mut(&s).take_error(), Ok(None));
-    net.poll(Instant::ZERO, &mut port);
+    net.poll(Time::ZERO, &mut port);
     assert!(net.udp_mut(&s).take_error().unwrap().is_some());
     net.close(s).unwrap();
 }
@@ -655,7 +653,7 @@ fn a_refused_connect_leaves_the_datagrams_of_other_sockets() {
 fn a_refused_connect_tells_a_waiting_datagram_of_the_new_routes() {
     let mut port = Port::default();
     let mut net = Net::builder(station(1), secrets(1))
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(address(Family::V4, 1), 24).unwrap()])
         .unwrap();
@@ -664,7 +662,7 @@ fn a_refused_connect_tells_a_waiting_datagram_of_the_new_routes() {
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let far = Endpoint::new(Address::V4([192, 0, 2, 9]), PEER_PORT);
     net.udp_mut(&s).send_to(b"data", far).unwrap();
-    let now = Instant::from_millis(50);
+    let now = Time::from_millis(50);
     net.poll(now, &mut port);
     assert!(net.poll_at(now).is_some_and(|due| due > now));
     net.set_routes(&[by(3)]).unwrap();

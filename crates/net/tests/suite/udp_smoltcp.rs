@@ -31,7 +31,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::error::{BindError, UdpOptionsError, UdpRecvError, UdpSendError};
@@ -39,7 +39,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions, UdpStatus};
 use fictionet_net::socket::{LocalEndpoint, LocalPort};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
 
 use super::memory::{tcp_of, udp_of};
@@ -70,12 +69,12 @@ struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -117,7 +116,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-            .build(&mut wire, Instant::from_millis(0))
+            .build(&mut wire, Time::from_millis(0))
             .unwrap();
         let own: Vec<Cidr> = addresses
             .iter()
@@ -134,7 +133,7 @@ impl Host {
     }
 
     fn poll(&mut self) {
-        let _ = self.net.poll(Instant::from_millis(0), &mut self.wire);
+        let _ = self.net.poll(Time::from_millis(0), &mut self.wire);
     }
 
     /// A datagram from `REMOTE_END` to `destination`:`port` arrives.
@@ -497,19 +496,19 @@ fn test_closing() {
 /// (RFC 6298 section 2.1), counted from the poll that sent it.
 #[test]
 fn test_poll_at_is_the_next_deadline() {
-    use fictionet_net::time::Duration;
+    use core::time::Duration;
     let mut host = Host::new(&[LOCAL_ADDR], 1);
-    assert_eq!(host.net.poll_at(Instant::from_millis(0)), None);
+    assert_eq!(host.net.poll_at(Time::from_millis(0)), None);
     let _h = host
         .net
         .connect(REMOTE_END, 1234, TCP, TcpOptions::new())
         .unwrap();
-    let t = Instant::from_millis(5);
+    let t = Time::from_millis(5);
     assert_eq!(host.net.poll_at(t), Some(t));
     assert_eq!(host.net.poll_delay(t), Some(Duration::ZERO));
     let _ = host.net.poll(t, &mut host.wire);
     assert_eq!(host.sent().len(), 1);
-    assert_eq!(host.net.poll_at(t), Some(Instant::from_millis(1005)));
+    assert_eq!(host.net.poll_at(t), Some(Time::from_millis(1005)));
     assert_eq!(host.net.poll_delay(t), Some(Duration::from_millis(1000)));
 }
 

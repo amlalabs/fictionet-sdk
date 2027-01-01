@@ -82,11 +82,13 @@ struct Stepped {
 fn send(net: &mut Small, now: u64, port: usize, packets: Vec<Vec<u8>>) -> Stepped {
     let mut inputs = packets.into_iter();
     let mut notes = Vec::new();
-    let (accepted, wake) = net
-        .at(port)
-        .step(Time(now), &mut inputs, &mut |note: Dropped<Vec<u8>>| {
-            notes.push((note.packet, note.reason));
-        });
+    let (accepted, wake) =
+        net.at(port)
+            .step(Time::from_micros(now), &mut inputs, &mut |note: Dropped<
+                Vec<u8>,
+            >| {
+                notes.push((note.packet, note.reason));
+            });
     Stepped {
         accepted,
         wake,
@@ -278,7 +280,7 @@ fn an_overdue_packet_asks_for_a_step_now() {
     assert_eq!(wake(&mut net, 30), Some(30));
     // An earlier time does not move the clock back.
     assert_eq!(wake(&mut net, 3), Some(30));
-    assert_eq!(net.now(), Time(30));
+    assert_eq!(net.now(), Time::from_micros(30));
 }
 
 #[test]
@@ -314,18 +316,23 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
         let mut packet = sample();
         packet[12] = ordinal as u8;
         let mut inputs = vec![packet.clone()].into_iter();
-        let (accepted, _) = net
-            .at(source)
-            .step(Time(now), &mut inputs, &mut |_: Dropped<Vec<u8>>| {
-                panic!("nothing is dropped")
-            });
+        let (accepted, _) =
+            net.at(source)
+                .step(
+                    Time::from_micros(now),
+                    &mut inputs,
+                    &mut |_: Dropped<Vec<u8>>| panic!("nothing is dropped"),
+                );
         assert!(accepted);
         expected.push((now + delays[source], ordinal, source, packet));
     }
     expected.sort();
     let mut inputs = Vec::<Vec<u8>>::new().into_iter();
-    net.at(0)
-        .step(Time(now + 40), &mut inputs, &mut |_: Dropped<Vec<u8>>| {});
+    net.at(0).step(
+        Time::from_micros(now + 40),
+        &mut inputs,
+        &mut |_: Dropped<Vec<u8>>| {},
+    );
     for (_, ordinal, source, packet) in expected {
         assert_eq!(
             net.at(0).delivery(),

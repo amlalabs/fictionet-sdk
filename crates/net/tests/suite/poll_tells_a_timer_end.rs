@@ -3,15 +3,16 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, peer};
+use core::time::Duration;
+use fictionet_core::Time;
 use fictionet_net::PollResult;
 use fictionet_net::TcpStream;
 use fictionet_net::socket::tcp::State;
-use fictionet_net::time::{Duration, Instant};
 
 /// Polls each time `poll_at` asks, at least a millisecond on, until the socket reads `Closed`.
 /// Gives every poll that answered `None` although the socket's state changed in it.
-fn polls_that_hid_a_change(host: &mut Host, stream: &TcpStream, from: i64) -> Vec<String> {
-    let mut at = Instant::from_millis(from);
+fn polls_that_hid_a_change(host: &mut Host, stream: &TcpStream, from: u64) -> Vec<String> {
+    let mut at = Time::from_millis(from);
     let mut state = host.net.tcp(stream).status().unwrap().state;
     let mut faults = Vec::new();
     for _ in 0..10_000 {

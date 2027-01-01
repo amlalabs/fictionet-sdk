@@ -1,7 +1,7 @@
 //! What a new network holds, on a heap that makes no table larger and on
 //! memory it is lent: as many free sockets as was asked.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{BindError, ListenError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
@@ -9,7 +9,6 @@ use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -78,14 +77,14 @@ fn a_built_network_has_every_socket_of_its_limits_free() {
         .tcp_capacity(3)
         .udp_capacity(2)
         .allocator(&heap)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     heap.keep_tables();
     every_socket_is_free(&mut owned);
 
     let mut memory = super::memory::octets_for(&LIMITS);
     let mut lent = Net::builder_in(HardwareAddress::Ip, secrets(), LIMITS)
-        .build_in(&mut memory, &mut device, Instant::ZERO)
+        .build_in(&mut memory, &mut device, Time::ZERO)
         .unwrap();
     every_socket_is_free(&mut lent);
 }

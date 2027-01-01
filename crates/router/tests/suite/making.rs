@@ -129,7 +129,7 @@ impl Device for Either {
         }
     }
 
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         match self {
             Self::Once(packet) => packet.as_deref(),
             Self::Wire(wire) => wire.receive(now),
@@ -143,7 +143,7 @@ impl Device for Either {
         }
     }
 
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         match self {
             Self::Once(_) => None,
             Self::Wire(wire) => wire.transmit(now, len),

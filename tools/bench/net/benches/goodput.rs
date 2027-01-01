@@ -868,7 +868,7 @@ macro_rules! dev {
                 caps
             }
 
-            fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+            fn receive(&mut self, _: Time) -> Option<&[u8]> {
                 self.held = self.ports.borrow_mut().ready[self.side].pop_front()?;
                 Some(&self.held)
             }
@@ -878,7 +878,7 @@ macro_rules! dev {
                 self.ports.borrow_mut().pool.push(packet);
             }
 
-            fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+            fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
                 let mut packet = self.ports.borrow_mut().pool.pop().unwrap_or_default();
                 packet.clear();
                 packet.resize(len, 0);
@@ -1080,10 +1080,10 @@ mod ours {
     use fictionet_bench_support::Counter;
 
     use super::support::SECRETS;
+    use fictionet_core::Time;
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::address::HardwareAddress;
     use fictionet_net::socket::tcp;
-    use fictionet_net::time::Instant;
     use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
     dev!(fictionet_net);
@@ -1096,7 +1096,7 @@ mod ours {
     fn net(device: &mut Dev, last: u8, n: usize) -> OwnedNet {
         let mut net = Net::builder(HardwareAddress::Ip, SECRETS)
             .tcp_capacity(n)
-            .build(device, Instant::from_millis(0))
+            .build(device, Time::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
@@ -1151,7 +1151,7 @@ mod ours {
         let mut now: u64 = 0;
         let mut nudges = 0u64;
         loop {
-            let t = Instant::from_micros((now / 1000) as i64);
+            let t = Time::from_micros(now / 1000);
             let mut progress = link.deliver(&shared, now);
             let mut fresh = [(0usize, 0usize); 2];
             start(counter);
@@ -1206,7 +1206,7 @@ mod ours {
             }
             let mut next = link.next_arrival().unwrap_or(u64::MAX);
             for wake in [wake_a, wake_b].into_iter().flatten() {
-                let at = wake.total_micros().max(0) as u64 * 1000;
+                let at = wake.as_micros() * 1000;
                 next = next.min(at);
             }
             assert!(

@@ -4,8 +4,8 @@
 //! before every poll must not hold back the first SYN,ACK on a device that
 //! takes one frame a poll.
 
+use fictionet_core::Time;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 
 use super::accept_wire::{ACK, RST, SYN};
 use super::cookie_type_of_service::{Host, PORT};
@@ -42,7 +42,7 @@ fn a_first_syn_ack_goes_among_resets_between_its_sockets() {
     for ms in [5000, 5010] {
         host.wire.rx.push(from_peer([2, number], ACK));
         host.wire.room = 1;
-        host.net.poll(Instant::from_millis(ms), &mut host.wire);
+        host.net.poll(Time::from_millis(ms), &mut host.wire);
         sent.append(&mut host.wire.tx);
     }
     assert!(sent.iter().any(|packet| flags(packet) == SYN | ACK));

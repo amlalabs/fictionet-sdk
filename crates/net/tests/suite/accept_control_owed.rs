@@ -7,10 +7,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 struct Rng(u64);
@@ -38,12 +37,12 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             return None;
         }
@@ -91,7 +90,7 @@ fn network(medium: Medium) -> (Link, OwnedNet) {
     let mut net = Net::builder(hardware, super::secrets_of(7, 7))
         .tcp_capacity(1)
         .udp_capacity(1)
-        .build(&mut link, Instant::from_millis(0))
+        .build(&mut link, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
@@ -259,7 +258,7 @@ fn run(kinds: &[u64], crowd: bool, arms: &mut Arms) {
         let (mut sent4, mut sent6) = (Vec::new(), Vec::new());
         let mut now = 1000u64;
         let mut id = 0u16;
-        net.poll(Instant::from_millis(now as i64), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         link.tx.borrow_mut().clear();
         for _ in 0..60 {
             now += rng.below(3) * rng.below(if seed % 2 == 0 { 700 } else { 60 });
@@ -304,7 +303,7 @@ fn run(kinds: &[u64], crowd: bool, arms: &mut Arms) {
                 usize::MAX
             };
             let room = link.room;
-            net.poll(Instant::from_millis(now as i64), &mut link);
+            net.poll(Time::from_millis(now), &mut link);
             let given: Vec<Owed> = link.tx.borrow_mut().drain(..).map(|p| read(&p)).collect();
             let expected: Vec<Owed> = owed.iter().copied().take(room).collect();
             assert_eq!(
@@ -312,12 +311,12 @@ fn run(kinds: &[u64], crowd: bool, arms: &mut Arms) {
                 "seed {seed} now {now}: messages sent (left), owed (right); quiet with a reason: {quiet:?}"
             );
             owed.drain(..given.len());
-            let due = net.poll_at(Instant::from_millis(now as i64));
+            let due = net.poll_at(Time::from_millis(now));
             if owed.is_empty() {
                 hit(arms, "all sent");
             } else {
                 hit(arms, "kept, device full");
-                assert_eq!(due, Some(Instant::from_millis(now as i64)));
+                assert_eq!(due, Some(Time::from_millis(now)));
             }
         }
     }
@@ -337,7 +336,7 @@ fn control_errors_over_ipv4_with_a_full_ring() {
 fn control_errors_not_sent_do_not_count() {
     for (request, refused, error) in [(1, 3, (6, 1, 4, 99)), (0, 2, (4, 3, 3, 99))] {
         let (mut link, mut net) = network(Medium::Ip);
-        let at = Instant::from_millis(1000);
+        let at = Time::from_millis(1000);
         net.poll(at, &mut link);
         link.tx.borrow_mut().clear();
         link.room = 0;

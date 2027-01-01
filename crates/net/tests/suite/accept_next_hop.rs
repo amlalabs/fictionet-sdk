@@ -3,12 +3,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
@@ -29,13 +28,13 @@ fn local(a: [u8; 4]) -> bool {
 }
 
 /// A destination, its prefix length, the next hop, and the time in ms at which it ends.
-type Path = ([u8; 4], u8, [u8; 4], Option<i64>);
+type Path = ([u8; 4], u8, [u8; 4], Option<u64>);
 
 struct Given {
     own: Vec<([u8; 4], u8)>,
     routes: Vec<Path>,
     /// The IPv4 frames that came, each with its time in ms.
-    came: Vec<(i64, Vec<u8>)>,
+    came: Vec<(u64, Vec<u8>)>,
 }
 
 /// The ICMP message in `f` answers the packet in `came`: `StackAccept.RepliesTo`.
@@ -69,12 +68,12 @@ fn broadcast(own: &[([u8; 4], u8)], a: [u8; 4]) -> bool {
 
 impl Given {
     /// The next hops the RFC allows for a packet, and none when there is no way.
-    fn hops(&self, from: [u8; 4], to: [u8; 4], now: i64) -> Vec<[u8; 4]> {
+    fn hops(&self, from: [u8; 4], to: [u8; 4], now: u64) -> Vec<[u8; 4]> {
         if local(from) || local(to) || self.own.iter().any(|&(c, p)| c == from && shares(c, to, p))
         {
             return vec![to];
         }
-        let lead = |r: &&([u8; 4], u8, [u8; 4], Option<i64>)| {
+        let lead = |r: &&([u8; 4], u8, [u8; 4], Option<u64>)| {
             r.3.is_none_or(|t| now <= t) && shares(r.0, to, r.1)
         };
         let most = self.routes.iter().filter(lead).map(|r| r.1).max();
@@ -86,7 +85,7 @@ impl Given {
         best.map(|r| r.2).collect()
     }
 
-    fn right(&self, frame: &[u8], now: i64) -> bool {
+    fn right(&self, frame: &[u8], now: u64) -> bool {
         let at = |i: usize| <[u8; 4]>::try_from(&frame[i..i + 4]).unwrap();
         let (from, to) = (at(26), at(30));
         if broadcast(&self.own, to) {
@@ -98,7 +97,7 @@ impl Given {
         let goes = |t| self.hops(from, to, t).iter().any(|&h| frame[..6] == mac(h));
         // An ICMP message goes to the hop it was made with, also when the route expired while it waited, but it was
         // not made before the frame that it answers came. What leads changes only where a route expires.
-        let made_since = |from: i64| {
+        let made_since = |from: u64| {
             let mut ends = self.routes.iter().filter_map(|r| r.3);
             ends.any(|t| from <= t && t <= now && goes(t))
         };
@@ -125,7 +124,7 @@ fn network(wire: &mut Wire) -> OwnedNet {
         .neighbors(8)
         .tcp_capacity(4)
         .udp_capacity(4)
-        .build(wire, Instant::ZERO)
+        .build(wire, Time::ZERO)
         .unwrap()
 }
 
@@ -150,7 +149,7 @@ fn accept_next_hop_of_one_datagram() {
     net.udp_mut(&socket)
         .send_to(b"abc", Endpoint::new(v4([198, 51, 100, 5]), 53))
         .unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     println!("{:?}", wire.tx);
     assert_eq!(wire.tx.len(), 1);
     assert_eq!(wire.tx[0][..6], [2, 0, 0, 0, 0, 7]);
@@ -168,7 +167,7 @@ fn accept_next_hop_of_the_link_local_broadcast() {
     net.udp_mut(&socket)
         .send_to(b"four", Endpoint::new(v4([169, 254, 255, 255]), 53))
         .unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     println!("{:?}", wire.tx);
     assert_eq!(wire.tx.len(), 1);
     assert_eq!(wire.tx[0][..6], [255; 6]);
@@ -204,8 +203,8 @@ fn accept_next_hop_of_every_frame() {
     let mut seen = [0; 6];
     let mut waited = 0;
     let mut wrong = Vec::new();
-    for t in 0..40_000i64 {
-        let now = Instant::from_millis(t);
+    for t in 0..40_000u64 {
+        let now = Time::from_millis(t);
         match draw(60) {
             0 => {
                 let mut own = vec![(places(draw(3), 1 + draw(2) as u8), [16, 24, 30][draw(3)])];
@@ -230,7 +229,7 @@ fn accept_next_hop_of_every_frame() {
                             ([20, 1, 0, 0], 24),
                             ([30, 0, 0, 4], 30),
                         ][draw(5)];
-                        let expires = (draw(3) == 0).then(|| t + draw(200) as i64);
+                        let expires = (draw(3) == 0).then(|| t + draw(200) as u64);
                         (to, prefix, places(draw(3), 5 + draw(4) as u8), expires)
                     })
                     .collect();
@@ -239,7 +238,7 @@ fn accept_next_hop_of_every_frame() {
                     .map(|&(to, p, via, expires)| Route {
                         cidr: Cidr::new(v4(to), p).unwrap(),
                         via_router: v4(via),
-                        expires_at: expires.map(Instant::from_millis),
+                        expires_at: expires.map(Time::from_millis),
                     })
                     .collect();
                 net.set_routes(&list).unwrap();
@@ -460,13 +459,13 @@ fn accept_next_hop_answers_the_packet_that_came() {
     for (n, (came, cause, late)) in cases.iter().enumerate() {
         let (mut wire, mut net) = beside_a_peer();
         wire.rx.extend(came.iter().cloned());
-        net.poll(Instant::ZERO, &mut wire);
+        net.poll(Time::ZERO, &mut wire);
         if *late {
-            let ends = net.reassembly_timeout().total_millis() as i64;
-            net.poll(Instant::from_millis(ends - 1), &mut wire);
+            let ends = net.reassembly_timeout().as_millis() as u64;
+            net.poll(Time::from_millis(ends - 1), &mut wire);
             assert!(wire.tx.is_empty(), "case {n}: {:?}", wire.tx);
             learn_the_peer(&mut net);
-            net.poll(Instant::from_millis(ends), &mut wire);
+            net.poll(Time::from_millis(ends), &mut wire);
         }
         println!("case {n}: {:?}", wire.tx);
         assert_eq!(wire.tx.len(), 1, "case {n}");
@@ -495,6 +494,6 @@ fn accept_next_hop_answers_the_packet_that_came() {
         piece(11, 1, &[], 0, true, &other[..16]),
         piece(11, 1, &[], 16, false, &echo[16..]),
     ]);
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert!(wire.tx.is_empty(), "{:?}", wire.tx);
 }

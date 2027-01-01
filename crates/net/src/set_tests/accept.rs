@@ -7,8 +7,8 @@ use fictionet_stack::sockets::{OpenError, RecvError, TcpHandle};
 use super::rows::{FixedNet, Port, TCP, net, settle};
 use crate::socket::LocalPort;
 use crate::socket::tcp::{State, TcpOptions};
-use crate::time::{Duration, Instant};
-use fictionet_core::{Address, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Endpoint, Time};
 
 #[test]
 fn a_closed_row_with_unread_octets_is_handed_over() {
@@ -54,7 +54,7 @@ fn a_row_whose_idle_connection_timed_out_with_nothing_unread_listens_again() {
     let mut ms = 1;
     loop {
         ms += 250;
-        nb.poll(Instant::from_millis(ms), &mut pb);
+        nb.poll(Time::from_millis(ms), &mut pb);
         pb.tx.clear();
         let (_, sb) = nb.split();
         let state = sb.tcp().status(row).unwrap().state;
@@ -98,9 +98,9 @@ fn a_listeners_row_reads_once_a_handshake_began() {
     let _client = na
         .connect(remote, LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    na.poll(Instant::from_millis(1), &mut pa);
+    na.poll(Time::from_millis(1), &mut pa);
     pb.rx.append(&mut pa.tx);
-    nb.poll(Instant::from_millis(1), &mut pb);
+    nb.poll(Time::from_millis(1), &mut pb);
     let (_, sb) = nb.split();
     assert_eq!(sb.tcp().status(row).unwrap().state, State::SynReceived);
     // RFC 9293 section 3.10.3: "Queue for processing after entering

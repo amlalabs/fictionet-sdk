@@ -6,8 +6,8 @@ pub mod fixed_pipe {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use fictionet_core::Time;
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-    use fictionet_net::time::Instant;
 
     const FRAME_CAP: usize = 1536;
     const RING_CAP: usize = 32;
@@ -81,14 +81,14 @@ pub mod fixed_pipe {
     }
 
     impl Device for FixedPipe {
-        fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        fn receive(&mut self, _: Time) -> Option<&[u8]> {
             let n = self.rx.borrow_mut().pop_into(&mut self.scratch)?;
             Some(&self.scratch[..n])
         }
 
         fn release(&mut self) {}
 
-        fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
             let buf = &mut self.scratch[..len];
             buf.fill(0);
             self.tx_len = len;

@@ -7,14 +7,13 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use super::allocator::{FullNet, build_full};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream};
 
 const TCP: TcpBuffers = super::memory::tcp_of(65535);
@@ -30,12 +29,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -83,7 +82,7 @@ struct World {
     db: Pipe,
     client: Option<TcpStream>,
     server: TcpStream,
-    now: i64,
+    now: u64,
 }
 
 impl World {
@@ -113,7 +112,7 @@ impl World {
         let client = a
             .connect(server_end(), 10000, TCP, TcpOptions::new().ack_delay(None))
             .unwrap();
-        let now = Instant::from_millis(0);
+        let now = Time::from_millis(0);
         let mut server = None;
         for _ in 0..4 {
             settle(&mut a, &mut da, &mut b, &mut db, now);
@@ -135,12 +134,12 @@ impl World {
     }
 
     fn settle(&mut self) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         settle(&mut self.a, &mut self.da, &mut self.b, &mut self.db, now);
     }
 }
 
-fn settle(a: &mut FullNet, da: &mut Pipe, b: &mut FullNet, db: &mut Pipe, now: Instant) {
+fn settle(a: &mut FullNet, da: &mut Pipe, b: &mut FullNet, db: &mut Pipe, now: Time) {
     for _ in 0..100 {
         a.poll(now, da);
         b.poll(now, db);

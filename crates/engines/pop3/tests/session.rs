@@ -8,7 +8,7 @@ use fictionet_interface_byte_stream::ReceiveEnd;
 
 fn give(s: &mut Pop3, bytes: &[u8]) {
     s.take_below(
-        Time(1),
+        Time::from_micros(1),
         Read::Data {
             span: Octets::new(bytes.to_vec()),
         },
@@ -23,7 +23,7 @@ fn drain(s: &mut Pop3) -> Vec<u8> {
     out
 }
 fn send(s: &mut Pop3, cmd: Command) {
-    s.take_above(Time(1), cmd).unwrap();
+    s.take_above(Time::from_micros(1), cmd).unwrap();
 }
 fn config() -> Config {
     Config {
@@ -32,7 +32,7 @@ fn config() -> Config {
     }
 }
 fn server() -> Pop3 {
-    let mut s = Pop3::new(Time(0), Role::Server, config()).unwrap();
+    let mut s = Pop3::new(Time::ZERO, Role::Server, config()).unwrap();
     assert!(drain(&mut s).starts_with(b"+OK"));
     s
 }
@@ -79,8 +79,8 @@ fn listing_and_reset_preserve_original_numbers() {
         b"+OK Reset\r\n",
         b"+OK 2 320\r\n",
     ] {
-        assert_eq!(s.wake(), Some(Time(0)));
-        assert!(s.step(Time(2)));
+        assert_eq!(s.wake(), Some(Time::ZERO));
+        assert!(s.step(Time::from_micros(2)));
         assert_eq!(drain(&mut s), wanted);
     }
 }
@@ -96,9 +96,9 @@ fn only_quit_in_transaction_commits_and_clones_diverge() {
     for p in [&mut s, &mut copy] {
         give(p, b"LE 2\r\n");
         assert_eq!(drain(p), b"+OK Marked for deletion\r\n");
-        assert_eq!(p.wake(), Some(Time(600_000_001)));
+        assert_eq!(p.wake(), Some(Time::from_micros(600_000_001)));
     }
-    s.take_below(Time(3), Read::Ended(ReceiveEnd::Truncated))
+    s.take_below(Time::from_micros(3), Read::Ended(ReceiveEnd::Truncated))
         .unwrap();
     assert!(matches!(s.give_above(), Some(Event::Closed)));
     assert!(s.give_above().is_none());
@@ -116,7 +116,7 @@ fn only_quit_in_transaction_commits_and_clones_diverge() {
 
 #[test]
 fn stls_discards_buffered_commands_and_partial_authentication() {
-    let mut s = Pop3::new(Time(0), Role::Server, Config::default()).unwrap();
+    let mut s = Pop3::new(Time::ZERO, Role::Server, Config::default()).unwrap();
     drain(&mut s);
     give(&mut s, b"CAPA\r\n");
     let caps = String::from_utf8(drain(&mut s)).unwrap();
@@ -130,7 +130,7 @@ fn stls_discards_buffered_commands_and_partial_authentication() {
     assert!(drain(&mut s).starts_with(b"+OK"));
     assert!(matches!(s.give_above(), Some(Event::StartTls)));
     send(&mut s, Command::Tls(true));
-    assert!(!s.step(Time(3)));
+    assert!(!s.step(Time::from_micros(3)));
     give(&mut s, b"PASS bad\r\n");
     assert!(drain(&mut s).starts_with(b"-ERR"));
     assert!(s.give_above().is_none());
@@ -161,7 +161,7 @@ fn sasl_initial_and_solicited_responses_and_cancellation() {
 
 #[test]
 fn pop_client_receives_a_split_dot_and_preserves_binary_octets() {
-    let mut c = Pop3::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Pop3::new(Time::ZERO, Role::Client, config()).unwrap();
     give(&mut c, b"+OK ready\r\n");
     c.give_above();
     for cmd in [Request::User("u".into()), Request::Pass("p".into())] {
@@ -185,7 +185,7 @@ fn pop_client_receives_a_split_dot_and_preserves_binary_octets() {
 
 #[test]
 fn client_refuses_cleartext_and_forgets_pre_tls_capabilities() {
-    let mut c = Pop3::new(Time(0), Role::Client, Config::default()).unwrap();
+    let mut c = Pop3::new(Time::ZERO, Role::Client, Config::default()).unwrap();
     give(&mut c, b"+OK ready\r\n");
     c.give_above();
     send(&mut c, Command::Send(Request::Capa));
@@ -198,7 +198,9 @@ fn client_refuses_cleartext_and_forgets_pre_tls_capabilities() {
         Request::Auth("PLAIN".into(), None),
     ] {
         assert_eq!(
-            c.take_above(Time(1), Command::Send(r)).unwrap_err().0,
+            c.take_above(Time::from_micros(1), Command::Send(r))
+                .unwrap_err()
+                .0,
             Error::State
         );
     }
@@ -208,7 +210,7 @@ fn client_refuses_cleartext_and_forgets_pre_tls_capabilities() {
     assert!(matches!(c.give_above(), Some(Event::Reply(..))));
     assert!(matches!(c.give_above(), Some(Event::StartTls)));
     send(&mut c, Command::Tls(true));
-    assert!(!c.step(Time(1)));
+    assert!(!c.step(Time::from_micros(1)));
     assert_eq!(c.capabilities(), [] as [String; 0]);
 }
 
@@ -229,7 +231,7 @@ fn malformed_message_cannot_inject_a_second_reply() {
     give(&mut s, b"RETR 1\r\n");
     assert!(matches!(s.give_above(), Some(Event::Retrieve(1, None))));
     let (_, refused) = s
-        .take_above(Time(1), Command::Message(bad.to_vec()))
+        .take_above(Time::from_micros(1), Command::Message(bad.to_vec()))
         .unwrap_err();
     assert!(matches!(*refused, Command::Message(bytes) if bytes == bad));
     assert!(s.give_below().is_none());
@@ -245,14 +247,14 @@ fn timeout_discards_deletion_marks() {
     open(&mut s);
     give(&mut s, b"DELE 1\r\n");
     drain(&mut s);
-    assert!(s.step(Time(600_000_001)));
+    assert!(s.step(Time::from_micros(600_000_001)));
     assert!(matches!(s.give_above(), Some(Event::Closed)));
     assert!(matches!(s.give_below(), Some(Write::Close)));
 }
 
 #[test]
 fn long_auth_initial_response_waits_for_an_empty_challenge() {
-    let mut c = Pop3::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Pop3::new(Time::ZERO, Role::Client, config()).unwrap();
     give(&mut c, b"+OK ready\r\n");
     c.give_above();
     send(&mut c, Command::Send(Request::Capa));
@@ -310,7 +312,7 @@ fn the_update_after_retrieving_and_deleting_two_messages() {
 fn the_client_stops_at_a_header_overflow_before_the_dot() {
     let mut cfg = config();
     cfg.limits.headers = 6;
-    let mut c = Pop3::new(Time(0), Role::Client, cfg).unwrap();
+    let mut c = Pop3::new(Time::ZERO, Role::Client, cfg).unwrap();
     give(&mut c, b"+OK ready\r\n");
     c.give_above();
     for cmd in [
@@ -327,5 +329,5 @@ fn the_client_stops_at_a_header_overflow_before_the_dot() {
     give(&mut c, b"+OK mail\r\nX: x\r\n\r\n.\r\n+OK extra\r\n");
     assert!(matches!(c.give_above(), Some(Event::Closed)));
     assert_eq!(c.state(), State::Closed);
-    assert!(!c.step(Time(1)));
+    assert!(!c.step(Time::from_micros(1)));
 }

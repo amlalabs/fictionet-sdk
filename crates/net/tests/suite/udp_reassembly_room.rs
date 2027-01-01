@@ -2,12 +2,11 @@
 //! has places to reassemble in: the one whose first fragment came earliest is
 //! given up for a new one, and the others can still complete.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 
 const UDP: UdpBuffers = super::memory::udp_of(4, 8192);
 
@@ -19,14 +18,14 @@ struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.waiting.take()?;
         Some(&self.frame)
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -118,13 +117,13 @@ fn half6(id: u8, last: bool) -> Vec<u8> {
 
 /// The datagrams the socket reads when the first halves of datagrams 1 to 6
 /// come, `step_us` apart, and then the last half of 5.
-fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
+fn read_after_six(six: bool, step_us: u64) -> Vec<Vec<u8>> {
     let mut wire = Wire {
         waiting: None,
         frame: Vec::new(),
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     let cidr = if six {
         Cidr::new(
@@ -147,7 +146,7 @@ fn read_after_six(six: bool, step_us: i64) -> Vec<Vec<u8>> {
     let packets = (1..=6).map(|id| make(id, false)).chain([make(5, true)]);
     for (n, packet) in packets.enumerate() {
         wire.waiting = Some(packet);
-        let _ = net.poll(Instant::from_micros(1_000 + step_us * n as i64), &mut wire);
+        let _ = net.poll(Time::from_micros(1_000 + step_us * n as u64), &mut wire);
         assert!(wire.waiting.is_none(), "packet {n} was taken");
     }
     let mut read = Vec::new();

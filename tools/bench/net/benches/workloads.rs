@@ -429,7 +429,7 @@ mod ours {
         let mut net = Net::builder(hardware, SECRETS)
             .tcp_capacity(1)
             .udp_capacity(1)
-            .build(device, Instant::from_millis(0))
+            .build(device, Time::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
@@ -488,7 +488,7 @@ mod ours {
         server: Option<TcpStream>,
         ua: UdpSocket,
         ub: UdpSocket,
-        now: i64,
+        now: u64,
         port: u16,
         tx_buf: Vec<u8>,
         reply_buf: Vec<u8>,
@@ -544,7 +544,7 @@ mod ours {
         }
 
         fn poll_until_quiet(&mut self) {
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             loop {
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
@@ -563,7 +563,7 @@ mod ours {
             self.now += 1;
             let mut sent = 0;
             let mut recv = 0;
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             while recv < total {
                 if sent < total {
                     send(&mut self.a, client, &self.tx_buf, &mut sent, total);
@@ -584,7 +584,7 @@ mod ours {
                 panic!("connected")
             };
             self.now += 1;
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             assert_eq!(
                 self.a.tcp_mut(client).send(&self.tx_buf[..len]).unwrap(),
                 len
@@ -647,7 +647,7 @@ mod ours {
                 )
                 .unwrap();
 
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let mut server = None;
             while server.is_none() || !self.a.tcp(&client).status().unwrap().may_send {
                 self.a.poll(now, &mut self.da);
@@ -732,7 +732,7 @@ mod ours {
                 panic!("connected")
             };
             self.now += 1;
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let mut sent = 0;
             let mut recv = 0;
             while recv < total {
@@ -764,7 +764,7 @@ mod ours {
             let mut recv = 0;
             let mut dropped = false;
             while recv < total {
-                let now = Instant::from_millis(self.now);
+                let now = Time::from_millis(self.now);
                 if sent < total {
                     send(&mut self.a, client, &self.tx_buf, &mut sent, total);
                 }

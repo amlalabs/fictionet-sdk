@@ -5,14 +5,13 @@
 //! send by itself too.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(16384).send_bytes(16384);
@@ -27,7 +26,7 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.waiting.is_empty() {
             return None;
         }
@@ -35,7 +34,7 @@ impl Device for Link {
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -125,7 +124,7 @@ fn host(v6: bool, last: u8, link: &mut Link) -> OwnedNet {
     )
     .tcp_capacity(3)
     .udp_capacity(3)
-    .build(link, Instant::ZERO)
+    .build(link, Time::ZERO)
     .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])
@@ -202,7 +201,7 @@ fn a_unit_without_a_route_is_refused_and_the_other_goes() {
                 let mut link = Link::default();
                 let mut net = host(v6, 1, &mut link);
                 for ms in 0..10 {
-                    net.poll(Instant::from_millis(ms), &mut link);
+                    net.poll(Time::from_millis(ms), &mut link);
                 }
                 net.set_routes(&[gateway(v6)]).unwrap();
                 let near_to = Endpoint::new(on_link(v6, 2), NEAR_PORT);
@@ -216,7 +215,7 @@ fn a_unit_without_a_route_is_refused_and_the_other_goes() {
                 };
                 net.set_routes(&[]).unwrap();
                 units(&mut link);
-                net.poll(Instant::from_millis(10), &mut link);
+                net.poll(Time::from_millis(10), &mut link);
 
                 let sent = units(&mut link);
                 assert_eq!(sent.len(), 1, "{case}: {sent:?}");
@@ -230,7 +229,7 @@ fn a_unit_without_a_route_is_refused_and_the_other_goes() {
                 // went is only sent again.
                 net.set_routes(&[gateway(v6)]).unwrap();
                 for ms in 11..1500 {
-                    net.poll(Instant::from_millis(ms), &mut link);
+                    net.poll(Time::from_millis(ms), &mut link);
                 }
                 let later = units(&mut link);
                 let (to_far, to_near): (Vec<_>, Vec<_>) =
@@ -295,11 +294,11 @@ fn too_big(v6: bool, packet: &[u8], mtu: u16) -> Vec<u8> {
 }
 
 /// Runs both hosts on a link that loses nothing.
-fn exchange(a: &mut (OwnedNet, Link), b: &mut (OwnedNet, Link), now: &mut i64) {
+fn exchange(a: &mut (OwnedNet, Link), b: &mut (OwnedNet, Link), now: &mut u64) {
     for _ in 0..100 {
-        a.0.poll(Instant::from_millis(*now), &mut a.1);
+        a.0.poll(Time::from_millis(*now), &mut a.1);
         b.1.waiting.append(&mut a.1.sent);
-        b.0.poll(Instant::from_millis(*now), &mut b.1);
+        b.0.poll(Time::from_millis(*now), &mut b.1);
         a.1.waiting.append(&mut b.1.sent);
         *now += 10;
     }
@@ -327,7 +326,7 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
         let probe = a.0.bind_udp(2000, UDP, UdpOptions::new()).unwrap();
         let to = Endpoint::new(on_link(v6, 2), 2001);
         a.0.udp_mut(&probe).send_to(&[7; 1400], to).unwrap();
-        a.0.poll(Instant::from_millis(now), &mut a.1);
+        a.0.poll(Time::from_millis(now), &mut a.1);
         let probed = a.1.sent.pop().expect("the long datagram");
         a.1.waiting.push(too_big(v6, &probed, MTU));
 
@@ -335,7 +334,7 @@ fn a_segment_too_long_for_its_path_is_cut_and_the_other_unit_goes() {
         assert_eq!(a.0.tcp_mut(&stream).send(&data), Ok(data.len()));
         let other = Endpoint::new(on_link(v6, 3), FAR_PORT);
         let socket = queue(&mut a.0, false, other);
-        a.0.poll(Instant::from_millis(now), &mut a.1);
+        a.0.poll(Time::from_millis(now), &mut a.1);
         let packets = a.1.sent.clone();
         let sent = units(&mut a.1);
         let (datagrams, segments): (Vec<_>, Vec<_>) = sent.iter().partition(|u| u.protocol == 17);

@@ -32,7 +32,7 @@ fn main() {
 fn net(device: &mut Pipe, last: u8) -> BorrowedNet<'static> {
     let memory = vec![MaybeUninit::uninit(); LIMITS.memory_bytes()].leak();
     let mut net = Net::builder_in(HardwareAddress::Ip, SECRETS, LIMITS)
-        .build_in(memory, device, Instant::from_millis(0))
+        .build_in(memory, device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
@@ -47,12 +47,12 @@ struct World {
     db: Pipe,
     /// The two ends of the last connection, over by then.
     last: Option<(TcpStream, TcpStream)>,
-    now: i64,
+    now: u64,
 }
 
 impl World {
     fn poll(&mut self) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         self.a.poll(now, &mut self.da);
         self.b.poll(now, &mut self.db);
     }

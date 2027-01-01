@@ -1,12 +1,11 @@
 //! Settings from the caller that the interface cannot take are refused,
 //! with nothing changed, never a panic.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RouteTableFull};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
 
 use super::memory::{links, net_at};
@@ -22,7 +21,7 @@ fn an_all_zero_or_multicast_ethernet_address_is_refused_at_new() {
             HardwareAddress::Ethernet(EthernetAddress(address)),
             super::secrets_of(1, 1),
         )
-        .build(&mut d, Instant::ZERO);
+        .build(&mut d, Time::ZERO);
         assert_eq!(got.err(), Some(BuildError::Device));
     }
 }
@@ -46,7 +45,7 @@ fn an_all_zero_or_multicast_ethernet_address_is_refused_later() {
     let (mut d, _) = FixedPipe::pair();
     let own = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(own, super::secrets_of(1, 1))
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     for address in [[0; 6], [1, 0, 0, 0, 0, 2]] {
         assert_eq!(
@@ -71,7 +70,7 @@ fn the_hardware_address_is_the_links() {
     // An IP device given an Ethernet address runs IP: no hardware address.
     let (mut a, _) = links();
     let mut net = Net::builder(ethernet, super::secrets_of(1, 1))
-        .build(&mut a, Instant::ZERO)
+        .build(&mut a, Time::ZERO)
         .unwrap();
     assert_eq!(net.hardware_addr(), HardwareAddress::Ip);
     assert_eq!(net.set_hardware_addr(other), Err(HardwareAddrRefused));
@@ -80,7 +79,7 @@ fn the_hardware_address_is_the_links() {
     // Ethernet, IP datagrams go in Ethernet frames (RFC 894).
     let (mut d, _) = FixedPipe::pair();
     let built =
-        Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1)).build(&mut d, Instant::ZERO);
+        Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1)).build(&mut d, Time::ZERO);
     assert_eq!(built.err(), Some(BuildError::Device));
 }
 
@@ -122,7 +121,7 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
     assert_eq!(net.set_ip_addrs(&full), Ok(()));
     assert_eq!(net.ip_addrs(), full);
     // Each address of an accepted list is the host's.
-    net.poll(Instant::ZERO, &mut a);
+    net.poll(Time::ZERO, &mut a);
     for own in full {
         assert!(
             net.bind_udp((own.address(), 5000), UDP, UdpOptions::new())

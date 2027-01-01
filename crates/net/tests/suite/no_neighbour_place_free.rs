@@ -4,11 +4,10 @@
 //! the future, no poll repeats at one moment, and sends that need no
 //! neighbour still go. IPv4 (ARP) and IPv6 (Neighbor Discovery).
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -36,7 +35,7 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(host), host))
         .neighbors(8)
         .udp_capacity(1 + usize::from(PLACES))
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, host), prefix).unwrap()])
@@ -46,11 +45,11 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
 
 /// The frames waiting at `end`.
 pub fn frames(end: &mut FixedPipe) -> Vec<Vec<u8>> {
-    core::iter::from_fn(|| end.receive(Instant::ZERO).map(<[u8]>::to_vec)).collect()
+    core::iter::from_fn(|| end.receive(Time::ZERO).map(<[u8]>::to_vec)).collect()
 }
 
 pub fn put(end: &mut FixedPipe, frame: &[u8]) {
-    end.transmit(Instant::ZERO, frame.len())
+    end.transmit(Time::ZERO, frame.len())
         .unwrap()
         .copy_from_slice(frame);
     end.send();
@@ -67,7 +66,7 @@ fn to_closed_port(v6: bool) -> Vec<u8> {
     let (mut one, mut two) = (host_on(v6, 1, &mut port1), host_on(v6, 2, &mut port2));
     let socket = two.bind_udp(9, UDP, UdpOptions::new()).unwrap();
     for ms in (0..10_000).step_by(10) {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         if ms == 5000 {
             two.udp_mut(&socket)
                 .send_to(TO_CLOSED_PORT, Endpoint::new(on_link(v6, 1), 40_200))
@@ -94,12 +93,12 @@ fn rests(v6: bool) {
     let socket = net.bind_udp(40_000, UDP, UdpOptions::new()).unwrap();
     // An IPv6 address is the host's once its uniqueness test has ended.
     for ms in (0..5000).step_by(10) {
-        net.poll(Instant::from_millis(ms), &mut port);
+        net.poll(Time::from_millis(ms), &mut port);
         frames(&mut wire);
     }
 
     // Sends to as many silent hosts as there are neighbour places.
-    let now = Instant::from_millis(5000);
+    let now = Time::from_millis(5000);
     for host in 0..PLACES {
         let socket = net
             .bind_udp(41_000 + u16::from(host), UDP, UdpOptions::new())
@@ -146,7 +145,7 @@ fn rests(v6: bool) {
     let (mut at, mut polls) = (now, 0);
     while let Some(then) = net.poll_at(at) {
         assert!(then > at, "asks for {then:?} at {at:?}");
-        if then > Instant::from_millis(15_000) {
+        if then > Time::from_millis(15_000) {
             break;
         }
         at = then;

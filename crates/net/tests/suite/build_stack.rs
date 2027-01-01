@@ -4,9 +4,9 @@ use core::cell::Cell;
 use core::hint::black_box;
 use core::ptr::from_ref;
 
+use fictionet_core::Time;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net};
 
 use super::memory::octets_for;
@@ -29,13 +29,13 @@ impl Device for Noting {
         self.deepest.set(self.deepest.get().min(here()));
         self.device.capabilities()
     }
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.device.receive(now)
     }
     fn release(&mut self) {
         self.device.release();
     }
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         self.device.transmit(now, len)
     }
     fn send(&mut self) {
@@ -55,7 +55,7 @@ fn a_network_in_lent_memory_takes_little_stack() {
     };
     let start = here();
     let net = Net::builder_in(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
-        .build_in(&mut memory, &mut device, Instant::ZERO)
+        .build_in(&mut memory, &mut device, Time::ZERO)
         .unwrap();
     let taken = start - device.deepest.get();
     drop(net);
@@ -72,7 +72,7 @@ fn a_network_value_is_small() {
     let mut memory = octets_for(&limits);
     let mut device = Loopback::new(Medium::Ip);
     let net = Net::builder_in(HardwareAddress::Ip, super::secrets_of(1, 1), limits)
-        .build_in(&mut memory, &mut device, Instant::ZERO)
+        .build_in(&mut memory, &mut device, Time::ZERO)
         .unwrap();
     let octets = size_of_val(&net);
     assert!(octets <= 8_500, "{octets} octets");

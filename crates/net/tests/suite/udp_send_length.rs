@@ -4,13 +4,12 @@
 //! `Unaddressable` before the queue. On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -26,11 +25,11 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -58,7 +57,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
     let u = net.bind_udp(7000, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, port);
+    net.poll(Time::ZERO, port);
     let four = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
     let six = Endpoint::new(
         Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2)),
@@ -80,7 +79,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     net.udp_mut(&u).send_to(b"three", four).unwrap();
     port.sent.clear();
     for ms in 0..4 {
-        net.poll(Instant::from_millis(ms), port);
+        net.poll(Time::from_millis(ms), port);
     }
     let data: Vec<&[u8]> = port.sent.iter().map(|p| &p[28..]).collect();
     assert_eq!(data, [&b"one"[..], b"two", b"three"]);
@@ -95,14 +94,14 @@ fn on_each_memory(mtu: usize, len: usize, refusal: UdpSendError) {
     };
     let mut p = port();
     let mut net = Net::builder(HardwareAddress::Ip, secrets())
-        .build(&mut p, Instant::ZERO)
+        .build(&mut p, Time::ZERO)
         .unwrap();
     refused(&mut net, &mut p, len, refusal);
 
     let mut p = port();
     let mut memory = super::memory::octets_for(&LIMITS);
     let mut net = Net::builder_in(HardwareAddress::Ip, secrets(), LIMITS)
-        .build_in(&mut memory, &mut p, Instant::ZERO)
+        .build_in(&mut memory, &mut p, Time::ZERO)
         .unwrap();
     refused(&mut net, &mut p, len, refusal);
 }
@@ -151,7 +150,7 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
                 sent: Vec::new(),
             };
             let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-                .build(&mut port, Instant::ZERO)
+                .build(&mut port, Time::ZERO)
                 .unwrap();
             net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
                 .unwrap();
@@ -159,7 +158,7 @@ fn a_datagram_too_long_for_the_link_is_refused_before_the_first_poll() {
             let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
             let data = vec![7; mtu - 28 + longer];
             let answer = net.udp_mut(&u).send_to(&data, to);
-            net.poll(Instant::ZERO, &mut port);
+            net.poll(Time::ZERO, &mut port);
             let sent: Vec<usize> = port.sent.iter().map(Vec::len).collect();
             if longer == 0 {
                 assert_eq!((answer, sent), (Ok(()), vec![mtu]), "mtu {mtu}");
@@ -184,7 +183,7 @@ fn a_bootstrap_broadcast_too_long_for_the_link_is_refused_before_the_first_poll(
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();

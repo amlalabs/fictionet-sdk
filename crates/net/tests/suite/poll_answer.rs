@@ -6,14 +6,14 @@
 use std::collections::VecDeque;
 
 use super::allocator::{FullNet, build_full};
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -48,12 +48,12 @@ impl Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.held = self.rx.pop_front()?;
         Some(&self.held)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             self.refused += 1;
             return None;
@@ -83,8 +83,8 @@ const PEER: Ipv4Address = Ipv4Address::new(10, 0, 0, 2);
 const ENTRIES: usize = 4;
 const OCTETS: usize = 8;
 
-fn t(ms: i64) -> Instant {
-    Instant::from_millis(ms)
+fn t(ms: u64) -> Time {
+    Time::from_millis(ms)
 }
 
 /// 10.0.0.`mac[5]`/24 on `port`, with `tcp` TCP sockets and one UDP socket, polled a few times, with nothing sent kept.
@@ -107,7 +107,7 @@ fn host(port: &mut Port, mac: [u8; 6], tcp: usize) -> FullNet {
 
 /// A host of `rows` TCP rows just after the poll that gave its connection to
 /// a silent peer up, with that poll's time and answer.
-fn at_the_give_up(rows: usize) -> (FullNet, Port, fictionet_net::TcpStream, Instant, PollResult) {
+fn at_the_give_up(rows: usize) -> (FullNet, Port, fictionet_net::TcpStream, Time, PollResult) {
     let mut port = Port::new();
     let mut net = host(&mut port, MAC, rows);
     net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));
@@ -229,7 +229,7 @@ fn a_report_pulled_by_poll_egress_while_a_closed_socket_is_leaving_says_a_socket
     a_report_pulled_while_leaving(FullNet::poll_egress);
 }
 
-fn a_report_pulled_while_leaving(poll: fn(&mut FullNet, Instant, &mut Port) -> PollResult) {
+fn a_report_pulled_while_leaving(poll: fn(&mut FullNet, Time, &mut Port) -> PollResult) {
     let (mut net, mut ours, first) = connected();
     // From here on the peer is silent.
     net.close(first).unwrap();
@@ -411,7 +411,7 @@ fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.poll(t(0), &mut port);
     port.sent.clear();
@@ -486,7 +486,7 @@ fn a_poll_egress_that_hands_a_send_error_to_its_socket_says_a_socket_changed() {
 
 /// The times of the polls up to the one in which a connection to a silent
 /// peer is given up, the last one being that poll's.
-fn times_until_given_up(rows: usize) -> Vec<Instant> {
+fn times_until_given_up(rows: usize) -> Vec<Time> {
     let mut port = Port::new();
     let mut net = host(&mut port, MAC, rows);
     net.learn_neighbor(PEER, EthernetAddress(PEER_MAC));

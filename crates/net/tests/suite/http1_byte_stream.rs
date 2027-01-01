@@ -22,7 +22,6 @@ use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream};
 
 use fictionet_proto_http1::{
@@ -58,12 +57,12 @@ impl Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -98,7 +97,7 @@ struct NetPair {
     server: FullNet,
     client_dev: Pipe,
     server_dev: Pipe,
-    now_ms: i64,
+    now_ms: u64,
     /// The buffers of its connections.
     tcp: TcpBuffers,
 }
@@ -140,13 +139,13 @@ impl NetPair {
 
     fn poll_network(&mut self) {
         self.now_ms += 1;
-        let t = Instant::from_millis(self.now_ms);
+        let t = Time::from_millis(self.now_ms);
         self.client.poll(t, &mut self.client_dev);
         self.server.poll(t, &mut self.server_dev);
     }
 
     fn time(&self) -> Time {
-        Time(self.now_ms as u64)
+        Time::from_millis(self.now_ms)
     }
 }
 
@@ -405,7 +404,7 @@ impl Endpoint {
         self.engine.step(now);
         self.pull_app();
 
-        if self.engine.wake().is_some_and(|due| due.0 <= now.0) {
+        if self.engine.wake().is_some_and(|due| due <= now) {
             self.engine.step(now);
             self.pull_app();
         }

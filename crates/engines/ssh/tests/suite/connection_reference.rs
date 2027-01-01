@@ -33,10 +33,10 @@ fn data_to(out: &[Msg<Buf, u64>], peer: u32) -> Vec<u8> {
 fn unauthenticated_connection_ends_at_the_timeout() {
     let mut e = auth_started();
     let timeout = 600_000_000;
-    e.step(Time(e.now().0 + timeout - 1000));
+    e.step(Time::from_micros(e.now().as_micros() + timeout - 1000));
     flush(&mut e);
     assert!(!e.is_closed(), "not before the timeout");
-    e.step(Time(e.now().0 + 1000));
+    e.step(Time::from_micros(e.now().as_micros() + 1000));
     let out = messages(&mut e);
     assert!(e.is_closed());
     assert!(out.iter().any(|m| matches!(m, Msg::Disconnect { .. })));
@@ -48,7 +48,7 @@ fn unauthenticated_connection_ends_at_the_timeout() {
 fn authenticated_connection_outlives_the_timeout() {
     let mut e = connected();
     let timeout = 600_000_000;
-    e.step(Time(e.now().0 + timeout));
+    e.step(Time::from_micros(e.now().as_micros() + timeout));
     flush(&mut e);
     assert!(!e.is_closed());
 }

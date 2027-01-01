@@ -19,7 +19,7 @@ fn first_query(question: Question, edns: EdnsMode) -> (u16, Question, Option<u16
         connections: 1,
     };
     let mut resolver = Resolver::builder(limits, &[Address::V4([192, 0, 2, 1])])
-        .build(Time(0))
+        .build(Time::ZERO)
         .expect("a resolver");
     resolver.take_above(Application::Lookup(Lookup {
         handle: 1,
@@ -28,7 +28,7 @@ fn first_query(question: Question, edns: EdnsMode) -> (u16, Question, Option<u16
             remote: Endpoint::new(Address::V4([192, 0, 2, 53]), 53),
             local: None,
         }],
-        deadline: Time(60_000),
+        deadline: Time::from_millis(60_000),
         tcp_first: false,
         edns,
     }));

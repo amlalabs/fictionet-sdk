@@ -8,13 +8,13 @@ use fictionet_net::memory::{IpMemory, LinkMemory};
 use std::collections::VecDeque;
 
 use super::allocator::build_full;
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{CloseError, ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpListener, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -32,12 +32,12 @@ pub(super) struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -70,7 +70,7 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemo
     pub(super) port: Port,
     pub(super) peer: OwnedNet,
     pub(super) peer_port: Port,
-    pub(super) now: i64,
+    pub(super) now: u64,
     /// The link carries frames.
     up: bool,
 }
@@ -79,7 +79,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     pub(super) fn new(mut net: Net<TM, UM, LM, IM>, port: Port) -> Self {
         let mut peer_port = Port::default();
         let mut peer = Net::builder(HardwareAddress::Ip, secrets(2))
-            .build(&mut peer_port, Instant::ZERO)
+            .build(&mut peer_port, Time::ZERO)
             .unwrap();
         let address = |last| Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
         net.set_ip_addrs(&[address(1)]).unwrap();
@@ -97,7 +97,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     /// Polls both, a millisecond later, until the link is empty.
     pub(super) fn settle(&mut self) {
         self.now += 1;
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         for _ in 0..64 {
             self.net.poll(now, &mut self.port);
             self.peer.poll(now, &mut self.peer_port);
@@ -117,7 +117,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> World<TM, UM, L
     }
 
     /// Runs for `ms` milliseconds.
-    pub(super) fn run(&mut self, ms: i64) {
+    pub(super) fn run(&mut self, ms: u64) {
         let end = self.now + ms;
         while self.now < end {
             self.now = (self.now + 99).min(end - 1);
@@ -241,7 +241,7 @@ macro_rules! on_each_memory {
 
             let mut port = Port::default();
             let mut memory = super::memory::octets_for(&LIMITS);
-            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO)
+            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Time::ZERO)
             .unwrap();
             rules::$rule(World::new(net, port));
         }

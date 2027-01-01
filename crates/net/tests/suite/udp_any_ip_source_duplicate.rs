@@ -5,10 +5,9 @@
 //! interface".
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route, UdpMetadata};
 
 use super::no_neighbour_place_free::frames;
@@ -33,7 +32,7 @@ fn host(last: u8, held: &[u8], device: &mut FixedPipe) -> OwnedNet {
     let secrets = super::secrets_of(u64::from(last), last);
     let mut net = Net::builder(hardware, secrets)
         .udp_capacity(2)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .unwrap();
     hold(&mut net, held);
     net
@@ -45,12 +44,12 @@ fn host(last: u8, held: &[u8], device: &mut FixedPipe) -> OwnedNet {
 /// With `routed`, a static route to fd00::77 leads to the host itself.
 /// Answers the data that arrived, the octets still queued and the socket's
 /// error.
-fn sends(wait: i64, behind: bool, routed: bool) -> (Vec<Vec<u8>>, usize, Option<UdpError>) {
+fn sends(wait: u64, behind: bool, routed: bool) -> (Vec<Vec<u8>>, usize, Option<UdpError>) {
     let (mut port_a, mut port_b) = FixedPipe::pair();
     let mut b = host(2, &[2, 77], &mut port_b);
     // The peer's own test ends before the host is there.
     for now in (0..3000).step_by(10) {
-        b.poll(Instant::from_millis(now), &mut port_b);
+        b.poll(Time::from_millis(now), &mut port_b);
     }
     frames(&mut port_a);
     let mut a = host(1, &[1], &mut port_a);
@@ -63,10 +62,10 @@ fn sends(wait: i64, behind: bool, routed: bool) -> (Vec<Vec<u8>>, usize, Option<
         }])
         .unwrap();
     }
-    let mut poll = |a: &mut OwnedNet, b: &mut OwnedNet, from: i64, to: i64| {
+    let mut poll = |a: &mut OwnedNet, b: &mut OwnedNet, from: u64, to: u64| {
         for now in (from..to).step_by(10) {
-            a.poll(Instant::from_millis(now), &mut port_a);
-            b.poll(Instant::from_millis(now), &mut port_b);
+            a.poll(Time::from_millis(now), &mut port_a);
+            b.poll(Time::from_millis(now), &mut port_b);
         }
     };
     poll(&mut a, &mut b, 3000, 6000);
@@ -103,7 +102,7 @@ fn sends(wait: i64, behind: bool, routed: bool) -> (Vec<Vec<u8>>, usize, Option<
 
 /// Only the datagram that names no source arrives, nothing stays queued, and
 /// the socket has an error to report.
-fn refused(wait: i64, behind: bool, routed: bool) {
+fn refused(wait: u64, behind: bool, routed: bool) {
     let (arrived, left, error) = sends(wait, behind, routed);
     assert_eq!((arrived, left), (vec![b"next".to_vec()], 0), "{error:?}");
     assert!(error.is_some());
@@ -140,7 +139,7 @@ fn a_packet_to_a_duplicate_is_not_taken_with_a_route_for_it_to_the_host_itself()
     ])
     .unwrap();
     for now in (0..3000).step_by(10) {
-        b.poll(Instant::from_millis(now), &mut port_b);
+        b.poll(Time::from_millis(now), &mut port_b);
     }
     frames(&mut port_a);
     let mut a = host(1, &[1], &mut port_a);
@@ -151,10 +150,10 @@ fn a_packet_to_a_duplicate_is_not_taken_with_a_route_for_it_to_the_host_itself()
         expires_at: None,
     }];
     a.set_routes(&to_a).unwrap();
-    let mut poll = |a: &mut OwnedNet, b: &mut OwnedNet, from: i64, to: i64| {
+    let mut poll = |a: &mut OwnedNet, b: &mut OwnedNet, from: u64, to: u64| {
         for now in (from..to).step_by(10) {
-            a.poll(Instant::from_millis(now), &mut port_a);
-            b.poll(Instant::from_millis(now), &mut port_b);
+            a.poll(Time::from_millis(now), &mut port_a);
+            b.poll(Time::from_millis(now), &mut port_b);
         }
     };
     poll(&mut a, &mut b, 3000, 6000);

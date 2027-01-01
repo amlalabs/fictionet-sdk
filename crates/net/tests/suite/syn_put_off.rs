@@ -3,12 +3,12 @@
 //! SYN goes at once, and again a second after it first went (RFC 6298 rule
 //! (2.1)).
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
     Net,
     phy::{Device, DeviceCapabilities, Medium},
@@ -28,12 +28,12 @@ struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -52,7 +52,7 @@ impl Device for Wire {
 #[test]
 fn a_syn_without_df_goes_at_once_and_again_in_time() {
     let mut wire = Wire::default();
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(2)
@@ -89,20 +89,21 @@ fn a_syn_without_df_goes_at_once_and_again_in_time() {
             TcpOptions::new(),
         )
         .unwrap();
-    let dialed = now.total_millis();
+    let dialed = now.as_millis();
     let mut times = Vec::new();
     while net.tcp(&client).status().unwrap().state != State::Closed {
         net.poll(now, &mut wire);
         let syns = wire.sent.drain(..).filter(|p| p[9] == 6);
-        times.extend(syns.map(|_| now.total_millis()));
-        now += net
-            .poll_delay(now)
-            .unwrap_or(Duration::from_secs(1))
-            .max(Duration::from_millis(1));
+        times.extend(syns.map(|_| now.as_millis()));
+        now = now
+            + net
+                .poll_delay(now)
+                .unwrap_or(Duration::from_secs(1))
+                .max(Duration::from_millis(1));
     }
     assert!(
         times.len() > 1 && times[0] == dialed && times[1] <= dialed + 1_001,
         "the SYNs went at {times:?} ms, and the connection ended by {} ms",
-        now.total_millis()
+        now.as_millis()
     );
 }

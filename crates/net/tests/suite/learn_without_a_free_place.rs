@@ -4,11 +4,10 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
@@ -32,12 +31,12 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.held = self.rx.pop_front()?;
         Some(&self.held)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             return None;
         }
@@ -59,8 +58,8 @@ impl Device for Port {
     }
 }
 
-const fn t(ms: i64) -> Instant {
-    Instant::from_millis(ms)
+const fn t(ms: u64) -> Time {
+    Time::from_millis(ms)
 }
 
 const fn on_link(host: u8) -> Address {
@@ -99,7 +98,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
     let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
         .neighbors(8)
         .udp_capacity(10)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
@@ -217,7 +216,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
     let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
         .neighbors(8)
         .udp_capacity(12)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
@@ -239,7 +238,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
 }
 
 /// The hosts asked for at `ms`, polled while the network asks for that time.
-fn asked_at(net: &mut OwnedNet, port: &mut Port, ms: i64) -> Vec<u8> {
+fn asked_at(net: &mut OwnedNet, port: &mut Port, ms: u64) -> Vec<u8> {
     for _ in 0..50 {
         net.poll(t(ms), port);
         if net.poll_at(t(ms)).is_none_or(|then| then > t(ms)) {
@@ -327,7 +326,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
     let mut net = Net::builder(hardware, super::secrets_of(1346, 1))
         .neighbors(8)
         .udp_capacity(1)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
@@ -373,7 +372,7 @@ fn a_teaching_after_displacement_reuses_its_failed_arp_slot() {
 
     for offset in 0..7 {
         let host = FIRST + offset;
-        let at = 3020 + i64::from(offset) * 3;
+        let at = 3020 + u64::from(offset) * 3;
         let link = [2, 0, 0, 0, 1, host];
         port.sent.clear();
         net.udp_mut(&socket)
@@ -420,7 +419,7 @@ fn a_new_request_can_follow_a_learned_pair_that_left_during_its_old_hold() {
     println!("3012 ms: X payload used the taught MAC");
     for offset in 0..8 {
         let host = FIRST + offset;
-        let at = 3020 + i64::from(offset) * 3;
+        let at = 3020 + u64::from(offset) * 3;
         let link = [2, 0, 0, 0, 1, host];
         port.sent.clear();
         net.udp_mut(&socket)

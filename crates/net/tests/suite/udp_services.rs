@@ -1,13 +1,12 @@
 //! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dns as dns;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, UdpMetadata, UdpSocket};
 
 use super::support::fixed_pipe::FixedPipe;
@@ -34,7 +33,7 @@ fn network(
         super::secrets_of(u64::from(address.0[5]), udp),
     )
     .acquiring()
-    .build(device, Instant::ZERO)
+    .build(device, Time::ZERO)
     .unwrap();
     if let Some(ip) = ip {
         net.set_ip_addrs(&[Cidr::new(Address::from(ip), 24).unwrap()])
@@ -67,7 +66,7 @@ fn dhcp_client() -> dhcp::Client<Vec<u8>, dhcp::Owned> {
     dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
         .message_bytes(1432)
         .hears_unicast_unconfigured(true)
-        .build(fictionet_core::Time(0))
+        .build(Time::ZERO)
         .unwrap()
 }
 
@@ -98,7 +97,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     };
     let mut server = Server::builder(limits, &pools)
         .unicasts_unconfigured(true)
-        .build(fictionet_core::Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let mut client = dhcp_client();
     assert_eq!(
@@ -115,8 +114,8 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         .into_iter()
         .enumerate()
     {
-        let time = fictionet_core::Time((step as u64 + 1) * 1000);
-        let now = Instant::from_millis(time.0 as i64);
+        let time = Time::from_millis((step as u64 + 1) * 1000);
+        let now = time;
         assert!(client.step(time, &DhcpDraw));
         let Some(dhcp::Output::Send(send)) = client.give(&DhcpDraw) else {
             panic!("expected a DHCP message");
@@ -244,8 +243,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
         .udp_mut(&client_handle)
         .send_to(&query[..length], endpoint(SERVER_IP, 53))
         .unwrap();
-    client_net.poll(Instant::ZERO, &mut client_device);
-    server_net.poll(Instant::ZERO, &mut server_device);
+    client_net.poll(Time::ZERO, &mut client_device);
+    server_net.poll(Time::ZERO, &mut server_device);
 
     let mut answer = [0; 1232];
     let (outcome, from) = server_net
@@ -265,8 +264,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
         .udp_mut(&server_handle)
         .send_to(&answer[..length], from.endpoint())
         .unwrap();
-    server_net.poll(Instant::ZERO, &mut server_device);
-    client_net.poll(Instant::ZERO, &mut client_device);
+    server_net.poll(Time::ZERO, &mut server_device);
+    client_net.poll(Time::ZERO, &mut client_device);
 
     let (payload, from) = client_net
         .udp_mut(&client_handle)
@@ -312,7 +311,7 @@ impl Bootstrapping {
     }
 
     fn poll(&mut self) {
-        let now = Instant::ZERO;
+        let now = Time::ZERO;
         self.client_net.poll(now, &mut self.client_device);
         self.server_net.poll(now, &mut self.server_device);
     }
@@ -518,9 +517,9 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
         .unwrap();
 
     // Finish IPv6 duplicate address detection before sending.
-    let mut ms = 0i64;
+    let mut ms = 0u64;
     while ms <= 3_000 {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         client_net.poll(now, &mut client_device);
         server_net.poll(now, &mut server_device);
         ms += 100;
@@ -543,7 +542,7 @@ fn a_refused_ipv4_broadcast_on_an_ipv6_only_host_does_not_block_ipv6_behind_it()
         .unwrap();
 
     for step in 1..=20 {
-        let now = Instant::from_millis(3_000 + step * 10);
+        let now = Time::from_millis(3_000 + step * 10);
         client_net.poll(now, &mut client_device);
         server_net.poll(now, &mut server_device);
     }

@@ -9,7 +9,8 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::error::UdpSendError;
@@ -17,7 +18,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 const TCP: TcpBuffers = super::memory::tcp_of(4096);
@@ -33,12 +33,12 @@ pub struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -90,7 +90,7 @@ impl Host {
         // Two TCP connections of 4096-octet buffers; one UDP socket of
         // queues of 4 datagrams and 8192 octets.
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, id as u8))
-            .build(&mut wire, Instant::from_millis(0))
+            .build(&mut wire, Time::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[address]).unwrap();
         let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
@@ -106,7 +106,7 @@ impl Host {
     }
 
     fn poll(&mut self) {
-        let _ = self.net.poll(Instant::from_millis(0), &mut self.wire);
+        let _ = self.net.poll(Time::from_millis(0), &mut self.wire);
     }
 
     /// Queues `data` to `to` on the UDP socket.
@@ -168,7 +168,7 @@ impl Host {
     }
 
     /// The next time the network needs a poll, from `now`.
-    fn poll_at(&mut self, now: Instant) -> Option<Instant> {
+    fn poll_at(&mut self, now: Time) -> Option<Time> {
         self.net.poll_at(now)
     }
 
@@ -288,7 +288,7 @@ fn datagrams_without_df_to_many_peers_go_at_once() {
         assert_eq!(packet[6] & 0x40, 0, "peer {peer}: DF clear");
     }
     assert_eq!(host.send_queue(), 0);
-    assert_eq!(host.poll_at(Instant::ZERO), None);
+    assert_eq!(host.poll_at(Time::ZERO), None);
 }
 
 /// A counter keeps stepping while an Identification it gave may be alive,
@@ -308,7 +308,7 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     host.net
         .set_reassembly_timeout(Duration::from_millis(60_000));
     host.send_slice(&[7], to);
-    let _ = host.net.poll(Instant::from_millis(130_000), &mut host.wire);
+    let _ = host.net.poll(Time::from_millis(130_000), &mut host.wire);
     let second = host.outbound.borrow_mut().pop_front().unwrap();
     assert_eq!(
         u16::from_be_bytes([second[4], second[5]]),
@@ -316,7 +316,7 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     );
 
     host.send_slice(&[7], to);
-    let _ = host.net.poll(Instant::from_millis(250_000), &mut host.wire);
+    let _ = host.net.poll(Time::from_millis(250_000), &mut host.wire);
     let after_expiry = host.outbound.borrow_mut().pop_front().unwrap();
     let key = fictionet_core::siphash::fold_key(&super::IPV4_ID_KEY);
     let (source, destination) = (u32::from(LOCAL4), u32::from(REMOTE4));
@@ -477,8 +477,8 @@ fn exchange_tcp(host: &mut Host, peer: &mut Host) -> Vec<Vec<u8>> {
         if packets.is_empty() {
             // A segment IP refused ends that poll's egress; the host asks
             // for the next poll at once.
-            let due = host.poll_at(Instant::from_millis(0));
-            if due.is_some_and(|t| t.total_millis() == 0) {
+            let due = host.poll_at(Time::from_millis(0));
+            if due.is_some_and(|t| t.as_millis() == 0) {
                 continue;
             }
             return sent;
@@ -615,8 +615,8 @@ fn a_fragmentation_needed_quoting_a_tcp_sequence_outside_the_window_changes_no_p
     assert_eq!(host.udp_max_sizes(local, remote).1, 980);
 }
 
-fn poll_at(host: &mut Host, ms: i64) {
-    let _ = host.net.poll(Instant::from_millis(ms), &mut host.wire);
+fn poll_at(host: &mut Host, ms: u64) {
+    let _ = host.net.poll(Time::from_millis(ms), &mut host.wire);
 }
 
 /// Linux `ip_rt_mtu_expires` and `ip6_rt_mtu_expires` (ten minutes): a path
@@ -806,7 +806,7 @@ enum Forged {
 /// A TCP transfer of at most 40 s over a path of 1500 octets, `forged` in
 /// its first second: how many segments with data went without DF, and how
 /// long the longest silence was, in ms.
-fn transfer(forged: Forged) -> (u32, i64) {
+fn transfer(forged: Forged) -> (u32, u64) {
     let mut host = Host::new(Cidr::new(Address::from(LOCAL4), 24).unwrap());
     let mut peer = Host::new(Cidr::new(Address::from(REMOTE4), 24).unwrap());
     let mut listener = peer.listen(7000);
@@ -815,7 +815,7 @@ fn transfer(forged: Forged) -> (u32, i64) {
     let (mut without_df, mut moved_at, mut silence) = (0, 0, 0);
     let mut out = vec![0; 8192];
     for ms in 0..40_000 {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         if ms == 500 {
             let mut quoted = vec![0; 28];
             quoted[0] = 0x45;

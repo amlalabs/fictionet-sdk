@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
     BindError, ConnectError, RecvError, SendError, UdpRecvError, UdpSendError,
@@ -12,7 +12,6 @@ use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, Route};
 
@@ -22,8 +21,8 @@ const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(8192);
 const OUR_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 9];
 
-const fn ms(t: i64) -> Instant {
-    Instant::from_millis(t)
+const fn ms(t: u64) -> Time {
+    Time::from_millis(t)
 }
 
 const fn v4(last: u8) -> Address {
@@ -54,7 +53,7 @@ fn cidrs(own: &[(Address, u8)]) -> Vec<Cidr> {
     own.iter().map(|a| Cidr::new(a.0, a.1).unwrap()).collect()
 }
 
-fn poll(net: &mut OwnedNet, wire: &mut Wire, at: i64) -> Vec<Vec<u8>> {
+fn poll(net: &mut OwnedNet, wire: &mut Wire, at: u64) -> Vec<Vec<u8>> {
     wire.refused.clear();
     net.poll(ms(at), wire);
     if wire.refused.is_empty()

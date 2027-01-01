@@ -8,7 +8,7 @@ fn a_part_of_a_unit_counts_as_a_whole_one() {
         .collect_offers(time::Duration::from_micros(1500))
         .nak_backoff_most(time::Duration::from_nanos(1))
         .bound_lease_least(time::Duration::from_millis(20_001))
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert_eq!(c.config.collect_milliseconds, 2);
     assert_eq!(c.config.nak_backoff_milliseconds_max, 1);
@@ -25,7 +25,7 @@ fn a_span_past_its_bound_is_refused_and_the_bound_is_not() {
         .collect_offers(at_most)
         .nak_backoff_most(at_most)
         .bound_lease_least(time::Duration::from_secs(lease))
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert_eq!(c.config.collect_milliseconds, LIMIT);
     assert_eq!(c.config.nak_backoff_milliseconds_max, LIMIT);
@@ -54,7 +54,7 @@ fn a_span_past_its_bound_is_refused_and_the_bound_is_not() {
 fn too_little_room_is_refused() {
     let hardware = Hardware::Ethernet(HW);
     let limits = |offers, outputs| Client::builder(hardware, Limits { offers, outputs });
-    assert!(limits(1, 6).build::<Buf>(Time(0)).is_ok());
+    assert!(limits(1, 6).build::<Buf>(Time::ZERO).is_ok());
     assert_eq!(
         refused(limits(0, 6)),
         BuildError::Offers {
@@ -76,7 +76,7 @@ fn too_little_room_is_refused() {
 fn a_client_a_server_could_not_know_is_refused() {
     // RFC 2131 sections 2 and 4.2, RFC 2132 section 9.14.
     let of = |address| Client::builder(Hardware::Other { kind: 6, address }, LIMITS);
-    assert!(of(&[7; 16]).build::<Buf>(Time(0)).is_ok());
+    assert!(of(&[7; 16]).build::<Buf>(Time::ZERO).is_ok());
     assert_eq!(
         refused(of(&[7; 17])),
         BuildError::HardwareAddress {
@@ -90,7 +90,7 @@ fn a_client_a_server_could_not_know_is_refused() {
         BuildError::NoIdentity
     );
     let named = of(&[]).client_id(ClientId::Octets(&[1, 2]));
-    assert!(named.clone().build::<Buf>(Time(0)).is_ok());
+    assert!(named.clone().build::<Buf>(Time::ZERO).is_ok());
     assert_eq!(
         refused(named.hears_unicast_unconfigured(true)),
         BuildError::NoUnicast
@@ -148,7 +148,7 @@ fn option_values_no_message_may_carry_are_refused() {
     assert!(
         config()
             .requested_lease(LeaseTime::NoEnd)
-            .build::<Buf>(Time(0))
+            .build::<Buf>(Time::ZERO)
             .is_ok()
     );
     assert_eq!(
@@ -171,7 +171,7 @@ fn a_lease_asked_for_is_never_cut_short() {
     let e = Mix(5);
     let mut c: C = config()
         .requested_lease(LeaseTime::Ends(time::Duration::from_millis(1500)))
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),
@@ -192,7 +192,12 @@ fn a_known_server_that_is_not_a_host_address_is_refused() {
             BuildError::KnownServer { address }
         );
     }
-    assert!(config().known_server(SERVER).build::<Buf>(Time(0)).is_ok());
+    assert!(
+        config()
+            .known_server(SERVER)
+            .build::<Buf>(Time::ZERO)
+            .is_ok()
+    );
 }
 
 #[test]
@@ -230,13 +235,13 @@ fn a_client_whose_longest_send_overruns_a_datagram_is_refused() {
     let e = Mix(5);
     let mut c = config()
         .request_list(&codes[..284])
-        .build::<Buf>(Time(0))
+        .build::<Buf>(Time::ZERO)
         .unwrap();
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let Some(Output::Send(discover)) = c.give(&e) else {
         panic!("no DHCPDISCOVER")
     };
@@ -300,7 +305,7 @@ fn a_client_takes_memory_of_exactly_the_layout() {
     let size = builder.layout();
     // 6 + 3 + 4, then 5 + 0 + 5 of the vendors, 8 of the servers, 2 and 1.
     assert_eq!((size.values, size.vendors), (34, 3));
-    assert!(builder.clone().build_in(Time(0), memory(size)).is_ok());
+    assert!(builder.clone().build_in(Time::ZERO, memory(size)).is_ok());
 
     type Part = fn(&mut Layout) -> &mut usize;
     let parts: [(Table, Part); 5] = [
@@ -316,7 +321,7 @@ fn a_client_takes_memory_of_exactly_the_layout() {
         for length in [needed - 1, needed + 1] {
             *part(&mut wrong) = length;
             assert_eq!(
-                builder.clone().build_in(Time(0), memory(wrong)).err(),
+                builder.clone().build_in(Time::ZERO, memory(wrong)).err(),
                 Some(BuildError::TableLength {
                     table,
                     length,
@@ -331,7 +336,7 @@ fn a_client_takes_memory_of_exactly_the_layout() {
 fn the_lists_are_copied_whole() {
     let builder = with_lists();
     let size = builder.layout();
-    let c = builder.build_in(Time(0), memory(size)).unwrap();
+    let c = builder.build_in(Time::ZERO, memory(size)).unwrap();
     let octets = |span: Span| span_octets(&c.values, span);
     assert!(matches!(c.config.client_id, Identifier::Octets(id) if octets(id) == b"client"));
     assert_eq!(c.config.prl.map(octets), Some(&[1, 3, 6][..]));
@@ -386,7 +391,7 @@ fn construction_checks_the_slices_it_writes() {
             scratch: full.scratch,
         };
         assert_eq!(
-            builder.clone().build_in(Time(0), arenas).err(),
+            builder.clone().build_in(Time::ZERO, arenas).err(),
             Some(BuildError::TableLength {
                 table,
                 length: needed - 1,
@@ -444,7 +449,7 @@ fn selecting() -> (Client<Buf, ShortRead>, u32) {
             hidden: |rows| rows.first().is_some_and(|&x| x != 0),
         },
     };
-    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let mut c = builder.build_in(Time::ZERO, arenas).unwrap();
     let e = Mix(0);
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),
@@ -524,7 +529,7 @@ fn discovery_retries_with_more_writable_than_readable_outputs() {
         vendors: full.vendors,
         scratch: full.scratch,
     };
-    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let mut c = builder.build_in(Time::ZERO, arenas).unwrap();
     let e = Mix(0);
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),
@@ -578,7 +583,7 @@ fn required_options_can_disappear_between_reads() {
         vendors: full.vendors,
         scratch: full.scratch,
     };
-    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let mut c = builder.build_in(Time::ZERO, arenas).unwrap();
     let e = Mix(0);
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),

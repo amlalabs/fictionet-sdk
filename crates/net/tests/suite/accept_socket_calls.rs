@@ -3,7 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::allocator::{FullNet, build_full};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, CloseError, InvalidHandle, ListenError,
@@ -13,7 +13,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -28,7 +27,7 @@ pub(super) struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.rx.is_empty() {
             return None;
         }
@@ -36,7 +35,7 @@ impl Device for Wire {
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -121,11 +120,11 @@ impl World {
     }
 
     /// Polls both hosts until neither sends, and gives what host 1 and host 2 sent.
-    pub(super) fn settle(&mut self, ms: i64) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    pub(super) fn settle(&mut self, ms: u64) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
         let (mut from_a, mut from_b) = (Vec::new(), Vec::new());
         for _ in 0..64 {
-            self.a.poll(Instant::from_millis(ms), &mut self.wa);
-            self.b.poll(Instant::from_millis(ms), &mut self.wb);
+            self.a.poll(Time::from_millis(ms), &mut self.wa);
+            self.b.poll(Time::from_millis(ms), &mut self.wb);
             if self.wa.tx.is_empty() && self.wb.tx.is_empty() {
                 return (from_a, from_b);
             }
@@ -221,11 +220,11 @@ fn accept_socket_calls_of_a_stream() {
     // Its data goes with that hop limit. An ICMP error about it is told once, and is no end.
     w.a.tcp_mut(&w.client).send(b"hello").unwrap();
     assert_eq!(w.a.tcp_mut(&w.client).take_error(), Ok(None));
-    w.a.poll(Instant::from_millis(2), &mut w.wa);
+    w.a.poll(Time::from_millis(2), &mut w.wa);
     let sent = std::mem::take(&mut w.wa.tx);
     assert_eq!(sent[0][8], 7);
     w.wa.rx.push(unreachable(&sent[0]));
-    w.a.poll(Instant::from_millis(3), &mut w.wa);
+    w.a.poll(Time::from_millis(3), &mut w.wa);
     assert!(w.a.tcp_mut(&w.client).take_error().unwrap().is_some());
     assert_eq!(w.a.tcp_mut(&w.client).take_error(), Ok(None));
     assert_eq!(
@@ -255,11 +254,11 @@ fn accept_socket_calls_of_a_stream() {
     // abort: a reset goes, and the row is free.
     w.b.tcp_mut(&server).send(b"lost").unwrap();
     w.a.abort(w.client).unwrap();
-    w.a.poll(Instant::from_millis(6), &mut w.wa);
+    w.a.poll(Time::from_millis(6), &mut w.wa);
     let sent = std::mem::take(&mut w.wa.tx);
     assert_eq!(flags(&sent).iter().filter(|f| **f & RST != 0).count(), 1);
     w.wb.rx.extend(sent);
-    w.b.poll(Instant::from_millis(6), &mut w.wb);
+    w.b.poll(Time::from_millis(6), &mut w.wb);
     assert_eq!(w.b.tcp(&server).status().unwrap().state, State::Closed);
     for port in 1..=3 {
         let _ =
@@ -322,9 +321,9 @@ fn accept_socket_calls_of_a_listener() {
     );
 
     // The SYN is in, and its answer goes with the options set.
-    w.a.poll(Instant::from_millis(1), &mut w.wa);
+    w.a.poll(Time::from_millis(1), &mut w.wa);
     w.wb.rx.append(&mut w.wa.tx);
-    w.b.poll(Instant::from_millis(1), &mut w.wb);
+    w.b.poll(Time::from_millis(1), &mut w.wb);
     assert_eq!(state(&w), Some(State::SynReceived));
     assert_eq!(listens(&w), Ok(true));
     assert_eq!(w.wb.tx[0][8], 9);
@@ -415,19 +414,19 @@ fn accept_socket_calls_abort_of_a_listener() {
         Ok(true)
     );
     w.b.abort(w.listener).unwrap();
-    w.b.poll(Instant::from_millis(2), &mut w.wb);
+    w.b.poll(Time::from_millis(2), &mut w.wb);
     assert!(w.wb.tx.is_empty());
     assert_eq!(w.b.tcp(&server).status().unwrap().state, State::Established);
     drop(taken);
 
     // One that takes a connection: its peer gets a reset.
     let mut w = World::new();
-    w.a.poll(Instant::from_millis(1), &mut w.wa);
+    w.a.poll(Time::from_millis(1), &mut w.wa);
     w.wb.rx.append(&mut w.wa.tx);
-    w.b.poll(Instant::from_millis(1), &mut w.wb);
+    w.b.poll(Time::from_millis(1), &mut w.wb);
     w.wb.tx.clear();
     w.b.abort(w.listener).unwrap();
-    w.b.poll(Instant::from_millis(2), &mut w.wb);
+    w.b.poll(Time::from_millis(2), &mut w.wb);
     assert_eq!(flags(&w.wb.tx).iter().filter(|f| **f & RST != 0).count(), 1);
 }
 
@@ -501,7 +500,7 @@ fn accept_socket_calls_bootstrap() {
     let mut wire = Wire::default();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .acquiring()
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(v4(1), 24).unwrap()]).unwrap();
 
@@ -529,7 +528,7 @@ fn accept_socket_calls_bootstrap() {
     // It is given, sends from no address to every host, and is an ordinary socket after.
     let boot = net.start_bootstrap(any).unwrap();
     net.send_broadcast(&boot, 67, b"discover").unwrap();
-    net.poll(Instant::from_millis(1), &mut wire);
+    net.poll(Time::from_millis(1), &mut wire);
     assert_eq!(wire.tx[0][12..20], [0, 0, 0, 0, 255, 255, 255, 255]);
     let socket = net.end_bootstrap(boot).unwrap();
     assert_eq!(net.udp(&socket).status().unwrap().endpoint.port, 68);

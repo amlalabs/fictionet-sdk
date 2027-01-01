@@ -15,8 +15,8 @@ use crate::error::BuildError;
 use crate::phy::{Loopback, Medium};
 use crate::socket::tcp::TcpBuffers;
 use crate::socket::udp::UdpBuffers;
-use crate::time::Instant;
 use crate::{Limits, Net, Secrets};
+use fictionet_core::Time;
 
 /// Each block holds a clone of its allocator.
 #[test]
@@ -50,7 +50,7 @@ fn memory_of_the_link_and_the_sockets_goes_back() {
         (link, ip),
         sockets,
         &mut device,
-        Instant::ZERO,
+        Time::ZERO,
     );
     assert!(matches!(made, Err(BuildError::ArenasRefused)));
     assert_eq!(Rc::strong_count(&allocator), 1);

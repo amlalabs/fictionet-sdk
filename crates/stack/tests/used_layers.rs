@@ -25,7 +25,7 @@ pub mod flow_ends;
 
 use fictionet_block::{Block, Boxed};
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_core::{Address, Cidr, CookieKey, DadSource, Endpoint, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, CookieKey, DadSource, Endpoint, NdSource, PortSource, Time};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, SendRefusal, Specific, Up, Upward,
 };
@@ -46,7 +46,6 @@ use fictionet_stack::sockets::{
     ConnectError, Full, ListenEndpoint, ListenError, NewError, RecvError, SocketSet, State,
     TcpBuffers, TcpEntry, TcpHandle, TcpMemory, UdpBuffers, UdpEntry, UdpMemory,
 };
-use fictionet_stack::time::Instant;
 use flow::{Flow, open_active, open_passive, state};
 use std::alloc::Global;
 
@@ -308,12 +307,12 @@ impl Device for Wire {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.brought = self.bring.take()?;
         Some(&self.brought)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -338,7 +337,7 @@ fn iface(wire: &mut Wire) -> Iface {
         fictionet_core::Ipv4IdKey::new([4; 32]),
         1500,
         wire,
-        Instant::from_millis(0),
+        Time::from_millis(0),
     )
     .expect("the MTU fits");
     let own = Cidr::new(Address::V4(HERE), 24).unwrap();
@@ -583,7 +582,7 @@ fn datagram_refused<M: Made>(udp: Udp<M>) {
         Ok(mut set) => {
             let mut wire = Wire::new();
             let mut iface = iface(&mut wire);
-            let _ = iface.poll(Instant::from_millis(0), &mut wire, &mut set);
+            let _ = iface.poll(Time::from_millis(0), &mut wire, &mut set);
             assert_eq!(wire.sent, 1, "the datagram leaves");
             panic!("the set took a datagram to send");
         }
@@ -651,7 +650,7 @@ fn aborted_listener<M: Made>() {
 fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
     let mut wire = Wire::new();
     let mut iface = iface(&mut wire);
-    let at = |ms| Instant::from_millis(ms);
+    let at = |ms| Time::from_millis(ms);
     let _ = iface.poll(at(9_000), &mut wire, &mut set);
     assert_eq!(iface.poll_at(at(9_000), &set), None);
     let h = set.add_tcp(&TCP).expect("a free row");
@@ -866,7 +865,7 @@ fn the_bound_listener_takes_the_syn<M: Made>() {
             (h, local)
         });
         wire.bring = Some(syn());
-        let _ = iface.poll(Instant::from_millis(1), &mut wire, &mut set);
+        let _ = iface.poll(Time::from_millis(1), &mut wire, &mut set);
         assert_eq!(wire.sent, 1, "the SYN is answered");
         for (h, local) in sockets {
             let expected = if local == here {

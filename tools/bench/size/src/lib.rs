@@ -18,7 +18,7 @@ pub use lwip::{Echo, Memory};
 pub use smoltcp::{Echo, Memory};
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
+use fictionet_core::Time;
 
 /// The address of the measured end's network card.
 pub const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -55,13 +55,13 @@ impl<R: Receive, T: Transmit> Device for Card<'_, R, T> {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.rx.first()
     }
     fn release(&mut self) {
         self.rx.release();
     }
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.tx.room(len)
     }
     fn send(&mut self) {

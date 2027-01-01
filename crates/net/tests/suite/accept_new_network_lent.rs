@@ -5,7 +5,7 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{
     BindError, BootstrapError, BootstrapRefusal, BuildError, LayoutError, ListenError, UdpRecvError,
@@ -14,7 +14,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Builder, Limits, Net, OwnedNet, Secrets};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(512);
@@ -45,7 +44,7 @@ impl Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.calls += 1;
         if self.rx.is_empty() {
             return None;
@@ -56,7 +55,7 @@ impl Device for Wire {
     fn release(&mut self) {
         self.calls += 1;
     }
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.calls += 1;
         self.frame = vec![0; len];
         Some(&mut self.frame)
@@ -104,7 +103,7 @@ fn lent(
     let made = Net::builder_in(HardwareAddress::Ip, secrets(1, 2, 5), limits).build_in(
         &mut memory[at..],
         &mut device,
-        Instant::ZERO,
+        Time::ZERO,
     );
     let answer = made.map(|mut net| fill(&mut net, tcp, udp.0));
     assert_eq!(device.calls, 0, "the device was touched");
@@ -208,11 +207,9 @@ fn accept_the_memory_a_network_needs() {
 }
 
 /// A network with room for two connections and two UDP sockets, and its device.
-fn owned(builder: Builder, now: i64) -> (OwnedNet, Wire) {
+fn owned(builder: Builder, now: u64) -> (OwnedNet, Wire) {
     let mut device = Wire::new(1500);
-    let mut net = builder
-        .build(&mut device, Instant::from_millis(now))
-        .unwrap();
+    let mut net = builder.build(&mut device, Time::from_millis(now)).unwrap();
     assert_eq!(device.calls, 0, "the device was touched");
     let host = Address::from(core::net::Ipv4Addr::from(HOST));
     net.set_ip_addrs(&[Cidr::new(host, 24).unwrap()]).unwrap();
@@ -241,7 +238,7 @@ fn drawn(secrets: Secrets) -> (u16, u32, u16) {
     let socket = net
         .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
         .unwrap();
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     let syn = &device.tx[0];
     (
         u16::from_be_bytes([syn[20], syn[21]]),
@@ -313,15 +310,15 @@ fn late_syn(builder: Builder) -> (u8, u16) {
     let (mut net, mut device) = owned(builder, 0);
     let mut listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     device.rx.push(tcp(4000, 100, 0, 2));
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     let theirs = u32::from_be_bytes(device.tx[0][24..28].try_into().unwrap());
     device.rx.push(tcp(4000, 101, theirs.wrapping_add(1), 16));
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     let _stream = net.accept(&mut listener).unwrap().unwrap();
     net.close(listener).unwrap();
     device.tx.clear();
     device.rx.push(tcp(4001, 500, 0, 2));
-    net.poll(Instant::from_millis(1), &mut device);
+    net.poll(Time::from_millis(1), &mut device);
     let answer = &device.tx[0];
     (
         answer[33] & 0x3f,
@@ -355,7 +352,7 @@ fn accept_new_network_keeps_the_receive_limit() {
         let socket = net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
         for octets in [takes, takes + 1] {
             device.rx.push(datagram(octets));
-            net.poll(Instant::ZERO, &mut device);
+            net.poll(Time::ZERO, &mut device);
             let got = net.udp_mut(&socket).recv_from(&mut [0; 2000]);
             // With no limit given, 1501 octets are only more than the device said it carries.
             if octets == takes || limit.is_none() {
@@ -371,7 +368,7 @@ fn accept_new_network_keeps_the_receive_limit() {
 fn accept_new_network_acquires_only_when_asked() {
     let mut device = Wire::new(1500);
     let mut net = Net::builder(HardwareAddress::Ip, secrets(1, 2, 5))
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     let socket = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let refused = net.start_bootstrap(socket).err().unwrap();
@@ -383,7 +380,7 @@ fn accept_new_network_acquires_only_when_asked() {
     // `acquiring` keeps the capacities set before it.
     let mut net = three(secrets(1, 2, 5))
         .acquiring()
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     let socket = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let socket = net.start_bootstrap(socket).ok().unwrap();
@@ -391,7 +388,7 @@ fn accept_new_network_acquires_only_when_asked() {
     let _second = net.bind_udp(69, UDP, UdpOptions::new()).unwrap();
     let _listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
     assert_eq!(device.calls, 0);
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     assert_eq!(device.tx[0][12..20], [0, 0, 0, 0, 255, 255, 255, 255]);
 }
 
@@ -400,7 +397,7 @@ fn accept_new_network_keeps_the_hardware_address() {
     let own = EthernetAddress([2, 0, 0, 0, 0, 1]);
     let mut device = fictionet_net::phy::Loopback::new(Medium::Ethernet);
     let net = Net::builder(HardwareAddress::Ethernet(own), secrets(1, 2, 5))
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     assert_eq!(net.hardware_addr(), HardwareAddress::Ethernet(own));
 }

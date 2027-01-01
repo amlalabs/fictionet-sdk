@@ -12,10 +12,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 const MAC_A: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
@@ -31,12 +30,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -76,7 +75,7 @@ fn host(device: &mut Pipe, mac: [u8; 6], seed: u64, last: u8) -> OwnedNet {
         HardwareAddress::Ethernet(EthernetAddress(mac)),
         super::secrets_of(seed, last),
     )
-    .build(device, Instant::ZERO)
+    .build(device, Time::ZERO)
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
@@ -152,10 +151,10 @@ fn first(
     wanted: impl Fn(&[u8]) -> bool,
 ) -> u64 {
     for ms in 5..60_000 {
-        let t = Instant::from_millis(ms);
+        let t = Time::from_millis(ms);
         let _ = a.poll(t, da);
         if db.rx.borrow().iter().any(|f| wanted(f)) {
-            return (ms - 5) as u64;
+            return ms - 5;
         }
         let _ = b.poll(t, db);
     }
@@ -217,7 +216,7 @@ fn resets_to_one_neighbour_keep_their_order() {
         if ms == 500 {
             da.rx.borrow_mut().push_back(arp_reply(100));
         }
-        let _ = a.poll(Instant::from_millis(ms), &mut da);
+        let _ = a.poll(Time::from_millis(ms), &mut da);
         for f in db.rx.borrow_mut().drain(..) {
             if f[12..14] == [0x08, 0x00] {
                 assert_eq!(f[30..34], [10, 0, 0, 100]);

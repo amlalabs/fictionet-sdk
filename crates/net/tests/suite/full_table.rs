@@ -5,12 +5,11 @@
 use std::collections::BTreeSet;
 
 use super::accept_wire::Wire;
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
@@ -33,7 +32,7 @@ enum Did {
     /// 10.0.0.103 becomes the broadcast address of a network of this host.
     Broadcast,
     /// Time passes, in milliseconds.
-    Wait(i64),
+    Wait(u64),
 }
 
 const fn mac(host: u8) -> [u8; 6] {
@@ -59,11 +58,11 @@ fn arp(host: u8, op: u8) -> Vec<u8> {
 struct Host {
     net: OwnedNet,
     wire: Wire,
-    ms: i64,
+    ms: u64,
     /// Every request that went, as (time, host).
-    asked: Vec<(i64, u8)>,
+    asked: Vec<(u64, u8)>,
     /// Requests that went since the host's last pair or failure.
-    open: Vec<(i64, u8)>,
+    open: Vec<(u64, u8)>,
     /// Every host a pair was given for.
     pairs: BTreeSet<u8>,
 }
@@ -76,7 +75,7 @@ impl Host {
             .neighbors(8)
             .tcp_capacity(1)
             .udp_capacity(64)
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut wire, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
             .unwrap();
@@ -97,7 +96,7 @@ impl Host {
 
     /// Polls while the network asks for this time; answers the frames sent.
     fn poll(&mut self) -> Vec<Vec<u8>> {
-        let now = Instant::from_millis(self.ms);
+        let now = Time::from_millis(self.ms);
         for _ in 0..80 {
             self.net.poll(now, &mut self.wire);
             if self.net.poll_at(now).is_none_or(|due| due > now) {
@@ -318,8 +317,8 @@ fn random_runs_have_eight_holders() {
                 5..=6 => Did::Answers(h),
                 7 => Did::Asks(h),
                 8 => Did::Named(h),
-                9 => Did::Wait(1 + next(90) as i64),
-                10 => Did::Wait(100 * next(12) as i64),
+                9 => Did::Wait(1 + next(90)),
+                10 => Did::Wait(100 * next(12)),
                 11 if next(4) == 0 => Did::Broadcast,
                 _ => Did::Wait([999, 1000, 1001, 3000, 61_000][next(5) as usize]),
             });

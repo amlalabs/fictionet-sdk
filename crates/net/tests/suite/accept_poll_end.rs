@@ -9,12 +9,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
@@ -44,12 +43,12 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -97,7 +96,7 @@ fn host(last: u8, medium: Medium, rows: usize) -> Host {
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .tcp_capacity(rows)
         .udp_capacity(1)
-        .build(&mut link, Instant::from_millis(0))
+        .build(&mut link, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(ip(last), 24).unwrap()])
         .unwrap();
@@ -120,8 +119,8 @@ fn life(seed: u64, medium: Medium, rows: usize, arms: &mut Arms) {
     let mut program = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
     let mut loss = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x55);
     let mut hosts = [host(1, medium, rows), host(2, medium, rows)];
-    for ms in 0..12_000i64 {
-        let now = Instant::from_millis(ms);
+    for ms in 0..12_000u64 {
+        let now = Time::from_millis(ms);
         if ms < 8000 && program.below(40) == 0 {
             let who = program.below(2) as usize;
             let what = program.below(6);

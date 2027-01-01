@@ -3,14 +3,13 @@
 //! `peek_slice`.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_engine_dns::responder::stream::{Stop, serve};
 use fictionet_engine_dns::responder::{Ask, Limits, Outcome, Owned, Server, Transport, Zone};
 use fictionet_engine_dns::{Class, Data, Name, Record, RecordType, Soa};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::time::Instant;
 
 use super::accept_data_calls::Dice;
 use super::memory::{links, net_at, tcp_of};
@@ -123,8 +122,8 @@ fn queries_across_the_end_of_the_buffer_are_answered() {
             if got.len() >= replies.len() && asked == queries.len() {
                 break;
             }
-            client.poll(Instant::from_millis(ms), &mut client_link);
-            host.poll(Instant::from_millis(ms), &mut host_link);
+            client.poll(Time::from_millis(ms), &mut client_link);
+            host.poll(Time::from_millis(ms), &mut host_link);
 
             let mut tcp = client.tcp_mut(&asking);
             let next = (asked + 1 + dice.below(300)).min(queries.len());

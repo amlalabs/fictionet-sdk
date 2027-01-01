@@ -21,7 +21,10 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
             recipient: id,
             bytes: 1,
         };
-        assert!(ssh.take_below(Time(5), (adjust, b(b"adjust"))).is_ok());
+        assert!(
+            ssh.take_below(Time::from_micros(5), (adjust, b(b"adjust")))
+                .is_ok()
+        );
     }
     assert!(!ssh.room_below());
     let bytes = b(b"message");
@@ -36,7 +39,7 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
     );
     let sequence = ssh.receive_sequence();
     let wake = ssh.wake();
-    let Err(TakeError::Busy(packet)) = ssh.take_below(Time(u64::MAX), packet) else {
+    let Err(TakeError::Busy(packet)) = ssh.take_below(Time::LAST, packet) else {
         panic!("the inbox is full");
     };
     let Msg::ChannelData { recipient, data } = &packet.0 else {
@@ -46,12 +49,12 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
     assert!(Rc::ptr_eq(&owners.0, &data.data));
     assert!(Rc::ptr_eq(&owners.1, &packet.1.data));
     assert_eq!(ssh.receive_sequence(), sequence);
-    assert_eq!(ssh.now(), Time(5));
+    assert_eq!(ssh.now(), Time::from_micros(5));
     assert_eq!(ssh.wake(), wake);
-    assert!(ssh.step(Time(6)));
+    assert!(ssh.step(Time::from_micros(6)));
     assert!(ssh.room_below());
-    assert!(ssh.take_below(Time(7), packet).is_ok());
-    assert!(ssh.step(Time(7)));
+    assert!(ssh.take_below(Time::from_micros(7), packet).is_ok());
+    assert!(ssh.step(Time::from_micros(7)));
     assert!(matches!(ssh.give_above(), Some(Notice::Readable { id: channel }) if channel == id));
     assert_eq!(read(&mut ssh, id), b"message");
     assert!(ssh.give_above().is_none());
@@ -64,7 +67,7 @@ fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
         assert!(ssh.room_above());
         assert!(
             ssh.take_above(
-                Time(8),
+                Time::from_micros(8),
                 Command::Preamble {
                     text: b(&[b'a' + i as u8])
                 }
@@ -76,15 +79,15 @@ fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
     let text = b(b"last");
     let owner = text.data.clone();
     let wake = ssh.wake();
-    let Err(TakeError::Busy(command)) = ssh.take_above(Time(u64::MAX), Command::Preamble { text })
+    let Err(TakeError::Busy(command)) = ssh.take_above(Time::LAST, Command::Preamble { text })
     else {
         panic!("the output is full");
     };
-    assert_eq!(ssh.now(), Time(8));
+    assert_eq!(ssh.now(), Time::from_micros(8));
     assert_eq!(ssh.wake(), wake);
     assert!(matches!(ssh.give_below(), Some(TransportOutput::Preamble(t)) if t.as_ref() == b"a"));
     assert!(ssh.room_above());
-    assert!(ssh.take_above(Time(9), command).is_ok());
+    assert!(ssh.take_above(Time::from_micros(9), command).is_ok());
     for i in 1..OUTPUTS {
         assert!(
             matches!(ssh.give_below(), Some(TransportOutput::Preamble(t))
@@ -98,7 +101,7 @@ fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
     assert!(ssh.give_below().is_none());
     assert!(matches!(
         ssh.take_above(
-            Time(10),
+            Time::from_micros(10),
             Command::Preamble {
                 text: b(b"SSH-invalid")
             }
@@ -113,7 +116,7 @@ fn a_decoded_packet_and_a_command_can_arrive_in_either_order() {
     for packet_first in [true, false] {
         let mut ssh = connected();
         let id = channel(&mut ssh, 7, 64, 32);
-        let at = Time(120);
+        let at = Time::from_micros(120);
         let packet = (
             Msg::ChannelData {
                 recipient: id,
@@ -148,13 +151,13 @@ fn a_decoded_packet_and_a_command_can_arrive_in_either_order() {
 
 #[test]
 fn the_authentication_timer_starts_at_opening_and_the_clock_never_rewinds() {
-    let start = Time(7_000_000_123);
+    let start = Time::from_micros(7_000_000_123);
     let mut ssh = engine_at(start);
-    let due = Time(start.0 + 600_000_000);
+    let due = Time::from_micros(start.as_micros() + 600_000_000);
     assert_eq!(ssh.wake(), Some(due));
-    assert!(!ssh.step(Time(due.0 - 1)));
+    assert!(!ssh.step(Time::from_micros(due.as_micros() - 1)));
     assert!(ssh.take_above(start, Command::Identify).is_ok());
-    assert_eq!(ssh.now(), Time(due.0 - 1));
+    assert_eq!(ssh.now(), Time::from_micros(due.as_micros() - 1));
     assert!(ssh.give_above().is_none());
     assert_eq!(ssh.wake(), Some(due));
     assert!(ssh.step(due));
@@ -168,9 +171,9 @@ fn the_authentication_timer_starts_at_opening_and_the_clock_never_rewinds() {
 #[test]
 fn after_authentication_the_next_wake_rekeys_once() {
     let mut ssh = connected();
-    let due = Time(3_600_000_000);
+    let due = Time::from_micros(3_600_000_000);
     assert_eq!(ssh.wake(), Some(due));
-    assert!(!ssh.step(Time(due.0 - 1)));
+    assert!(!ssh.step(Time::from_micros(due.as_micros() - 1)));
     assert!(ssh.give_below().is_none());
     assert!(ssh.step(due));
     assert!(
@@ -184,7 +187,7 @@ fn after_authentication_the_next_wake_rekeys_once() {
 fn full_service_and_packet_queues_still_allow_progress() {
     let mut ssh = connected();
     let id = channel(&mut ssh, 7, 64, 32);
-    let now = Time(42);
+    let now = Time::from_micros(42);
     for i in 0..MESSAGES {
         assert!(ssh.take_above(now, data(id, &[i as u8])).is_ok());
     }
@@ -196,7 +199,7 @@ fn full_service_and_packet_queues_still_allow_progress() {
         code: None,
         bytes: last,
     };
-    let Err(TakeError::Busy(command)) = ssh.take_above(Time(u64::MAX), command) else {
+    let Err(TakeError::Busy(command)) = ssh.take_above(Time::LAST, command) else {
         panic!("service messages have filled their queue");
     };
     assert_eq!(ssh.now(), now);
@@ -263,16 +266,16 @@ fn full_service_and_packet_queues_still_allow_progress() {
 #[test]
 fn out_of_sequence_input_is_distinct_from_backpressure() {
     let mut ssh = engine();
-    let now = Time(100);
+    let now = Time::from_micros(100);
     let packet = (Msg::Ignore { data: b(b"") }, b(b"payload"));
     assert!(matches!(
         ssh.take_below(now, packet),
         Err(TakeError::Disabled)
     ));
-    assert_eq!(ssh.now(), Time(0));
+    assert_eq!(ssh.now(), Time::ZERO);
     assert!(ssh.take_above(now, Command::Identify).is_ok());
     assert!(matches!(
-        ssh.take_above(Time(101), Command::Identify),
+        ssh.take_above(Time::from_micros(101), Command::Identify),
         Err(TakeError::Disabled)
     ));
     let report = Below::Transmitted {
@@ -280,7 +283,7 @@ fn out_of_sequence_input_is_distinct_from_backpressure() {
         bytes: 64,
     };
     assert!(matches!(
-        ssh.take_below(Time(101), report),
+        ssh.take_below(Time::from_micros(101), report),
         Err(TakeError::Disabled)
     ));
     assert_eq!(ssh.now(), now);

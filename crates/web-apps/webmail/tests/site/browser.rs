@@ -6,7 +6,6 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Secrets};
 use fictionet_web::{
     Body, Bytes, Client, Field, Limits, Origin, Outgoing, Response, Scheme, Server, Shared, Turn,
@@ -83,7 +82,7 @@ impl Browser {
         };
         let mut net = Net::builder(HardwareAddress::Ip, secrets)
             .tcp_capacity(3)
-            .build(&mut device, Instant::ZERO)
+            .build(&mut device, Time::ZERO)
             .unwrap();
         let address = Address::V4([10, 0, 0, 1]);
         net.set_ip_addrs(&[Cidr::new(address, 24).unwrap()])
@@ -110,7 +109,7 @@ impl Browser {
             device,
             server: Server::http1(listener, limits),
             site,
-            client: Client::http1(Time(0), stream, ORIGIN, limits).unwrap(),
+            client: Client::http1(Time::ZERO, stream, ORIGIN, limits).unwrap(),
             peer: None,
             ms: 0,
         }
@@ -142,7 +141,7 @@ impl Browser {
         let request = Self::outgoing(path, cookie, form);
         let id = self
             .client
-            .take_above(Time(u64::from(self.ms) * 1000), request)
+            .take_above(Time::from_millis(u64::from(self.ms)), request)
             .unwrap();
         let budget = NonZeroUsize::new(32).unwrap();
         let mut head = None;
@@ -150,9 +149,9 @@ impl Browser {
         let mut answered = false;
         for _ in 0..5000 {
             self.ms += 1;
-            let now = Time(u64::from(self.ms) * 1000);
+            let now = Time::from_millis(u64::from(self.ms));
             self.net
-                .poll(Instant::from_millis(i64::from(self.ms)), &mut self.device);
+                .poll(Time::from_millis(u64::from(self.ms)), &mut self.device);
             self.client.drive(now, &mut self.net, budget).unwrap();
             if let Turn::Request(call) = self
                 .server

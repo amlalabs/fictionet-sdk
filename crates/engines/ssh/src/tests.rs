@@ -400,7 +400,7 @@ fn small() -> Builder<Buf, TestWorld, Store> {
 }
 
 fn made(builder: Builder<Buf, TestWorld, Store>) -> Engine {
-    builder.build(Time(0)).expect("valid settings")
+    builder.build(Time::ZERO).expect("valid settings")
 }
 
 fn engine() -> Engine {
@@ -1274,7 +1274,7 @@ fn authentication_times_out() {
     keyed(&mut e);
     drain(&mut e);
     notices(&mut e);
-    assert!(e.step(Time(600_000_000)));
+    assert!(e.step(Time::from_micros(600_000_000)));
     assert!(e.is_closed());
     let n = notices(&mut e);
     assert!(

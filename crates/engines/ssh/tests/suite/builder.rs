@@ -15,7 +15,7 @@ fn builder() -> ServerBuilder {
 }
 
 fn refused(builder: ServerBuilder) -> Option<BuildError> {
-    builder.build(Time(0)).err()
+    builder.build(Time::ZERO).err()
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn a_login_time_the_clock_cannot_hold_is_refused() {
     for start in [0, 1000, u64::MAX - 1, u64::MAX] {
         // The clock goes on after the login time ends.
         let most = (u64::MAX - 1).saturating_sub(start);
-        let build = |time| builder().login_time(time).build(Time(start));
+        let build = |time| builder().login_time(time).build(Time::from_micros(start));
         let past = Duration::from_micros(most) + Duration::from_nanos(1);
         for (time, microseconds) in [
             (Duration::ZERO, 0),
@@ -104,7 +104,7 @@ fn a_login_time_the_clock_cannot_hold_is_refused() {
         }
         if most > 0 {
             let longest = build(Duration::from_micros(most)).expect("the clock holds it");
-            assert_eq!(longest.wake(), Some(Time(u64::MAX - 1)));
+            assert_eq!(longest.wake(), Some(Time::from_micros(u64::MAX - 1)));
         }
     }
 }
@@ -113,16 +113,19 @@ fn a_login_time_the_clock_cannot_hold_is_refused() {
 fn a_part_of_a_microsecond_of_the_login_time_counts_as_one() {
     let built = builder()
         .login_time(Duration::from_nanos(1001))
-        .build(Time(5));
-    assert_eq!(built.expect("a valid time").wake(), Some(Time(7)));
+        .build(Time::from_micros(5));
+    assert_eq!(
+        built.expect("a valid time").wake(),
+        Some(Time::from_micros(7))
+    );
 }
 
 /// RFC 4252 section 4 recommends 10 minutes, and RFC 4254 section 5.1 tells
 /// the client the window and the largest packet.
 #[test]
 fn a_server_with_nothing_set_has_the_defaults() {
-    let mut e = builder().build(Time(0)).expect("the defaults are valid");
-    assert_eq!(e.wake(), Some(Time(600_000_000)));
+    let mut e = builder().build(Time::ZERO).expect("the defaults are valid");
+    assert_eq!(e.wake(), Some(Time::from_micros(600_000_000)));
     log_in(&mut e);
     let id = pending_open(&mut e, 7, 64, 32);
     accepted(

@@ -8,12 +8,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
@@ -41,12 +41,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.full {
             return None;
         }
@@ -94,7 +94,7 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
 /// drawn from `[seed; 32]`.
 fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
     Net::builder(hardware, super::secrets_of(u64::from(seed), seed))
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .unwrap()
 }
 
@@ -109,7 +109,7 @@ fn address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
 
 fn egress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     net: &mut Net<TM, UM, LM, IM>,
-    now: Instant,
+    now: Time,
     device: &mut Pipe,
 ) -> PollResult {
     net.poll_egress(now, device)
@@ -117,7 +117,7 @@ fn egress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
 
 fn ingress<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     net: &mut Net<TM, UM, LM, IM>,
-    now: Instant,
+    now: Time,
     device: &mut Pipe,
 ) -> PollIngressSingleResult {
     net.poll_ingress_single(now, device)
@@ -138,14 +138,14 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
         super::secrets_of(1, 1),
         limits,
     )
-    .build_in(&mut ma, &mut da, Instant::ZERO)
+    .build_in(&mut ma, &mut da, Time::ZERO)
     .unwrap();
     let mut b = Net::builder_in(
         HardwareAddress::Ethernet(mac_b),
         super::secrets_of(2, 2),
         limits,
     )
-    .build_in(&mut mb, &mut db, Instant::ZERO)
+    .build_in(&mut mb, &mut db, Time::ZERO)
     .unwrap();
     address(&mut a, 1);
     address(&mut b, 2);
@@ -161,7 +161,7 @@ fn bounded_ingress_distinguishes_arp_vs_socket_packets_and_bounds_work() {
         .send_to(b"second", (Address::V4([10, 0, 0, 2]), 5001))
         .unwrap();
 
-    let t0 = Instant::from_millis(10);
+    let t0 = Time::from_millis(10);
     assert_eq!(egress(&mut a, t0, &mut da), PollResult::SocketStateChanged);
 
     // B receives the ARP request: PacketProcessed (no socket state changed!).
@@ -222,7 +222,7 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
         .send_to(b"new-mac", (Address::V4([10, 0, 0, 2]), 7001))
         .unwrap();
 
-    let t = Instant::from_millis(1);
+    let t = Time::from_millis(1);
     let _ = egress(&mut a, t, &mut da);
     // Inspect Ethernet source MAC on the ARP frame A emitted!
     {
@@ -254,11 +254,11 @@ fn udp_socket_receives_icmp_port_unreachable() {
         .send_to(b"knock", (Address::V4([10, 0, 0, 2]), 9999))
         .unwrap();
 
-    let mut now = Instant::from_millis(10);
+    let mut now = Time::from_millis(10);
     for _ in 0..4 {
         let _ = a.poll(now, &mut da);
         let _ = b.poll(now, &mut db);
-        now += Duration::from_millis(1);
+        now = now + Duration::from_millis(1);
     }
     let err = a.udp_mut(&ha).take_error().unwrap();
     assert!(
@@ -284,10 +284,10 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
     a.udp_mut(&hua)
         .send_to(b"err", (Address::V4([10, 0, 0, 2]), 9998))
         .unwrap();
-    let _ = egress(&mut a, Instant::from_millis(1), &mut da);
-    let _ = b.poll(Instant::from_millis(1), &mut db);
+    let _ = egress(&mut a, Time::from_millis(1), &mut da);
+    let _ = b.poll(Time::from_millis(1), &mut db);
     assert_eq!(
-        ingress(&mut a, Instant::from_millis(2), &mut da),
+        ingress(&mut a, Time::from_millis(2), &mut da),
         PollIngressSingleResult::SocketStateChanged
     );
     assert!(a.udp_mut(&hua).take_error().unwrap().is_some());
@@ -301,11 +301,11 @@ fn bounded_polls_report_udp_icmp_errors_and_close_on_user_timeout() {
             TcpOptions::new().timeout(Some(Duration::from_secs(2))),
         )
         .unwrap();
-    let _ = egress(&mut a, Instant::from_millis(100), &mut da);
+    let _ = egress(&mut a, Time::from_millis(100), &mut da);
     // Drop the SYN in the pipe (blackhole network).
     db.rx.borrow_mut().clear();
     assert_eq!(a.tcp(&hc).status().unwrap().state, tcp::State::SynSent);
-    let _ = egress(&mut a, Instant::from_millis(5000), &mut da);
+    let _ = egress(&mut a, Time::from_millis(5000), &mut da);
     assert_eq!(a.tcp(&hc).status().unwrap().state, tcp::State::Closed);
 }
 
@@ -328,7 +328,7 @@ struct Connected {
     to_client: Pipe,
     to_server: Pipe,
     stream: TcpStream,
-    now: Instant,
+    now: Time,
 }
 
 impl Connected {
@@ -351,7 +351,7 @@ impl Connected {
             to_client,
             to_server,
             stream,
-            now: Instant::from_millis(1),
+            now: Time::from_millis(1),
         };
         w.settle();
         assert_eq!(w.state(), tcp::State::Established);
@@ -365,7 +365,7 @@ impl Connected {
     /// Whole polls on both sides, one second later each round.
     fn settle(&mut self) {
         for _ in 0..4 {
-            self.now += Duration::from_secs(1);
+            self.now = self.now + Duration::from_secs(1);
             for _ in 0..4 {
                 let _ = self.client.poll(self.now, &mut self.to_client);
                 let _ = self.server.poll(self.now, &mut self.to_server);
@@ -384,7 +384,7 @@ impl Connected {
         let _ = self.server.poll(self.now, &mut self.to_server);
         self.to_client.full = true;
         let _ = self.client.poll(self.now, &mut self.to_client);
-        self.now += GAP;
+        self.now = self.now + GAP;
         match poll {
             Poll::Whole => {
                 let _ = self.client.poll(self.now, &mut self.to_client);
@@ -404,7 +404,9 @@ impl Connected {
     /// Sends what the client owes; how long from now it wants a poll.
     fn due(&mut self) -> Option<Duration> {
         let _ = egress(&mut self.client, self.now, &mut self.to_client);
-        self.client.poll_at(self.now).map(|at| at - self.now)
+        self.client
+            .poll_at(self.now)
+            .map(|at| Duration::from_micros(at.as_micros() - self.now.as_micros()))
     }
 }
 
@@ -463,8 +465,8 @@ fn a_reset_carries_the_time_of_the_latest_poll() {
         let reset = frames.iter().find(|f| f[9] == 6 && f[33] & 4 != 0).unwrap();
         let passed = timestamp_of(reset).wrapping_sub(sent);
         assert_eq!(
-            i64::from(passed),
-            (w.now - before).total_millis() as i64,
+            u64::from(passed),
+            w.now.as_millis() - before.as_millis(),
             "{poll:?}"
         );
     }

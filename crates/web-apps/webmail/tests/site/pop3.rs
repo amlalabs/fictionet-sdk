@@ -17,7 +17,7 @@ fn drain(server: &mut Pop3) -> Vec<u8> {
 fn send(server: &mut Pop3, line: &[u8]) {
     server
         .take_below(
-            Time(1),
+            Time::from_micros(1),
             Read::Data {
                 span: Octets::new(line.to_vec()),
             },
@@ -29,7 +29,7 @@ fn exchange(server: &mut Pop3, session: &mut Session, mail: &mut Webmail, line: 
     send(server, line);
     while let Some(event) = server.give_above() {
         if let Some(command) = session.answer(mail, event) {
-            server.take_above(Time(1), command).unwrap();
+            server.take_above(Time::from_micros(1), command).unwrap();
         }
     }
     drain(server)
@@ -37,7 +37,7 @@ fn exchange(server: &mut Pop3, session: &mut Session, mail: &mut Webmail, line: 
 
 fn connect(mail: &mut Webmail, success: bool) -> (Pop3, Session) {
     let mut server = Pop3::new(
-        Time(0),
+        Time::ZERO,
         Role::Server,
         Config {
             secure: true,
@@ -92,7 +92,10 @@ fn retrieval_uses_the_snapshot_and_only_update_removes_a_letter() {
     assert!(matches!(&event,Event::Update(ids) if ids == &[1]));
     assert!(mail.letter(USER, first).is_some());
     server
-        .take_above(Time(1), session.answer(&mut mail, event).unwrap())
+        .take_above(
+            Time::from_micros(1),
+            session.answer(&mut mail, event).unwrap(),
+        )
         .unwrap();
     assert_eq!(drain(&mut server), b"+OK Goodbye\r\n");
     assert!(mail.letter(USER, first).is_none());

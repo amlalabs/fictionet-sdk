@@ -2,8 +2,9 @@
 //! what each of them leaves of the receive limit, of `any_ip` and of the clock, read back by public
 //! calls alone.
 
+use core::time::Duration;
 use fictionet_block::{Block, Boxed};
-use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource, Time};
 use fictionet_layer_ip::given::GivenRoute;
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpLayerMemory, NO_RESET, Owed, Run,
@@ -19,7 +20,6 @@ use fictionet_stack::sockets::{
     ListenEndpoint, Listening, SocketSet, State, TcpBuffers, TcpEntry, TcpHandle, TcpMemory,
     TcpOptions, UdpBuffers, UdpEntry, UdpMemory, UdpTo,
 };
-use fictionet_stack::time::{Duration, Instant};
 use std::alloc::Global;
 
 const TCP: TcpBuffers = TcpBuffers::new()
@@ -107,11 +107,11 @@ impl Device for Wire {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -122,10 +122,10 @@ type Iface =
     InterfaceOf<fictionet_layer_link::OwnedLink<Global>, fictionet_layer_ip::OwnedIp<Global>>;
 
 fn iface(medium: Medium, address: Option<[u8; 6]>) -> Iface {
-    iface_from(medium, address, Instant::from_millis(7))
+    iface_from(medium, address, Time::from_millis(7))
 }
 
-fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
+fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Time) -> Iface {
     let mut wire = Wire {
         medium,
         frame: Vec::new(),
@@ -148,11 +148,11 @@ fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
 }
 
 /// What the ledger holds of the interface: the receive limit, `any_ip` and the clock.
-const fn held(iface: &Iface) -> (usize, bool, i64) {
+const fn held(iface: &Iface) -> (usize, bool, u64) {
     (
         iface.receive_limit(),
         iface.any_ip(),
-        iface.now().total_micros(),
+        iface.now().as_micros(),
     )
 }
 
@@ -172,7 +172,7 @@ fn connect(iface: &mut Iface, sockets: &mut SocketSet<FixedMem, FixedMem>) {
 }
 
 /// The group calls, whatever they answer.
-fn each_group(iface: &mut Iface, start: (usize, bool, i64)) {
+fn each_group(iface: &mut Iface, start: (usize, bool, u64)) {
     for group in [0xE000_0001_u32, 0xE000_00FB, 0x0A00_0001] {
         let joined = iface.join_group4(group);
         assert_eq!(held(iface), start, "join_group4 answered {joined}");
@@ -305,7 +305,7 @@ fn fresh_interface_holds_initial_ledger_state() {
         iface.set_receive_limit(512);
         assert_eq!(iface.receive_limit(), 512);
         assert!(!iface.any_ip());
-        assert_eq!(iface.now().total_micros(), 7000);
+        assert_eq!(iface.now().as_micros(), 7000);
         assert_eq!(iface.addressing().n4, 0);
         assert_eq!(iface.addressing().n6, 0);
         assert_eq!(iface.ip_addrs(), []);
@@ -626,7 +626,7 @@ fn poll_at_says_now_after_new_addresses() {
         via_router: four(3),
         expires_at: None,
     }]));
-    let now = Instant::from_millis(7);
+    let now = Time::from_millis(7);
     iface.poll(now, &mut wire, &mut sockets);
     iface.learn_neighbour4(&mut sockets, 0x0A00_0003, [2, 0, 0, 0, 0, 3]);
     let stream = sockets.add_tcp(&TCP).expect("a free row");
@@ -677,7 +677,7 @@ fn new_addresses_leave_a_timer_at_its_time() {
         .tcp_mut()
         .connect(stream, &mut iface, to, from)
         .expect("connects");
-    let sent = Instant::from_millis(20);
+    let sent = Time::from_millis(20);
     iface.poll(sent, &mut wire, &mut sockets);
     let timer = iface.poll_at(sent, &sockets);
     assert!(timer.is_some_and(|due| due > sent));
@@ -688,10 +688,10 @@ fn new_addresses_leave_a_timer_at_its_time() {
     assert_eq!(iface.poll_at(sent, &sockets), timer);
 }
 
-/// The clock of an interface may start below zero, and new addresses do not move it.
+/// New addresses do not move the clock.
 #[test]
-fn new_addresses_leave_a_clock_below_zero() {
-    let start = Instant::from_micros(-5);
+fn new_addresses_leave_the_clock() {
+    let start = Time::from_micros(5);
     let mut iface = iface_from(Medium::Ip, None, start);
     let own = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     assert!(iface.set_ip_addrs(&[own], &mut fresh_sockets()));
@@ -729,7 +729,7 @@ impl Device for Line {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.rx.is_empty() {
             return None;
         }
@@ -737,7 +737,7 @@ impl Device for Line {
         Some(&self.held)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -805,7 +805,7 @@ fn half_open() -> (
     assert_eq!(sockets.accept(&mut listener), Ok(None));
     let h = sockets.tcp_at(0).unwrap();
     line.rx.push(bare(2, 80, 1, 4000, 1000, 0, 2));
-    iface.poll(Instant::from_millis(9), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(9), &mut line, &mut sockets);
     let [(18, number, 1001)] = line.sent()[..] else {
         panic!("the row answers the SYN");
     };
@@ -830,7 +830,7 @@ fn accept_gives_a_row_whose_handshake_is_done() {
     assert_eq!(sockets.accept(&mut listener), Ok(None));
     line.rx
         .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(1), 16));
-    iface.poll(Instant::from_millis(10), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(10), &mut line, &mut sockets);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::Established);
     assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
     assert_eq!(state(&sockets, &listener), State::Listen);
@@ -845,12 +845,12 @@ fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
     let (mut iface, mut sockets, mut line, mut listener, h, number) = half_open();
     sockets.tcp_mut().close(h).unwrap();
     assert_eq!(sockets.accept(&mut listener), Ok(None), "before the FIN");
-    iface.poll(Instant::from_millis(10), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(10), &mut line, &mut sockets);
     assert_eq!(line.sent(), [(17, number.wrapping_add(1), 1001)]);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
     assert_eq!(sockets.accept(&mut listener), Ok(None), "after the FIN");
     assert_eq!(state(&sockets, &listener), State::FinWait1);
-    iface.poll(Instant::from_millis(1500), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(1500), &mut line, &mut sockets);
     assert!(
         line.sent().contains(&(18, number, 1001)),
         "the SYN,ACK goes again"
@@ -863,12 +863,12 @@ fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
 
     line.rx
         .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(1), 16));
-    iface.poll(Instant::from_millis(1600), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(1600), &mut line, &mut sockets);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait1);
     assert_eq!(sockets.accept(&mut listener), Ok(Some(h)));
     assert_eq!(state(&sockets, &listener), State::Listen);
     for ms in [4000, 9000] {
-        iface.poll(Instant::from_millis(ms), &mut line, &mut sockets);
+        iface.poll(Time::from_millis(ms), &mut line, &mut sockets);
         assert!(
             line.sent().iter().all(|p| p.0 & 2 == 0),
             "no SYN after its ACK"
@@ -876,6 +876,6 @@ fn accept_gives_no_row_closed_in_syn_received_before_its_syn_is_acknowledged() {
     }
     line.rx
         .push(bare(2, 80, 1, 4000, 1001, number.wrapping_add(2), 16));
-    iface.poll(Instant::from_millis(9100), &mut line, &mut sockets);
+    iface.poll(Time::from_millis(9100), &mut line, &mut sockets);
     assert_eq!(sockets.tcp().status(h).unwrap().state, State::FinWait2);
 }

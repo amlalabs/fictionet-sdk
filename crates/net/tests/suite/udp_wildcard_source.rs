@@ -10,13 +10,12 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalEndpoint;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -27,11 +26,11 @@ struct Sink {
 }
 
 impl Device for Sink {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -53,12 +52,12 @@ fn host(device: &mut Sink, addresses: &[Cidr]) -> OwnedNet {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 5))
         .tcp_capacity(1)
         .udp_capacity(2)
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(addresses).unwrap();
     let mut t = 0;
     while t <= 3000 {
-        let _ = net.poll(Instant::from_millis(t), device);
+        let _ = net.poll(Time::from_millis(t), device);
         t += 100;
     }
     device.sent.clear();
@@ -81,8 +80,8 @@ fn sent_to(
         Some(())
     });
     assert_eq!(queued, Ok(Some(())));
-    let _ = net.poll(Instant::from_millis(3100), device);
-    let _ = net.poll(Instant::from_millis(3200), device);
+    let _ = net.poll(Time::from_millis(3100), device);
+    let _ = net.poll(Time::from_millis(3200), device);
     let error = net.udp_mut(&socket).take_error().unwrap();
     assert_eq!(error, None);
     net.close(socket).unwrap();

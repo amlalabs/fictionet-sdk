@@ -12,7 +12,6 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant as Tick;
 use fictionet_net::{Net, OwnedNet, Secrets};
 use fictionet_web::{Limits, Server, Turn, Visit};
 use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
@@ -53,7 +52,7 @@ fn network(
         duplicate_address_nonces: [6; 32],
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
-        .build(device, Tick::ZERO)
+        .build(device, Time::ZERO)
         .unwrap();
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24).unwrap()])
@@ -182,8 +181,8 @@ fn login(secure: bool) {
                 Err(e) => panic!("{e}"),
             }
         }
-        let now = Time(clock.elapsed().as_micros() as u64);
-        net.poll(Tick::from_micros(now.0 as i64), &mut device);
+        let now = Time::from_micros(clock.elapsed().as_micros() as u64);
+        net.poll(Time::from_micros(now.as_micros()), &mut device);
         if !relay::relay(host.as_mut().unwrap(), &mut net, &peer).unwrap() {
             assert_eq!(calls, 2, "the connection ended before both requests");
             host = None;

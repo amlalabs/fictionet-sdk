@@ -63,7 +63,7 @@ fn at_the_last_moment_there_is_a_packet_that_waits_asks_for_no_poll() {
     let mut r = rig(&[IP, IP], vec![]);
     r.wire(1).room = 0;
     r.wire(0).received.push_back(packet4(A, B, 60, 0, 9));
-    let last = Instant::from_micros(i64::MAX);
+    let last = Time::LAST;
     r.router.poll(last);
     assert_eq!(r.router.poll_at(last), None);
 }
@@ -109,4 +109,31 @@ fn a_device_that_takes_frames_again_gets_the_oldest_first() {
     r.wire(1).received.extend(back(103..130));
     let lengths: Vec<_> = r.poll(0).iter().map(|(_, f)| f.len()).collect();
     assert_eq!(lengths, (100..130).collect::<Vec<_>>());
+}
+
+/// A program that polls exactly when `poll_at` says finds the work due, on a clock between two whole
+/// milliseconds as well.
+#[test]
+fn each_moment_poll_at_names_has_work() {
+    for part in [0, 1, 999] {
+        let mut r = rig(&[IP, ETHERNET], vec![]);
+        r.wire(0)
+            .received
+            .push_back(packet4(A, [10, 0, 1, 9], 100, 0, 64));
+        let mut now = Time::from_micros(7_000_000 + part);
+        r.router.poll(now);
+        let mut wakes = 0;
+        while let Some(at) = r.router.poll_at(now) {
+            wakes += 1;
+            assert!(wakes < 20, "{part}: it asks for ever");
+            r.wire(1).sent.clear();
+            r.wire(0).sent.clear();
+            assert!(at > now, "{part}: {at:?} is named twice");
+            r.router.poll(Time::from_micros(at.as_micros() - 1));
+            assert!(r.wire(1).sent.is_empty() && r.wire(0).sent.is_empty());
+            now = at;
+            r.router.poll(now);
+        }
+        assert!(wakes >= 3, "{part}: it asks three times for the neighbor");
+    }
 }

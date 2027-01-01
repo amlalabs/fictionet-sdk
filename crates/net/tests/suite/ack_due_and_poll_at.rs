@@ -4,12 +4,12 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -23,12 +23,12 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.full {
             return None;
         }
@@ -59,7 +59,7 @@ fn host(last: u8, rows: usize, port: &mut Port) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .tcp_capacity(rows)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
@@ -74,13 +74,13 @@ struct Run {
     b: OwnedNet,
     pa: Port,
     pb: Port,
-    now: Instant,
+    now: Time,
     again: Vec<u8>,
     did: Vec<String>,
 }
 
-const fn ms(t: Instant) -> i64 {
-    t.total_micros() / 1000
+const fn ms(t: Time) -> u64 {
+    t.as_micros() / 1000
 }
 
 impl Run {
@@ -89,7 +89,7 @@ impl Run {
         let mut a = host(1, rows, &mut pa);
         let mut b = host(2, 1, &mut pb);
         let mut listener = a.listen(80, 1, TCP, TcpOptions::new()).unwrap();
-        let mut now = Instant::ZERO;
+        let mut now = Time::ZERO;
         let (mut client, mut server, mut again) = (None, None, Vec::new());
         for step in 0..7_500 {
             if step == 500 {
@@ -112,7 +112,7 @@ impl Run {
             }
             pb.rx.extend(pa.sent.drain(..));
             pa.rx.extend(pb.sent.drain(..));
-            now += Duration::from_millis(10);
+            now = now + Duration::from_millis(10);
         }
         let run = Self {
             a,
@@ -126,7 +126,7 @@ impl Run {
         (run, server.expect("the connection"))
     }
 
-    fn at(&mut self) -> Option<i64> {
+    fn at(&self) -> Option<u64> {
         self.a.poll_at(self.now).map(ms)
     }
 
@@ -187,16 +187,16 @@ impl Run {
 
     /// The first `later` of 0 and 1 at which a segment could go and which
     /// `poll_at` does not name.
-    fn untold(&mut self) -> Option<u64> {
+    fn untold(&self) -> Option<u64> {
         let at = self.at();
         let now = ms(self.now);
         [0, 1]
             .into_iter()
-            .find(|later| at.is_none_or(|t| t > now + *later as i64) && self.would_send(*later) > 0)
+            .find(|later| at.is_none_or(|t| t > now + *later) && self.would_send(*later) > 0)
     }
 
     /// Only `poll_at` wakes the caller: after how many ms a segment goes.
-    fn follow(&mut self) -> Option<i64> {
+    fn follow(&mut self) -> Option<u64> {
         let start = ms(self.now);
         self.pa.full = false;
         while let Some(at) = self.a.poll_at(self.now) {
@@ -300,7 +300,7 @@ fn seeds() -> (u64, u64) {
                     }
                     10 => {
                         let more = [1, 499, 1_000, 61_000][below(&mut draw, 4) as usize];
-                        run.now += Duration::from_millis(more);
+                        run.now = run.now + Duration::from_millis(more);
                     }
                     _ => {
                         if let Some(at) = run.a.poll_at(run.now) {

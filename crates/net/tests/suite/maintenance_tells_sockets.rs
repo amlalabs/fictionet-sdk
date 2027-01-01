@@ -3,14 +3,13 @@
 //! put off, and that a neighbour did not answer. A caller may split its
 //! polls without losing either.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -27,8 +26,8 @@ const SILENT6: u128 = 0xfd00 << 112 | 3;
 const ROUTER6: u128 = 0xfe80 << 112 | 2;
 const BEHIND_ROUTER6: u128 = 0x2001_0db8 << 96 | 5;
 
-const fn at(ms: i64) -> Instant {
-    Instant::from_millis(ms)
+const fn at(ms: u64) -> Time {
+    Time::from_millis(ms)
 }
 
 const fn v6(bits: u128) -> Address {
@@ -42,7 +41,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
         .neighbors(8)
         .tcp_capacity(12)
         .udp_capacity(1)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
@@ -57,7 +56,7 @@ fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
 }
 
 /// The errors a socket read, each with the time.
-type Told = Vec<(i64, String)>;
+type Told = Vec<(u64, String)>;
 
 /// How a caller drives the network at one moment.
 #[derive(Clone, Copy, Debug)]
@@ -69,7 +68,7 @@ enum Drive {
 
 /// The errors a socket reads and the frames the host sends, each with the
 /// time, in the 25 s after the socket sent to `silent`, which never answers.
-fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(i64, Vec<u8>)>) {
+fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(u64, Vec<u8>)>) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
     let remote = Endpoint::new(silent, 9000);
@@ -166,11 +165,11 @@ fn split_polls_say_of_a_silent_ipv4_neighbour_what_poll_says() {
 struct Full;
 
 impl Device for Full {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, _: usize) -> Option<&mut [u8]> {
         None
     }
     fn send(&mut self) {}
@@ -251,7 +250,7 @@ fn kinds(sent: &[Vec<u8>]) -> (usize, usize, usize) {
 }
 
 /// What `net` would send at `ms`.
-fn would_send(net: &OwnedNet, ms: i64) -> (usize, usize, usize) {
+fn would_send(net: &OwnedNet, ms: u64) -> (usize, usize, usize) {
     let (mut net, (mut port, mut wire)) = (net.clone(), FixedPipe::pair());
     net.poll(at(ms), &mut port);
     kinds(&frames(&mut wire))
@@ -261,7 +260,7 @@ fn would_send(net: &OwnedNet, ms: i64) -> (usize, usize, usize) {
 /// table, and a full device and an Echo Reply through a router keep it from
 /// going later. When the router's time ends, that reply is given up and the
 /// reset may go: `poll_at` says so after `last`, the call at that time.
-fn wakes_for_the_reset(last: fn(&mut OwnedNet, Instant)) {
+fn wakes_for_the_reset(last: fn(&mut OwnedNet, Time)) {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
     put(&mut wire, &advertisement_for_4_s());

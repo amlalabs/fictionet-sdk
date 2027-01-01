@@ -43,13 +43,13 @@ impl<const N: usize> Normal<N> {
         let row = usize::try_from(random(&mut self.state) % N as u64).unwrap();
         match random(&mut self.state) % 4 {
             0 | 1 => {
-                let deadline = Time(self.now + 50 + random(&mut self.state) % 1000);
+                let deadline = Time::from_micros(self.now + 50 + random(&mut self.state) % 1000);
                 let _ = self.timers.arm(row, deadline);
             }
             2 => self.timers.cancel(row),
             _ => {
-                while let Some((_, deadline)) = self.timers.pop_due(Time(self.now)) {
-                    assert!(deadline.0 <= self.now, "a timer fired early");
+                while let Some((_, deadline)) = self.timers.pop_due(Time::from_micros(self.now)) {
+                    assert!(deadline.as_micros() <= self.now, "a timer fired early");
                     self.fired += 1;
                 }
             }
@@ -75,14 +75,14 @@ fn fall<const N: usize>(bencher: Bencher<'_, '_>) {
     let mut timers = Box::new(TimerTable::<N>::new());
     for row in 0..rows {
         timers
-            .arm(usize::try_from(row).unwrap(), Time(row))
+            .arm(usize::try_from(row).unwrap(), Time::from_micros(row))
             .unwrap();
     }
     let mut step = 0u64;
     Bench::new(bencher).steady_state().run(|| {
         let _ = timers.arm(
             usize::try_from(step % rows).unwrap(),
-            Time(1_000_000 + step),
+            Time::from_micros(1_000_000 + step),
         );
         black_box(timers.next_deadline());
         step += 1;
@@ -94,7 +94,7 @@ fn fall<const N: usize>(bencher: Bencher<'_, '_>) {
     } else {
         step
     };
-    assert_eq!(timers.next_deadline(), Some(Time(earliest)));
+    assert_eq!(timers.next_deadline(), Some(Time::from_micros(earliest)));
 }
 
 #[divan::bench(consts = [64, 256, 1024, 4096])]
@@ -103,13 +103,16 @@ fn rise<const N: usize>(bencher: Bencher<'_, '_>) {
     let mut timers = Box::new(TimerTable::<N>::new());
     for row in 0..rows {
         timers
-            .arm(usize::try_from(row).unwrap(), Time((1 << 40) + row))
+            .arm(
+                usize::try_from(row).unwrap(),
+                Time::from_micros((1 << 40) + row),
+            )
             .unwrap();
     }
     let mut step = 0u64;
     Bench::new(bencher).steady_state().run(|| {
         let row = usize::try_from(rows - 1 - step % rows).unwrap();
-        let _ = timers.arm(row, Time((1 << 40) - 1 - step));
+        let _ = timers.arm(row, Time::from_micros((1 << 40) - 1 - step));
         black_box(timers.next_deadline());
         step += 1;
     });
@@ -117,5 +120,5 @@ fn rise<const N: usize>(bencher: Bencher<'_, '_>) {
     assert_eq!(timers.len(), N);
     // The latest rearm is the earliest deadline.
     let expected = if step == 0 { 1 << 40 } else { (1 << 40) - step };
-    assert_eq!(timers.next_deadline(), Some(Time(expected)));
+    assert_eq!(timers.next_deadline(), Some(Time::from_micros(expected)));
 }

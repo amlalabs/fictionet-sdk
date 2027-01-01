@@ -8,7 +8,6 @@ use fictionet_net::{
         LocalPort,
         tcp::{TcpBuffers, TcpOptions},
     },
-    time::Instant,
 };
 use fictionet_web::{
     Body, Bytes, Client, Field, Limits, Origin, Outgoing, Reply, Request, Response, Scheme, Server,
@@ -105,7 +104,7 @@ struct Run {
     site: Files,
     server: Server<Files>,
     client: Client<File>,
-    ms: i64,
+    ms: u64,
     received: usize,
     status: Option<u16>,
     interim: usize,
@@ -125,7 +124,7 @@ impl Run {
         };
         let mut net = Net::builder(HardwareAddress::Ip, secrets)
             .tcp_capacity(3)
-            .build(&mut device, Instant::ZERO)
+            .build(&mut device, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(ADDRESS, 24).unwrap()])
             .unwrap();
@@ -145,7 +144,7 @@ impl Run {
             host: HOST,
             port: 80,
         };
-        let client = Client::http1(Time(0), stream, origin, limits).unwrap();
+        let client = Client::http1(Time::ZERO, stream, origin, limits).unwrap();
         Self {
             net,
             device,
@@ -179,15 +178,14 @@ impl Run {
             body: File::new(upload, chunked),
         };
         self.client
-            .take_above(Time(self.ms as u64 * 1000), req)
+            .take_above(Time::from_millis(self.ms), req)
             .unwrap();
     }
 
     fn step(&mut self) {
         self.ms += 1;
-        let now = Time(self.ms as u64 * 1000);
-        self.net
-            .poll(Instant::from_millis(self.ms), &mut self.device);
+        let now = Time::from_millis(self.ms);
+        self.net.poll(Time::from_millis(self.ms), &mut self.device);
         let budget = NonZeroUsize::new(32).unwrap();
         self.client.drive(now, &mut self.net, budget).unwrap();
         if let Some(event) = self.client.give_above() {

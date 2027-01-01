@@ -3,14 +3,14 @@
 //! a late poll, what a reset and data do to a call, and a device that refuses some lengths.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -51,7 +51,7 @@ impl Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.rx.is_empty() {
             return None;
         }
@@ -59,7 +59,7 @@ impl Device for Wire {
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         assert!(len <= 1500, "a frame of {len} octets");
         if !self.takes(len) {
             self.refused.push(len);
@@ -157,8 +157,8 @@ pub struct Host {
     pub wire: Wire,
 }
 
-const fn ms(t: i64) -> Instant {
-    Instant::from_millis(t)
+const fn ms(t: u64) -> Time {
+    Time::from_millis(t)
 }
 
 impl Host {
@@ -187,7 +187,7 @@ impl Host {
 
     /// Polls and gives what went out. When the device refused nothing, the next poll is
     /// needed later than now.
-    pub fn poll(&mut self, at: i64) -> Vec<(u16, Segment)> {
+    pub fn poll(&mut self, at: u64) -> Vec<(u16, Segment)> {
         self.wire.refused.clear();
         self.net.poll(ms(at), &mut self.wire);
         if self.wire.refused.is_empty()
@@ -199,7 +199,7 @@ impl Host {
     }
 
     /// A connection at `at`, and the SYN's port and next number. The peer offers `window`.
-    pub fn open(&mut self, at: i64, window: u16) -> (TcpStream, u16, u32) {
+    pub fn open(&mut self, at: u64, window: u16) -> (TcpStream, u16, u32) {
         let stream = self.dial();
         let sent = self.poll(at);
         assert_eq!(sent.len(), 1);
@@ -434,7 +434,7 @@ fn accept_wire_user_timeout_waits_while_probes_are_answered() {
             assert!(t < 200_000, "timeout {timeout} ms: never ended");
         };
         // One more, since a clock of whole milliseconds has the start up to one early.
-        assert_eq!(ended - unanswered.unwrap(), timeout as i64 + 1);
+        assert_eq!(ended - unanswered.unwrap(), timeout + 1);
     }
 }
 
@@ -659,7 +659,7 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
 /// and each poll's frame is a report; with two it goes at once.
 #[test]
 fn accept_wire_datagram_goes_when_the_device_has_room() {
-    const POLLS: i64 = 5_000;
+    const POLLS: u64 = 5_000;
     for (room, expected) in [(1, None), (2, Some(1)), (usize::MAX, Some(1))] {
         let mut host = Host::new();
         let udp = host.net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
@@ -731,13 +731,13 @@ struct WholeFrames {
 }
 
 impl Device for WholeFrames {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.rx.first().map(Vec::as_slice)
     }
     fn release(&mut self) {
         self.rx.remove(0);
     }
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.asked.push(len);
         Some(&mut self.lent)
     }

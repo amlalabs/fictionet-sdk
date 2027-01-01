@@ -3,14 +3,14 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, FIN, Host, ISS, RST, SYN, Wire, peer};
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions, TcpStatus};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, TcpListener, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -61,7 +61,7 @@ impl Host {
         );
     }
 
-    fn comes(&mut self, at: i64, packet: Vec<u8>) -> usize {
+    fn comes(&mut self, at: u64, packet: Vec<u8>) -> usize {
         self.wire.rx.push(packet);
         self.poll(at).len()
     }
@@ -253,7 +253,8 @@ fn accept_reads_options() {
         host.net.tcp_mut(&stream).set_options(asked).unwrap();
         let read = host.net.tcp(&stream).options().unwrap();
         println!("{micros:?}: {read:?}");
-        let whole = |d: Option<Duration>| d.map_or(u64::MAX, |d| d.total_micros() / 1000);
+        let whole =
+            |d: Option<Duration>| d.map_or(u64::MAX, |d| d.as_micros().div_ceil(1000) as u64);
         assert_eq!(
             whole(read.get_timeout()),
             whole(wait),
@@ -264,7 +265,7 @@ fn accept_reads_options() {
             whole(wait),
             "keep-alive of {micros:?}"
         );
-        let delay = |d: Option<Duration>| d.map_or(0, |d| d.total_micros() / 1000);
+        let delay = |d: Option<Duration>| d.map_or(0, |d| d.as_micros().div_ceil(1000) as u64);
         assert_eq!(delay(read.get_ack_delay()), delay(wait).min(200));
         assert_eq!(
             (read.get_nagle(), read.get_hop_limit(), read.get_tos()),
@@ -312,7 +313,7 @@ fn accept_reads_the_source_its_packets_leave_from() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(1)
-        .build(&mut wire, Instant::from_millis(0))
+        .build(&mut wire, Time::from_millis(0))
         .unwrap();
     let (wide, narrow) = (Address::V4([10, 0, 0, 1]), Address::V4([10, 1, 0, 1]));
     let given = [(wide, 8), (narrow, 16)].map(|(a, n)| Cidr::new(a, n).unwrap());
@@ -331,7 +332,7 @@ fn accept_reads_the_source_its_packets_leave_from() {
             TcpOptions::new(),
         )
         .unwrap();
-    net.poll(Instant::from_millis(1), &mut wire);
+    net.poll(Time::from_millis(1), &mut wire);
     let sources: Vec<&[u8]> = wire.tx.iter().map(|packet| &packet[12..16]).collect();
     assert_eq!(sources, [[10, 1, 0, 1]; 2], "the datagram and the SYN");
 }
@@ -349,7 +350,7 @@ fn accept_reads_settings() {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .tcp_capacity(1)
             .udp_capacity(1)
-            .build(&mut wire, Instant::from_millis(0))
+            .build(&mut wire, Time::from_millis(0))
             .unwrap();
         assert_eq!(net.hardware_addr(), hardware);
         assert_eq!(
@@ -373,7 +374,7 @@ fn accept_reads_settings() {
         net.set_receive_limit(1234);
         assert_eq!(net.receive_limit(), 1234);
         assert_eq!(net.reassembly_timeout(), Duration::from_millis(60_000));
-        for (asked, read) in [(5_999_999, 5999), (999, 5999), (0, 5999), (1000, 1)] {
+        for (asked, read) in [(5_999_999, 6000), (0, 6000), (1001, 2), (999, 1)] {
             net.set_reassembly_timeout(Duration::from_micros(asked));
             assert_eq!(net.reassembly_timeout(), Duration::from_millis(read));
         }

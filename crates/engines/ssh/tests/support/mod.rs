@@ -429,7 +429,7 @@ pub type Engine = Server<Buf, TestWorld, Store>;
 pub type Out = TransportOutput<Buf, u64, Material>;
 
 pub fn engine() -> Engine {
-    engine_at(Time(0))
+    engine_at(Time::ZERO)
 }
 
 pub fn engine_at(now: Time) -> Engine {
@@ -469,7 +469,7 @@ impl Setup {
     }
 
     pub fn identified(self) -> Engine {
-        let mut e = self.open(Time(0));
+        let mut e = self.open(Time::ZERO);
         identify(&mut e);
         e
     }
@@ -487,7 +487,7 @@ impl Setup {
     }
 
     pub fn connected(self) -> Engine {
-        let mut e = self.open(Time(0));
+        let mut e = self.open(Time::ZERO);
         log_in(&mut e);
         e
     }

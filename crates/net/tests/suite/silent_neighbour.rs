@@ -2,13 +2,13 @@
 //! sleeps until the link's next try or the connection's own timer, whatever
 //! number of TCP rows the host has.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::Device as _;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 
 use super::support::fixed_pipe::FixedPipe;
 
@@ -22,7 +22,7 @@ fn polls_of_a_connect(remote: Address, rows: usize) -> u32 {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(hardware, super::secrets_of(1, 5))
         .tcp_capacity(rows)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
@@ -33,10 +33,10 @@ fn polls_of_a_connect(remote: Address, rows: usize) -> u32 {
         .unwrap(),
     ])
     .unwrap();
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     // Duplicate address detection ends before the connect.
-    let start = Instant::from_secs(5);
-    let end = Instant::from_secs(135);
+    let start = Time::from_millis(5_000);
+    let end = Time::from_millis(135_000);
     let mut polls = 0;
     let mut stream = None;
     while now < end {

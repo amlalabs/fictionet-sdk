@@ -88,7 +88,7 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
         .default_lease(lease)
         .maximum_lease(lease)
         .clients_per_hardware(1)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let mut now_ms = seen[0].at / 1000;
     let mut out = [0; REPLY_BYTES_MAX];
@@ -97,7 +97,9 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
             continue;
         }
         let at_ms = message.at / 1000;
-        assert!(server.tick(at_ms - now_ms));
+        assert!(server.step(fictionet_core::Time::from_millis(
+            server.now().as_millis() + at_ms - now_ms
+        )));
         now_ms = at_ms;
         let request = octets(message);
         let asked = kind(&request);

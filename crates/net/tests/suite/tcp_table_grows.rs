@@ -3,11 +3,10 @@
 
 use std::net::Ipv4Addr;
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::error::{ConnectError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener};
 
 use super::allocator::{Ledger, builder};
@@ -23,7 +22,7 @@ const REQUESTS: usize = 7;
 fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger> {
     let mut net: Net<_, _, _, _> = builder()
         .allocator(ledger)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -47,7 +46,7 @@ fn connections_past_the_first_room_open_and_carry_data() {
         assert_eq!(net.tcp_mut(&client).send(b"hello"), Ok(5));
         ledger.grant(0);
         for _ in 0..8 {
-            net.poll(Instant::ZERO, &mut device);
+            net.poll(Time::ZERO, &mut device);
         }
         ledger.grant(usize::MAX);
         let server = net.accept(&mut listener).expect("no refusal");
@@ -103,7 +102,7 @@ fn a_refused_request_leaves_the_sockets_as_they_were() {
                 .connect((ADDRESS, 80), 5000, TCP, TcpOptions::new())
                 .expect("it is granted now");
             for _ in 0..8 {
-                net.poll(Instant::ZERO, &mut device);
+                net.poll(Time::ZERO, &mut device);
             }
             let server = net.accept(&mut open[0]).expect("no refusal");
             assert!(server.is_some(), "the open sockets work");
@@ -123,7 +122,7 @@ fn a_refused_accept_hands_the_connection_over_and_listens_later() {
         .connect((ADDRESS, 80), 5000, TCP, TcpOptions::new())
         .expect("a connection");
     for _ in 0..8 {
-        net.poll(Instant::ZERO, &mut device);
+        net.poll(Time::ZERO, &mut device);
     }
     ledger.grant(0);
     let server = net.accept(&mut open[0]).expect("no refusal");

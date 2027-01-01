@@ -8,7 +8,7 @@ use fictionet_engine_imap::{
 
 fn give(s: &mut Imap, b: &[u8]) {
     s.take_below(
-        Time(1),
+        Time::from_micros(1),
         Read::Data {
             span: Octets::new(b.to_vec()),
         },
@@ -23,7 +23,7 @@ fn drain(s: &mut Imap) -> Vec<u8> {
     out
 }
 fn send(s: &mut Imap, c: Command) {
-    s.take_above(Time(1), c).unwrap();
+    s.take_above(Time::from_micros(1), c).unwrap();
 }
 fn done(status: Status, code: Option<&str>) -> Command {
     Command::Finish(Text {
@@ -42,7 +42,7 @@ fn config() -> Config {
     }
 }
 fn server() -> Imap {
-    let mut s = Imap::new(Time(0), Role::Server, config()).unwrap();
+    let mut s = Imap::new(Time::ZERO, Role::Server, config()).unwrap();
     assert!(drain(&mut s).starts_with(b"* OK"));
     s
 }
@@ -91,7 +91,7 @@ fn select(s: &mut Imap) {
 
 #[test]
 fn starttls_drops_pipelined_login_and_rejects_new_plaintext() {
-    let mut s = Imap::new(Time(0), Role::Server, Config::default()).unwrap();
+    let mut s = Imap::new(Time::ZERO, Role::Server, Config::default()).unwrap();
     let greeting = String::from_utf8(drain(&mut s)).unwrap();
     assert!(greeting.contains("LOGINDISABLED"));
     assert!(!greeting.contains("AUTH="));
@@ -103,7 +103,7 @@ fn starttls_drops_pipelined_login_and_rejects_new_plaintext() {
     assert!(matches!(s.give_above(), Some(Event::StartTls)));
     assert!(!s.room_below());
     send(&mut s, Command::Tls(true));
-    assert!(!s.step(Time(2)));
+    assert!(!s.step(Time::from_micros(2)));
     assert!(s.give_above().is_none());
     give(&mut s, b"x STARTTLS\r\n");
     assert!(drain(&mut s).starts_with(b"x BAD"));
@@ -129,11 +129,11 @@ fn clone_during_literal_preserves_remaining_count_and_pipeline_order() {
         };
         assert_eq!(a.message, b"b NOOP\r\n");
         assert!(!session.room_below());
-        assert!(!session.step(Time(1)));
+        assert!(!session.step(Time::from_micros(1)));
         send(session, done(Status::Ok, Some("APPENDUID 38505 3955")));
         assert!(drain(session).starts_with(b"A OK [APPENDUID 38505 3955]"));
-        assert_eq!(session.wake(), Some(Time(0)));
-        assert!(session.step(Time(1)));
+        assert_eq!(session.wake(), Some(Time::ZERO));
+        assert!(session.step(Time::from_micros(1)));
         assert!(drain(session).starts_with(b"c OK"));
     }
     give(&mut other, b"x LOGOUT\r\n");
@@ -157,7 +157,7 @@ fn idle_push_done_and_expunge() {
     give(&mut s, b"DONE\r\n");
     assert!(drain(&mut s).starts_with(b"A002 OK"));
     assert_eq!(
-        s.take_above(Time(1), Command::Data(Data::Expunge(1)))
+        s.take_above(Time::from_micros(1), Command::Data(Data::Expunge(1)))
             .unwrap_err()
             .0,
         Error::State
@@ -188,7 +188,9 @@ fn qresync_negotiation_and_conditional_store() {
     send(&mut s, Command::Data(Data::Exists(172)));
     drain(&mut s);
     assert_eq!(
-        s.take_above(Time(1), done(Status::Ok, None)).unwrap_err().0,
+        s.take_above(Time::from_micros(1), done(Status::Ok, None))
+            .unwrap_err()
+            .0,
         Error::State
     );
     sync_facts(&mut s);
@@ -214,7 +216,7 @@ fn qresync_negotiation_and_conditional_store() {
     assert_eq!(st.unchanged_since, Some(96));
     assert!(st.silent);
     assert_eq!(
-        s.take_above(Time(1), Command::Data(Data::Expunge(1)))
+        s.take_above(Time::from_micros(1), Command::Data(Data::Expunge(1)))
             .unwrap_err()
             .0,
         Error::State
@@ -277,7 +279,7 @@ fn transfer(a: &mut Imap, b: &mut Imap) {
 #[test]
 fn client_waits_for_literal_continuation_and_matches_tags() {
     let mut s = Imap::new(
-        Time(0),
+        Time::ZERO,
         Role::Server,
         Config {
             literals: Literals::Sync,
@@ -285,7 +287,7 @@ fn client_waits_for_literal_continuation_and_matches_tags() {
         },
     )
     .unwrap();
-    let mut c = Imap::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, config()).unwrap();
     transfer(&mut s, &mut c);
     assert!(matches!(
         c.give_above(),
@@ -317,7 +319,7 @@ fn client_waits_for_literal_continuation_and_matches_tags() {
 
 #[test]
 fn no_client_credentials_before_verified_tls() {
-    let mut c = Imap::new(Time(0), Role::Client, Config::default()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, Config::default()).unwrap();
     give(
         &mut c,
         b"* OK [CAPABILITY IMAP4rev1 STARTTLS AUTH=PLAIN] hi\r\n",
@@ -332,7 +334,7 @@ fn no_client_credentials_before_verified_tls() {
             command,
         };
         let (error, refused) = c
-            .take_above(Time(1), Command::Send(request.clone()))
+            .take_above(Time::from_micros(1), Command::Send(request.clone()))
             .unwrap_err();
         assert_eq!(error, Error::State);
         assert_eq!(format!("{refused:?}"), "Send");
@@ -345,7 +347,7 @@ fn no_client_credentials_before_verified_tls() {
     assert!(matches!(c.give_above(), Some(Event::StartTls)));
     send(&mut c, Command::Tls(true));
     assert_eq!(c.capabilities(), [] as [String; 0]);
-    assert!(!c.step(Time(2)));
+    assert!(!c.step(Time::from_micros(2)));
 }
 
 #[test]
@@ -362,8 +364,8 @@ fn plain_without_initial_response_and_cancellation() {
 
 #[test]
 fn scram_proof_and_empty_ack_over_the_two_engines() {
-    let mut s = Imap::new(Time(0), Role::Server, config()).unwrap();
-    let mut c = Imap::new(Time(0), Role::Client, config()).unwrap();
+    let mut s = Imap::new(Time::ZERO, Role::Server, config()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, config()).unwrap();
     transfer(&mut s, &mut c);
     c.give_above();
     let mut auth = sasl::Client::new(
@@ -403,12 +405,12 @@ fn scram_proof_and_empty_ack_over_the_two_engines() {
 #[test]
 fn timeout_and_bad_framing_end_without_processing_a_suffix() {
     let mut s = server();
-    assert_eq!(s.wake(), Some(Time(1_800_000_000)));
+    assert_eq!(s.wake(), Some(Time::from_micros(1_800_000_000)));
     let mut bad = s.clone();
     give(&mut bad, b"x NOOP\ny LOGIN u p\r\n");
     assert_eq!(bad.state(), State::Closed);
     assert!(matches!(bad.give_above(), Some(Event::Closed)));
-    assert!(s.step(Time(1_800_000_000)));
+    assert!(s.step(Time::from_micros(1_800_000_000)));
     assert!(drain(&mut s).starts_with(b"* BYE"));
 }
 
@@ -421,7 +423,7 @@ fn selected_rev2() -> Imap {
     give(&mut s, b"b SELECT inbox\r\n");
     assert!(matches!(s.give_above(), Some(Event::Request(_))));
     assert_eq!(
-        s.take_above(Time(1), Command::Data(Data::Recent(0)))
+        s.take_above(Time::from_micros(1), Command::Data(Data::Recent(0)))
             .unwrap_err()
             .0,
         Error::State
@@ -492,7 +494,9 @@ fn rev2_selection_and_correlated_search_results() {
             }))
         ));
         assert_eq!(
-            s.take_above(Time(1), done(Status::Ok, None)).unwrap_err().0,
+            s.take_above(Time::from_micros(1), done(Status::Ok, None))
+                .unwrap_err()
+                .0,
             Error::State
         );
         send(&mut s, Command::Data(Data::Search(ids, None)));
@@ -504,7 +508,7 @@ fn rev2_selection_and_correlated_search_results() {
 
 #[test]
 fn final_plaintext_status_cannot_enable_rev2() {
-    let mut c = Imap::new(Time(0), Role::Client, Config::default()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, Config::default()).unwrap();
     give(&mut c, b"* OK [CAPABILITY IMAP4rev1 STARTTLS] hello\r\n");
     c.give_above();
     issue(&mut c, "a", C::StartTls);
@@ -520,7 +524,7 @@ fn final_plaintext_status_cannot_enable_rev2() {
 
 #[test]
 fn clones_agree_on_split_client_replies_then_advance_independently() {
-    let mut c = Imap::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, config()).unwrap();
     give(&mut c, b"* OK [CAPABILITY IMAP4");
     let mut other = c.clone();
     for client in [&mut c, &mut other] {
@@ -554,7 +558,7 @@ fn clones_agree_on_split_client_replies_then_advance_independently() {
 
 #[test]
 fn auth_without_sasl_ir_defers_the_first_response() {
-    let mut c = Imap::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, config()).unwrap();
     give(&mut c, b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] hello\r\n");
     c.give_above();
     issue(
@@ -571,7 +575,7 @@ fn auth_without_sasl_ir_defers_the_first_response() {
 
 #[test]
 fn explicit_highest_modseq_takes_priority_until_completion() {
-    let mut c = Imap::new(Time(0), Role::Client, config()).unwrap();
+    let mut c = Imap::new(Time::ZERO, Role::Client, config()).unwrap();
     give(
         &mut c,
         b"* PREAUTH [CAPABILITY IMAP4rev1 CONDSTORE] ready\r\n",
@@ -652,7 +656,7 @@ fn oversized_headers_and_lines_never_reach_the_store() {
     let mut cfg = config();
     cfg.limits.line = 320;
     cfg.message.headers = 12;
-    let mut s = Imap::new(Time(0), Role::Server, cfg).unwrap();
+    let mut s = Imap::new(Time::ZERO, Role::Server, cfg).unwrap();
     drain(&mut s);
     login(&mut s);
     let message = "Subject: too long\r\n\r\nbody\r\n";
@@ -663,7 +667,7 @@ fn oversized_headers_and_lines_never_reach_the_store() {
     give(&mut s, request.as_bytes());
     assert!(drain(&mut s).starts_with(b"a NO "));
     assert!(s.give_above().is_none());
-    assert!(s.step(Time(2)));
+    assert!(s.step(Time::from_micros(2)));
     assert!(drain(&mut s).starts_with(b"b OK "));
     give(
         &mut s,
@@ -687,7 +691,9 @@ fn first_conditional_operation_reports_highest_modseq() {
         }))
     ));
     assert_eq!(
-        s.take_above(Time(1), done(Status::Ok, None)).unwrap_err().0,
+        s.take_above(Time::from_micros(1), done(Status::Ok, None))
+            .unwrap_err()
+            .0,
         Error::State
     );
     send(

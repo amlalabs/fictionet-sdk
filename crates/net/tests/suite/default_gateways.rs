@@ -3,10 +3,9 @@
 //! 3.3.1.5; for IPv6 as Linux does).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route, UdpSocket};
 
 use super::neighbour_given_up::{self, ROUTERS, answer as answer6, behind, silent};
@@ -57,7 +56,7 @@ struct Host {
     wire: FixedPipe,
     socket: UdpSocket,
     far: Endpoint,
-    now: i64,
+    now: u64,
 }
 
 impl Host {
@@ -67,7 +66,7 @@ impl Host {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .neighbors(8)
             .udp_capacity(2)
-            .build(&mut port, Instant::ZERO)
+            .build(&mut port, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
@@ -80,7 +79,7 @@ impl Host {
         .unwrap();
         net.set_routes(routes).unwrap();
         for ms in (0..5000).step_by(10) {
-            net.poll(Instant::from_millis(ms), &mut port);
+            net.poll(Time::from_millis(ms), &mut port);
             frames(&mut wire);
         }
         let far = match family {
@@ -101,7 +100,7 @@ impl Host {
     /// Sends a datagram off the link each 100 ms for `seconds`, while the
     /// routers in `silent` say nothing. Each router asked for or sent to, in
     /// order, one entry for many in a row, and how many datagrams each got.
-    fn run(&mut self, seconds: i64, silent: &[u8]) -> (Vec<u8>, [usize; 5]) {
+    fn run(&mut self, seconds: u64, silent: &[u8]) -> (Vec<u8>, [usize; 5]) {
         let mut order = Vec::new();
         let mut got = [0; 5];
         let end = self.now + seconds * 1000;
@@ -109,8 +108,7 @@ impl Host {
             if self.now % 100 == 0 {
                 let _ = self.net.udp_mut(&self.socket).send_to(&DATA, self.far);
             }
-            self.net
-                .poll(Instant::from_millis(self.now), &mut self.port);
+            self.net.poll(Time::from_millis(self.now), &mut self.port);
             let _ = self.net.udp_mut(&self.socket).take_error();
             for frame in frames(&mut self.wire) {
                 let router = if let Some((router, reply)) = asks(&frame) {
@@ -180,7 +178,7 @@ fn the_gateway_that_failed_longest_ago_is_tried_again() {
 fn a_route_with_a_lifetime_gives_way_as_well() {
     for family in BOTH {
         let mut routes = routes(family, 2);
-        routes[0].expires_at = Some(Instant::from_secs(1000));
+        routes[0].expires_at = Some(Time::from_millis(1_000_000));
         let mut host = Host::new(family, &routes);
         let (order, got) = host.run(20, &[2]);
         assert_eq!(order, [2, 3], "{family:?}");
@@ -203,8 +201,8 @@ fn a_gateway_whose_lookup_gives_its_place_up_stays_in_use() {
     }));
     net.set_routes(&routes).unwrap();
     let far = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0xff, 0, 0, 0, 0, 9));
-    let mut poll = |net: &mut OwnedNet, ms: i64| {
-        net.poll(Instant::from_millis(ms), &mut port);
+    let mut poll = |net: &mut OwnedNet, ms: u64| {
+        net.poll(Time::from_millis(ms), &mut port);
         let sent = frames(&mut wire);
         let asked = sent.iter().filter_map(|frame| asks(frame));
         asked.map(|(last, _)| last).collect::<Vec<_>>()

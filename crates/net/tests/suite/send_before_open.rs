@@ -3,13 +3,12 @@
 //! connection is established, and arrive once and in order. Each rule runs
 //! on owned and on borrowed memory.
 
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -63,12 +62,12 @@ macro_rules! on_each_memory {
         #[test]
         fn $rule() {
             let mut port = Port::default();
-            let net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut port, Instant::ZERO).unwrap();
+            let net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut port, Time::ZERO).unwrap();
             rules::$rule(World::new(net, port));
 
             let mut port = Port::default();
             let mut memory = super::memory::octets_for(&LIMITS);
-            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Instant::ZERO).unwrap();
+            let net = Net::builder_in(HardwareAddress::Ip, secrets(1), LIMITS).build_in(&mut memory, &mut port, Time::ZERO).unwrap();
             rules::$rule(World::new(net, port));
         }
     )*};
@@ -105,7 +104,7 @@ mod rules {
             .connect(Endpoint::new(HERE, 701), 702, TCP, TcpOptions::new())
             .unwrap();
         w.now += 1;
-        let now = Instant::from_millis(w.now);
+        let now = Time::from_millis(w.now);
         w.net.poll(now, &mut w.port);
         w.peer.poll(now, &mut w.peer_port);
         // Each end's SYN reaches the other; what they answer waits.
@@ -139,7 +138,7 @@ mod rules {
         assert_eq!(state(&w.net, &ours), State::SynSent);
         assert_eq!(queue(&mut w.net, &ours, b"one "), Ok(()));
         // The SYN is out and unanswered.
-        w.net.poll(Instant::from_millis(w.now), &mut w.port);
+        w.net.poll(Time::from_millis(w.now), &mut w.port);
         assert_eq!(state(&w.net, &ours), State::SynSent);
         assert_eq!(queue(&mut w.net, &ours, b"two "), Ok(()));
         let wrote = w.net.tcp_mut(&ours).send_with(|room| {
@@ -294,7 +293,7 @@ mod rules {
         let mut listener = w.peer.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         let to = Endpoint::new(THERE, 80);
         let ours = w.net.connect(to, 701, TCP, TcpOptions::new()).unwrap();
-        w.net.poll(Instant::from_millis(w.now), &mut w.port);
+        w.net.poll(Time::from_millis(w.now), &mut w.port);
         assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
         w.net.tcp_mut(&ours).shutdown().unwrap();
         assert_eq!(state(&w.net, &ours), State::Closed);

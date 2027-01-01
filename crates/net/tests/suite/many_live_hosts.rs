@@ -2,12 +2,11 @@
 //! UDP socket, and over a connection to each. Nothing it sends waits for a
 //! neighbour to give up its place.
 
-use fictionet_core::{Cidr, Endpoint};
+use fictionet_core::{Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::accept_wire::Wire;
@@ -19,9 +18,9 @@ const UDP: UdpBuffers = UdpBuffers::new().datagrams(OTHERS as usize).bytes(2048)
 /// The hosts beside the first.
 const OTHERS: u8 = 50;
 /// How long after a send every host has what was sent to it.
-const SOON: i64 = 200;
+const SOON: u64 = 200;
 /// When every host has opened its connection.
-const STARTED: i64 = 5600;
+const STARTED: u64 = 5600;
 
 struct Host {
     net: OwnedNet,
@@ -43,8 +42,8 @@ impl Lan {
     }
 
     /// Polls every host at `ms` until no frame is on the link.
-    fn poll(&mut self, ms: i64) {
-        let now = Instant::from_millis(ms);
+    fn poll(&mut self, ms: u64) {
+        let now = Time::from_millis(ms);
         loop {
             let mut sent = Vec::new();
             for (from, host) in self.0.iter_mut().enumerate() {
@@ -72,7 +71,7 @@ fn host(v6: bool, last: u8) -> Host {
     let mut net = Net::builder(hardware, super::secrets_of(last.into(), last))
         .tcp_capacity(usize::from(OTHERS))
         .udp_capacity(1)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])

@@ -19,8 +19,8 @@ use fictionet_layer_udp::{Addresses, Udp};
 
 use super::egress;
 use super::harness::{self, Datagrams, Streams, Up, fold, mac, v4, v6};
-use crate::time::Duration;
 use crate::{HostStack, IFACE_MAX_ADDR_COUNT, Routing};
+use core::time::Duration;
 
 const BUF: usize = 8192;
 pub const ROWS: usize = 2;

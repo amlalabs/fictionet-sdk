@@ -5,7 +5,7 @@ use fictionet_block::{Block, Boxed};
 use std::alloc::Global;
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource, Time};
 use fictionet_layer_link::Sources;
 use fictionet_layer_tcp::{Conn, EARLY_RUNS, NO_RESET, Owed, RESETS, Run, Tcp, runs_for};
 use fictionet_layer_udp::{self as udp, Addresses, Bootstrap, Meta, Udp};
@@ -14,7 +14,6 @@ use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     SocketSet, TcpBuffers, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
-use fictionet_stack::time::Instant;
 
 const TCP: TcpBuffers = TcpBuffers::new()
     .receive_bytes(BUFFER)
@@ -153,7 +152,7 @@ impl Device for Packets {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.received.front().map(Vec::as_slice)
     }
 
@@ -161,7 +160,7 @@ impl Device for Packets {
         self.received.pop_front();
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.filling = vec![0; len];
         Some(&mut self.filling)
     }
@@ -192,7 +191,7 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
         ids,
         LARGE,
         device,
-        Instant::from_millis(0),
+        Time::from_millis(0),
     )
     .expect("the device is one the stack takes");
     let given = [Cidr::new(address(last), 24).unwrap()];
@@ -253,12 +252,9 @@ impl Host {
     }
 
     /// Polls at `now` and hands `peer` what was sent. The longest packet.
-    fn poll(&mut self, now: i64, peer: &mut Self) -> usize {
-        self.interface.poll(
-            Instant::from_millis(now),
-            &mut self.device,
-            &mut self.sockets,
-        );
+    fn poll(&mut self, now: u64, peer: &mut Self) -> usize {
+        self.interface
+            .poll(Time::from_millis(now), &mut self.device, &mut self.sockets);
         let longest = self.device.sent.iter().map(Vec::len).max();
         peer.device.received.append(&mut self.device.sent);
         longest.unwrap_or(0)

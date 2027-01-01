@@ -3,10 +3,9 @@
 //! (RFC 894), from a host with a routable address too. No ARP request asks
 //! for it, and no pair for it in the ARP table changes where it goes.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -24,7 +23,7 @@ fn host() -> (OwnedNet, FixedPipe, FixedPipe) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST));
     let mut net = Net::builder(hardware, super::secrets_of(1263, 1))
         .udp_capacity(1)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 1, 1]), 24).unwrap()])
         .unwrap();
@@ -36,7 +35,7 @@ fn sent(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut FixedPipe) -> Vec<V
     let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::new(Address::from(Ipv4Address::from(TO_ALL)), 53);
     net.udp_mut(&socket).send_to(b"four", to).unwrap();
-    net.poll(Instant::from_millis(1), port);
+    net.poll(Time::from_millis(1), port);
     frames(wire)
 }
 
@@ -74,7 +73,7 @@ fn a_peers_arp_packet_does_not_take_the_link_local_broadcast() {
     request.extend([10, 0, 1, 1]);
     request.resize(60, 0);
     put(&mut wire, &request);
-    net.poll(Instant::ZERO, &mut port);
+    net.poll(Time::ZERO, &mut port);
     let answers = frames(&mut wire);
     assert_eq!(answers.len(), 1, "{answers:?}");
     assert_eq!(answers[0][12..14], [8, 6]);

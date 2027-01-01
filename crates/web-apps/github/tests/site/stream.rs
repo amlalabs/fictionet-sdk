@@ -2,7 +2,7 @@
 
 use super::{head, site, visit};
 use fictionet_core::Time;
-use fictionet_net::{OwnedNet, TcpStream, phy::Loopback, time::Instant};
+use fictionet_net::{OwnedNet, TcpStream, phy::Loopback};
 use fictionet_web::{Request, Server, Site, Turn};
 use fictionet_web_app_github::{API, GitHub};
 use std::num::NonZeroUsize;
@@ -29,11 +29,11 @@ impl Session {
         for _ in 0..32 {
             self.clock += 1000;
             self.net
-                .poll(Instant::from_micros(self.clock as i64), &mut self.device);
+                .poll(Time::from_micros(self.clock), &mut self.device);
             if let Turn::Request(call) = self
                 .server
                 .drive(
-                    Time(self.clock),
+                    Time::from_micros(self.clock),
                     &mut self.net,
                     &self.site,
                     NonZeroUsize::new(32).unwrap(),

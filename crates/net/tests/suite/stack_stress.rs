@@ -9,14 +9,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::SendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream, UdpSocket};
 
 const TCP: TcpBuffers = super::memory::tcp_of(4096);
@@ -56,12 +55,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.budget == 0 || self.rng.chance(self.refuse) {
             self.refused += 1;
             return None;
@@ -103,7 +102,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
         _ => HardwareAddress::Ip,
     };
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(v4(last), 24).unwrap(),
@@ -189,7 +188,7 @@ struct World {
     b: OwnedNet,
     da: Pipe,
     db: Pipe,
-    now: i64,
+    now: u64,
     rng: Rng,
     loss: u64,
 }
@@ -267,14 +266,14 @@ impl World {
         for side in 0..2 {
             let mut t = self.now;
             if o.backwards > 0 && self.rng.chance(o.backwards) {
-                t -= self.rng.below(200) as i64;
+                t = t.saturating_sub(self.rng.below(200));
             }
             let budget = if o.budget == 0 {
                 usize::MAX
             } else {
                 1 + self.rng.below(o.budget) as usize
             };
-            let ts = Instant::from_millis(t);
+            let ts = Time::from_millis(t);
             if side == 0 {
                 self.da.budget = budget;
                 self.da.refuse = o.refuse;
@@ -289,11 +288,11 @@ impl World {
 
     /// The next time to poll: soon while frames are on the link, else the
     /// earlier of the two interfaces' `poll_at`.
-    fn next(&mut self) -> Option<i64> {
+    fn next(&mut self) -> Option<u64> {
         if self.in_flight() {
-            return Some(self.now + self.rng.below(3) as i64);
+            return Some(self.now + self.rng.below(3));
         }
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         let pa = self.a.poll_at(now);
         let pb = self.b.poll_at(now);
         let at = match (pa, pb) {
@@ -302,7 +301,7 @@ impl World {
             (None, None) => None,
         }?;
         assert!(at >= now, "poll_at {at:?} before now {now:?}");
-        Some(at.total_millis().max(self.now))
+        Some(at.as_millis().max(self.now))
     }
 }
 
@@ -358,7 +357,7 @@ fn run_from(w: &mut World, o: &Opts) {
         w.db.refuse = o.refuse;
         let mut idle = 0;
         let mut last_progress = usize::MAX;
-        let mut progress_at = 0i64;
+        let mut progress_at = 0u64;
         let mut steps = 0u64;
         let mut buf = vec![0u8; 8192];
         let start = w.now;
@@ -487,10 +486,10 @@ fn run_from(w: &mut World, o: &Opts) {
                 // Nothing owed below: the applications move next.
                 None => {
                     if o.jump > 0 && rng.chance(o.jump) {
-                        w.now += 3_600_000 * (1 + rng.below(10_000) as i64);
+                        w.now += 3_600_000 * (1 + rng.below(10_000));
                         progress_at = w.now;
                     }
-                    w.now += 1 + rng.below(5) as i64;
+                    w.now += 1 + rng.below(5);
                 }
                 Some(t) if t > w.now => {
                     idle = 0;
@@ -695,7 +694,7 @@ fn traffic_at_the_end_of_time() {
         };
         let mut w = World::new(&o);
         // The clock jumps to near the largest instant, then traffic runs.
-        w.now = i64::MAX / 1000 - 5_000_000;
+        w.now = u64::MAX / 1000 - 5_000_000;
         run_from(&mut w, &o);
     }
 }
@@ -737,9 +736,9 @@ fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<us
         while s.send_to(&[0; 8], to).is_ok() {}
         w.now += 1;
         w.da.budget = budget;
-        w.a.poll(Instant::from_millis(w.now), &mut w.da);
+        w.a.poll(Time::from_millis(w.now), &mut w.da);
         w.db.budget = usize::MAX;
-        w.b.poll(Instant::from_millis(w.now), &mut w.db);
+        w.b.poll(Time::from_millis(w.now), &mut w.db);
         while let Ok((n, _)) = w.b.udp_mut(&sink).recv_from(&mut buf) {
             if buf[..n] == [1; 8] {
                 return Some(polls);
@@ -764,7 +763,7 @@ fn a_busy_udp_socket_does_not_hold_up_another() {
 
 /// A device that takes `budget` frames a poll; a bulk TCP sender on the
 /// same interface as a UDP socket with one datagram queued.
-fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
+fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (u64, usize) {
     let o = Opts { medium, ..opts(1) };
     // A TCP connection of 1 MiB buffers and a UDP socket of queues of 4
     // datagrams and 2048 octets at each end.
@@ -803,9 +802,9 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
     for _ in 0..20 {
         w.now += 1;
         w.da.budget = budget;
-        w.a.poll(Instant::from_millis(w.now), &mut w.da);
+        w.a.poll(Time::from_millis(w.now), &mut w.da);
         w.db.budget = usize::MAX;
-        w.b.poll(Instant::from_millis(w.now), &mut w.db);
+        w.b.poll(Time::from_millis(w.now), &mut w.db);
         let _ = w.b.tcp_mut(&b).recv(&mut buf);
     }
     w.a.udp_mut(&ua).send_to(&[1; 32], (v4(2), 6000)).unwrap();
@@ -815,9 +814,9 @@ fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
         w.now += 1;
         polls += 1;
         w.da.budget = budget;
-        w.a.poll(Instant::from_millis(w.now), &mut w.da);
+        w.a.poll(Time::from_millis(w.now), &mut w.da);
         w.db.budget = usize::MAX;
-        w.b.poll(Instant::from_millis(w.now), &mut w.db);
+        w.b.poll(Time::from_millis(w.now), &mut w.db);
         let _ = w.b.tcp_mut(&b).recv(&mut buf);
         if w.b.udp_mut(&ub).recv_from(&mut buf).is_ok() {
             let left = w.a.tcp(&a).status().unwrap().send_queue;
@@ -862,13 +861,13 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
         let start = w.now;
         let mut wakes = Vec::new();
         while w.now - start < 600_000 {
-            w.a.poll(Instant::from_millis(w.now), &mut w.da);
+            w.a.poll(Time::from_millis(w.now), &mut w.da);
             w.da.rx.borrow_mut().clear();
             w.db.rx.borrow_mut().clear();
-            match w.a.poll_at(Instant::from_millis(w.now)) {
-                Some(t) if t.total_millis() > w.now => {
-                    wakes.push(t.total_millis() - start);
-                    w.now = t.total_millis().min(start + 600_000);
+            match w.a.poll_at(Time::from_millis(w.now)) {
+                Some(t) if t.as_millis() > w.now => {
+                    wakes.push(t.as_millis() - start);
+                    w.now = t.as_millis().min(start + 600_000);
                 }
                 Some(_) => w.now += 1,
                 None => break,
@@ -891,7 +890,7 @@ fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
     w.a.udp_mut(&socket)
         .send_to(b"broadcast", Endpoint::new(v4(255), 6000))
         .unwrap();
-    w.a.poll(Instant::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
 
     let frames = w.db.rx.borrow();
     let datagram = frames

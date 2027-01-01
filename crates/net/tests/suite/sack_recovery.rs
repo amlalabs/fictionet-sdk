@@ -17,7 +17,7 @@ struct Sender {
     seq: u32,
     /// The number of the first octet that was not acknowledged at the start.
     una: u32,
-    now: i64,
+    now: u64,
 }
 
 impl Sender {

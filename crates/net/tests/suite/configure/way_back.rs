@@ -3,12 +3,12 @@
 //! while the timers of the connection run.
 
 use super::*;
+use core::time::Duration;
 use fictionet_core::Endpoint;
 use fictionet_net::TcpStream;
 use fictionet_net::memory::{OwnedIp, OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpOptions};
-use fictionet_net::time::Duration;
 
 /// What is refused. `SynAgain` and `DataAgain` went once, and their timer
 /// runs out while there is no way.
@@ -215,15 +215,15 @@ fn a_segment_refused_for_want_of_its_source_goes_once_it_is_held() {
 /// of the connection runs out and no more, until the connection ends.
 /// `ends_after` counts from the time the way is gone, at most 1,120 ms after
 /// the segment was made.
-fn sleeps_until_the_end(what: What, bare: bool, ends_after: core::ops::Range<i64>) {
+fn sleeps_until_the_end(what: What, bare: bool, ends_after: core::ops::Range<u64>) {
     let mut c = Case::new(V4, bare, Way::Route);
     let stream = c.refused(what).unwrap();
     let (start, mut polls) = (c.h.now, 0);
     while c.h.net.tcp(&stream).status().unwrap().state != State::Closed {
-        let now = Instant::from_millis(c.h.now);
+        let now = Time::from_millis(c.h.now);
         let next = c.h.net.poll_at(now).expect("a timer runs");
         assert!(next > now, "{what:?}: a poll with nothing to do");
-        c.h.now = next.total_micros() / 1000;
+        c.h.now = next.as_micros() / 1000;
         c.h.net.poll(next, &mut c.h.wire);
         polls += 1;
         assert!(
@@ -257,7 +257,7 @@ fn a_connection_without_a_way_ends_as_one_whose_peer_is_silent() {
 /// How long after `what` was made its connection ends: the way goes before
 /// the poll that would send it (again), the program sets a user timeout of
 /// 10 s, and it sleeps until `poll_at`.
-fn ends_after(what: What, way: Way, family: Family, bare: bool) -> i64 {
+fn ends_after(what: What, way: Way, family: Family, bare: bool) -> u64 {
     let mut c = Case::new(family, bare, way);
     let mut made = c.h.now;
     let stream = c.refused(what).unwrap();
@@ -273,9 +273,9 @@ fn ends_after(what: What, way: Way, family: Family, bare: bool) -> i64 {
             .timeout(Some(Duration::from_secs(10)));
     c.h.net.tcp_mut(&stream).set_options(options).unwrap();
     while c.h.net.tcp(&stream).status().unwrap().state != State::Closed {
-        let now = Instant::from_millis(c.h.now);
+        let now = Time::from_millis(c.h.now);
         let next = c.h.net.poll_at(now).expect("a timer runs");
-        c.h.now = next.total_micros() / 1000;
+        c.h.now = next.as_micros() / 1000;
         c.h.net.poll(next, &mut c.h.wire);
     }
     c.h.now - made

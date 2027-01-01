@@ -4,13 +4,12 @@
 //! `take_error` tells.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{ConnectError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route, UdpMetadata, UdpSocket};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -23,11 +22,11 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -68,7 +67,7 @@ fn routers() -> [Route; 2] {
 fn host() -> (OwnedNet, Link, UdpSocket) {
     let mut link = Link::default();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(v4([10, 0, 0, 1]), 24).unwrap(),
@@ -76,7 +75,7 @@ fn host() -> (OwnedNet, Link, UdpSocket) {
     ])
     .unwrap();
     for ms in 0..3 {
-        net.poll(Instant::from_millis(ms), &mut link);
+        net.poll(Time::from_millis(ms), &mut link);
     }
     link.sent = 0;
     let socket = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
@@ -114,7 +113,7 @@ fn a_send_without_a_route_is_refused_and_queues_nothing() {
         let to = Endpoint::new(remote, 9);
         assert_eq!(sends(&mut net, &socket, to), REFUSED, "{remote}");
         assert_eq!(queued(&net, &socket), 0);
-        net.poll(Instant::from_millis(3), &mut link);
+        net.poll(Time::from_millis(3), &mut link);
         assert_eq!(net.udp_mut(&socket).take_error(), Ok(None));
         assert_eq!(link.sent, 0);
     }
@@ -128,7 +127,7 @@ fn a_send_reads_the_routes_the_program_last_set() {
         let to = Endpoint::new(remote, 9);
         net.set_routes(&routers()).unwrap();
         assert_eq!(sends(&mut net, &socket, to), [Ok(()); 3], "{remote}");
-        net.poll(Instant::from_millis(3), &mut link);
+        net.poll(Time::from_millis(3), &mut link);
         assert_eq!(core::mem::take(&mut link.sent), 3, "{remote}");
         // It goes where the last datagram went, and the router is gone.
         net.set_routes(&[]).unwrap();
@@ -142,16 +141,16 @@ fn a_send_reads_the_routes_the_program_last_set() {
 fn a_send_after_the_end_of_the_route_is_refused() {
     let (mut net, mut link, socket) = host();
     let ends = routers().map(|route| Route {
-        expires_at: Some(Instant::from_millis(500)),
+        expires_at: Some(Time::from_millis(500)),
         ..route
     });
     net.set_routes(&ends).unwrap();
     for (ms, answer) in [(499, [Ok(()); 3]), (501, REFUSED)] {
-        net.poll(Instant::from_millis(ms), &mut link);
+        net.poll(Time::from_millis(ms), &mut link);
         for remote in far() {
             let to = Endpoint::new(remote, 9);
             assert_eq!(sends(&mut net, &socket, to), answer, "{remote} at {ms}");
-            net.poll(Instant::from_millis(ms), &mut link);
+            net.poll(Time::from_millis(ms), &mut link);
         }
     }
 }
@@ -173,7 +172,7 @@ fn a_send_on_the_link_needs_no_route() {
     ] {
         let to = Endpoint::new(remote, 9);
         assert_eq!(sends(&mut net, &socket, to), [Ok(()); 3], "{remote}");
-        net.poll(Instant::from_millis(3), &mut link);
+        net.poll(Time::from_millis(3), &mut link);
         assert_eq!(core::mem::take(&mut link.sent), 3, "{remote}");
     }
 }
@@ -190,7 +189,7 @@ fn a_route_that_goes_away_after_the_send_is_told_at_take_error() {
         net.set_routes(&[]).unwrap();
         assert_eq!(queued(&net, &socket), 1);
         assert_eq!(net.udp_mut(&socket).take_error(), Ok(None));
-        net.poll(Instant::from_millis(3), &mut link);
+        net.poll(Time::from_millis(3), &mut link);
         assert_eq!((queued(&net, &socket), link.sent), (0, 0));
         assert_eq!(
             net.udp_mut(&socket).take_error(),
@@ -216,7 +215,7 @@ fn a_datagram_sent_before_makes_no_way_from_another_source() {
         refused
     );
     net.udp_mut(&socket).send_to(b"x", neighbor).unwrap();
-    net.poll(Instant::from_millis(3), &mut link);
+    net.poll(Time::from_millis(3), &mut link);
     assert_eq!(link.sent, 1);
     assert_eq!(
         net.connect(neighbor, foreign, TcpBuffers::new(), TcpOptions::new())
@@ -235,7 +234,7 @@ fn a_datagram_sent_before_makes_no_way_from_another_source_under_any_ip() {
     let refused = Err(UdpSendError::Unaddressable);
     assert_eq!(net.udp_mut(&socket).send_to(b"x", from), refused);
     net.udp_mut(&socket).send_to(b"x", neighbor).unwrap();
-    net.poll(Instant::from_millis(3), &mut link);
+    net.poll(Time::from_millis(3), &mut link);
     assert_eq!(link.sent, 1);
     assert_eq!(net.udp_mut(&socket).send_to(b"x", from), refused);
 }
@@ -264,7 +263,7 @@ fn a_source_under_any_ip_has_a_way_as_long_as_its_route() {
     net.set_any_ip(true);
     let own = Route {
         cidr: Cidr::new(v4([203, 0, 113, 0]), 24).unwrap(),
-        expires_at: Some(Instant::from_millis(100)),
+        expires_at: Some(Time::from_millis(100)),
         ..Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 1))
     };
     net.set_routes(&[own]).unwrap();
@@ -278,9 +277,9 @@ fn a_source_under_any_ip_has_a_way_as_long_as_its_route() {
         net.udp_mut(&socket).send_to(b"x", to([192, 0, 2, 1])),
         refused
     );
-    net.poll(Instant::from_millis(3), &mut link);
+    net.poll(Time::from_millis(3), &mut link);
     assert_eq!(link.sent, 1);
-    net.poll_ingress_single(Instant::from_millis(200), &mut link);
+    net.poll_ingress_single(Time::from_millis(200), &mut link);
     assert_eq!(
         net.udp_mut(&socket).send_to(b"x", to([10, 0, 0, 2])),
         refused

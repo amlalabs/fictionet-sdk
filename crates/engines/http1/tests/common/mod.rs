@@ -164,7 +164,7 @@ pub fn config() -> Config {
 }
 
 pub fn engine(server: bool) -> Engine {
-    Engine::new(Time(0), config(), server, Knowledge, NoClock).expect("the configuration fits")
+    Engine::new(Time::ZERO, config(), server, Knowledge, NoClock).expect("the configuration fits")
 }
 
 /// `GET /` to `example.test`.
@@ -220,9 +220,9 @@ pub fn command(engine: &mut Engine, now: u64, pending: &mut VecDeque<Cmd>) {
         let Some(command) = pending.pop_front() else {
             break;
         };
-        assert!(engine.take_above(Time(now), command).is_ok());
+        assert!(engine.take_above(Time::from_micros(now), command).is_ok());
     }
-    engine.step(Time(now));
+    engine.step(Time::from_micros(now));
 }
 
 /// What an application saw.

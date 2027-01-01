@@ -31,7 +31,7 @@ fn lookup(handle: u64, servers: &[Server], deadline: u64) -> Application<'_> {
             qclass: 1,
         },
         servers,
-        deadline: Time(deadline),
+        deadline: Time::from_millis(deadline),
         tcp_first: false,
         edns: EdnsMode::Optional,
     })
@@ -45,7 +45,7 @@ fn resolver() -> Resolver<Owned> {
         connections: 7,
     };
     Resolver::builder(limits, &[HERE])
-        .build(Time(0))
+        .build(Time::ZERO)
         .expect("a resolver")
 }
 
@@ -84,7 +84,7 @@ fn busy(bencher: Bencher) {
 }
 
 fn cycle(resolver: &mut Resolver<Owned>, handle: u64, id: u16) -> bool {
-    let end = resolver.now().0 + 100;
+    let end = resolver.now().as_millis() + 100;
     black_box(resolver.take_above(black_box(lookup(handle, &SERVERS, end))));
     black_box(resolver.take_above(Application::Entropy(Draw {
         id,
@@ -92,7 +92,7 @@ fn cycle(resolver: &mut Resolver<Owned>, handle: u64, id: u16) -> bool {
         case: [0; 32],
     })));
     let sent = matches!(black_box(resolver.give()), Some(Output::Query { .. }));
-    black_box(resolver.step(Time(end)));
+    black_box(resolver.step(Time::from_millis(end)));
     let finished = matches!(
         black_box(resolver.give()),
         Some(Output::Failed {

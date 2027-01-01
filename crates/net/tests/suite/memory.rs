@@ -6,13 +6,12 @@ use std::collections::VecDeque;
 use std::mem::MaybeUninit;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Limits;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::TcpBuffers;
 use fictionet_net::socket::udp::UdpBuffers;
-use fictionet_net::time::Instant;
 
 /// As many octets as a network with `limits` needs, with something in them.
 pub fn octets_for(limits: &Limits<'_>) -> Vec<MaybeUninit<u8>> {
@@ -35,12 +34,12 @@ pub struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         let len = if self.short {
             len.saturating_sub(1)
         } else {
@@ -104,7 +103,7 @@ pub const fn udp_of(datagrams: usize, bytes: usize) -> UdpBuffers {
 pub fn net_at(device: &mut Link, host: u8, udp: u8) -> fictionet_net::OwnedNet {
     let mut net =
         fictionet_net::Net::builder(HardwareAddress::Ip, super::secrets_of(u64::from(host), udp))
-            .build(device, Instant::from_millis(0))
+            .build(device, Time::from_millis(0))
             .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();

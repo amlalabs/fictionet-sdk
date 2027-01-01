@@ -58,7 +58,7 @@ fn lookup(handle: u64, servers: &[Server]) -> Lookup<'_> {
         handle,
         question: question("www.example."),
         servers,
-        deadline: Time(1_000_000),
+        deadline: Time::from_millis(1_000_000),
         tcp_first: false,
         edns: EdnsMode::Optional,
     }
@@ -109,7 +109,7 @@ impl Program {
     fn with(limits: Limits) -> Self {
         Self::new(
             Resolver::builder(limits, &[HERE])
-                .build(Time(0))
+                .build(Time::ZERO)
                 .expect("a resolver"),
         )
     }
@@ -124,7 +124,7 @@ impl Program {
 
     fn pass(&mut self, ms: u64) {
         self.now += ms;
-        assert!(self.resolver.step(Time(self.now)));
+        assert!(self.resolver.step(Time::from_millis(self.now)));
     }
 
     /// The next output, with a draw in hand.
@@ -187,7 +187,7 @@ impl Program {
         let mut records = [RecordAt::EMPTY; 64];
         let reply = Message::read(octets, &mut records).expect("a message");
         self.resolver
-            .take_below(Time(self.now), route, reply)
+            .take_below(Time::from_millis(self.now), route, reply)
             .expect("the clock goes on")
     }
 
@@ -244,7 +244,9 @@ fn a_lookup_ends_with_the_data_of_its_reply() {
     });
     let mut records = [RecordAt::EMPTY; 8];
     let reply = Message::read(&octets, &mut records).expect("a message");
-    let taken = program.resolver.take_below(Time(5), sent.route, reply);
+    let taken = program
+        .resolver
+        .take_below(Time::from_millis(5), sent.route, reply);
     let Ok(Taken::Answer { handle: 1, name }) = taken else {
         panic!("data, not {taken:?}");
     };
@@ -480,7 +482,7 @@ fn a_handle_is_free_again_only_when_its_result_is_given() {
     let mut program = Program::with(LIMITS);
     let servers = servers();
     let mut short = lookup(1, &servers);
-    short.deadline = Time(100);
+    short.deadline = Time::from_millis(100);
     program.look_up(short);
     program.pass(100);
     let again = Application::Lookup(lookup(1, &servers));
@@ -512,7 +514,7 @@ fn a_cancelled_result_is_not_given() {
     let mut program = Program::with(LIMITS);
     let servers = servers();
     let mut short = lookup(1, &servers);
-    short.deadline = Time(100);
+    short.deadline = Time::from_millis(100);
     program.look_up(short);
     program.pass(100);
     assert_eq!(program.tell(Application::Cancel(1)), Answer::Consumed);
@@ -527,7 +529,7 @@ fn an_expired_lookup_times_out() {
     program.pass(10);
     let servers = servers();
     let mut late = lookup(1, &servers);
-    late.deadline = Time(10);
+    late.deadline = Time::from_millis(10);
     program.look_up(late);
     assert_eq!(program.failed(), (1, Failure::Timeout));
 }
@@ -535,17 +537,16 @@ fn an_expired_lookup_times_out() {
 // Time.
 
 #[test]
-fn the_clock_never_goes_back_or_past_its_limit() {
+fn the_clock_never_goes_back() {
     let opened = 1_000;
-    let resolver = Resolver::builder(LIMITS, &[HERE]).build(Time(opened));
+    let resolver = Resolver::builder(LIMITS, &[HERE]).build(Time::from_millis(opened));
     let mut resolver = resolver.expect("a resolver");
-    assert!(!resolver.step(Time(opened - 1)));
-    assert!(resolver.step(Time(opened + 10)));
-    assert!(resolver.step(Time(opened + 10)));
-    assert!(!resolver.step(Time(opened + 9)));
-    assert!(!resolver.step(Time(opened + LIMIT + 1)));
-    assert_eq!(resolver.now(), Time(opened + 10));
-    assert!(resolver.step(Time(opened + LIMIT)));
+    assert!(!resolver.step(Time::from_millis(opened - 1)));
+    assert!(resolver.step(Time::from_millis(opened + 10)));
+    assert!(resolver.step(Time::from_millis(opened + 10)));
+    assert!(!resolver.step(Time::from_millis(opened + 9)));
+    assert_eq!(resolver.now(), Time::from_millis(opened + 10));
+    assert!(resolver.step(Time::LAST));
 }
 
 /// RFC 1035 section 7.2: the next query goes 1.5 times the expected round trip
@@ -556,7 +557,7 @@ fn a_silent_server_is_followed_by_the_next() {
     program.look_up(lookup(1, &servers()));
     assert_eq!(program.query().server(), address(53));
     program.quiet();
-    assert_eq!(program.resolver.wake(), Some(Time(7_500)));
+    assert_eq!(program.resolver.wake(), Some(Time::from_millis(7_500)));
     program.pass(7_499);
     program.quiet();
     program.pass(1);
@@ -575,7 +576,10 @@ fn the_wait_follows_the_round_trips() {
         program.look_up(lookup(handle, &one));
         let sent = program.query();
         program.quiet();
-        assert_eq!(program.resolver.wake(), Some(Time(program.now + wait)));
+        assert_eq!(
+            program.resolver.wake(),
+            Some(Time::from_millis(program.now + wait))
+        );
         program.pass(trip);
         program.reply(&sent, |reply| {
             reply.add_answer(data("www.example."));
@@ -585,7 +589,10 @@ fn the_wait_follows_the_round_trips() {
     program.look_up(lookup(4, &one));
     program.query();
     program.quiet();
-    assert_eq!(program.resolver.wake(), Some(Time(program.now + 2_250)));
+    assert_eq!(
+        program.resolver.wake(),
+        Some(Time::from_millis(program.now + 2_250))
+    );
 }
 
 /// RFC 1123 section 6.1.3.3: the wait has an upper bound, however late a reply
@@ -595,7 +602,7 @@ fn a_wait_has_an_upper_bound() {
     let mut program = Program::with(LIMITS);
     let one = [server(address(53))];
     let long = |handle| Lookup {
-        deadline: Time(LIMIT),
+        deadline: Time::from_millis(LIMIT),
         ..lookup(handle, &one)
     };
     program.look_up(long(1));
@@ -607,7 +614,10 @@ fn a_wait_has_an_upper_bound() {
     program.look_up(long(2));
     program.query();
     program.quiet();
-    assert_eq!(program.resolver.wake(), Some(Time(program.now + 300_000)));
+    assert_eq!(
+        program.resolver.wake(),
+        Some(Time::from_millis(program.now + 300_000))
+    );
 }
 
 /// The oldest pair makes room for a new one.
@@ -623,12 +633,12 @@ fn round_trips_are_remembered_for_the_last_pairs() {
     let ask = |program: &mut Program, port: u16| {
         let servers = far(port);
         program.look_up(Lookup {
-            deadline: Time(LIMIT),
+            deadline: Time::from_millis(LIMIT),
             ..lookup(1, &servers)
         });
         let sent = program.query();
         program.quiet();
-        let wait = program.resolver.wake().expect("a wait").0 - program.now;
+        let wait = program.resolver.wake().expect("a wait").as_millis() - program.now;
         program.pass(2_000);
         program.reply(&sent, |reply| {
             reply.add_answer(data("www.example."));
@@ -673,7 +683,7 @@ fn deadlines_and_spent_work_end_lookups() {
     let servers = servers();
     program.look_up(lookup(1, &servers));
     let mut short = lookup(2, &servers);
-    short.deadline = Time(1_000);
+    short.deadline = Time::from_millis(1_000);
     program.look_up(short);
     let first = program.query();
     assert_eq!((first.handle, program.query().handle), (1, 2));
@@ -696,7 +706,7 @@ fn a_reply_at_the_deadline_matches_nothing() {
     for (now, late) in [(999, false), (1_000, true)] {
         let mut program = Program::with(LIMITS);
         let mut short = lookup(1, &servers);
-        short.deadline = Time(1_000);
+        short.deadline = Time::from_millis(1_000);
         program.look_up(short);
         let sent = program.query();
         program.now = now;
@@ -711,7 +721,7 @@ fn a_reply_at_the_deadline_matches_nothing() {
 fn every_server_is_asked_as_often_as_set() {
     let resolver = Resolver::builder(LIMITS, &[HERE])
         .sends_per_server(2)
-        .build(Time(0));
+        .build(Time::ZERO);
     let mut program = Program::new(resolver.expect("a resolver"));
     // This host has no IPv6 address: that server is passed over.
     program.look_up(lookup(1, &[server(address(53)), server(address6(54))]));
@@ -730,7 +740,7 @@ fn a_due_lookup_waits_for_a_draw() {
     program.look_up(lookup(1, &servers()));
     assert!(program.resolver.give().is_none());
     // The program is not to sleep before it brought one.
-    assert_eq!(program.resolver.wake(), Some(Time(0)));
+    assert_eq!(program.resolver.wake(), Some(Time::ZERO));
     program.query();
     program.look_up(lookup(2, &servers()));
     assert!(program.resolver.give().is_none());
@@ -786,7 +796,7 @@ fn a_server_out_of_reach_is_skipped() {
 fn a_draw_with_an_unusable_port_is_dropped() {
     let resolver = Resolver::builder(LIMITS, &[HERE])
         .excluded_ports(&[5_000])
-        .build(Time(0));
+        .build(Time::ZERO);
     let mut resolver = resolver.expect("a resolver");
     let mut ask = |handle, port| {
         let servers = servers();
@@ -817,11 +827,11 @@ fn a_draw_with_an_unusable_port_is_dropped() {
 #[test]
 fn a_retry_takes_another_source_port() {
     let mut resolver = Resolver::builder(LIMITS, &[HERE])
-        .build(Time(0))
+        .build(Time::ZERO)
         .expect("a resolver");
     resolver.take_above(Application::Lookup(lookup(1, &servers())));
     let mut sends = |now, port| {
-        resolver.step(Time(now));
+        resolver.step(Time::from_millis(now));
         resolver.take_above(Application::Entropy(Draw {
             id: 9,
             port,
@@ -1083,7 +1093,7 @@ fn a_failed_server_is_not_asked_again() {
         assert!(matches!(program.reply(&first, fail), Taken::Again));
         assert!(matches!(program.reply(&first, fail), Taken::Unmatched));
         program.quiet();
-        assert_eq!(program.resolver.wake(), Some(Time(15_000)));
+        assert_eq!(program.resolver.wake(), Some(Time::from_millis(15_000)));
         assert!(matches!(program.reply(&second, fail), Taken::Ended));
         assert_eq!(program.failed(), (1, Failure::NoServers));
     }
@@ -1096,7 +1106,7 @@ fn a_failed_server_leaves_the_last_query_its_wait() {
     for (work, sends) in [(8, 1), (3, 3)] {
         let resolver = Resolver::builder(Limits { work, ..LIMITS }, &[HERE])
             .sends_per_server(sends)
-            .build(Time(0))
+            .build(Time::ZERO)
             .expect("a resolver");
         let mut program = Program::new(resolver);
         program.look_up(lookup(1, &servers()));
@@ -1109,7 +1119,7 @@ fn a_failed_server_leaves_the_last_query_its_wait() {
         });
         assert!(matches!(taken, Taken::Again));
         program.quiet();
-        assert_eq!(program.resolver.wake(), Some(Time(15_000)));
+        assert_eq!(program.resolver.wake(), Some(Time::from_millis(15_000)));
         let taken = program.reply(&second, |reply| {
             reply.add_answer(data("www.example."));
         });
@@ -1235,7 +1245,7 @@ fn only_the_queries_of_a_lost_connection_are_forgotten() {
     assert_eq!(program.tell(Application::Closed(5)), Answer::Consumed);
     // The last query keeps its wait.
     program.quiet();
-    assert_eq!(program.resolver.wake(), Some(Time(20_000)));
+    assert_eq!(program.resolver.wake(), Some(Time::from_millis(20_000)));
     assert!(matches!(program.reply(&lost, |_| {}), Taken::Unmatched));
     let taken = program.reply(&kept, |reply| {
         reply.add_answer(data("www.example."));
@@ -1248,7 +1258,7 @@ fn only_the_queries_of_a_lost_connection_are_forgotten() {
 fn a_query_on_a_lost_connection_counts() {
     let resolver = Resolver::builder(LIMITS, &[HERE])
         .sends_per_server(1)
-        .build(Time(0));
+        .build(Time::ZERO);
     let mut program = Program::new(resolver.expect("a resolver"));
     program.look_up(over_tcp(1, &[server(address(53))]));
     program.open(5);
@@ -1321,7 +1331,7 @@ fn a_connection_that_does_not_open_is_asked_for_again() {
     let failed = Application::ConnectFailed { local, remote };
     assert_eq!(program.tell(failed), Answer::Consumed);
     assert!(matches!(program.give(), Some(Output::Connect { .. })));
-    assert_eq!(program.resolver.wake(), Some(Time(10_000)));
+    assert_eq!(program.resolver.wake(), Some(Time::from_millis(10_000)));
     program.pass(10_000);
     assert!(matches!(program.give(), Some(Output::Connect { .. })));
     assert_eq!(program.failed(), (1, Failure::Exhausted));
@@ -1352,7 +1362,7 @@ fn an_end_comes_before_the_queries_of_others() {
     let mut program = Program::with(LIMITS);
     program.look_up(lookup(1, &servers()));
     program.look_up(Lookup {
-        deadline: Time(5),
+        deadline: Time::from_millis(5),
         ..lookup(2, &servers())
     });
     program.pass(5);
@@ -1366,7 +1376,7 @@ fn an_end_comes_before_the_queries_of_others() {
 fn a_lookup_ends_though_others_keep_every_connection() {
     fn far(handle: u64, servers: &[Server]) -> Lookup<'_> {
         Lookup {
-            deadline: Time(LIMIT),
+            deadline: Time::from_millis(LIMIT),
             ..over_tcp(handle, servers)
         }
     }
@@ -1429,7 +1439,7 @@ fn a_query_goes_from_a_fitting_address() {
             (address(53), Some(address6(1)), None),
         ];
         for (remote, local, from) in cases {
-            let resolver = Resolver::builder(LIMITS, &here).build(Time(0));
+            let resolver = Resolver::builder(LIMITS, &here).build(Time::ZERO);
             let mut program = Program::new(resolver.expect("a resolver"));
             let servers = [Server {
                 remote: at(remote),
@@ -1460,7 +1470,7 @@ fn a_query_goes_from_a_fitting_address() {
 
 #[test]
 fn a_wrong_setting_is_named() {
-    let build = |limits| Resolver::builder(limits, &[HERE]).build(Time(0)).err();
+    let build = |limits| Resolver::builder(limits, &[HERE]).build(Time::ZERO).err();
     for limits in [
         Limits {
             lookups: 0,
@@ -1498,21 +1508,21 @@ fn a_wrong_setting_is_named() {
     ] {
         assert_eq!(
             Resolver::builder(LIMITS, &[HERE, address])
-                .build(Time(0))
+                .build(Time::ZERO)
                 .err(),
             Some(BuildError::Address { address })
         );
     }
     let start = || Resolver::builder(LIMITS, &[HERE]);
     assert_eq!(
-        start().udp_reply_bytes(511).build(Time(0)).err(),
+        start().udp_reply_bytes(511).build(Time::ZERO).err(),
         Some(BuildError::UdpReplyBytes {
             bytes: 511,
             least: 512
         })
     );
     assert_eq!(
-        start().sends_per_server(0).build(Time(0)).err(),
+        start().sends_per_server(0).build(Time::ZERO).err(),
         Some(BuildError::SendsPerServer)
     );
 }
@@ -1535,7 +1545,7 @@ fn a_span_out_of_bounds_is_refused() {
                 Span::FirstRoundTrip => start().first_round_trip(wait),
                 Span::TcpWait => start().tcp_wait(wait),
             };
-            builder.build(Time(0)).err()
+            builder.build(Time::ZERO).err()
         };
         let wrong = |milliseconds| {
             Some(BuildError::Span {
@@ -1561,7 +1571,7 @@ fn a_refused_allocation_is_an_error() {
         ..LIMITS
     };
     assert_eq!(
-        Resolver::builder(limits, &[HERE]).build(Time(0)).err(),
+        Resolver::builder(limits, &[HERE]).build(Time::ZERO).err(),
         Some(BuildError::Allocation)
     );
 }
@@ -1610,9 +1620,9 @@ fn limits_past_the_address_space_are_refused() {
             ports: vec![],
         };
         assert_eq!(start().layout(), Err(BuildError::Limits));
-        assert_eq!(start().build(Time(0)).err(), Some(BuildError::Limits));
+        assert_eq!(start().build(Time::ZERO).err(), Some(BuildError::Limits));
         assert_eq!(
-            start().build_in(Time(0), empty).err(),
+            start().build_in(Time::ZERO, empty).err(),
             Some(BuildError::Limits)
         );
     }
@@ -1649,7 +1659,7 @@ fn a_table_of_another_length_is_named() {
             addresses: vec![HERE; of(Table::Addresses, size.addresses)],
             ports: vec![0; of(Table::Ports, size.ports)],
         };
-        start().build_in(Time(0), arenas).err()
+        start().build_in(Time::ZERO, arenas).err()
     };
     assert_eq!(build(None, 0), None);
     for (table, needed) in tables {
@@ -1662,6 +1672,27 @@ fn a_table_of_another_length_is_named() {
                     needed
                 })
             );
+        }
+    }
+}
+
+/// A program that steps exactly when `wake` says finds the work due.
+#[test]
+fn each_moment_wake_names_has_work() {
+    let mut program = Program::with(LIMITS);
+    let one = [server(address(53))];
+    program.look_up(lookup(1, &one));
+    program.query();
+    loop {
+        program.quiet();
+        let at = program.resolver.wake().expect("a lookup waits");
+        assert!(program.resolver.step(Time::from_micros(at.as_micros() - 1)));
+        program.quiet();
+        assert!(program.resolver.step(at));
+        match program.give() {
+            Some(Output::Failed { .. }) => break,
+            Some(_) => {}
+            None => panic!("nothing is due at {at:?}"),
         }
     }
 }

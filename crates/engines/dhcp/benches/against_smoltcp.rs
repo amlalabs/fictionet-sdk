@@ -526,7 +526,7 @@ impl Ours {
             .client_id(ClientId::Hardware)
             .request_list(&[1, 3, 6])
             .message_bytes(1432)
-            .build(fictionet_core::Time(0));
+            .build(fictionet_core::Time::ZERO);
         let mut c = Box::new(client.unwrap());
         assert!(matches!(
             c.take_above(&Fixed, Application::Command(Command::Boot(None))),

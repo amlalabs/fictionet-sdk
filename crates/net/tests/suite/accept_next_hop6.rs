@@ -4,13 +4,12 @@
 
 use super::accept_wire::Wire;
 use super::v6::eth_icmpv6;
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Route};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(8).bytes(16384);
@@ -48,7 +47,7 @@ struct Way {
     net: Six,
     prefix: u8,
     router: Six,
-    expires: Option<i64>,
+    expires: Option<u64>,
 }
 
 #[derive(Default)]
@@ -56,7 +55,7 @@ struct Given {
     own: Vec<(Six, u8)>,
     routes: Vec<Way>,
     /// Router Advertisements that came: when, from whom, the lifetime in seconds.
-    adverts: Vec<(i64, Six, i64)>,
+    adverts: Vec<(u64, Six, u64)>,
     /// Redirects that came: the destination and the hop they name.
     redirects: Vec<(Six, Six)>,
     /// Whom the host asked for.
@@ -68,7 +67,7 @@ struct Given {
 }
 
 impl Given {
-    fn hops(&self, to: Six, now: i64) -> Vec<Six> {
+    fn hops(&self, to: Six, now: u64) -> Vec<Six> {
         if number(to) >> 118 == 0x3fa || self.own.iter().any(|&(c, p)| shares(c, to, p)) {
             return vec![to];
         }
@@ -118,13 +117,13 @@ fn accept_next_hop6_of_every_frame() {
         .neighbors(8)
         .tcp_capacity(8)
         .udp_capacity(4)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
         let mut given = Given::default();
         let sockets = [1000, 1001].map(|p| net.bind_udp(p, UDP, UdpOptions::new()).unwrap());
         let mut streams = Vec::new();
         let mut silent: Vec<Six> = Vec::new();
-        for step in 0..3_000i64 {
+        for step in 0..3_000u64 {
             let t = step * 10;
             let change = match (step, round % 4) {
                 (0 | 1, _) => step as usize,
@@ -161,7 +160,7 @@ fn accept_next_hop6_of_every_frame() {
                             0 if !given.own.is_empty() => given.own[draw(given.own.len())].0,
                             n => at((n % 3) as u8, 5 + draw(4) as u8),
                         };
-                        let expires = (draw(3) == 0).then(|| t + draw(3000) as i64);
+                        let expires = (draw(3) == 0).then(|| t + draw(3000) as u64);
                         routes.push(Way {
                             net,
                             prefix,
@@ -174,7 +173,7 @@ fn accept_next_hop6_of_every_frame() {
                         .map(|r| Route {
                             cidr: Cidr::new(Address::V6(r.net), r.prefix).unwrap(),
                             via_router: Address::V6(r.router),
-                            expires_at: r.expires.map(Instant::from_millis),
+                            expires_at: r.expires.map(Time::from_millis),
                         })
                         .collect();
                     net.set_routes(&list).unwrap();
@@ -249,7 +248,7 @@ fn accept_next_hop6_of_every_frame() {
             } else {
                 usize::MAX
             };
-            net.poll(Instant::from_millis(t), &mut wire);
+            net.poll(Time::from_millis(t), &mut wire);
             for f in std::mem::take(&mut wire.tx) {
                 if f[12..14] != [0x86, 0xdd] {
                     continue;

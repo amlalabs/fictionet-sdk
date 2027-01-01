@@ -11,11 +11,11 @@ use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use fictionet_core::Endpoint;
+use fictionet_core::Time;
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::TcpOptions;
-use fictionet_net::time::Instant as Moment;
 use fictionet_net::{Error, OwnedNet, TcpListener, TcpStream};
 
 use crate::link::Direction;
@@ -66,8 +66,8 @@ const CASES: [Case; 2] = [
 
 /// When, in ms from its connection, the subject closes its side and when it
 /// reads: the sender is done 400 ms after connecting.
-const CLOSE_MS: i64 = 600;
-const READ_MS: i64 = 1000;
+const CLOSE_MS: u64 = 600;
+const READ_MS: u64 = 1000;
 
 /// The stack under test: it takes the connection, closes its side at
 /// `CLOSE_MS` when the case says so, and reads at `READ_MS`.
@@ -82,9 +82,9 @@ trait Subject {
 struct Ours {
     net: OwnedNet,
     port: Port,
-    now_ms: i64,
+    now_ms: u64,
     listener: TcpListener,
-    stream: Option<(TcpStream, i64)>,
+    stream: Option<(TcpStream, u64)>,
     closes: bool,
     reads: Vec<String>,
 }
@@ -109,7 +109,7 @@ impl Subject for Ours {
     fn run(&mut self, frames: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
         self.port.rx.extend(frames);
         self.net
-            .poll(Moment::from_millis(self.now_ms), &mut self.port);
+            .poll(Time::from_millis(self.now_ms), &mut self.port);
         self.now_ms += 1;
         match &self.stream {
             None => {
@@ -200,7 +200,7 @@ fn run(case: &Case, subject: &mut dyn Subject) -> Result<String, String> {
         let to = Endpoint::from((IpAddr::from(GUEST_V4), case.port));
         let mut stream = Some(net.connect(to, LocalPort::Any, TCP, TcpOptions::new())?);
         for ms in 0..READ_MS + 200 {
-            net.poll(Moment::from_millis(now_ms), &mut port);
+            net.poll(Time::from_millis(now_ms), &mut port);
             now_ms += 1;
             let frames = subject.run(std::mem::take(&mut port.tx))?;
             port.rx.extend(frames);

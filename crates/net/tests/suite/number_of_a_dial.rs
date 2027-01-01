@@ -6,11 +6,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, SYN, Wire, read};
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -20,7 +19,7 @@ const NEAR: Address = Address::V4([10, 0, 0, 9]);
 const FAR: Address = Address::V4([10, 0, 0, 77]);
 const PORT: u16 = 80;
 /// The clock of the numbers goes round in this time: 2^32 counts of 4 microseconds.
-const ROUND: i64 = 4 << 32;
+const ROUND: u64 = 4 << 32;
 
 /// The peer of `Host`.
 fn peer() -> Host {
@@ -28,21 +27,21 @@ fn peer() -> Host {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(2, 2))
         .tcp_capacity(4)
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(NEAR, 24).unwrap()]).unwrap();
     Host { net, wire }
 }
 
 /// The packets that the host sends in a poll at `micros` that brings it `packets`.
-fn poll(host: &mut Host, micros: i64, packets: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+fn poll(host: &mut Host, micros: u64, packets: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     host.wire.rx.extend(packets);
-    host.net.poll(Instant::from_micros(micros), &mut host.wire);
+    host.net.poll(Time::from_micros(micros), &mut host.wire);
     std::mem::take(&mut host.wire.tx)
 }
 
 /// The two hosts poll in turn from `micros` on until neither sends. What goes to `FAR` is lost.
-fn exchange(hosts: [&mut Host; 2], micros: i64) {
+fn exchange(hosts: [&mut Host; 2], micros: u64) {
     let [near, other] = hosts;
     let mut to_near = Vec::new();
     for turn in 0..8 {
@@ -68,7 +67,7 @@ fn dial_behind(host: &mut Host) -> TcpStream {
 }
 
 /// Dials the peer and polls at `micros` without room on the device.
-fn dial_without_room(host: &mut Host, micros: i64) -> TcpStream {
+fn dial_without_room(host: &mut Host, micros: u64) -> TcpStream {
     let near = dial_behind(host);
     host.wire.room = 0;
     assert!(poll(host, micros, Vec::new()).is_empty());
@@ -85,7 +84,7 @@ fn number(packets: &[Vec<u8>], flags: u8) -> u32 {
 }
 
 /// The number of a dial whose SYN goes at once, in the poll at `micros`.
-fn number_at(micros: i64) -> u32 {
+fn number_at(micros: u64) -> u32 {
     let mut host = Host::new();
     let _near = dial(&mut host, NEAR, 4000);
     number(&poll(&mut host, micros, Vec::new()), SYN)
@@ -105,7 +104,7 @@ fn a_poll_for_one_frame_chooses_the_number() {
     let mut host = Host::new();
     let _near = dial_behind(&mut host);
     host.net
-        .poll_ingress_single(Instant::from_micros(1_000), &mut host.wire);
+        .poll_ingress_single(Time::from_micros(1_000), &mut host.wire);
     let sent = poll(&mut host, 1_000_000, Vec::new());
     assert_eq!(number(&sent, SYN), number_at(1_000));
 }

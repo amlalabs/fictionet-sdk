@@ -59,7 +59,7 @@ fn borrowed_memory_is_enough() {
     // The second link has one place.
     let mut lost = Vec::new();
     net.at(0).step(
-        Time(0),
+        Time::ZERO,
         &mut [&first[..], &second[..]].into_iter(),
         &mut |dropped| lost.push(dropped),
     );
@@ -68,7 +68,8 @@ fn borrowed_memory_is_enough() {
         (lost[0].packet, lost[0].reason),
         (&second[..], Reason::Full)
     );
-    net.at(1).step(Time(12), &mut iter::empty(), &mut |_| {});
+    net.at(1)
+        .step(Time::from_micros(12), &mut iter::empty(), &mut |_| {});
     assert_eq!(net.delivery().unwrap().packet, first);
 }
 
@@ -95,11 +96,11 @@ fn a_network_starts_empty_on_links_another_one_used() {
             v6: [Node::LEAF; SIZE.v6_nodes],
         })
         .unwrap();
-        let (_, wake) = net.at(1).step(Time(0), &mut iter::empty(), &mut |_| {});
+        let (_, wake) = net.at(1).step(Time::ZERO, &mut iter::empty(), &mut |_| {});
         assert_eq!((wake, net.delivery()), (None, None));
         // This one stays on its link when the network goes.
         net.at(0)
-            .step(Time(0), &mut iter::once(packet(mark)), &mut |_| panic!());
+            .step(Time::ZERO, &mut iter::once(packet(mark)), &mut |_| panic!());
         assert_eq!(net.held(), 1);
     }
 }
@@ -166,8 +167,9 @@ fn every_allocation_the_program_makes_may_fail_and_the_network_makes_none() {
     let mut net = on(&heap).unwrap();
     assert_eq!(heap.0.get(), 0);
     net.at(0)
-        .step(Time(0), &mut iter::once(packet(1)), &mut |_| panic!());
-    net.at(1).step(Time(12), &mut iter::empty(), &mut |_| {});
+        .step(Time::ZERO, &mut iter::once(packet(1)), &mut |_| panic!());
+    net.at(1)
+        .step(Time::from_micros(12), &mut iter::empty(), &mut |_| {});
     assert_eq!(net.delivery().unwrap().packet, packet(1));
 }
 
@@ -200,8 +202,9 @@ fn arrays_hold_a_network_that_shows_what_it_was_made_from() {
     assert_eq!(net.port_for(Address::V4([10, 0, 0, 2])), Some(1));
     // A mark changes nothing for the packets.
     net.at(0)
-        .step(Time(0), &mut iter::once(packet(1)), &mut |_| panic!());
-    net.at(1).step(Time(10), &mut iter::empty(), &mut |_| {});
+        .step(Time::ZERO, &mut iter::once(packet(1)), &mut |_| panic!());
+    net.at(1)
+        .step(Time::from_micros(10), &mut iter::empty(), &mut |_| {});
     assert_eq!(net.delivery().unwrap().packet, packet(1));
 }
 

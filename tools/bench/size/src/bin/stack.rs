@@ -8,12 +8,11 @@
 use core::fmt::Write as _;
 use core::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets};
 use fictionet_size_bench::host::{Out, exit, stack_of};
 use fictionet_size_bench::{Card, Echo, Memory, Peaks, Receive, Run, Transmit};
@@ -158,7 +157,7 @@ impl<'a> World<'a> {
         let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 2]));
         let mut card = Card { rx: up, tx: down };
         let mut other = Net::builder_in(hardware, secrets, OTHER)
-            .build_in(other, &mut card, Instant::ZERO)
+            .build_in(other, &mut card, Time::ZERO)
             .expect("the other end");
         let four = Cidr::new(Address::V4([10, 0, 0, 2]), 24).expect("an address");
         let six = Cidr::new(link_local(2), 64).expect("an address");
@@ -176,7 +175,7 @@ impl<'a> World<'a> {
     /// Runs both ends once, and lets `ms` milliseconds pass.
     fn turn(&mut self, ms: i64) {
         let (up, down) = (&mut *self.up, &mut *self.down);
-        let now = Instant::from_millis(self.ms);
+        let now = Time::from_millis(self.ms);
         self.other.poll(now, &mut Card { rx: up, tx: down });
         let run = Measured { below: 16 * 1024 };
         let mut card = Card { rx: down, tx: up };

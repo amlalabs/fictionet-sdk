@@ -899,13 +899,15 @@ fn dh_init_before_the_client_kexinit_gets_no_reply() {
 #[test]
 fn an_hour_on_one_set_of_keys_starts_a_rekey() {
     let mut e = connected();
-    e.step(Time(e.now().0 + (3_600_000 - 1) * 1000));
+    e.step(Time::from_micros(
+        e.now().as_micros() + (3_600_000 - 1) * 1000,
+    ));
     assert!(
         !messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::Kexinit(_)))
     );
-    e.step(Time(e.now().0 + 1000));
+    e.step(Time::from_micros(e.now().as_micros() + 1000));
     assert!(
         messages(&mut e)
             .iter()

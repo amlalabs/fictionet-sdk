@@ -4,11 +4,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, ISS, SYN, Wire, peer};
-use fictionet_core::{Address, Cidr};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, TcpStream};
 use std::collections::BTreeSet;
 
@@ -39,7 +39,7 @@ enum Case {
 }
 
 /// The frames that went in the poll at a time, and the next poll then asked for.
-type Went = (i64, Vec<Vec<u8>>, Option<i64>);
+type Went = (u64, Vec<Vec<u8>>, Option<u64>);
 
 struct Run {
     host: Host,
@@ -48,29 +48,25 @@ struct Run {
 }
 
 impl Run {
-    fn full(&mut self, at: i64) {
+    fn full(&mut self, at: u64) {
         self.host.wire.room = 0;
         for _ in 0..self.polls {
             self.host
                 .net
-                .poll(Instant::from_millis(at), &mut self.host.wire);
+                .poll(Time::from_millis(at), &mut self.host.wire);
         }
     }
 
-    fn room(&mut self, at: i64) -> Went {
+    fn room(&mut self, at: u64) -> Went {
         self.host.wire.room = usize::MAX;
-        let at = Instant::from_millis(at);
+        let at = Time::from_millis(at);
         self.host.net.poll(at, &mut self.host.wire);
-        let next = self.host.net.poll_at(at).map(|next| next.total_millis());
-        (
-            at.total_millis(),
-            std::mem::take(&mut self.host.wire.tx),
-            next,
-        )
+        let next = self.host.net.poll_at(at).map(|next| next.as_millis());
+        (at.as_millis(), std::mem::take(&mut self.host.wire.tx), next)
     }
 
     /// The poll at `at`, when the device has room again, and the next ten the host asks for.
-    fn goes(&mut self, at: i64) -> Vec<Went> {
+    fn goes(&mut self, at: u64) -> Vec<Went> {
         let mut went = vec![self.room(at)];
         while let Some(&(_, _, Some(next))) = went.last()
             && went.len() <= 10
@@ -250,7 +246,7 @@ fn turns(count: usize, room: usize, full: usize, seldom: bool) -> Vec<usize> {
     let mut wire = Wire::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(count)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
@@ -324,7 +320,7 @@ fn a_connection_that_writes_seldom_has_its_turn_beside_busy_ones() {
 /// full one, a poll in between changes nothing.
 #[test]
 fn a_poll_of_a_full_device_does_not_lower_the_congestion_window() {
-    let went = |between: &[i64]| {
+    let went = |between: &[u64]| {
         let mut run = Run {
             host: Host::new(),
             polls: 1,

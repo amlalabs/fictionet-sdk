@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::format;
 use std::vec::Vec;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_stack::sockets::{BindError, InvalidHandle, ListenEndpoint};
 
 use crate::address::HardwareAddress;
@@ -15,7 +15,6 @@ use crate::phy::{Device, DeviceCapabilities, Medium};
 use crate::socket::LocalPort;
 use crate::socket::tcp::{State, TcpBuffers, TcpOptions};
 use crate::socket::udp::{UdpBuffers, UdpOptions};
-use crate::time::Instant;
 use crate::{Limits, Net, Secrets};
 
 pub(super) const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -31,12 +30,12 @@ pub(super) struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = std::vec![0; len];
         Some(&mut self.frame)
     }
@@ -79,7 +78,7 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
             &mut HeapOf(Global),
             (NoHeap, NoHeap),
             port,
-            Instant::ZERO,
+            Time::ZERO,
         )
         .unwrap();
     let own = Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap();
@@ -91,9 +90,9 @@ pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usi
 pub(super) fn settle(
     (a, pa): (&mut FixedNet, &mut Port),
     (b, pb): (&mut FixedNet, &mut Port),
-    ms: i64,
+    ms: u64,
 ) {
-    let now = Instant::from_millis(ms);
+    let now = Time::from_millis(ms);
     for _ in 0..64 {
         a.poll(now, pa);
         pb.rx.append(&mut pa.tx);

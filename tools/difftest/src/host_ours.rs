@@ -18,8 +18,9 @@
 
 use fictionet_net::error::{BindError, RecvError};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_core::{Address, Cidr, Endpoint};
 use crate::stack::Way;
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use net::Route;
 use net::address::{EthernetAddress, HardwareAddress};
 use net::socket::udp::UdpStatus;
@@ -39,7 +40,7 @@ const UDP_SOCKETS: usize = 16;
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(64).bytes(262_144);
 
 trait ServiceTiming {
-    fn poll(&mut self, net: &mut HostNet, now: Instant, ports: &[u16]) -> bool;
+    fn poll(&mut self, net: &mut HostNet, now: Time, ports: &[u16]) -> bool;
     fn wake(&mut self) -> Option<i64>;
 }
 
@@ -109,7 +110,7 @@ enum Socket {
 pub struct Host {
     net: Box<HostNet>,
     /// The time of the last poll (or of the start).
-    now: Instant,
+    now: Time,
     device: Queue,
     handles: Vec<Socket>,
     /// The octets each socket held for a connection that ended before its
@@ -130,7 +131,7 @@ const BUILD_STACK: usize = 16 << 20;
 fn network(
     config: &HostConfig,
     device: &mut Queue,
-    now: Instant,
+    now: Time,
 ) -> Box<HostNet> {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(config.mac));
     let build = || -> Box<HostNet> {
@@ -173,7 +174,7 @@ impl Host {
     #[must_use]
     pub fn new(config: &HostConfig, now_us: i64) -> Self {
         let mut device = Queue::new(config.mtu);
-        let now = Instant::from_micros(now_us);
+        let now = Time::from_micros(now_us as u64);
         let net = network(config, &mut device, now);
         Self {
             net,
@@ -340,7 +341,7 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        let now = Instant::from_micros(now_us);
+        let now = Time::from_micros(now_us as u64);
         self.now = now;
         let _ = self.net.poll(now, &mut self.device);
         let ports = self.udp_ports();
@@ -353,8 +354,8 @@ impl Stack for Host {
 
     fn poll_at(&mut self, now_us: i64) -> Option<i64> {
         self.net
-            .poll_at(Instant::from_micros(now_us))
-            .map(|t| t.total_micros())
+            .poll_at(Time::from_micros(now_us as u64))
+            .map(|t| t.as_micros() as i64)
             .into_iter()
             .chain(self.services.wake())
             .min()

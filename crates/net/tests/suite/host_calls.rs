@@ -9,13 +9,13 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use super::allocator::{FullNet, build_full};
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::ConnectError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, TcpListener, TcpStream};
 
 const TCP: TcpBuffers = super::memory::tcp_of(65535);
@@ -32,12 +32,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -133,8 +133,8 @@ impl World {
     }
 
     /// Polls both ends at `ms` until the link is quiet.
-    fn settle(&mut self, ms: i64) {
-        let now = Instant::from_millis(ms);
+    fn settle(&mut self, ms: u64) {
+        let now = Time::from_millis(ms);
         for _ in 0..100 {
             self.a.poll(now, &mut self.da);
             self.b.poll(now, &mut self.db);
@@ -188,9 +188,9 @@ fn keep_alive_set_after_a_quiet_minute_counts_from_the_host_clock() {
         .unwrap()
         .keep_alive(Some(Duration::from_millis(5_000)));
     c.set_options(options).unwrap();
-    let wake = w.a.poll_at(Instant::from_millis(60_000));
+    let wake = w.a.poll_at(Time::from_millis(60_000));
     assert!(
-        wake.is_some_and(|t| t >= Instant::from_millis(65_000)),
+        wake.is_some_and(|t| t >= Time::from_millis(65_000)),
         "the keep-alive is due five seconds after the call: {wake:?}"
     );
     w.settle(60_001);
@@ -277,7 +277,7 @@ fn configured_syn_cookie_admits_the_next_live_listener() {
 
     let next = connect(&mut w.a, 10001).unwrap();
     let before = w.log.borrow().len();
-    let now = Instant::from_millis(1);
+    let now = Time::from_millis(1);
     w.a.poll(now, &mut w.da);
     w.b.poll(now, &mut w.db);
     assert_eq!(w.segments(2, before), [(80, 10001, SYN | ACK)]);

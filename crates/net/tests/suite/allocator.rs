@@ -6,10 +6,10 @@ use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 
+use fictionet_core::Time;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Device, Loopback, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{Builder, Net, OwnedNet, Secrets};
 
 /// Grants `room` requests, then refuses, and holds every block to the
@@ -149,7 +149,7 @@ pub fn build_full<D: Device>(builder: Builder, device: &mut D) -> FullNet {
     let ledger = Rc::new(Ledger::new(usize::MAX));
     let net = builder
         .allocator(Rc::clone(&ledger))
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     ledger.keep_tables();
     net
@@ -161,7 +161,7 @@ fn every_block_comes_from_the_allocator_and_goes_back() {
     let mut device = Loopback::new(Medium::Ip);
     let net = builder()
         .allocator(&ledger)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .expect("a network");
     assert_eq!(ledger.live(), BLOCKS);
     let copy = net.clone();
@@ -176,16 +176,12 @@ fn a_refusal_at_any_request_gives_everything_back() {
     for room in 0..BLOCKS {
         let ledger = Ledger::new(room);
         let mut device = Loopback::new(Medium::Ip);
-        let refused = builder()
-            .allocator(&ledger)
-            .build(&mut device, Instant::ZERO);
+        let refused = builder().allocator(&ledger).build(&mut device, Time::ZERO);
         assert_eq!(refused.err(), Some(BuildError::Allocation), "after {room}");
         assert_eq!((ledger.granted.get(), ledger.live()), (room, 0));
     }
     let ledger = Ledger::new(BLOCKS);
     let mut device = Loopback::new(Medium::Ip);
-    let net = builder()
-        .allocator(&ledger)
-        .build(&mut device, Instant::ZERO);
+    let net = builder().allocator(&ledger).build(&mut device, Time::ZERO);
     assert!(net.is_ok());
 }

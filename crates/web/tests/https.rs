@@ -13,7 +13,6 @@ use fictionet_net::{
         LocalPort,
         tcp::{TcpBuffers, TcpOptions},
     },
-    time::Instant,
 };
 use fictionet_web::{
     Bytes, Field, Https, Limits, Reply, Request, Scheme, Server, Shared, Site, Turn, Visit,
@@ -91,7 +90,7 @@ impl Pair {
                 duplicate_address_nonces: [6; 32],
             },
         )
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
         let ip = Address::V4([10, 0, 0, 1]);
         net.set_ip_addrs(&[Cidr::new(ip, 24).unwrap()]).unwrap();
@@ -151,12 +150,12 @@ impl Pair {
     fn turn(&mut self) -> Result<(), rustls::Error> {
         self.time += 100;
         self.net
-            .poll(Instant::from_micros(self.time as i64), &mut self.device);
+            .poll(Time::from_micros(self.time), &mut self.device);
         self.exchange()?;
         if let Turn::Request(request) = self
             .server
             .drive(
-                Time(self.time),
+                Time::from_micros(self.time),
                 &mut self.net,
                 &self.site,
                 NonZeroUsize::new(8).unwrap(),
@@ -268,11 +267,11 @@ fn no_overlap_or_unknown_name_fails_before_the_site() {
 fn a_client_that_never_starts_tls_releases_its_place_at_the_idle_deadline() {
     let mut p = Pair::new("first.test", &[b"http/1.1"]);
     let mut drive = |now| {
-        p.net.poll(Instant::from_micros(now as i64), &mut p.device);
+        p.net.poll(Time::from_micros(now), &mut p.device);
         let turn = p
             .server
             .drive(
-                Time(now),
+                Time::from_micros(now),
                 &mut p.net,
                 &p.site,
                 NonZeroUsize::new(64).unwrap(),
@@ -281,14 +280,15 @@ fn a_client_that_never_starts_tls_releases_its_place_at_the_idle_deadline() {
         assert!(!matches!(turn, Turn::Request(_)));
         (p.server.connections(), p.server.wake())
     };
-    let (at, Time(deadline)) = (0..100)
+    let (at, due) = (0..100)
         .find_map(|t| match drive(t) {
             (1, Some(wake)) => Some((t, wake)),
             _ => None,
         })
         .expect("accepted socket");
+    let deadline = due.as_micros();
     assert_eq!(deadline, at + Limits::default().idle_timeout.unwrap());
-    assert_eq!(drive(deadline - 1), (1, Some(Time(deadline))));
+    assert_eq!(drive(deadline - 1), (1, Some(due)));
     assert_eq!(drive(deadline), (0, None));
     assert_eq!(p.site.hosts.len(), 0);
 }

@@ -30,8 +30,8 @@ use crate::tests::egress;
 use crate::tests::harness::{Datagrams, Streams, fold, stack_at, tcp, udp, v4, v6};
 use crate::{
     HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
-    time::Duration,
 };
+use core::time::Duration;
 
 /// Every clause of `StackDriven.Own` on `stack` and `up`.
 fn own(stack: &HostStack, up: &SocketSet<Streams, Datagrams>) {
@@ -495,7 +495,7 @@ fn joined_ethernet_udp_refusal_reports_transport_capacity() {
     );
 }
 
-/// The stack stores the whole milliseconds of the timeout it is given and
+/// The stack stores the milliseconds of the timeout it is given, a part of one as a whole one, and
 /// keeps the one it has when that is zero, the one timeout IP refuses that a
 /// duration can give.
 #[test]
@@ -503,13 +503,13 @@ fn reassembly_timeouts_ip_refuses_are_refused() {
     let mut w = World::new(LinkMedium::Ip, 1500);
     let rows = [
         (Duration::ZERO, None),
-        (Duration::from_micros(1), None),
-        (Duration::from_micros(999), None),
+        (Duration::from_nanos(1), Some(1)),
+        (Duration::from_micros(999), Some(1)),
         (Duration::from_micros(1000), Some(1)),
-        (Duration::from_micros(1500), Some(1)),
+        (Duration::from_micros(1500), Some(2)),
         (Duration::from_secs(60), Some(60_000)),
-        (Duration::from_micros(u64::MAX), Some(u64::MAX / 1000)),
-        (Duration::MAX, Some(u64::MAX / 1000)),
+        (Duration::from_micros(u64::MAX), Some(u64::MAX / 1000 + 1)),
+        (Duration::MAX, Some(u64::MAX / 1000 + 1)),
     ];
     for (timeout, stored) in rows {
         assert!(w.a.stack.set_reassembly_timeout(Duration::from_secs(7)));

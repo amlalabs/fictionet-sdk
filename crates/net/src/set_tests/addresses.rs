@@ -2,12 +2,11 @@
 //! `net`: IP keeps the lists it was given and chooses the routing from
 //! them.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 
 use super::rows::{Port, net};
 use crate::Route;
 use crate::address::Ipv4Address;
-use crate::time::Instant;
 
 #[test]
 fn the_stack_keeps_the_addresses_net_was_given() {
@@ -24,7 +23,7 @@ fn ip_chooses_the_gateway_and_the_expiry_of_the_routes() {
     let mut n = net(&mut p, 1, [1; 32], 1, 0);
     let expiring = Route {
         cidr: Cidr::new(Address::V4([172, 16, 0, 0]), 12).unwrap(),
-        expires_at: Some(Instant::from_micros(2_500)),
+        expires_at: Some(Time::from_micros(2_500)),
         ..Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 8))
     };
     let held = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 1));

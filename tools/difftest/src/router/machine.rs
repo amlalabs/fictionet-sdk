@@ -4,14 +4,13 @@
 use std::collections::VecDeque;
 use std::io;
 use std::net::IpAddr;
-use std::time::{Duration, Instant as Clock};
+use std::time::{Duration, Instant};
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_router::{LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 use crate::vm::{Vm, VmConfig};
@@ -103,7 +102,7 @@ impl Device for Wire {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.received.front().map(Vec::as_slice)
     }
 
@@ -111,7 +110,7 @@ impl Device for Wire {
         self.received.pop_front();
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.writing = vec![0; len];
         Some(&mut self.writing)
     }
@@ -189,7 +188,7 @@ impl Machine for Ours {
                 return Some(sent);
             }
             let at_ms = self.now_ms;
-            let now = Instant::from_millis(at_ms as i64);
+            let now = Time::from_millis(at_ms);
             self.router.poll(now);
             for port in 0..2 {
                 let frames = self.router.device_mut(port)?.sent.drain(..);
@@ -206,7 +205,7 @@ impl Machine for Ours {
             if self.now_ms >= until_ms {
                 return None;
             }
-            let wake = wake.map_or(until_ms, |at| at.total_millis() as u64);
+            let wake = wake.map_or(until_ms, |at| at.as_millis());
             self.now_ms = wake.clamp(self.now_ms + 1, until_ms);
         }
     }
@@ -220,7 +219,7 @@ impl Machine for Ours {
 /// Linux's router.
 pub struct Linux {
     vm: Vm,
-    start: Clock,
+    start: Instant,
 }
 
 impl Linux {
@@ -250,7 +249,7 @@ impl Linux {
         }
         Ok(Self {
             vm,
-            start: Clock::now(),
+            start: Instant::now(),
         })
     }
 

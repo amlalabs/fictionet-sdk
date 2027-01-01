@@ -25,7 +25,6 @@ mod begun_datagram;
 mod broadcast_after_bootstrap;
 mod build_stack;
 mod built_sockets;
-mod clock_before_zero;
 mod clone;
 mod closed_window_kept;
 mod configure;
@@ -74,6 +73,7 @@ mod owned_build_past_memory;
 mod pair;
 mod place_free_without_a_send;
 mod poll_answer;
+mod poll_at_is_work;
 mod poll_tells_a_timer_end;
 mod polling_and_wakers;
 mod put_off_segments;
@@ -159,13 +159,13 @@ impl fictionet_net::phy::Device for NoFrames {
         fictionet_net::phy::DeviceCapabilities::default()
     }
 
-    fn receive(&mut self, _: fictionet_net::time::Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: fictionet_core::Time) -> Option<&[u8]> {
         None
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: fictionet_net::time::Instant, _: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: fictionet_core::Time, _: usize) -> Option<&mut [u8]> {
         None
     }
 

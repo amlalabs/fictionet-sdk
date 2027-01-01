@@ -7,11 +7,10 @@ use std::rc::Rc;
 
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 
 /// Queues of 8 datagrams and 4 MTUs of octets.
 const UDP: UdpBuffers = super::memory::udp_of(8, 4 * MTU);
@@ -28,12 +27,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -58,7 +57,7 @@ fn net(device: &mut Pipe, last: u8, seed: u64) -> OwnedNet {
         super::secrets_of(seed, last),
     )
     .packet_bytes(MTU)
-    .build(device, Instant::from_millis(0))
+    .build(device, Time::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
@@ -106,7 +105,7 @@ impl World {
     }
 
     fn settle(&mut self) {
-        let now = Instant::from_millis(0);
+        let now = Time::from_millis(0);
         for _ in 0..100 {
             self.a.poll(now, &mut self.da);
             self.a_sent.extend(self.da.tx.borrow().iter().map(Vec::len));

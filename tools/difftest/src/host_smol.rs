@@ -4,6 +4,7 @@
 use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use net::iface::{Config, SocketHandle, SocketSet};
 use net::socket::udp;
+use net::time::{Duration, Instant};
 
 const fn to_net(ip: IpAddr) -> IpAddress {
     match ip {

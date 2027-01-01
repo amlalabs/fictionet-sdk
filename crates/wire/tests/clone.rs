@@ -41,11 +41,11 @@ fn packet(last: u8, mark: u8) -> Vec<u8> {
 }
 
 fn send(net: &mut Network<Vecs>, now: u64, port: usize, packet: Vec<u8>) {
-    let (accepted, _) = net
-        .at(port)
-        .step(Time(now), &mut std::iter::once(packet), &mut |_| {
-            panic!("a packet was dropped")
-        });
+    let (accepted, _) = net.at(port).step(
+        Time::from_micros(now),
+        &mut std::iter::once(packet),
+        &mut |_| panic!("a packet was dropped"),
+    );
     assert!(accepted);
 }
 
@@ -62,7 +62,7 @@ fn run(net: &mut Network<Vecs>, mark: u8) -> (Vec<Got>, [u64; 3]) {
         }
         for port in 0..3 {
             net.at(port)
-                .step(Time(now), &mut std::iter::empty(), &mut |_| {});
+                .step(Time::from_micros(now), &mut std::iter::empty(), &mut |_| {});
             while let Some(delivery) = net.at(port).delivery() {
                 got.push((now, port, delivery));
             }

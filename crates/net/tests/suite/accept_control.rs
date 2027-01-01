@@ -3,12 +3,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, ISS, RST, Wire, peer, sum};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::CloseError;
 use fictionet_net::phy::Medium;
-use fictionet_net::time::Instant;
 
 const HOST: [u8; 4] = [10, 0, 0, 1];
 const HOST_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -57,7 +56,7 @@ fn accept_control_answers_in_the_order_they_were_owed() {
     let mut host = Host::new();
     let asked: Vec<_> = [9, 8, 7].map(|last| asks(last, &[last; 40])).into();
     host.wire.rx.extend(asked.clone());
-    host.net.poll(Instant::from_millis(1), &mut host.wire);
+    host.net.poll(Time::from_millis(1), &mut host.wire);
     assert_eq!(host.wire.tx.len(), 3);
     for (packet, asked) in host.wire.tx.iter().zip(&asked) {
         answers(packet, asked);
@@ -73,7 +72,7 @@ fn accept_control_answers_go_to_their_sender() {
     )
     .tcp_capacity(1)
     .udp_capacity(1)
-    .build(&mut wire, Instant::ZERO)
+    .build(&mut wire, Time::ZERO)
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
@@ -87,7 +86,7 @@ fn accept_control_answers_go_to_their_sender() {
     }
     let mut got = Vec::new();
     for t in 1..20 {
-        net.poll(Instant::from_millis(t), &mut wire);
+        net.poll(Time::from_millis(t), &mut wire);
         for sent in wire.tx.split_off(0) {
             if sent[12..14] == [8, 0] {
                 got.push(sent);

@@ -9,7 +9,7 @@ use fictionet_block::{Block, Boxed};
 use std::alloc::Global;
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource, Time};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
@@ -21,7 +21,6 @@ use fictionet_stack::sockets::{
     ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpBuffers, UdpEntry, UdpError, UdpMemory,
     UdpSendError, UdpTo,
 };
-use fictionet_stack::time::Instant;
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(ENTRIES).bytes(PAYLOAD);
 
@@ -185,11 +184,11 @@ impl Device for Wire {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         self.room.then_some(&mut self.frame)
     }
@@ -230,7 +229,7 @@ fn on_link(mtu: usize) -> (Interface, Wire) {
         Ipv4IdKey::new([6; 32]),
         1500,
         &mut wire,
-        Instant::ZERO,
+        Time::ZERO,
     )
     .expect("an interface");
     (iface, wire)
@@ -261,13 +260,13 @@ fn settle(
     iface: &mut Interface,
     link: &mut Wire,
     set: &mut SocketSet<HeapTcp, HeapUdp>,
-    mut now: Instant,
+    mut now: Time,
 ) {
     let mut polls = 0;
     while let Some(at) = iface.poll_at(now, set) {
         assert!(polls < 100, "the polls asked for end");
         polls += 1;
-        if at.total_micros() > now.total_micros() {
+        if at.as_micros() > now.as_micros() {
             now = at;
         }
         iface.poll(now, link, set);
@@ -287,7 +286,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
     let mut set = sockets();
     let (mut wide, mut wide_wire) = on_link(1500);
     assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)], &mut set));
-    wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
+    wide.poll(Time::ZERO, &mut wide_wire, &mut set);
     let handles = [0u8, 1, 2, 3].map(|i| {
         let h = set.add_udp(&UDP).expect("a free row");
         let port = 1000 + u16::from(i);
@@ -321,7 +320,7 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
     }
 
     let (mut narrow, mut link) = on_link_with(1279, &[LOCAL], 2);
-    settle(&mut narrow, &mut link, &mut set, Instant::ZERO);
+    settle(&mut narrow, &mut link, &mut set, Time::ZERO);
     let mut went: Vec<Vec<u8>> = link.sent.iter().map(|p| p[28..].to_vec()).collect();
     went.sort();
     assert_eq!(went, [0u8, 1, 2, 3].map(|i| vec![i; 5]));
@@ -351,7 +350,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
     const OTHER: [u8; 4] = [10, 0, 0, 9];
     let mut set = sockets();
     let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], 1);
-    wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
+    wide.poll(Time::ZERO, &mut wide_wire, &mut set);
     let [first, second] = [1000, 1001].map(|port| {
         let h = set.add_udp(&UDP).expect("a free row");
         let local = ListenEndpoint {
@@ -378,7 +377,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
 
     let (mut narrow, mut full) = on_link_with(1279, &[OTHER], 2);
     full.room = false;
-    narrow.poll(Instant::ZERO, &mut full, &mut set);
+    narrow.poll(Time::ZERO, &mut full, &mut set);
     assert_eq!(full.sent.len(), 0, "the link has no room");
     for (h, octets) in [(first, 5), (second, 1400)] {
         assert_eq!(set.udp().status(h).expect("live").send_queue, octets);
@@ -386,7 +385,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
     }
 
     let (mut again, mut link) = on_link_with(1500, &[OTHER], 3);
-    settle(&mut again, &mut link, &mut set, Instant::ZERO);
+    settle(&mut again, &mut link, &mut set, Time::ZERO);
     assert_eq!(set.udp_mut().take_error(first), Ok(None));
     assert_eq!(
         set.udp_mut().take_error(second),
@@ -397,7 +396,7 @@ fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source()
         .udp_mut()
         .send_slice(&again, second, b"after", &from(OTHER));
     assert_eq!(answer, Ok(()));
-    settle(&mut again, &mut link, &mut set, Instant::ZERO);
+    settle(&mut again, &mut link, &mut set, Time::ZERO);
     let went: Vec<_> = link.sent.iter().map(|p| (&p[12..16], &p[28..])).collect();
     assert_eq!(
         went,
@@ -414,7 +413,7 @@ fn a_set_never_polled_queues_no_datagram_past_the_link() {
     let mut other = sockets();
     assert!(iface.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)], &mut other));
     // Another set is polled until the IPv6 address may be used.
-    settle(&mut iface, &mut link, &mut other, Instant::ZERO);
+    settle(&mut iface, &mut link, &mut other, Time::ZERO);
     let mut set = sockets();
     let h = set.add_udp(&UDP).expect("a free row");
     let local = ListenEndpoint {

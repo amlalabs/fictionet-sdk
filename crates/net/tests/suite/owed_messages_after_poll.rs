@@ -6,10 +6,9 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::LayoutError;
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -50,11 +49,11 @@ fn own_address(v6: bool) -> Cidr {
 fn network(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
     let mut net = Net::builder(hardware, super::secrets_of(1, 5))
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
     for ms in (0..5000).step_by(10) {
-        net.poll(Instant::from_millis(ms), port);
+        net.poll(Time::from_millis(ms), port);
         frames(wire);
     }
     net
@@ -151,13 +150,13 @@ fn poll_reading(
     v6: bool,
     net: &mut OwnedNet,
     (port, wire): (&mut FixedPipe, &mut FixedPipe),
-    ms: i64,
+    ms: u64,
     hosts: &[u8],
 ) -> Vec<Vec<u8>> {
     for &host in hosts {
         put(wire, &echo_request(v6, host));
     }
-    net.poll(Instant::from_millis(ms), port);
+    net.poll(Time::from_millis(ms), port);
     frames(wire)
 }
 
@@ -179,7 +178,7 @@ fn known_host_is_answered_behind(v6: bool, refused: usize) {
     let (mut ms, mut last) = (5000, 5000);
     while ms < last + 1500 {
         ms += 10;
-        net.poll(Instant::from_millis(ms), &mut port);
+        net.poll(Time::from_millis(ms), &mut port);
         for frame in frames(&mut wire) {
             if asks_for(v6, &frame, SILENT) {
                 (asked, last) = (asked + 1, ms);
@@ -197,7 +196,7 @@ fn known_host_is_answered_behind(v6: bool, refused: usize) {
         // The lookup fails a second after the last of its three solicitations.
         for _ in 0..300 {
             ms += 10;
-            net.poll(Instant::from_millis(ms), &mut port);
+            net.poll(Time::from_millis(ms), &mut port);
             sent.extend(frames(&mut wire));
         }
         let asked = sent.iter().filter(|f| asks_for(v6, f, SILENT)).count();
@@ -291,19 +290,19 @@ fn a_message_that_waits_for_its_hop_ends_the_poll() {
 /// Host 3 sends an Echo Request in each of `requests` polls, and the frame
 /// that tells its link address comes only after them: the replies it gets
 /// from a network of `limits`, on memory of the caller.
-fn replies_after_the_lookup(limits: Limits<'_>, v6: bool, requests: i64) -> usize {
+fn replies_after_the_lookup(limits: Limits<'_>, v6: bool, requests: u64) -> usize {
     let mut memory = vec![MaybeUninit::uninit(); limits.memory_bytes()];
     let (mut port, mut wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(mac(OURS)));
     let mut net = Net::builder_in(hardware, super::secrets_of(1, 5), limits)
-        .build_in(&mut memory, &mut port, Instant::ZERO)
+        .build_in(&mut memory, &mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
     let mut poll = |ms, frame: Option<Vec<u8>>| {
         if let Some(frame) = frame {
             put(&mut wire, &frame);
         }
-        net.poll(Instant::from_millis(ms), &mut port);
+        net.poll(Time::from_millis(ms), &mut port);
         let sent = frames(&mut wire);
         sent.iter().filter(|f| replies_to(v6, f, SILENT)).count()
     };

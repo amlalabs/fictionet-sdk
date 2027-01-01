@@ -187,7 +187,7 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM:
 ) {
     let mut wire = Wire::default();
     let mut peer: OwnedNet = Net::builder(station(PEER), secrets(PEER))
-        .build(&mut wire, fictionet_net::time::Instant::ZERO)
+        .build(&mut wire, fictionet_core::Time::ZERO)
         .unwrap();
     peer.set_ip_addrs(&[cidr(V6, PEER)]).unwrap();
     h.peer = Some((peer, wire));

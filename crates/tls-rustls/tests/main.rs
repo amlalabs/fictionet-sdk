@@ -1327,7 +1327,7 @@ fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_request
     let mut http: Option<TestHttp1> = None;
     let mut responses_sent = 0usize;
     let mut client_responses = Vec::new();
-    let now = Time(1);
+    let now = Time::from_micros(1);
 
     client
         .writer()

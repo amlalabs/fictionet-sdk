@@ -1,12 +1,12 @@
 //! Resets to silent hosts fill TCP's queue of replies. What another host waits
 //! for still goes.
 
-use fictionet_core::{Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Cidr, Endpoint, Time};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -23,7 +23,7 @@ fn host(last: u8, port: &mut FixedPipe) -> OwnedNet {
         .tcp_capacity(3)
         .udp_capacity(1)
         .neighbors(fictionet_layer_link::NEIGHBOURS)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(false, last), 24).unwrap()])
         .unwrap();
@@ -52,7 +52,7 @@ struct Given {
     port1: FixedPipe,
     port2: FixedPipe,
     kept: TcpStream,
-    now: Instant,
+    now: Time,
 }
 
 /// Host 2 gave its connection to port 80 of host 1 up, and its reset was lost.
@@ -65,11 +65,11 @@ fn given_up() -> Given {
     let old = two
         .connect(server(), 10_001, TCP, TcpOptions::new())
         .unwrap();
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     for _ in 0..100 {
         two.poll(now, &mut port2);
         one.poll(now, &mut port1);
-        now += Duration::from_millis(10);
+        now = now + Duration::from_millis(10);
     }
     let kept = one.accept(&mut listener).unwrap().expect("the connection");
     two.abort(old).unwrap();
@@ -91,7 +91,7 @@ fn server() -> Endpoint {
 
 /// The program of host 1 aborts the old connection while the resets to `silent`
 /// hosts wait for a link address, and host 2 dials again from the same port.
-fn redialled(silent: u8) -> Vec<(i64, u8)> {
+fn redialled(silent: u8) -> Vec<(u64, u8)> {
     let mut given = given_up();
     for last in (100..).take(usize::from(silent)) {
         put(&mut given.port2, &syn(last));
@@ -108,7 +108,7 @@ fn redialled(silent: u8) -> Vec<(i64, u8)> {
 
 /// The first two segments that host 1 sends host 2: the milliseconds from now,
 /// and the flags. Host 2 hears no answer, so that it goes on sending its SYN.
-fn first_two(given: &mut Given) -> Vec<(i64, u8)> {
+fn first_two(given: &mut Given) -> Vec<(u64, u8)> {
     let start = given.now;
     let mut sent = Vec::new();
     while sent.len() < 2 {
@@ -116,13 +116,10 @@ fn first_two(given: &mut Given) -> Vec<(i64, u8)> {
         given.one.poll(given.now, &mut given.port1);
         for frame in frames(&mut given.port2) {
             if frame[12..14] == [8, 0] && frame[30..34] == [10, 0, 0, 2] {
-                sent.push((
-                    given.now.total_millis() - start.total_millis(),
-                    frame[47] & 0x3f,
-                ));
+                sent.push((given.now.as_millis() - start.as_millis(), frame[47] & 0x3f));
             }
         }
-        given.now += Duration::from_millis(10);
+        given.now = given.now + Duration::from_millis(10);
     }
     sent
 }
@@ -163,7 +160,7 @@ fn a_reset_that_waited_for_a_link_address_leaves_first() {
         given.one.poll(given.now, &mut given.port1);
         drop(frames(&mut given.port2));
     }
-    given.now += Duration::from_secs(2);
+    given.now = given.now + Duration::from_secs(2);
     given.one.tcp_mut(&given.kept).abort();
     given.one.poll(given.now, &mut given.port1);
     let asked: Vec<_> = frames(&mut given.port2)
@@ -206,7 +203,7 @@ fn a_syn_is_answered_after_the_reset_of_a_timer_due_with_it() {
             }
             given.one.poll(given.now, &mut given.port1);
             drop(frames(&mut given.port2));
-            given.now += Duration::from_millis(1);
+            given.now = given.now + Duration::from_millis(1);
         }
         let _new = given
             .two

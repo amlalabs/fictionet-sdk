@@ -10,11 +10,10 @@
 use std::collections::VecDeque;
 
 use core::net::Ipv6Addr;
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route};
 
 use super::own_address::{
@@ -36,7 +35,7 @@ fn near(v6: bool, last: u8) -> Address {
 }
 
 /// The route to the peer, by `via_router` until `until`.
-fn route(via_router: Address, until: Option<i64>) -> Route {
+fn route(via_router: Address, until: Option<u64>) -> Route {
     let peer = match via_router {
         Address::V4(_) => Cidr::new(Address::V4(PEER4), 32),
         Address::V6(_) => Cidr::new(Address::V6(PEER6), 128),
@@ -44,7 +43,7 @@ fn route(via_router: Address, until: Option<i64>) -> Route {
     Route {
         cidr: peer.unwrap(),
         via_router,
-        expires_at: until.map(Instant::from_millis),
+        expires_at: until.map(Time::from_millis),
     }
 }
 
@@ -130,7 +129,7 @@ fn host(v6: bool, known: &[u8]) -> (OwnedNet, Slow) {
     )
     .udp_capacity(1)
     .packet_bytes(4000)
-    .build(&mut slow, Instant::ZERO)
+    .build(&mut slow, Time::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(own(false), 24).unwrap(),
@@ -144,16 +143,16 @@ fn host(v6: bool, known: &[u8]) -> (OwnedNet, Slow) {
                 .rx
                 .extend(known.iter().map(|&last| hello(v6, last)));
         }
-        net.poll(Instant::from_millis(now), &mut slow);
+        net.poll(Time::from_millis(now), &mut slow);
     }
     slow.link.sent.clear();
     (net, slow)
 }
 
 /// Polls at `now` with room for `room` frames.
-fn poll(net: &mut OwnedNet, slow: &mut Slow, now: i64, room: usize) {
+fn poll(net: &mut OwnedNet, slow: &mut Slow, now: u64, room: usize) {
     slow.room = room;
-    net.poll(Instant::from_millis(now), slow);
+    net.poll(Time::from_millis(now), slow);
 }
 
 /// `host`, when the first fragment of the reply to the peer's long Echo
@@ -168,7 +167,7 @@ fn begun(v6: bool) -> (OwnedNet, Slow) {
 }
 
 /// Whether the rest goes to the neighbor 2 now, and nothing elsewhere.
-fn goes_on(net: &mut OwnedNet, slow: &mut Slow, now: i64) -> bool {
+fn goes_on(net: &mut OwnedNet, slow: &mut Slow, now: u64) -> bool {
     poll(net, slow, now, usize::MAX);
     let sent = for_the_peer(&slow.link.sent);
     sent.len() == 1 && sent[0].0 == station(2) && sent[0].1 != 0
@@ -577,7 +576,7 @@ fn a_reply_inside_the_host_does_not_wait_for_a_datagram_that_is_gone() {
         poll(&mut net, &mut slow, 120_002, usize::MAX);
         assert_eq!(for_the_peer(&slow.link.sent).len(), usize::from(begun));
         slow.link.rx.extend(echo_request6(8));
-        let now = Instant::from_millis(120_003);
+        let now = Time::from_millis(120_003);
         net.poll_ingress_single(now, &mut slow);
         assert_eq!(net.poll_at(now), Some(now), "begun={begun}");
     }

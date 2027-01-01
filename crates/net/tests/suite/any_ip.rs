@@ -8,13 +8,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
@@ -33,12 +32,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -70,14 +69,14 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     // TCP buffers of 4096 octets; UDP queues of 4 datagrams of 2048
     // octets; one row of each.
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
 }
 
-fn settle(now: Instant, pairs: &mut [(&mut OwnedNet, &mut Pipe); 2]) {
+fn settle(now: Time, pairs: &mut [(&mut OwnedNet, &mut Pipe); 2]) {
     let mut quiet = 0;
     for _ in 0..100 {
         for (n, d) in pairs.iter_mut() {
@@ -148,7 +147,7 @@ fn serve_as_site(medium: Medium) {
     let mut now = 0;
     for _ in 0..4 {
         settle(
-            Instant::from_millis(now),
+            Time::from_millis(now),
             &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
         );
     }
@@ -171,7 +170,7 @@ fn serve_as_site(medium: Medium) {
         .unwrap();
     now += 1;
     settle(
-        Instant::from_millis(now),
+        Time::from_millis(now),
         &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
     );
     let mut sink = [0; 64];
@@ -185,7 +184,7 @@ fn serve_as_site(medium: Medium) {
     server.udp_mut(&resolver).send_to(b"answer", reply).unwrap();
     now += 1;
     settle(
-        Instant::from_millis(now),
+        Time::from_millis(now),
         &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
     );
     let (n, meta) = guest.udp_mut(&asker).recv_from(&mut sink).unwrap();
@@ -225,9 +224,9 @@ fn serve_as_ipv6_site(medium: Medium) {
     server.set_routes(&[route]).unwrap();
 
     let mut peers = [(&mut guest, &mut dg), (&mut server, &mut ds)];
-    settle(Instant::ZERO, &mut peers);
+    settle(Time::ZERO, &mut peers);
     // Ethernet addresses become usable after duplicate address detection.
-    let now = Instant::from_millis(if medium == Medium::Ethernet { 1000 } else { 0 });
+    let now = Time::from_millis(if medium == Medium::Ethernet { 1000 } else { 0 });
     settle(now, &mut peers);
 
     let mut listener = server.listen(80, 1, TCP, TcpOptions::new()).unwrap();
@@ -282,12 +281,12 @@ fn any_ip_on_again_lets_a_refused_segment_go_now() {
         .unwrap();
     for ms in 0..4 {
         settle(
-            Instant::from_millis(ms),
+            Time::from_millis(ms),
             &mut [(&mut guest, &mut dg), (&mut server, &mut ds)],
         );
     }
     let stream = server.accept(&mut listener).unwrap().unwrap();
-    let now = Instant::from_millis(50);
+    let now = Time::from_millis(50);
     server.poll(now, &mut ds);
     server.set_any_ip(false);
     server.tcp_mut(&stream).send(b"data").unwrap();
@@ -318,7 +317,7 @@ fn any_ip_off_refuses_a_waiting_datagram_now() {
     server
         .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
         .unwrap();
-    let now = Instant::from_millis(50);
+    let now = Time::from_millis(50);
     server.poll(now, &mut ds);
     let socket = server.bind_udp(53, UDP, UdpOptions::new()).unwrap();
     let to = UdpMetadata::new(Endpoint::new(Address::V4([10, 0, 0, 9]), 9), Some(SITE));

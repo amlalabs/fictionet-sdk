@@ -10,12 +10,11 @@
 //! IPv6 end as IPv4 does here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route, UdpMetadata};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -28,11 +27,11 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -65,9 +64,9 @@ fn hold(net: &mut OwnedNet, v6: bool, held: &[u8]) {
     net.set_ip_addrs(&cidrs).unwrap();
 }
 
-fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
+fn run(net: &mut OwnedNet, link: &mut Link, now: &mut u64, polls: usize) {
     for _ in 0..polls {
-        net.poll(Instant::from_millis(*now), link);
+        net.poll(Time::from_millis(*now), link);
         *now += 1;
     }
 }
@@ -103,7 +102,7 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
 fn host(link: &mut Link) -> OwnedNet {
     Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(link, Instant::ZERO)
+        .build(link, Time::ZERO)
         .unwrap()
 }
 
@@ -152,7 +151,7 @@ fn two_sends(v6: bool) -> End {
     let second = send(&mut net, peer.into(), b"next");
     // Sixty seconds of polls, one each 10 ms.
     for _ in 0..6000 {
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         now += 10;
     }
     let sent = datagrams(v6, &mut link);

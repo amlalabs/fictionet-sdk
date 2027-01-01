@@ -338,7 +338,7 @@ fn a_new_rule_finds_no_packet_waiting() {
 
 /// Notes the time of every packet it sees come in.
 #[derive(Default)]
-struct Times(Vec<Instant>);
+struct Times(Vec<Time>);
 
 impl Rule for Times {
     fn received(&mut self, packet: &mut Packet<'_>) -> Result<(), Refusal> {

@@ -3,10 +3,9 @@
 //! for an address the host gave up is dropped, and the others go. And the
 //! sender address of the ARP requests that go after the change.
 
-use fictionet_core::Endpoint;
+use fictionet_core::{Endpoint, Time};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::udp::UdpOptions;
-use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{Host, PEER, UDP_SIZES, V4, both, cidr, mac, near, octets};
@@ -32,7 +31,7 @@ fn claimed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     h: &mut Host<TM, UM, LM, IM>,
 ) -> Vec<u8> {
     h.wire.full.set(false);
-    h.net.poll(Instant::from_millis(h.now + 1), &mut h.wire);
+    h.net.poll(Time::from_millis(h.now + 1), &mut h.wire);
     let frames = h.wire.tx.borrow();
     let replies = frames
         .iter()
@@ -84,7 +83,7 @@ fn request_after<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         .udp_mut(&u)
         .send_to(&[1], Endpoint::new(peer, 5000))
         .unwrap();
-    h.net.poll(Instant::from_millis(h.now + 1), &mut h.wire);
+    h.net.poll(Time::from_millis(h.now + 1), &mut h.wire);
     let frames = h.wire.tx.borrow();
     let asked: Vec<_> = frames
         .iter()

@@ -4,10 +4,9 @@
 //! "When a host sends any datagram, the IP source address MUST be one of its
 //! own IP addresses"), and the others go by the new routes.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Time};
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::memory::{IpMemory, LinkMemory};
-use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{
@@ -88,7 +87,7 @@ fn owed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
         default_route(family, R1)
     };
     if case == Case::StaticRouteExpired {
-        first.expires_at = Some(Instant::from_millis(3100));
+        first.expires_at = Some(Time::from_millis(3100));
     }
     h.routes(&[first]);
     h.run(3000);

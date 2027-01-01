@@ -3,10 +3,9 @@
 //! has a packet for it; Linux frees a `NUD_FAILED` entry whoever it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Time};
 use fictionet_net::OwnedNet;
 use fictionet_net::address::Ipv6Address;
-use fictionet_net::time::Instant;
 
 use super::neighbour_given_up::{ROUTERS, behind, host, send, silent};
 use super::no_neighbour_place_free::frames;
@@ -25,7 +24,7 @@ fn asked(end: u64, mut sends: impl FnMut(&mut OwnedNet, u64)) -> Vec<(u64, u16)>
     let mut asked = Vec::new();
     for ms in 5000..end {
         sends(&mut net, ms);
-        net.poll(Instant::from_millis(ms as i64), &mut port);
+        net.poll(Time::from_millis(ms), &mut port);
         // The target's last octet: Ethernet 14, IPv6 40, ICMPv6 8, then 16.
         asked.extend(frames(&mut wire).iter().map(|f| (ms, u16::from(f[77]))));
     }

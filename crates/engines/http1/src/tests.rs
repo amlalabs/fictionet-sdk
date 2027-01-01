@@ -186,7 +186,7 @@ fn config() -> Config {
 
 fn engine(config: Config, server: bool) -> Box<Engine> {
     Box::new(
-        Engine::new(Time(0), config, server, AppKnowledge, NoClock)
+        Engine::new(Time::ZERO, config, server, AppKnowledge, NoClock)
             .expect("the configuration fits"),
     )
 }
@@ -692,7 +692,7 @@ impl Pair {
     fn settle(&mut self) {
         let mut rounds = 0;
         loop {
-            let now = Time(self.now);
+            let now = Time::from_micros(self.now);
             let mut moved = self.client.round(&mut self.pipe, false, now);
             moved |= self.server.round(&mut self.pipe, true, now);
             assert!(self.pipe.charged(false) <= CAPACITY);
@@ -913,7 +913,7 @@ fn serve_raw(writes: Vec<Vec<u8>>, finish: bool) -> (End, Raw) {
     let mut rounds = 0;
     loop {
         let mut moved = raw.round(&mut pipe);
-        moved |= server.round(&mut pipe, true, Time(0));
+        moved |= server.round(&mut pipe, true, Time::ZERO);
         if !moved {
             break;
         }
@@ -1015,10 +1015,10 @@ fn a_full_application_queue_stops_reading_and_loses_nothing() {
     let refused = StreamEvent::Data {
         span: Octets::new(Buf::of(b"later")),
     };
-    assert!(matches!(pair.server.engine.take_below(Time(0), refused),
+    assert!(matches!(pair.server.engine.take_below(Time::ZERO, refused),
         Err(StreamEvent::Data { span }) if span.bytes() == b"later"));
     let refused = Command::Content(Octets::new(Buf::of(b"later")));
-    assert!(matches!(pair.client.engine.take_above(Time(0), refused),
+    assert!(matches!(pair.client.engine.take_above(Time::ZERO, refused),
         Err(crate::CommandRefused::Busy(Command::Content(span))) if span.bytes() == b"later"));
     assert!(pair.pipe.charged(false) > 0);
     assert_eq!(content_of(&pair.server.seen, 0), [] as [u8; 0]);
@@ -1153,7 +1153,7 @@ fn answer_each_raw(octets: &[u8]) -> (End, Raw) {
     let mut rounds = 0;
     loop {
         let mut moved = raw.round(&mut pipe);
-        moved |= server.round(&mut pipe, true, Time(0));
+        moved |= server.round(&mut pipe, true, Time::ZERO);
         let complete = server
             .seen
             .iter()
@@ -1299,7 +1299,7 @@ fn requests_before_a_half_close_are_still_answered() {
     let mut answered = 0;
     for _ in 0..200 {
         let mut moved = raw.round(&mut pipe);
-        moved |= server.round(&mut pipe, true, Time(0));
+        moved |= server.round(&mut pipe, true, Time::ZERO);
         let complete = server
             .seen
             .iter()
@@ -1401,13 +1401,17 @@ fn the_wait_for_100_ends_at_its_deadline() {
         .commands
         .0
         .push_back(request("PUT", "/doc", &fields, &body, true));
-    while client.round(&mut pipe, false, Time(5)) {}
-    let wake = step_commands(&mut client.engine, Time(5), &mut client.commands.0);
-    assert_eq!(wake, Some(Time(1005)));
+    while client.round(&mut pipe, false, Time::from_micros(5)) {}
+    let wake = step_commands(
+        &mut client.engine,
+        Time::from_micros(5),
+        &mut client.commands.0,
+    );
+    assert_eq!(wake, Some(Time::from_micros(1005)));
     assert!(!client.seen.contains(&Seen::MayProceed(0)));
-    while client.round(&mut pipe, false, Time(1004)) {}
+    while client.round(&mut pipe, false, Time::from_micros(1004)) {}
     assert!(!client.seen.contains(&Seen::MayProceed(0)));
-    while client.round(&mut pipe, false, Time(1005)) {}
+    while client.round(&mut pipe, false, Time::from_micros(1005)) {}
     assert!(client.seen.contains(&Seen::MayProceed(0)));
 }
 
@@ -1415,7 +1419,7 @@ fn the_wait_for_100_ends_at_its_deadline() {
 fn stepping_only_at_wake_sees_continue_then_idle() {
     let mut settings = config();
     settings.idle_timeout = Some(2000);
-    let opened = Time(10_000);
+    let opened = Time::from_micros(10_000);
     let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
     let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
     let body = Body::Fixed(vec![b"data".to_vec()]);
@@ -1427,7 +1431,7 @@ fn stepping_only_at_wake_sees_continue_then_idle() {
     ));
 
     let proceed = client.wake().expect("waiting for Continue");
-    assert_eq!(proceed, Time(11_000));
+    assert_eq!(proceed, Time::from_micros(11_000));
     assert!(client.step(proceed));
     assert!(matches!(
         client.give_above(),
@@ -1435,7 +1439,7 @@ fn stepping_only_at_wake_sees_continue_then_idle() {
     ));
 
     let idle = client.wake().expect("waiting for activity");
-    assert_eq!(idle, Time(12_000));
+    assert_eq!(idle, Time::from_micros(12_000));
     assert!(client.step(idle));
     assert!(matches!(
         client.give_below(),
@@ -1447,8 +1451,8 @@ fn stepping_only_at_wake_sees_continue_then_idle() {
 fn a_reply_beats_the_idle_timeout_only_before_the_deadline() {
     let mut settings = config();
     settings.idle_timeout = Some(30);
-    let opened = Time(10_000);
-    for at in [Time(10_029), Time(10_030)] {
+    let opened = Time::from_micros(10_000);
+    for at in [Time::from_micros(10_029), Time::from_micros(10_030)] {
         let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
         let get = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
         assert!(client.take_above(opened, get).is_ok());
@@ -1457,7 +1461,7 @@ fn a_reply_beats_the_idle_timeout_only_before_the_deadline() {
             Some(StreamCommand::Write { .. })
         ));
         let due = client.wake().expect("waiting for a reply");
-        assert_eq!(due, Time(10_030));
+        assert_eq!(due, Time::from_micros(10_030));
         let reply = StreamEvent::Data {
             span: Octets::new(Buf::of(b"HTTP/1.1 204 No Content\r\n\r\n")),
         };
@@ -1472,9 +1476,9 @@ fn a_reply_beats_the_idle_timeout_only_before_the_deadline() {
                 })
             ));
             assert!(client.give_below().is_none());
-            assert_eq!(client.wake(), Some(Time(0)));
+            assert_eq!(client.wake(), Some(Time::ZERO));
             assert!(client.step(at));
-            assert_eq!(client.wake(), Some(Time(10_059)));
+            assert_eq!(client.wake(), Some(Time::from_micros(10_059)));
         } else {
             // Intake runs the timeout first. The half-closed client drains the reply.
             assert!(matches!(
@@ -1484,7 +1488,7 @@ fn a_reply_beats_the_idle_timeout_only_before_the_deadline() {
             assert!(client.give_above().is_none());
             assert!(!client.step(due));
             let close = client.wake().expect("waiting for the peer to close");
-            assert_eq!(close, Time(10_060));
+            assert_eq!(close, Time::from_micros(10_060));
             assert!(client.step(close));
             assert!(matches!(
                 client.give_above(),
@@ -1506,12 +1510,12 @@ fn an_idle_connection_times_out() {
     let mut server = End::new(settings, true);
     let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(Vec::new(), false);
-    let wake = step_commands(&mut server.engine, Time(0), &mut server.commands.0);
-    assert_eq!(wake, Some(Time(30)));
+    let wake = step_commands(&mut server.engine, Time::ZERO, &mut server.commands.0);
+    assert_eq!(wake, Some(Time::from_micros(30)));
     for now in [10, 29, 30] {
         loop {
             let mut moved = raw.round(&mut pipe);
-            moved |= server.round(&mut pipe, true, Time(now));
+            moved |= server.round(&mut pipe, true, Time::from_micros(now));
             if !moved {
                 break;
             }
@@ -1536,7 +1540,7 @@ fn idle_timeout_restarts_after_the_last_response_is_written() {
         assert!(
             server
                 .take_below(
-                    Time(0),
+                    Time::ZERO,
                     StreamEvent::Data {
                         span: Octets::new(Buf::of(request)),
                     },
@@ -1551,33 +1555,41 @@ fn idle_timeout_restarts_after_the_last_response_is_written() {
             server.give_above(),
             Some(Event::EndMessage { number: n, .. }) if n == number as u64
         ));
-        server.step(Time(0));
+        server.step(Time::ZERO);
     }
     assert_eq!(server.wake(), None);
-    assert!(!server.step(Time(80)));
+    assert!(!server.step(Time::from_micros(80)));
 
     let no_content = || response(204, &Vec::new(), &Body::None, BodyKind::None);
-    assert!(server.take_above(Time(80), no_content()).is_ok());
+    assert!(
+        server
+            .take_above(Time::from_micros(80), no_content())
+            .is_ok()
+    );
     assert!(matches!(
         server.give_below(),
         Some(StreamCommand::Write { .. })
     ));
     assert_eq!(server.wake(), None);
-    assert!(!server.step(Time(120)));
+    assert!(!server.step(Time::from_micros(120)));
 
-    assert!(server.take_above(Time(120), no_content()).is_ok());
+    assert!(
+        server
+            .take_above(Time::from_micros(120), no_content())
+            .is_ok()
+    );
     assert!(server.holds_down());
-    assert_eq!(server.wake(), Some(Time(150)));
-    assert!(!server.step(Time(149)));
+    assert_eq!(server.wake(), Some(Time::from_micros(150)));
+    assert!(!server.step(Time::from_micros(149)));
     assert!(matches!(
         server.give_below(),
         Some(StreamCommand::Write { .. })
     ));
     assert!(!server.holds_down());
 
-    assert_eq!(server.wake(), Some(Time(179)));
-    assert!(!server.step(Time(178)));
-    assert!(server.step(Time(179)));
+    assert_eq!(server.wake(), Some(Time::from_micros(179)));
+    assert!(!server.step(Time::from_micros(178)));
+    assert!(server.step(Time::from_micros(179)));
     assert!(matches!(
         server.give_below(),
         Some(StreamCommand::FinishWrite)
@@ -1591,7 +1603,7 @@ fn server_with_a_delivered_request_and_idle_timeout() -> Box<Engine> {
     assert!(
         server
             .take_below(
-                Time(0),
+                Time::ZERO,
                 StreamEvent::Data {
                     span: Octets::new(Buf::of(b"GET / HTTP/1.1\r\nHost: h\r\n\r\n")),
                 },
@@ -1606,27 +1618,27 @@ fn server_with_a_delivered_request_and_idle_timeout() -> Box<Engine> {
         server.give_above(),
         Some(Event::EndMessage { number: 0, .. })
     ));
-    server.step(Time(0));
+    server.step(Time::ZERO);
     server
 }
 
 #[test]
 fn an_unread_response_times_out_after_it_is_queued() {
     let mut server = server_with_a_delivered_request_and_idle_timeout();
-    assert!(!server.step(Time(550)));
+    assert!(!server.step(Time::from_micros(550)));
     assert!(
         server
             .take_above(
-                Time(550),
+                Time::from_micros(550),
                 response(204, &Vec::new(), &Body::None, BodyKind::None),
             )
             .is_ok()
     );
     assert!(server.holds_down());
-    assert_eq!(server.wake(), Some(Time(580)));
-    assert!(!server.step(Time(579)));
-    assert!(server.step(Time(580)));
-    assert!(server.step(Time(610)));
+    assert_eq!(server.wake(), Some(Time::from_micros(580)));
+    assert!(!server.step(Time::from_micros(579)));
+    assert!(server.step(Time::from_micros(580)));
+    assert!(server.step(Time::from_micros(610)));
     assert!(matches!(server.give_above(), Some(Event::Closed)));
 }
 
@@ -1636,20 +1648,26 @@ fn an_unread_chunk_times_out_while_it_is_queued_behind_the_head() {
     let body = Body::Chunked(vec![b"abc".to_vec()], Vec::new());
     assert!(
         server
-            .take_above(Time(550), response(200, &Vec::new(), &body, body.kind()))
+            .take_above(
+                Time::from_micros(550),
+                response(200, &Vec::new(), &body, body.kind())
+            )
             .is_ok()
     );
     assert!(server.room_above());
     assert!(
         server
-            .take_above(Time(550), Command::Content(Octets::new(Buf::of(b"abc"))))
+            .take_above(
+                Time::from_micros(550),
+                Command::Content(Octets::new(Buf::of(b"abc")))
+            )
             .is_ok()
     );
     assert!(server.holds_down());
-    assert_eq!(server.wake(), Some(Time(580)));
-    assert!(!server.step(Time(579)));
-    assert!(server.step(Time(580)));
-    assert!(server.step(Time(610)));
+    assert_eq!(server.wake(), Some(Time::from_micros(580)));
+    assert!(!server.step(Time::from_micros(579)));
+    assert!(server.step(Time::from_micros(580)));
+    assert!(server.step(Time::from_micros(610)));
     assert!(matches!(server.give_above(), Some(Event::Closed)));
 }
 
@@ -1659,42 +1677,51 @@ fn idle_timeout_pauses_between_response_body_writes() {
     let body = Body::Fixed(vec![b"a".to_vec(), b"b".to_vec()]);
     assert!(
         server
-            .take_above(Time(550), response(200, &Vec::new(), &body, body.kind()))
+            .take_above(
+                Time::from_micros(550),
+                response(200, &Vec::new(), &body, body.kind())
+            )
             .is_ok()
     );
-    assert_eq!(server.wake(), Some(Time(580)));
+    assert_eq!(server.wake(), Some(Time::from_micros(580)));
     assert!(matches!(
         server.give_below(),
         Some(StreamCommand::Write { .. })
     ));
     assert_eq!(server.wake(), None);
-    assert!(!server.step(Time(1100)));
+    assert!(!server.step(Time::from_micros(1100)));
 
     assert!(
         server
-            .take_above(Time(1100), Command::Content(Octets::new(Buf::of(b"a"))))
+            .take_above(
+                Time::from_micros(1100),
+                Command::Content(Octets::new(Buf::of(b"a")))
+            )
             .is_ok()
     );
-    assert_eq!(server.wake(), Some(Time(1130)));
-    assert!(!server.step(Time(1129)));
+    assert_eq!(server.wake(), Some(Time::from_micros(1130)));
+    assert!(!server.step(Time::from_micros(1129)));
     assert!(
         matches!(server.give_below(), Some(StreamCommand::Write { span }) if span.bytes() == b"a")
     );
     assert_eq!(server.wake(), None);
-    assert!(!server.step(Time(1650)));
+    assert!(!server.step(Time::from_micros(1650)));
 
     assert!(
         server
-            .take_above(Time(1650), Command::Content(Octets::new(Buf::of(b"b"))))
+            .take_above(
+                Time::from_micros(1650),
+                Command::Content(Octets::new(Buf::of(b"b")))
+            )
             .is_ok()
     );
-    assert_eq!(server.wake(), Some(Time(1680)));
-    assert!(!server.step(Time(1660)));
+    assert_eq!(server.wake(), Some(Time::from_micros(1680)));
+    assert!(!server.step(Time::from_micros(1660)));
     assert!(
         matches!(server.give_below(), Some(StreamCommand::Write { span }) if span.bytes() == b"b")
     );
-    assert_eq!(server.wake(), Some(Time(1690)));
-    assert!(server.step(Time(1690)));
+    assert_eq!(server.wake(), Some(Time::from_micros(1690)));
+    assert!(server.step(Time::from_micros(1690)));
 }
 
 #[test]
@@ -1712,7 +1739,7 @@ fn an_incomplete_request_still_times_out() {
         assert!(
             server
                 .take_below(
-                    Time(0),
+                    Time::ZERO,
                     StreamEvent::Data {
                         span: Octets::new(Buf::of(request)),
                     },
@@ -1724,10 +1751,10 @@ fn an_incomplete_request_still_times_out() {
             has_head
         );
         while server.give_above().is_some() {}
-        server.step(Time(0));
-        assert_eq!(server.wake(), Some(Time(30)));
-        assert!(!server.step(Time(29)));
-        assert!(server.step(Time(30)));
+        server.step(Time::ZERO);
+        assert_eq!(server.wake(), Some(Time::from_micros(30)));
+        assert!(!server.step(Time::from_micros(29)));
+        assert!(server.step(Time::from_micros(30)));
         assert!(matches!(
             server.give_below(),
             Some(StreamCommand::FinishWrite)
@@ -1741,7 +1768,7 @@ fn an_incomplete_request_times_out_with_continue_queued() {
     settings.idle_timeout = Some(30);
     let mut server = engine(settings, true);
     assert!(server.take_below(
-        Time(0),
+        Time::ZERO,
         StreamEvent::Data {
             span: Octets::new(Buf::of(
                 b"POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\n",
@@ -1752,11 +1779,11 @@ fn an_incomplete_request_times_out_with_continue_queued() {
         server.give_above(),
         Some(Event::RequestHead { number: 0 })
     ));
-    server.step(Time(0));
+    server.step(Time::ZERO);
     assert!(server.holds_down());
-    assert_eq!(server.wake(), Some(Time(30)));
-    assert!(!server.step(Time(29)));
-    assert!(server.step(Time(30)));
+    assert_eq!(server.wake(), Some(Time::from_micros(30)));
+    assert!(!server.step(Time::from_micros(29)));
+    assert!(server.step(Time::from_micros(30)));
     assert!(matches!(
         server.give_below(),
         Some(StreamCommand::Write { .. })
@@ -1817,7 +1844,7 @@ fn an_upgrade_to_an_unoffered_protocol_is_refused() {
         false,
     );
     loop {
-        let mut moved = client.round(&mut pipe, false, Time(0));
+        let mut moved = client.round(&mut pipe, false, Time::ZERO);
         moved |= raw.round_for(&mut pipe, true);
         if !moved {
             break;
@@ -2016,7 +2043,7 @@ fn a_successful_connect_becomes_a_tunnel() {
     let mut raw = Raw::new(vec![octets], false);
     for _ in 0..50 {
         raw.round(&mut pipe);
-        server.round(&mut pipe, true, Time(0));
+        server.round(&mut pipe, true, Time::ZERO);
     }
     assert!(server.seen.iter().any(
         |seen| matches!(seen, Seen::Request { method, .. } if method.as_slice() == b"CONNECT")
@@ -2027,7 +2054,7 @@ fn a_successful_connect_becomes_a_tunnel() {
         .push_back(response(200, &Vec::new(), &Body::None, BodyKind::Tunnel));
     for _ in 0..50 {
         raw.round(&mut pipe);
-        server.round(&mut pipe, true, Time(0));
+        server.round(&mut pipe, true, Time::ZERO);
     }
     assert_eq!(status_of(&raw.got), b"200");
     assert_eq!(
@@ -2117,13 +2144,13 @@ fn utc_clock_controls_application_and_generated_response_dates() {
     struct Utc;
     impl crate::Clock for Utc {
         fn date(&self, now: Time) -> Option<[u8; 29]> {
-            assert_eq!(now.0, 7);
+            assert_eq!(now.as_micros(), 7);
             Some(DATE)
         }
     }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Utc>;
     for malformed in [false, true] {
-        let mut server = Server::new(Time(0), config(), true, AppKnowledge, Utc).unwrap();
+        let mut server = Server::new(Time::ZERO, config(), true, AppKnowledge, Utc).unwrap();
         let request = if malformed {
             b"GET / HTTP/1.1\r\n\r\n".as_slice()
         } else {
@@ -2133,13 +2160,13 @@ fn utc_clock_controls_application_and_generated_response_dates() {
             span: Octets::new(Buf::of(request)),
         })]);
         for _ in 0..8 {
-            step_events(&mut server, Time(7), &mut source);
+            step_events(&mut server, Time::from_micros(7), &mut source);
             while server.give_above().is_some() {}
         }
         if !malformed {
             let mut commands = response_date_commands(&DATE);
             for _ in 0..8 {
-                step_commands(&mut server, Time(7), &mut commands.0);
+                step_commands(&mut server, Time::from_micros(7), &mut commands.0);
                 while let Some(event) = server.give_above() {
                     assert!(matches!(
                         event,
@@ -2273,7 +2300,7 @@ fn a_truncated_response_is_incomplete() {
             &Body::None,
             false,
         ));
-        while client.round(&mut pipe, false, Time(0)) {}
+        while client.round(&mut pipe, false, Time::ZERO) {}
         let octets = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort";
         let mut events = VecDeque::from([
             (StreamEvent::Data {
@@ -2283,7 +2310,7 @@ fn a_truncated_response_is_incomplete() {
         ]);
         let mut source = std::mem::take(&mut events);
         for _ in 0..10 {
-            let _ = step_events(&mut client.engine, Time(0), &mut source);
+            let _ = step_events(&mut client.engine, Time::ZERO, &mut source);
             while let Some(event) = client.engine.give_above() {
                 see(&client.engine, event, &mut client.seen);
             }
@@ -2318,7 +2345,7 @@ GET /b HTTP/1.1\r\nHost: h\r\n\r\nGET /c HTTP/1.1\r\nHost: h\r\n\r\n"
         server.commands.0.extend(commands);
         for _ in 0..50 {
             raw.round(&mut pipe);
-            server.round(&mut pipe, true, Time(0));
+            server.round(&mut pipe, true, Time::ZERO);
         }
         server
             .seen
@@ -2432,7 +2459,7 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
         &Body::None,
         false,
     ));
-    while client.round(&mut pipe, false, Time(0)) {}
+    while client.round(&mut pipe, false, Time::ZERO) {}
     let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
     let mut source = VecDeque::new();
     for _ in 0..(4 * octets.len() + 20) {
@@ -2443,7 +2470,7 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
                 span: Octets::new(Buf::of(segment)),
             });
         }
-        let _ = step_events(&mut client.engine, Time(0), &mut source);
+        let _ = step_events(&mut client.engine, Time::ZERO, &mut source);
         while let Some(event) = client.engine.give_above() {
             see(&client.engine, event, &mut client.seen);
         }
@@ -2594,14 +2621,14 @@ fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<
         .commands
         .0
         .push_back(request("GET", "/", &host, &Body::None, false));
-    while client.round(&mut pipe, false, Time(0)) {}
+    while client.round(&mut pipe, false, Time::ZERO) {}
     client.seen.clear();
     let mut source = VecDeque::from([(StreamEvent::Data {
         span: Octets::new(Buf::of(octets)),
     })]);
     let mut downs = Vec::new();
     for _ in 0..10 {
-        let _ = step_events(&mut client.engine, Time(0), &mut source);
+        let _ = step_events(&mut client.engine, Time::ZERO, &mut source);
         drain(&mut client, &mut downs);
     }
     let first = std::mem::take(&mut client.seen);
@@ -2611,7 +2638,7 @@ fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<
         .push_back(request("GET", "/2", &host, &Body::None, false));
     let mut later = Vec::new();
     for _ in 0..10 {
-        let _ = step_commands(&mut client.engine, Time(0), &mut client.commands.0);
+        let _ = step_commands(&mut client.engine, Time::ZERO, &mut client.commands.0);
         drain(&mut client, &mut later);
     }
     (first, downs, client.seen, later)
@@ -2664,7 +2691,7 @@ fn nothing_is_processed_after_a_closing_response() {
         server.commands.0.extend(commands);
         for _ in 0..50 {
             raw.round(&mut pipe);
-            server.round(&mut pipe, true, Time(0));
+            server.round(&mut pipe, true, Time::ZERO);
         }
         server
             .seen
@@ -2719,7 +2746,7 @@ PUT /b HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n"
         server.commands.0.extend(commands);
         for _ in 0..50 {
             raw.round(&mut pipe);
-            server.round(&mut pipe, true, Time(0));
+            server.round(&mut pipe, true, Time::ZERO);
         }
     };
     // The response to the GET starts; its 3 octets of content are still
@@ -2782,11 +2809,11 @@ fn refuses_with(config: Config, date: [u8; 29]) -> Option<Vec<u8>> {
         }
     }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Gives>;
-    let mut server = Server::new(Time(0), config, true, AppKnowledge, Gives(date))?;
+    let mut server = Server::new(Time::ZERO, config, true, AppKnowledge, Gives(date))?;
     let request = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
     assert!(
         server
-            .take_below(Time(0), StreamEvent::Data { span: request })
+            .take_below(Time::ZERO, StreamEvent::Data { span: request })
             .is_ok()
     );
     let mut answer = Vec::new();
@@ -2808,8 +2835,8 @@ fn a_server_takes_no_limits_its_error_response_is_over() {
         let answer = refuses_with(config, *b"Mon, 27 Jul 2009 12:28:53 GMT").unwrap();
         assert_eq!(status_of(&answer), b"400");
         *limit(&mut config.decoder.limits) = least - 1;
-        assert!(Engine::new(Time(0), config, true, AppKnowledge, NoClock).is_none());
-        assert!(Engine::new(Time(0), config, false, AppKnowledge, NoClock).is_some());
+        assert!(Engine::new(Time::ZERO, config, true, AppKnowledge, NoClock).is_none());
+        assert!(Engine::new(Time::ZERO, config, false, AppKnowledge, NoClock).is_some());
     }
 }
 
@@ -2831,7 +2858,7 @@ fn half_closed(idle_timeout: Option<u64>) -> (End, Raw, Pipe<Buf, 8>) {
     let mut raw = Raw::new(vec![b"GET / HTTP/1.1\r\n\r\n".to_vec()], false);
     for _ in 0..50 {
         raw.round(&mut pipe);
-        server.round(&mut pipe, true, Time(5));
+        server.round(&mut pipe, true, Time::from_micros(5));
     }
     assert_eq!(status_of(&raw.got), b"400");
     assert!(raw.ended & server.engine.live());
@@ -2841,10 +2868,10 @@ fn half_closed(idle_timeout: Option<u64>) -> (End, Raw, Pipe<Buf, 8>) {
 #[test]
 fn a_half_closed_connection_times_out() {
     let (mut server, _, mut pipe) = half_closed(Some(30));
-    assert_eq!(server.engine.wake(), Some(Time(35)));
-    server.round(&mut pipe, true, Time(34));
+    assert_eq!(server.engine.wake(), Some(Time::from_micros(35)));
+    server.round(&mut pipe, true, Time::from_micros(34));
     assert!(server.engine.live());
-    server.round(&mut pipe, true, Time(35));
+    server.round(&mut pipe, true, Time::from_micros(35));
     assert_eq!(server.seen.last(), Some(&Seen::Closed));
 }
 
@@ -2852,7 +2879,7 @@ fn a_half_closed_connection_times_out() {
 fn an_application_close_ends_a_half_closed_connection() {
     let (mut server, _, mut pipe) = half_closed(None);
     server.commands.0.push_back(Command::Close);
-    server.round(&mut pipe, true, Time(5));
+    server.round(&mut pipe, true, Time::from_micros(5));
     assert_eq!(server.seen.last(), Some(&Seen::Closed));
 }
 
@@ -2869,11 +2896,11 @@ fn no_connection_is_handed_over_inside_a_request() {
     for left in [b"llo".to_vec(), Vec::new()] {
         for _ in 0..50 {
             raw.round(&mut pipe);
-            server.round(&mut pipe, true, Time(0));
+            server.round(&mut pipe, true, Time::ZERO);
         }
         let answer = response(101, &switch, &Body::None, BodyKind::Switched);
         server.commands.0.push_back(answer);
-        server.round(&mut pipe, true, Time(0));
+        server.round(&mut pipe, true, Time::ZERO);
         assert_eq!(server.engine.live(), !left.is_empty());
         raw.left.push_back(left);
     }
@@ -2919,7 +2946,7 @@ fn nothing_is_pipelined_behind_an_offer_to_upgrade() {
 
 #[test]
 fn a_fork_finishes_a_request_head_split_across_segments() {
-    let now = Time(0);
+    let now = Time::ZERO;
     let mut original = engine(config(), true);
     assert!(
         original
@@ -2963,7 +2990,7 @@ fn send_bad_request(server: &mut Engine, number: u64) {
     assert!(
         server
             .take_below(
-                Time(1),
+                Time::from_micros(1),
                 StreamEvent::Data {
                     span: Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n")),
                 },
@@ -2983,9 +3010,9 @@ fn an_unread_error_response_times_out() {
     let mut server = engine(settings, true);
     send_bad_request(&mut server, 0);
     assert!(server.holds_down());
-    assert_eq!(server.wake(), Some(Time(31)));
-    assert!(!server.step(Time(30)));
-    assert!(server.step(Time(31)));
+    assert_eq!(server.wake(), Some(Time::from_micros(31)));
+    assert!(!server.step(Time::from_micros(30)));
+    assert!(server.step(Time::from_micros(31)));
     assert!(matches!(server.give_above(), Some(Event::Closed)));
     assert!(!server.live());
 }
@@ -2996,32 +3023,32 @@ fn an_error_behind_an_unread_chunk_cannot_hold_the_connection_open() {
     let body = Body::Chunked(vec![b"abc".to_vec()], Vec::new());
     assert!(
         server
-            .take_above(Time(0), response(200, &Vec::new(), &body, body.kind()))
+            .take_above(Time::ZERO, response(200, &Vec::new(), &body, body.kind()))
             .is_ok()
     );
     assert!(
         server
-            .take_above(Time(0), Command::Content(Octets::new(Buf::of(b"abc"))))
+            .take_above(Time::ZERO, Command::Content(Octets::new(Buf::of(b"abc"))))
             .is_ok()
     );
     assert!(server.holds_down());
     assert!(!server.room_above());
     send_bad_request(&mut server, 1);
     assert!(matches!(
-        server.take_above(Time(1), Command::Finish),
+        server.take_above(Time::from_micros(1), Command::Finish),
         Err(crate::CommandRefused::Busy(Command::Finish))
     ));
     let wake = server.wake();
-    let first = server.step(Time(31));
-    let second = server.step(Time(61));
+    let first = server.step(Time::from_micros(31));
+    let second = server.step(Time::from_micros(61));
     let still_live = server.live();
-    let last = server.step(Time(u64::MAX));
+    let last = server.step(Time::LAST);
     assert!(
         !still_live,
         "wake {wake:?}, steps {first}, {second}, {last}, live at the last instant {}",
         server.live()
     );
-    assert!(wake.is_some_and(|due| due <= Time(31)));
+    assert!(wake.is_some_and(|due| due <= Time::from_micros(31)));
     assert!(matches!(server.give_above(), Some(Event::Closed)));
 }
 
@@ -3029,7 +3056,7 @@ fn an_error_behind_an_unread_chunk_cannot_hold_the_connection_open() {
 fn the_first_octets_of_a_response_restart_the_idle_clock() {
     let mut settings = config();
     settings.idle_timeout = Some(30);
-    let opened = Time(10_000);
+    let opened = Time::from_micros(10_000);
     let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
     let get = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
     assert!(client.take_above(opened, get).is_ok());
@@ -3037,15 +3064,15 @@ fn the_first_octets_of_a_response_restart_the_idle_clock() {
         client.give_below(),
         Some(StreamCommand::Write { .. })
     ));
-    assert_eq!(client.wake(), Some(Time(10_030)));
+    assert_eq!(client.wake(), Some(Time::from_micros(10_030)));
     let part = StreamEvent::Data {
         span: Octets::new(Buf::of(b"HTTP/1.1 204 No")),
     };
-    assert!(client.take_below(Time(10_029), part).is_ok());
+    assert!(client.take_below(Time::from_micros(10_029), part).is_ok());
     assert!(!client.holds_up());
-    assert_eq!(client.wake(), Some(Time(10_059)));
-    assert!(!client.step(Time(10_058)));
-    assert!(client.step(Time(10_059)));
+    assert_eq!(client.wake(), Some(Time::from_micros(10_059)));
+    assert!(!client.step(Time::from_micros(10_058)));
+    assert!(client.step(Time::from_micros(10_059)));
     assert!(matches!(
         client.give_below(),
         Some(StreamCommand::FinishWrite)
@@ -3072,7 +3099,7 @@ fn an_unreadable_range_does_not_keep_the_server_reading() {
     }
 
     type Server = Http1<View, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
-    let mut server = Server::new(Time(0), config(), true, AppKnowledge, NoClock).unwrap();
+    let mut server = Server::new(Time::ZERO, config(), true, AppKnowledge, NoClock).unwrap();
     let visible = Rc::new(Cell::new(true));
     let span = Octets::new(View(visible.clone()));
     visible.set(false);
@@ -3080,7 +3107,7 @@ fn an_unreadable_range_does_not_keep_the_server_reading() {
     assert_eq!(span.bytes(), []);
     assert!(
         server
-            .take_below(Time(1), StreamEvent::Data { span })
+            .take_below(Time::from_micros(1), StreamEvent::Data { span })
             .is_ok()
     );
     assert!(server.overrun());
@@ -3132,11 +3159,11 @@ fn sends_400_whatever_the_application_says_of(name: &'static [u8]) {
         }
     }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, Noon>;
-    let mut server = Server::new(Time(0), config(), true, Contradicts(name), Noon).unwrap();
+    let mut server = Server::new(Time::ZERO, config(), true, Contradicts(name), Noon).unwrap();
     let span = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
     assert!(
         server
-            .take_below(Time(1), StreamEvent::Data { span })
+            .take_below(Time::from_micros(1), StreamEvent::Data { span })
             .is_ok()
     );
     let mut sent = Vec::new();
@@ -3173,11 +3200,11 @@ fn http_defines_its_own_fields_whatever_the_application_says_of_them() {
     type Client = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, NoClock>;
     let sends = |name: &'static str, fields: &[(&str, &str)], body: &Body| {
         let knowledge = Contradicts(name.as_bytes());
-        let mut client = Client::new(Time(0), config(), false, knowledge, NoClock).unwrap();
+        let mut client = Client::new(Time::ZERO, config(), false, knowledge, NoClock).unwrap();
         let mut all = vec![("Host", "h")];
         all.extend_from_slice(fields);
         let command = request("POST", "/", &pairs(&all), body, false);
-        assert!(client.take_above(Time(0), command).is_ok());
+        assert!(client.take_above(Time::ZERO, command).is_ok());
         assert!(
             matches!(client.give_below(), Some(StreamCommand::Write { .. })),
             "{name}"
@@ -3223,7 +3250,7 @@ fn http_defines_its_own_fields_whatever_the_application_says_of_them() {
 fn a_field_the_application_contradicts_itself_on_is_refused() {
     type Client = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, NoClock>;
     let knowledge = Contradicts(b"X-Both");
-    let mut client = Client::new(Time(0), config(), false, knowledge, NoClock).unwrap();
+    let mut client = Client::new(Time::ZERO, config(), false, knowledge, NoClock).unwrap();
     // The first answer asks for the option that the second one forbids.
     let field = ("X-Both", "a");
     for fields in [
@@ -3231,7 +3258,7 @@ fn a_field_the_application_contradicts_itself_on_is_refused() {
         &[("Host", "h"), field, ("Connection", "X-Both")],
     ] {
         let command = request("GET", "/", &pairs(fields), &Body::None, false);
-        assert!(client.take_above(Time(0), command).is_ok());
+        assert!(client.take_above(Time::ZERO, command).is_ok());
         assert!(matches!(
             client.give_above(),
             Some(Event::Refused {
@@ -3241,7 +3268,7 @@ fn a_field_the_application_contradicts_itself_on_is_refused() {
         assert!(client.give_below().is_none());
     }
     let command = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
-    assert!(client.take_above(Time(0), command).is_ok());
+    assert!(client.take_above(Time::ZERO, command).is_ok());
     assert!(client.give_above().is_none());
     assert!(matches!(
         client.give_below(),
@@ -3329,7 +3356,7 @@ fn overstated(command: Cmd, count: &Rc<Cell<usize>>) -> Command<Buf, Overstated>
 /// can hand out, and sends it when the head says what it has.
 fn refuses_an_overstated_head(engine: &mut Trusting, command: impl Fn() -> Cmd, fields: usize) {
     let count = Rc::new(Cell::new(usize::MAX));
-    let taken = engine.take_above(Time(1), overstated(command(), &count));
+    let taken = engine.take_above(Time::from_micros(1), overstated(command(), &count));
     assert!(taken.is_ok());
     assert!(matches!(
         engine.give_above(),
@@ -3339,7 +3366,7 @@ fn refuses_an_overstated_head(engine: &mut Trusting, command: impl Fn() -> Cmd, 
     ));
     assert!(engine.give_below().is_none());
     count.set(fields);
-    let taken = engine.take_above(Time(1), overstated(command(), &count));
+    let taken = engine.take_above(Time::from_micros(1), overstated(command(), &count));
     assert!(taken.is_ok());
     assert!(matches!(
         engine.give_below(),
@@ -3349,16 +3376,16 @@ fn refuses_an_overstated_head(engine: &mut Trusting, command: impl Fn() -> Cmd, 
 
 #[test]
 fn a_request_head_that_overstates_its_fields_is_refused() {
-    let mut client = Trusting::new(Time(0), config(), false, AppKnowledge, NoClock).unwrap();
+    let mut client = Trusting::new(Time::ZERO, config(), false, AppKnowledge, NoClock).unwrap();
     let get = || request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
     refuses_an_overstated_head(&mut client, get, 1);
 }
 
 #[test]
 fn a_response_head_that_overstates_its_fields_is_refused() {
-    let mut server = Trusting::new(Time(0), config(), true, AppKnowledge, NoClock).unwrap();
+    let mut server = Trusting::new(Time::ZERO, config(), true, AppKnowledge, NoClock).unwrap();
     let span = Octets::new(Buf::of(b"GET / HTTP/1.1\r\nHost: h\r\n\r\n"));
-    let taken = server.take_below(Time(0), StreamEvent::Data { span });
+    let taken = server.take_below(Time::ZERO, StreamEvent::Data { span });
     assert!(taken.is_ok());
     while server.give_above().is_some() {}
     let fields = pairs(&[("Content-Length", "0")]);
@@ -3370,17 +3397,21 @@ fn a_response_head_that_overstates_its_fields_is_refused() {
 /// it with the answer.
 #[test]
 fn a_kept_head_that_overstates_its_fields_offers_what_it_can_hand_out() {
-    let mut client = Trusting::new(Time(0), config(), false, AppKnowledge, NoClock).unwrap();
+    let mut client = Trusting::new(Time::ZERO, config(), false, AppKnowledge, NoClock).unwrap();
     let fields = pairs(&[("Host", "h"), ("Connection", "upgrade"), ("Upgrade", "a")]);
     let count = Rc::new(Cell::new(fields.len()));
     let get = request("GET", "/", &fields, &Body::None, false);
-    assert!(client.take_above(Time(0), overstated(get, &count)).is_ok());
+    assert!(
+        client
+            .take_above(Time::ZERO, overstated(get, &count))
+            .is_ok()
+    );
     assert!(client.give_above().is_none());
     count.set(usize::MAX);
     let span = Octets::new(Buf::of(
         b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: b\r\n\r\n",
     ));
-    let taken = client.take_below(Time(0), StreamEvent::Data { span });
+    let taken = client.take_below(Time::ZERO, StreamEvent::Data { span });
     assert!(taken.is_ok());
     assert!(matches!(client.give_above(), Some(Event::Error { .. })));
 }
@@ -3390,18 +3421,18 @@ fn a_kept_head_that_overstates_its_fields_offers_what_it_can_hand_out() {
 fn unread_refusals_do_not_hide_the_idle_timeout() {
     let mut settings = config();
     settings.idle_timeout = Some(30);
-    let mut client = Engine::new(Time(0), settings, false, AppKnowledge, NoClock).unwrap();
+    let mut client = Engine::new(Time::ZERO, settings, false, AppKnowledge, NoClock).unwrap();
     for _ in 0..USER {
         if !client.room_above() {
             break;
         }
-        assert!(client.take_above(Time(0), Command::Finish).is_ok());
+        assert!(client.take_above(Time::ZERO, Command::Finish).is_ok());
     }
     assert!(!client.room_above());
-    assert_eq!(client.wake(), Some(Time(30)));
-    assert!(client.step(Time(30)));
-    assert_eq!(client.wake(), Some(Time(60)));
-    assert!(client.step(Time(60)));
+    assert_eq!(client.wake(), Some(Time::from_micros(30)));
+    assert!(client.step(Time::from_micros(30)));
+    assert_eq!(client.wake(), Some(Time::from_micros(60)));
+    assert!(client.step(Time::from_micros(60)));
     assert!(!client.live());
     assert!(matches!(
         client.give_below(),
@@ -3417,11 +3448,11 @@ fn unread_peer_events_leave_room_to_stop_after_a_continue_notice() {
     type Small = Http1<Buf, Parts, HEAD, LINES, 1, 6, 6, AppKnowledge, NoClock>;
     let mut settings = config();
     settings.idle_timeout = Some(1000);
-    let mut client = Small::new(Time(0), settings, false, AppKnowledge, NoClock).unwrap();
+    let mut client = Small::new(Time::ZERO, settings, false, AppKnowledge, NoClock).unwrap();
     let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
     let body = Body::Fixed(vec![b"data".to_vec()]);
     let put = request("PUT", "/doc", &fields, &body, true);
-    assert!(client.take_above(Time(0), put).is_ok());
+    assert!(client.take_above(Time::ZERO, put).is_ok());
     assert!(matches!(
         client.give_below(),
         Some(StreamCommand::Write { .. })
@@ -3431,11 +3462,11 @@ fn unread_peer_events_leave_room_to_stop_after_a_continue_notice() {
             b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\n\r\n",
         )),
     };
-    assert!(client.take_below(Time(0), reply).is_ok());
-    assert_eq!(client.wake(), Some(Time(1000)));
-    assert!(client.step(Time(1000)));
-    assert_eq!(client.wake(), Some(Time(2000)));
-    assert!(client.step(Time(2000)));
+    assert!(client.take_below(Time::ZERO, reply).is_ok());
+    assert_eq!(client.wake(), Some(Time::from_micros(1000)));
+    assert!(client.step(Time::from_micros(1000)));
+    assert_eq!(client.wake(), Some(Time::from_micros(2000)));
+    assert!(client.step(Time::from_micros(2000)));
     assert!(!client.live());
     assert!(matches!(
         client.give_below(),
@@ -3478,10 +3509,10 @@ fn only_representable_waits_wake_at_the_last_tick() {
         ));
         client
     };
-    let last = Time(u64::MAX);
-    let mut exact = waiting(Time(u64::MAX - 1000));
+    let last = Time::LAST;
+    let mut exact = waiting(Time::from_micros(u64::MAX - 1000));
     assert_eq!(exact.wake(), Some(last));
-    assert!(!exact.step(Time(u64::MAX - 1)));
+    assert!(!exact.step(Time::from_micros(u64::MAX - 1)));
     assert!(exact.step(last));
     assert!(matches!(
         exact.give_above(),
@@ -3489,7 +3520,7 @@ fn only_representable_waits_wake_at_the_last_tick() {
     ));
     assert_eq!(exact.wake(), None);
 
-    let mut past = waiting(Time(u64::MAX - 999));
+    let mut past = waiting(Time::from_micros(u64::MAX - 999));
     assert_eq!(past.wake(), None);
     assert!(!past.step(last));
     assert!(past.give_above().is_none());
@@ -3511,7 +3542,7 @@ fn idle_without_pulls<const P: usize, const U: usize, const W: usize>(
         for end in (0..message.len()).step_by(width).chain([message.len()]) {
             let mut http = Box::new(
                 Http1::<Buf, Parts, HEAD, LINES, P, U, W, AppKnowledge, NoClock>::new(
-                    Time(0),
+                    Time::ZERO,
                     settings,
                     server,
                     AppKnowledge,
@@ -3527,21 +3558,21 @@ fn idle_without_pulls<const P: usize, const U: usize, const W: usize>(
                 } else {
                     request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false)
                 };
-                assert!(http.take_above(Time(0), cmd).is_ok());
+                assert!(http.take_above(Time::ZERO, cmd).is_ok());
                 assert!(http.holds_down());
             }
             for bytes in message[..end].chunks(width) {
                 let data = StreamEvent::Data {
                     span: Octets::new(Buf::of(bytes)),
                 };
-                if http.take_below(Time(0), data).is_err() {
+                if http.take_below(Time::ZERO, data).is_err() {
                     assert!(!http.room_below());
                     break;
                 }
             }
             if !http.room_below() {
                 assert!(
-                    http.take_below(Time(0), StreamEvent::Ended(ReceiveEnd::Truncated))
+                    http.take_below(Time::ZERO, StreamEvent::Ended(ReceiveEnd::Truncated))
                         .is_err()
                 );
             }
@@ -3551,16 +3582,20 @@ fn idle_without_pulls<const P: usize, const U: usize, const W: usize>(
             }
             if expects_answer && end == message.len() {
                 assert_eq!(http.wake(), None);
-                assert!(!http.step(Time(u64::MAX)));
+                assert!(!http.step(Time::LAST));
                 assert!(http.live());
                 continue;
             }
-            assert_eq!(http.wake(), Some(Time(1000)), "prefix {end} of {message:?}");
-            assert!(!http.step(Time(999)));
-            assert!(http.step(Time(1000)));
+            assert_eq!(
+                http.wake(),
+                Some(Time::from_micros(1000)),
+                "prefix {end} of {message:?}"
+            );
+            assert!(!http.step(Time::from_micros(999)));
+            assert!(http.step(Time::from_micros(1000)));
             if http.live() {
-                assert_eq!(http.wake(), Some(Time(2000)));
-                assert!(http.step(Time(2000)));
+                assert_eq!(http.wake(), Some(Time::from_micros(2000)));
+                assert!(http.step(Time::from_micros(2000)));
             }
             assert!(!http.live());
             assert!(!http.overrun());
@@ -3613,7 +3648,7 @@ fn error_without_pulls<const P: usize, const U: usize, const W: usize>() {
         for refusals in 0..=U - 6 {
             let mut server = Box::new(
                 Http1::<Buf, Parts, HEAD, LINES, P, U, W, AppKnowledge, NoClock>::new(
-                    Time(0),
+                    Time::ZERO,
                     settings,
                     true,
                     AppKnowledge,
@@ -3622,17 +3657,17 @@ fn error_without_pulls<const P: usize, const U: usize, const W: usize>() {
                 .unwrap(),
             );
             for _ in 0..refusals {
-                assert!(server.take_above(Time(0), Command::Finish).is_ok());
+                assert!(server.take_above(Time::ZERO, Command::Finish).is_ok());
             }
             for bytes in bad.chunks(width) {
                 let data = StreamEvent::Data {
                     span: Octets::new(Buf::of(bytes)),
                 };
-                assert!(server.take_below(Time(1), data).is_ok());
+                assert!(server.take_below(Time::from_micros(1), data).is_ok());
             }
             assert!(server.holds_down());
-            assert_eq!(server.wake(), Some(Time(31)));
-            assert!(server.step(Time(31)));
+            assert_eq!(server.wake(), Some(Time::from_micros(31)));
+            assert!(server.step(Time::from_micros(31)));
             assert!(!server.live());
             assert!(!server.overrun());
             assert!(matches!(

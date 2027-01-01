@@ -17,11 +17,10 @@ mod solicitation;
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Rule, Slot};
 
 /// A device that keeps what is sent, and takes no more than `room` frames.
@@ -61,7 +60,7 @@ impl Device for Wire {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.received.front().map(Vec::as_slice)
     }
 
@@ -69,7 +68,7 @@ impl Device for Wire {
         self.received.pop_front();
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.sent.len() >= self.room {
             return None;
         }
@@ -178,8 +177,8 @@ pub fn rig(links: &[(Medium, usize)], routes: Vec<(usize, Route)>) -> Rig {
     rig_with(links, routes, ())
 }
 
-pub const fn at_ms(ms: u64) -> Instant {
-    Instant::from_millis(ms as i64)
+pub const fn at_ms(ms: u64) -> Time {
+    Time::from_millis(ms)
 }
 
 impl<R: Rule> Rig<R> {

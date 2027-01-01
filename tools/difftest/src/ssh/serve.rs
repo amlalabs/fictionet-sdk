@@ -55,7 +55,7 @@ fn read(mut stream: UnixStream, octets: &Sender<Vec<u8>>) {
 
 fn answer(mut stream: &UnixStream, octets: &Receiver<Vec<u8>>, config: Config) -> Tally {
     let start = Instant::now();
-    let now = || Time(start.elapsed().as_micros() as u64);
+    let now = || Time::from_micros(start.elapsed().as_micros() as u64);
     let mut server = Server::new(config, now());
     loop {
         // A client may end while the server still writes.
@@ -66,9 +66,9 @@ fn answer(mut stream: &UnixStream, octets: &Receiver<Vec<u8>>, config: Config) -
             return server.tally();
         }
         let next = match server.wake() {
-            Some(wake) => {
-                octets.recv_timeout(Duration::from_micros(wake.0.saturating_sub(now().0)))
-            }
+            Some(wake) => octets.recv_timeout(Duration::from_micros(
+                wake.as_micros().saturating_sub(now().as_micros()),
+            )),
             None => octets.recv().map_err(RecvTimeoutError::from),
         };
         match next {

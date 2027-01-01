@@ -3,10 +3,9 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 const OURS: [[u8; 4]; 2] = [[10, 0, 0, 1], [172, 16, 5, 9]];
@@ -16,7 +15,7 @@ fn network() -> (OwnedNet, Wire) {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(4)
         .udp_capacity(2)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     let held = OURS.map(|[a, b, c, d]| Cidr::new(Address::V4([a, b, c, d]), 24).unwrap());
     net.set_ip_addrs(&held).unwrap();
@@ -74,7 +73,7 @@ fn icmp(frames: &[Vec<u8>]) -> Vec<Vec<u8>> {
 }
 
 /// A poll in which no frame comes or goes.
-fn settle(net: &mut OwnedNet, device: &mut Wire, now: Instant) {
+fn settle(net: &mut OwnedNet, device: &mut Wire, now: Time) {
     device.room = usize::MAX;
     device.refuses = |_| false;
     net.poll(now, device);
@@ -93,8 +92,8 @@ fn rounds(refuses: fn(usize) -> bool) {
         (seed >> 8) as usize % below
     };
     let mut full = 0;
-    for round in 0..20_000i64 {
-        let now = Instant::from_micros(round * 700);
+    for round in 0..20_000u64 {
+        let now = Time::from_micros(round * 700);
         settle(&mut net, &mut device, now);
         let asked: Vec<_> = (0..draw(5))
             .map(|_| {

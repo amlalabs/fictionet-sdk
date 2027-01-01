@@ -13,13 +13,12 @@ use std::collections::VecDeque;
 use std::mem::MaybeUninit;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::memory::{
     Borrowed, IpMemory, LinkMemory, NoHeap, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp,
 };
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
@@ -69,7 +68,7 @@ impl Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         if self.bare {
             self.frame.drain(..14);
@@ -77,7 +76,7 @@ impl Device for Wire {
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.full.get() {
             return None;
         }
@@ -351,7 +350,7 @@ fn read(f: &[u8]) -> Option<Sent> {
 struct Host<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> {
     net: Net<TM, UM, LM, IM>,
     wire: Wire,
-    now: i64,
+    now: u64,
     /// Whether the stations answer ARP and Neighbor Solicitations.
     answer: bool,
     /// A network that plays the peer, when the test needs one.
@@ -383,7 +382,7 @@ impl Host<OwnedTcp, OwnedUdp<false>, OwnedLink, OwnedIp> {
     fn owned_on(bare: bool) -> Self {
         let mut wire = Wire::on(bare);
         let net = Net::builder(wire.hardware(), secrets(OWN))
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut wire, Time::ZERO)
             .unwrap();
         Self::on(net, wire)
     }
@@ -404,7 +403,7 @@ impl<'a>
     fn borrowed_on(memory: &'a mut [MaybeUninit<u8>], bare: bool) -> Self {
         let mut wire = Wire::on(bare);
         let net = Net::builder_in(wire.hardware(), secrets(OWN), LIMITS)
-            .build_in(memory, &mut wire, Instant::ZERO)
+            .build_in(memory, &mut wire, Time::ZERO)
             .unwrap();
         Self::on(net, wire)
     }
@@ -467,7 +466,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Host<TM, UM, LM
     /// One millisecond.
     fn step(&mut self) {
         self.now += 1;
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         for _ in 0..4 {
             self.net.poll(now, &mut self.wire);
             let out: Vec<Vec<u8>> = self.wire.tx.borrow_mut().drain(..).collect();
@@ -487,7 +486,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Host<TM, UM, LM
         }
     }
 
-    fn run(&mut self, ms: i64) {
+    fn run(&mut self, ms: u64) {
         for _ in 0..ms {
             self.step();
         }

@@ -6,7 +6,7 @@
 use std::alloc::Global;
 use std::vec::Vec;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_stack::sockets::{
     AcceptError, ConnectError, ListenEndpoint, ListenError, OpenError, TcpHandle,
 };
@@ -16,7 +16,6 @@ use crate::address::HardwareAddress;
 use crate::iface::{HeapOf, NoHeap};
 use crate::phy::{Device, DeviceCapabilities};
 use crate::socket::tcp::{State, TcpOptions};
-use crate::time::Instant;
 use crate::{Limits, Net, Secrets};
 
 const PEER: Endpoint = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
@@ -48,7 +47,7 @@ fn host(port: &mut impl Device, rows: usize, cookies: bool) -> FixedNet {
             &mut HeapOf(Global),
             (NoHeap, NoHeap),
             port,
-            Instant::ZERO,
+            Time::ZERO,
         )
         .unwrap();
     let own = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
@@ -108,7 +107,7 @@ fn refused<E: core::fmt::Debug + PartialEq>(
         after[0] <= before[0] && after[1] <= before[1],
         "{before:?} {after:?}"
     );
-    n.poll(Instant::from_millis(1), port);
+    n.poll(Time::from_millis(1), port);
     assert!(syns(port) <= before[1]);
 }
 
@@ -234,11 +233,11 @@ struct Poor {
 }
 
 impl Device for Poor {
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.port.receive(now)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         if self.full {
             return None;
         }
@@ -273,7 +272,7 @@ fn a_connect_over_ipv6_on_a_narrow_link_opens_nothing() {
     let answer = connect(&mut n, h, remote, from);
     assert_eq!(answer, Err(ConnectError::Unaddressable));
     assert_eq!(opened(&mut n), [0, 0]);
-    n.poll(Instant::from_millis(1), &mut poor);
+    n.poll(Time::from_millis(1), &mut poor);
     assert_eq!(poor.port.tx.len(), 0);
 }
 
@@ -295,17 +294,17 @@ fn a_connect_where_a_cookie_waits_opens_nothing() {
         let [from] = add(&mut peer);
         let to = Endpoint::new(Address::V4([10, 0, 0, 1]), 80);
         connect(&mut peer, from, to, 5000.into()).unwrap();
-        peer.poll(Instant::from_millis(1), &mut port);
+        peer.poll(Time::from_millis(1), &mut port);
         poor.port.rx.append(&mut port.tx);
     }
-    n.poll(Instant::from_millis(1), &mut poor);
+    n.poll(Time::from_millis(1), &mut poor);
     assert_eq!(state(&mut n, busy), State::SynReceived);
     let to = Endpoint::new(Address::V4([10, 0, 0, 3]), 5000);
     let answer = connect(&mut n, h, to, 80.into());
     assert_eq!(answer, Err(ConnectError::InvalidState));
     assert_eq!(opened(&mut n), [0, 0]);
     poor.full = false;
-    n.poll(Instant::from_millis(2), &mut poor);
+    n.poll(Time::from_millis(2), &mut poor);
     assert_eq!(syns(&mut poor.port), 0);
 }
 
@@ -361,7 +360,7 @@ fn a_listener_that_is_refused_halfway_leaves_no_socket() {
     // The place is free again, and the port as well.
     let (_, set) = n.split();
     set.listen(80.into(), 1, &TCP, &TcpOptions::new()).unwrap();
-    n.poll(Instant::from_millis(1), &mut port);
+    n.poll(Time::from_millis(1), &mut port);
     assert_eq!(port.tx.len(), 0);
 }
 

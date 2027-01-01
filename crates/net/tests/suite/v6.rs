@@ -17,13 +17,12 @@ use fictionet_net::{
     Net, OwnedNet, PollIngressSingleResult, PollResult, Route, TcpListener, TcpStream, UdpMetadata,
 };
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
 use fictionet_net::socket::{LocalEndpoint, LocalPort};
-use fictionet_net::time::Instant;
 
 const TCP: TcpBuffers = super::memory::tcp_of(65535);
 const UDP: UdpBuffers = super::memory::udp_of(8, 8192);
@@ -44,12 +43,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -84,7 +83,7 @@ fn net(device: &mut Pipe, last: u8, address: u128) -> OwnedNet {
     };
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .packet_bytes(9000)
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     let set = net.set_ip_addrs(&[Cidr::new(v6(address), 64).unwrap()]);
     let ip_mtu = match device.medium {
@@ -107,7 +106,7 @@ struct World {
     da: Pipe,
     db: Pipe,
     log: Shared,
-    now: i64,
+    now: u64,
 }
 
 impl World {
@@ -156,7 +155,7 @@ impl World {
     }
 
     fn settle(&mut self) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         for _ in 0..100 {
             self.a.poll(now, &mut self.da);
             self.b.poll(now, &mut self.db);
@@ -168,7 +167,7 @@ impl World {
     }
 
     /// Runs the world to `until` milliseconds, a poll every `step`.
-    fn run(&mut self, until: i64, step: i64) {
+    fn run(&mut self, until: u64, step: u64) {
         while self.now < until {
             self.now += step;
             self.settle();
@@ -322,29 +321,29 @@ fn dad_completion_drains_link_owed_up_without_busy_poll() {
     let _client = connect(&mut w.a, Endpoint::from((v6(B), 80)), (v6(A), 10000));
 
     // Poll strictly when poll_at asks, up to 1000 ms (DAD RetransTimer).
-    let mut now_us: i64 = 0;
+    let mut now_us: u64 = 0;
     let mut steps = 0usize;
     loop {
-        let ts = Instant::from_micros(now_us);
+        let ts = Time::from_micros(now_us);
         w.a.poll(ts, &mut w.da);
         let wake = w.a.poll_at(ts);
         if now_us >= 1_000_000 {
             assert!(
-                wake.is_none_or(|t| t.total_micros() > now_us),
+                wake.is_none_or(|t| t.as_micros() > now_us),
                 "poll_at must not busy-poll after DAD completes (got {wake:?} at {now_us} us)"
             );
             break;
         }
         let next = wake.expect("DAD deadline must be scheduled by poll_at");
         assert!(
-            next.total_micros() <= 1_000_000,
+            next.as_micros() <= 1_000_000,
             "DAD deadline must wake at or before 1000 ms (got {next:?})"
         );
         assert!(
-            next.total_micros() > now_us,
+            next.as_micros() > now_us,
             "poll_at must advance past {now_us} us (got {next:?})"
         );
-        now_us = next.total_micros();
+        now_us = next.as_micros();
         steps += 1;
         assert!(steps < 32, "too many polls before DAD completion");
     }
@@ -367,7 +366,7 @@ fn dad_completion_drains_link_owed_up_without_busy_poll() {
 #[test]
 fn medium_ip_ipv6_install_does_not_busy_poll() {
     let mut w = World::new(Medium::Ip);
-    let ts = Instant::from_millis(0);
+    let ts = Time::from_millis(0);
     // The address's record reaches IP at the first poll's pull.
     let _ = w.a.poll(ts, &mut w.da);
     assert_eq!(
@@ -525,11 +524,11 @@ fn exhausted_neighbour_resolution_reports_a_soft_tcp_error() {
 }
 
 /// The times from `from` to `until`, a poll every 100 ms, at which A asks for `target`.
-fn asked(w: &mut World, target: u128, from: i64, until: i64) -> Vec<i64> {
+fn asked(w: &mut World, target: u128, from: u64, until: u64) -> Vec<u64> {
     let mut asked = Vec::new();
     for ms in (from..until).step_by(100) {
         w.log.borrow_mut().clear();
-        w.a.poll(Instant::from_millis(ms), &mut w.da);
+        w.a.poll(Time::from_millis(ms), &mut w.da);
         if w.log.borrow().iter().any(|f| is_ns_from_a_for(f, target)) {
             asked.push(ms);
         }
@@ -583,7 +582,7 @@ fn steady_senders_to_a_silent_neighbour_cost_one_solicitation_a_second() {
                     .send_to(b"anyone?", Endpoint::new(v6(silent), 5002));
         }
         w.log.borrow_mut().clear();
-        w.a.poll(Instant::from_millis(ms), &mut w.da);
+        w.a.poll(Time::from_millis(ms), &mut w.da);
         let solicitations = w
             .log
             .borrow()
@@ -625,9 +624,9 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     //    and unblocks TCP immediately inside the same poll(1000 ms).
     let mut w_tcp = World::new(Medium::Ethernet);
     let _client = connect(&mut w_tcp.a, Endpoint::from((v6(B), 80)), (v6(A), 10000));
-    w_tcp.a.poll(Instant::from_millis(0), &mut w_tcp.da);
+    w_tcp.a.poll(Time::from_millis(0), &mut w_tcp.da);
     w_tcp.log.borrow_mut().clear();
-    w_tcp.a.poll(Instant::from_millis(1000), &mut w_tcp.da);
+    w_tcp.a.poll(Time::from_millis(1000), &mut w_tcp.da);
     assert!(
         w_tcp.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
         "TCP deferred during DAD must wake at t=1000 ms when sync6() succeeds"
@@ -642,8 +641,8 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     //    emits an NS for B in the same millisecond.
     let mut w_udp = World::new(Medium::Ethernet);
     let uh = w_udp.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
-    w_udp.a.poll(Instant::from_millis(0), &mut w_udp.da);
-    w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(0), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(1000), &mut w_udp.da);
     let to = Endpoint::from((v6(B), 5001));
     w_udp.a.udp_mut(&uh).send_to(b"no", to).unwrap();
     let zero = UdpMetadata::new(to, Some(v6(0)));
@@ -653,8 +652,8 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
     w_udp.a.set_ip_addrs(&own).unwrap();
     w_udp.log.borrow_mut().clear();
     let ns_for_b = |w: &World| w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B));
-    w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
-    w_udp.a.poll(Instant::from_millis(1999), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(1000), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(1999), &mut w_udp.da);
     let lost = UdpError::Refused(SendRefusal::Arguments);
     let told = w_udp.a.udp_mut(&uh).take_error();
     assert_eq!(told, Ok(Some(lost)));
@@ -665,10 +664,10 @@ fn same_ms_sync6_unblocks_a_deferred_tcp_socket_and_gives_udp_the_address() {
         Err(UdpSendError::Unaddressable),
         "DAD is not complete"
     );
-    w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(2000), &mut w_udp.da);
     assert!(!ns_for_b(&w_udp), "neither datagram goes");
     w_udp.a.udp_mut(&uh).send_to(b"hi", zero).unwrap();
-    w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
+    w_udp.a.poll(Time::from_millis(2000), &mut w_udp.da);
     assert!(
         ns_for_b(&w_udp),
         "UDP must see source6 from sync6() in the poll that ends DAD"
@@ -682,11 +681,11 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
     // the deferred socket via sync_sockets_slow -> link_resolved_cold.
     let mut w = World::new(Medium::Ethernet);
     let _client = connect(&mut w.a, Endpoint::from((v6(B), 80)), (v6(A), 10001));
-    w.a.poll(Instant::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
     w.log.borrow_mut().clear();
     let _ =
-        w.a.poll_ingress_single(Instant::from_millis(1000), &mut super::NoFrames);
-    w.a.poll_egress(Instant::from_millis(1000), &mut w.da);
+        w.a.poll_ingress_single(Time::from_millis(1000), &mut super::NoFrames);
+    w.a.poll_egress(Time::from_millis(1000), &mut w.da);
     assert!(
         w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
         "a poll of no frame and poll_egress at 1000 ms must wake deferred IPv6 socket"
@@ -700,8 +699,8 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
     // same timestamp must immediately transmit BOTH the previously deferred
     // datagram to fe80::ff AND a new off-link datagram to 2001:db8::99!
     let mut w2 = World::new(Medium::Ethernet);
-    w2.a.poll(Instant::from_millis(0), &mut w2.da);
-    w2.a.poll(Instant::from_millis(1000), &mut w2.da);
+    w2.a.poll(Time::from_millis(0), &mut w2.da);
+    w2.a.poll(Time::from_millis(1000), &mut w2.da);
     let router_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00ff;
     let router_mac = [2, 0, 0, 0, 0, 0xff];
     let off_link = v6(0x2001_0db8_0000_0000_0000_0000_0000_0099);
@@ -709,7 +708,7 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
     w2.a.udp_mut(&uh)
         .send_to(b"onlink", Endpoint::from((v6(router_ip), 5001)))
         .unwrap();
-    let t = Instant::from_millis(1500);
+    let t = Time::from_millis(1500);
     w2.a.poll_egress(t, &mut w2.da);
     w2.log.borrow_mut().clear();
 
@@ -759,8 +758,8 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
 fn a_solicitation_from_an_unresolved_peer_does_not_block_egress() {
     let mut w = World::new(Medium::Ethernet);
     // Complete DAD on both A and B and resolve B's MAC on A via NA.
-    w.a.poll(Instant::from_millis(0), &mut w.da);
-    w.a.poll(Instant::from_millis(1000), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(1000), &mut w.da);
     let uh = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
 
     // Pre-populate A's Neighbor Cache for B (02:00:00:00:00:02) via an NS with SLLA.
@@ -769,7 +768,7 @@ fn a_solicitation_from_an_unresolved_peer_does_not_block_egress() {
     ns_b.extend_from_slice(&[1, 1, 2, 0, 0, 0, 0, 2]); // SLLA = B's MAC
     let ns_b_frame = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, ns_b);
     w.da.rx.borrow_mut().push_back(ns_b_frame);
-    w.a.poll(Instant::from_millis(1100), &mut w.da);
+    w.a.poll(Time::from_millis(1100), &mut w.da);
 
     // Now inject a unicast NS from unknown peer C (fe80::99) with NO SLLA option.
     // The link starts no resolution for a peer's solicitation and owes C no
@@ -779,14 +778,14 @@ fn a_solicitation_from_an_unresolved_peer_does_not_block_egress() {
     ns_c.extend_from_slice(&A.to_be_bytes());
     let ns_c_frame = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 0x99], c_ip, A, ns_c);
     w.da.rx.borrow_mut().push_back(ns_c_frame);
-    w.a.poll(Instant::from_millis(1200), &mut w.da);
+    w.a.poll(Time::from_millis(1200), &mut w.da);
     w.log.borrow_mut().clear();
 
     // Send a UDP datagram to resolved peer B: egress goes.
     w.a.udp_mut(&uh)
         .send_to(b"live", Endpoint::from((v6(B), 5001)))
         .unwrap();
-    w.a.poll(Instant::from_millis(1200), &mut w.da);
+    w.a.poll(Time::from_millis(1200), &mut w.da);
     let sent_udp_to_b = w.log.borrow().iter().any(|f| {
         f.len() >= 60
             && f[0..6] == [2, 0, 0, 0, 0, 2]
@@ -813,9 +812,9 @@ fn want_wake_timer_drains_via_needs_ip_drain_without_busy_poll() {
     );
 
     // t = 0: A is tentative, so TCP SYN triggers ip.want(0) -> want_wake = 1000 ms.
-    w.a.poll(Instant::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
     // t = 1000: DAD finishes AND want_wake (1000 ms) is due.
-    let t1000 = Instant::from_millis(1000);
+    let t1000 = Time::from_millis(1000);
     w.a.poll(t1000, &mut w.da);
     let wake = w.a.poll_at(t1000);
     assert!(
@@ -1036,16 +1035,16 @@ fn a_udp_send_while_the_address_is_tentative_is_refused_and_goes_once_it_is_assi
     let uh = w.a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
     let bh = w.b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
     let to = Endpoint::from((v6(B), 5001));
-    w.a.poll(Instant::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
     assert_eq!(
         w.a.udp_mut(&uh).send_to(b"early", to),
         Err(UdpSendError::Unaddressable)
     );
     assert_eq!(w.a.udp(&uh).status().unwrap().send_queue, 0);
-    w.a.poll(Instant::from_millis(0), &mut w.da);
-    let wake = w.a.poll_at(Instant::from_millis(0));
+    w.a.poll(Time::from_millis(0), &mut w.da);
+    let wake = w.a.poll_at(Time::from_millis(0));
     assert!(
-        wake.is_none_or(|t| t > Instant::from_millis(0)),
+        wake.is_none_or(|t| t > Time::from_millis(0)),
         "the refused send must not busy-poll (got {wake:?})"
     );
     w.run(3000, 10);
@@ -1102,10 +1101,10 @@ fn eth_udp6_b_to_a(port: u16) -> Vec<u8> {
 #[test]
 fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
     let mut w = World::new(Medium::Ethernet);
-    w.a.poll(Instant::from_millis(0), &mut w.da);
-    w.a.poll(Instant::from_millis(1000), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(1000), &mut w.da);
     w.log.borrow_mut().clear();
-    let t = Instant::from_micros(1_100_237);
+    let t = Time::from_micros(1_100_237);
     for _ in 0..3 {
         w.da.rx.borrow_mut().push_back(eth_udp6_b_to_a(40200));
     }
@@ -1129,10 +1128,10 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         );
         assert_eq!(w.a.poll_at(t), at, "poll_at stays put");
     }
-    let retry = Instant::from_millis(2100);
+    let retry = Time::from_millis(2100);
     assert_eq!(at, Some(retry));
-    assert_eq!(w.a.poll_at(Instant::from_millis(1101)), Some(retry));
-    let before = Instant::from_micros(retry.total_micros() - 1);
+    assert_eq!(w.a.poll_at(Time::from_millis(1101)), Some(retry));
+    let before = Time::from_micros(retry.as_micros() - 1);
     w.a.poll(before, &mut w.da);
     assert_eq!(w.log.borrow().len(), sent, "no request before {retry:?}");
     w.log.borrow_mut().clear();
@@ -1173,10 +1172,10 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
 #[test]
 fn an_empty_packet_of_an_unknown_next_header_in_a_short_frame_is_answered() {
     let mut w = World::new(Medium::Ethernet);
-    w.a.poll(Instant::from_millis(0), &mut w.da);
-    w.a.poll(Instant::from_millis(1000), &mut w.da);
+    w.a.poll(Time::from_millis(0), &mut w.da);
+    w.a.poll(Time::from_millis(1000), &mut w.da);
     w.log.borrow_mut().clear();
-    let t = Instant::from_millis(1100);
+    let t = Time::from_millis(1100);
     let mut empty = vec![2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x86, 0xdd];
     empty.extend_from_slice(&[0x60, 0, 0, 0, 0, 0, 79, 64]);
     empty.extend_from_slice(&B.to_be_bytes());
@@ -1308,7 +1307,7 @@ enum OnePoll {
 /// Runs `which` poll on A at `now`; whether it said a socket changed. The
 /// single-frame poll is offered a frame for another host, which changes no
 /// socket.
-fn said_changed(w: &mut World, which: OnePoll, now: Instant) -> bool {
+fn said_changed(w: &mut World, which: OnePoll, now: Time) -> bool {
     match which {
         OnePoll::Poll => w.a.poll(now, &mut w.da) == PollResult::SocketStateChanged,
         OnePoll::Egress => w.a.poll_egress(now, &mut w.da) == PollResult::SocketStateChanged,
@@ -1348,7 +1347,7 @@ fn the_poll_that_fails_a_lookup_says_its_socket_changed() {
         let mut said = None;
         for _ in 0..100 {
             w.now += 100;
-            let now = Instant::from_millis(w.now);
+            let now = Time::from_millis(w.now);
             let changed = said_changed(&mut w, which, now);
             if w.a.udp_mut(&s).take_error().unwrap().is_some() {
                 said = Some(changed);
@@ -1364,7 +1363,7 @@ fn the_poll_that_fails_a_lookup_says_its_socket_changed() {
         assert_eq!(said, Some(true), "{which:?}: the poll that wrote the error");
         for _ in 0..5 {
             w.now += 100;
-            let now = Instant::from_millis(w.now);
+            let now = Time::from_millis(w.now);
             assert!(
                 !said_changed(&mut w, which, now),
                 "{which:?}: a later poll with nothing new"
@@ -1403,12 +1402,12 @@ fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_sile
     // (a) Medium::Ip, 40B (pl=0, nh=0) -> silent drop.
     {
         let mut w = World::new(Medium::Ip);
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         w.log.borrow_mut().clear();
         let pkt = v6_zero_payload_hbh(&[]);
         assert_eq!(pkt.len(), 40);
         w.da.rx.borrow_mut().push_back(pkt);
-        w.a.poll(Instant::from_millis(100), &mut w.da);
+        w.a.poll(Time::from_millis(100), &mut w.da);
         assert!(
             w.log.borrow().is_empty(),
             "40B IPv6 (pl=0, nh=0) on Medium::Ip must be dropped silently, got {:?}",
@@ -1424,10 +1423,10 @@ fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_sile
         ("60B Ethernet 0xff pad", vec![0xff; 6]),
     ] {
         let mut w = World::new(Medium::Ethernet);
-        w.a.poll(Instant::from_millis(0), &mut w.da);
-        w.a.poll(Instant::from_millis(1000), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(1000), &mut w.da);
         w.log.borrow_mut().clear();
-        let t = Instant::from_millis(1100);
+        let t = Time::from_millis(1100);
         let frame = eth_v6_b_to_a(&v6_zero_payload_hbh(&tail));
         assert_eq!(frame.len(), 54 + tail.len());
         w.da.rx.borrow_mut().push_back(frame);
@@ -1448,12 +1447,12 @@ fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_sile
     // (d) Medium::Ip, 48B (pl=0, nh=0, 8B HBH with HdrExtLen=1 needing 16B) -> silent drop.
     {
         let mut w = World::new(Medium::Ip);
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         w.log.borrow_mut().clear();
         let pkt = v6_zero_payload_hbh(&[59, 1, 1, 4, 0, 0, 0, 0]);
         assert_eq!(pkt.len(), 48);
         w.da.rx.borrow_mut().push_back(pkt);
-        w.a.poll(Instant::from_millis(100), &mut w.da);
+        w.a.poll(Time::from_millis(100), &mut w.da);
         assert!(
             w.log.borrow().is_empty(),
             "48B cut HBH (HdrExtLen=1) on Medium::Ip must be dropped silently, got {}",
@@ -1465,12 +1464,12 @@ fn an_ipv6_packet_with_zero_payload_and_absent_or_cut_hop_by_hop_is_dropped_sile
     // no Jumbo Payload option) -> ICMPv6 Parameter Problem (code 0, pointer 4).
     {
         let mut w = World::new(Medium::Ip);
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         w.log.borrow_mut().clear();
         let pkt = v6_zero_payload_hbh(&[59, 0, 1, 4, 0, 0, 0, 0]);
         assert_eq!(pkt.len(), 48);
         w.da.rx.borrow_mut().push_back(pkt);
-        w.a.poll(Instant::from_millis(100), &mut w.da);
+        w.a.poll(Time::from_millis(100), &mut w.da);
         let answered = w.log.borrow().iter().any(|p| {
             p.len() >= 48 && p[6] == 58 && p[40..42] == [4, 0] && p[44..48] == [0, 0, 0, 4]
         });
@@ -1488,15 +1487,15 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
     // host B's very first poll, matching IPv4 behavior.
     {
         let mut w = World::new(Medium::Ip);
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         let client =
             w.a.connect(Endpoint::new(v6(B), 9999), 40000, TCP, TcpOptions::new())
                 .unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
 
         // Host B's first poll receives the SYN and must reply with RST immediately.
-        w.b.poll(Instant::from_millis(0), &mut w.db);
+        w.b.poll(Time::from_millis(0), &mut w.db);
         assert!(
             !w.da.rx.borrow().is_empty(),
             "host B must answer IPv6 SYN with RST on its very first poll"
@@ -1505,7 +1504,7 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
         assert!(reply.len() >= 60 && (reply[0] >> 4) == 6 && reply[6] == 6);
         assert_ne!(reply[53] & 0x04, 0, "reply must have TCP RST set");
 
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         assert_eq!(
             w.a.tcp_mut(&client).recv(&mut [0u8; 8]),
             Err(RecvError::Refused)
@@ -1520,14 +1519,14 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
         let _udp =
             w.b.bind_udp(LocalEndpoint::from(5000), UDP, UdpOptions::new())
                 .unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         let _client =
             w.a.connect(Endpoint::new(v6(B), 9999), 40001, TCP, TcpOptions::new())
                 .unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
 
-        w.b.poll(Instant::from_millis(0), &mut w.db);
+        w.b.poll(Time::from_millis(0), &mut w.db);
         assert!(
             !w.da.rx.borrow().is_empty(),
             "host B must answer IPv6 SYN with RST on first poll even after bind_udp"
@@ -1541,14 +1540,14 @@ fn bare_ip_first_poll_answers_ipv6_syn_without_warmup_poll() {
     {
         let mut w = World::new(Medium::Ip);
         let listener = w.b.listen(8080, 1, TCP, TcpOptions::new()).unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         let _client =
             w.a.connect(Endpoint::new(v6(B), 8080), 40002, TCP, TcpOptions::new())
                 .unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         assert_eq!(w.db.rx.borrow().len(), 1, "host A sent SYN");
 
-        w.b.poll(Instant::from_millis(0), &mut w.db);
+        w.b.poll(Time::from_millis(0), &mut w.db);
         assert!(
             !w.da.rx.borrow().is_empty(),
             "host B listener must answer IPv6 SYN with SYN-ACK on its very first poll"
@@ -1568,7 +1567,7 @@ fn bare_ip_first_poll_delivers_waiting_ipv6_udp_after_set_ip_addrs() {
     let a_addr = v6(0xfd00_0000_0000_0000_0000_0000_0000_0001);
     let b_addr = v6(0xfd00_0000_0000_0000_0000_0000_0000_0002);
     let b_extra = v6(0xfd00_0000_0000_0000_0000_0000_0000_0003);
-    let t0 = Instant::from_millis(0);
+    let t0 = Time::from_millis(0);
 
     let mut w = World::new(Medium::Ip);
     w.a.set_ip_addrs(&[Cidr::new(a_addr, 64).unwrap()]).unwrap();
@@ -1597,7 +1596,7 @@ fn bare_ip_first_poll_delivers_waiting_ipv6_udp_after_set_ip_addrs() {
 
     // Adding a second IPv6 address later also makes it ready for an already
     // waiting frame at the very first poll after `set_ip_addrs`.
-    let t1 = Instant::from_millis(100);
+    let t1 = Time::from_millis(100);
     w.b.set_ip_addrs(&[
         Cidr::new(b_addr, 64).unwrap(),
         Cidr::new(b_extra, 64).unwrap(),
@@ -1808,13 +1807,13 @@ fn set_ip_addrs_maintenance_leaves_clock_frames_and_tentative_dad_untouched() {
     // DAD probe is still due immediately at the current clock (5500 ms), and
     // passing time 0 clamps up to 5500 ms rather than rewinding the clock.
     assert_eq!(
-        w.a.poll_at(Instant::from_millis(5500)),
-        Some(Instant::from_millis(5500)),
+        w.a.poll_at(Time::from_millis(5500)),
+        Some(Time::from_millis(5500)),
         "DAD deadline preserved at current clock"
     );
     assert_eq!(
-        w.a.poll_at(Instant::ZERO),
-        Some(Instant::from_millis(5500)),
+        w.a.poll_at(Time::ZERO),
+        Some(Time::from_millis(5500)),
         "clock did not rewind to 0"
     );
 
@@ -1923,10 +1922,10 @@ fn ipv6_options_limits_and_padding_are_enforced() {
     let run_case = |pkt: Vec<u8>| -> (Option<Vec<u8>>, Vec<Vec<u8>>) {
         let mut w = World::new(Medium::Ip);
         let sock = w.a.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
-        w.a.poll(Instant::from_millis(0), &mut w.da);
+        w.a.poll(Time::from_millis(0), &mut w.da);
         w.log.borrow_mut().clear();
         w.da.rx.borrow_mut().push_back(pkt);
-        w.a.poll(Instant::from_millis(100), &mut w.da);
+        w.a.poll(Time::from_millis(100), &mut w.da);
         let mut buf = [0u8; 64];
         let delivered = match w.a.udp_mut(&sock).recv_from(&mut buf) {
             Ok((n, _)) => Some(buf[..n].to_vec()),
@@ -2076,7 +2075,7 @@ fn a_source_with_the_label_of_the_destination_is_chosen() {
 /// opens, and the reset leaves before its SYN.
 #[test]
 fn a_dial_of_the_pair_a_reset_is_owed_for() {
-    let t = Instant::from_millis(0);
+    let t = Time::from_millis(0);
     let mut w = World::new(Medium::Ip);
     w.a.poll(t, &mut w.da);
     let _far =
@@ -2115,12 +2114,12 @@ fn a_dial_while_the_reset_for_its_pair_waits_for_the_link_address() {
 
     let mut w = World::new(Medium::Ethernet);
     for ms in (0..=2000).step_by(50) {
-        w.b.poll(Instant::from_millis(ms), &mut w.db);
+        w.b.poll(Time::from_millis(ms), &mut w.db);
     }
     w.log.borrow_mut().clear();
     w.db.rx.borrow_mut().clear();
     w.db.rx.borrow_mut().push_back(syn);
-    let now = Instant::from_millis(2010);
+    let now = Time::from_millis(2010);
     w.b.poll(now, &mut w.db);
     let sent: Vec<(u8, u8)> = w.log.borrow().iter().map(|f| (f[20], f[54])).collect();
     assert_eq!(sent, [(58, 135)], "it asks for the link address first");
@@ -2130,7 +2129,7 @@ fn a_dial_while_the_reset_for_its_pair_waits_for_the_link_address() {
     // The other end has checked its address when the question comes.
     let asked = w.da.rx.take();
     for ms in (0..=2000).step_by(50) {
-        w.a.poll(Instant::from_millis(ms), &mut w.da);
+        w.a.poll(Time::from_millis(ms), &mut w.da);
     }
     w.da.rx.replace(asked);
     w.a.poll(now, &mut w.da);

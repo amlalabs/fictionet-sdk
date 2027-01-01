@@ -7,12 +7,11 @@ use std::collections::VecDeque;
 
 use super::accept_socket_calls::{World, host, strangers, v4};
 use super::allocator::FullNet;
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, TcpStream, UdpMetadata, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -300,11 +299,11 @@ fn accept_data_calls_of_a_stream_that_does_not_carry() {
         w.a.tcp(&w.client)
             .options()
             .unwrap()
-            .timeout(Some(fictionet_net::time::Duration::from_secs(5)));
+            .timeout(Some(core::time::Duration::from_secs(5)));
     w.a.tcp_mut(&w.client).set_options(options).unwrap();
     w.a.tcp_mut(&w.client).send(b"anyone?").unwrap();
     for second in 1..30 {
-        w.a.poll(Instant::from_secs(second), &mut w.wa);
+        w.a.poll(Time::from_millis(second * 1000), &mut w.wa);
     }
     no_read(&mut w.a, &w.client, RecvError::TimedOut);
 }
@@ -471,7 +470,7 @@ fn accept_data_calls_to_every_host() {
     .tcp_capacity(1)
     .udp_capacity(2)
     .acquiring()
-    .build(&mut wire, Instant::ZERO)
+    .build(&mut wire, Time::ZERO)
     .unwrap();
     let one = UDP.datagrams(1);
     let socket = net.bind_udp(68, one, UdpOptions::new()).unwrap();
@@ -488,7 +487,7 @@ fn accept_data_calls_to_every_host() {
         }
         let full = net.send_broadcast(&socket, 67, b"again");
         assert_eq!(full, Err(UdpSendError::WouldBlock));
-        net.poll(Instant::from_millis(turn), &mut wire);
+        net.poll(Time::from_millis(turn), &mut wire);
         let sent = wire.tx.pop().unwrap();
         assert_eq!(sent[12..20], [0, 0, 0, 0, 255, 255, 255, 255]);
         assert_eq!(sent[20..24], [0, 68, 0, 67]);

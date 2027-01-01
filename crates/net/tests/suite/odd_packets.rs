@@ -2,11 +2,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_codec::checksum::internet;
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::OwnedNet;
 use fictionet_net::address::Ipv6Address;
 use fictionet_net::phy::Device;
-use fictionet_net::time::Instant;
 
 use super::memory::{Link, links, net_at};
 
@@ -31,8 +30,8 @@ fn echo_request() -> Vec<u8> {
 }
 
 /// The packets the host sends at `ms`.
-fn sent(net: &mut OwnedNet, link: &mut Link, far: &mut Link, ms: i64) -> Vec<Vec<u8>> {
-    let now = Instant::from_millis(ms);
+fn sent(net: &mut OwnedNet, link: &mut Link, far: &mut Link, ms: u64) -> Vec<Vec<u8>> {
+    let now = Time::from_millis(ms);
     net.poll(now, link);
     let mut out = Vec::new();
     while let Some(p) = far.receive(now) {
@@ -63,7 +62,7 @@ fn an_echo_request_to_all_nodes_is_answered() {
     let _ = sent(&mut net, &mut link, &mut far, 10_000);
 
     let request = echo_request();
-    let now = Instant::from_millis(10_001);
+    let now = Time::from_millis(10_001);
     far.transmit(now, request.len())
         .unwrap()
         .copy_from_slice(&request);

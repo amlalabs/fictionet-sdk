@@ -6,12 +6,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use core::time::Duration;
 use fictionet_core::Endpoint;
 use fictionet_net::Net;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Duration;
 use fictionet_router_examples::gateway::gateway;
 use fictionet_router_examples::guests::guests;
 use fictionet_router_examples::limit::limit;
@@ -67,7 +67,7 @@ impl Device for Cable {
         self.wire.lock().unwrap().capabilities()
     }
 
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.frame = self.wire.lock().unwrap().receive(now)?.to_vec();
         Some(&self.frame)
     }
@@ -76,7 +76,7 @@ impl Device for Cable {
         self.wire.lock().unwrap().release();
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -92,12 +92,12 @@ type Outcome = Result<(), Box<dyn AnyError>>;
 
 /// What a program waits with: it says until when, and hears what time it is.
 struct Wait {
-    until: Sender<Option<Instant>>,
-    time: Receiver<Instant>,
+    until: Sender<Option<Time>>,
+    time: Receiver<Time>,
 }
 
 impl Wait {
-    fn wait(&self, until: Option<Instant>) -> io::Result<Instant> {
+    fn wait(&self, until: Option<Time>) -> io::Result<Time> {
         self.until.send(until).map_err(io::Error::other)?;
         self.time.recv().map_err(io::Error::other)
     }
@@ -106,9 +106,9 @@ impl Wait {
 /// A program that runs, until the test is over.
 struct Run {
     cables: Vec<Cable>,
-    until: Receiver<Option<Instant>>,
-    time: Sender<Instant>,
-    now: Instant,
+    until: Receiver<Option<Time>>,
+    time: Sender<Time>,
+    now: Time,
 }
 
 impl Run {
@@ -130,7 +130,7 @@ impl Run {
             cables: cables.into(),
             until: hears_until,
             time: says_time,
-            now: Instant::ZERO,
+            now: Time::ZERO,
         };
         run.settle();
         run
@@ -228,7 +228,7 @@ fn guests_send_as_much_as_the_limit_says() {
     assert_eq!(count.try_iter().last(), Some(99));
     // The local network has no limit, and guests may go on after a while.
     run.passes(LAN, &packet4(HOME, WEB, 60, 0, 9), 2);
-    run.now += Duration::from_millis(1);
+    run.now = run.now + Duration::from_millis(1);
     run.passes(GUESTS, &p, 2);
     assert_eq!(run.give(GUESTS, &p), []);
 }
@@ -323,7 +323,7 @@ fn hears(run: &mut Run, port: usize, own: [u8; 4], to: [u8; 4]) -> Vec<u8> {
         {
             return heard[..len].to_vec();
         }
-        run.now += Duration::from_millis(1);
+        run.now = run.now + Duration::from_millis(1);
     }
     panic!("the server says nothing");
 }
@@ -458,7 +458,7 @@ fn a_full_table_gives_the_oldest_place_to_a_new_conversation() {
     let mut run = translator();
     let mut places = vec![];
     for n in 0..=256 {
-        run.now += Duration::from_millis(1);
+        run.now = run.now + Duration::from_millis(1);
         let out = run.passes(LAN, &udp((inside(9), 5000 + n), (WEB, 53)), 1);
         places.push(ends(&out).0.1);
     }

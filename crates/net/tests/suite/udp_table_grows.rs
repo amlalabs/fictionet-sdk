@@ -5,11 +5,10 @@ use std::env;
 use std::net::Ipv4Addr;
 use std::process::Command;
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::error::BindError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::allocator::{Ledger, builder};
@@ -21,7 +20,7 @@ const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger> {
     let mut net: Net<_, _, _, _> = builder()
         .allocator(ledger)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -47,7 +46,7 @@ fn sockets_past_the_first_room_open_and_carry_data() {
         })
         .collect();
     for _ in 0..4 {
-        net.poll(Instant::ZERO, &mut device);
+        net.poll(Time::ZERO, &mut device);
     }
     let mut octets = [0; 9];
     let (len, from) = net
@@ -164,8 +163,8 @@ fn a_copy_and_its_original_grow_apart() {
         .expect("room to send");
     let mut other = Loopback::new(Medium::Ip);
     for _ in 0..4 {
-        net.poll(Instant::ZERO, &mut device);
-        copy.poll(Instant::ZERO, &mut other);
+        net.poll(Time::ZERO, &mut device);
+        copy.poll(Time::ZERO, &mut other);
     }
     let mut octets = [0; 9];
     assert!(copy.udp_mut(&last).recv_from(&mut octets).is_err());

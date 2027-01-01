@@ -9,14 +9,14 @@
 //! Over IPv6 A looks up as many silent hosts as its Neighbor Cache has places
 //! instead. TCP is told when a lookup ends.
 
-use fictionet_core::{Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Cidr, Endpoint, Time};
 use fictionet_layer_link::NEIGHBOURS;
 use fictionet_layer_link::nd::NEIGHBOURS6;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, TcpStream};
 
 use super::ninth_lookup::{asked_for, reply};
@@ -33,7 +33,7 @@ fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
         .neighbors(8)
         .tcp_capacity(rows)
         .udp_capacity(NEIGHBOURS6)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, last), prefix).unwrap()])
@@ -42,11 +42,11 @@ fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
 }
 
 /// A place may be given to another host a second after its last request.
-const PLACE_FREE_AT: i64 = 1;
+const PLACE_FREE_AT: u64 = 1;
 
 /// A lookup fails after three solicitations 1 s apart (RFC 4861 section 10,
 /// `MAX_MULTICAST_SOLICIT`, `RETRANS_TIMER`).
-const LOOKUP_FAILS_AT: i64 = 3;
+const LOOKUP_FAILS_AT: u64 = 3;
 
 /// Whether `frame` holds an IPv4 or IPv6 packet of `protocol`.
 fn holds(frame: &[u8], protocol: u8) -> bool {
@@ -82,7 +82,7 @@ struct Hosts {
     b: OwnedNet,
     port_a: FixedPipe,
     port_b: FixedPipe,
-    now: Instant,
+    now: Time,
     client: TcpStream,
     server: TcpStream,
 }
@@ -92,7 +92,7 @@ impl Hosts {
         let (mut port_a, mut port_b) = FixedPipe::pair();
         let mut a = host(v6, 1, rows, &mut port_a);
         let mut b = host(v6, 2, 3, &mut port_b);
-        let mut now = Instant::ZERO;
+        let mut now = Time::ZERO;
         if v6 {
             // Duplicate address detection ends before the connect.
             run_both(&mut a, &mut port_a, &mut b, &mut port_b, &mut now, 5);
@@ -203,20 +203,20 @@ impl Hosts {
             .a
             .poll_delay(self.now)
             .unwrap_or(Duration::from_secs(7200));
-        self.now += delay.max(Duration::from_millis(10));
+        self.now = self.now + delay.max(Duration::from_millis(10));
         segments
     }
 
     /// The seconds after `frame` reached A at which A sent a segment, in 400 s.
     /// Something else polls A `others` times in the first second.
-    fn answers_to(&mut self, frame: &[u8], others: u64) -> Vec<i64> {
+    fn answers_to(&mut self, frame: &[u8], others: u64) -> Vec<u64> {
         let start = self.now;
         put(&mut self.port_b, frame);
         let mut at = Vec::new();
         while self.now < start + Duration::from_secs(400) {
             let polled = self.now;
             for _ in 0..self.poll_and_sleep() {
-                at.push(polled.secs() - start.secs());
+                at.push(polled.as_micros() / 1_000_000 - start.as_micros() / 1_000_000);
             }
             let other = (1..=others)
                 .map(|n| start + Duration::from_millis(1000 * n / (others + 1)))
@@ -233,14 +233,14 @@ fn run_both(
     port_a: &mut FixedPipe,
     b: &mut OwnedNet,
     port_b: &mut FixedPipe,
-    now: &mut Instant,
+    now: &mut Time,
     seconds: u64,
 ) {
     let end = *now + Duration::from_secs(seconds);
     while *now < end {
         a.poll(*now, port_a);
         b.poll(*now, port_b);
-        *now += Duration::from_millis(10);
+        *now = *now + Duration::from_millis(10);
     }
 }
 
@@ -249,7 +249,7 @@ fn run_both(
 /// open after an hour. The first keep-alive is due 129.5 s after the
 /// connection's last segment, which went 1 s before the start, so half a
 /// second after A forgot B. It goes only when a place is free.
-fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
+fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<u64> {
     let mut hosts = Hosts::new(false, rows, Some(Duration::from_millis(129_500)));
     let start = hosts.now;
     hosts.run_both(128);
@@ -259,11 +259,11 @@ fn end_of_a_connection_to_a_dead_peer(rows: usize) -> Option<i64> {
     while hosts.now < start + Duration::from_secs(3600) {
         let polled = hosts.now;
         if hosts.poll_and_sleep() != 0 && first.is_none() {
-            first = Some(polled.secs() - forgotten_at.secs());
+            first = Some(polled.as_micros() / 1_000_000 - forgotten_at.as_micros() / 1_000_000);
             assert_eq!(first, Some(PLACE_FREE_AT), "the first keep-alive");
         }
         if hosts.a.tcp(&hosts.client).status().unwrap().state == State::Closed {
-            return Some(hosts.now.secs() - start.secs());
+            return Some(hosts.now.as_micros() / 1_000_000 - start.as_micros() / 1_000_000);
         }
     }
     None
@@ -279,7 +279,7 @@ fn a_put_off_keep_alive_still_ends_a_connection_to_a_dead_peer() {
 
 /// The seconds after which A answers the segment that `send` makes B send,
 /// when nothing else polls A and when something does three times.
-fn answered_at(v6: bool, rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
+fn answered_at(v6: bool, rows: usize, send: fn(&mut Hosts)) -> [Vec<u64>; 2] {
     [0, 3].map(|others| {
         let mut hosts = Hosts::new(v6, rows, None);
         send(&mut hosts);
@@ -289,9 +289,9 @@ fn answered_at(v6: bool, rows: usize, send: fn(&mut Hosts)) -> [Vec<i64>; 2] {
     })
 }
 
-const PLACE_FREE: [[i64; 1]; 2] = [[PLACE_FREE_AT], [PLACE_FREE_AT]];
+const PLACE_FREE: [[u64; 1]; 2] = [[PLACE_FREE_AT], [PLACE_FREE_AT]];
 
-const LOOKUP_FAILS: [[i64; 1]; 2] = [[LOOKUP_FAILS_AT], [LOOKUP_FAILS_AT]];
+const LOOKUP_FAILS: [[u64; 1]; 2] = [[LOOKUP_FAILS_AT], [LOOKUP_FAILS_AT]];
 
 fn send_text(hosts: &mut Hosts) {
     hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
@@ -328,7 +328,7 @@ fn an_ack_and_a_reset_wait_for_an_ipv6_lookup_to_end() {
 
 /// When A asks to be polled after `call`, made 30 ms after a segment was put
 /// off, in which time A took frames and sent none. Four octets wait to be read.
-fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
+fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Time> {
     let mut hosts = Hosts::new(false, 1, None);
     hosts.b.tcp_mut(&hosts.server).send(b"text").unwrap();
     hosts.run_both(1);
@@ -336,7 +336,7 @@ fn asks_for_a_poll_after(call: fn(&mut Hosts)) -> Option<Instant> {
     hosts.a.tcp_mut(&hosts.client).send(b"put off").unwrap();
     hosts.a.poll(hosts.now, &mut hosts.port_a);
     assert_eq!(frames(&mut hosts.port_b).len(), 0);
-    hosts.now += Duration::from_millis(30);
+    hosts.now = hosts.now + Duration::from_millis(30);
     hosts.a.poll_ingress_single(hosts.now, &mut hosts.port_a);
     call(&mut hosts);
     hosts.a.poll_at(hosts.now)

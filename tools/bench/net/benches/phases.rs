@@ -318,7 +318,7 @@ mod ours {
         let mut net = Net::builder(hardware, SECRETS)
             .tcp_capacity(n)
             .udp_capacity(1)
-            .build(device, Instant::from_millis(0))
+            .build(device, Time::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
             .unwrap();
@@ -334,7 +334,7 @@ mod ours {
         clients: Vec<TcpStream>,
         servers: Vec<TcpStream>,
         udp: (UdpSocket, UdpSocket),
-        now: i64,
+        now: u64,
         next: usize,
         data: Vec<u8>,
         sink: Vec<u8>,
@@ -401,7 +401,7 @@ mod ours {
         /// Polls both sides until the link is empty; reads what the
         /// server sockets received. Gives the octets read.
         fn settle(&mut self) -> usize {
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let mut read = 0;
             loop {
                 self.a.poll(now, &mut self.da);
@@ -450,7 +450,7 @@ mod ours {
                 len
             );
             mark(0);
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let mut read = 0;
             let mut round = 0;
             loop {
@@ -483,7 +483,7 @@ mod ours {
                     .unwrap(),
                 len
             );
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let show = |who: &str, link: &Shared| {
                 for p in link.borrow().queue.iter() {
                     let ihl = ((p[0] & 15) as usize) * 4;
@@ -523,7 +523,7 @@ mod ours {
 
         /// One idle poll of each side: nothing to do.
         pub fn idle(&mut self, mark: &mut dyn FnMut(usize)) {
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             self.a.poll(now, &mut self.da);
             mark(0);
             self.b.poll(now, &mut self.db);
@@ -538,7 +538,7 @@ mod ours {
                 .send_to(&self.data[..64], to)
                 .unwrap();
             mark(0);
-            let now = Instant::from_millis(self.now);
+            let now = Time::from_millis(self.now);
             let mut round = 0;
             loop {
                 self.a.poll(now, &mut self.da);

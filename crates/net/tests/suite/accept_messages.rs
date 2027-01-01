@@ -3,11 +3,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(64).bytes(65536);
@@ -20,7 +19,7 @@ fn network() -> (OwnedNet, Wire) {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(4)
         .udp_capacity(2)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     let held = OURS.map(|[a, b, c, d]| Cidr::new(Address::V4([a, b, c, d]), 24).unwrap());
     net.set_ip_addrs(&held).unwrap();
@@ -106,14 +105,14 @@ fn accept_messages_unreachable_in_order() {
         (seed >> 8) as usize % below
     };
     let (mut kept, mut seen, mut lengths) = (0, [0; 3], (usize::MAX, 0));
-    for run in 0..4_000i64 {
+    for run in 0..4_000u64 {
         let (mut net, mut device) = network();
         let _taken = net.bind_udp(TAKEN, UDP, UdpOptions::new()).unwrap();
         let mut now = run;
         let mut errors = 0;
         loop {
-            now += draw(3) as i64;
-            let at = Instant::from_millis(now);
+            now += draw(3) as u64;
+            let at = Time::from_millis(now);
             device.room = usize::MAX;
             device.refuses = |_| false;
             net.poll(at, &mut device);

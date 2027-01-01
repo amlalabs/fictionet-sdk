@@ -6,13 +6,12 @@ use std::collections::VecDeque;
 use std::net::Ipv4Addr;
 use std::rc::Rc;
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{ListenError, RecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
 use super::allocator::Ledger;
@@ -33,12 +32,12 @@ struct End {
 }
 
 impl Device for End {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.packet = self.arrive.borrow_mut().pop_front()?;
         Some(&self.packet)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.packet = vec![0; len];
         Some(&mut self.packet)
     }
@@ -79,10 +78,10 @@ impl<'l> World<'l> {
         let mut server = Net::builder(HardwareAddress::Ip, secrets_of(1, 1))
             .tcp_capacity(16)
             .allocator(ledger)
-            .build(&mut at_server, Instant::ZERO)
+            .build(&mut at_server, Time::ZERO)
             .expect("a network");
         let mut clients = Net::builder(HardwareAddress::Ip, secrets_of(2, 2))
-            .build(&mut at_clients, Instant::ZERO)
+            .build(&mut at_clients, Time::ZERO)
             .expect("a network");
         let on = |address: Ipv4Addr| [Cidr::new(address.into(), 24).expect("a prefix")];
         server.set_ip_addrs(&on(SERVER)).expect("an address");
@@ -117,8 +116,8 @@ impl<'l> World<'l> {
     /// Polls both until nothing is on the link.
     fn settle(&mut self) {
         for _ in 0..8 {
-            self.clients.poll(Instant::ZERO, &mut self.at_clients);
-            self.server.poll(Instant::ZERO, &mut self.at_server);
+            self.clients.poll(Time::ZERO, &mut self.at_clients);
+            self.server.poll(Time::ZERO, &mut self.at_server);
         }
     }
 

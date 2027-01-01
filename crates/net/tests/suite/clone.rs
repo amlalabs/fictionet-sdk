@@ -4,14 +4,13 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{AcceptError, InvalidHandle, RecvError, SendError, UdpSendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 const TCP: TcpBuffers = super::memory::tcp_of(16384);
@@ -38,12 +37,12 @@ impl Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -69,7 +68,7 @@ pub fn host(device: &mut Port, last: u8) -> OwnedNet {
         Medium::Ip => HardwareAddress::Ip,
     };
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap(),
@@ -90,7 +89,7 @@ struct World {
     b: OwnedNet,
     at_a: Port,
     at_b: Port,
-    now: i64,
+    now: u64,
 }
 
 /// The program's handles, from before any copy.
@@ -106,8 +105,8 @@ struct Handles {
 /// wake, and what the programs read.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Seen {
-    frames: Vec<(char, i64, Vec<u8>)>,
-    wakes: Vec<(Option<Instant>, Option<Instant>)>,
+    frames: Vec<(char, u64, Vec<u8>)>,
+    wakes: Vec<(Option<Time>, Option<Time>)>,
     at_server: Vec<u8>,
     at_client: Vec<u8>,
     datagrams: Vec<Vec<u8>>,
@@ -117,7 +116,7 @@ impl World {
     /// Polls both hosts once at the world's time and carries what they sent,
     /// except the frames `lost` picks.
     fn turn(&mut self, seen: &mut Seen, lost: &mut dyn FnMut(char, &[u8]) -> bool) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         self.a.poll(now, &mut self.at_a);
         self.b.poll(now, &mut self.at_b);
         for (from, port, to) in [

@@ -120,7 +120,7 @@ impl Server {
     /// application does nothing while the engine still can, and answers
     /// nothing while there is something to read.
     fn turn(&mut self) -> bool {
-        let moved = self.port.write() | self.port.engine.step(Time(0));
+        let moved = self.port.write() | self.port.engine.step(Time::ZERO);
         if moved && self.late {
             return true;
         }

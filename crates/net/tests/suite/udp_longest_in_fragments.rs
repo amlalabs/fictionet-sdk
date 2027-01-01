@@ -3,12 +3,11 @@
 //! with RFC 791's Total Length of 65,535) and 65,527 over IPv6 (RFC 8200
 //! section 3, Payload Length).
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(1).bytes(1 << 17);
 
@@ -20,14 +19,14 @@ struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.waiting.take()?;
         Some(&self.frame)
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -135,13 +134,13 @@ fn read_after(cidr: Cidr, packets: Vec<Vec<u8>>) -> Option<Vec<u8>> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .packet_bytes(65_575)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr]).unwrap();
     let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     for (n, packet) in packets.into_iter().enumerate() {
         wire.waiting = Some(packet);
-        let _ = net.poll(Instant::from_micros(1_000 + n as i64), &mut wire);
+        let _ = net.poll(Time::from_micros(1_000 + n as u64), &mut wire);
         assert!(wire.waiting.is_none(), "packet {n} was taken");
     }
     let mut buffer = vec![0; 65_535];

@@ -5,11 +5,10 @@
 
 use core::net::Ipv6Addr;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
-use fictionet_net::time::Instant;
 
 use fictionet_net::socket::tcp::TcpOptions;
 
@@ -92,7 +91,7 @@ pub const fn read(v6: bool, packet: &[u8]) -> (u8, u8) {
 fn answers(v6: bool) {
     let mut wire = Wire::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(address(v6, 1), if v6 { 64 } else { 24 }).unwrap()])
         .unwrap();
@@ -101,7 +100,7 @@ fn answers(v6: bool) {
         .unwrap();
     // An IPv6 address is the host's once its uniqueness test has ended.
     for ms in (0..5000).step_by(100) {
-        net.poll(Instant::from_millis(ms), &mut wire);
+        net.poll(Time::from_millis(ms), &mut wire);
     }
     wire.tx.clear();
     for (port, flags, reset) in [(PORT + 1, SYN, RST | ACK), (PORT, ACK, RST)] {
@@ -113,7 +112,7 @@ fn answers(v6: bool) {
                 [1, u32::from(flags & ACK)],
                 flags,
             ));
-            net.poll(Instant::from_millis(5000), &mut wire);
+            net.poll(Time::from_millis(5000), &mut wire);
             let sent: Vec<_> = wire.tx.drain(..).map(|p| read(v6, &p)).collect();
             assert_eq!(sent, [(answered, reset)], "port {port}, {service:#x}");
         }

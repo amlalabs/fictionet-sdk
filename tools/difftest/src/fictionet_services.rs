@@ -23,7 +23,7 @@ impl Services {
 }
 
 impl ServiceTiming for Services {
-    fn poll(&mut self, net: &mut HostNet, now: Instant, ports: &[u16]) -> bool {
+    fn poll(&mut self, net: &mut HostNet, now: Time, ports: &[u16]) -> bool {
         let mut sent = false;
         for client in &mut self.dhcp {
             sent |= client.poll(net, now);
@@ -53,7 +53,7 @@ impl ServiceTiming for Services {
             .chain(
                 self.dns
                     .iter()
-                    .filter_map(|client| client.engine.wake().map(|at| at.0)),
+                    .filter_map(|client| client.engine.wake().map(|at| at.as_millis())),
             )
             .min()
             .map(|ms| ms.saturating_mul(1000).try_into().unwrap_or(i64::MAX))
@@ -141,8 +141,8 @@ impl Host {
     }
 }
 
-fn service_ms(now: Instant) -> u64 {
-    now.total_millis().try_into().unwrap_or(0)
+const fn service_ms(now: Time) -> u64 {
+    now.as_millis()
 }
 
 fn service_seed(seed: u64, at: u64, tag: u8) -> [u8; 32] {
@@ -224,8 +224,8 @@ impl DhcpClient {
             .client_id(ClientId::Hardware)
             .request_list(&[1, 3, 6])
             .hears_unicast_unconfigured(true)
-            .lease_least(LeaseTime::Ends(std::time::Duration::from_secs(1)))
-            .build(fictionet_core::Time(start))
+            .lease_least(LeaseTime::Ends(Duration::from_secs(1)))
+            .build(Time::from_millis(start))
             .expect("the DHCP client's settings are good");
         let draws = DhcpDraw(seed);
         let _ = engine.take_above(
@@ -241,7 +241,7 @@ impl DhcpClient {
     }
 
     fn wake(&self) -> Option<u64> {
-        self.engine.wake().map(|wake| wake.0)
+        self.engine.wake().map(|wake| wake.as_millis())
     }
 
     /// Makes the socket acquiring or not; whether it is now as asked.
@@ -253,11 +253,11 @@ impl DhcpClient {
         done
     }
 
-    fn poll(&mut self, net: &mut HostNet, now: Instant) -> bool {
+    fn poll(&mut self, net: &mut HostNet, now: Time) -> bool {
         use dhcp_engine::{Notice, Output, ProbeResult};
         let _ = self
             .engine
-            .step(fictionet_core::Time(service_ms(now)), &self.draws);
+            .step(Time::from_millis(service_ms(now)), &self.draws);
         loop {
             let read = |payload: &[u8], from: UdpMetadata| {
                 (from.endpoint().port == 67).then(|| payload.to_vec())
@@ -348,7 +348,6 @@ fn lease_of(config: &dhcp_engine::Configuration<Vec<u8>>) -> Lease {
     }
 }
 
-use fictionet_core::Time as EngineTime;
 use fictionet_proto_dns::dns_message::Scratch;
 
 const MAX_RECORDS: usize = 128;
@@ -381,8 +380,8 @@ impl Resolver {
         };
         let engine = dns_engine::Resolver::builder(limits, &addresses)
             .sends_per_server(2)
-            .tcp_wait(core::time::Duration::from_secs(5))
-            .build(EngineTime(now))
+            .tcp_wait(Duration::from_secs(5))
+            .build(Time::from_millis(now))
             .expect("a resolver of these limits");
         let servers = servers
             .iter()
@@ -406,7 +405,7 @@ impl Resolver {
 
     fn start(&mut self, name: &str, v6: bool, now: u64) -> Result<usize, String> {
         use dns_engine::{Application, EdnsMode, Lookup, Name, Question};
-        self.engine.step(EngineTime(now));
+        self.engine.step(Time::from_millis(now));
         let handle = self.answers.len();
         let lookup = Lookup {
             handle: handle as u64,
@@ -416,7 +415,7 @@ impl Resolver {
                 qclass: 1,
             },
             servers: &self.servers,
-            deadline: EngineTime(now.saturating_add(30_000)),
+            deadline: Time::from_millis(now.saturating_add(30_000)),
             tcp_first: false,
             edns: EdnsMode::Optional,
         };
@@ -432,7 +431,7 @@ impl Resolver {
         use dns_engine::{Application, Draw, Output, Route};
 
         self.take_replies(net, now);
-        self.engine.step(EngineTime(now));
+        self.engine.step(Time::from_millis(now));
         let mut sent = false;
         for _ in 0..64 {
             let mut case = [0; 32];
@@ -536,7 +535,7 @@ impl Resolver {
                     local: *local,
                     remote: from,
                 };
-                let taken = self.engine.take_below(EngineTime(now), route, reply);
+                let taken = self.engine.take_below(Time::from_millis(now), route, reply);
                 if let Ok(Taken::Answer { handle, name }) = taken {
                     let addresses = reply
                         .answers()

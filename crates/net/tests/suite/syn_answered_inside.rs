@@ -11,14 +11,13 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 
 use super::own_address::{HOST_MAC, Link, fold, frame_v4, sum, v4_packet};
 
@@ -29,9 +28,9 @@ const THERE: [u8; 4] = [10, 0, 0, 2];
 const PORT: u16 = 5000;
 
 /// The dial, and what follows it.
-const DIAL: i64 = 3200;
-const BECOMES_OWN: i64 = 3700;
-const ABORT: i64 = 3800;
+const DIAL: u64 = 3200;
+const BECOMES_OWN: u64 = 3700;
+const ABORT: u64 = 3800;
 
 /// A segment from `from` to `to`, each an address and a port.
 fn segment(
@@ -98,7 +97,7 @@ fn dial(guess: u32, answers: bool, abort: bool) -> Dial {
         super::secrets_of(1, 1),
     )
     .tcp_capacity(4)
-    .build(&mut link, Instant::ZERO)
+    .build(&mut link, Time::ZERO)
     .unwrap();
     let cidr = |address| Cidr::new(Address::V4(address), 24).unwrap();
     let there = |port| Endpoint::new(Address::V4(THERE), port);
@@ -111,7 +110,7 @@ fn dial(guess: u32, answers: bool, abort: bool) -> Dial {
                 .connect(there(81), LocalPort::Any, TCP, TcpOptions::new())
                 .unwrap();
         }
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
     }
     assert!(link.rx.is_empty(), "the host read the peer's SYN before");
     link.sent.clear();
@@ -128,7 +127,7 @@ fn dial(guess: u32, answers: bool, abort: bool) -> Dial {
             let far = net.accept(&mut listener).unwrap().unwrap();
             net.abort(far).unwrap();
         }
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         let asks = |f: &&Vec<u8>| f[12..14] == [8, 6] && f[38..42] == THERE;
         if answers && link.sent.iter().any(|f| asks(&f)) && link.rx.is_empty() {
             link.rx.push_back(arp_reply());
@@ -152,7 +151,7 @@ fn number() -> u32 {
     dial(7, true, false).number.unwrap()
 }
 
-fn at(dial: &Dial, now: i64) -> State {
+fn at(dial: &Dial, now: u64) -> State {
     dial.states[usize::try_from(now - DIAL).unwrap()]
 }
 
@@ -190,7 +189,7 @@ fn late_answer(peer: impl Fn(u32) -> Vec<Vec<u8>>) -> (State, bool, Vec<u8>) {
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(4)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     let cidr = |address| Cidr::new(Address::V4(address), 24).unwrap();
     net.set_ip_addrs(&[cidr(HERE)]).unwrap();
@@ -210,7 +209,7 @@ fn late_answer(peer: impl Fn(u32) -> Vec<Vec<u8>>) -> (State, bool, Vec<u8>) {
             let number = u32::from_be_bytes(link.sent[0][24..28].try_into().unwrap());
             link.rx.extend(peer(number));
         }
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
     }
     assert!(link.rx.is_empty());
     let mut octets = [0; 16];

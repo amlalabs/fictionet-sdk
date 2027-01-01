@@ -3,12 +3,12 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{AcquiringBorrowedNet, Limits, Net};
 
 use super::memory::octets_for;
@@ -43,7 +43,7 @@ fn make_net<'a>(
         limits,
     )
     .acquiring()
-    .build_in(memory, dev, Instant::from_millis(0))
+    .build_in(memory, dev, Time::from_millis(0))
     .unwrap();
     if let Some(ip) = addr {
         net.set_ip_addrs(&[Cidr::new(Address::from(ip), 24).unwrap()])
@@ -97,7 +97,7 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
     let c_udp = client.bind_udp(40_000, UDP, UdpOptions::new()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
-        let mut now = Instant::from_millis(10);
+        let mut now = Time::from_millis(10);
 
         client
             .udp_mut(&c_udp)
@@ -162,7 +162,7 @@ fn poll_allocates_nothing_with_tcp_and_udp_traffic() {
             if udp_echoed && tcp_echoed {
                 break;
             }
-            now += Duration::from_millis(10);
+            now = now + Duration::from_millis(10);
         }
 
         assert!(udp_echoed, "UDP echo must complete");
@@ -209,7 +209,7 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
     let server = server_net.bind_udp(67, UDP, UdpOptions::new()).unwrap();
 
     let ((), allocs) = count_allocations(|| {
-        let now = Instant::from_millis(10);
+        let now = Time::from_millis(10);
         let client = client_net.start_bootstrap(client).unwrap();
         client_net.send_broadcast(&client, 67, b"discover").unwrap();
         let _ = client_net.poll(now, &mut client_dev);

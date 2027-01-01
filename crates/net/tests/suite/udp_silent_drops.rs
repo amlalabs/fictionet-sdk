@@ -7,12 +7,11 @@
 //! at the call that UDP can no longer send at the poll is dropped, and its
 //! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{BindError, UdpSendError};
 use fictionet_net::phy::{Device, Medium};
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
 use super::memory::{Link, links};
@@ -41,7 +40,7 @@ fn to_remote() -> Endpoint {
 
 /// The packets that came to `peer`.
 fn packets(peer: &mut Link) -> impl Iterator<Item = Vec<u8>> {
-    core::iter::from_fn(|| peer.receive(Instant::ZERO).map(<[u8]>::to_vec))
+    core::iter::from_fn(|| peer.receive(Time::ZERO).map(<[u8]>::to_vec))
 }
 
 /// The UDP datagrams among the IPv4 packets that left: (source, data).
@@ -102,13 +101,13 @@ fn control_a_datagram_from_a_held_second_address_goes() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
     net.udp_mut(&s).send_to(DATA, from).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![(SECOND.octets(), DATA.to_vec())]);
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
 }
@@ -120,11 +119,11 @@ fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let from = UdpMetadata::new(to_remote(), Some(NEVER.into()));
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, from),
@@ -135,7 +134,7 @@ fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
         0,
         "nothing queued"
     );
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
 }
@@ -147,15 +146,15 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let s = net
         .bind_udp((Address::from(SECOND), PORT), UDP, UdpOptions::new())
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(
         net.udp_mut(&s).send_to(DATA, to_remote()),
         Err(UdpSendError::Unaddressable)
@@ -165,7 +164,7 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
         0,
         "nothing queued"
     );
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
 }
 
@@ -177,11 +176,11 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let packet = udp4(
         REMOTE.octets(),
         [255; 4],
@@ -189,10 +188,10 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
         PORT,
         b"who is there",
     );
-    let room = peer.transmit(Instant::ZERO, packet.len()).unwrap();
+    let room = peer.transmit(Time::ZERO, packet.len()).unwrap();
     room.copy_from_slice(&packet);
     peer.send();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let mut buf = [0u8; 64];
     let (n, meta) = net.udp_mut(&s).recv_from(&mut buf).unwrap();
     assert_eq!(&buf[..n], b"who is there");
@@ -210,7 +209,7 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
         0,
         "nothing queued"
     );
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
 }
 
@@ -222,12 +221,12 @@ fn control_a_bootstrap_broadcast_goes_from_zero() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
         .acquiring()
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, DATA).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![([0; 4], DATA.to_vec())]);
 }
 
@@ -239,14 +238,14 @@ fn a_bootstrap_broadcast_goes_from_zero_when_the_last_address_is_removed() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
         .acquiring()
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, DATA).unwrap();
     net.set_ip_addrs(&[]).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![([0; 4], DATA.to_vec())]);
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
 }
@@ -272,11 +271,11 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[cidr(LOCAL), Cidr::new(own, 64).unwrap()])
         .unwrap();
@@ -291,7 +290,7 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
         DATA.len(),
         "datagram queued immediately"
     );
-    net.poll(Instant::from_millis(1), &mut wire);
+    net.poll(Time::from_millis(1), &mut wire);
     let Address::V6(o) = own else { unreachable!() };
     assert_eq!(udp6_sent(&mut peer), vec![(o, DATA.to_vec())]);
 }
@@ -309,7 +308,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
         super::secrets_of(1, 1),
     )
     .udp_capacity(2)
-    .build(&mut wire, Instant::ZERO)
+    .build(&mut wire, Time::ZERO)
     .unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     let own = Address::from(Ipv6Address::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
@@ -330,7 +329,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     );
     let mut ms = 0;
     while ms <= 5_000 {
-        net.poll(Instant::from_millis(ms), &mut wire);
+        net.poll(Time::from_millis(ms), &mut wire);
         ms += 100;
     }
     assert_eq!(
@@ -358,11 +357,11 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
         let (mut wire, mut peer_link) = links();
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .udp_capacity(2)
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut wire, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[cidr(LOCAL), Cidr::new(own6, 64).unwrap()])
             .unwrap();
-        net.poll(Instant::ZERO, &mut wire);
+        net.poll(Time::ZERO, &mut wire);
         packets(&mut peer_link).for_each(drop);
         assert_eq!(
             net.bind_udp((lo, PORT), UDP, UdpOptions::new()).err(),
@@ -376,14 +375,14 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
             Err(UdpSendError::Unaddressable),
             "a send naming {lo}"
         );
-        net.poll(Instant::from_millis(1), &mut wire);
+        net.poll(Time::from_millis(1), &mut wire);
         assert_eq!(
             packets(&mut peer_link).count(),
             0,
             "nothing goes on the link"
         );
         net.udp_mut(&any).send_to(DATA, peer).unwrap();
-        net.poll(Instant::from_millis(2), &mut wire);
+        net.poll(Time::from_millis(2), &mut wire);
         assert_eq!(
             packets(&mut peer_link).count(),
             1,
@@ -406,10 +405,10 @@ fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
             wire.loopback = loopback;
             let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
                 .udp_capacity(2)
-                .build(&mut wire, Instant::ZERO)
+                .build(&mut wire, Time::ZERO)
                 .unwrap();
             net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
-            net.poll(Instant::ZERO, &mut wire);
+            net.poll(Time::ZERO, &mut wire);
             packets(&mut other).for_each(drop);
             let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
             let group = Address::from(Ipv6Address::new(scope, 0, 0, 0, 0, 0, 0, group));
@@ -419,7 +418,7 @@ fn a_datagram_to_an_interface_local_group_goes_out_only_on_a_loopback_link() {
             ] {
                 let to = Endpoint::new(to, REMOTE_PORT);
                 net.udp_mut(&s).send_to(DATA, to).unwrap();
-                net.poll(Instant::from_millis(at), &mut wire);
+                net.poll(Time::from_millis(at), &mut wire);
                 let left = packets(&mut other).count();
                 assert_eq!(left, sent, "{to}, loopback {loopback}");
             }
@@ -434,15 +433,15 @@ fn a_datagram_whose_named_source_is_removed_before_the_poll_tells_its_socket() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
     assert_eq!(net.udp_mut(&s).send_to(DATA, from), Ok(()));
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
     assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
@@ -457,13 +456,13 @@ fn a_bootstrap_broadcast_whose_permission_ends_before_the_poll_tells_its_socket(
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
         .acquiring()
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     assert_eq!(net.send_broadcast(&s, 67, DATA), Ok(()));
     let s = net.end_bootstrap(s).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
     assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
@@ -478,11 +477,11 @@ fn a_split_send_whose_source_is_removed_after_the_commit_tells_its_socket() {
     let (mut wire, mut peer) = links();
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
     let s = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
     net.udp_mut(&s)
         .reserve(DATA.len(), from)
@@ -490,7 +489,7 @@ fn a_split_send_whose_source_is_removed_after_the_commit_tells_its_socket() {
         .copy_from_slice(DATA);
     assert_eq!(net.udp_mut(&s).commit(), Ok(()));
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
     assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
@@ -510,9 +509,9 @@ fn hold(net: &mut OwnedNet, v6: bool, last: u8) {
         .unwrap();
 }
 
-fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
+fn run(net: &mut OwnedNet, link: &mut Link, now: &mut u64, polls: usize) {
     for _ in 0..polls {
-        net.poll(Instant::from_millis(*now), link);
+        net.poll(Time::from_millis(*now), link);
         *now += 1;
     }
 }
@@ -526,7 +525,7 @@ fn a_datagram_whose_source_is_given_up_is_reported() {
         let (mut link, mut peer) = links();
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         let mut now = 0;
         hold(&mut net, v6, 1);
@@ -642,21 +641,21 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
         link.medium = medium;
         let mut net = Net::builder(hw, super::secrets_of(1, 1))
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
 
         refuses_each_ipv4_send(&mut net, &s, medium, broadcast, unicast);
 
-        net.poll(Instant::ZERO, &mut link);
+        net.poll(Time::ZERO, &mut link);
         assert_eq!(
-            net.poll_delay(Instant::ZERO),
+            net.poll_delay(Time::ZERO),
             None,
             "{medium:?}: no deferred wake"
         );
-        net.poll(Instant::from_millis(300_000), &mut link);
+        net.poll(Time::from_millis(300_000), &mut link);
         assert_eq!(
-            net.poll_delay(Instant::from_millis(300_000)),
+            net.poll_delay(Time::from_millis(300_000)),
             None,
             "{medium:?}: still no deferred wake after 5 minutes"
         );
@@ -667,7 +666,7 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
         );
 
         net.set_ip_addrs(&[cidr(own)]).unwrap();
-        net.poll(Instant::from_millis(300_001), &mut link);
+        net.poll(Time::from_millis(300_001), &mut link);
         assert_eq!(
             udp_sent_on(medium, &mut peer),
             vec![],
@@ -679,7 +678,7 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
             Ok(()),
             "{medium:?}: control: broadcast succeeds once IPv4 address is set"
         );
-        net.poll(Instant::from_millis(300_002), &mut link);
+        net.poll(Time::from_millis(300_002), &mut link);
         assert_eq!(
             udp_sent_on(medium, &mut peer),
             vec![(own.octets(), b"DISCOVER".to_vec())],

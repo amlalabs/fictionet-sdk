@@ -41,6 +41,7 @@ use std::println;
 use std::string::String;
 use std::{vec, vec::Vec};
 
+use core::time::Duration;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Retry, Sending, Takes, Told};
 use fictionet_interface_datagrams::SendRefusal;
@@ -52,7 +53,6 @@ use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip, NO_CIDR4, NO_CIDR
 use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses, Udp};
-use fictionet_stack::time::Duration;
 use fictionet_stack::{
     HostStack, IFACE_MAX_ADDR_COUNT, LowerStep, Routing, TcpEthStep, TcpIpStep, UdpEthStep,
     UdpIpStep, Upper,

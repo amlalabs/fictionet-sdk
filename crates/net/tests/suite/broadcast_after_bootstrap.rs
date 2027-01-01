@@ -4,13 +4,12 @@
 //! by which the host learns its own IP address" (RFC 1122 section 3.2.1.3
 //! (a)), and that procedure has ended.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::Device;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 
 use super::memory::links;
 
@@ -23,7 +22,7 @@ fn after_the_end(own: &[Cidr]) -> (Result<(), UdpSendError>, Vec<[u8; 4]>) {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     let socket = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let socket = net.start_bootstrap(socket).unwrap();
@@ -33,8 +32,8 @@ fn after_the_end(own: &[Cidr]) -> (Result<(), UdpSendError>, Vec<[u8; 4]>) {
     let answer = net.send_broadcast(&clone, 67, b"after the end");
     let mut sources = Vec::new();
     for second in 0..5 {
-        net.poll(Instant::from_millis(second * 1000), &mut wire);
-        while let Some(packet) = peer.receive(Instant::ZERO) {
+        net.poll(Time::from_millis(second * 1000), &mut wire);
+        while let Some(packet) = peer.receive(Time::ZERO) {
             if packet[0] >> 4 == 4 && packet[9] == 17 {
                 assert_eq!(packet[16..20], [255; 4]);
                 sources.push(packet[12..16].try_into().unwrap());

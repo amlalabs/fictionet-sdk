@@ -9,7 +9,8 @@ use std::collections::VecDeque;
 use std::mem::MaybeUninit;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
@@ -21,7 +22,6 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{Algorithm, State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
     Error, Limits, Net, OwnedNet, Secrets, SocketError, TcpListener, TcpStream, UdpMetadata,
     UdpSocket,
@@ -43,12 +43,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -105,7 +105,7 @@ fn full_net(heap: &Ledger, sockets: usize) -> OwnedNet<&Ledger> {
         .tcp_capacity(sockets)
         .udp_capacity(sockets)
         .allocator(heap)
-        .build(&mut pipes().0, Instant::ZERO)
+        .build(&mut pipes().0, Time::ZERO)
         .unwrap();
     heap.keep_tables();
     net.set_ip_addrs(&[address(1)]).unwrap();
@@ -132,8 +132,8 @@ fn world() -> (FullNet, Pipe, FullNet, Pipe) {
 }
 
 /// Polls both at `ms` until the link is empty.
-fn settle(a: &mut FullNet, da: &mut Pipe, b: &mut FullNet, db: &mut Pipe, ms: i64) {
-    let now = Instant::from_millis(ms);
+fn settle(a: &mut FullNet, da: &mut Pipe, b: &mut FullNet, db: &mut Pipe, ms: u64) {
+    let now = Time::from_millis(ms);
     for _ in 0..64 {
         a.poll(now, da);
         b.poll(now, db);
@@ -272,8 +272,8 @@ fn a_connection_through_every_tcp_call() {
             TcpOptions::new().nagle(false),
         )
         .unwrap();
-    assert!(a.poll_at(Instant::ZERO).is_some(), "the SYN is owed");
-    assert_eq!(a.poll_delay(Instant::ZERO), Some(Duration::ZERO));
+    assert!(a.poll_at(Time::ZERO).is_some(), "the SYN is owed");
+    assert_eq!(a.poll_delay(Time::ZERO), Some(Duration::ZERO));
     // Before the handshake a receive waits. RFC 9293 section 3.10.3,
     // SYN-SENT: "Queue for processing after entering ESTABLISHED state."
     assert_eq!(a.tcp(&client).status().unwrap().state, State::SynSent);
@@ -667,7 +667,7 @@ fn timestamps_stay_as_the_handshake_agreed_them() {
     a.tcp_mut(&client).set_options(options).unwrap();
     assert!(a.tcp(&client).options().unwrap().get_timestamps());
     a.tcp_mut(&client).send(b"x").unwrap();
-    a.poll(Instant::from_millis(1), &mut da);
+    a.poll(Time::from_millis(1), &mut da);
     let data = da.tx.borrow_mut().pop_front().unwrap();
     assert_eq!((data.len(), data[20 + 12] >> 4), (41, 5));
 }
@@ -754,7 +754,7 @@ fn accept_waits_through_the_handshake_and_rearms_on_a_fresh_row() {
     let client = a
         .connect(server_end(80), LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    let now = Instant::from_millis(1);
+    let now = Time::from_millis(1);
     a.poll(now, &mut da); // SYN out
     b.poll(now, &mut db); // SYN in, SYN-ACK out: SYN-RECEIVED
     assert_eq!(b.accept(&mut listener), Ok(None), "SYN-RECEIVED");
@@ -799,7 +799,7 @@ fn a_reset_handshake_listens_again_on_the_same_row() {
     let client = a
         .connect(server_end(80), LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    let now = Instant::from_millis(1);
+    let now = Time::from_millis(1);
     a.poll(now, &mut da);
     b.poll(now, &mut db); // SYN-RECEIVED
     let free_before = tcp_free(&mut b);
@@ -974,7 +974,7 @@ fn ipv4_bootstrap_round_trip() {
     let (mut d, _) = pipes();
     // An ordinary network refuses, and gives the socket back.
     let mut plain = Net::builder(HardwareAddress::Ip, secrets(1))
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     let u = plain.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let Err(refused) = plain.start_bootstrap(u) else {
@@ -990,7 +990,7 @@ fn ipv4_bootstrap_round_trip() {
     let (mut d, mut peer) = pipes();
     let mut net = Net::builder(HardwareAddress::Ip, secrets(2))
         .acquiring()
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     let shared = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     assert_eq!(
@@ -1004,7 +1004,7 @@ fn ipv4_bootstrap_round_trip() {
         Some(())
     });
     assert_eq!(r, Ok(Some(())));
-    net.poll(Instant::ZERO, &mut d);
+    net.poll(Time::ZERO, &mut d);
     let frames: Vec<Vec<u8>> = d.tx.borrow_mut().drain(..).collect();
     assert_eq!(frames.len(), 2);
     for f in &frames {
@@ -1017,7 +1017,7 @@ fn ipv4_bootstrap_round_trip() {
     let udp = net.end_bootstrap(boot).unwrap();
     assert_eq!(net.udp(&udp).status().unwrap().endpoint.port, 68, "kept");
     net.close(udp).unwrap();
-    let _ = peer.receive(Instant::ZERO);
+    let _ = peer.receive(Time::ZERO);
 }
 
 #[test]
@@ -1027,14 +1027,14 @@ fn refusals_are_errors_that_print() {
     small.mtu = 60;
     assert_eq!(
         Net::builder(HardwareAddress::Ip, secrets(1))
-            .build(&mut small, Instant::ZERO)
+            .build(&mut small, Time::ZERO)
             .err(),
         Some(BuildError::Device)
     );
     assert!(matches!(
         Net::builder(HardwareAddress::Ip, secrets(1))
             .tcp_resets(0)
-            .build(&mut d, Instant::ZERO),
+            .build(&mut d, Time::ZERO),
         Err(BuildError::Layout(_))
     ));
     let mut n = net_with(&mut d, 1);
@@ -1069,7 +1069,7 @@ fn networks_on_declared_memory_use_it_again() {
         let (tcp, udp) = ([(1 + run, TCP)], [(run, UDP)]);
         let limits = Limits::new().tcp(&tcp).udp(&udp);
         let mut n = Net::builder_in(HardwareAddress::Ip, secrets(1), limits)
-            .build_in(&mut memory, &mut d, Instant::ZERO)
+            .build_in(&mut memory, &mut d, Time::ZERO)
             .unwrap();
         let l = n.listen(80, 1, TCP, TcpOptions::new()).unwrap();
         assert!(n.listener(&l).is_listening().unwrap());
@@ -1079,7 +1079,7 @@ fn networks_on_declared_memory_use_it_again() {
     match Net::builder_in(HardwareAddress::Ip, secrets(1), more).build_in(
         &mut memory,
         &mut d,
-        Instant::ZERO,
+        Time::ZERO,
     ) {
         Err(BuildError::TooSmall { needed }) => assert_eq!(needed, more.memory_bytes()),
         other => panic!("{:?}", other.err()),
@@ -1087,7 +1087,7 @@ fn networks_on_declared_memory_use_it_again() {
     let limits = Limits::new().udp(&[(1, UDP)]);
     let mut n = Net::builder_in(HardwareAddress::Ip, secrets(2), limits)
         .acquiring()
-        .build_in(&mut memory, &mut d, Instant::ZERO)
+        .build_in(&mut memory, &mut d, Time::ZERO)
         .unwrap();
     let u = n.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let boot = n.start_bootstrap(u).unwrap();
@@ -1101,9 +1101,9 @@ fn the_partial_polls() {
     let client = a
         .connect(server_end(80), LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    a.poll_egress(Instant::ZERO, &mut da);
+    a.poll_egress(Time::ZERO, &mut da);
     assert_eq!(da.tx.borrow().len(), 1, "the SYN, sent");
-    b.poll_ingress_single(Instant::ZERO, &mut db);
+    b.poll_ingress_single(Time::ZERO, &mut db);
     settle(&mut a, &mut da, &mut b, &mut db, 1);
     let server = b.accept(&mut listener).unwrap().expect("accepted");
     b.close(server).unwrap();
@@ -1183,8 +1183,8 @@ fn half_open(
     let client = a
         .connect(server_end(port), LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    a.poll(Instant::from_millis(1), da);
-    b.poll(Instant::from_millis(1), db);
+    a.poll(Time::from_millis(1), da);
+    b.poll(Time::from_millis(1), db);
     client
 }
 
@@ -1272,7 +1272,7 @@ fn the_builder_makes_each_kind_of_network() {
     // Not acquiring: no socket may bootstrap.
     let mut plain = Net::builder(HardwareAddress::Ip, secrets(1))
         .udp_capacity(1)
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     let u = plain.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let refused = plain.start_bootstrap(u).unwrap_err();
@@ -1284,7 +1284,7 @@ fn the_builder_makes_each_kind_of_network() {
     let mut acquiring = Net::builder(HardwareAddress::Ip, secrets(2))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     let u = acquiring.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let boot = acquiring.start_bootstrap(u).unwrap();
@@ -1313,13 +1313,13 @@ fn packet_bytes_takes_a_device_mtu_above_1500() {
     // By default a network sends packets of up to 1500 octets.
     let mut standard = Net::builder(HardwareAddress::Ip, secrets(1))
         .tcp_capacity(1)
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     standard.set_ip_addrs(&[address(1)]).unwrap();
     let mut jumbo = Net::builder(HardwareAddress::Ip, secrets(1))
         .tcp_capacity(1)
         .packet_bytes(9000)
-        .build(&mut d, Instant::ZERO)
+        .build(&mut d, Time::ZERO)
         .unwrap();
     jumbo.set_ip_addrs(&[address(1)]).unwrap();
     let (_, one) = standard.udp_max_sizes(local, remote, 0);

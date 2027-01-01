@@ -3,12 +3,12 @@
 //! call that opens it. An allocation that cannot be made is a refusal the caller
 //! can see, as Linux answers `ENOMEM` for a socket or buffer it cannot allocate.
 
+use fictionet_core::Time;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::{BindError, BuildError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Builder, Net};
 
 /// Places for TCP sockets, which have a layout and which no allocator has room
@@ -18,7 +18,7 @@ const PAST_MEMORY: usize = usize::MAX / 256;
 /// The answer of `builder` on a device of `mtu` octets.
 fn built(builder: Builder, medium: Medium, mtu: usize) -> Result<(), BuildError> {
     let mut device = Loopback::new(medium).with_mtu(mtu);
-    builder.build(&mut device, Instant::ZERO).map(|_| ())
+    builder.build(&mut device, Time::ZERO).map(|_| ())
 }
 
 fn builder(medium: Medium) -> Builder {
@@ -63,9 +63,7 @@ fn every_count_past_memory_is_refused() {
 #[test]
 fn a_socket_past_memory_is_refused() {
     let mut device = Loopback::new(Medium::Ip);
-    let mut net = builder(Medium::Ip)
-        .build(&mut device, Instant::ZERO)
-        .unwrap();
+    let mut net = builder(Medium::Ip).build(&mut device, Time::ZERO).unwrap();
     for huge in [usize::MAX, usize::MAX / 2, usize::MAX / 64] {
         let tcp = TcpBuffers::new();
         for buffers in [

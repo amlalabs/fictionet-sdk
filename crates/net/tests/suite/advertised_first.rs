@@ -3,14 +3,13 @@
 //! section 6.3.7). As in Linux (`ndisc_router_discovery`), only an
 //! advertisement that comes after a solicitation went ends them.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 
 /// Long enough for `MAX_RTR_SOLICITATIONS`, one each `RTR_SOLICITATION_INTERVAL`.
-const END: i64 = 35_000;
+const END: u64 = 35_000;
 const ROUTER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
 const NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 
@@ -47,12 +46,12 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.read = self.comes.take()?;
         Some(&self.read)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -72,12 +71,12 @@ impl Device for Port {
 /// The times at which a Router Solicitation went from a host whose IPv6
 /// address was set at time 0. It is polled at `polls` and then at the times it
 /// names; the advertisement is there at the poll of `advertised`.
-fn solicited(seed: u64, polls: &[i64], advertised: i64) -> Vec<i64> {
+fn solicited(seed: u64, polls: &[u64], advertised: u64) -> Vec<u64> {
     let mut port = Port::default();
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1]));
     let mut net = Net::builder(hardware, super::secrets_of(seed, 1))
         .tcp_capacity(1)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     let ours = Address::from(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(ours, 64).unwrap()]).unwrap();
@@ -88,13 +87,13 @@ fn solicited(seed: u64, polls: &[i64], advertised: i64) -> Vec<i64> {
         if now == advertised {
             port.comes = Some(advertisement());
         }
-        net.poll(Instant::from_millis(now), &mut port);
+        net.poll(Time::from_millis(now), &mut port);
         assert!(port.comes.is_none(), "the frame was read");
         times.extend(std::iter::repeat_n(now, port.solicitations));
         port.solicitations = 0;
         let named = net
-            .poll_at(Instant::from_millis(now))
-            .map_or(END, |t| (t.total_micros() + 999) / 1000);
+            .poll_at(Time::from_millis(now))
+            .map_or(END, |t| t.as_micros().div_ceil(1000));
         now = polls.next().unwrap_or(named);
     }
     times

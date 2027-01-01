@@ -3,8 +3,8 @@
 //! A reset owed before a cookie opens a connection of its pair leaves before
 //! anything that the connection sends.
 
+use fictionet_core::Time;
 use fictionet_net::TcpListener;
-use fictionet_net::time::Instant;
 
 use super::accept_wire::{ACK, RST, SYN};
 use super::cookie_type_of_service::{Host, PORT};
@@ -127,7 +127,7 @@ fn a_window_probe_opens_no_connection_before_the_reset_of_its_pair() {
             let (mut host, cookie, _free) = aborted(v6, others);
             host.answers(82, [1, cookie + 1], ACK);
             host.wire.room = usize::MAX;
-            host.net.poll(Instant::from_millis(6000), &mut host.wire);
+            host.net.poll(Time::from_millis(6000), &mut host.wire);
             let flags: Vec<u8> = host
                 .wire
                 .tx

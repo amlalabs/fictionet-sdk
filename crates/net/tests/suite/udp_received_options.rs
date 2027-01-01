@@ -2,12 +2,11 @@
 //! application layer" (RFC 1122 4.1.3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::UdpRecvError;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 use super::accept_wire::{Wire, sum};
@@ -71,7 +70,7 @@ fn host() -> (Wire, OwnedNet) {
     let mut wire = Wire::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(1)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Ipv4Address::from(HOST4).into(), 24).unwrap(),
@@ -95,7 +94,7 @@ fn the_options_of_the_oldest_datagram_reach_the_program() {
         packet4(&RECORD_ROUTE, b"route"),
         packet4(&[], b"plain"),
     ]);
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
 
     let mut out = [0; 16];
     for (options, data) in [
@@ -121,7 +120,7 @@ fn an_ipv6_datagram_with_an_extension_header_has_no_options() {
     let (mut wire, mut net) = host();
     let socket = net.bind_udp(PORT, UDP, UdpOptions::new()).unwrap();
     wire.rx.push(packet6(b"six"));
-    net.poll(Instant::ZERO, &mut wire);
+    net.poll(Time::ZERO, &mut wire);
     assert_eq!(net.udp(&socket).peek().unwrap().0, b"six");
     assert_eq!(net.udp(&socket).peek_options(), Ok(&[][..]));
 }

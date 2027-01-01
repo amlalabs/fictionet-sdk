@@ -15,7 +15,7 @@ fn drain(server: &mut Imap, bytes: &mut Vec<u8>) {
 fn exchange(server: &mut Imap, session: &mut Session, mail: &Webmail, line: &[u8]) -> Vec<u8> {
     server
         .take_below(
-            Time(1),
+            Time::from_micros(1),
             Read::Data {
                 span: Octets::new(line.to_vec()),
             },
@@ -25,7 +25,7 @@ fn exchange(server: &mut Imap, session: &mut Session, mail: &Webmail, line: &[u8
     drain(server, &mut output);
     while let Some(event) = server.give_above() {
         for command in session.answer(mail, server.enabled(), event) {
-            server.take_above(Time(1), command).unwrap();
+            server.take_above(Time::from_micros(1), command).unwrap();
             drain(server, &mut output);
         }
     }
@@ -38,7 +38,7 @@ fn connect(mail: &Webmail) -> (Imap, Session) {
 
 fn connect_as(mail: &Webmail, user: &str, password: &str) -> (Imap, Session) {
     let mut server = Imap::new(
-        Time(0),
+        Time::ZERO,
         Role::Server,
         Config {
             secure: true,

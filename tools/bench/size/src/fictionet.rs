@@ -2,11 +2,10 @@
 
 use core::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener, TcpStream, UdpSocket};
 
 use crate::{Card, MAC, Peaks, Receive, Run, Transmit};
@@ -64,7 +63,7 @@ impl<'a> Echo<'a> {
             Some(
                 memory.net.write(
                     Net::builder_in(hardware, secrets, MAX)
-                        .build_in(&mut memory.bytes, card, Instant::from_millis(ms))
+                        .build_in(&mut memory.bytes, card, Time::from_millis(ms))
                         .ok()?,
                 ),
             )
@@ -95,7 +94,7 @@ impl<'a> Echo<'a> {
     ) {
         let net = &mut *self.net;
         run.run(&mut peaks.poll, || {
-            net.poll(Instant::from_millis(ms), card);
+            net.poll(Time::from_millis(ms), card);
         });
         let mut chunk = [0; 256];
         if self.stream.is_none()

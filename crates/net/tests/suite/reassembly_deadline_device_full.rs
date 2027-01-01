@@ -5,11 +5,10 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet};
 
 struct Rng(u64);
@@ -37,12 +36,12 @@ struct Wire {
 }
 
 impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             self.refused.push(len);
             return None;
@@ -244,7 +243,7 @@ fn host_with(seed: u64, messages: usize) -> (Wire, OwnedNet) {
     .tcp_capacity(1)
     .udp_capacity(1)
     .icmp_messages(messages)
-    .build(&mut wire, Instant::ZERO)
+    .build(&mut wire, Time::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap(),
@@ -253,7 +252,7 @@ fn host_with(seed: u64, messages: usize) -> (Wire, OwnedNet) {
     .unwrap();
     // Duplicate address detection and the router solicitations are over.
     for second in 0..FIRST / 1000 {
-        net.poll(Instant::from_millis(second * 1000), &mut wire);
+        net.poll(Time::from_millis(second * 1000), &mut wire);
     }
     wire.wrote.clear();
     (wire, net)
@@ -286,7 +285,7 @@ fn echo_request(family: Family) -> Vec<u8> {
 }
 
 /// When the first fragment comes, in milliseconds.
-const FIRST: i64 = 20_000;
+const FIRST: u64 = 20_000;
 
 const fn time_exceeded(family: Family) -> &'static str {
     match family {
@@ -350,36 +349,36 @@ impl Shown {
 /// `poll_ingress_single`, which sends nothing, and a `poll_egress` with room follows.
 fn life(family: Family, seed: u64, late: i64, sending: Sending, room: usize) -> Shown {
     let (mut wire, mut net) = host(seed);
-    let timeout = net.reassembly_timeout().total_millis() as i64;
+    let timeout = net.reassembly_timeout().as_millis() as u64;
     let data: Vec<u8> = (0..40u8).map(|i| i ^ seed as u8).collect();
     let whole = udp(family, &data);
 
     wire.rx
         .push_back(first_fragment(family, 0x4000 | seed as u16, &whole[..24]));
-    net.poll(Instant::from_millis(FIRST), &mut wire);
+    net.poll(Time::from_millis(FIRST), &mut wire);
     assert!(wire.wrote.is_empty(), "{:?}", names(&wire.wrote));
 
-    let at = FIRST + timeout + late;
+    let at = (FIRST + timeout).saturating_add_signed(late);
     wire.rx.push_back(match family {
         Family::V4 => arp_request(),
         Family::V6 => solicitation(),
     });
-    let _ = net.poll_ingress_single(Instant::from_millis(at - 1), &mut wire);
+    let _ = net.poll_ingress_single(Time::from_millis(at - 1), &mut wire);
     assert!(wire.wrote.is_empty() && wire.refused.is_empty());
 
     wire.room = room;
     match sending {
-        Sending::Poll => net.poll(Instant::from_millis(at), &mut wire),
-        Sending::PollEgress => net.poll_egress(Instant::from_millis(at), &mut wire),
+        Sending::Poll => net.poll(Time::from_millis(at), &mut wire),
+        Sending::PollEgress => net.poll_egress(Time::from_millis(at), &mut wire),
     };
     wire.room = usize::MAX;
     let refused = core::mem::take(&mut wire.refused);
     let wrote = names(&core::mem::take(&mut wire.wrote));
 
     wire.rx.push_back(echo_request(family));
-    let _ = net.poll_ingress_single(Instant::from_millis(at), &mut wire);
+    let _ = net.poll_ingress_single(Time::from_millis(at), &mut wire);
     assert!(wire.wrote.is_empty() && wire.refused.is_empty());
-    net.poll_egress(Instant::from_millis(at), &mut wire);
+    net.poll_egress(Time::from_millis(at), &mut wire);
     Shown {
         family,
         refused,
@@ -520,15 +519,15 @@ fn an_echo_and_four_reassembly_timeouts_all_get_replies() {
         for id in 1..=4 {
             wire.rx.push_back(first_fragment(family, id, &whole[..24]));
         }
-        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.poll(Time::from_millis(FIRST), &mut wire);
         assert!(wire.wrote.is_empty());
 
-        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+        let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
         wire.rx.push_back(lookup(family));
-        net.poll(Instant::from_millis(deadline - 1), &mut wire);
+        net.poll(Time::from_millis(deadline - 1), &mut wire);
         wire.wrote.clear();
         wire.rx.push_back(echo_request(family));
-        net.poll(Instant::from_millis(deadline), &mut wire);
+        net.poll(Time::from_millis(deadline), &mut wire);
 
         assert!(wire.refused.is_empty());
         let sent = errors_and_replies(family, &wire.wrote);
@@ -549,19 +548,19 @@ fn reassembly_timeouts_with_every_place_taken_wait_for_room() {
         for id in 1..=4 {
             wire.rx.push_back(first_fragment(family, id, &whole[..24]));
         }
-        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.poll(Time::from_millis(FIRST), &mut wire);
 
-        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+        let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
         for _ in 0..places {
             wire.rx.push_back(echo_request(family));
         }
         for ms in [deadline - 1, deadline] {
-            net.poll(Instant::from_millis(ms), &mut wire);
+            net.poll(Time::from_millis(ms), &mut wire);
             let sent = errors_and_replies(family, &wire.wrote);
             assert_eq!(sent, (0, 0), "control: the replies wait");
         }
         wire.rx.push_back(lookup(family));
-        net.poll(Instant::from_millis(deadline + 1), &mut wire);
+        net.poll(Time::from_millis(deadline + 1), &mut wire);
 
         assert!(wire.refused.is_empty());
         let sent = errors_and_replies(family, &wire.wrote);
@@ -578,7 +577,7 @@ fn an_echo_and_the_reports_of_every_group_all_go_out() {
     for (family, places) in cases() {
         let (mut wire, mut net) = host_with(1, places);
         wire.rx.push_back(lookup(family));
-        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.poll(Time::from_millis(FIRST), &mut wire);
         wire.wrote.clear();
 
         let groups = |from: u8| {
@@ -589,7 +588,7 @@ fn an_echo_and_the_reports_of_every_group_all_go_out() {
             net.join_multicast_group(addr).unwrap();
         }
         wire.rx.push_back(echo_request(family));
-        net.poll(Instant::from_millis(FIRST + 1), &mut wire);
+        net.poll(Time::from_millis(FIRST + 1), &mut wire);
         assert!(wire.refused.is_empty());
         let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
         let (_, replies) = errors_and_replies(family, &wire.wrote);
@@ -603,7 +602,7 @@ fn an_echo_and_the_reports_of_every_group_all_go_out() {
             net.join_multicast_group(addr).unwrap();
         }
         wire.rx.push_back(echo_request(family));
-        net.poll(Instant::from_millis(FIRST + 2), &mut wire);
+        net.poll(Time::from_millis(FIRST + 2), &mut wire);
         assert!(wire.refused.is_empty());
         let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
         let (_, replies) = errors_and_replies(family, &wire.wrote);
@@ -620,9 +619,9 @@ fn a_report_does_not_wait_for_a_silent_host() {
         for _ in 0..places {
             wire.rx.push_back(echo_request(family));
         }
-        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.poll(Time::from_millis(FIRST), &mut wire);
         net.join_multicast_group(group(family, 1)).unwrap();
-        net.poll(Instant::from_millis(FIRST + 1), &mut wire);
+        net.poll(Time::from_millis(FIRST + 1), &mut wire);
 
         assert!(wire.refused.is_empty());
         let (_, replies) = errors_and_replies(family, &wire.wrote);
@@ -667,25 +666,25 @@ fn an_error_inside_is_told_with_every_place_taken() {
         let socket = net
             .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
             .unwrap();
-        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
-        let late = Instant::from_millis(deadline);
+        let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
+        let late = Time::from_millis(deadline);
         for id in [1, 2] {
             let part = &udp(Family::V4, &[1; 40])[..24];
             wire.rx.push_back(first_fragment(Family::V4, id, part));
         }
-        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.poll(Time::from_millis(FIRST), &mut wire);
 
         let silent = (Address::V4(SILENT), 7);
         net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
         let mut ms = deadline - 4000;
         while net.udp_mut(&socket).take_error().unwrap().is_none() {
             assert!(ms < deadline, "the lookup of 10.0.0.9 ends");
-            net.poll(Instant::from_millis(ms), &mut wire);
+            net.poll(Time::from_millis(ms), &mut wire);
             ms += 100;
         }
 
         // The peer is known, and has a datagram of the host's.
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         wire.rx.extend([arp_request(), solicitation()]);
         net.poll(now, &mut wire);
         let peer = (Address::from(Ipv6Address::from(PEER6)), 7);
@@ -743,25 +742,25 @@ fn a_failed_lookup_is_told_once_the_device_takes_frames_again() {
     let socket = net
         .bind_udp(PORT, UdpBuffers::new(), UdpOptions::new())
         .unwrap();
-    let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+    let deadline = FIRST + net.reassembly_timeout().as_millis() as u64;
     let part = &udp(Family::V4, &[1; 40])[..24];
     wire.rx.push_back(first_fragment(Family::V4, 1, part));
-    net.poll(Instant::from_millis(FIRST), &mut wire);
+    net.poll(Time::from_millis(FIRST), &mut wire);
 
     let silent = (Address::V4(SILENT), 7);
     net.udp_mut(&socket).send_to(b"lost", silent).unwrap();
     wire.rx.extend([arp_request(), echo_from_silent()]);
     for before in [3400, 2300, 1200] {
-        net.poll(Instant::from_millis(deadline - before), &mut wire);
+        net.poll(Time::from_millis(deadline - before), &mut wire);
     }
 
     // The reply to 10.0.0.9 has three more behind it, and then a Time Exceeded.
     wire.wrote.clear();
     wire.room = 0;
     wire.rx.extend([(); 3].map(|()| echo_request(Family::V4)));
-    net.poll(Instant::from_millis(deadline - 300), &mut wire);
+    net.poll(Time::from_millis(deadline - 300), &mut wire);
     assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
-    let late = Instant::from_millis(deadline);
+    let late = Time::from_millis(deadline);
     net.poll(late, &mut wire);
     assert_eq!(
         net.udp_mut(&socket).take_error().unwrap(),

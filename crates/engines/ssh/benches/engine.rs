@@ -461,7 +461,7 @@ fn main() {
         .replies(64)
         .transport_messages(32)
         .outputs(32)
-        .build(Time(0))
+        .build(Time::ZERO)
         .expect("valid settings");
     let id = setup(&mut e);
     // The peer's window starts at 2^32 - 1 and it grants no more, so every

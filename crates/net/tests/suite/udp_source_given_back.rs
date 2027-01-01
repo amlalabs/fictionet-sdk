@@ -8,11 +8,10 @@
 //! (`sendmsg` from a held address), so it is never lost. IPv4 sends it here.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{SendRefusal, UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -26,11 +25,11 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.full {
             return None;
         }
@@ -66,9 +65,9 @@ fn hold(net: &mut OwnedNet, v6: bool, held: &[u8]) {
     net.set_ip_addrs(&cidrs).unwrap();
 }
 
-fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
+fn run(net: &mut OwnedNet, link: &mut Link, now: &mut u64, polls: usize) {
     for _ in 0..polls {
-        net.poll(Instant::from_millis(*now), link);
+        net.poll(Time::from_millis(*now), link);
         *now += 1;
     }
 }
@@ -104,7 +103,7 @@ fn datagrams(v6: bool, link: &mut Link) -> Vec<(Address, Vec<u8>)> {
 fn host(link: &mut Link) -> OwnedNet {
     Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(2)
-        .build(link, Instant::ZERO)
+        .build(link, Time::ZERO)
         .unwrap()
 }
 
@@ -183,10 +182,10 @@ fn one_poll(
     net.set_ip_addrs(&held()).unwrap();
     // The IPv6 address is the host's once its uniqueness test has ended.
     for ms in (0..5000).step_by(10) {
-        net.poll(Instant::from_millis(ms), &mut link);
+        net.poll(Time::from_millis(ms), &mut link);
     }
     link.sent.clear();
-    let now = Instant::from_millis(5000);
+    let now = Time::from_millis(5000);
     let socket = net.bind_udp(1000, UDP, UdpOptions::new()).unwrap();
     for &(v6, last, data) in queued {
         let to = Endpoint::new(address(v6, 9), 2000);

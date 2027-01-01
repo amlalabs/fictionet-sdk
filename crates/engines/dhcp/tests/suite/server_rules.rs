@@ -8,12 +8,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use fictionet_core::{Address, Cidr, Time};
+use fictionet_engine_dhcp::LeaseTime;
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, BindingError, BuildError, Builder, ClassParamRow, ClientParamRow,
     Declined, KeyKind, LeaseState, Limits, Link, Memory, Offer, Outcome, Owned, ParamRow, Place,
     Pool, PoolError, PoolRow, REPLY_BYTES_MAX, Server, SubnetParamRow,
 };
-use fictionet_engine_dhcp::{LIMIT, LeaseTime};
 use fictionet_proto_dhcp::dhcp;
 
 const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
@@ -71,7 +71,7 @@ fn config_of(leases: usize, pools: &[Pool]) -> Builder<'_> {
 }
 
 fn server(settings: Builder<'_>) -> Server<Owned> {
-    settings.build(Time(0)).expect("sound settings")
+    settings.build(Time::ZERO).expect("sound settings")
 }
 
 /// One client's message: its identity, its fields and its options.
@@ -297,7 +297,9 @@ fn a_decline_names_only_the_clients_own_address() {
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(decline(&mut s, 2, 0x200, a), Got::Silent);
     assert!(s.declined().is_empty());
-    assert!(s.tick(100_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 100_000
+    )));
     assert_eq!(renew(&mut s, 1, 0x101, a), Got::Ack(a));
     // The owner's own DHCPDECLINE marks it (section 4.3.3).
     assert_eq!(decline(&mut s, 1, 0x102, a), Got::Declined(a));
@@ -317,7 +319,9 @@ fn never_used_addresses_go_before_expired_ones() {
     let pools = [pool(FIRST, LAST, Authority::Extends)];
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
-    assert!(s.tick(3_700_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 3_700_000
+    )));
     let Got::Offer(b) = discover(&mut s, 2, 0x200) else {
         panic!("no offer")
     };
@@ -332,7 +336,9 @@ fn a_released_address_is_kept_for_its_client() {
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
-    assert!(s.tick(61_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 61_000
+    )));
     let Got::Offer(b) = discover(&mut s, 2, 0x200) else {
         panic!("no offer")
     };
@@ -388,7 +394,9 @@ fn an_expired_address_is_reused_when_no_other_is_free() {
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     let b = dora(&mut s, 2, 0x200);
-    assert!(s.tick(3_700_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 3_700_000
+    )));
     assert_eq!(dora(&mut s, 3, 0x300), a.min(b));
 }
 
@@ -412,7 +420,7 @@ fn a_pool_may_not_lease_the_servers_own_address() {
     let pools = [pool(SERVER, LAST, Authority::Extends)];
     let error = PoolError::LeasesServerAddress { pool: 0 };
     assert_eq!(
-        config(&pools).build(Time(0)).err(),
+        config(&pools).build(Time::ZERO).err(),
         Some(BuildError::Pool { pool: 0, error })
     );
 }
@@ -553,11 +561,15 @@ fn a_second_discover_keeps_the_lease_expiry() {
     let mut s = server(config(&pools));
     dora(&mut s, 1, 0x100);
     let before = s.bindings()[0].expires_s;
-    assert!(s.tick(1_000_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 1_000_000
+    )));
     let Got::Offer(a) = discover(&mut s, 1, 0x101) else {
         panic!("no offer")
     };
-    assert!(s.tick(50_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 50_000
+    )));
     assert_eq!(select(&mut s, 1, 0x101, a), Got::Ack(a));
     assert_eq!(s.bindings()[0].expires_s, before);
 }
@@ -578,9 +590,13 @@ fn a_client_that_starts_over_gets_the_address_it_is_offered() {
     shorter.lease = Some(83);
     assert_eq!(send(&mut s, &shorter), Got::Offer(FIRST));
     assert_eq!(select(&mut s, 1, 0x102, FIRST), Got::Ack(FIRST));
-    assert!(s.tick(22_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 22_000
+    )));
     assert_eq!(discover(&mut s, 1, 0x103), Got::Offer(FIRST));
-    assert!(s.tick(1_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 1_000
+    )));
     assert_eq!(select(&mut s, 1, 0x103, FIRST), Got::Ack(FIRST));
 }
 
@@ -614,11 +630,11 @@ fn a_store_with_one_address_leased_twice_is_refused() {
     let twice = [restored(1, FIRST), restored(2, FIRST)];
     let error = BindingError::SameAddress { row: 0 };
     assert_eq!(
-        config(&pools).bindings(&twice).build(Time(0)).err(),
+        config(&pools).bindings(&twice).build(Time::ZERO).err(),
         Some(BuildError::Binding { row: 1, error })
     );
     let apart = [restored(1, FIRST), restored(2, FIRST + 1)];
-    assert!(config(&pools).bindings(&apart).build(Time(0)).is_ok());
+    assert!(config(&pools).bindings(&apart).build(Time::ZERO).is_ok());
 }
 
 #[test]
@@ -630,7 +646,9 @@ fn init_reboot_for_another_clients_lease_gets_a_nak() {
     let pools = [pool(FIRST, LAST, Authority::Extends)];
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
-    assert!(s.tick(3_700_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 3_700_000
+    )));
     let mut d = msg(1, 2, 0x200);
     d.requested = Some(a);
     assert_eq!(send(&mut s, &d), Got::Offer(a));
@@ -651,7 +669,9 @@ fn init_reboot_on_a_deferring_pool() {
     assert_eq!(reboot(&mut s, 1, 0x102, a + 1), Got::Nak);
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
-    assert!(s.tick(3_700_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 3_700_000
+    )));
     assert_eq!(reboot(&mut s, 1, 0x101, a + 3), Got::Silent);
     assert_eq!(reboot(&mut s, 1, 0x102, a), Got::Silent);
 }
@@ -664,7 +684,9 @@ fn init_reboot_does_not_extend_a_lease_without_authority() {
     let mut s = server(config(&pools));
     let a = dora(&mut s, 1, 0x100);
     let expiry = s.bindings()[0].expires_s;
-    assert!(s.tick(3_000_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 3_000_000
+    )));
     assert_eq!(reboot(&mut s, 1, 0x101, a), Got::Ack(a));
     assert_eq!(s.bindings()[0].expires_s, expiry);
 }
@@ -682,7 +704,9 @@ fn a_live_binding_outside_the_pool_is_acknowledged() {
     assert_eq!(select(&mut s, 1, 0x100, outside), Got::Ack(outside));
     // Once its lease is over, the address is not the client's: an
     // INIT-REBOOT for it gets a DHCPNAK.
-    assert!(s.tick(10_000_000));
+    assert!(s.step(fictionet_core::Time::from_millis(
+        s.now().as_millis() + 10_000_000
+    )));
     assert_eq!(reboot(&mut s, 1, 0x101, outside), Got::Nak);
 }
 
@@ -950,7 +974,9 @@ fn a_discover_does_not_walk_the_pool() {
         class_parameters: vec![ClassParamRow::EMPTY; l.class_parameters],
         subnet_parameters: vec![SubnetParamRow::EMPTY; l.subnet_parameters],
     };
-    let mut s = settings.build_in(Time(0), arenas).expect("sound settings");
+    let mut s = settings
+        .build_in(Time::ZERO, arenas)
+        .expect("sound settings");
     for n in 0..NEW {
         binding_borrows.set((0, 0));
         place_borrows.set((0, 0));
@@ -996,36 +1022,37 @@ fn a_fork_keeps_an_outstanding_offer() {
 #[test]
 fn the_clock_is_the_time_the_program_gives() {
     let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = config(&pools).build(Time(5_000)).expect("sound settings");
-    let mut now = 5_000;
+    let mut now = Time::from_millis(5_000);
+    let mut s = config(&pools).build(now).expect("sound settings");
     for (client, passed) in (1..).zip([0, 1, 999, 1_000, 61_000, 3_700_000, 1 << 40]) {
-        assert!(s.tick(passed));
-        now += passed;
-        assert_eq!(s.now_ms(), now);
+        now = now + Duration::from_millis(passed);
+        assert!(s.step(now));
+        assert_eq!(s.now(), now);
         dora(&mut s, client % 3, u32::from(client));
         assert_eq!(
             s.receive(&[], Ipv4Addr::from_bits(SERVER), &mut []),
             Outcome::Refused
         );
-        assert_eq!(s.now_ms(), now);
+        assert_eq!(s.now(), now);
     }
     // A copy has the time of the original, and each goes on by itself.
     let held = s.clone();
     let mut copy = s.clone();
-    assert!(copy.tick(7));
-    assert_eq!(copy.now_ms(), now + 7);
-    assert_eq!(s.now_ms(), now);
-    // A tick past the limit changes nothing. One up to it is taken.
-    for passed in [LIMIT - now + 1, u64::MAX] {
-        assert!(!s.tick(passed));
-        assert_eq!(s.now_ms(), now);
+    let later = now + Duration::from_millis(7);
+    assert!(copy.step(later));
+    assert_eq!(copy.now(), later);
+    assert_eq!(s.now(), now);
+    // An earlier time changes nothing. The same one and the last are taken.
+    for before in [Time::ZERO, Time::from_micros(now.as_micros() - 1)] {
+        assert!(!s.step(before));
+        assert_eq!(s.now(), now);
         assert_eq!(
             format!("{:?}", s.bindings()),
             format!("{:?}", held.bindings())
         );
     }
-    assert!(s.tick(LIMIT - now));
-    assert_eq!(s.now_ms(), LIMIT);
-    assert!(!s.tick(1));
-    assert!(s.tick(0));
+    assert!(s.step(now));
+    assert!(s.step(Time::LAST));
+    assert_eq!(s.now().as_millis(), Time::LAST.as_millis());
+    assert!(!s.step(now));
 }

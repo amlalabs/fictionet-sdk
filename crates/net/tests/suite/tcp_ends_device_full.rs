@@ -5,13 +5,13 @@
 
 use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
 use super::allocator::{FullNet, build_full};
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, TcpStream, UdpMetadata};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -24,7 +24,7 @@ const PEER: [u8; 4] = [10, 0, 0, 9];
 /// An address on the link that answers no ARP request.
 const SILENT: [u8; 4] = [10, 0, 0, 99];
 /// Two maximum segment lifetimes (RFC 9293 3.4.2: "the MSL is taken to be 2 minutes").
-const TWO_MSL: i64 = 240_000;
+const TWO_MSL: u64 = 240_000;
 
 /// The frame the device refuses in the poll at which the connection is over.
 #[derive(Clone, Copy, Debug)]
@@ -133,8 +133,8 @@ impl Host {
         Self { net, wire }
     }
 
-    fn poll(&mut self, ms: i64) {
-        self.net.poll(Instant::from_millis(ms), &mut self.wire);
+    fn poll(&mut self, ms: u64) {
+        self.net.poll(Time::from_millis(ms), &mut self.wire);
     }
 
     fn arrives(&mut self, packet: &[u8]) {
@@ -257,7 +257,7 @@ fn life(
             11 + TWO_MSL + 2
         }
     };
-    let now = Instant::from_millis(at);
+    let now = Time::from_millis(at);
     // What the device refuses is owed before the sending poll.
     match refused {
         Refused::Link => host.wire.rx.push(arp(1)),
@@ -279,7 +279,7 @@ fn life(
     while !host.wire.rx.is_empty() {
         let _ = host
             .net
-            .poll_ingress_single(Instant::from_millis(at - 1), &mut host.wire);
+            .poll_ingress_single(Time::from_millis(at - 1), &mut host.wire);
     }
     assert!(host.wire.refused.is_empty());
     host.wire.tx.clear();
@@ -362,7 +362,7 @@ impl Lost {
         }
     }
 
-    fn poll(&mut self, ms: i64) {
+    fn poll(&mut self, ms: u64) {
         match self.front {
             None => {}
             Some(Refused::Link) => self.host.wire.rx.push(arp(1)),
@@ -382,7 +382,7 @@ impl Lost {
         self.host.wire.refused.clear();
         // The next poll asked for is no earlier one.
         if self.host.wire.room == 0 {
-            let now = Instant::from_millis(ms);
+            let now = Time::from_millis(ms);
             assert!(
                 self.host.net.poll_at(now).is_none_or(|at| at >= now),
                 "{ms}"
@@ -391,7 +391,7 @@ impl Lost {
     }
 
     /// When the connection ends, and what RECEIVE then says.
-    fn ends(&mut self) -> Option<(i64, Result<usize, RecvError>)> {
+    fn ends(&mut self) -> Option<(u64, Result<usize, RecvError>)> {
         for ms in (100..5_000_000).step_by(100) {
             self.poll(ms);
             if self.host.state(&self.stream) == State::Closed {
@@ -405,7 +405,7 @@ impl Lost {
     /// The device is full for `blocked` milliseconds and then has room: when the segment goes
     /// in the time after, the peer acknowledging the last one. The program polls every
     /// millisecond, or only when `poll_at` says.
-    fn goes_again(&mut self, blocked: i64, when_asked: bool) -> Vec<i64> {
+    fn goes_again(&mut self, blocked: u64, when_asked: bool) -> Vec<u64> {
         for ms in (100..blocked).step_by(100) {
             self.poll(ms);
         }
@@ -414,8 +414,8 @@ impl Lost {
         let mut ms = if when_asked { blocked - 100 } else { blocked };
         while ms < blocked + 200_000 && times.len() < 3 {
             if when_asked {
-                let asked = self.host.net.poll_at(Instant::from_millis(ms)).unwrap();
-                ms = asked.total_millis();
+                let asked = self.host.net.poll_at(Time::from_millis(ms)).unwrap();
+                ms = asked.as_millis();
             }
             self.host.poll(ms);
             if self.host.asked_for_peer() {
@@ -559,13 +559,11 @@ fn a_removed_time_wait_socket_frees_its_place_behind_a_refused_frame() {
     while !host.wire.rx.is_empty() {
         let _ = host
             .net
-            .poll_ingress_single(Instant::from_millis(at - 1), &mut host.wire);
+            .poll_ingress_single(Time::from_millis(at - 1), &mut host.wire);
     }
     host.wire.tx.clear();
     host.wire.room = 0;
-    let _ = host
-        .net
-        .poll_egress(Instant::from_millis(at), &mut host.wire);
+    let _ = host.net.poll_egress(Time::from_millis(at), &mut host.wire);
     assert!(!host.wire.refused.is_empty());
     // Two MSL ran out in `InterfaceOf::full`, so `finish_egress_poll` must have
     // swept the leaving row and freed its place.
@@ -597,8 +595,8 @@ fn first_syn_can_go_after_its_timer_backs_off() {
 
     let wake = |host: &mut Host, ms| {
         host.net
-            .poll_at(Instant::from_millis(ms))
-            .map(|at| at.total_millis())
+            .poll_at(Time::from_millis(ms))
+            .map(|at| at.as_millis())
     };
     host.poll(0);
     assert!(host.segments().is_empty());
@@ -635,7 +633,7 @@ enum First {
 
 /// When the connection whose segment is not answered ends, polled every 100 ms from 100 ms on. With `room` the
 /// segment goes and is lost.
-fn unanswered(first: First, medium: Medium, timeout: Option<Duration>, room: bool) -> Option<i64> {
+fn unanswered(first: First, medium: Medium, timeout: Option<Duration>, room: bool) -> Option<u64> {
     let mut host = Host::new(medium);
     let options = TcpOptions::new().timeout(timeout);
     let full = |host: &mut Host| host.wire.room = if room { usize::MAX } else { 0 };
@@ -679,7 +677,7 @@ fn unanswered(first: First, medium: Medium, timeout: Option<Duration>, room: boo
         match &stream {
             Some(stream) => host.state(stream) == State::Closed,
             // Nothing is due once the half-open connection is over.
-            None => host.net.poll_at(Instant::from_millis(ms)).is_none(),
+            None => host.net.poll_at(Time::from_millis(ms)).is_none(),
         }
     })
 }

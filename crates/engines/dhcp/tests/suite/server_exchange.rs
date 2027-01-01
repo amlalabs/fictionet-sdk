@@ -126,7 +126,10 @@ impl Wire {
     }
 
     fn at(settings: &server::Builder<'_>, now: u64) -> Self {
-        let server = settings.clone().build(Time(now)).expect("sound settings");
+        let server = settings
+            .clone()
+            .build(Time::from_millis(now))
+            .expect("sound settings");
         Wire {
             server,
             out: vec![0; REPLY_BYTES_MAX],
@@ -161,8 +164,10 @@ impl Wire {
 
     /// Both clocks to `moment`.
     fn to(&mut self, run: &mut Run, moment: u64) {
-        let elapsed = moment - self.server.now_ms();
-        assert!(self.server.tick(elapsed));
+        let elapsed = moment - self.server.now().as_millis();
+        assert!(self.server.step(fictionet_core::Time::from_millis(
+            self.server.now().as_millis() + elapsed
+        )));
         run.to(moment);
     }
 }
@@ -285,12 +290,12 @@ fn renewing_and_rebinding_extend_the_lease() {
     let (moment, outputs) = events.last().unwrap();
     let renew = only(outputs, SendType::Request);
     renew_shape(&renew, address, SERVER);
-    assert!(wire.server.tick(*moment - wire.server.now_ms()));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(*moment)));
     let renewed = wire.deliver(&run, &renew, SERVER, 0);
     let reply = wire.reply(renewed);
     assert_eq!(kind(&reply), dhcp::MessageType::Ack);
     assert_eq!(header(&reply).ciaddr, address.to_bits());
-    let now_s = wire.server.now_ms() / 1000;
+    let now_s = wire.server.now().as_millis() / 1000;
     assert_eq!(wire.server.bindings()[0].expires_s, Some(now_s + 3600));
     run.receive(reply);
     assert_eq!(run.c.phase(), Phase::Bound);
@@ -576,7 +581,9 @@ fn an_offered_address_is_held_for_its_client() {
     let ob = wire.exchange(&b, &db, SERVER, 0);
     assert_ne!(yiaddr(&oa), yiaddr(&ob));
     assert_eq!(wire.server.offers().len(), 2);
-    assert!(wire.server.tick(60_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 60_000
+    )));
     assert!(wire.server.offers().is_empty());
 }
 
@@ -704,7 +711,7 @@ fn vendor_information_rules() {
         code,
         value,
     };
-    let refused = |settings: server::Builder<'_>| settings.build(Time(0)).err();
+    let refused = |settings: server::Builder<'_>| settings.build(Time::ZERO).err();
     let with_class = |row: ClassParam<'_>, several: bool| {
         let classes = [row];
         refused(
@@ -802,7 +809,7 @@ fn restart_keeps_the_leases() {
     // A duplicate client in the stored rows is refused.
     let error = BindingError::SameClient { row: 0 };
     assert_eq!(
-        cfg.bindings(&[stored[0]; 2]).build(Time(0)).err(),
+        cfg.bindings(&[stored[0]; 2]).build(Time::ZERO).err(),
         Some(BuildError::Binding { row: 1, error })
     );
 }
@@ -810,7 +817,7 @@ fn restart_keeps_the_leases() {
 #[test]
 fn unsound_configurations_are_refused() {
     let good = pools();
-    let refused = |settings: server::Builder<'_>| settings.build(Time(0)).err();
+    let refused = |settings: server::Builder<'_>| settings.build(Time::ZERO).err();
     let make = |pools: &[Pool]| refused(config(pools));
     let wrong = |pool, error| Some(BuildError::Pool { pool, error });
     assert_eq!(make(&good), None);
@@ -879,9 +886,13 @@ fn probation_lets_a_declined_address_go() {
         wire.deliver(&run, &decline, SERVER, 0),
         Outcome::Declined { address: FIRST }
     );
-    assert!(wire.server.tick(599_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 599_000
+    )));
     assert_eq!(wire.server.declined().len(), 1);
-    assert!(wire.server.tick(1_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 1_000
+    )));
     assert!(wire.server.declined().is_empty());
 }
 
@@ -996,7 +1007,9 @@ fn retry_selection(lost_ack: bool, hold_ms: u64, new_xid: bool) {
     }
     let retry = only(&run.at(run.now() + 4000), SendType::Request);
     assert_eq!(retry.xid != first.xid, new_xid);
-    assert!(wire.server.tick(4000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 4000
+    )));
     let ack = wire.exchange(&run, &retry, SERVER, 0);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
     assert_eq!(header(&ack).xid, retry.xid);
@@ -1057,7 +1070,9 @@ fn selecting_requires_the_clients_offer_or_live_lease() {
     // held.
     let again = wire.exchange(&run, &request, SERVER, 0);
     assert_eq!(kind(&again), dhcp::MessageType::Ack);
-    assert!(wire.server.tick(60_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 60_000
+    )));
     assert!(wire.server.offers().is_empty());
     assert_eq!(
         kind(&wire.exchange(&run, &request, SERVER, 0)),
@@ -1071,7 +1086,9 @@ fn selecting_requires_the_clients_offer_or_live_lease() {
         kind(&wire.exchange(&run, &elsewhere, SERVER, 0)),
         dhcp::MessageType::Nak
     );
-    assert!(wire.server.tick(3_540_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 3_540_000
+    )));
     assert_eq!(
         kind(&wire.exchange(&run, &request, SERVER, 0)),
         dhcp::MessageType::Nak
@@ -1109,7 +1126,9 @@ fn selecting_retry_answers_the_latest_offer_even_when_an_older_xid_matches() {
     assert_eq!(reply_option(&latest, 43), Some(vec![2]));
     assert_ne!(first.xid, discover.xid);
     let retry = only(&current.at(current.now() + 4000), SendType::Request);
-    assert!(wire.server.tick(4000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 4000
+    )));
     assert_eq!(retry.xid, discover.xid);
     let ack = wire.exchange(&current, &retry, SERVER, 0);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
@@ -1148,7 +1167,9 @@ fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
         assert_eq!(kind(&latest), dhcp::MessageType::Offer);
         assert_eq!(yiaddr(&latest), address);
         assert_eq!(reply_option(&latest, 43), Some(vec![2]));
-        assert!(wire.server.tick(4000));
+        assert!(wire.server.step(fictionet_core::Time::from_millis(
+            wire.server.now().as_millis() + 4000
+        )));
         assert!(wire.server.offers().is_empty());
         let retry = only(&run.at(run.now() + 4000), SendType::Request);
         assert_eq!(retry.xid, header(&latest).xid);
@@ -1180,7 +1201,9 @@ fn an_expired_offer_cannot_restore_the_previous_vendor_parameters() {
     assert_eq!(reply_option(&latest, 43), Some(vec![2]));
     assert_eq!(select.xid, header(&latest).xid);
     assert_eq!(select.requested_ip, Some(address));
-    assert!(wire.server.tick(4000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 4000
+    )));
     assert!(wire.server.offers().is_empty());
 
     // The same client selects the offer it received. Option 60 is
@@ -1213,7 +1236,9 @@ fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
     assert_eq!(reply_option(&ack, 43), Some(vec![1]));
     // After the offer has gone, explicitly asking for the other class's
     // value still conflicts with the configuration of the live lease.
-    assert!(wire.server.tick(60_000));
+    assert!(wire.server.step(fictionet_core::Time::from_millis(
+        wire.server.now().as_millis() + 60_000
+    )));
     let changed = Run::new(
         config_for(HW)
             .vendor_class(b"v2")
@@ -1393,7 +1418,9 @@ fn every_pool_address_can_be_declined() {
                 wire.server.receive(&decline, own, &mut wire.out),
                 Outcome::Declined { address: a }
             );
-            assert!(wire.server.tick(60_000));
+            assert!(wire.server.step(fictionet_core::Time::from_millis(
+                wire.server.now().as_millis() + 60_000
+            )));
         }
     }
     assert_eq!(wire.server.declined().len(), 11 + 11);
@@ -1424,7 +1451,9 @@ fn every_pool_address_can_be_declined() {
         at_s: 0,
     }];
     let settings = cfg.bindings(&bindings).declined(&declined);
-    let mut server = settings.build(Time(5_000)).expect("sound settings");
+    let mut server = settings
+        .build(Time::from_millis(5_000))
+        .expect("sound settings");
     let mut out = vec![0; REPLY_BYTES_MAX];
     let sid = SERVER.octets();
     let decline = |n: u8, a: Ipv4Addr| {

@@ -4,13 +4,12 @@
 //! 1122 section 3.2.2.2) while its path still goes through the router that
 //! sent it and its gateway is on a connected network.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::UdpSocket;
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::socket::udp::UdpOptions;
-use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::held::{CHANGES, Change, apply, start};
@@ -223,7 +222,7 @@ fn a_redirect_stays_while_datagrams_go_elsewhere() {
 /// An on-link address no station answers for.
 const SILENT: u8 = 0xfc;
 /// Longer than a lookup of a station that never answers, in milliseconds.
-const LOOKUP: i64 = 5000;
+const LOOKUP: u64 = 5000;
 
 /// With `elsewhere`, another socket sends past `R1` while the lookup runs.
 fn redirect_ends_with_a_silent_router<
@@ -328,7 +327,7 @@ fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM:
     assert!(h.sent.iter().all(|s| s.protocol != TCP), "the SYN waits");
     let options = h.net.tcp(&c).options().unwrap().tos(0x20);
     h.net.tcp_mut(&c).set_options(options).unwrap();
-    let now = Instant::from_millis(h.now);
+    let now = Time::from_millis(h.now);
     assert_eq!(h.net.poll_at(now), Some(now));
     h.net.poll(now, &mut h.wire);
     let frame = h.wire.tx.borrow_mut().pop_front().expect("the SYN");
@@ -353,7 +352,7 @@ fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM
 ) {
     let mut routes = left.to_vec();
     routes.push(Route {
-        expires_at: Some(Instant::from_millis(5000)),
+        expires_at: Some(Time::from_millis(5000)),
         ..route(V4, R1)
     });
     h.addresses(&[cidr(V6, OWN), cidr(V4, OWN)]);

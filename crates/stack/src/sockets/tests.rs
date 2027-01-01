@@ -2,7 +2,7 @@
 //! removed socket's handle names nothing, a room ends with the poll
 //! after it for good, and a taken list of addresses brings what TCP owes.
 
-use fictionet_core::{Address, Cidr, DadSource, Endpoint, NdSource, PortSource};
+use fictionet_core::{Address, Cidr, DadSource, Endpoint, NdSource, PortSource, Time};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_ip::OwnedIp;
 use fictionet_layer_link::OwnedLink;
@@ -19,7 +19,6 @@ use super::{
 };
 use crate::device::{Device, DeviceCapabilities, Medium};
 use crate::iface::InterfaceOf;
-use crate::time::Instant;
 
 extern crate std;
 
@@ -189,11 +188,11 @@ impl Device for Wire {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, _: usize) -> Option<&mut [u8]> {
         None
     }
     fn send(&mut self) {}
@@ -214,7 +213,7 @@ fn interface(address: Address, prefix_len: u8) -> Iface {
         fictionet_core::Ipv4IdKey::new([4; 32]),
         1500,
         &mut Wire,
-        Instant::from_millis(7),
+        Time::from_millis(7),
     )
     .expect("the MTU fits");
     let own = Cidr::new(address, prefix_len).unwrap();
@@ -252,7 +251,7 @@ fn a_bind_reads_the_addresses_ip_holds() {
         address: Some(address),
         port: 53,
     };
-    iface.poll(Instant::from_millis(8), &mut Wire, &mut set);
+    iface.poll(Time::from_millis(8), &mut Wire, &mut set);
     assert!(iface.stack.holds_source(&address));
     iface.stack.ip.configure6(8, &[], 0);
     assert!(!iface.stack.holds_source(&address));
@@ -275,7 +274,7 @@ fn a_list_of_addresses_brings_the_report_of_a_close() {
         .tcp
         .connect(h, &mut iface, remote, ListenEndpoint::default());
     assert_eq!(dial, Ok(()));
-    iface.poll(Instant::from_millis(8), &mut Wire, &mut set);
+    iface.poll(Time::from_millis(8), &mut Wire, &mut set);
     assert_eq!(set.tcp.send_slice(h, b"text"), Ok(4));
     assert_eq!(set.tcp.close(h), Ok(()));
     assert!(!set.tcp.reported);
@@ -303,7 +302,7 @@ impl Device for NeighbourWire {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.incoming.as_deref()
     }
 
@@ -311,7 +310,7 @@ impl Device for NeighbourWire {
         self.incoming = None;
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame.resize(len, 0);
         Some(&mut self.frame)
     }
@@ -383,14 +382,14 @@ fn neighbour_answer(peer: u8) -> Vec<u8> {
 
 fn connect_next(
     iface: &mut Iface,
-    ms: i64,
+    ms: u64,
     wire: &mut NeighbourWire,
     sockets: &mut SocketSet<Rows<1>, UdpRows<0>>,
     socket: TcpHandle,
 ) {
     use super::State;
 
-    let now = Instant::from_millis(ms);
+    let now = Time::from_millis(ms);
     let start = wire.outgoing.len();
     wire.incoming = Some(peer_segment(3, 2, 200, 0));
     iface.poll(now, wire, sockets);
@@ -450,7 +449,7 @@ fn lookup_listener() -> (
         fictionet_core::Ipv4IdKey::new([4; 32]),
         1500,
         &mut wire,
-        Instant::from_millis(0),
+        Time::from_millis(0),
     )
     .unwrap();
     let own = Address::v6(LISTENER6);
@@ -462,7 +461,7 @@ fn lookup_listener() -> (
     };
     sockets.tcp_mut().listen(socket, local).unwrap();
     for ms in (0..5000).step_by(100) {
-        iface.poll(Instant::from_millis(ms), &mut wire, &mut sockets);
+        iface.poll(Time::from_millis(ms), &mut wire, &mut sockets);
     }
     assert_eq!(sockets.tcp().status(socket).unwrap().state, State::Listen);
     wire.outgoing.clear();
@@ -477,7 +476,7 @@ fn lookup_error_after_reset(
 
     let (mut iface, mut wire, mut sockets, socket) = lookup_listener();
     wire.incoming = Some(peer_segment(2, 2, 100, 0));
-    iface.poll(Instant::from_millis(5000), &mut wire, &mut sockets);
+    iface.poll(Time::from_millis(5000), &mut wire, &mut sockets);
     assert_eq!(
         sockets.tcp().status(socket).unwrap().state,
         State::SynReceived
@@ -487,18 +486,18 @@ fn lookup_error_after_reset(
 
     if case != LookupCase::StillWaiting {
         wire.incoming = Some(peer_segment(2, 4, 101, 0));
-        iface.poll(Instant::from_millis(5001), &mut wire, &mut sockets);
+        iface.poll(Time::from_millis(5001), &mut wire, &mut sockets);
         assert_eq!(sockets.tcp().status(socket).unwrap().state, State::Listen);
         assert_eq!(sockets.tcp_mut().take_icmp_error(socket), Ok(None));
     }
 
     for ms in [6000, 7000] {
-        iface.poll(Instant::from_millis(ms), &mut wire, &mut sockets);
+        iface.poll(Time::from_millis(ms), &mut wire, &mut sockets);
     }
     if case == LookupCase::PeerBeforeFailure {
         connect_next(&mut iface, 7500, &mut wire, &mut sockets, socket);
     }
-    iface.poll(Instant::from_millis(8000), &mut wire, &mut sockets);
+    iface.poll(Time::from_millis(8000), &mut wire, &mut sockets);
     let solicitations = wire.outgoing.iter().filter(|frame| {
         frame.len() >= 78
             && frame[20] == 58

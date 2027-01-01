@@ -7,8 +7,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ACK, Host, ISS, RST, SYN, Segment, peer, read};
+use fictionet_core::Time;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 
 const TCP: TcpBuffers = TcpBuffers::new();
 
@@ -16,9 +16,9 @@ const PORT: u16 = 8080;
 const TEXT: &[u8] = b"the start of the stream";
 
 /// The segments the host sends in a poll at `micros` that brings it `packet`.
-fn after(host: &mut Host, micros: i64, packet: Vec<u8>) -> Vec<Segment> {
+fn after(host: &mut Host, micros: u64, packet: Vec<u8>) -> Vec<Segment> {
     host.wire.rx.push(packet);
-    host.net.poll(Instant::from_micros(micros), &mut host.wire);
+    host.net.poll(Time::from_micros(micros), &mut host.wire);
     let sent = host.wire.tx.drain(..);
     sent.filter_map(|p| read(&p)).map(|(_, s)| s).collect()
 }
@@ -60,10 +60,10 @@ fn the_number_is_chosen_when_the_syn_is_taken() {
     let mut late = Host::new();
     let _listener = late.net.listen(PORT, 1, TCP, TcpOptions::new()).unwrap();
     late.wire.rx.push(syn);
-    let taken = Instant::from_micros(1_000);
+    let taken = Time::from_micros(1_000);
     late.net.poll_ingress_single(taken, &mut late.wire);
     assert!(late.wire.tx.is_empty());
-    late.net.poll(Instant::from_secs(1), &mut late.wire);
+    late.net.poll(Time::from_millis(1_000), &mut late.wire);
     let (_, answer) = read(&late.wire.tx[0]).unwrap();
     assert_eq!((answer.flags, answer.seq), (SYN | ACK, at_once.seq));
 }

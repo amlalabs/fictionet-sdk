@@ -32,8 +32,8 @@ use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, NO_CIDR4, NO_CIDR6, R
 use fictionet_layer_link::Medium as LinkMedium;
 
 use crate::tests::harness::fold;
-use crate::time::Duration;
 use crate::{HostStack, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing, address_count};
+use core::time::Duration;
 
 /// A small seeded generator (splitmix64), local to each run.
 pub struct Draw(pub u64);

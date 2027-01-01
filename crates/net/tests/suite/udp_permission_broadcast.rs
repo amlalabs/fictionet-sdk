@@ -5,13 +5,12 @@
 //! call.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::Loopback;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, UdpMetadata};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -22,7 +21,7 @@ fn a_send_from_the_unspecified_address_goes_to_the_broadcast_address_alone() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     let s = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
     let s = net.start_bootstrap(s).unwrap();

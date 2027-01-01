@@ -546,7 +546,7 @@ fn an_unaligned_network_is_refused_before_reading_it() {
 #[test]
 fn a_frame_too_long_for_a_slice_is_given_back_unread() {
     use std::ffi::c_void;
-    unsafe extern "C" fn receive(_: *mut c_void, _: i64, len: *mut usize) -> *const u8 {
+    unsafe extern "C" fn receive(_: *mut c_void, _: u64, len: *mut usize) -> *const u8 {
         // SAFETY: the call supplies a place for the length.
         unsafe { len.write(usize::MAX) };
         b"".as_ptr()

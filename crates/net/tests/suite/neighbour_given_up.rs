@@ -5,14 +5,13 @@
 //! to do at its own time.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -64,7 +63,7 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
         .neighbors(8)
         .tcp_capacity(8)
         .udp_capacity(20)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(link_local(1), 64).unwrap(),
@@ -83,13 +82,13 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
     }))
     .unwrap();
     for ms in (0..5000).step_by(10) {
-        net.poll(Instant::from_millis(ms), port);
+        net.poll(Time::from_millis(ms), port);
         frames(wire);
     }
     for router in ROUTERS {
         put(wire, &advertisement(router));
     }
-    net.poll(Instant::from_millis(5000), port);
+    net.poll(Time::from_millis(5000), port);
     frames(wire);
     net
 }
@@ -130,7 +129,7 @@ fn echo_request(from: Address, mac: u16) -> Vec<u8> {
 /// and the oldest lookup under way gives its own up. The poll leaves nothing
 /// to do at its own time.
 fn second_router_asked(net: &mut OwnedNet, port: &mut FixedPipe, wire: &mut FixedPipe, asks: Asks) {
-    let now = Instant::from_millis(5000);
+    let now = Time::from_millis(5000);
     let _ = send(net, behind(ROUTERS[0]));
     net.poll(now, port);
     let lookups = frames(wire).len();
@@ -215,7 +214,7 @@ fn octets(address: Address) -> [u8; 16] {
 fn a_datagram_waits_for_the_lookup_after_the_one_that_gave_its_place_up() {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
-    let now = Instant::from_millis(5000);
+    let now = Time::from_millis(5000);
     for host in 1..=8 {
         let _ = send(&mut net, silent(host));
         net.poll(now, &mut port);
@@ -246,7 +245,7 @@ fn a_datagram_waits_for_the_lookup_after_the_one_that_gave_its_place_up() {
     let mut at = now;
     let question = loop {
         at = net.poll_at(at).expect("a lookup runs");
-        assert!(at <= Instant::from_millis(6000), "silent until {at:?}");
+        assert!(at <= Time::from_millis(6000), "silent until {at:?}");
         net.poll(at, &mut port);
         let mut sent = frames(&mut wire).into_iter();
         if let Some(asked) = sent.find(|f| f.len() >= 78 && f[62..78] == octets(silent(0))) {
@@ -274,7 +273,7 @@ fn a_routers_lookup_takes_a_place_beside_a_full_arp_table() {
             let _ = send(&mut net, silent(host));
         }
         let _ = send(&mut net, behind(ROUTERS[0]));
-        let now = Instant::from_millis(5000);
+        let now = Time::from_millis(5000);
         net.poll(now, &mut port);
         let lookups = frames(&mut wire).len();
         assert_eq!(lookups, usize::from(arp) + 8, "control: one a place");
@@ -309,7 +308,7 @@ fn neighbour_advertisement(host: u16) -> Vec<u8> {
 fn a_late_answer_lets_the_next_echo_reply_to_a_host_that_lost_its_place_go() {
     let (mut port, mut wire) = FixedPipe::pair();
     let mut net = host(&mut port, &mut wire);
-    let now = Instant::from_millis(5000);
+    let now = Time::from_millis(5000);
     let known = 1..=SILENT;
     for host in known.clone() {
         let _ = send(&mut net, silent(host));
@@ -336,7 +335,7 @@ fn a_late_answer_lets_the_next_echo_reply_to_a_host_that_lost_its_place_go() {
         frames(&mut wire).is_empty(),
         "control: not asked for again yet"
     );
-    let late = Instant::from_millis(5200);
+    let late = Time::from_millis(5200);
     put(&mut wire, &neighbour_advertisement(0));
     net.poll(late, &mut port);
     // An Echo Reply (RFC 4443 section 4.2).

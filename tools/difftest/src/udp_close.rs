@@ -12,13 +12,13 @@ use std::collections::VecDeque;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
+use fictionet_core::Time;
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::TcpBuffers;
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant as Moment;
 use fictionet_net::{Error, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};
@@ -168,12 +168,12 @@ pub(crate) struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Moment) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Moment, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -193,14 +193,14 @@ impl Device for Port {
 struct Ours {
     net: OwnedNet,
     port: Port,
-    now_ms: i64,
+    now_ms: u64,
     second: UdpSocket,
 }
 
 /// Fictionet at `address` with the hardware address `mac`, past its
 /// duplicate address test: the network, its port, with no frame in it, and
 /// the time in milliseconds.
-pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
+pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, u64), Error> {
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
@@ -213,12 +213,12 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
     let mut net = Net::builder(HardwareAddress::Ethernet(EthernetAddress(mac)), secrets)
         .tcp_capacity(2)
         .udp_capacity(2)
-        .build(&mut port, Moment::ZERO)?;
+        .build(&mut port, Time::ZERO)?;
     let own = Cidr::new(address.into(), 24)?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
     while now_ms < 5000 {
-        net.poll(Moment::from_millis(now_ms), &mut port);
+        net.poll(Time::from_millis(now_ms), &mut port);
         now_ms += 10;
     }
     port.tx.clear();
@@ -251,7 +251,7 @@ impl Subject for Ours {
     fn collect(&mut self, ms: u64) -> Vec<Vec<u8>> {
         for _ in 0..ms {
             self.net
-                .poll(Moment::from_millis(self.now_ms), &mut self.port);
+                .poll(Time::from_millis(self.now_ms), &mut self.port);
             self.now_ms += 1;
         }
         std::mem::take(&mut self.port.tx)

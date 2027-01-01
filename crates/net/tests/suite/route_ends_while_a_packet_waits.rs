@@ -2,14 +2,13 @@
 //! route that is left is known, so the packet can go from then on, whatever the host does at that
 //! time: the host asks for a poll, and sends it then.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
 
 use super::no_neighbour_place_free::{frames, on_link, put};
@@ -23,7 +22,7 @@ const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 const US: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const GATEWAY: [u8; 6] = [2, 0, 0, 0, 0, 2];
 /// The first time at which the route is over.
-const END: i64 = 6000;
+const END: u64 = 6000;
 
 /// The packet that waits.
 #[derive(Clone, Copy, Debug)]
@@ -48,13 +47,13 @@ enum AtTheEnd {
 struct Full;
 
 impl Device for Full {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, _: usize) -> Option<&mut [u8]> {
         None
     }
 
@@ -87,7 +86,7 @@ fn far(v6: bool, net: u8) -> Address {
     }
 }
 
-fn route(v6: bool, net: Option<u8>, gateway: u8, ends: Option<Instant>) -> Route {
+fn route(v6: bool, net: Option<u8>, gateway: u8, ends: Option<Time>) -> Route {
     let to = far(v6, net.unwrap_or(0));
     let prefix = match (net, v6) {
         (None, _) => 0,
@@ -123,16 +122,16 @@ fn host(v6: bool, port: &mut FixedPipe, wire: &mut FixedPipe) -> (OwnedNet, UdpS
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .tcp_capacity(2)
         .udp_capacity(1)
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     let prefix = if v6 { 64 } else { 24 };
     net.set_ip_addrs(&[Cidr::new(on_link(v6, 1), prefix).unwrap()])
         .unwrap();
     net.set_routes(&[route(v6, None, 2, None)]).unwrap();
     for ms in (0..END - 1000).step_by(10) {
-        net.poll(Instant::from_millis(ms), port);
+        net.poll(Time::from_millis(ms), port);
     }
-    let now = Instant::from_millis(END - 1000);
+    let now = Time::from_millis(END - 1000);
     let socket = net
         .bind_udp(LocalPort::Any, UDP, UdpOptions::new())
         .unwrap();
@@ -163,14 +162,14 @@ fn connect(net: &mut OwnedNet, to: Address) -> TcpStream {
 }
 
 /// The time at which the packet goes.
-fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
+fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<u64> {
     let (mut port, mut wire) = FixedPipe::pair();
     let (mut net, socket) = host(v6, &mut port, &mut wire);
     let syn = matches!(program, AtTheEnd::PollsAFullDevice).then(|| connect(&mut net, far(v6, 8)));
-    net.poll(Instant::from_millis(END - 1000), &mut port);
+    net.poll(Time::from_millis(END - 1000), &mut port);
     assert_eq!(frames(&mut wire).len(), usize::from(syn.is_some()));
     // A better route by a gateway that does not answer.
-    let better = route(v6, Some(9), 3, Some(Instant::from_millis(END - 1)));
+    let better = route(v6, Some(9), 3, Some(Time::from_millis(END - 1)));
     net.set_routes(&[route(v6, None, 2, None), better]).unwrap();
     let to = far(v6, 9);
     // The handle keeps the connection open.
@@ -187,9 +186,9 @@ fn goes_at(v6: bool, waits: Waits, program: AtTheEnd) -> Option<i64> {
     } else {
         (30..32, &[10, 9][..])
     };
-    let mut due = Some(Instant::from_millis(END - 300));
+    let mut due = Some(Time::from_millis(END - 300));
     for ms in END - 300..END + 3000 {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         if ms == END {
             match program {
                 AtTheEnd::Polls => {}

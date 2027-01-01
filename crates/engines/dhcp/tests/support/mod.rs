@@ -64,14 +64,14 @@ impl Run {
     pub fn new(config: Builder<'static>, draw: Draw) -> Self {
         Run {
             c: config
-                .build(fictionet_core::Time(0))
+                .build(fictionet_core::Time::ZERO)
                 .expect("good settings"),
             draw,
         }
     }
 
     pub fn now(&self) -> u64 {
-        self.c.now().0
+        self.c.now().as_millis()
     }
 
     pub fn command(&mut self, command: Command<Buf>) {
@@ -100,7 +100,10 @@ impl Run {
     /// Advance the clock to `moment` (milliseconds on the client's clock).
     pub fn to(&mut self, moment: u64) {
         assert!(moment >= self.now());
-        assert!(self.c.step(fictionet_core::Time(moment), &self.draw));
+        assert!(
+            self.c
+                .step(fictionet_core::Time::from_millis(moment), &self.draw)
+        );
     }
 
     /// Advance to `moment` and take what is queued.
@@ -127,7 +130,11 @@ impl Run {
     pub fn discover(&mut self) -> Send {
         self.command(Command::Boot(None));
         let begun = self.now();
-        let wake = self.c.wake().map(|t| t.0).expect("the initial delay");
+        let wake = self
+            .c
+            .wake()
+            .map(|t| t.as_millis())
+            .expect("the initial delay");
         // RFC 2131 section 4.4.1: SHOULD wait between one and ten seconds.
         assert!((begun + 1000..=begun + 10_000).contains(&wake), "{wake}");
         assert!(sends(&self.at(wake - 1)).is_empty());
@@ -338,7 +345,7 @@ impl Run {
         stop: impl Fn(&[Output<Buf>]) -> bool,
     ) -> Vec<(u64, Vec<Output<Buf>>)> {
         let mut events = Vec::new();
-        while let Some(wake) = self.c.wake().map(|t| t.0) {
+        while let Some(wake) = self.c.wake().map(|t| t.as_millis()) {
             if wake > end {
                 break;
             }

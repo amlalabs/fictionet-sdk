@@ -3,11 +3,10 @@
 
 use std::net::Ipv4Addr;
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::error::{ConnectError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
 use super::allocator::{Ledger, builder};
@@ -22,7 +21,7 @@ const BLOCKS: usize = 5;
 fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger> {
     let mut net: Net<_, _, _, _> = builder()
         .allocator(ledger)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -30,9 +29,9 @@ fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger
 }
 
 /// Polls eight times at `ms`.
-fn settle(net: &mut OwnedNet<&Ledger>, device: &mut Loopback, ms: i64) {
+fn settle(net: &mut OwnedNet<&Ledger>, device: &mut Loopback, ms: u64) {
     for _ in 0..8 {
-        net.poll(Instant::from_millis(ms), device);
+        net.poll(Time::from_millis(ms), device);
     }
 }
 

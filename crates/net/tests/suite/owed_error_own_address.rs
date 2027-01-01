@@ -6,11 +6,10 @@
 
 use std::collections::VecDeque;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Route};
 
 use super::own_address::{HOST_MAC, Link, OWN4, frame_v4, own, udp_packet_v4};
@@ -22,13 +21,13 @@ const UDP_4_4096: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
 struct FullLink(Option<Vec<u8>>);
 
 impl Device for FullLink {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.0.as_deref()
     }
     fn release(&mut self) {
         self.0 = None;
     }
-    fn transmit(&mut self, _: Instant, _: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, _: usize) -> Option<&mut [u8]> {
         None
     }
     fn send(&mut self) {
@@ -56,7 +55,7 @@ fn an_owed_error_goes_to_the_host_once_it_holds_the_destination() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(2)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[held]).unwrap();
     net.set_routes(&[Route {
@@ -66,15 +65,15 @@ fn an_owed_error_goes_to_the_host_once_it_holds_the_destination() {
     }])
     .unwrap();
     let socket = net.bind_udp(5000, UDP_4_4096, UdpOptions::new()).unwrap();
-    net.poll(Instant::from_millis(1), &mut link);
+    net.poll(Time::from_millis(1), &mut link);
     link.0 = Some(datagram);
-    net.poll(Instant::from_millis(2), &mut link);
+    net.poll(Time::from_millis(2), &mut link);
     assert!(link.0.is_none(), "the datagram is taken");
     assert_eq!(net.udp_mut(&socket).take_error(), Ok(None));
 
     net.set_ip_addrs(&[held, far]).unwrap();
     net.set_routes(&[]).unwrap();
-    net.poll(Instant::from_millis(3), &mut link);
+    net.poll(Time::from_millis(3), &mut link);
     let error = net.udp_mut(&socket).take_error().unwrap();
     assert!(error.is_some(), "the Port Unreachable is dropped");
 }
@@ -98,7 +97,7 @@ fn an_error_for_the_host_behind_one_that_waits_is_due_until_it_is_delivered() {
             super::secrets_of(1, 1),
         )
         .udp_capacity(3)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
@@ -122,13 +121,13 @@ fn an_error_for_the_host_behind_one_that_waits_is_due_until_it_is_delivered() {
             let packet = udp_packet_v4(source, OWN4, 5000, 9999);
             frame_v4(Medium::Ethernet, packet)
         };
-        let start = Instant::from_millis(10);
+        let start = Time::from_millis(10);
         link.rx.push_back(to_no_socket([203, 0, 113, 9]));
         net.poll(start, &mut link);
         assert_eq!(link.sent.len(), 1, "the host asks for the router");
         assert!(net.poll_at(start) > Some(start));
 
-        let now = Instant::from_millis(11);
+        let now = Time::from_millis(11);
         for _ in 0..queued {
             net.udp_mut(&sender)
                 .send_to(b"hi", Endpoint::new(own(false), 4001))

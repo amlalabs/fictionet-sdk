@@ -9,13 +9,13 @@ use fictionet_engine_smtp::{
 };
 
 fn endpoint(role: Role, config: Config) -> Smtp {
-    Smtp::new(Time(0), role, config).unwrap()
+    Smtp::new(Time::ZERO, role, config).unwrap()
 }
 fn input(engine: &mut Smtp, data: &[u8]) {
     assert!(engine.room_below());
     engine
         .take_below(
-            Time(1),
+            Time::from_micros(1),
             Read::Data {
                 span: Octets::new(data.to_vec()),
             },
@@ -25,7 +25,7 @@ fn input(engine: &mut Smtp, data: &[u8]) {
 fn output(engine: &mut Smtp) -> Vec<u8> {
     let mut bytes = Vec::new();
     loop {
-        engine.step(Time(1));
+        engine.step(Time::from_micros(1));
         let Some(Write::Write { span }) = engine.give_below() else {
             break;
         };
@@ -35,7 +35,7 @@ fn output(engine: &mut Smtp) -> Vec<u8> {
 }
 fn respond(engine: &mut Smtp, cmd: Command) {
     assert!(engine.room_above());
-    assert!(engine.take_above(Time(1), cmd).is_ok());
+    assert!(engine.take_above(Time::from_micros(1), cmd).is_ok());
 }
 
 fn server(config: Config) -> Smtp {
@@ -151,7 +151,7 @@ fn credentials_require_permission_at_both_ends() {
     assert!(matches!(c.give_above(), Some(Event::Ready(_))));
     let cmd = Command::Authenticate(Mechanism::Plain, credentials(), String::new());
     assert!(matches!(
-        c.take_above(Time(1), cmd),
+        c.take_above(Time::from_micros(1), cmd),
         Err((Refusal::Policy, _))
     ));
     assert_eq!(output(&mut c), b"");
@@ -240,7 +240,7 @@ fn a_busy_answer_leaves_the_question_and_its_deadline_alone() {
         ..Config::default()
     });
     input(&mut session, b"MAIL FROM:<sam@example.com>\r\n");
-    let deadline = Time(11);
+    let deadline = Time::from_micros(11);
     assert_eq!(session.wake(), Some(deadline));
     let answer = Command::Decide(Decision::Accept);
     let (reason, answer) = session.take_above(deadline, answer).unwrap_err();
@@ -250,8 +250,10 @@ fn a_busy_answer_leaves_the_question_and_its_deadline_alone() {
     assert!(matches!(session.give_above(), Some(Event::Sender(m)) if m.from == "sam@example.com"));
 
     let mut expired = session.clone();
-    session.take_above(Time(2), (*answer).clone()).unwrap();
-    assert_eq!(session.wake(), Some(Time(12)));
+    session
+        .take_above(Time::from_micros(2), (*answer).clone())
+        .unwrap();
+    assert_eq!(session.wake(), Some(Time::from_micros(12)));
     assert!(output(&mut session).starts_with(b"250 "));
 
     assert!(expired.room_above());
@@ -277,10 +279,10 @@ fn deadlines_and_stream_backpressure() {
         ..Config::default()
     };
     let mut c = endpoint(Role::Client, config);
-    assert_eq!(c.wake(), Some(Time(10)));
+    assert_eq!(c.wake(), Some(Time::from_micros(10)));
     assert!(
         c.take_below(
-            Time(1),
+            Time::from_micros(1),
             Read::Data {
                 span: Octets::new(vec![0; 4])
             }
@@ -288,8 +290,8 @@ fn deadlines_and_stream_backpressure() {
         .is_err()
     );
     input(&mut c, b"220");
-    assert!(!c.step(Time(0)));
-    assert!(c.step(Time(10)));
+    assert!(!c.step(Time::ZERO));
+    assert!(c.step(Time::from_micros(10)));
     assert!(matches!(c.give_above(), Some(Event::Closed(End::Timeout))));
     assert_eq!(c.wake(), None);
 }
@@ -531,7 +533,7 @@ fn client_tls_example_renegotiates_extensions_and_forgets_early_replies() {
     assert!(matches!(c.give_above(), Some(Event::Ready(_))));
     assert!(matches!(
         c.take_above(
-            Time(1),
+            Time::from_micros(1),
             Command::Authenticate(Mechanism::Plain, credentials(), String::new())
         ),
         Err((Refusal::Policy, _))
@@ -647,7 +649,7 @@ fn local_delivery_example_keeps_completed_replies_on_eof() {
     );
     input(&mut c, b"250 OK\r\n");
     let mut lost = c.clone();
-    lost.take_below(Time(1), Read::Closed).unwrap();
+    lost.take_below(Time::from_micros(1), Read::Closed).unwrap();
     let Some(Event::Results(partial)) = lost.give_above() else {
         panic!()
     };

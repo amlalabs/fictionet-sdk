@@ -8,13 +8,12 @@
 //! `EINVAL` with `IPV6_PKTINFO`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{AddressRefused, UdpSendError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, UdpMetadata};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -31,11 +30,11 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -80,7 +79,7 @@ fn check_small_link<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     }
     if polled {
         for ms in 0..30 {
-            net.poll(Instant::from_millis(ms * 100), link);
+            net.poll(Time::from_millis(ms * 100), link);
         }
     }
 
@@ -165,7 +164,7 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                                 sent: Vec::new(),
                             };
                             let mut net = Net::builder(hardware, super::secrets_of(1, 1))
-                                .build(&mut link, Instant::ZERO)
+                                .build(&mut link, Time::ZERO)
                                 .unwrap();
                             check_small_link(
                                 &mut net,
@@ -185,7 +184,7 @@ fn a_udp_send_to_ipv6_on_a_link_below_1280_is_refused_at_the_call() {
                             let mut memory = super::memory::octets_for(&LIMITS);
                             let mut net =
                                 Net::builder_in(hardware, super::secrets_of(1, 1), LIMITS)
-                                    .build_in(&mut memory, &mut link, Instant::ZERO)
+                                    .build_in(&mut memory, &mut link, Time::ZERO)
                                     .unwrap();
                             check_small_link(
                                 &mut net,
@@ -219,7 +218,7 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
         sent: Vec::new(),
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(ours6, 64).unwrap()]).unwrap();
     let socket = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
@@ -228,6 +227,6 @@ fn a_udp_send_to_ipv6_on_a_1280_link_is_accepted() {
         net.udp_mut(&socket).send_to(&[7u8; 1233], peer6),
         Err(UdpSendError::TooLarge)
     );
-    net.poll(Instant::ZERO, &mut link);
+    net.poll(Time::ZERO, &mut link);
     assert_eq!(link.sent.len(), 1);
 }

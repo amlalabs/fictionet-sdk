@@ -5,11 +5,10 @@ use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Route;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_router::{LinkSecrets, Port, Router, Slot};
 
 fn main() {
@@ -50,7 +49,7 @@ impl Device for Feeder {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.remaining == 0 {
             None
         } else {
@@ -62,7 +61,7 @@ impl Device for Feeder {
         self.remaining -= 1;
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         Some(&mut self.tx_buf[..len])
     }
 
@@ -170,7 +169,7 @@ type BenchRouter = Router<[Port<Feeder>; 2], Vec<(usize, Route)>, Vec<Slot<1500>
 fn forward_batch(router: &mut BenchRouter, count: usize) -> u64 {
     let before = router.device_mut(1).unwrap().sent;
     router.device_mut(0).unwrap().remaining = count;
-    let now = Instant::ZERO;
+    let now = Time::ZERO;
     while router.device_mut(0).unwrap().remaining > 0 {
         router.poll(now);
     }
@@ -294,7 +293,7 @@ impl Device for SpreadFeeder {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.remaining == 0 {
             None
         } else {
@@ -311,7 +310,7 @@ impl Device for SpreadFeeder {
         }
     }
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         Some(&mut self.tx_buf[..len])
     }
 
@@ -337,7 +336,7 @@ type SpreadRouter = Router<[Port<SpreadFeeder>; 2], Vec<(usize, Route)>, Vec<Slo
 fn forward_spread_batch(router: &mut SpreadRouter, count: usize) -> u64 {
     let before = router.device_mut(1).unwrap().sent;
     router.device_mut(0).unwrap().remaining = count;
-    let now = Instant::ZERO;
+    let now = Time::ZERO;
     while router.device_mut(0).unwrap().remaining > 0 {
         router.poll(now);
     }

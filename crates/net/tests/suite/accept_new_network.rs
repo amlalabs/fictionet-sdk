@@ -5,13 +5,12 @@
 
 use std::collections::BTreeMap;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::BuildError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 
 const TCP: TcpBuffers = TcpBuffers::new();
@@ -40,11 +39,11 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -123,7 +122,7 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
         .tcp_resets(resets)
         .packet_bytes(packets)
         .icmp_messages(messages)
-        .build(&mut device, Instant::from_millis(now));
+        .build(&mut device, Time::from_millis(now));
     let mut hit = |arm| *arms.entry(arm).or_default() += 1;
     let mut net = match answer {
         Err(BuildError::Device) => {
@@ -172,12 +171,12 @@ fn one_network(rng: &mut Rng, arms: &mut BTreeMap<&'static str, u64>) {
     let _client = net
         .connect(there, LocalPort::Any, TCP, TcpOptions::new())
         .unwrap();
-    net.poll(Instant::from_millis(0), &mut device);
+    net.poll(Time::from_millis(0), &mut device);
     assert_eq!(device.sent.len(), 1, "the SYN");
     let again = net
-        .poll_at(Instant::from_millis(0))
+        .poll_at(Time::from_millis(0))
         .expect("the SYN's timer")
-        .total_millis();
+        .as_millis();
     assert!(
         (now + 1000..now + 1100).contains(&again),
         "a timer at {again} on a network made at {now}"

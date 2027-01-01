@@ -29,7 +29,7 @@ pub fn sent(e: &mut Engine) -> Option<Out> {
 pub fn flush(e: &mut Engine) -> Vec<Out> {
     let mut result = Vec::new();
     loop {
-        let ran = e.wake() == Some(Time(0)) && e.step(e.now());
+        let ran = e.wake() == Some(Time::ZERO) && e.step(e.now());
         while let Some(out) = sent(e) {
             result.push(out);
         }

@@ -5,12 +5,12 @@
 
 use core::net::Ipv6Addr;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::socket::udp::UdpOptions;
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, Route, TcpStream};
 
 use super::memory::{tcp_of, udp_of};
@@ -52,7 +52,7 @@ fn octets(address: Address) -> Vec<u8> {
 fn host(last: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
-        .build(port, Instant::ZERO)
+        .build(port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(on_link(false, last), 24).unwrap(),
@@ -70,7 +70,7 @@ struct Host {
     net: OwnedNet,
     port: FixedPipe,
     wire: FixedPipe,
-    now: Instant,
+    now: Time,
 }
 
 impl Host {
@@ -83,12 +83,12 @@ impl Host {
             net,
             port,
             wire,
-            now: Instant::ZERO,
+            now: Time::ZERO,
         };
-        while host.now < Instant::from_millis(20_000) {
+        while host.now < Time::from_millis(20_000) {
             host.net.poll(host.now, &mut host.port);
             drop(frames(&mut host.wire));
-            host.now += Duration::from_millis(100);
+            host.now = host.now + Duration::from_millis(100);
         }
         host.route_by(2);
         host
@@ -327,11 +327,11 @@ fn a_reset_that_comes_late_does_not_end_the_next_connection() {
         let old = one
             .connect(server, PORT, tcp_of(4096), TcpOptions::new())
             .unwrap();
-        let mut now = Instant::ZERO;
+        let mut now = Time::ZERO;
         for _ in 0..100 {
             one.poll(now, &mut port1);
             two.poll(now, &mut port2);
-            now += Duration::from_millis(10);
+            now = now + Duration::from_millis(10);
         }
         let kept = two.accept(&mut listener).unwrap().unwrap();
         one.abort(old).unwrap();
@@ -347,7 +347,7 @@ fn a_reset_that_comes_late_does_not_end_the_next_connection() {
                 put(&mut port1, &reset[0]);
             }
             two.poll(now, &mut port2);
-            now += Duration::from_millis(10);
+            now = now + Duration::from_millis(10);
         }
         let state = one.tcp(&new).status().unwrap().state;
         assert_eq!(state, State::Established, "late={late}");
@@ -457,7 +457,7 @@ fn a_reset_from_a_tentative_address_holds_back_none_from_another() {
     host.net.set_ip_addrs(&[cidr(1), cidr(7)]).unwrap();
     for _ in 0..50 {
         host.sends();
-        host.now += Duration::from_millis(100);
+        host.now = host.now + Duration::from_millis(100);
     }
     let dial = |host: &mut Host, own| {
         let local = Endpoint::new(on_link(true, own), PORT);

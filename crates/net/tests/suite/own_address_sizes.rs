@@ -9,12 +9,11 @@ use super::own_address::{
     HOST_MAC, Link, OWN4, OWN6, PEER6, fold, frame_v4, frame_v6, own, router_advertisement_eth,
     sum, v4_packet, v6_packet,
 };
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Route};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(20_000);
@@ -34,7 +33,7 @@ fn host(packet_bytes: usize) -> (OwnedNet, Link) {
     )
     .udp_capacity(2)
     .packet_bytes(packet_bytes)
-    .build(&mut link, Instant::ZERO)
+    .build(&mut link, Time::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(own(false), 24).unwrap(),
@@ -42,7 +41,7 @@ fn host(packet_bytes: usize) -> (OwnedNet, Link) {
     ])
     .unwrap();
     for ms in 0..3_000 {
-        net.poll(Instant::from_millis(ms), &mut link);
+        net.poll(Time::from_millis(ms), &mut link);
     }
     (net, link)
 }
@@ -65,7 +64,7 @@ fn takes_at_most(net: &mut OwnedNet, link: &mut Link, mode: DfMode, v6: bool, mo
         net.udp_mut(&from).send_to(&data, (own(v6), 4001)),
         Err(UdpSendError::TooLarge)
     );
-    net.poll(Instant::from_millis(4_000), link);
+    net.poll(Time::from_millis(4_000), link);
     assert_eq!(net.udp_mut(&from).take_error(), Ok(None));
     let mut got = vec![0; most + 1];
     let (len, _) = net.udp_mut(&to).recv_from(&mut got).unwrap();
@@ -92,7 +91,7 @@ fn a_datagram_to_an_own_address_is_as_long_as_the_host_receives() {
 fn an_mtu_from_a_router_bounds_no_datagram_to_an_own_address() {
     let (mut net, mut link) = host(1_500);
     link.rx.push_back(router_advertisement_eth(64, 1280));
-    net.poll(Instant::from_millis(3_500), &mut link);
+    net.poll(Time::from_millis(3_500), &mut link);
     for mode in [DfMode::Want, DfMode::Do, DfMode::Dont] {
         takes_at_most(&mut net, &mut link, mode, true, 1_472);
     }
@@ -121,7 +120,7 @@ fn a_path_estimate_bounds_no_datagram_to_an_own_address() {
         Medium::Ethernet,
         v6_packet(PEER6, OWN6, 58, &told, Some(2)),
     ));
-    net.poll(Instant::from_millis(3_500), &mut link);
+    net.poll(Time::from_millis(3_500), &mut link);
     net.close(socket).unwrap();
     for v6 in [false, true] {
         for mode in [DfMode::Want, DfMode::Do, DfMode::Dont] {
@@ -184,13 +183,13 @@ fn a_route_that_ended_no_longer_says_whether_a_datagram_stays_inside() {
             };
             net.set_any_ip(true);
             net.set_routes(&[
-                route(long, first, Some(Instant::from_millis(3_500))),
+                route(long, first, Some(Time::from_millis(3_500))),
                 route(short, then, None),
             ])
             .unwrap();
-            net.poll(Instant::from_millis(3_400), &mut link);
+            net.poll(Time::from_millis(3_400), &mut link);
             let socket = net.bind_udp(4000, UDP, UdpOptions::new()).unwrap();
-            net.poll_ingress_single(Instant::from_millis(3_600), &mut link);
+            net.poll_ingress_single(Time::from_millis(3_600), &mut link);
             let sent = net.udp_mut(&socket).send_to(&[0; 3_000], (far(0), 9));
             let want = if stays {
                 Ok(())

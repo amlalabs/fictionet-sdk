@@ -1,10 +1,9 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
 use fictionet_net::{PollIngressSingleResult, PollResult};
 
@@ -61,7 +60,7 @@ struct Link {
     wire: FixedPipe,
     /// One socket for each neighbour, so none waits for another.
     sockets: Vec<UdpSocket>,
-    now: i64,
+    now: u64,
 }
 
 impl Link {
@@ -77,7 +76,7 @@ impl Link {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .neighbors(places)
             .udp_capacity(16)
-            .build(&mut port, Instant::ZERO)
+            .build(&mut port, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap(),
@@ -100,9 +99,9 @@ impl Link {
     }
 
     /// Polls at `ms` and answers what went to the neighbours.
-    fn poll(&mut self, ms: i64) -> Vec<Sent> {
+    fn poll(&mut self, ms: u64) -> Vec<Sent> {
         self.now = ms;
-        self.net.poll(Instant::from_millis(ms), &mut self.port);
+        self.net.poll(Time::from_millis(ms), &mut self.port);
         frames(&mut self.wire)
             .iter()
             .filter_map(|frame| read(frame))
@@ -139,7 +138,7 @@ impl Link {
     }
 
     /// Looks `host` up at `ms`, a datagram for it waiting.
-    fn meet(&mut self, ms: i64, host: u8) {
+    fn meet(&mut self, ms: u64, host: u8) {
         self.poll(ms);
         assert_eq!(self.send(host), [Sent::Lookup(host)], "at {ms}");
         assert_eq!(self.answer(host), [Sent::Datagram(host)], "at {ms}");
@@ -148,7 +147,7 @@ impl Link {
     /// Meets the hosts of `order`, 100 ms apart, from 5 s on.
     fn meet_all(&mut self, order: &[u8]) {
         for (n, host) in order.iter().enumerate() {
-            self.meet(5000 + 100 * n as i64, *host);
+            self.meet(5000 + 100 * n as u64, *host);
         }
     }
 
@@ -197,8 +196,8 @@ fn a_stale_neighbour_sent_to_is_probed_five_seconds_later() {
     assert_eq!(link.send(11), [Sent::Datagram(11)]);
     let probe = link.now + 5000;
     assert_eq!(
-        link.net.poll_at(Instant::from_millis(link.now)),
-        Some(Instant::from_millis(probe))
+        link.net.poll_at(Time::from_millis(link.now)),
+        Some(Time::from_millis(probe))
     );
     assert_eq!(link.poll(probe - 1), []);
     assert_eq!(link.poll(probe), [Sent::Probe(11)]);
@@ -263,17 +262,17 @@ fn an_echo_reply_to_a_ninth_neighbour_waits_for_a_place() {
     put(&mut link.wire, &frame);
     for ms in [5000, 6000, 7000] {
         assert!(!link.poll(ms).contains(&Sent::Lookup(19)), "at {ms}");
-        let next = link.net.poll_at(Instant::from_millis(ms));
-        assert_eq!(next, Some(Instant::from_millis(ms + 1000)), "at {ms}");
+        let next = link.net.poll_at(Time::from_millis(ms));
+        assert_eq!(next, Some(Time::from_millis(ms + 1000)), "at {ms}");
 
-        let now = Instant::from_micros(ms * 1000 + 237);
+        let now = Time::from_micros(ms * 1000 + 237);
         let wake = link.net.poll_at(now);
         assert!(
-            wake.is_some_and(|at| at < Instant::from_millis(ms + 1001)),
+            wake.is_some_and(|at| at < Time::from_millis(ms + 1001)),
             "{now:?}: {wake:?}"
         );
 
-        let before = Instant::from_micros((ms + 1000) * 1000 - 1);
+        let before = Time::from_micros((ms + 1000) * 1000 - 1);
         link.net.poll(before, &mut link.port);
         assert!(
             !frames(&mut link.wire)
@@ -304,11 +303,11 @@ fn replacing_the_only_address_drops_the_waiting_echo_reply() {
         .unwrap();
     let _ = link
         .net
-        .poll_ingress_single(Instant::from_millis(6000), &mut super::NoFrames);
+        .poll_ingress_single(Time::from_millis(6000), &mut super::NoFrames);
     assert_eq!(link.poll(6001), [Sent::Lookup(2)]);
     assert_eq!(
-        link.net.poll_at(Instant::from_millis(6001)),
-        Some(Instant::from_millis(7001))
+        link.net.poll_at(Time::from_millis(6001)),
+        Some(Time::from_millis(7001))
     );
     for ms in [7000, 7001, 8001, 9001] {
         assert!(!link.poll(ms).contains(&Sent::Lookup(19)), "at {ms}");
@@ -513,7 +512,7 @@ fn a_datagram_behind_one_that_lost_its_source_goes_before_its_neighbour_does() {
         link.poll(ms);
     }
     for (n, host) in [14, 11, 12, 13, 15, 16, 17, 18].into_iter().enumerate() {
-        link.meet(7000 + 100 * n as i64, host);
+        link.meet(7000 + 100 * n as u64, host);
     }
     link.queue(12);
     let lost = UdpMetadata::new(
@@ -562,7 +561,7 @@ fn nine_lookups_take_the_eight_places_of_known_neighbours_in_one_poll() {
 fn a_lookup_put_off_for_an_echo_reply_is_no_change_of_a_socket() {
     let mut link = Link::new();
     link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
-    let now = Instant::from_millis(6000);
+    let now = Time::from_millis(6000);
     link.net.poll(now, &mut link.port);
     let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
     let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
@@ -654,10 +653,10 @@ fn a_neighbour_that_lost_its_place_twice_is_not_asked_again_within_a_second() {
 fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
     let mut link = Link::new();
     for host in 0..16 {
-        link.meet(5000 + 20 * i64::from(host), 11 + host);
+        link.meet(5000 + 20 * u64::from(host), 11 + host);
     }
     for host in 0..20 {
-        link.poll(5310 + 10 * i64::from(host));
+        link.poll(5310 + 10 * u64::from(host));
         assert_eq!(link.send(27 + host), []);
         assert_eq!(link.answer(27 + host), [Sent::Datagram(27 + host)]);
     }
@@ -669,7 +668,7 @@ fn a_new_neighbour_waits_for_no_time_at_which_none_was_asked_for() {
 
 /// Withdraws our address at `gone` and sets it again at `back`, polling every
 /// 10 ms until it is assigned, and answers what was looked up in between.
-fn readdress(link: &mut Link, gone: i64, back: i64) -> Vec<Sent> {
+fn readdress(link: &mut Link, gone: u64, back: u64) -> Vec<Sent> {
     let ours = Cidr::new(Address::from(core::net::Ipv6Addr::from(address(1))), 64).unwrap();
     let mut went = vec![];
     for ms in (gone..back).step_by(10) {
@@ -688,7 +687,7 @@ fn readdress(link: &mut Link, gone: i64, back: i64) -> Vec<Sent> {
 }
 
 /// Polls every 10 ms for five seconds and answers when `host` was looked up.
-fn lookups(link: &mut Link, host: u8) -> Vec<i64> {
+fn lookups(link: &mut Link, host: u8) -> Vec<u64> {
     let mut at = vec![];
     for ms in (link.now..link.now + 5000).step_by(10) {
         if link.poll(ms).contains(&Sent::Lookup(host)) {
@@ -739,8 +738,8 @@ fn a_lookup_ends_when_the_last_address_is_gone() {
     link.net.set_ip_addrs(&[]).unwrap();
     assert_eq!(link.poll(5730), []);
     let mut woken = vec![];
-    while let Some(at) = link.net.poll_at(Instant::from_millis(link.now)) {
-        let at = at.total_millis();
+    while let Some(at) = link.net.poll_at(Time::from_millis(link.now)) {
+        let at = at.as_millis();
         assert!(at > link.now, "at {} poll_at names {at}", link.now);
         woken.push(at);
         assert!(woken.len() < 50, "{woken:?}");

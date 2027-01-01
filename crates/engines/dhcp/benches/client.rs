@@ -128,7 +128,10 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
         ),
         Answer::Consumed
     );
-    assert!(c.step(fictionet_core::Time(c.now().0 + 10_000), e));
+    assert!(c.step(
+        fictionet_core::Time::from_millis(c.now().as_millis() + 10_000),
+        e
+    ));
     drain(c, e);
     assert!(c.take_below(c.now(), e, offer.clone()).is_ok());
     drain(c, e);
@@ -214,7 +217,7 @@ fn renew_typical(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let mut c = config()
-        .build(fictionet_core::Time(0))
+        .build(fictionet_core::Time::ZERO)
         .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
@@ -230,7 +233,7 @@ fn renew_large(bencher: Bencher) {
     let ack = large_ack(XID, 1400);
     assert_eq!(ack.payload().0.len(), 1400);
     let mut c = config_with(30)
-        .build(fictionet_core::Time(0))
+        .build(fictionet_core::Time::ZERO)
         .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
@@ -246,7 +249,7 @@ fn exchange_and_release(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let mut c = config()
-        .build(fictionet_core::Time(0))
+        .build(fictionet_core::Time::ZERO)
         .expect("the settings are good");
     Bench::new(bencher).case("typical").run(|| {
         exchange(&mut c, &e, &offer, &ack);
@@ -268,7 +271,7 @@ fn discard(bencher: Bencher) {
     let ack = server_message(5, XID);
     let other = server_message(5, XID ^ 1);
     let mut c = config()
-        .build(fictionet_core::Time(0))
+        .build(fictionet_core::Time::ZERO)
         .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     Bench::new(bencher)

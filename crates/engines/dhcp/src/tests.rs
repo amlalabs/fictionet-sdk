@@ -67,12 +67,14 @@ fn config() -> Builder<'static> {
 type C = Client<Buf, Owned>;
 
 fn client() -> C {
-    config().build(Time(0)).expect("the test settings are good")
+    config()
+        .build(Time::ZERO)
+        .expect("the test settings are good")
 }
 
 /// What `builder` refuses.
 fn refused(builder: Builder<'_>) -> BuildError {
-    match builder.build::<Buf>(Time(0)) {
+    match builder.build::<Buf>(Time::ZERO) {
         Ok(_) => panic!("a client was made"),
         Err(error) => error,
     }
@@ -102,7 +104,7 @@ fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
             value: Value::Flag(true),
         },
     ];
-    let c = config().defaults(&explicit).build(Time(0)).unwrap();
+    let c = config().defaults(&explicit).build(Time::ZERO).unwrap();
     let fallback = rows(&c, &explicit);
     let codes: Vec<u8> = fallback.iter().map(|p| p.code).collect();
     assert!(codes.starts_with(&[23, 19]));
@@ -126,7 +128,7 @@ fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
     let quiet = config()
         .defaults(&explicit)
         .host(quiet)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert!(
         rows(&quiet, &explicit)
@@ -225,7 +227,7 @@ fn bind(c: &mut C, e: &Mix, lease: u32) -> Vec<Output<Buf>> {
         c.take_above(e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), e));
     let discover = sends(&drain_all(c, e));
     assert_eq!(discover.len(), 1);
     assert_eq!(discover[0].kind, SendType::Discover);
@@ -288,13 +290,13 @@ fn renewal_rebinding_and_expiry_follow_the_lease() {
         panic!("bound without a lease")
     };
     let (t1, t2, ends) = (l.t1.unwrap(), l.t2.unwrap(), l.expires.unwrap());
-    assert!(c.step(Time(t1), &e));
+    assert!(c.step(Time::from_millis(t1), &e));
     let renew = sends(&drain_all(&mut c, &e));
     assert_eq!(c.phase(), Phase::Renewing);
     assert_eq!(renew.len(), 1);
     // RFC 2131 section 4.4.5: RENEWING is unicast to the server from the address.
     assert_eq!((renew[0].destination, renew[0].ciaddr), (SERVER, ADDRESS));
-    assert!(c.step(Time(t2), &e));
+    assert!(c.step(Time::from_millis(t2), &e));
     let rebind = sends(&drain_all(&mut c, &e));
     assert_eq!(c.phase(), Phase::Rebinding);
     assert!(
@@ -302,7 +304,7 @@ fn renewal_rebinding_and_expiry_follow_the_lease() {
             .iter()
             .all(|s| s.destination == Ipv4Addr::BROADCAST && s.link_broadcast)
     );
-    assert!(c.step(Time(ends), &e));
+    assert!(c.step(Time::from_millis(ends), &e));
     let last = drain_all(&mut c, &e);
     assert!(
         last.iter()
@@ -389,9 +391,9 @@ fn a_released_address_stays_until_its_release_is_drained() {
         c.take_above(&e, Application::Command(Command::Release)),
         Answer::Consumed
     );
-    assert!(c.step(Time(ends - 1), &e));
+    assert!(c.step(Time::from_millis(ends - 1), &e));
     assert_eq!(pair(c.addresses()), releasing);
-    assert!(c.step(Time(c.now().0 + 1), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 1), &e));
     assert_eq!(pair(c.addresses()), (None, None));
 }
 
@@ -418,7 +420,7 @@ fn replies_for_another_transaction_or_client_change_nothing() {
         c.take_above(&e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let xid = sends(&drain_all(&mut c, &e))[0].xid;
     let wrong_xid = message(2, xid ^ 1, &lease_options(60));
     assert!(c.take_below(c.now(), &e, wrong_xid).is_ok());
@@ -439,7 +441,7 @@ fn a_conflict_declines_and_waits_ten_seconds() {
         c.take_above(&e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let xid = sends(&drain_all(&mut c, &e))[0].xid;
     assert!(
         c.take_below(c.now(), &e, message(2, xid, &lease_options(600)))
@@ -474,7 +476,7 @@ fn a_nak_while_requesting_restarts_discovery() {
         c.take_above(&e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let xid = sends(&drain_all(&mut c, &e))[0].xid;
     assert!(
         c.take_below(c.now(), &e, message(2, xid, &lease_options(600)))
@@ -515,7 +517,7 @@ fn inform_before_discover_omits_lease_time_codes() {
     };
     assert_eq!(&joined[..k], &[1, 3, 6]);
     // An unanswered INFORM ends with defaults after a minute (RFC 2131 4.4.3).
-    assert!(c.step(Time(c.now().0 + 60_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 60_000), &e));
     let last = drain_all(&mut c, &e);
     assert!(last.iter().any(|o| matches!(
         o,
@@ -554,7 +556,10 @@ fn random_schedules_keep_the_bounds() {
                     let _ = c.take_above(&e, Application::Command(Command::Boot(None)));
                 }
                 1 | 2 => {
-                    assert!(c.step(Time(c.now().0 + mix(state) % 40_000), &e));
+                    assert!(c.step(
+                        Time::from_millis(c.now().as_millis() + mix(state) % 40_000),
+                        &e
+                    ));
                 }
                 3 => {
                     let kind = [2u8, 5, 6][(state / 9 % 3) as usize];
@@ -601,13 +606,13 @@ fn a_hardware_client_identifier_is_the_type_then_the_address() {
     let e = Mix(21);
     let mut c: C = config()
         .client_id(ClientId::Hardware)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     assert_eq!(
         c.take_above(&e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let discover = sends(&drain_all(&mut c, &e))[0];
     let mut out = [0u8; 576];
     let n = c.encode(&discover, &mut out).unwrap();
@@ -644,7 +649,7 @@ fn ack_with(c: &mut C, e: &Mix, options: &[(u8, Vec<u8>)]) -> Vec<Output<Buf>> {
         c.take_above(e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), e));
     let discover = sends(&drain_all(c, e));
     let xid = discover[0].xid;
     assert!(
@@ -770,7 +775,7 @@ fn a_zero_lease_expires_at_once_with_no_minimum() {
     let e = Mix(23);
     let mut c = config()
         .bound_lease_least(time::Duration::ZERO)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let out = ack_with(&mut c, &e, &timed_options(0, None, None));
     assert!(
@@ -806,7 +811,7 @@ fn discover(c: &mut C, e: &Mix) -> (u32, u64) {
         c.take_above(e, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(c.step(Time(c.now().0 + 10_000), e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), e));
     let sent = sends(&drain_all(c, e));
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].kind, SendType::Discover);
@@ -831,7 +836,7 @@ fn a_discover_with_a_new_xid_drops_the_earlier_offers() {
     let mut c = config()
         .collect_offers(time::Duration::from_mins(10))
         .new_identifier_on_retry(true)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
@@ -842,7 +847,7 @@ fn a_discover_with_a_new_xid_drops_the_earlier_offers() {
     let Some(at) = c.next_at else {
         panic!("a retransmission is scheduled")
     };
-    assert!(c.step(Time(at), &e));
+    assert!(c.step(Time::from_millis(at), &e));
     let again = sends(&drain_all(&mut c, &e));
     assert_eq!(again.len(), 1);
     assert_ne!(again[0].xid, xid);
@@ -859,7 +864,7 @@ fn unacceptable_offers_do_not_bring_the_retransmission_forward() {
     let mut c = config()
         .collect_offers(time::Duration::from_secs(1))
         .lease_least(LeaseTime::Ends(time::Duration::from_secs(100_000)))
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let (xid, _) = discover(&mut c, &e);
     let at = c.next_at;
@@ -867,7 +872,7 @@ fn unacceptable_offers_do_not_bring_the_retransmission_forward() {
         c.take_below(c.now(), &e, message(2, xid, &lease_options(600)))
             .is_ok()
     );
-    assert!(c.step(Time(c.now().0 + 1000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 1000), &e));
     assert!(sends(&drain_all(&mut c, &e)).is_empty());
     assert_eq!(c.phase(), Phase::Selecting);
     assert_eq!(c.next_at, at);
@@ -884,7 +889,7 @@ fn a_bound_client_past_t2_renews_before_it_rebinds() {
     let Some(t2) = c.lease.as_ref().and_then(|l| l.t2) else {
         panic!("bound without T2")
     };
-    assert!(c.step(Time(t2), &e));
+    assert!(c.step(Time::from_millis(t2), &e));
     let sent = sends(&drain_all(&mut c, &e));
     assert_eq!(sent.len(), 2);
     assert_eq!((sent[0].destination, sent[0].ciaddr), (SERVER, ADDRESS));
@@ -913,7 +918,7 @@ fn a_refused_address_is_not_rebooted_later() {
     assert!(c.take_below(c.now(), &e, nak).is_ok());
     assert_eq!(c.phase(), Phase::Init);
     let other = Ipv4Addr::new(192, 0, 2, 11);
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let xid = sends(&drain_all(&mut c, &e))[0].xid;
     assert!(
         c.take_below(c.now(), &e, lease_message(2, xid, other.to_bits(), 3600))
@@ -951,7 +956,7 @@ fn a_restart_draws_a_new_initial_xid() {
     let e = Mix(43);
     let mut c = config()
         .sequential_identifiers(true)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
@@ -962,7 +967,7 @@ fn a_restart_draws_a_new_initial_xid() {
     let nak = message(6, xid, &[(54, SERVER.octets().to_vec())]);
     assert!(c.take_below(c.now(), &e, nak).is_ok());
     assert_eq!(c.phase(), Phase::Init);
-    assert!(c.step(Time(c.now().0 + 10_000), &e));
+    assert!(c.step(Time::from_millis(c.now().as_millis() + 10_000), &e));
     let again = sends(&drain_all(&mut c, &e));
     assert_eq!(again[0].kind, SendType::Discover);
     assert_ne!(again[0].xid, xid.wrapping_add(1));
@@ -1062,7 +1067,7 @@ fn a_request_gives_up_only_after_a_broadcast() {
     let mut c = config()
         .known_server(SERVER)
         .request_attempts(1)
-        .build(Time(0))
+        .build(Time::ZERO)
         .unwrap();
     let (xid, _) = discover(&mut c, &e);
     assert!(
@@ -1074,7 +1079,7 @@ fn a_request_gives_up_only_after_a_broadcast() {
     let Some(at) = c.next_at else {
         panic!("a retransmission is scheduled")
     };
-    assert!(c.step(Time(at), &e));
+    assert!(c.step(Time::from_millis(at), &e));
     let again = sends(&drain_all(&mut c, &e));
     assert_eq!(again.len(), 1);
     assert_eq!(again[0].destination, Ipv4Addr::BROADCAST);
@@ -1126,7 +1131,7 @@ fn an_inform_gives_up_at_a_retransmission_moment() {
             assert!(c.step(w, &e));
             drain_all(&mut c, &e);
             if c.phase() == Phase::Informed {
-                assert!(due.is_some_and(|d| d <= c.now().0), "seed {seed}");
+                assert!(due.is_some_and(|d| d <= c.now().as_millis()), "seed {seed}");
             }
         }
     }
@@ -1141,7 +1146,10 @@ fn a_fork_keeps_the_pending_address_check() {
         original.take_above(&entropy, Application::Command(Command::Boot(None))),
         Answer::Consumed
     );
-    assert!(original.step(Time(original.now().0 + 10_000), &entropy));
+    assert!(original.step(
+        Time::from_millis(original.now().as_millis() + 10_000),
+        &entropy
+    ));
     let discover = sends(&drain_all(&mut original, &entropy));
     let xid = discover[0].xid;
     assert!(

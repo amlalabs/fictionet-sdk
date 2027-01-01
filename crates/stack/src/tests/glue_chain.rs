@@ -43,6 +43,7 @@ use crate::tests::worlds::{
     Copies, Counts, Reads, Shape, UDP_PORT, World, addresses, complete_short_eth, destinations,
     frame_kind, ipv4_header, routing, tcp, transport_reads, udp,
 };
+use core::time::Duration;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
 use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
@@ -53,7 +54,6 @@ use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip, OwnedIp};
 use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses, Udp};
-use fictionet_stack::time::Duration;
 use fictionet_stack::{HostStack, Routing};
 use std::alloc::Global;
 use std::boxed::Box;

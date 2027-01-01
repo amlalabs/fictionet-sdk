@@ -198,7 +198,7 @@ pub mod tests {
 
     pub fn client() -> C {
         config()
-            .build(fictionet_core::Time(0))
+            .build(fictionet_core::Time::ZERO)
             .expect("good settings")
     }
 
@@ -220,7 +220,7 @@ pub mod tests {
 
     pub fn bound(c: &mut C) -> Lease<Buf> {
         let request = requesting(c);
-        let origin = c.now().0;
+        let origin = c.now().as_millis();
         receive(c, ack(request.xid, ADDRESS));
         let outputs = finish(c, ADDRESS);
         let configuration = outputs
@@ -275,7 +275,7 @@ pub mod tests {
         // Which acceptable offer wins is explicitly client policy.
         let mut c: C = config()
             .collect_offers(std::time::Duration::from_secs(1))
-            .build(fictionet_core::Time(0))
+            .build(fictionet_core::Time::ZERO)
             .unwrap();
         let discover = start(&mut c);
         receive(&mut c, captured_offer(discover.xid, false));
@@ -292,7 +292,10 @@ pub mod tests {
         );
         other[245..249].copy_from_slice(&other_server.octets());
         receive(&mut c, other);
-        assert!(c.step(fictionet_core::Time(c.now().0 + 1000), &Fixed));
+        assert!(c.step(
+            fictionet_core::Time::from_millis(c.now().as_millis() + 1000),
+            &Fixed
+        ));
         let request = one_send(&drain(&mut c), SendType::Request);
         let address = request.requested_ip.unwrap();
         let selected = request.server_id.unwrap();
@@ -356,9 +359,9 @@ pub mod tests {
         let mut c = client();
         let lease = bound(&mut c);
         let (t1, t2, end) = (lease.t1.unwrap(), lease.t2.unwrap(), lease.expires.unwrap());
-        assert!(c.now().0 < t1 && t1 < t2 && t2 < end);
-        assert_eq!(c.wake(), Some(fictionet_core::Time(t1)));
-        assert!(c.step(fictionet_core::Time(t1), &Fixed));
+        assert!(c.now().as_millis() < t1 && t1 < t2 && t2 < end);
+        assert_eq!(c.wake(), Some(fictionet_core::Time::from_millis(t1)));
+        assert!(c.step(fictionet_core::Time::from_millis(t1), &Fixed));
         assert_eq!(c.phase(), Phase::Renewing);
         let renewal = one_send(&drain(&mut c), SendType::Request);
         assert_eq!(renewal.destination, SERVER);
@@ -366,7 +369,7 @@ pub mod tests {
         assert_eq!(renewal.ciaddr, ADDRESS);
         assert_eq!(renewal.server_id, None);
         assert_eq!(renewal.requested_ip, None);
-        assert!(c.step(fictionet_core::Time(t2), &Fixed));
+        assert!(c.step(fictionet_core::Time::from_millis(t2), &Fixed));
         assert_eq!(c.phase(), Phase::Rebinding);
         let rebind = one_send(&drain(&mut c), SendType::Request);
         assert_eq!(rebind.destination, Ipv4Addr::BROADCAST);
@@ -374,7 +377,7 @@ pub mod tests {
         assert_eq!(rebind.ciaddr, ADDRESS);
         assert_eq!(rebind.server_id, None);
         assert_eq!(rebind.requested_ip, None);
-        assert!(c.step(fictionet_core::Time(end), &Fixed));
+        assert!(c.step(fictionet_core::Time::from_millis(end), &Fixed));
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         assert!(
@@ -389,13 +392,13 @@ pub mod tests {
         // RFC 2131 section 4.4.5.
         let mut c = client();
         let lease = bound(&mut c);
-        assert!(c.step(fictionet_core::Time(lease.t1.unwrap()), &Fixed));
+        assert!(c.step(fictionet_core::Time::from_millis(lease.t1.unwrap()), &Fixed));
         let request = one_send(&drain(&mut c), SendType::Request);
-        let origin = c.now().0;
+        let origin = c.now().as_millis();
         receive(&mut c, ack(request.xid, ADDRESS));
         assert_eq!(c.phase(), Phase::Bound);
         assert_eq!(c.address(), Some(ADDRESS));
-        assert!(c.wake().unwrap().0 > origin);
+        assert!(c.wake().unwrap().as_millis() > origin);
         assert!(drain(&mut c).iter().any(
             |o| matches!(o, Output::Notice(Notice::Initialized(cfg)) if cfg.address == ADDRESS)
         ));
@@ -416,7 +419,7 @@ pub mod tests {
         assert_eq!(decline.ciaddr, Ipv4Addr::UNSPECIFIED);
         assert_eq!(c.address(), None);
         assert_eq!(c.phase(), Phase::Init);
-        assert!(c.wake().unwrap().0 >= c.now().0 + 10_000);
+        assert!(c.wake().unwrap().as_millis() >= c.now().as_millis() + 10_000);
     }
 
     pub fn reboot(c: &mut C, saved: Lease<Buf>) -> fictionet_engine_dhcp::Send {
@@ -520,7 +523,7 @@ pub mod tests {
                     value: Value::Addrs(&[Ipv4Addr::new(192, 168, 0, 2)]),
                 },
             ])
-            .build(fictionet_core::Time(0))
+            .build(fictionet_core::Time::ZERO)
             .unwrap();
         let discover = start(&mut c);
         for kind in [2, 5] {
@@ -543,7 +546,7 @@ pub mod tests {
         let id = [1, 2, 0, 0, 0, 0, 1];
         let mut c: C = config()
             .client_id(fictionet_engine_dhcp::ClientId::Hardware)
-            .build(fictionet_core::Time(0))
+            .build(fictionet_core::Time::ZERO)
             .unwrap();
         let discover = start(&mut c);
         receive(
@@ -575,7 +578,7 @@ pub mod tests {
             .client_id(fictionet_engine_dhcp::ClientId::Octets(&[
                 1, 2, 0, 0, 0, 0, 1,
             ]))
-            .build(fictionet_core::Time(0))
+            .build(fictionet_core::Time::ZERO)
             .unwrap();
         let discover = start(&mut c);
         receive(
@@ -617,7 +620,7 @@ pub mod tests {
         );
         finish(&mut c, ADDRESS);
         assert!(c.step(
-            fictionet_core::Time(c.now().0 + u64::from(u32::MAX) * 1000 + 1),
+            fictionet_core::Time::from_millis(c.now().as_millis() + u64::from(u32::MAX) * 1000 + 1),
             &Fixed
         ));
         assert_eq!(c.phase(), Phase::Bound);

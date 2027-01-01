@@ -7,7 +7,6 @@ use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Secrets};
 use fictionet_web::{
     Bytes, Client, Limits, Origin, Outgoing, Response, Scheme, Server, Shared, Turn, Visit,
@@ -38,7 +37,7 @@ impl Device for Port {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.incoming.front().map(Vec::as_slice)
     }
 
@@ -46,7 +45,7 @@ impl Device for Port {
         self.incoming.pop_front();
     }
 
-    fn transmit(&mut self, _: Instant, length: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, length: usize) -> Option<&mut [u8]> {
         self.packet.resize(length, 0);
         Some(&mut self.packet)
     }
@@ -74,7 +73,7 @@ fn host(ip: Address) -> Host {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(2)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(ip, 24).unwrap()]).unwrap();
     Host { net, port }
@@ -104,7 +103,7 @@ impl Pair {
             .unwrap();
         let stream = left.net.connect(TO, FROM, tcp, TcpOptions::new()).unwrap();
         let server = Server::http1(listener, Limits::default());
-        let client = Client::http1(Time(0), stream, ORIGIN, Limits::default()).unwrap();
+        let client = Client::http1(Time::ZERO, stream, ORIGIN, Limits::default()).unwrap();
         let mut start = Start::default();
         start.pictures.insert("kite.png".into(), picture.to_vec());
         let site = Reddit::new(start).unwrap();
@@ -132,14 +131,14 @@ impl Pair {
             body: Bytes::new(Shared::from(body)),
         };
         self.client
-            .take_above(Time(u64::from(self.ms) * 1000), request)
+            .take_above(Time::from_millis(u64::from(self.ms)), request)
             .unwrap();
     }
 
     fn step(&mut self) {
         self.ms += 1;
-        let at = Instant::from_millis(i64::from(self.ms));
-        let now = Time(u64::from(self.ms) * 1000);
+        let at = Time::from_millis(u64::from(self.ms));
+        let now = Time::from_millis(u64::from(self.ms));
         let Host { net: left, port: a } = &mut self.left;
         let Host {
             net: right,

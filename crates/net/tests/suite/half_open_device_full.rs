@@ -5,12 +5,12 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{ISS, SYN, Wire, sum};
-use fictionet_core::{Address, Cidr};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Net;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 
@@ -37,12 +37,12 @@ fn syn() -> Vec<u8> {
 }
 
 /// When the half-open connection is over, with `room` for a resend or none.
-fn over_at(room: usize) -> i64 {
+fn over_at(room: usize) -> u64 {
     let mut wire = Wire::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(4)
         .udp_capacity(2)
-        .build(&mut wire, Instant::ZERO)
+        .build(&mut wire, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
@@ -55,11 +55,11 @@ fn over_at(room: usize) -> i64 {
         )
         .unwrap();
     wire.rx.push(syn());
-    net.poll(Instant::from_millis(1), &mut wire);
+    net.poll(Time::from_millis(1), &mut wire);
     assert_eq!(wire.tx.len(), 1, "the SYN,ACK");
     wire.room = room;
     for ms in 2..20_000 {
-        net.poll(Instant::from_millis(ms), &mut wire);
+        net.poll(Time::from_millis(ms), &mut wire);
         let state = net.listener(&listener).status().unwrap().map(|s| s.state);
         if ms % 500 == 1 || ms == 1003 {
             println!("{room} {ms}: {state:?}, refused {}", wire.refused.len());

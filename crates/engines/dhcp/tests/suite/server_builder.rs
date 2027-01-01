@@ -40,7 +40,7 @@ fn settings() -> Builder<'static> {
 }
 
 fn refused(settings: Builder<'_>) -> Option<BuildError> {
-    settings.build(Time(1000)).err()
+    settings.build(Time::from_millis(1000)).err()
 }
 
 fn seconds(n: u64) -> LeaseTime {
@@ -77,7 +77,7 @@ fn offer(
         }
     }
     discover.push(255);
-    let mut server = settings.build(Time(0)).expect("sound settings");
+    let mut server = settings.build(Time::ZERO).expect("sound settings");
     let mut out = vec![0; REPLY_BYTES_MAX];
     match server.receive(&discover, SERVER, &mut out) {
         Outcome::Reply { length, .. } => Some(out[..length].to_vec()),
@@ -188,13 +188,6 @@ fn a_span_that_does_not_fit_is_refused() {
         Some(BuildError::DeclineProbation {
             seconds: long,
             most
-        })
-    );
-    assert_eq!(
-        settings().build(Time(LIMIT + 1)).err(),
-        Some(BuildError::Now {
-            milliseconds: LIMIT + 1,
-            most: LIMIT
         })
     );
 }
@@ -553,7 +546,7 @@ fn memory_of_another_length_is_refused() {
             subnet_parameters: vec![SubnetParamRow::EMPTY; l.subnet_parameters],
         };
         change(&mut arenas);
-        settings.clone().build_in(Time(0), arenas).err()
+        settings.clone().build_in(Time::ZERO, arenas).err()
     };
     let wrong = |table, length, needed| {
         Some(BuildError::TableLength {

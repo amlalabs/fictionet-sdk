@@ -18,7 +18,8 @@
 use std::collections::VecDeque;
 
 use core::net::Ipv6Addr;
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_datagrams::{IcmpMessage, SendRefusal};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
@@ -27,7 +28,6 @@ use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, Route, UdpMetadata};
 
 const TCP_DEFAULT: TcpBuffers = TcpBuffers::new();
@@ -48,13 +48,13 @@ pub(super) struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.rx.front().map(Vec::as_slice)
     }
     fn release(&mut self) {
         let _ = self.rx.pop_front();
     }
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -89,7 +89,7 @@ pub(super) fn own(v6: bool) -> Address {
 /// A host on `medium` holding 10.0.0.1/24 and fd00::1/64, polled for 3 s
 /// so its IPv6 address is past Duplicate Address Detection; the frames of
 /// those 3 s are cleared.
-fn host(medium: Medium, link: &mut Link, now: &mut i64) -> OwnedNet {
+fn host(medium: Medium, link: &mut Link, now: &mut u64) -> OwnedNet {
     let hardware = match medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress(HOST_MAC)),
         Medium::Ip => HardwareAddress::Ip,
@@ -97,7 +97,7 @@ fn host(medium: Medium, link: &mut Link, now: &mut i64) -> OwnedNet {
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .tcp_capacity(3)
         .udp_capacity(2)
-        .build(link, Instant::ZERO)
+        .build(link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(own(false), 24).unwrap(),
@@ -109,9 +109,9 @@ fn host(medium: Medium, link: &mut Link, now: &mut i64) -> OwnedNet {
     net
 }
 
-fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, ms: usize) {
+fn run(net: &mut OwnedNet, link: &mut Link, now: &mut u64, ms: usize) {
     for _ in 0..ms {
-        net.poll(Instant::from_millis(*now), link);
+        net.poll(Time::from_millis(*now), link);
         *now += 1;
     }
 }
@@ -444,7 +444,7 @@ fn a_datagram_after_one_to_the_hosts_own_address_is_not_delayed() {
     );
     net.udp_mut(&b).send_to(b"self", own6).unwrap();
     net.udp_mut(&b).send_to(b"group", group6).unwrap();
-    net.poll(Instant::from_millis(now), &mut link);
+    net.poll(Time::from_millis(now), &mut link);
     let mut buf = [0u8; 64];
     let (n, from) = net.udp_mut(&a).recv_from(&mut buf).unwrap();
     assert_eq!(
@@ -469,7 +469,7 @@ fn ethernet_loopback_reaches_its_own_address() {
     )
     .tcp_capacity(3)
     .udp_capacity(1)
-    .build(&mut device, Instant::ZERO)
+    .build(&mut device, Time::ZERO)
     .unwrap();
     let addr = own(false);
     net.set_ip_addrs(&[Cidr::new(addr, 24).unwrap()]).unwrap();
@@ -492,7 +492,7 @@ fn ethernet_loopback_reaches_its_own_address() {
     let mut udp_got = Vec::new();
     let mut buf = [0u8; 64];
     for ms in 0..50 {
-        net.poll(Instant::from_millis(ms), &mut device);
+        net.poll(Time::from_millis(ms), &mut device);
         if server.is_none() {
             server = net.accept(&mut listener).unwrap();
         }
@@ -537,7 +537,7 @@ fn an_own_address_datagram_after_a_remote_datagram_stays_inside_the_host() {
             .send_to(b"self", Endpoint::new(own(true), 5101))
             .unwrap();
         net.udp_mut(&a).send_to(b"out2", group).unwrap();
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         let mut buf = [0u8; 16];
         let (n, from) = net.udp_mut(&b).recv_from(&mut buf).unwrap();
         assert_eq!(
@@ -609,7 +609,7 @@ fn fragments_from_the_link_do_not_delay_a_datagram_to_an_own_address() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(2)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
         .unwrap();
@@ -631,13 +631,13 @@ fn fragments_from_the_link_do_not_delay_a_datagram_to_an_own_address() {
         ];
         link.rx.push_back(ipv4_fragment(id, 0, true, &udp_hdr));
     }
-    net.poll(Instant::from_millis(10), &mut link);
+    net.poll(Time::from_millis(10), &mut link);
 
     // Queue a local UDP datagram while every reassembly slot is live.
     net.udp_mut(&sender)
         .send_to(b"stay", Endpoint::new(own(false), 4001))
         .unwrap();
-    net.poll(Instant::from_millis(20), &mut link);
+    net.poll(Time::from_millis(20), &mut link);
 
     assert!(link.sent.is_empty());
     let mut buf = [0u8; 32];
@@ -653,7 +653,7 @@ fn fragments_from_the_link_do_not_delay_a_datagram_to_an_own_address() {
         let payload = [b'f', b'r', b'a', b'g', b'0' + (id as u8), b'!', b'!', b'!'];
         link.rx.push_back(ipv4_fragment(id, 1, false, &payload));
     }
-    net.poll(Instant::from_millis(30), &mut link);
+    net.poll(Time::from_millis(30), &mut link);
 
     // All 4 fragmented datagrams arrive intact.
     let mut got = Vec::new();
@@ -695,13 +695,13 @@ fn a_large_local_tcp_stream_completes_across_polls_without_writing_a_frame() {
         )
         .tcp_capacity(9)
         .udp_capacity(2)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
         let mut listener = net.listen(9090, 1, TCP_32768, TcpOptions::new()).unwrap();
 
-        let mut now = 0i64;
+        let mut now = 0u64;
         let mut pairs = Vec::with_capacity(4);
         for _ in 0..4 {
             let client = net
@@ -715,7 +715,7 @@ fn a_large_local_tcp_stream_completes_across_polls_without_writing_a_frame() {
             let mut server = None;
             for _ in 0..16 {
                 now += 10;
-                net.poll(Instant::from_millis(now), &mut link);
+                net.poll(Time::from_millis(now), &mut link);
                 if server.is_none()
                     && let Ok(Some(h)) = net.accept(&mut listener)
                 {
@@ -756,7 +756,7 @@ fn a_large_local_tcp_stream_completes_across_polls_without_writing_a_frame() {
 
         // One single poll hits the 64-delivery local cap mid-stream and leaves
         // remaining local work immediately due at the same timestamp.
-        let t = Instant::from_millis(now);
+        let t = Time::from_millis(now);
         net.poll(t, &mut link);
         let mut received: Vec<Vec<u8>> = (0..pairs.len())
             .map(|_| Vec::with_capacity(per_conn))
@@ -844,7 +844,7 @@ fn port_unreachable_between_two_own_ipv4_addresses_stays_inside_the_host_with_ga
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .tcp_capacity(1)
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(addr1, 24).unwrap(), Cidr::new(addr2, 24).unwrap()])
             .unwrap();
@@ -894,7 +894,7 @@ fn udp_between_two_own_ipv4_addresses_without_gateway_or_route() {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .tcp_capacity(1)
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(addr1, 24).unwrap(), Cidr::new(addr2, 24).unwrap()])
             .unwrap();
@@ -1171,7 +1171,7 @@ fn fragments_from_the_link_do_not_delay_an_error_to_an_own_address() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(2)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
         .unwrap();
@@ -1192,12 +1192,12 @@ fn fragments_from_the_link_do_not_delay_an_error_to_an_own_address() {
         ];
         link.rx.push_back(ipv4_fragment(id, 0, true, &udp_hdr));
     }
-    net.poll(Instant::from_millis(10), &mut link);
+    net.poll(Time::from_millis(10), &mut link);
 
     net.udp_mut(&sender)
         .send_to(b"closed", Endpoint::new(own(false), 9999))
         .unwrap();
-    net.poll(Instant::from_millis(20), &mut link);
+    net.poll(Time::from_millis(20), &mut link);
     assert!(link.sent.is_empty());
     let err = net.udp_mut(&sender).take_error().unwrap();
     assert!(
@@ -1225,7 +1225,7 @@ fn more_than_64_local_udp_datagrams_stop_at_per_poll_cap_and_drain_cleanly() {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .tcp_capacity(1)
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
@@ -1238,7 +1238,7 @@ fn more_than_64_local_udp_datagrams_stop_at_per_poll_cap_and_drain_cleanly() {
                 .unwrap();
         }
 
-        let t = Instant::from_millis(10);
+        let t = Time::from_millis(10);
         net.poll(t, &mut link);
         let mut buf = [0u8; 8];
         let mut first_batch = Vec::new();
@@ -1321,7 +1321,7 @@ fn turning_any_ip_on_makes_a_waiting_error_due_at_once() {
         let socket = net.bind_udp(5000, UDP_128_8192, UdpOptions::new()).unwrap();
         link.rx.push_back(datagram);
         run(&mut net, &mut link, &mut now, 5);
-        let at = Instant::from_millis(now);
+        let at = Time::from_millis(now);
         assert!(
             net.poll_at(at).is_some_and(|due| due > at),
             "v6={v6}: the error waits"
@@ -1432,7 +1432,7 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
         )
         .udp_capacity(1)
         .packet_bytes(4000)
-        .build(&mut link, Instant::ZERO)
+        .build(&mut link, Time::ZERO)
         .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(own(false), 24).unwrap(),
@@ -1456,16 +1456,16 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
         let socket = net.bind_udp(4001, UDP_16_4096, UdpOptions::new()).unwrap();
         // Past Duplicate Address Detection and the Router Solicitations.
         for now in 0..20_000 {
-            net.poll(Instant::from_millis(now), &mut link);
+            net.poll(Time::from_millis(now), &mut link);
         }
         let mut now = 20_000;
-        assert_eq!(net.poll_at(Instant::from_millis(now)), None, "v6={v6}");
+        assert_eq!(net.poll_at(Time::from_millis(now)), None, "v6={v6}");
         link.rx.extend(long_echo_request(v6));
         while !link.rx.is_empty() {
-            net.poll(Instant::from_millis(now), &mut link);
+            net.poll(Time::from_millis(now), &mut link);
             now += 1;
         }
-        let at = Instant::from_millis(now);
+        let at = Time::from_millis(now);
         assert!(
             net.poll_at(at)
                 .is_some_and(|due| due > at && due < at + Duration::from_secs(5)),
@@ -1476,20 +1476,20 @@ fn a_long_reply_that_waits_stays_inside_once_its_destination_is_the_hosts() {
         link.rx
             .extend(datagrams.iter().map(|[first, _]| first.clone()));
         while !link.rx.is_empty() {
-            net.poll(Instant::from_millis(now), &mut link);
+            net.poll(Time::from_millis(now), &mut link);
             now += 1;
         }
         link.sent.clear();
 
         net.set_any_ip(true);
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         link.rx.extend(datagrams.map(|[_, last]| last));
         // The link may still ask for the neighbor it began to look for.
         for later in now..now + 10_000 {
-            net.poll(Instant::from_millis(later), &mut link);
+            net.poll(Time::from_millis(later), &mut link);
         }
         assert_eq!(
-            net.poll_at(Instant::from_millis(now + 10_000)),
+            net.poll_at(Time::from_millis(now + 10_000)),
             None,
             "v6={v6}"
         );
@@ -1631,7 +1631,7 @@ fn a_neighbor_address_is_no_source_inside_the_host() {
                         UdpMetadata::new(Endpoint::new(own(v6), 9999), Some(neighbor)),
                     )
                     .unwrap();
-                net.poll(Instant::from_millis(now), &mut link);
+                net.poll(Time::from_millis(now), &mut link);
                 assert_eq!(
                     net.udp_mut(&a).take_error(),
                     Ok(Some(UdpError::Refused(SendRefusal::Arguments))),
@@ -1653,13 +1653,13 @@ struct GatedLink {
 }
 
 impl Device for GatedLink {
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.link.receive(now)
     }
     fn release(&mut self) {
         self.link.release();
     }
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         if self.full {
             None
         } else {
@@ -1803,7 +1803,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
             let mut net = Net::builder(hardware, super::secrets_of(1, 1))
                 .tcp_capacity(2)
                 .udp_capacity(2)
-                .build(&mut gated, Instant::ZERO)
+                .build(&mut gated, Time::ZERO)
                 .unwrap();
             net.set_ip_addrs(&[
                 Cidr::new(own(false), 24).unwrap(),
@@ -1835,9 +1835,9 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                 .unwrap();
             }
             let at_x = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
-            let mut now = 0i64;
+            let mut now = 0u64;
             for _ in 0..3000 {
-                net.poll(Instant::from_millis(now), &mut gated);
+                net.poll(Time::from_millis(now), &mut gated);
                 now += 1;
             }
             if medium == Medium::Ethernet {
@@ -1847,7 +1847,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                     gated.link.rx.push_back(arp_request_from(far4, OWN4));
                 }
                 for _ in 0..5 {
-                    net.poll(Instant::from_millis(now), &mut gated);
+                    net.poll(Time::from_millis(now), &mut gated);
                     now += 1;
                 }
             }
@@ -1867,7 +1867,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                     .link
                     .rx
                     .push_back(frame_v4(medium, echo_request_v4(far4, OWN4, 2)));
-                net.poll(Instant::from_millis(now), &mut gated);
+                net.poll(Time::from_millis(now), &mut gated);
             } else {
                 // IPv6: queue [far echo reply, error to taken6, far echo reply]
                 // while full, then adopt taken6 under any_ip and drain in ONE poll.
@@ -1884,7 +1884,7 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                     .link
                     .rx
                     .push_back(frame_v6(medium, echo_request_v6(far6, OWN6, 2)));
-                net.poll(Instant::from_millis(now), &mut gated);
+                net.poll(Time::from_millis(now), &mut gated);
                 now += 1;
                 assert!(gated.link.sent.is_empty());
 
@@ -1908,11 +1908,11 @@ fn own_address_icmp_error_behind_far_reply_drains_in_one_poll() {
                 ])
                 .unwrap();
                 gated.full = false;
-                net.poll(Instant::from_millis(now), &mut gated);
+                net.poll(Time::from_millis(now), &mut gated);
             }
 
             let err = net.udp_mut(&at_x).take_error().unwrap();
-            let delay = net.poll_delay(Instant::from_millis(now));
+            let delay = net.poll_delay(Time::from_millis(now));
             assert_eq!(
                 gated.link.sent.len(),
                 2,
@@ -2069,7 +2069,7 @@ fn local_tcp_send_does_not_swallow_queued_udp_icmp_error() {
             medium,
             ipv4_fragment_from(taken4, OWN4, 77, 0, true, &udp_hdr),
         ));
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         link.sent.clear();
 
         // Queue local TCP data and advance past the reassembly timeout so the
@@ -2077,9 +2077,9 @@ fn local_tcp_send_does_not_swallow_queued_udp_icmp_error() {
         // the local TCP segment is delivered in the same poll.
         assert_eq!(net.tcp_mut(&client).send(b"hello").unwrap(), 5);
         now += 2000;
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         now += 1;
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
 
         let err = net.udp_mut(&udp_sock).take_error().unwrap();
         assert!(
@@ -2146,12 +2146,12 @@ fn expiring_own_source_fragment_does_not_leak_onto_the_link() {
             medium,
             ipv4_fragment_from(taken4, OWN4, 78, 0, true, &udp_hdr),
         ));
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         link.sent.clear();
 
         // Expire the fragment during egress with an empty ICMP queue.
         now += 2000;
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         assert!(
             link.sent.is_empty(),
             "{medium:?}: expiring own-source fragment leaked {} frame(s) onto link: {:?}",
@@ -2160,7 +2160,7 @@ fn expiring_own_source_fragment_does_not_leak_onto_the_link() {
         );
 
         // Next poll delivers the queued own-address ICMP Time Exceeded locally.
-        net.poll(Instant::from_millis(now), &mut link);
+        net.poll(Time::from_millis(now), &mut link);
         assert!(
             link.sent.is_empty(),
             "{medium:?}: draining own-address ICMP Time Exceeded leaked frames: {:?}",
@@ -2215,7 +2215,7 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .tcp_capacity(connections)
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
@@ -2228,14 +2228,14 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
 
         // The peer answers late, so the retransmission timer is long.
         link.rx.push_back(peer_segment(taken, 1000, 0, 0x02));
-        net.poll(Instant::from_millis(10), &mut link);
+        net.poll(Time::from_millis(10), &mut link);
         let syn_ack = link.sent.pop().expect("a SYN-ACK leaves");
         let first = u32::from_be_bytes(syn_ack[24..28].try_into().unwrap()).wrapping_add(1);
         link.rx.push_back(peer_segment(taken, 1001, first, 0x10));
-        net.poll(Instant::from_millis(900), &mut link);
+        net.poll(Time::from_millis(900), &mut link);
         let server = net.accept(&mut listener).unwrap().expect("established");
         assert_eq!(net.tcp_mut(&server).send(b"hello").unwrap(), 5);
-        net.poll(Instant::from_millis(901), &mut link);
+        net.poll(Time::from_millis(901), &mut link);
         link.sent.clear();
 
         // The peer's address becomes the host's own.
@@ -2251,7 +2251,7 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
         fragment[10..12].copy_from_slice(&checksum.to_be_bytes());
         link.rx.push_back(fragment);
         for ms in 902..=910 {
-            net.poll(Instant::from_millis(ms), &mut link);
+            net.poll(Time::from_millis(ms), &mut link);
         }
 
         if beside {
@@ -2259,7 +2259,7 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
                 .send_to(b"beside", Endpoint::new(own(false), 5001))
                 .unwrap();
         }
-        let now = Instant::from_millis(1950);
+        let now = Time::from_millis(1950);
         net.poll(now, &mut link);
         let mut buf = [0; 16];
         assert_eq!(net.udp_mut(&receiver).recv_from(&mut buf).is_ok(), beside);
@@ -2309,7 +2309,7 @@ fn an_error_whose_route_expires_while_it_waits_does_not_reach_the_link() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            expires_at: Some(Instant::from_millis(now + 100)),
+            expires_at: Some(Time::from_millis(now + 100)),
         }])
         .unwrap();
         let sender = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
@@ -2391,7 +2391,7 @@ fn an_error_to_a_source_the_host_takes_in_does_not_reach_the_link() {
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            expires_at: Some(Instant::from_millis(now + 100)),
+            expires_at: Some(Time::from_millis(now + 100)),
         }])
         .unwrap();
         link.rx.push_back(request);
@@ -2459,7 +2459,7 @@ fn a_reassembly_that_times_out_for_a_source_the_host_takes_in_does_not_reach_the
         net.set_routes(&[Route {
             cidr: cidr.unwrap(),
             via_router: own(v6),
-            expires_at: Some(Instant::from_millis(ends + 1)),
+            expires_at: Some(Time::from_millis(ends + 1)),
         }])
         .unwrap();
         link.rx.push_back(fragment);
@@ -2499,7 +2499,7 @@ fn an_error_of_the_last_packet_inside_a_poll_is_told_in_that_poll() {
         let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .tcp_capacity(1)
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(own(false), 24).unwrap(),
@@ -2525,7 +2525,7 @@ fn an_error_of_the_last_packet_inside_a_poll_is_told_in_that_poll() {
             }
             count
         };
-        let t = Instant::from_millis(now);
+        let t = Time::from_millis(now);
         net.poll(t, &mut link);
         assert_eq!(arrived(&mut net), 63);
         assert!(net.udp_mut(&sender).take_error().unwrap().is_some());
@@ -2598,14 +2598,14 @@ fn a_reply_to_the_host_itself_that_outgrew_the_mtu_leaves_nothing_due() {
     let request = v6_packet(OWN6, OWN6, 58, &echo, Some(2));
     link.rx.push_back(frame_v6(Medium::Ethernet, request));
     link.rx.push_back(router_advertisement_eth(64, 1280));
-    net.poll(Instant::from_millis(now), &mut link);
+    net.poll(Time::from_millis(now), &mut link);
     assert!(
         link.sent.is_empty(),
         "{:?}",
         frames(Medium::Ethernet, &link.sent)
     );
-    let due = net.poll_at(Instant::from_millis(now));
-    assert!(due.is_none_or(|at| at > Instant::from_millis(now)));
+    let due = net.poll_at(Time::from_millis(now));
+    assert!(due.is_none_or(|at| at > Time::from_millis(now)));
 }
 
 /// A link that takes `room` more frames.
@@ -2615,13 +2615,13 @@ pub(super) struct Slow {
 }
 
 impl Device for Slow {
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.link.receive(now)
     }
     fn release(&mut self) {
         self.link.release();
     }
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             return None;
         }
@@ -2653,7 +2653,7 @@ pub(super) const PEER6: [u8; 16] = [0xfd, 0, 0, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 /// The reply to the peer's long Echo Request has begun to leave when the
 /// peer's address `becomes` the host's own, after `wait` milliseconds, and
 /// the reply to a short one waits behind it.
-fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> Vec<Vec<u8>> {
+fn left_for_the_peer(medium: Medium, v6: bool, wait: u64, becomes: Becomes) -> Vec<Vec<u8>> {
     let mut slow = Slow {
         link: Link {
             medium,
@@ -2672,7 +2672,7 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
     )
     .udp_capacity(1)
     .packet_bytes(4000)
-    .build(&mut slow, Instant::ZERO)
+    .build(&mut slow, Time::ZERO)
     .unwrap();
     let addresses = [
         Cidr::new(own(false), 24).unwrap(),
@@ -2706,7 +2706,7 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
         if now == 19_900 && medium == Medium::Ethernet {
             slow.link.rx.push_back(hello.clone());
         }
-        net.poll(Instant::from_millis(now), &mut slow);
+        net.poll(Time::from_millis(now), &mut slow);
     }
     slow.link.sent.clear();
     slow.room = 1;
@@ -2723,7 +2723,7 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
     }
     let change = 20_000 + wait;
     for now in 20_000..change {
-        net.poll(Instant::from_millis(now), &mut slow);
+        net.poll(Time::from_millis(now), &mut slow);
     }
     assert_eq!(slow.link.sent.len(), 1, "one fragment left");
     match becomes {
@@ -2743,7 +2743,7 @@ fn left_for_the_peer(medium: Medium, v6: bool, wait: i64, becomes: Becomes) -> V
         if now == change + 500 && medium == Medium::Ethernet {
             slow.link.rx.push_back(hello.clone());
         }
-        net.poll(Instant::from_millis(now), &mut slow);
+        net.poll(Time::from_millis(now), &mut slow);
     }
     let ip = if medium == Medium::Ip { 0 } else { 14 };
     let to_peer = |frame: &Vec<u8>| {
@@ -2848,7 +2848,7 @@ fn own_address_sends_ignore_outside_link_mtu_after_router_advertisement() {
         link.rx.push_back(router_advertisement_eth(hop, 1500));
     }
     link.rx.push_back(router_advertisement_eth(65, 1280));
-    net.poll(Instant::from_millis(now), &mut link);
+    net.poll(Time::from_millis(now), &mut link);
     now += 1;
     link.sent.clear();
 

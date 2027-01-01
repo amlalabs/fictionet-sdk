@@ -6,12 +6,11 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
@@ -34,12 +33,12 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.held = self.rx.pop_front()?;
         Some(&self.held)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         if self.room == 0 {
             return None;
         }
@@ -61,8 +60,8 @@ impl Device for Port {
     }
 }
 
-const fn t(ms: i64) -> Instant {
-    Instant::from_millis(ms)
+const fn t(ms: u64) -> Time {
+    Time::from_millis(ms)
 }
 
 const fn on_link(host: u8) -> Address {
@@ -143,13 +142,13 @@ fn echo_request() -> Vec<u8> {
 }
 
 /// How long a send to a host that failed is refused.
-const HOLD: i64 = 3000;
+const HOLD: u64 = 3000;
 
 /// Which hosts answer an ARP request, and how long after it.
 #[derive(Clone, Copy)]
 struct Answers {
     from: u8,
-    after: i64,
+    after: u64,
 }
 
 /// A network with one UDP socket for each of `n` hosts, and what went on.
@@ -159,15 +158,15 @@ struct World {
     sockets: Vec<UdpSocket>,
     answers: Option<Answers>,
     /// Replies under way, as (arrival, host).
-    replies: Vec<(i64, u8)>,
+    replies: Vec<(u64, u8)>,
     /// Hosts whose datagram waits.
     waits: BTreeSet<u8>,
     /// Every ARP request, as (time, host).
-    asked: Vec<(i64, u8)>,
+    asked: Vec<(u64, u8)>,
     /// Every failure told outside a hold, as (time, host).
-    told: Vec<(i64, u8)>,
+    told: Vec<(u64, u8)>,
     /// Every datagram that went, as (time, host).
-    went: Vec<(i64, u8)>,
+    went: Vec<(u64, u8)>,
 }
 
 fn world(n: u8) -> World {
@@ -177,7 +176,7 @@ fn world(n: u8) -> World {
         .neighbors(8)
         .tcp_capacity(1)
         .udp_capacity(44)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(on_link(1), 24).unwrap()])
         .unwrap();
@@ -206,7 +205,7 @@ fn world(n: u8) -> World {
 
 impl World {
     /// When the last hold of `h` ends, or 0.
-    fn held_until(&self, h: u8) -> i64 {
+    fn held_until(&self, h: u8) -> u64 {
         let of = self.told.iter().filter(|x| x.1 == h);
         of.map(|x| x.0 + HOLD).max().unwrap_or(0)
     }
@@ -223,7 +222,7 @@ impl World {
     /// The rule lets a request for `hop` wait at `now`: it was asked for less
     /// than a second ago, or eight others were, in lookups of at most three
     /// requests that have not failed.
-    fn may_wait(&self, now: i64, hop: u8) -> bool {
+    fn may_wait(&self, now: u64, hop: u8) -> bool {
         let recent = self.asked.iter().filter(|x| now < x.0 + 1000);
         let asked: BTreeSet<u8> = recent.map(|x| x.1).collect();
         let keeps = |a: &&u8| **a != hop && self.tries(**a) <= 3 && now >= self.held_until(**a);
@@ -243,7 +242,7 @@ impl World {
     }
 
     /// Polls at `ms` and checks the rules; answers when to poll next.
-    fn poll(&mut self, ms: i64) -> Option<i64> {
+    fn poll(&mut self, ms: u64) -> Option<u64> {
         for (_, h) in self.replies.extract_if(.., |x| x.0 <= ms) {
             self.port.rx.push_back(reply(h, [2, 0, 0, 0, 1, h]));
         }
@@ -280,7 +279,7 @@ impl World {
                 self.waits.remove(&h);
             }
         }
-        let next = self.net.poll_at(t(ms)).map(|x| x.total_micros() / 1000);
+        let next = self.net.poll_at(t(ms)).map(|x| x.as_micros() / 1000);
         let reply = self.replies.iter().map(|x| x.0).min();
         let next = next.into_iter().chain(reply).min();
         if self.port.room == ALL {
@@ -295,7 +294,7 @@ impl World {
         next
     }
 
-    fn run(&mut self, from: i64, end: i64) {
+    fn run(&mut self, from: u64, end: u64) {
         let mut at = from;
         while at <= end {
             match self.poll(at) {
@@ -306,7 +305,7 @@ impl World {
     }
 }
 
-fn times(of: &[(i64, u8)], h: u8) -> Vec<i64> {
+fn times(of: &[(u64, u8)], h: u8) -> Vec<u64> {
     of.iter().filter(|x| x.1 == h).map(|x| x.0).collect()
 }
 
@@ -319,7 +318,7 @@ fn silent_hosts_are_asked_for_eight_at_a_time() {
         w.send_all();
         w.run(5000, 60_000);
         for k in 0..n {
-            let first = 5000 + 3000 * i64::from(k / 8);
+            let first = 5000 + 3000 * u64::from(k / 8);
             let h = FIRST + k;
             assert_eq!(times(&w.asked, h), [first, first + 1000, first + 2000]);
             assert_eq!(times(&w.told, h), [first + 3000], "{n} hosts, {h}");
@@ -518,7 +517,7 @@ fn an_echo_reply_to_a_ninth_host_waits_for_a_place() {
         w.poll(ms);
         assert!(times(&w.asked, peer).is_empty(), "at {ms} ms");
         let due = t(ms + 1000);
-        for now in [t(ms), Instant::from_micros(ms * 1000 + 237)] {
+        for now in [t(ms), Time::from_micros(ms * 1000 + 237)] {
             let wake = w.net.poll_at(now);
             assert!(
                 wake.is_some_and(|at| at < t(ms + 1001)),
@@ -526,7 +525,7 @@ fn an_echo_reply_to_a_ninth_host_waits_for_a_place() {
             );
         }
 
-        let before = Instant::from_micros(due.total_micros() - 1);
+        let before = Time::from_micros(due.as_micros() - 1);
         w.net.poll(before, &mut w.port);
         assert!(!w.port.sent.iter().any(|f| asked_for(f) == Some(peer)));
     }

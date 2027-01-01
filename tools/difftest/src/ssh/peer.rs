@@ -33,17 +33,17 @@ pub struct Ours(Server);
 
 impl Ours {
     pub fn new(config: Config) -> Self {
-        Self(Server::new(config, Time(0)))
+        Self(Server::new(config, Time::ZERO))
     }
 }
 
 impl Peer for Ours {
     fn send(&mut self, octets: &[u8]) {
-        self.0.receive(octets, Time(0));
+        self.0.receive(octets, Time::ZERO);
     }
 
     fn end(&mut self) {
-        self.0.lost(Time(0));
+        self.0.lost(Time::ZERO);
     }
 
     fn receive(&mut self) -> Heard {

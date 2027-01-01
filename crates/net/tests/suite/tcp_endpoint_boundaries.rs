@@ -1,6 +1,6 @@
 //! TCP endpoint validation against configured interface address ranges.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{BindError, ConnectError, ListenError};
 use fictionet_net::phy::{Loopback, Medium};
@@ -8,7 +8,6 @@ use fictionet_net::socket::LocalEndpoint;
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Route};
 
 const TCP: TcpBuffers = super::memory::tcp_of(64);
@@ -31,7 +30,7 @@ fn active_open_by(
 ) -> Result<(), ConnectError> {
     let mut device = Loopback::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut device, Instant::from_millis(1000))
+        .build(&mut device, Time::from_millis(1000))
         .unwrap();
     let own: Vec<Cidr> = addresses
         .iter()
@@ -169,7 +168,7 @@ fn active_open_rejects_a_remote_no_route_leads_to() {
         ..default
     };
     let expired = Route {
-        expires_at: Some(Instant::from_millis(500)),
+        expires_at: Some(Time::from_millis(500)),
         ..default
     };
     // The host sends nothing to a router at a broadcast address.
@@ -259,7 +258,7 @@ fn active_open_rejects_this_network_and_loopback() {
 fn active_open_rejects_the_ipv6_loopback_address() {
     let mut device = Loopback::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
-        .build(&mut device, Instant::from_millis(0))
+        .build(&mut device, Time::from_millis(0))
         .unwrap();
     let own = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(own, 64).unwrap()]).unwrap();
@@ -278,7 +277,7 @@ fn a_local_port_of_zero_is_refused() {
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .tcp_capacity(1)
         .udp_capacity(1)
-        .build(&mut device, Instant::from_millis(0))
+        .build(&mut device, Time::from_millis(0))
         .unwrap();
     let own = Ipv4Address::new(10, 0, 0, 1);
     net.set_ip_addrs(&[Cidr::new(Address::from(own), 24).unwrap()])

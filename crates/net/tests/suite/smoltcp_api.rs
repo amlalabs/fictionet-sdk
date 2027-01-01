@@ -18,14 +18,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_interface_byte_stream::socket::TcpSocketFacade;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{self, TcpBuffers, TcpOptions, TcpStatus};
 use fictionet_net::socket::{LocalEndpoint, LocalPort};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, TcpListener, TcpStream};
 
 const TCP: TcpBuffers = super::memory::tcp_of(4096);
@@ -39,12 +38,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -69,7 +68,7 @@ fn net(device: &mut Pipe, last: u8, cookie_key: Option<[u8; 32]>) -> OwnedNet {
     if let Some(key) = cookie_key {
         builder = builder.syn_cookies(key);
     }
-    let mut net = builder.build(device, Instant::from_millis(0)).unwrap();
+    let mut net = builder.build(device, Time::from_millis(0)).unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
     net
@@ -82,7 +81,7 @@ struct World {
     b: OwnedNet,
     da: Pipe,
     db: Pipe,
-    now: i64,
+    now: u64,
 }
 
 impl World {
@@ -116,7 +115,7 @@ impl World {
     }
 
     fn settle(&mut self) {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         for _ in 0..100 {
             self.a.poll(now, &mut self.da);
             self.b.poll(now, &mut self.db);
@@ -130,7 +129,7 @@ impl World {
     /// As `settle`, and answers how many segments with RST the server sent
     /// to the client's port `port`.
     fn settle_counting_resets_to(&mut self, port: u16) -> usize {
-        let now = Instant::from_millis(self.now);
+        let now = Time::from_millis(self.now);
         let mut resets = 0;
         for _ in 0..100 {
             resets += self
@@ -162,7 +161,7 @@ impl World {
         &mut self,
         listener: &mut TcpListener,
         want: usize,
-        limit: i64,
+        limit: u64,
     ) -> (Vec<u8>, Option<TcpStream>) {
         let mut got = Vec::new();
         let mut next = None;
@@ -474,7 +473,7 @@ fn poll_at_idle_and_with_data_in_flight() {
     let _server = w.listener(80);
     let c = w.client(10001);
     w.settle();
-    let now = Instant::from_millis(w.now);
+    let now = Time::from_millis(w.now);
     assert_eq!(w.a.poll_at(now), None, "client idle");
     assert_eq!(w.b.poll_at(now), None, "server idle");
     assert_eq!(w.a.tcp_mut(&c).send(b"abc"), Ok(3));
@@ -484,7 +483,7 @@ fn poll_at_idle_and_with_data_in_flight() {
     w.db.rx.borrow_mut().clear();
     let at = w.a.poll_at(now).expect("a retransmission is due");
     assert!(at > now);
-    assert!(at <= now + fictionet_net::time::Duration::from_secs(3));
+    assert!(at <= now + core::time::Duration::from_secs(3));
 }
 
 /// Removing the socket of an open connection from its set is ABORT
@@ -556,7 +555,7 @@ fn a_dial_draws_past_a_port_with_a_cookie_to_that_socket() {
     let _taken = w.a.connect(server, 10001, TCP, TcpOptions::new()).unwrap();
     w.settle();
     let _answered = w.a.connect(server, 10002, TCP, TcpOptions::new()).unwrap();
-    let now = Instant::from_millis(w.now);
+    let now = Time::from_millis(w.now);
     w.a.poll(now, &mut w.da);
     w.b.poll_ingress_single(now, &mut w.db);
     let dialed =
@@ -574,7 +573,7 @@ fn redial_during_an_abort(
     old: TcpStream,
     kept: &TcpStream,
 ) -> (Vec<u8>, tcp::State) {
-    let now = Instant::from_millis(w.now);
+    let now = Time::from_millis(w.now);
     w.a.abort(old).unwrap();
     w.a.poll(now, &mut w.da);
     w.db.rx.borrow_mut().clear();

@@ -13,8 +13,8 @@ macro_rules! pipe {
         use std::collections::VecDeque;
         use std::rc::Rc;
 
+        use fictionet_core::Time;
         use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-        use fictionet_net::time::Instant;
 
         struct Link {
             queue: VecDeque<Vec<u8>>,
@@ -45,7 +45,7 @@ macro_rules! pipe {
                 caps
             }
             #[inline(always)]
-            fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+            fn receive(&mut self, _: Time) -> Option<&[u8]> {
                 let mut link = self.rx.borrow_mut();
                 let frame = link.queue.pop_front()?;
                 let done = std::mem::replace(&mut self.held, frame);
@@ -58,7 +58,7 @@ macro_rules! pipe {
             /// Storage shrinks to `len` without a write, and only octets it
             /// never held before are filled.
             #[inline(always)]
-            fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+            fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
                 if len <= self.out.len() {
                     self.out.truncate(len);
                 } else {

@@ -6,7 +6,6 @@
 use std::net::{IpAddr, SocketAddr};
 
 use net::socket::tcp;
-use net::time::{Duration, Instant};
 
 use crate::stack::{
     AckDelay, Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState,

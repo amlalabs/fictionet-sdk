@@ -1,12 +1,12 @@
 //! An ACK waits for the link address of a route's gateway, and the route ends. The gateway of the
 //! route that is left is known, so the ACK can go from then on.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -20,14 +20,14 @@ fn host(last: u8, address: Address, prefix: u8, device: &mut FixedPipe) -> Owned
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
         .tcp_capacity(3)
         .udp_capacity(1)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(address, prefix).unwrap()])
         .unwrap();
     net
 }
 
-fn route(to: Address, prefix: u8, gateway: u8, ends: Option<Instant>) -> Route {
+fn route(to: Address, prefix: u8, gateway: u8, ends: Option<Time>) -> Route {
     Route {
         cidr: Cidr::new(to, prefix).unwrap(),
         via_router: Address::V4([10, 0, 0, gateway]),
@@ -66,9 +66,9 @@ fn ack_after(program: Program) -> Option<u64> {
     let every_where = route(Address::V4([0, 0, 0, 0]), 0, 2, None);
     a.set_routes(&[every_where]).unwrap();
     let mut listener = b.listen(80, 1, TCP, TcpOptions::new()).unwrap();
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     for ms in 0..4000 {
-        now = Instant::from_millis(ms);
+        now = Time::from_millis(ms);
         a.poll(now, &mut port_a);
         b.poll(now, &mut port_b);
     }
@@ -86,7 +86,7 @@ fn ack_after(program: Program) -> Option<u64> {
         )
         .unwrap();
     for ms in 4000..5000 {
-        now = Instant::from_millis(ms);
+        now = Time::from_millis(ms);
         a.poll(now, &mut port_a);
         b.poll(now, &mut port_b);
     }

@@ -7,13 +7,13 @@
 use std::collections::VecDeque;
 use std::{iter, mem};
 
+use core::time::Duration;
 use fictionet::net::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet::net::error::{RecvError, SendError, UdpSendError};
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet::net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet::net::time::{Duration, Instant};
 use fictionet::net::{
     Error, Net, OwnedNet, Route, Secrets, TcpListener, TcpStream, UdpMetadata, UdpSocket,
 };
@@ -59,14 +59,14 @@ impl PortDev {
 }
 
 impl Device for PortDev {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.current_rx = self.rx.pop_front()?;
         Some(&self.current_rx)
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.current_tx = vec![0; len];
         Some(&mut self.current_tx)
     }
@@ -119,8 +119,8 @@ impl World {
     }
 
     fn poll_host(&mut self, idx: usize) {
-        let now = Time(self.now_ms);
-        let instant = Instant::from_millis(self.now_ms as i64);
+        let now = Time::from_micros(self.now_ms);
+        let instant = Time::from_millis(self.now_ms);
         let port = self.hosts[idx].port;
 
         let mut empty = iter::empty();
@@ -266,7 +266,7 @@ fn make_dual_host(port: usize, id: u8, seed: u8, extra_routes: &[Route]) -> Host
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(6)
         .udp_capacity(4)
-        .build(&mut dev, Instant::ZERO)
+        .build(&mut dev, Time::ZERO)
         .expect("build net");
     let cidrs = [
         Cidr::new(Address::V4([10, id, 0, id]), 24).unwrap(),

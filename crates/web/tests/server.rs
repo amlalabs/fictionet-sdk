@@ -9,7 +9,6 @@ use fictionet_net::{
         LocalPort,
         tcp::{TcpBuffers, TcpOptions},
     },
-    time::Instant,
 };
 use fictionet_web::{Bytes, Field, Limits, Reply, Request, Server, Shared, Site, Turn, Visit};
 use std::num::NonZeroUsize;
@@ -76,7 +75,7 @@ struct Test {
     server: Server<Store>,
     site: Store,
     peer: TcpStream,
-    us: i64,
+    us: u64,
 }
 fn open(net: &mut OwnedNet) -> TcpStream {
     net.connect(
@@ -99,7 +98,7 @@ impl Test {
             duplicate_address_nonces: [6; 32],
         };
         let mut net = Net::builder(HardwareAddress::Ip, secrets)
-            .build(&mut device, Instant::ZERO)
+            .build(&mut device, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(IP, 24).unwrap()]).unwrap();
         let listener = net
@@ -127,12 +126,11 @@ impl Test {
     }
     fn move_data(&mut self) {
         for _ in 0..32 {
-            self.net
-                .poll(Instant::from_micros(self.us), &mut self.device);
+            self.net.poll(Time::from_micros(self.us), &mut self.device);
             let step = self
                 .server
                 .drive(
-                    Time(self.us as u64),
+                    Time::from_micros(self.us),
                     &mut self.net,
                     &self.site,
                     NonZeroUsize::new(8).unwrap(),
@@ -231,9 +229,9 @@ fn full_server_leaves_the_next_connection_in_the_backlog() {
 #[test]
 fn idle_deadline_is_absolute_and_closes_the_write_side() {
     let mut test = Test::new();
-    let deadline = test.server.wake().unwrap().0;
+    let deadline = test.server.wake().unwrap().as_micros();
     assert_eq!(deadline, 67_000_000);
-    test.us = deadline as i64 - 1;
+    test.us = deadline - 1;
     test.move_data();
     assert!(test.net.tcp(&test.peer).status().unwrap().may_recv);
     test.us += 1;
@@ -259,14 +257,12 @@ fn close_follows_the_last_http_bytes() {
 fn a_reset_while_a_completed_request_waits_cancels_it() {
     let mut test = Test::new();
     assert_eq!(test.net.tcp_mut(&test.peer).send(GET), Ok(GET.len()));
-    test.net
-        .poll(Instant::from_micros(test.us), &mut test.device);
+    test.net.poll(Time::from_micros(test.us), &mut test.device);
     while test.device.queued() > 0 {
-        test.net
-            .poll(Instant::from_micros(test.us), &mut test.device);
+        test.net.poll(Time::from_micros(test.us), &mut test.device);
     }
     let budget = NonZeroUsize::new(32).unwrap();
-    let now = Time(test.us as u64);
+    let now = Time::from_micros(test.us);
     for _ in 0..2 {
         assert!(matches!(
             test.server.drive(now, &mut test.net, &test.site, budget),
@@ -274,11 +270,9 @@ fn a_reset_while_a_completed_request_waits_cancels_it() {
         ));
     }
     test.net.abort(test.peer.clone()).unwrap();
-    test.net
-        .poll(Instant::from_micros(test.us), &mut test.device);
+    test.net.poll(Time::from_micros(test.us), &mut test.device);
     while test.device.queued() > 0 {
-        test.net
-            .poll(Instant::from_micros(test.us), &mut test.device);
+        test.net.poll(Time::from_micros(test.us), &mut test.device);
     }
     test.move_data();
     assert_eq!(test.site.log.len(), 0);
@@ -291,8 +285,8 @@ fn paused_upload_closes_on_its_deadline_without_a_site_commit() {
     test.site.paused = true;
     test.send(PART);
     let due = test.server.wake().unwrap();
-    assert_eq!(due.0, 67_000_000);
-    test.us = due.0 as i64;
+    assert_eq!(due.as_micros(), 67_000_000);
+    test.us = due.as_micros();
     test.move_data();
     assert!(!test.net.tcp(&test.peer).status().unwrap().may_recv);
     assert_eq!(test.site.log.len(), 0);
@@ -394,11 +388,13 @@ fn excess_upload_credit_aborts_only_that_socket() {
     assert_eq!(t.net.tcp_mut(&t.peer).send(PART), Ok(PART.len()));
     let mut rejected = false;
     for _ in 0..32 {
-        t.net.poll(Instant::from_micros(t.us), &mut t.device);
-        match t
-            .server
-            .drive(Time(t.us as u64), &mut t.net, &t.site, NonZeroUsize::MIN)
-        {
+        t.net.poll(Time::from_micros(t.us), &mut t.device);
+        match t.server.drive(
+            Time::from_micros(t.us),
+            &mut t.net,
+            &t.site,
+            NonZeroUsize::MIN,
+        ) {
             Err(fictionet_web::Error::Body) => {
                 rejected = true;
                 break;
@@ -453,7 +449,7 @@ fn a_lost_listener_is_reported_on_every_poll() {
     let mut server = Server::<Store>::http1(listener.clone(), Limits::default());
     test.net.close(listener).unwrap();
     for _ in 0..2 {
-        let turn = server.drive(Time(0), &mut test.net, &test.site, NonZeroUsize::MIN);
+        let turn = server.drive(Time::ZERO, &mut test.net, &test.site, NonZeroUsize::MIN);
         assert!(matches!(turn, Err(fictionet_web::Error::Transport)));
     }
 }

@@ -3,11 +3,10 @@
 
 use core::net::Ipv4Addr;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, Net};
 
 use super::no_neighbour_place_free::frames;
@@ -22,7 +21,7 @@ fn host() -> (AcquiringOwnedNet, FixedPipe, FixedPipe) {
     let net = Net::builder(hardware, super::secrets_of(1, 1))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     (net, port, wire)
 }
@@ -46,7 +45,7 @@ fn a_declined_send_leaves_nothing_to_commit() {
         }
         assert_eq!(udp.send_to_with(5, to(3000), |_| None::<()>), Ok(None));
         assert_eq!(udp.commit(), Err(UdpSendError::InvalidCount), "{reserved}");
-        net.poll(Instant::ZERO, &mut port);
+        net.poll(Time::ZERO, &mut port);
         assert_eq!(frames(&mut wire), [] as [Vec<u8>; 0], "{reserved}");
     }
 }
@@ -67,6 +66,6 @@ fn a_declined_broadcast_leaves_nothing_to_commit() {
         net.udp_mut(&socket).commit(),
         Err(UdpSendError::InvalidCount)
     );
-    net.poll(Instant::ZERO, &mut port);
+    net.poll(Time::ZERO, &mut port);
     assert_eq!(frames(&mut wire), [] as [Vec<u8>; 0]);
 }

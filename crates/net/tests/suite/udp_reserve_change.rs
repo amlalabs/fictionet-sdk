@@ -4,12 +4,11 @@
 //! sections 3.2.1.3 and 4.1.3.6), and refuses at the call what it does not
 //! send. The change is made with and without a poll before the commit.
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::error::UdpSendError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpMetadata, UdpSocket};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(4096);
@@ -22,11 +21,11 @@ struct Link {
 }
 
 impl Device for Link {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -131,7 +130,7 @@ struct Host {
     family: Family,
     link: Link,
     net: OwnedNet,
-    now: i64,
+    now: u64,
 }
 
 impl Host {
@@ -140,7 +139,7 @@ impl Host {
         let mut link = Link::default();
         let net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
             .udp_capacity(2)
-            .build(&mut link, Instant::ZERO)
+            .build(&mut link, Time::ZERO)
             .unwrap();
         let mut host = Self {
             family,
@@ -160,8 +159,7 @@ impl Host {
 
     fn run(&mut self, polls: usize) {
         for _ in 0..polls {
-            self.net
-                .poll(Instant::from_millis(self.now), &mut self.link);
+            self.net.poll(Time::from_millis(self.now), &mut self.link);
             self.now += 1;
         }
     }

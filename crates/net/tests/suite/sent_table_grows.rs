@@ -6,10 +6,10 @@ use std::mem::MaybeUninit;
 use std::net::Ipv4Addr;
 
 use fictionet_core::Cidr;
+use fictionet_core::Time;
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream};
 
 use super::allocator::{Ledger, builder};
@@ -29,7 +29,7 @@ const SMALL: usize = 65_536 / 16 + 512;
 fn network<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger> {
     let mut net = builder()
         .allocator(ledger)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -46,7 +46,7 @@ fn connected(net: &mut OwnedNet<&Ledger>, device: &mut Loopback) -> (TcpStream, 
         .connect((ADDRESS, 80), 5000, TcpBuffers::new(), options)
         .expect("a connection");
     for _ in 0..8 {
-        net.poll(Instant::ZERO, device);
+        net.poll(Time::ZERO, device);
     }
     let server = net.accept(&mut listener).expect("no refusal");
     net.close(listener).expect("it was open");
@@ -79,7 +79,7 @@ fn a_bulk_transfer_leaves_a_small_table() {
         while let Ok(taken @ 1..) = net.tcp_mut(&client).send(&[7; 8192]) {
             sent += taken;
         }
-        net.poll(Instant::from_millis(ms), &mut device);
+        net.poll(Time::from_millis(ms), &mut device);
         while let Ok(taken @ 1..) = net.tcp_mut(&server).recv(&mut octets) {
             read += taken;
         }
@@ -98,14 +98,14 @@ struct End {
 }
 
 impl Device for End {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.lent = self.arrived.pop_front()?;
         Some(&self.lent)
     }
 
     fn release(&mut self) {}
 
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.lent = vec![0; len];
         Some(&mut self.lent)
     }
@@ -134,17 +134,17 @@ struct Traffic {
     /// One frame in so many is lost; none for 0.
     loss: u64,
     /// Milliseconds a frame is on its way.
-    delay: i64,
+    delay: u64,
     /// The client writes for so long. The run ends when the server has read all.
-    ms: i64,
+    ms: u64,
 }
 
 /// What a run looks like from outside: every frame with its time, when each
 /// network wants its next poll, what the client wrote and what the server read.
 #[derive(Default, PartialEq)]
 struct Seen {
-    frames: Vec<(i64, usize, Vec<u8>)>,
-    polls: Vec<[Option<Instant>; 2]>,
+    frames: Vec<(u64, usize, Vec<u8>)>,
+    polls: Vec<[Option<Time>; 2]>,
     written: Vec<u8>,
     read: Vec<u8>,
 }
@@ -187,7 +187,7 @@ macro_rules! run {
         let mut ms = 0;
         while ms < traffic.ms || seen.read.len() < seen.written.len() {
             assert!(ms < 1_000_000, "every octet arrives");
-            let now = Instant::from_millis(ms);
+            let now = Time::from_millis(ms);
             while let Some((_, to, frame)) = way.pop_front_if(|(at, _, _)| *at <= ms) {
                 let end: &mut End = &mut ends[to];
                 end.arrived.push_back(frame);
@@ -237,7 +237,7 @@ fn in_arrays(traffic: Traffic) -> Seen {
     let mut memory = [0, 1].map(|_| vec![MaybeUninit::uninit(); limits.memory_bytes()]);
     let nets = memory.each_mut().map(|memory| {
         Net::builder_in(HardwareAddress::Ip, secrets_of(1, 1), limits)
-            .build_in(memory, &mut End::default(), Instant::ZERO)
+            .build_in(memory, &mut End::default(), Time::ZERO)
             .expect("a network")
     });
     run!(nets, traffic, {}, {}).0
@@ -260,7 +260,7 @@ fn on_heaps(traffic: Traffic, opened: impl Fn(&Ledger)) -> (Seen, Memory) {
             .tcp_capacity(1)
             .udp_capacity(1)
             .allocator(ledger)
-            .build(&mut End::default(), Instant::ZERO)
+            .build(&mut End::default(), Time::ZERO)
             .expect("a network")
     });
     let ledger = &ledgers[0];
@@ -279,7 +279,7 @@ fn on_heaps(traffic: Traffic, opened: impl Fn(&Ledger)) -> (Seen, Memory) {
     );
     let asked = ledger.asked() - asked;
     nets[0].abort(client).expect("it was open");
-    nets[0].poll(Instant::from_millis(ended), &mut End::default());
+    nets[0].poll(Time::from_millis(ended), &mut End::default());
     assert_eq!(ledger.octets(), empty, "a grown table goes back too");
     (seen, Memory { most, asked })
 }

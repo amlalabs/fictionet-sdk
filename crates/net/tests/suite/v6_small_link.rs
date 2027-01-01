@@ -4,14 +4,13 @@
 //! section 5). On owned and on borrowed memory.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::{AddressRefused, ConnectError};
 use fictionet_net::memory::{IpMemory, LinkMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, Route, Secrets};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -27,11 +26,11 @@ struct Port {
 }
 
 impl Device for Port {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         None
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -162,14 +161,14 @@ fn on_each_memory(medium: Medium, mtu: usize) {
             frame: Vec::new(),
         };
         let mut net = Net::builder(hardware, SECRETS)
-            .build(&mut port, Instant::ZERO)
+            .build(&mut port, Time::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);
 
         let mut memory = super::memory::octets_for(&LIMITS);
         let mut net = Net::builder_in(hardware, SECRETS, LIMITS)
-            .build_in(&mut memory, &mut port, Instant::ZERO)
+            .build_in(&mut memory, &mut port, Time::ZERO)
             .unwrap();
         connects(&mut net, medium, mtu, held);
         joins(&mut net, mtu);

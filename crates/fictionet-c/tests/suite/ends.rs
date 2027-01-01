@@ -15,7 +15,7 @@ const DATA: &[u8] = b"unread";
 struct World {
     ours: Host,
     peer: Host,
-    now: i64,
+    now: u64,
     _queues: (Shared<Queue>, Shared<Queue>),
 }
 
@@ -31,7 +31,7 @@ impl World {
     }
 
     /// Polls both hosts for `ms` milliseconds.
-    fn run(&mut self, ms: i64) {
+    fn run(&mut self, ms: u64) {
         for _ in 0..ms {
             self.now += 1;
             assert_eq!(self.ours.poll(self.now), OK);

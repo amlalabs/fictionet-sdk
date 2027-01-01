@@ -3,14 +3,13 @@
 use std::mem::MaybeUninit;
 use std::net::Ipv4Addr;
 
-use fictionet_core::{Cidr, Endpoint};
+use fictionet_core::{Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{BindError, ConnectError, LayoutError, ListenError, UdpSendError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
 use super::allocator::Ledger;
@@ -36,7 +35,7 @@ fn on_heap<'l>(ledger: &'l Ledger, device: &mut Loopback) -> OwnedNet<&'l Ledger
         .tcp_capacity(4)
         .udp_capacity(4)
         .allocator(ledger)
-        .build(device, Instant::ZERO)
+        .build(device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -49,7 +48,7 @@ fn in_array<'m>(
     device: &mut Loopback,
 ) -> BorrowedNet<'m> {
     let mut net = Net::builder_in(HardwareAddress::Ip, secrets_of(1, 1), limits)
-        .build_in(memory, device, Instant::ZERO)
+        .build_in(memory, device, Time::ZERO)
         .expect("a network");
     net.set_ip_addrs(&[Cidr::new(ADDRESS.into(), 24).expect("a prefix")])
         .expect("an address");
@@ -92,7 +91,7 @@ fn connections_of_one_network_differ_in_size() {
         .connect((ADDRESS, 81), 5001, TcpBuffers::new(), options)
         .expect("open");
     for _ in 0..8 {
-        net.poll(Instant::ZERO, &mut device);
+        net.poll(Time::ZERO, &mut device);
     }
     let server = net.accept(&mut listener).expect("open").expect("a client");
     assert_eq!(sizes!(net, &client), (100_000, 50));
@@ -178,7 +177,7 @@ fn a_capacity_is_of_places_and_not_of_buffers() {
         .tcp_capacity(20)
         .udp_capacity(10)
         .allocator(&ledger)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .expect("a network");
     ledger.keep_tables();
     for port in 1..=20 {
@@ -218,7 +217,7 @@ fn a_closed_udp_socket_gives_its_memory_back() {
     assert_eq!(net.udp_mut(&socket).send_to(b"bye", (ADDRESS, 9)), Ok(()));
     net.close(socket).expect("it was open");
     assert_eq!(ledger.live(), empty + UDP_BLOCKS, "it still has to send");
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     assert_eq!(ledger.live(), empty, "in the poll that sent the last one");
 }
 
@@ -291,7 +290,7 @@ fn an_open_in_an_array_takes_the_smallest_socket_that_is_large_enough() {
     assert_eq!(open(&mut net, 1, 1).err(), Some(ConnectError::Full));
     // A closed one is free again, with the size it had.
     net.abort(second).expect("it was open");
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     let again = open(&mut net, 1, 1).expect("a free one");
     assert_eq!(sizes!(net, &again), (1000, 3000));
 }

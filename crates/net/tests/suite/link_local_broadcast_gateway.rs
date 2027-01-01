@@ -8,14 +8,13 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use super::accept_wire::{Wire, sum};
-use fictionet_core::{Cidr, Endpoint};
+use fictionet_core::{Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, UdpSocket};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -35,7 +34,7 @@ struct Host {
     net: OwnedNet,
     wire: Wire,
     socket: UdpSocket,
-    now: i64,
+    now: u64,
 }
 
 fn cidr(address: [u8; 4], prefix: u8) -> Cidr {
@@ -80,7 +79,7 @@ impl Host {
         let mut net = Net::builder(hardware, super::secrets_of(1, 1))
             .tcp_capacity(2)
             .udp_capacity(1)
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut wire, Time::ZERO)
             .unwrap();
         net.set_ip_addrs(&[cidr(HOST, 8)]).unwrap();
         net.set_routes(routes).unwrap();
@@ -98,8 +97,7 @@ impl Host {
     /// address `FAR` to all stations.
     fn poll(&mut self) -> Vec<Vec<u8>> {
         self.now += 1;
-        self.net
-            .poll(Instant::from_millis(self.now), &mut self.wire);
+        self.net.poll(Time::from_millis(self.now), &mut self.wire);
         let frames = std::mem::take(&mut self.wire.tx);
         for frame in &frames {
             assert!(

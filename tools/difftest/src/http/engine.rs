@@ -105,7 +105,7 @@ fn engine(server: bool) -> Box<Engine> {
         stream_backing: SEGMENT,
         failed_pipeline: false,
     };
-    let engine = Engine::new(Time(0), config, server, Known, NoClock).map(Box::new);
+    let engine = Engine::new(Time::ZERO, config, server, Known, NoClock).map(Box::new);
     engine.expect("the configuration fits")
 }
 
@@ -167,7 +167,7 @@ impl Port {
             return false;
         }
         let command = self.commands.pop_front().expect("there is one");
-        let taken = self.engine.take_above(Time(0), command);
+        let taken = self.engine.take_above(Time::ZERO, command);
         assert!(taken.is_ok(), "the engine had room");
         true
     }
@@ -199,7 +199,7 @@ impl Port {
     /// When the engine does not take it.
     pub fn receive(&mut self, event: StreamEvent<Buffer>) {
         if self.engine.live() {
-            let taken = self.engine.take_below(Time(0), event);
+            let taken = self.engine.take_below(Time::ZERO, event);
             assert!(taken.is_ok(), "the engine takes nothing more");
         }
     }

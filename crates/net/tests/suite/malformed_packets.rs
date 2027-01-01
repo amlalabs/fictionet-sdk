@@ -6,11 +6,10 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::time::Instant;
 
 use fictionet_net::Net;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
@@ -28,12 +27,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -145,7 +144,7 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
     };
     let mut net = Net::builder(HardwareAddress::Ip, super::secrets_of(1, 1))
         .acquiring()
-        .build(&mut device, Instant::from_millis(0))
+        .build(&mut device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
         Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
@@ -157,11 +156,11 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
     ])
     .unwrap();
     let listener = net.listen(80, 1, TCP, TcpOptions::new()).unwrap();
-    let _ = net.poll(Instant::from_millis(1), &mut device);
+    let _ = net.poll(Time::from_millis(1), &mut device);
     tx.borrow_mut().clear();
     rx.borrow_mut().push_back(packet);
     for ms in 2..10 {
-        let _ = net.poll(Instant::from_millis(ms), &mut device);
+        let _ = net.poll(Time::from_millis(ms), &mut device);
     }
     let state = net
         .listener(&listener)
@@ -232,12 +231,12 @@ struct MediumPipe {
 }
 
 impl Device for MediumPipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -384,7 +383,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         // octets.
         let mut net = Net::builder(hw, super::secrets_of(2, 1))
             .acquiring()
-            .build(&mut device, Instant::from_millis(0))
+            .build(&mut device, Time::from_millis(0))
             .unwrap();
         net.set_ip_addrs(&[
             Cidr::new(Address::V4([10, 0, 0, 2]), 24).unwrap(),
@@ -401,17 +400,17 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         let bootstrap = net.bind_udp(68, UDP, UdpOptions::new()).unwrap();
         let _bootstrap = net.start_bootstrap(bootstrap).unwrap();
 
-        let mut ms = 1i64;
+        let mut ms = 1u64;
         for frame in malformed_corpus(medium) {
             rx.borrow_mut().push_back(frame.clone());
-            let ts = Instant::from_millis(ms);
+            let ts = Time::from_millis(ms);
             let _ = net.poll_ingress_single(ts, &mut device);
             let _ = net.poll_egress(ts, &mut device);
             let _ = net.poll_at(ts);
             let _ = net.poll_delay(ts);
 
             rx.borrow_mut().push_back(frame);
-            let ts2 = Instant::from_millis(ms + 1);
+            let ts2 = Time::from_millis(ms + 1);
             let _ = net.poll(ts2, &mut device);
             let _ = net.poll_at(ts2);
             let _ = net.poll_delay(ts2);
@@ -420,13 +419,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         }
 
         // Extreme timestamps must never overflow or panic.
-        for extreme in [
-            Instant::from_micros(i64::MIN),
-            Instant::from_micros(-1),
-            Instant::ZERO,
-            Instant::from_micros(i64::MAX - 10),
-            Instant::from_micros(i64::MAX),
-        ] {
+        for extreme in [Time::ZERO, Time::from_micros(u64::MAX - 10), Time::LAST] {
             rx.borrow_mut().push_back(vec![0x45; 20]);
             let _ = net.poll(extreme, &mut device);
             let _ = net.poll_at(extreme);

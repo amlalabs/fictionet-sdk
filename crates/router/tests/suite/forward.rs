@@ -322,12 +322,12 @@ impl RouteRng {
 fn spec_first_longest(
     routes: &[(usize, Route)],
     up: [bool; 4],
-    now: Instant,
+    now: Time,
     to: Address,
 ) -> Option<(usize, Route)> {
     let leads = |&(p, r): &(usize, Route)| -> bool {
         let live = match r.expires_at {
-            Some(end) => now.total_micros() <= end.total_micros(),
+            Some(end) => now.as_micros() <= end.as_micros(),
             None => true,
         };
         let same_fam = matches!(

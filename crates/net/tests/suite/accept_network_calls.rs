@@ -3,7 +3,8 @@
 //! what it does not name is as it was.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
     AddressRefused, BindError, HardwareAddrRefused, RouteTableFull, UdpSendError,
@@ -12,7 +13,6 @@ use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, UdpMetadata};
 use fictionet_net::{PollIngressSingleResult, PollResult, Route};
 
@@ -21,8 +21,8 @@ use super::accept_socket_calls::{Wire, World, host, v4};
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(2048);
 
-const fn ms(t: i64) -> Instant {
-    Instant::from_millis(t)
+const fn ms(t: u64) -> Time {
+    Time::from_millis(t)
 }
 
 /// All a program reads of the interface, but for what the call under test sets.
@@ -76,8 +76,8 @@ fn accept_network_calls_polls() {
     let at = w.a.poll_at(ms(5)).unwrap();
     assert!(at > ms(5), "{at:?}");
     assert_eq!(
-        w.a.poll_delay(ms(5)).unwrap().total_micros() as i64,
-        at.total_micros() - ms(5).total_micros()
+        w.a.poll_delay(ms(5)).unwrap().as_micros() as u64,
+        at.as_micros() - ms(5).as_micros()
     );
 
     // Two frames wait at host 2: noise, then the SYN. A poll before them tells of its listen.
@@ -207,9 +207,9 @@ fn accept_network_calls_settings() {
         });
         assert_eq!(net.reassembly_timeout(), Duration::from_secs(secs));
     }
-    // Under a millisecond the timeout stays as it was.
+    // For no time at all the timeout stays as it was.
     sets(net, &[], |net| {
-        net.set_reassembly_timeout(Duration::from_micros(999));
+        net.set_reassembly_timeout(Duration::ZERO);
     });
     assert_eq!(before, streams(&w), "no socket changed");
 
@@ -284,11 +284,11 @@ fn accept_network_calls_reads() {
 struct Link(Wire);
 
 impl Device for Link {
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.0.receive(now)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         self.0.transmit(now, len)
     }
     fn send(&mut self) {
@@ -355,7 +355,7 @@ const fn station(last: u8) -> HardwareAddress {
 }
 
 /// A network on `medium` with no address, made at `now`, and its device.
-fn blank<D: Device + Default>(medium: HardwareAddress, now: Instant) -> (OwnedNet, D) {
+fn blank<D: Device + Default>(medium: HardwareAddress, now: Time) -> (OwnedNet, D) {
     let mut wire = D::default();
     let net = Net::builder(medium, super::secrets_of(7, 7))
         .tcp_capacity(1)
@@ -438,7 +438,7 @@ fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
                     net.poll(ms(now), &mut wire);
                 }
                 3 => {
-                    now += below(&mut draw, 3) as i64;
+                    now += below(&mut draw, 3);
                     net.poll(ms(now), &mut wire);
                 }
                 4 => {
@@ -530,16 +530,15 @@ fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
     net.close(stream).unwrap();
 }
 
-/// The stack counts a time below zero as zero, so `poll_at` answers no later than the time asked, or 0 for one
-/// below it: with a datagram that waits, and with a SYN.
+/// `poll_at` answers no later than the time asked: with a datagram that waits, and with a SYN.
 #[test]
-fn accept_network_calls_a_taught_neighbour_below_zero() {
-    let start = [-2_000_000, -5000, -1000, -999, -5, -1, 0, 1, 999, 1000];
+fn accept_network_calls_a_taught_neighbour_from_the_start() {
+    let start = [0, 1, 999, 1000];
     for made in start {
         for later in [0, 1, 4, 999, 1000, 6000] {
             for syn in [false, true] {
-                let made = Instant::from_micros(made);
-                let asked = Instant::from_micros(made.total_micros() + later);
+                let made = Time::from_micros(made);
+                let asked = Time::from_micros(made.as_micros() + later);
                 let (mut net, mut wire) = blank::<Link>(station(1), made);
                 net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
                 let socket = net.bind_udp(700, UDP, UdpOptions::new()).unwrap();

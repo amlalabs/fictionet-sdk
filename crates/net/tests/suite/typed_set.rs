@@ -4,14 +4,13 @@
 
 use std::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
 use fictionet_net::phy::{Device, FixedLoopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, TcpListener, TcpStream};
 
 use super::memory::{Link, links, octets_for};
@@ -32,7 +31,7 @@ fn net_in<'a>(
         super::secrets_of(u64::from(host), host),
         limits,
     )
-    .build_in(memory, device, Instant::from_millis(0))
+    .build_in(memory, device, Time::from_millis(0))
     .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, host]), 24).unwrap()])
         .unwrap();
@@ -43,11 +42,11 @@ fn net_in<'a>(
 fn run<'a, 'b>(
     (na, da): (&mut BorrowedNet<'a>, &mut Link),
     (nb, db): (&mut BorrowedNet<'b>, &mut Link),
-    from: i64,
+    from: u64,
     mut done: impl FnMut(&mut BorrowedNet<'a>, &mut BorrowedNet<'b>) -> bool,
-) -> i64 {
+) -> u64 {
     for ms in from..from + 2000 {
-        let now = Instant::from_millis(ms);
+        let now = Time::from_millis(ms);
         na.poll(now, da);
         nb.poll(now, db);
         if done(na, nb) {
@@ -102,7 +101,7 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     room[..5].copy_from_slice(b"hello");
     assert_eq!(sender.commit(len + 1), Err(SendError::InvalidCount));
     let _ = sender.reserve().unwrap();
-    na.poll(Instant::from_millis(t + 1), &mut a);
+    na.poll(Time::from_millis(t + 1), &mut a);
     let mut sender = na.tcp_mut(&client);
     assert_eq!(
         sender.commit(5),
@@ -141,8 +140,8 @@ fn a_placed_datagram_goes_only_once_written() {
     let place = u.reserve(4, to).unwrap();
     place.copy_from_slice(b"ping");
     for ms in 0..50 {
-        na.poll(Instant::from_millis(ms), &mut a);
-        nb.poll(Instant::from_millis(ms), &mut b);
+        na.poll(Time::from_millis(ms), &mut a);
+        nb.poll(Time::from_millis(ms), &mut b);
     }
     assert_eq!(a.sent, 0, "nothing queued, nothing sent");
     let mut u = na.udp_mut(&ua);
@@ -153,8 +152,8 @@ fn a_placed_datagram_goes_only_once_written() {
         "one placed datagram is written once"
     );
     for ms in 50..100 {
-        na.poll(Instant::from_millis(ms), &mut a);
-        nb.poll(Instant::from_millis(ms), &mut b);
+        na.poll(Time::from_millis(ms), &mut a);
+        nb.poll(Time::from_millis(ms), &mut b);
     }
     let (got, from) = nb
         .udp_mut(&ub)
@@ -188,8 +187,8 @@ fn a_refused_place_keeps_the_one_before() {
         "the refused call left the earlier place"
     );
     for ms in 0..50 {
-        na.poll(Instant::from_millis(ms), &mut a);
-        nb.poll(Instant::from_millis(ms), &mut b);
+        na.poll(Time::from_millis(ms), &mut a);
+        nb.poll(Time::from_millis(ms), &mut b);
     }
     assert_eq!(
         nb.udp_mut(&ub).recv_from_with(|d, _| d.to_vec()).unwrap(),
@@ -209,13 +208,13 @@ fn a_device_that_lends_too_little_sends_nothing() {
     na.udp_mut(&ua).send_to(b"ping", to).unwrap();
     a.short = true;
     for ms in 0..20 {
-        na.poll(Instant::from_millis(ms), &mut a);
-        nb.poll(Instant::from_millis(ms), &mut b);
+        na.poll(Time::from_millis(ms), &mut a);
+        nb.poll(Time::from_millis(ms), &mut b);
     }
     assert_eq!(a.sent, 0);
     assert_eq!(na.udp(&ua).status().unwrap().send_queue, 4, "still queued");
     a.short = false;
-    na.poll(Instant::from_millis(21), &mut a);
+    na.poll(Time::from_millis(21), &mut a);
     assert_eq!(a.sent, 1);
     let _ = a.capabilities();
 }
@@ -223,7 +222,7 @@ fn a_device_that_lends_too_little_sends_nothing() {
 #[test]
 fn fixed_loopback_uses_every_slot_and_reuses_the_first_one_released() {
     let mut dev = FixedLoopback::<2, 4>::new(Medium::Ip);
-    let now = Instant::ZERO;
+    let now = Time::ZERO;
     for packet in [b"a".as_slice(), b"bc"] {
         dev.transmit(now, packet.len())
             .unwrap()
@@ -249,7 +248,7 @@ fn a_warm_poll_allocates_nothing() {
     let limits = Limits::new().tcp(&[(2, TCP)]);
     let mut m = octets_for(&limits);
     let mut net = Net::builder_in(HardwareAddress::Ip, super::secrets_of(9, 1), limits)
-        .build_in(&mut m, &mut dev, Instant::from_millis(0))
+        .build_in(&mut m, &mut dev, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap()])
         .unwrap();
@@ -260,8 +259,8 @@ fn a_warm_poll_allocates_nothing() {
         .unwrap();
     let mut server = None;
     let mut buf = [0u8; 64];
-    let mut round = |ms: i64, net: &mut BorrowedNet<'_>| {
-        net.poll(Instant::from_millis(ms), &mut dev);
+    let mut round = |ms: u64, net: &mut BorrowedNet<'_>| {
+        net.poll(Time::from_millis(ms), &mut dev);
         if server.is_none() {
             server = net.accept(&mut listener).unwrap();
         }

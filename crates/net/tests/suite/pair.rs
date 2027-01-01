@@ -6,13 +6,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Net, OwnedNet, TcpStream, UdpSocket};
@@ -31,12 +30,12 @@ struct Pipe {
 }
 
 impl Device for Pipe {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
         Some(&self.frame)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
         Some(&mut self.frame)
     }
@@ -66,7 +65,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
     // TCP buffers of 65535 octets; UDP queues of 8 datagrams and 8192
     // octets; one row of each.
     let mut net = Net::builder(hardware, super::secrets_of(u64::from(last), last))
-        .build(device, Instant::from_millis(0))
+        .build(device, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4([10, 0, 0, last]), 24).unwrap()])
         .unwrap();
@@ -82,7 +81,7 @@ struct World {
     server: TcpStream,
     ua: UdpSocket,
     ub: UdpSocket,
-    now: i64,
+    now: u64,
 }
 
 impl World {
@@ -147,8 +146,8 @@ impl World {
 }
 
 /// Polls both networks at `ms` until the link is quiet.
-fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, ms: i64) {
-    let now = Instant::from_millis(ms);
+fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, ms: u64) {
+    let now = Time::from_millis(ms);
     for _ in 0..100 {
         a.poll(now, da);
         b.poll(now, db);
@@ -203,7 +202,7 @@ fn a_short_frame_is_padded_with_zeros() {
     w.a.udp_mut(&w.ua)
         .send_to(&[9; 4], Endpoint::from((Address::V4([10, 0, 0, 2]), 5001)))
         .unwrap();
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let f =
         w.db.rx
             .borrow_mut()
@@ -310,7 +309,7 @@ fn two_full_windows_are_quiet_and_open_again() {
     }
 }
 
-fn two_full_windows(medium: Medium, apart: i64) {
+fn two_full_windows(medium: Medium, apart: u64) {
     const FULL: usize = 65535;
     let mut w = World::new(medium);
     w.now += 1;
@@ -360,7 +359,7 @@ fn two_full_windows(medium: Medium, apart: i64) {
 /// The frames the client's interface sends now, taken off the link before
 /// the server sees them.
 fn intercept(w: &mut World) -> Vec<Vec<u8>> {
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     w.db.rx.borrow_mut().drain(..).collect()
 }
 
@@ -372,13 +371,13 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
     // its one TCP row is idle.
     world.a.abort(world.client).unwrap();
     world.a.close(world.ua).unwrap();
-    let now = Instant::from_millis(world.now);
+    let now = Time::from_millis(world.now);
     world.a.poll(now, &mut world.da);
     world.db.rx.borrow_mut().clear();
     world.a.poll(now, &mut world.da);
     assert_eq!(
         world.a.poll_at(now),
-        Some(Instant::from_millis(world.now + 1000))
+        Some(Time::from_millis(world.now + 1000))
     );
 
     let _stream = world
@@ -421,7 +420,7 @@ fn a_protocol_no_socket_takes_is_answered_protocol_unreachable() {
     let mut packet = ipv4(132, 7, 0, [10, 0, 0, 1], [10, 0, 0, 2], 28);
     packet.extend_from_slice(&[0; 8]);
     w.db.rx.borrow_mut().push_back(packet.clone());
-    w.b.poll(Instant::from_millis(w.now), &mut w.db);
+    w.b.poll(Time::from_millis(w.now), &mut w.db);
     let sent: Vec<Vec<u8>> = w.da.rx.borrow_mut().drain(..).collect();
     assert_eq!(sent.len(), 1, "one message");
     let icmp = &sent[0];
@@ -444,7 +443,7 @@ fn soft_icmp_error_does_not_survive_reconnect() {
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     assert_eq!(
         w.a.tcp(&w.client).status().unwrap().state,
         tcp::State::Established
@@ -453,7 +452,7 @@ fn soft_icmp_error_does_not_survive_reconnect() {
     // one TCP row, so the new connection below takes the same row.
     w.a.abort(w.client).unwrap();
     // `intercept`, on the fields: the world's client was given up.
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     assert_eq!(w.db.rx.borrow_mut().drain(..).count(), 1);
 
     let remote = Endpoint::new(Address::V4([10, 0, 0, 2]), 80);
@@ -464,13 +463,13 @@ fn soft_icmp_error_does_not_survive_reconnect() {
     );
     assert_eq!(w.a.tcp_mut(&client).take_error().unwrap(), None);
 
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let sent: Vec<Vec<u8>> = w.db.rx.borrow_mut().drain(..).collect();
     assert_eq!(sent.len(), 1);
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(0, 0, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let error =
         w.a.tcp_mut(&client)
             .take_error()
@@ -495,7 +494,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let error =
         w.a.tcp_mut(&w.client)
             .take_error()
@@ -511,7 +510,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(4, 576, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
     w.a.tcp_mut(&w.client).send(&more).unwrap();
     w.now += 2000;
@@ -543,7 +542,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(1, 0, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     assert_eq!(w.a.tcp_mut(&w.client).take_error().unwrap(), None);
 }
 
@@ -563,7 +562,7 @@ fn a_fragmentation_needed_at_mtu_68_keeps_a_tcp_connection_going() {
     w.da.rx
         .borrow_mut()
         .push_back(unreachable(4, 68, &sent[0][..28]));
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
     let mut got = Vec::new();
     let mut sink = vec![0; 65535];
     for _ in 0..600 {
@@ -586,7 +585,7 @@ fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
     w.a.tcp_mut(&w.client).send(&[1; 100]).unwrap();
     let sent = intercept(&mut w);
     assert_eq!(sent.len(), 1);
-    let now = Instant::from_millis(w.now);
+    let now = Time::from_millis(w.now);
     for quoted_len in 4..8 {
         w.da.rx
             .borrow_mut()
@@ -618,7 +617,7 @@ fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
 fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     let mut w = World::new(Medium::Ethernet);
     w.now += 1;
-    let ts = Instant::from_millis(w.now);
+    let ts = Time::from_millis(w.now);
 
     // 1. Complete 42-byte unpadded ARP request (as emitted by Linux virtio-net
     //    and smoltcp): must be accepted and answered with a 60-byte ARP reply.
@@ -785,10 +784,10 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         .unwrap(),
     ])
     .unwrap();
-    w.a.poll(Instant::from_millis(w.now), &mut w.da);
-    w.a.poll(Instant::from_millis(w.now + 1000), &mut w.da);
+    w.a.poll(Time::from_millis(w.now), &mut w.da);
+    w.a.poll(Time::from_millis(w.now + 1000), &mut w.da);
     w.db.rx.borrow_mut().clear();
-    let t6 = Instant::from_millis(w.now + 1100);
+    let t6 = Time::from_millis(w.now + 1100);
     let make_v6 = |next_hdr: u8, payload_len: u16, extra: &[u8]| {
         let mut f = Vec::new();
         f.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
@@ -884,7 +883,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
 fn arp_retry_due_drains_without_busy_poll() {
     let mut w = World::new(Medium::Ethernet);
     w.now += 1;
-    let t0 = Instant::from_millis(w.now);
+    let t0 = Time::from_millis(w.now);
     w.a.udp_mut(&w.ua)
         .send_to(
             b"probe",
@@ -900,7 +899,7 @@ fn arp_retry_due_drains_without_busy_poll() {
     assert_eq!(u16::from_be_bytes([first[12], first[13]]), 0x0806);
 
     // Queue another send within the 1 s ARP rate limit so arp_due is armed.
-    let t1 = Instant::from_millis(w.now + 500);
+    let t1 = Time::from_millis(w.now + 500);
     w.a.udp_mut(&w.ua)
         .send_to(
             b"again",
@@ -911,7 +910,7 @@ fn arp_retry_due_drains_without_busy_poll() {
     let wake =
         w.a.poll_at(t1)
             .expect("arp_due must schedule retry at t0 + 1000 ms");
-    assert_eq!(wake, Instant::from_millis(w.now + 1000));
+    assert_eq!(wake, Time::from_millis(w.now + 1000));
 
     // At arp_due, polling must emit the spaced ARP retry and advance poll_at.
     w.a.poll(wake, &mut w.da);

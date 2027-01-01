@@ -86,12 +86,12 @@ macro_rules! device {
                 c.max_transmission_unit = 1514;
                 c
             }
-            fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+            fn receive(&mut self, _: Time) -> Option<&[u8]> {
                 self.frame = self.rx.borrow_mut().pop_front()?;
                 Some(&self.frame)
             }
             fn release(&mut self) {}
-            fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+            fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
                 self.frame = vec![0u8; len];
                 Some(&mut self.frame)
             }
@@ -225,12 +225,12 @@ pub mod ours {
     use std::rc::Rc;
 
     use super::support::SECRETS;
+    use fictionet_core::Time;
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
     use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
     use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-    use fictionet_net::time::Instant;
     use fictionet_net::{Net, OwnedNet};
 
     pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;
@@ -259,7 +259,7 @@ pub mod ours {
             let mut n = Net::builder(hw, SECRETS)
                 .tcp_capacity(1)
                 .udp_capacity(1)
-                .build(d, Instant::from_millis(0))
+                .build(d, Time::from_millis(0))
                 .unwrap();
             n.set_ip_addrs(&[Cidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])
                 .unwrap();
@@ -273,12 +273,12 @@ pub mod ours {
         let ua = a.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
         let _ub = b.bind_udp(5001, UDP, UdpOptions::new()).unwrap();
         let mut srv = None;
-        let mut now = 0i64;
+        let mut now = 0u64;
         let mut sink = vec![0u8; 65535];
         macro_rules! settle {
             () => {{
                 for _ in 0..20 {
-                    let t = Instant::from_millis(now);
+                    let t = Time::from_millis(now);
                     a.poll(t, &mut da);
                     b.poll(t, &mut db);
                     if srv.is_none() {

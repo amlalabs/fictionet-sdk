@@ -3,11 +3,10 @@
 //! be a source: "A host MUST silently discard an incoming datagram containing
 //! an IP source address that is invalid by the rules of this section."
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::Medium;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Route};
 
 use super::no_neighbour_place_free::{frames, put};
@@ -25,7 +24,7 @@ fn answers_and_takes(packet: Vec<u8>) -> (bool, bool) {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_MAC));
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .udp_capacity(1)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4(HOST), 24).unwrap()])
         .unwrap();
@@ -33,7 +32,7 @@ fn answers_and_takes(packet: Vec<u8>) -> (bool, bool) {
         .bind_udp(7000, UdpBuffers::new(), UdpOptions::new())
         .unwrap();
     put(&mut wire, &frame_v4(Medium::Ethernet, packet));
-    net.poll(Instant::from_millis(1), &mut port);
+    net.poll(Time::from_millis(1), &mut port);
     let taken = net.udp_mut(&socket).recv_from(&mut [0; 16]).is_ok();
     (!frames(&mut wire).is_empty(), taken)
 }
@@ -66,7 +65,7 @@ fn no_host_has_the_link_local_broadcast_address() {
     let (mut port, _) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_MAC));
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     for prefix in [16, 24, 31, 32] {
         let own = Cidr::new(Address::V4(LINK_LOCAL_BROADCAST), prefix).unwrap();
@@ -82,7 +81,7 @@ fn acquiring_host_takes(destination: [u8; 4]) -> bool {
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .udp_capacity(1)
         .acquiring()
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     let socket = net
         .bind_udp(68, UdpBuffers::new(), UdpOptions::new())
@@ -90,7 +89,7 @@ fn acquiring_host_takes(destination: [u8; 4]) -> bool {
     let socket = net.start_bootstrap(socket).unwrap();
     let answer = udp_packet_v4(NEIGHBOR, destination, 67, 68);
     put(&mut wire, &frame_v4(Medium::Ethernet, answer));
-    net.poll(Instant::from_millis(1), &mut port);
+    net.poll(Time::from_millis(1), &mut port);
     net.udp_mut(&socket).recv_from(&mut [0; 16]).is_ok()
 }
 
@@ -107,7 +106,7 @@ fn longest_after_a_report(destination: [u8; 4]) -> usize {
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_MAC));
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
         .udp_capacity(1)
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4(HOST), 24).unwrap()])
         .unwrap();
@@ -122,7 +121,7 @@ fn longest_after_a_report(destination: [u8; 4]) -> usize {
     report[2..4].copy_from_slice(&check.to_be_bytes());
     let report = v4_packet(NEIGHBOR, HOST, 1, &report);
     put(&mut wire, &frame_v4(Medium::Ethernet, report));
-    net.poll(Instant::from_millis(1), &mut port);
+    net.poll(Time::from_millis(1), &mut port);
     net.udp_max_sizes(Address::V4(HOST), Address::V4(destination), 0)
         .1
 }
@@ -139,7 +138,7 @@ fn taken_in(destination: [u8; 4]) -> bool {
     let (mut port, mut wire) = FixedPipe::pair();
     let hardware = HardwareAddress::Ethernet(EthernetAddress(HOST_MAC));
     let mut net = Net::builder(hardware, super::secrets_of(1, 1))
-        .build(&mut port, Instant::ZERO)
+        .build(&mut port, Time::ZERO)
         .unwrap();
     net.set_ip_addrs(&[Cidr::new(Address::V4(HOST), 24).unwrap()])
         .unwrap();
@@ -155,7 +154,7 @@ fn taken_in(destination: [u8; 4]) -> bool {
     echo[2..4].copy_from_slice(&check.to_be_bytes());
     let echo = v4_packet(NEIGHBOR, destination, 1, &echo);
     put(&mut wire, &frame_v4(Medium::Ethernet, echo));
-    net.poll(Instant::from_millis(1), &mut port);
+    net.poll(Time::from_millis(1), &mut port);
     !frames(&mut wire).is_empty()
 }
 

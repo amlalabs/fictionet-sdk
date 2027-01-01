@@ -8,7 +8,6 @@ use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
 use fictionet_web::{
     Body, Bytes, Client, Error, Limits, Origin, Outgoing, Progress, Response, Scheme, Shared,
@@ -53,7 +52,7 @@ impl<B: Body> Pair<B> {
             duplicate_address_nonces: [6; 32],
         };
         let mut net = Net::builder(HardwareAddress::Ip, secrets)
-            .build(&mut device, Instant::ZERO)
+            .build(&mut device, Time::ZERO)
             .unwrap();
         let address = Address::V4([10, 0, 0, 1]);
         net.set_ip_addrs(&[Cidr::new(address, 24).unwrap()])
@@ -69,10 +68,10 @@ impl<B: Body> Pair<B> {
                 TcpOptions::new(),
             )
             .unwrap();
-        let now = Time(7_000_000);
+        let now = Time::from_micros(7_000_000);
         let client = Client::http1(now, stream, ORIGIN, Limits::default()).unwrap();
         for _ in 0..16 {
-            net.poll(Instant::from_micros(now.0 as i64), &mut device);
+            net.poll(Time::from_micros(now.as_micros()), &mut device);
             if let Some(peer) = net.accept(&mut listener).unwrap() {
                 net.close(listener).unwrap();
                 return Self {
@@ -88,7 +87,7 @@ impl<B: Body> Pair<B> {
     }
 
     fn step(&mut self) {
-        let now = Instant::from_micros(self.now.0 as i64);
+        let now = Time::from_micros(self.now.as_micros());
         self.net.poll(now, &mut self.device);
         let progress = self
             .client
@@ -99,7 +98,6 @@ impl<B: Body> Pair<B> {
             && self.device.queued() == 0
             && let Some(due) = self.net.poll_at(now)
         {
-            let due = Time(due.total_micros().max(0) as u64);
             self.now = self.now.max(self.client.wake().map_or(due, |t| t.min(due)));
         }
     }
@@ -205,14 +203,17 @@ fn the_wait_ends_at_the_deadline_and_a_refused_request_can_be_given_again() {
         .unwrap();
     pair.read(b"\r\n\r\n");
     let wake = pair.client.wake().unwrap();
-    assert_eq!(wake, Time(sent.0 + Limits::default().continue_wait));
+    assert_eq!(
+        wake,
+        Time::from_micros(sent.as_micros() + Limits::default().continue_wait)
+    );
     let item = post(bytes(b"def"));
     let saved = item.body.bytes().as_ptr();
-    let (reason, item) = pair.client.take_above(Time(u64::MAX), item).unwrap_err();
+    let (reason, item) = pair.client.take_above(Time::LAST, item).unwrap_err();
     assert_eq!(reason, Error::Busy);
     assert_eq!(saved, item.body.bytes().as_ptr());
     assert_eq!(pair.client.wake(), Some(wake));
-    pair.now = Time(wake.0 - 1);
+    pair.now = Time::from_micros(wake.as_micros() - 1);
     pair.step();
     assert_eq!(pair.client.wake(), Some(wake));
     assert_eq!(pair.net.tcp(&pair.peer).status().unwrap().recv_queue, 0);
