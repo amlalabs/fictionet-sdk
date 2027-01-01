@@ -307,6 +307,8 @@
 //!
 //! - The first clients of a port, before any connection is open, are refused as
 //!   before. So are waiting clients when the last connection has ended.
+//! - A client that can take only small packets is refused as before: one that offers an
+//!   MSS under 536 over IPv4, or under 1,220 over IPv6.
 //! - A client that waits for the server to speak first, as in SMTP and SSH,
 //!   sends nothing and may wait for ever.
 //! - A client that has waited 60 to 120 seconds is refused.
