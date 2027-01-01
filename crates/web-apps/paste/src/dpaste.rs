@@ -154,7 +154,7 @@ fn page(body: &str) -> String {
     format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>dpaste</title><style>
+        <title>dpaste</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2320629a'/%3E%3Cpath d='M5 4h6v1H5zm0 3h6v1H5zm0 3h4v1H5z' fill='%23fff'/%3E%3C/svg%3E"><style>
         body {{font:16px system-ui;color:#333;margin:2rem auto;padding:0 1rem;max-width:68rem}}
         a {{color:#20629a}} nav {{border-bottom:2px solid #bbb;padding-bottom:.8rem}}
         pre,textarea {{font:15px/1.5 monospace;background:#f8f8f8;border:1px solid #ccc;

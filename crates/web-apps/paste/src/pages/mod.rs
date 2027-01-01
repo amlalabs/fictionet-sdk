@@ -46,7 +46,7 @@ impl<'a> Page<'a> {
             r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{} - Pastebin.com</title><link rel="stylesheet" href="/style.css"></head>
+<title>{} - Pastebin.com</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23023859'/%3E%3Cpath d='M5 4h6v1H5zm0 3h6v1H5zm0 3h4v1H5z' fill='%23fff'/%3E%3C/svg%3E"><link rel="stylesheet" href="/style.css"></head>
 <body><header><nav><a class="brand" href="/">{logo}PASTEBIN</a>
 <a class="nav" href="/doc_api">API</a><a class="nav" href="/archive">archive</a>
 <a class="nav" href="/faq">faq</a><a class="new" href="/"><b>+</b> paste</a>
