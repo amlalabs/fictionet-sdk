@@ -113,6 +113,8 @@ theorem discovery.Link.routers_changed_configured_work (self : lm.State) (delta 
   have router := nd.Nd.default_router_configured_work (lm := lm)
   bound_done
 
+-- Only its cost counts here, so the arithmetic need not look at its subtraction.
+seal elapsed in
 theorem discovery.Link.timers_loop2_work (self : lm.State) (now : U64) (at_ : Usize) (P : Nat)
     (places : self.nd.cache.val.length = P) :
     Bounded (discovery.Link.timers_loop2 lm.mem self now at_)

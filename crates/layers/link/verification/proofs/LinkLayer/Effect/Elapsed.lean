@@ -1,5 +1,4 @@
 import FictionetLayerLink
-import Library
 
 /-! # `elapsed`, the one place proofs read it
 
@@ -17,19 +16,8 @@ namespace LinkLayerState
 theorem elapsed_spec (now since duration : U64) :
     elapsed now since duration = ok (decide (since.val + duration.val ≤ now.val)) := by
   unfold elapsed
-  simp only [lift, bind_ok]
-  have hsub := Library.u64_saturating_sub_val now since
-  by_cases h1 : now ≥ since
-  · have h1' : since.val ≤ now.val := by scalar_tac
-    by_cases h2 : core.num.U64.saturating_sub now since ≥ duration
-    · have h2' : duration.val ≤ now.val - since.val := by
-        have : duration.val ≤ (core.num.U64.saturating_sub now since).val := by scalar_tac
-        omega
-      simp [h1, h2, show since.val + duration.val ≤ now.val by omega]
-    · have h2' : ¬ duration.val ≤ now.val - since.val := by
-        intro hc; apply h2; scalar_tac
-      simp [h1, h2, show ¬ since.val + duration.val ≤ now.val by omega]
-  · have h1' : ¬ since.val ≤ now.val := by intro hc; apply h1; scalar_tac
-    simp [h1, show ¬ since.val + duration.val ≤ now.val by omega]
+  simp only [lift, bind_ok, ← Bool.decide_and, ge_iff_le, UScalar.le_equiv, core.num.U64.wrapping_sub_val_eq]
+  congr 2
+  scalar_tac
 
 end LinkLayerState
