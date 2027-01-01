@@ -131,12 +131,15 @@ fn open_given_up(
 /// The peer acknowledged what the stack under test sent only on segments
 /// wholly below the window, empty or with text it sent before, which the
 /// first check drops, their ACK unread. One past all that was sent is not
-/// taken (300210332046, ours>freertos: a forged one, 100000 octets on).
+/// taken (300210332046, ours>freertos: a forged one, 100000 octets on). Text
+/// and a FIN we acknowledge at once move RCV.NXT before the next segment
+/// (300230330913, ours>freertos: one FIN four times in an instant, each copy
+/// with a newer ACK).
 pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
     let mut rcv_nxt: Option<u32> = None;
     let mut snd_max: Option<u32> = None;
     let (mut taken, mut dropped): (Option<u32>, Option<(u32, u32, i64)>) = (None, None);
-    for x in seen {
+    for (k, x) in seen.iter().enumerate() {
         let t = &x.tcp;
         let end = t.seq.wrapping_add(t.len());
         if x.way == Direction::Out && x.sent && !t.has(flag::RST) {
@@ -160,6 +163,14 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
                 }
             } else if taken.is_none_or(|a| lt(a, t.ack)) && snd_max.is_none_or(|m| !lt(m, t.ack)) {
                 taken = Some(t.ack);
+            }
+            let at_once = || {
+                let now = seen[k..].iter().take_while(|y| y.at == x.at);
+                now.filter(|y| y.way == Direction::Out && y.sent && y.tcp.has(flag::ACK))
+                    .any(|y| !lt(y.tcp.ack, end))
+            };
+            if !lt(rcv, t.seq) && lt(rcv, end) && at_once() {
+                rcv_nxt = Some(end);
             }
         }
     }
@@ -1480,12 +1491,14 @@ fn syn_ack_given_up(seen: &[Seen]) -> Option<String> {
 }
 
 /// Three segments or more of ours below the peer's RCV.NXT reached it, and it
-/// sent nothing within 0.5 s of any of them. Each is owed an ACK, a probe of
+/// sent nothing within 0.5 s of most of them: a keep-alive of its own may
+/// follow one by chance (300230110900). Each is owed an ACK, a probe of
 /// a closed window too. 300210330184 (ours>freertos): `FreeRTOS` opened its
 /// window only on segments on its FIN's own number, which are below RCV.NXT
 /// once the FIN came, so their window is not read; and it answered no probe.
 fn probes_unanswered(seen: &[Seen]) -> Option<String> {
     let mut nxt: Option<u32> = None;
+    let mut answers = 0;
     let mut asked: Vec<i64> = Vec::new();
     for (k, x) in seen.iter().enumerate() {
         let t = &x.tcp;
@@ -1507,15 +1520,16 @@ fn probes_unanswered(seen: &[Seen]) -> Option<String> {
                 .take_while(|a| a.at - x.at <= 500_000)
                 .any(|a| a.way == Direction::In && a.sent);
             if answered {
-                return None;
+                answers += 1;
+            } else {
+                asked.push(x.at);
             }
-            asked.push(x.at);
         }
     }
     let (first, last) = (asked.first()?, asked.last()?);
-    (asked.len() >= 3 && last - first > 1_000_000).then(|| {
+    (asked.len() >= 3 && asked.len() > 2 * answers && last - first > 1_000_000).then(|| {
         format!(
-            "{} segments below its RCV.NXT reached the peer from {first} to {last} us, and it answered none within 0.5 s",
+            "{} segments below its RCV.NXT, the first at {first} us and the last at {last} us, got no answer of the peer's within 0.5 s; {answers} did",
             asked.len()
         )
     })
@@ -2000,6 +2014,19 @@ mod tests {
         let mut forged = run(100);
         forged.insert(1, seen(1, In, false, (101, 100_529, flag::ACK, 0)));
         assert!(acks_below_its_sequence(&forged).is_some());
+        // 300230330913: a FIN and its copies in an instant, each with a newer
+        // ACK, and our ACK of the FIN after them.
+        let fins = |second: u32| {
+            let fin = flag::FIN | flag::ACK;
+            vec![
+                seen(1, Out, true, (500, 101, flag::ACK, 30)),
+                seen(2, In, false, (101, 500, fin, 0)),
+                seen(2, In, false, (second, 530, fin, 0)),
+                seen(2, Out, true, (530, 102, flag::ACK, 0)),
+            ]
+        };
+        assert!(acks_below_its_sequence(&fins(101)).is_some());
+        assert!(acks_below_its_sequence(&fins(102)).is_none(), "control");
         // A keep-alive below the window, the octets acknowledged before it.
         let mut kept = run(101);
         kept.push(seen(3, In, false, (100, 529, flag::ACK, 0)));
@@ -2672,6 +2699,12 @@ mod tests {
         };
         assert!(run(900));
         assert!(!run(10), "control: each answered");
+        // 300230110900: its own keep-alive, 410 ms after one of them.
+        let mut by_chance = vec![seen(1, In, true, (100, 500, flag::ACK, 0))];
+        let probe = |at| seen(at, Out, false, (499, 101, flag::ACK, 0));
+        by_chance.extend([2_000, 5_000, 9_000, 17_000].map(probe));
+        by_chance.push(seen(17_410, In, true, (100, 500, flag::ACK, 0)));
+        assert!(probes_unanswered(&by_chance).is_some());
     }
 
     #[test]
