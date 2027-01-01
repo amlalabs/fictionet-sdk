@@ -349,7 +349,7 @@ fn default_route(
     let routes = s.net().route_list();
     let kept = routes.iter().filter(|r| !is_default(r)).copied();
     for r in kept.chain(route) {
-        *list.get_mut(held).ok_or(Code::RouteTableFull)? = r;
+        *list.get_mut(held).ok_or(Code::Routes)? = r;
         held += 1;
     }
     s.net().set_routes(&list[..held])

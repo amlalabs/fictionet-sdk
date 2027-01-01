@@ -41,10 +41,10 @@ theorem addrs_refused {cidrs : Slice Cidr} (ran : nativeNetwork.setIpAddrs p n c
 
 /-- `tooManyRoutes` for the call that runs. -/
 theorem too_many_routes {routes : Slice Route} (long : 8 < routes.length) :
-    nativeNetwork.setRoutes p n routes = ok (.Err (), n) := by
+    nativeNetwork.setRoutes p n routes = ok (.Err .TooMany, n) := by
   refine (set_routes_eq n routes).trans ?_
   rw [StackEffect.iface_set_routes_none (given_routes_of_refused.2 (.inl ((givenRoutes_too_long routes).2 long))), Std.bind_ok]
-  simp [accepted, withInterface]
+  simp [routesAccepted, long, withInterface]
 
 theorem lists_meet : ListsMeet nativeNetwork where
   setIpAddrs _ n cidrs := set_ip_addrs_eq n cidrs
@@ -55,7 +55,7 @@ theorem lists_meet : ListsMeet nativeNetwork where
   noneWait := none_wait
   routesReturn := set_routes_returns
   tooManyRoutes _ _ _ long := too_many_routes long
-  routesFit _ _ _ _ ran := set_routes_refused ran
+  routesFit _ _ _ _ _ ran := set_routes_refused ran
   ipAddrs p n := by
     obtain ⟨held, asked, -⟩ := StackEffect.interface_ip_addrs_reads n.iface.core
     exact ⟨held, asked, asked⟩

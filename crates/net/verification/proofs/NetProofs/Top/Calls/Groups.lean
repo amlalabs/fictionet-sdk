@@ -36,7 +36,7 @@ variable {A : Type} {addr : A} {group : addresses.Address}
 /-- `Net::join_multicast_group` is one `join_group4` or `join_group6` of the stack, by the address the
 caller's value converts to. The user hears
 whether the stack took the group. -/
-theorem join_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
+theorem join_multicast_group {answer : Refusable Unit GroupRefused} (named : into.into addr = ok group)
     (ran : fictionet_net.net.Net.join_multicast_group p.tcp p.udp p.link.mem p.ip.mem into n addr = ok (answer, n')) :
     ∃ taken next, answer = accepted taken ∧ match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.joinGroup4 (bits4 a) taken next below)) (stateOf n' dev)
@@ -55,7 +55,7 @@ theorem join_multicast_group {answer : Refusable Unit GroupError} (named : into.
 /-- `Net::leave_multicast_group` is one `leave_group4` or `leave_group6` of the stack, by the address the
 caller's value converts to. The user hears
 whether the stack had the group. -/
-theorem leave_multicast_group {answer : Refusable Unit GroupError} (named : into.into addr = ok group)
+theorem leave_multicast_group {answer : Refusable Unit GroupRefused} (named : into.into addr = ok group)
     (ran : fictionet_net.net.Net.leave_multicast_group p.tcp p.udp p.link.mem p.ip.mem into n addr = ok (answer, n')) :
     ∃ taken next, answer = accepted taken ∧ match group with
       | .V4 a => ∃ below, Leaves (before := stateOf n dev) (one (.leaveGroup4 (bits4 a) taken next below)) (stateOf n' dev)

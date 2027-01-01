@@ -136,7 +136,11 @@ impl core::ops::Deref for RouteList {
     }
 }
 
-/// There are more routes than [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a
-/// router's address is a loopback, multicast or IPv6 unspecified one.
+/// Why a list of routes was refused. The old routes stay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RouteTableFull;
+pub enum RoutesRefused {
+    /// There are more routes than [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT).
+    TooMany,
+    /// A router's address is a loopback, multicast or IPv6 unspecified one.
+    Router,
+}

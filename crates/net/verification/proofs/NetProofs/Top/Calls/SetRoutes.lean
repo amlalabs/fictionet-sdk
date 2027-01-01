@@ -54,7 +54,7 @@ theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictione
     fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem p.ip.mem n routes = (do
       let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem p.ip.mem n.iface.core (givenRoutes routes)
       let next ← if taken then routed (withInterface n core) else ok (withInterface n core)
-      ok (accepted taken, next)) := by
+      ok (routesAccepted routes.length taken, next)) := by
   obtain ⟨filled, loop, holds⟩ := set_routes_loop_returns routes
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE)
     (core.cmp.impls.OrdUsize.min (Slice.len routes)
@@ -66,16 +66,18 @@ theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictione
   congr 1
   funext ⟨took, next⟩
   cases took with
-  | false => simp [accepted, withInterface]
+  | false =>
+    by_cases many : 8 < routes.length <;>
+      simp [routesAccepted, withInterface, fictionet_net.iface.types.IFACE_MAX_ROUTE_COUNT, IpGiven.route_count, many]
   | true =>
-    simp only [accepted, routed, withInterface, Std.uncurry_apply_pair, Std.bind_assoc, ↓reduceIte]
+    simp only [routesAccepted, routed, withInterface, Std.uncurry_apply_pair, Std.bind_assoc, ↓reduceIte]
     exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => by simp)
 
 /-- So it is one public `set_routes` with that list, whose answer the user gets, and for a list that is taken the call that
 puts the routes in force. -/
 theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Slice fictionet_net.iface.types.Route} {answer}
     (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem p.ip.mem n routes = ok (answer, n')) :
-    ∃ took next below, answer = accepted took ∧
+    ∃ took next below, answer = routesAccepted routes.length took ∧
       Leaves (before := stateOf n dev) (one (.setRoutes (givenRoutes routes) took next below))
         (stateOf (withInterface n next) dev) ∧
       (if took then routed (withInterface n next) else ok (withInterface n next)) = ok n' := by
@@ -85,20 +87,31 @@ theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Sl
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨took, next, below, rfl, rfl, put⟩
 
-/-- A refused route setting was too long or included a gateway the text excludes. -/
+/-- A refused list of routes was too long or named a router that the text excludes, as the answer says. -/
 theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
-    (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem p.ip.mem n routes = ok (.Err (), n')) :
-    8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
+    {why : RoutesRefused} :
+    fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem p.ip.mem n routes = ok (.Err why, n') → match why with
+      | .TooMany => 8 < routes.length
+      | .Router => ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
+  intro ran
   rw [set_routes_eq] at ran
   obtain ⟨⟨took, _⟩, below, ran⟩ := Counted.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Counted.bind_ok_inv ran
   cases took with
   | true => cases (Library.ok_pair_inj ran).1
   | false =>
-    rcases given_routes_of_refused.mp (StackGlue.Poll.set_routes_refused below) with long | ⟨route, inside, invalid⟩
-    · exact .inl ((givenRoutes_too_long routes).mp long)
-    · rw [givenRoutes_val] at inside
+    obtain ⟨is, -⟩ := Library.ok_pair_inj ran
+    replace is := core.result.Result.Err.inj is
+    by_cases many : 8 < routes.length
+    · rw [ite_eq_left many] at is
+      subst is
+      exact many
+    · rw [ite_eq_right many] at is
+      subst is
+      obtain ⟨route, inside, invalid⟩ := (given_routes_of_refused.mp (StackGlue.Poll.set_routes_refused below)).resolve_left
+        (many ∘ (givenRoutes_too_long routes).mp)
+      rw [givenRoutes_val] at inside
       obtain ⟨entry, present, rfl⟩ := List.mem_map.mp inside
-      exact .inr ⟨entry, List.mem_of_mem_take present, invalid⟩
+      exact ⟨entry, List.mem_of_mem_take present, invalid⟩
 
 end NetCalls

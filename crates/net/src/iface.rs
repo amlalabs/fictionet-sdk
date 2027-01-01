@@ -25,7 +25,7 @@ pub use build::{SetKeys, SetMemory, set_of};
 pub use heap::{Heap, HeapOf, NoHeap, OnHeap};
 pub use owned::{OwnedTcp, OwnedUdp, owned_on};
 pub use types::{
-    Config, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList, RouteTableFull,
+    Config, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList, RoutesRefused,
 };
 
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
@@ -318,8 +318,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     ///
     /// # Errors
     ///
-    /// `RouteTableFull`, with the routes as they were, for more than
-    /// [`IFACE_MAX_ROUTE_COUNT`], or a route with an invalid gateway.
+    /// [`RoutesRefused`], with the routes as they were.
     #[allow(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
@@ -329,7 +328,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         &mut self,
         routes: &[Route],
         socket_set: &mut SocketSet<TM, UM>,
-    ) -> Result<(), RouteTableFull> {
+    ) -> Result<(), RoutesRefused> {
         // One more place than the stack holds, so a longer list reaches its check.
         let mut list = [fictionet_stack::NO_GIVEN_ROUTE; IFACE_MAX_ROUTE_COUNT + 1];
         let count = routes.len().min(list.len());
@@ -342,7 +341,11 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             self.core.apply_routes(socket_set);
             Ok(())
         } else {
-            Err(RouteTableFull)
+            Err(if routes.len() > IFACE_MAX_ROUTE_COUNT {
+                RoutesRefused::TooMany
+            } else {
+                RoutesRefused::Router
+            })
         }
     }
 

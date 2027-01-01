@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError_Insts_CoreCmpPartialEqLayoutError_eq
+public import FictionetNet.Groups.iface_types_RoutesRefused_Insts_CoreCmpPartialEqRoutesRefused_eq
 public import FictionetNet.Groups.net_error_Error
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -79,7 +80,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.Device => ok true
       | net.error.Error.HardwareAddress => ok true
       | net.error.Error.Address => ok true
-      | net.error.Error.RouteTableFull => ok true
+      | net.error.Error.Routes _ => ok true
       | net.error.Error.Group => ok true
       | net.error.Error.PrefixTooLong => ok true
     | net.error.Error.TooSmall __self_0 =>
@@ -111,7 +112,7 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
       | net.error.Error.Device => ok true
       | net.error.Error.HardwareAddress => ok true
       | net.error.Error.Address => ok true
-      | net.error.Error.RouteTableFull => ok true
+      | net.error.Error.Routes _ => ok true
       | net.error.Error.Group => ok true
       | net.error.Error.PrefixTooLong => ok true
     | net.error.Error.Allocation => ok true
@@ -119,7 +120,39 @@ def net.error.Error.Insts.CoreCmpPartialEqError.eq
     | net.error.Error.Device => ok true
     | net.error.Error.HardwareAddress => ok true
     | net.error.Error.Address => ok true
-    | net.error.Error.RouteTableFull => ok true
+    | net.error.Error.Routes __self_0 =>
+      match other with
+      | net.error.Error.Full => ok true
+      | net.error.Error.InvalidHandle => ok true
+      | net.error.Error.InvalidState => ok true
+      | net.error.Error.Unaddressable => ok true
+      | net.error.Error.WouldBlock => ok true
+      | net.error.Error.Finished => ok true
+      | net.error.Error.Reset => ok true
+      | net.error.Error.Refused => ok true
+      | net.error.Error.TimedOut => ok true
+      | net.error.Error.InvalidCount => ok true
+      | net.error.Error.Truncated => ok true
+      | net.error.Error.TooLarge => ok true
+      | net.error.Error.InvalidOption => ok true
+      | net.error.Error.PortShared => ok true
+      | net.error.Error.InUse => ok true
+      | net.error.Error.NotLocal => ok true
+      | net.error.Error.NotBound => ok true
+      | net.error.Error.NotAnyIpv4 => ok true
+      | net.error.Error.NotAcquiring => ok true
+      | net.error.Error.Layout _ => ok true
+      | net.error.Error.TooSmall _ => ok true
+      | net.error.Error.Allocation => ok true
+      | net.error.Error.ArenasRefused => ok true
+      | net.error.Error.Device => ok true
+      | net.error.Error.HardwareAddress => ok true
+      | net.error.Error.Address => ok true
+      | net.error.Error.Routes __arg1_0 =>
+        iface.types.RoutesRefused.Insts.CoreCmpPartialEqRoutesRefused.eq
+          __self_0 __arg1_0
+      | net.error.Error.Group => ok true
+      | net.error.Error.PrefixTooLong => ok true
     | net.error.Error.Group => ok true
     | net.error.Error.PrefixTooLong => ok true
   else ok false

@@ -4,8 +4,8 @@ use fictionet_core::PrefixTooLong;
 
 use crate::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
-    CloseError, ConnectError, GroupError, HardwareAddrRefused, InvalidHandle, LayoutError,
-    ListenError, OptionsError, ReassemblyTimeoutRefused, RecvError, RouteTableFull, SendError,
+    CloseError, ConnectError, GroupRefused, HardwareAddrRefused, InvalidHandle, LayoutError,
+    ListenError, OptionsError, ReassemblyTimeoutRefused, RecvError, RoutesRefused, SendError,
     UdpOptionsError, UdpRecvError, UdpSendError,
 };
 
@@ -113,9 +113,8 @@ pub enum Error {
     /// One of the addresses is not one a machine can have, there are more than four of one
     /// family, or it is an IPv6 address and the device takes less than 1280 bytes.
     Address,
-    /// There are more routes than [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or
-    /// a router's address is a loopback, multicast or IPv6 unspecified one.
-    RouteTableFull,
+    /// The routes are refused, and why.
+    Routes(RoutesRefused),
     /// The network is not in the multicast group.
     Group,
     /// The length of a prefix is more than 32 for IPv4 or 128 for IPv6.
@@ -159,7 +158,10 @@ impl core::fmt::Display for Error {
                 "an address a host may not hold, IPv6 on a link under 1280 octets, or more than \
                  four addresses of one family",
             ),
-            Self::RouteTableFull => f.write_str("the route table is full"),
+            Self::Routes(RoutesRefused::TooMany) => f.write_str("more routes than a network holds"),
+            Self::Routes(RoutesRefused::Router) => {
+                f.write_str("a router at an address that no router can have")
+            }
             Self::Group => f.write_str("the interface is not in the multicast group"),
         }
     }
@@ -288,9 +290,15 @@ from_unit! {
     HardwareAddrRefused => HardwareAddress,
     ReassemblyTimeoutRefused => InvalidOption,
     AddressRefused => Address,
-    RouteTableFull => RouteTableFull,
-    GroupError => Group,
+    GroupRefused => Group,
     PrefixTooLong => PrefixTooLong
+}
+
+impl From<RoutesRefused> for Error {
+    #[cold]
+    fn from(e: RoutesRefused) -> Self {
+        Self::Routes(e)
+    }
 }
 
 impl From<LayoutError> for Error {

@@ -7,7 +7,7 @@ use core::time::Duration;
 use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
-    AddressRefused, BindError, HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
+    AddressRefused, BindError, HardwareAddrRefused, ReassemblyTimeoutRefused, RoutesRefused,
     UdpSendError,
 };
 use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
@@ -180,7 +180,7 @@ fn accept_network_calls_routes() {
     }
     assert_eq!(
         sets(&mut net, &[], |net| net.set_routes(&nine)),
-        Err(RouteTableFull)
+        Err(RoutesRefused::TooMany)
     );
     net.poll(ms(1), &mut wire);
     assert_eq!(&net.routes()[..], &nine[..8]);

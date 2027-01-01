@@ -3,6 +3,7 @@
 use core::ffi::{CStr, c_char};
 
 use fictionet_net::Error;
+use fictionet_net::error::RoutesRefused;
 
 /// Why a call was refused, as `fnet_err_t`: zero is success, every
 /// refusal is negative. The first group is Rust's [`Error`], variant for
@@ -71,8 +72,8 @@ pub enum Code {
     HardwareAddress = -22,
     /// `FNET_ERR_ADDRESS`: an address a host may not hold.
     Address = -23,
-    /// `FNET_ERR_ROUTE_TABLE_FULL`: the route table is full.
-    RouteTableFull = -24,
+    /// `FNET_ERR_ROUTES`: more routes than a network holds.
+    Routes = -24,
     /// `FNET_ERR_PREFIX_TOO_LONG`: a prefix longer than its addresses.
     PrefixTooLong = -25,
     /// `FNET_ERR_MEMORY`: the memory given is shorter than `fnet_layout`
@@ -90,6 +91,8 @@ pub enum Code {
     Busy = -29,
     /// `FNET_ERR_ALLOCATION`: the program's allocator refused a request.
     Allocation = -30,
+    /// `FNET_ERR_ROUTER`: a router at an address that no router can have.
+    Router = -31,
 }
 
 impl Code {
@@ -121,18 +124,19 @@ impl Code {
             Self::Device => c"the stack refused the device",
             Self::HardwareAddress => c"hardware address refused",
             Self::Address => c"an address a host may not hold",
-            Self::RouteTableFull => c"the route table is full",
+            Self::Routes => c"more routes than a network holds",
             Self::PrefixTooLong => c"a prefix longer than its addresses",
             Self::Memory => c"the memory is shorter than fnet_layout said",
             Self::Null => c"a pointer the call needs is null",
             Self::Argument => c"an argument out of range",
             Self::Busy => c"a buffer is out, or the network is polling",
             Self::Allocation => c"the allocator refused a request for memory",
+            Self::Router => c"a router at an address that no router can have",
         }
     }
 
     /// Every code, for the message lookup.
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 32] = [
         Self::Ok,
         Self::Full,
         Self::InvalidHandle,
@@ -157,13 +161,14 @@ impl Code {
         Self::Device,
         Self::HardwareAddress,
         Self::Address,
-        Self::RouteTableFull,
+        Self::Routes,
         Self::PrefixTooLong,
         Self::Memory,
         Self::Null,
         Self::Argument,
         Self::Busy,
         Self::Allocation,
+        Self::Router,
     ];
 }
 
@@ -199,7 +204,8 @@ where
             Error::Device => Self::Device,
             Error::HardwareAddress => Self::HardwareAddress,
             Error::Address | Error::Group => Self::Address,
-            Error::RouteTableFull => Self::RouteTableFull,
+            Error::Routes(RoutesRefused::TooMany) => Self::Routes,
+            Error::Routes(RoutesRefused::Router) => Self::Router,
             Error::PrefixTooLong => Self::PrefixTooLong,
         }
     }

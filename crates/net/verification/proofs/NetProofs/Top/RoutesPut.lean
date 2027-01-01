@@ -20,7 +20,7 @@ theorem set_routes_runs (p : PublicProfile) (n : NetOf p) (routes : Slice Route)
     nativeNetwork.setRoutes p n routes = (do
       let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem p.ip.mem n.iface.core list
       let next ← if taken then routed (withInterface n core) else ok (withInterface n core)
-      ok (accepted taken, next)) := by
+      ok (routesAccepted routes.length taken, next)) := by
   obtain rfl : givenRoutes routes = list := Slice.ext _ _ ((givenRoutes_whole fits).trans is.symm)
   exact set_routes_eq n routes
 

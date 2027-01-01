@@ -54,7 +54,7 @@ network! {
     }
     fn route_list(net) -> RouteList { net.routes() }
     fn set_routes(net, list: &[Route]) -> Result<(), Code> {
-        net.set_routes(list).map_err(|_| Code::RouteTableFull)
+        Ok(net.set_routes(list)?)
     }
     fn join(net, group: Address) -> bool { net.join_multicast_group(group).is_ok() }
     fn leave(net, group: Address) -> bool { net.leave_multicast_group(group).is_ok() }

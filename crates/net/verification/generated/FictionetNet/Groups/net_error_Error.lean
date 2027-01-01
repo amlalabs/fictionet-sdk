@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError
+public import FictionetNet.Groups.iface_types_RoutesRefused
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,7 +51,7 @@ inductive net.error.Error where
 | Device : net.error.Error
 | HardwareAddress : net.error.Error
 | Address : net.error.Error
-| RouteTableFull : net.error.Error
+| Routes : iface.types.RoutesRefused → net.error.Error
 | Group : net.error.Error
 | PrefixTooLong : net.error.Error
 

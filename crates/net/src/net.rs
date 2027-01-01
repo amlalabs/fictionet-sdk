@@ -27,8 +27,8 @@ pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::error::{
-    AcceptError, AddressRefused, BindError, BootstrapError, ConnectError, GroupError,
-    HardwareAddrRefused, InvalidHandle, ListenError, ReassemblyTimeoutRefused, RouteTableFull,
+    AcceptError, AddressRefused, BindError, BootstrapError, ConnectError, GroupRefused,
+    HardwareAddrRefused, InvalidHandle, ListenError, ReassemblyTimeoutRefused, RoutesRefused,
     UdpSendError,
 };
 use crate::phy::Device;
@@ -353,10 +353,13 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// [`RouteTableFull`], and the old routes stay: there are more than
-    /// [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT), or a router's address is a
-    /// loopback, multicast or IPv6 unspecified one.
-    pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
+    /// The old routes stay.
+    ///
+    /// - [`RoutesRefused::TooMany`]: there are more than
+    ///   [`IFACE_MAX_ROUTE_COUNT`](crate::IFACE_MAX_ROUTE_COUNT).
+    /// - [`RoutesRefused::Router`]: a router's address is a loopback, multicast or IPv6
+    ///   unspecified one.
+    pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RoutesRefused> {
         self.iface.set_routes(routes, &mut self.sockets)
     }
 
@@ -396,18 +399,18 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// [`GroupError`]: the network did not join, because
+    /// [`GroupRefused`]: the network did not join, because
     ///
     /// - `addr` is no multicast group, or one that every machine is in already;
     /// - it is an IPv6 group and the device takes less than 1280 bytes;
     /// - the network is in 8 groups of that family;
     /// - together with the groups that it left since the last poll, it would be 17. The next
     ///   poll with room in the device tells the routers of those, and then it can join.
-    pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> Result<(), GroupError> {
+    pub fn join_multicast_group(&mut self, addr: impl Into<Address>) -> Result<(), GroupRefused> {
         if self.iface.join_multicast_group(addr) {
             Ok(())
         } else {
-            Err(GroupError)
+            Err(GroupRefused)
         }
     }
 
@@ -428,12 +431,12 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// # Errors
     ///
-    /// [`GroupError`]: the network had not joined it.
-    pub fn leave_multicast_group(&mut self, addr: impl Into<Address>) -> Result<(), GroupError> {
+    /// [`GroupRefused`]: the network had not joined it.
+    pub fn leave_multicast_group(&mut self, addr: impl Into<Address>) -> Result<(), GroupRefused> {
         if self.iface.leave_multicast_group(addr) {
             Ok(())
         } else {
-            Err(GroupError)
+            Err(GroupRefused)
         }
     }
 

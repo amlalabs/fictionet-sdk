@@ -3,7 +3,7 @@
 
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
-use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RouteTableFull};
+use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RoutesRefused};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Error, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Net, Route};
 
@@ -132,7 +132,7 @@ fn more_addresses_or_routes_than_the_interface_holds_are_refused_and_the_old_one
     let route = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
     assert_eq!(net.set_routes(&[route]), Ok(()));
     let many = vec![route; IFACE_MAX_ROUTE_COUNT + 1];
-    assert_eq!(net.set_routes(&many), Err(RouteTableFull));
+    assert_eq!(net.set_routes(&many), Err(RoutesRefused::TooMany));
     assert_eq!(&net.routes()[..], &[route]);
     assert_eq!(net.set_routes(&many[1..]), Ok(()));
     assert_eq!(&net.routes()[..], &many[1..]);
@@ -159,7 +159,7 @@ fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() 
             &[good, network],
             &[network, good],
         ] {
-            assert_eq!(net.set_routes(list), Err(RouteTableFull), "{list:?}");
+            assert_eq!(net.set_routes(list), Err(RoutesRefused::Router), "{list:?}");
             assert_eq!(&net.routes()[..], &[good]);
         }
     }
@@ -211,7 +211,7 @@ fn an_invalid_gateway_keeps_the_existing_routes() {
         for candidate in [bad, network] {
             assert_eq!(
                 net.set_routes(&[candidate]),
-                Err(RouteTableFull),
+                Err(RoutesRefused::Router),
                 "{candidate:?}"
             );
             assert_eq!(&net.routes()[..], &[good]);

@@ -10,8 +10,9 @@ public import FictionetStack.Groups.iface_InterfaceOf_set_routes
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetNet.Groups.iface_types_IFACE_MAX_ROUTE_COUNT
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_types_RouteTableFull
+public import FictionetNet.Groups.iface_types_RoutesRefused
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_given_route_of
 public section
@@ -90,7 +91,7 @@ def iface.InterfaceOf.set_routes
   Clause2_Clause0_Buffer Clause2_Clause0_Runs Clause2_Clause0_Rows
   Clause2_Clause0_Owed Clause3_Entries Clause3_Clause0_Meta
   Clause3_Clause0_Payload Clause3_Clause0_Rows Clause3_Clause0_Addresses) :
-  Result ((core.result.Result Unit iface.types.RouteTableFull) ×
+  Result ((core.result.Result Unit iface.types.RoutesRefused) ×
     (iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
@@ -126,6 +127,14 @@ def iface.InterfaceOf.set_routes
         fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
         io socket_set
     ok (core.result.Result.Ok (), { core := io1 }, socket_set1)
-  else ok (core.result.Result.Err (), { core := io }, socket_set)
+  else
+    let i2 := Slice.len routes
+    if i2 > iface.types.IFACE_MAX_ROUTE_COUNT
+    then
+      ok (core.result.Result.Err iface.types.RoutesRefused.TooMany,
+        { core := io }, socket_set)
+    else
+      ok (core.result.Result.Err iface.types.RoutesRefused.Router,
+        { core := io }, socket_set)
 
 end fictionet_net

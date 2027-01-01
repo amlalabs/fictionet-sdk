@@ -78,13 +78,14 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_DEVICE (-21)           /* the stack refused the device */
 #define FNET_ERR_HARDWARE_ADDRESS (-22) /* the hardware address was refused */
 #define FNET_ERR_ADDRESS (-23)          /* an address a host may not hold */
-#define FNET_ERR_ROUTE_TABLE_FULL (-24) /* the route table is full */
+#define FNET_ERR_ROUTES (-24)           /* more routes than a network holds */
 #define FNET_ERR_PREFIX_TOO_LONG (-25)  /* a prefix longer than its addresses */
 #define FNET_ERR_MEMORY (-26)           /* memory shorter than fnet_layout said, or more sockets than a network has */
 #define FNET_ERR_NULL (-27)             /* a pointer the call needs is NULL */
 #define FNET_ERR_ARGUMENT (-28)         /* unknown enum value, missing callback, or not a live network */
 #define FNET_ERR_BUSY (-29)             /* a buffer is out, or the network is polling (a device callback called back) */
 #define FNET_ERR_ALLOCATION (-30)       /* the program's allocator refused a request */
+#define FNET_ERR_ROUTER (-31)           /* a router at an address that no router can have */
 
 /* The sentence for an error code; static, never NULL. */
 const char *fnet_error_message(fnet_err_t code);
@@ -324,7 +325,9 @@ fnet_err_t fnet_poll_delay(fnet_net_t *net, uint64_t now_us, int64_t *delay_us);
  * More than four addresses of either family gives FNET_ERR_ADDRESS.
  * On refusal the old addresses stay. */
 fnet_err_t fnet_set_addresses(fnet_net_t *net, const fnet_cidr_t *cidrs, size_t count);
-/* Sets the default route of the router's family (netif_set_gw). */
+/* Sets the default route of the router's family (netif_set_gw). On refusal the
+ * old routes stay. FNET_ERR_ROUTER: the address is a loopback, a multicast or the
+ * IPv6 unspecified one. */
 fnet_err_t fnet_set_default_route(fnet_net_t *net, const fnet_ip_t *router);
 /* Removes the default route of family FNET_IPV4 or FNET_IPV6. */
 fnet_err_t fnet_remove_default_route(fnet_net_t *net, uint8_t family);

@@ -6,7 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
-public import FictionetNet.Groups.error_GroupError
+public import FictionetNet.Groups.error_GroupRefused
 public import FictionetNet.Groups.iface_InterfaceOf_leave_multicast_group
 public import FictionetNet.Groups.net_Net
 public section
@@ -66,7 +66,7 @@ def net.Net.leave_multicast_group
   Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
   Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
   Clause3_PathMtu6) (addr : T4) :
-  Result ((core.result.Result Unit error.GroupError) × (net.Net TM UM LM IM
+  Result ((core.result.Result Unit error.GroupRefused) × (net.Net TM UM LM IM
     Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
     Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows

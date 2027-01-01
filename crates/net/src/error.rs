@@ -11,7 +11,7 @@ pub use fictionet_stack::sockets::{
 };
 
 pub use crate::iface::{
-    AddressRefused, HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
+    AddressRefused, HardwareAddrRefused, ReassemblyTimeoutRefused, RoutesRefused,
 };
 
 impl From<LayoutError> for BuildError {
@@ -110,7 +110,7 @@ pub enum BindError {
 /// The network is not in the multicast group: it could not join, or was asked to leave one
 /// that it had not joined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GroupError;
+pub struct GroupRefused;
 
 macro_rules! prints_as_error {
     ($($error:ty),+ $(,)?) => {$(
@@ -126,6 +126,6 @@ macro_rules! prints_as_error {
 }
 
 prints_as_error! {
-    BuildError, ListenError, ConnectError, BindError, GroupError, AddressRefused,
-    HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
+    BuildError, ListenError, ConnectError, BindError, GroupRefused, AddressRefused,
+    HardwareAddrRefused, ReassemblyTimeoutRefused, RoutesRefused,
 }
