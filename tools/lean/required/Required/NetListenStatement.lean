@@ -266,7 +266,7 @@ StackProofs.Top.Glue.PollConfigureGiven 4222770834339960100
 StackProofs.Top.Glue.PollConfiguredBundlePacks 15458415932042472657
 StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws 11250265122303781520
 StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks 1791508227949585256
-StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore 18192060187328603631
+StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore 5934896434981892348
 StackProofs.Top.Glue.PollControlRunSteps 9665684396438721639
 StackProofs.Top.Glue.PollEgressState 13838315817668679652
 StackProofs.Top.Glue.PollEntryDisabledV6LinkClock 4456442007670776450
