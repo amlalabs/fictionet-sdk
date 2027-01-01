@@ -95,13 +95,13 @@ theorem wrongOctets_refuted {octets : List U8} (wrong : octets ∈ wrongs) (sour
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
   obtain ⟨g, _, _, _, _, before, _, _, _, _, tells, _⟩ := Replay.last replay
-  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k⟩ := reads made early before
+  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k, outside⟩ := reads made early before
   have call : gives octets (obliging a.call) = .tcpTaken h hello.length (.Ok octets) := congrArg (gives octets ∘ obliging) isA.said
   have tcp := tells.1.1
   simp only [replying] at tcp
   rw [call] at tcp
   obtain ⟨_, _, _, agree, _⟩ := tcp
-  rw [k.shown] at agree
+  rw [k.shown outside] at agree
   exact agree.elim (wrongs_disagree _ wrong).1 (wrongs_disagree _ wrong).2
 
 end StackAccept.OnePair

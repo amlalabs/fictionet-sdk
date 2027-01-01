@@ -116,7 +116,7 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
       unfold onSyn
       rw [ite_eq_left good]; rfl
     refine ⟨_, replying say q, _, more₂, n₂, d, seqOf f, rfl, ⟨⟨by rw [w.dials]; exact List.mem_singleton.mpr rfl, k.handle⟩,
-      flows, bare.medium, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, answer, ?_, ?_⟩⟩
+      flows, bare.medium, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, answer, ?_⟩, ?_⟩
     · exact List.drop_eq_nil_of_le (Nat.le_of_eq w.got)
     · show (g₀.under ++ p.read.map _).drop d.got = []; rw [k.fresh.under, quiet]; exact List.drop_nil
     · refine ⟨with8192 f, ?_, by rw [bare.medium, flows]; exact (with8192_syn good.1 _).mpr good.2, ?_⟩
@@ -175,7 +175,7 @@ theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
   obtain ⟨g, _, _, _, _, before, _, _, _, _, tells, _⟩ := Replay.last replay
-  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k⟩ := reads made early before
+  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k, outside⟩ := reads made early before
   have call : tookEverything (obliging a.call) = .tcpSend h hello.val (.Ok (Slice.from hello.val hello_fits).len) :=
     (congrArg (tookEverything ∘ obliging) isA.said).trans (by
       show tookEverything (.tcpSend h hello.val sent) = _
@@ -185,7 +185,7 @@ theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : e
   rw [call] at tcp
   have none_ := tcp.1
   rw [k.reset fun ⟨e, inside, now, ev, taken, f, packet, is, late, down, wire, back, _⟩ =>
-    k.outside ⟨e, inside, now, ev, taken, f, packet, is, late, down, wire, back⟩] at none_
+    outside ⟨e, inside, now, ev, taken, f, packet, is, late, down, wire, back⟩] at none_
   cases none_
 
 /-! ## Data -/
@@ -199,11 +199,12 @@ theorem Read.shown {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g : Pro
     (outside : ¬ WentInside s r d (ComesBack · d.toFlow)) : (g.after o s step r more n).shown h = four_ := by
   have read : step.read = [accepts seq, first seq] := by rw [k.read]; simp [withData, octetsOut]
   have came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step r d :=
-    ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, k.outside, 0, seq, 8192, 5000, accepts seq, first seq, by
+    ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, outside, 0, seq, 8192, 5000, accepts seq, first seq, by
       rw [k.got, read]; rfl, ⟨(g.limit, step.addressing, g.sent.length), by rw [k.under, read]; rfl, by
         rw [List.take_length]; exact k.syn⟩, by
       rw [k.under, read]
-      refine List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, fun _ no => absurd no List.not_mem_nil⟩⟩
+      refine List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩,
+        List.forall_mem_cons.mpr ⟨⟨?_, k.takes⟩, fun _ no => absurd no List.not_mem_nil⟩⟩
       · show (accepts seq).length ≤ _; rw [k.room, accepts_length]; decide
       · show (first seq).length ≤ _; rw [k.room, first_length]; decide,
       by rw [k.flows]; exact accepts_syn seq, by rw [k.flows]; exact first_octets seq⟩
@@ -230,7 +231,7 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
   obtain ⟨g, _, _, _, _, before, _, _, _, _, tells, _⟩ := Replay.last replay
-  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k⟩ := reads made early before
+  obtain ⟨g₁, step, r₁, more₁, n₁, d, seq, rfl, k, outside⟩ := reads made early before
   have call : dropsData (obliging a.call) = .tcpTaken h hello.length (.Err .WouldBlock) :=
     congrArg (dropsData ∘ obliging) isA.said
   have tcp := tells.1.1
@@ -239,7 +240,7 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨_, _, why⟩ := tcp
   cases why with
   | over _ _ _ _ _ _ reads => exact reads
-  | none_ _ _ no => have shown := no.1 ▸ k.shown; cases shown
+  | none_ _ _ no => have shown := no.1 ▸ k.shown outside; cases shown
 
 end
 
