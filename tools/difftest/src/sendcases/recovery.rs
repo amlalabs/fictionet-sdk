@@ -9,6 +9,8 @@
 //! a run passes. What no rule has a number for is measured, and read beside
 //! Linux: see [`Measured`].
 
+mod ecn;
+
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
@@ -42,6 +44,9 @@ enum Fault {
     Burst { nth: u32, count: u32 },
     /// The last `count` segments of the stream, lost the first `times` times.
     End { count: u32, times: u32 },
+    /// Segment `nth` marked as from a full queue the first time it goes (CE,
+    /// RFC 3168 5), and every `every`th after it, when there is one.
+    Marked { nth: u32, every: Option<u32> },
     /// Segment `nth` held back the first time.
     Late { nth: u32, by_us: i64 },
     /// Every segment from `nth` on that goes within `for_us` of it, held
@@ -148,7 +153,8 @@ struct Sent {
 
 /// What is on its way.
 enum What {
-    Segment(Tcp),
+    /// A data segment, and whether the path marked it.
+    Segment(Tcp, bool),
     /// An ACK or an ICMP message, and the octets the sender learns of.
     Frame(Vec<u8>, u64),
     /// An ACK that is lost.
@@ -282,9 +288,10 @@ impl<'a> Path<'a> {
                 Fault::LostEvery { nth: n, every } => {
                     (first && nth >= n && (nth - n).is_multiple_of(every), 0)
                 }
-                Fault::AcksLost { .. } | Fault::AcksTwice { .. } | Fault::Refused { .. } => {
-                    (false, 0)
-                }
+                Fault::Marked { .. }
+                | Fault::AcksLost { .. }
+                | Fault::AcksTwice { .. }
+                | Fault::Refused { .. } => (false, 0),
             };
             if lost {
                 return None;
@@ -324,6 +331,15 @@ impl<'a> Path<'a> {
         Some(frames::ethernet(SUBJECT_MAC, GUEST_MAC, &message))
     }
 
+    /// Whether the path marks segment `nth` on its `times`th sending.
+    fn marks(&self, (nth, times): (u32, u32)) -> bool {
+        times == 1
+            && self.faults.iter().any(|fault| {
+                matches!(*fault, Fault::Marked { nth: n, every } if nth == n
+                    || every.is_some_and(|e| nth > n && (nth - n).is_multiple_of(e)))
+            })
+    }
+
     /// The sender's data segment `t` enters the path at `now`.
     fn enters(&mut self, r: &Remote<'_>, now: i64, t: &Tcp) {
         let start = r.off(t.seq);
@@ -354,7 +370,10 @@ impl<'a> Path<'a> {
         });
         if !lost {
             self.flying += len;
-            self.put(now + DELAY_US + late, What::Segment(t.clone()));
+            self.put(
+                now + DELAY_US + late,
+                What::Segment(t.clone(), self.marks(number)),
+            );
         }
         let round = ((now - self.sent[0].at) / ROUND_US) as usize;
         self.most
@@ -363,7 +382,7 @@ impl<'a> Path<'a> {
     }
 
     /// The receiver takes `t` at `now`.
-    fn arrives(&mut self, r: &mut Remote<'_>, now: i64, t: &Tcp) {
+    fn arrives(&mut self, r: &mut Remote<'_>, now: i64, t: &Tcp, is_marked: bool) {
         let (start, end) = (r.off(t.seq), r.off(t.seq) + t.payload.len() as u64);
         // RFC 7323 4.3 (2).
         if let Some((value, _)) = t.options.timestamps
@@ -376,6 +395,7 @@ impl<'a> Path<'a> {
         let again = end > start && (end <= r.got || held(r));
         let gap = !r.ooo.is_empty() || start > r.got;
         r.take(t);
+        r.ecn.echo |= is_marked;
         self.unreported += end - start;
         self.recent.retain(|s| *s != start);
         self.recent.insert(0, start);
@@ -446,7 +466,7 @@ impl<'a> Path<'a> {
                 .map(|(k, _)| k);
             let Some(k) = next else { break };
             match self.way.swap_remove(k).2 {
-                What::Segment(t) => self.arrives(r, now, &t),
+                What::Segment(t, is_marked) => self.arrives(r, now, &t, is_marked),
                 What::Lost(frame) => r.w.lose(frame),
                 What::Frame(frame, learns) => {
                     self.flying = self.flying.saturating_sub(learns);
@@ -565,6 +585,11 @@ fn over(r: &mut Remote<'_>, faults: &[Fault], rates: Option<Rates>) -> Result<()
 /// four a slow link, slower for the ACKs.
 fn drawn(r: &mut Remote<'_>) -> Result<(), String> {
     let mut draw = Rng::new(r.seed ^ 0x0609_2027_0101_0001);
+    let (faults, rates) = draw_path(&mut draw);
+    over_drawn(r, &faults, rates)
+}
+
+fn draw_path(draw: &mut Rng) -> (Vec<Fault>, Option<Rates>) {
     let faults: Vec<Fault> = (0..draw.range(1, 3))
         .map(|_| {
             let nth = draw.log(1, 900) as u32;
@@ -618,7 +643,12 @@ fn drawn(r: &mut Remote<'_>) -> Result<(), String> {
             queue: draw.log(15_000, 200_000) as i64,
         }
     });
-    let result = over(r, &faults, rates);
+    (faults, rates)
+}
+
+/// [`over`], with what was drawn in what the run says.
+fn over_drawn(r: &mut Remote<'_>, faults: &[Fault], rates: Option<Rates>) -> Result<(), String> {
+    let result = over(r, faults, rates);
     if let Some((_, measured)) = r.notes.iter_mut().find(|(rule, _)| *rule == "measured") {
         let _ = write!(measured, ", on {faults:?} {rates:?}");
     }
@@ -878,6 +908,7 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
             over(r, &[Fault::Gone { nth, for_us }], None)
         })));
     }
+    all.extend(ecn::cases(on));
     all
 }
 

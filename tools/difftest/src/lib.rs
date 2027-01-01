@@ -111,7 +111,7 @@ pub mod smol {
     #[cfg(not(feature = "smoltcp-main"))]
     use smoltcp as net;
     #[cfg(feature = "smoltcp-main")]
-    use smoltcp_main as net;
+    use {smoltcp as _, smoltcp_main as net};
 
     /// Which smoltcp this build runs.
     #[cfg(not(feature = "smoltcp-main"))]
