@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckHelpers
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWaitKept
 import TcpLayer.Top.Calls.EmitFixed
+import TcpLayer.Top.Wake.Far
 
 /-! # Bare-IP loopback TCP SYN-ACK prepare, emit, and post-SYN-ACK quiet step
 
@@ -401,7 +402,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
     rw [TcpEffect.rtoMs_val]
     have hRtoV : self5Pre.incarnation.rtt.rto = 1000#u128 := by
       change serverSynRcvd.incarnation.rtt.rto = _; exact hR.rttRto
-    rw [hRtoV, seq.FAR_val]; decide
+    rw [hRtoV, TcpLayerTop.far_eq]; decide
   have hNextNe : srvNext64 ≠ srvIss64 := by
     intro hEq; have h1 : (1#u64 : U64).val = 1 := rfl; have := congrArg UScalar.val hEq; omega
   have hNextGt : srvNext64 > srvIss64 := by

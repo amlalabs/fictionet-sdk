@@ -10,6 +10,7 @@ import TcpLayer.Effect.Seq.Reached
 import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 /-! # Native TCP take of the client's later advancing ACK on the server row
 
@@ -421,9 +422,9 @@ theorem loopback_echo_server_predict_final_ack_with_readback
         unfold fictionet_core.rtt.TcpConfig.DEFAULT
         rfl
       have range := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
-        (row := observed) actual (by change pre.now.val < _; rw [sf.now, seq.FAR_val]; decide) config rtoFloor rtoCap
+        (row := observed) actual (by change pre.now.val < _; rw [sf.now, TcpLayerTop.far_eq]; decide) config rtoFloor rtoCap
       rw [same, TcpEffect.rtoMs_val]
-      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [seq.FAR_val]; decide⟩
+      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [TcpLayerTop.far_eq]; decide⟩
     · intro cleared
       have bit := (kept conn.COLD_TX.val (by rw [conn.COLD_TX_val, conn.COLD_IW_val]; decide)).trans cleared
       have warm : coldTx adv = false := by

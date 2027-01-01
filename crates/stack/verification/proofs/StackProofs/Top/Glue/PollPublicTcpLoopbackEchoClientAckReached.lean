@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Ack
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll3Three
+import TcpLayer.Top.Wake.Far
 
 /-! The native handshake and first public data send supply the row used by
 the client's advancing ACK. -/
@@ -215,10 +216,9 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     intro equal
     have value := congrArg UScalar.val equal
     change (TcpEffect.rtoMs quiet).val = seq.FAR.val at value
-    rw [TcpEffect.rtoMs_val, seq.FAR_val] at value
+    rw [TcpEffect.rtoMs_val] at value
     have cap := opened.rtoCap
-    have minCap := Nat.min_le_left quiet.incarnation.rtt.rto.val seq.FAR.val
-    rw [seq.FAR_val] at minCap
+    have far : 60000 < seq.FAR.val := by rw [TcpLayerTop.far_eq]; decide
     omega
   · rw [kept.agreed]
     exact opened.receiveShift

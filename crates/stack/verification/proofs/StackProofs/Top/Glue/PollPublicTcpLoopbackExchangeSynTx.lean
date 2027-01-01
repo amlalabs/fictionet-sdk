@@ -19,6 +19,7 @@ import TcpLayer.Effect.Output.SentKarn
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
+import TcpLayer.Top.Wake.Far
 
 /-! # Bare-IP loopback TCP SYN prepare, emit, and post-SYN quiet step
 
@@ -455,7 +456,7 @@ theorem bare_ip_loopback_native_syn_tx
     rw [TcpEffect.rtoMs_val]
     have hRtoV : self5.incarnation.rtt.rto = 1000#u128 := by
       change rowSeated.incarnation.rtt.rto = _; rw [hSeatedEq]; exact hS.rttRto
-    rw [hRtoV, seq.FAR_val]; decide
+    rw [hRtoV, TcpLayerTop.far_eq]; decide
   have hNextNe : next64 ≠ iss64 := by
     intro hEq; have h1 : (1#u64 : U64).val = 1 := rfl; have := congrArg UScalar.val hEq; omega
   have hNextGt : next64 > iss64 := by

@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
+import TcpLayer.Top.Wake.Far
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp
@@ -219,7 +220,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       rw [openedRtt]
       exact fields.rttInitial
     have rtoRange := readback.rtoRange seg noStamps
-      (by rw [openedNow, fields.now, seq.FAR_val]; decide) (openedConfig.trans fields.rttConfigDefault)
+      (by rw [openedNow, fields.now, TcpLayerTop.far_eq]; decide) (openedConfig.trans fields.rttConfigDefault)
       (by rw [originalRto]; decide) (by rw [originalRto]; decide)
     have openedRetry : opening.flight.retry_end = 0#u64 := by rw [openFlight, fields.flightRetryEnd]
     have flight := readback.emptyFlight (openStorage storage).flight top

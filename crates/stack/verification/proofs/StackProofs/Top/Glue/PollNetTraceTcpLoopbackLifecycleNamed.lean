@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleAfterEcho
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsTable
+import TcpLayer.Top.Wake.Far
 
 /-! # The two handles after the echo, and what its third poll leaves
 
@@ -120,10 +121,9 @@ theorem reply_armed {ifc : Net.Iface} {ss : Net.Sockets} {packet : Slice U8} {ho
   intro equal
   have value := congrArg UScalar.val equal
   change (TcpEffect.rtoMs server).val = seq.FAR.val at value
-  rw [TcpEffect.rtoMs_val, seq.FAR_val] at value
+  rw [TcpEffect.rtoMs_val] at value
   rw [third.sentPreserved.rtt] at cap
-  have least := Nat.min_le_left server.incarnation.rtt.rto.val seq.FAR.val
-  rw [seq.FAR_val] at least
+  have far : 60000 < seq.FAR.val := by rw [TcpLayerTop.far_eq]; decide
   omega
 
 #print axioms NamedBetween.of_options

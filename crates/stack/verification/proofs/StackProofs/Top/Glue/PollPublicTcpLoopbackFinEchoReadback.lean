@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 /-! # Carry the fourth-poll receive and application readback into native close -/
 
@@ -29,7 +30,7 @@ theorem loopback_echo_client_ready_for_fin
   have wake : 0#u64 < receiver.incarnation.timers.wake := by
     rw [fields.wake]
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   exact {
     state := Or.inl rfl, queued := rfl, sendEmpty := fields.empty

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplication
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckWire
+import TcpLayer.Top.Wake.Far
 
 /-! # The public echo reply after the native ACK advances the client's send sequence -/
 
@@ -151,7 +152,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
       8186#u16 fields tx apps.txOrigin apps.txLen apps.txCapacity apps.txWf apps.txPayload build clock
       (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) lookup choose
   have awake : 0#u64 < sent.incarnation.timers.wake := sentWake timeWait idle (by
-    rw [fields.wake]; change 0 < seq.FAR.val; rw [seq.FAR_val]; decide) rto
+    rw [fields.wake]; change 0 < seq.FAR.val; rw [TcpLayerTop.far_eq]; decide) rto
   have clears : sent.owes = false := by
     rw [sentOwes, decide_eq_false_iff_not]
     intro same

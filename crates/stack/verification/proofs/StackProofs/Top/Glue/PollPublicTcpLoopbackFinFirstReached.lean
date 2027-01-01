@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinEchoReadback
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -58,7 +59,7 @@ theorem loopback_echo_client_operative_fin_ready
   have wake : 0#u64 < receiver.incarnation.timers.wake := by
     rw [fields.wake]
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   exact {
     state := Or.inl rfl, queued := rfl, sendEmpty := fields.empty

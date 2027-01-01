@@ -9,6 +9,7 @@ import StackProofs.Top.Glue.PollReceiveLoopFrame
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Calls.NoneEnds
 import TcpLayer.Top.Join.HoldersSteps
+import TcpLayer.Top.Wake.Far
 import TcpLayer.Top.Wake.NeverCalls
 
 /-! # The TCP half of the socket set through a poll, up to egress
@@ -119,10 +120,8 @@ theorem callTime_mono {early late : U64} (le : early.val ≤ late.val) : callTim
 /-- A time the facade can give is in the lower half of the clock's range. -/
 theorem stack_time_low {now : U64} (bound : now.val ≤ U64.max / 1000) :
     now.val < fictionet_layer_tcp.seq.FAR.val / 2 := by
-  have le : now.val ≤ U64.max / 1000 := bound
-  have max : U64.max / 1000 = 18446744073709551 := by rw [U64.max_eq]
-  rw [fictionet_layer_tcp.seq.FAR_val]
-  omega
+  rw [TcpLayerTop.far_eq]
+  exact Nat.lt_of_le_of_lt bound (by rw [U64.max_eq]; decide)
 
 variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPoll
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
+import TcpLayer.Top.Wake.Far
 
 /-! # The calls of one step below the transports, at a state public calls reach -/
 
@@ -15,11 +16,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
 
 /-- A time a program can give is in the lower half of the clock. -/
-theorem stack_time_half {t : U64} (early : t.val ≤ U64.max / 1000) : t.val < U64.max / 2 := by
-  have early := stack_time_low early
-  have most : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-  rw [fictionet_layer_tcp.seq.FAR_val] at early
-  omega
+theorem stack_time_half {t : U64} (early : t.val ≤ U64.max / 1000) : t.val < U64.max / 2 :=
+  Nat.lt_of_lt_of_le (stack_time_low early) (by rw [TcpLayerTop.far_eq, U64.max_eq]; decide)
 
 theorem PublicLowerReached.unlimited_ready (reached : PublicLowerReached p i m) : LowerStackReady (unlimitedStack i.stack) :=
   reached.ready.any_limit

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
+import TcpLayer.Top.Wake.Far
 
 /-! # Exact fourth-wire receipt and native close report pull -/
 
@@ -159,7 +160,7 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
     rw [timers.wake, timers.deadline]
     change 0 < min (ack.after.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val
     have duration : 0 < 2 * TcpProtoSpec.mslMs := by decide
-    have far : 0 < seq.FAR.val := by rw [seq.FAR_val]; decide
+    have far : 0 < seq.FAR.val := by rw [TcpLayerTop.far_eq]; decide
     exact Nat.lt_min.mpr ⟨by omega, far⟩
   have udpEq := fourth.udp.trans (third.udp.trans (released.release.udp.trans (two.second.udp.trans two.first.udp)))
   have udpErr := (congrArg (fun u => u.udp.send_error) udpEq).trans echo.finalUdpErr
@@ -171,7 +172,7 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
   have wake : 0#u64 < closed.incarnation.timers.wake := by
     rw [frame.timers, conn.Timers.NONE_eq]
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have sentRecv : third.sent.recv_buffer = echo.serverAcked.recv_buffer := by
     rw [sentRead.row]; exact two.received.recvRing.trans rfl

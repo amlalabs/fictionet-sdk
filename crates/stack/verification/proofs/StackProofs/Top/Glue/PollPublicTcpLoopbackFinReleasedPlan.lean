@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleaseReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReady
+import TcpLayer.Top.Wake.Far
 
 /-! Original socket entries and reverse FIN planning on the released server. -/
 
@@ -63,7 +64,7 @@ theorem LoopbackTcpEchoAcceptedRelease.reversePlan
   have timers := two.readback.arrival.timers
   have positive : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have rto : rtoMs two.receiver = rtoMs echo.serverAcked :=
     (loopback_reverse_fin_timing_after_peer_ack two.readback).2

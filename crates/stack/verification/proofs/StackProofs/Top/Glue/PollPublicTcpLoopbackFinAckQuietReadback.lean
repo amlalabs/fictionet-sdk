@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackRtoPositive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 /-! Native FIN ACK timing, control and window readbacks at FinWait2. -/
 
@@ -223,7 +224,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
       rw [retransmit, ackClock, twClock, persistClock, idleClock,
         Nat.min_self, Nat.min_self, Nat.min_self, Nat.min_self] at byMinimum
       change 0 < out.incarnation.timers.wake.val
-      rw [byMinimum, seq.FAR_val]
+      rw [byMinimum, TcpLayerTop.far_eq]
       decide
     · rw [same]
       exact before.wake
@@ -274,7 +275,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
     keepAlive.trans before.keepAlive, (by rw [resend]; split <;> first | rfl | exact before.resend), warm, retry,
     { iss, flight := table, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
       rto := fun positive => loopback_rto_positive_of_ack_observation (observed past)
-        (by change row.now.val < _; rw [before.now, seq.FAR_val]; decide) positive
+        (by change row.now.val < _; rw [before.now, TcpLayerTop.far_eq]; decide) positive
       early := rings.2, noFar := far, ecn, settings, cold }⟩
 
 /-- The checked native advancing/window/after-ACK calls recover the quiet

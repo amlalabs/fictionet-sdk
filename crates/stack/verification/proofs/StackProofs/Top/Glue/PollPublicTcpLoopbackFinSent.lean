@@ -6,6 +6,7 @@ import TcpLayer.Effect.Output.AfterFinSent
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Lemmas.Flight.FinHistory
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
+import TcpLayer.Top.Wake.Far
 
 /-! # Native FIN send commit for a drained loopback row -/
 
@@ -423,7 +424,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       rw [afterRetransmit]
       split
       · change 0 < seq.FAR.val
-        rw [seq.FAR_val]
+        rw [TcpLayerTop.far_eq]
         decide
       · rwa [rtoSame]
     have timeWait8 : sent8.incarnation.timers.time_wait = row.incarnation.timers.time_wait := by
@@ -438,12 +439,12 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     have ack8 : sent8.incarnation.timers.ack = seq.FAR := rfl
     have persist8 : 0#u64 < sent8.incarnation.timers.persist := by
       change 0 < seq.FAR.val
-      rw [seq.FAR_val]
+      rw [TcpLayerTop.far_eq]
       decide
     have settledWake : 0#u64 < settled.incarnation.timers.wake := by
       change 0 < (wakeOf sent8.incarnation.timers).val
       rw [wakeOf_val, timeWait8, idle8, ack8]
-      have far : 0 < seq.FAR.val := by rw [seq.FAR_val]; decide
+      have far : 0 < seq.FAR.val := by rw [TcpLayerTop.far_eq]; decide
       change 0 < sent8.incarnation.timers.retransmit.val at positiveRetrans
       change 0 < sent8.incarnation.timers.persist.val at persist8
       change 0 < row.incarnation.timers.time_wait.val at beforeTimeWait

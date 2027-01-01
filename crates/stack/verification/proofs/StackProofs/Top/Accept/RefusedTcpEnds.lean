@@ -68,10 +68,8 @@ theorem user_timeout_not_over (c : CallRan codeOffsets s n call m next seen cros
     rw [Machines.Rfc.clock, show Machines.callTime 0#u64 = 0 from rfl, Nat.zero_max,
       TcpTop.latest_eq_host_clock c.there.tcp.1] at by_
     exact Nat.not_le_of_lt later (by_.trans (max_le clock (Nat.sub_le ..)))
-  · have most : after.ifaceState.stack.last_now.val ≤ U64.max / 1000 := c.there.lower.maxTime
-    have far := fictionet_layer_tcp.seq.FAR_val
-    rw [U64.max_eq] at most
-    have not_ := none_.user_timeout c.there.tcp.1 reads named now_ live (c.last_now ▸ clock) (by scalar_tac)
+  · have not_ := none_.user_timeout c.there.tcp.1 reads named now_ live (c.last_now ▸ clock)
+      (Nat.lt_of_lt_of_le (stack_time_low c.there.lower.maxTime) (Nat.div_le_self ..))
       (option := codeOffsets.option) (fun _ _ => rfl) scale
     rw [TcpLayerLetGo.unexpired_before not_ (c.last_now ▸ Nat.sub_le ..)] at over
     cases over

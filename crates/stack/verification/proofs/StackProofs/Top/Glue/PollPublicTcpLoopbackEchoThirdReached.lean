@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerApplicationReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckThirdPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckReached
+import TcpLayer.Top.Wake.Far
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -78,7 +79,7 @@ private theorem loopback_echo_third_poll_from_reached_application_with_reply_fie
     exact first.readback.hostCookie.trans cookie
   have far : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   obtain ⟨hostRx, clientAcked, _, ready, hostCookie, third, clientControl⟩ :=
     bare_ip_loopback_tcp_echo_third_poll_from_client_fields_with_reply_fields second hAccepted scratch app

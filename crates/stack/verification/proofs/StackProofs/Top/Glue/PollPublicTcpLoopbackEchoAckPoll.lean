@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
+import TcpLayer.Top.Wake.Far
 
 /-! # Public echo data arrival and exact pure ACK emission in the same poll -/
 
@@ -188,7 +189,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     change 0#u64 < receiver.incarnation.timers.wake
     rw [fields.wake]
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have sentOwes : sent.owes = false := rfl
   have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare

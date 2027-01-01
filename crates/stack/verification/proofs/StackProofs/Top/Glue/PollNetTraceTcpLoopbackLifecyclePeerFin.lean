@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecyclePeerFinClient
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecyclePeerFinServer
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckTakenPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
+import TcpLayer.Top.Wake.Far
 
 /-! # The client closes while six octets lie unread at the server
 
@@ -61,7 +62,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       exact (t.spareQuiet pair.1 pair.2 rfl).1
   have far : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have entryAt : ss.tcp.entries.val[1]? = some a.clientEntry := by
     rw [t.entries]

@@ -13,6 +13,7 @@ import StackProofs.Top.Glue.PollTcpUnsentEmpty
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Top.CallForm.AdvanceUnaInnerHotResend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 /-! # Native predicted pure ACK on the reached client row -/
 
@@ -448,7 +449,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
         unfold fictionet_core.rtt.TcpConfig.DEFAULT
         rfl
       have sampled := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
-        (row := observed) actual (by change pre.now.val < _; rw [cf.now, seq.FAR_val]; decide) config before.rtoFloor before.rtoCap
+        (row := observed) actual (by change pre.now.val < _; rw [cf.now, TcpLayerTop.far_eq]; decide) config before.rtoFloor before.rtoCap
       rw [same]
       exact sampled
     have recovery : adv.incarnation.congestion.recovery = .None :=
@@ -570,7 +571,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       rfl
     · change 0 < (TcpEffect.rtoMs adv).val
       rw [TcpEffect.rtoMs_val]
-      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [seq.FAR_val]; decide⟩
+      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [TcpLayerTop.far_eq]; decide⟩
   refine ⟨_, rfl, ?_, rfl, advLenZero, rfl, rfl, control.1, advWakeLater, reply⟩
   exact {
     state := advState.trans cf.state

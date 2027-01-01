@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicNetListenerHandles
 import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollTcpRoomsEnded
+import TcpLayer.Top.Wake.Far
 
 /-! # The TCP table between public calls
 
@@ -355,8 +356,8 @@ theorem tcpTableReady_of_new
       rw [mask] at marked
       exact (bne_iff_ne.mp marked (by apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp)).elim
     · unfold TcpClockHigh at high
-      rw [clock, fictionet_layer_tcp.seq.FAR_val] at high
-      simp at high
+      rw [clock, TcpLayerTop.far_eq] at high
+      exact absurd high (by decide)
 
 end New
 

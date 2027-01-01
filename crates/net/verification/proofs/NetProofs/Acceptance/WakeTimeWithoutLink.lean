@@ -62,7 +62,7 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
   · have far := (tcpIdle.frame (next := tcpAtMtu told.tcp.host m'.base.mtu)
       (rows := fun _ row slot => .inr ⟨row, slot, rfl, rfl, rfl⟩)).wake_far there.tcp.1 (by
         change told.tcp.host.clock.val < _
-        rw [still, clock]; have := fictionet_layer_tcp.seq.FAR_val; scalar_tac)
+        rw [still, clock, TcpLayerTop.far_eq]; decide)
     exact ((TcpLayerTop.wake_mtu _ _).symm.trans far).trans (congrArg ok TcpLayerTop.far_eq)
   · exact udp_idle_wake_of_no_named_empty Eth.udp Eth.storage.udpLayer.rows there.udp.carrier.table.rowCount
       there.udp.carrier.table.toUdpNoNamedEmpty

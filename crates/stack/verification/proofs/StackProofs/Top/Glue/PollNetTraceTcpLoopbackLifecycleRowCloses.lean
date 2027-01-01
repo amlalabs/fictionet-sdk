@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFourthPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackCloseSpec
+import TcpLayer.Top.Wake.Far
 
 /-! # From the server's close to CLOSED, with octets unread
 
@@ -27,7 +28,7 @@ theorem row_closes_runs : RowClosesRuns := by
   have clientBound := a.clientBound
   have far : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have spareRow : ∀ row, spare.map Prod.fst = some row → row.incarnation.state = .Listen ∧ row.owes = false ∧
       0#u64 < row.incarnation.timers.wake ∧ row.reports.pending = false := by

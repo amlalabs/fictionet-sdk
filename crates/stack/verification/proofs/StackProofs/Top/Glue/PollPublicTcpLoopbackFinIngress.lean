@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Data.General.Go.Host.Take.TakeGeneralGoRow
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Top.Wake.Far
 
 /-! # Native row-zero TCP and public ingress for the exact emitted FIN -/
 
@@ -178,11 +179,7 @@ theorem loopback_native_take_peer_fin_with_readback
     simp [not_le_of_gt wake]
   have notFar : ((server.now = seq.FAR) && server.incarnation.tw_at_far) = false := by
     rw [now]
-    have different : (0#u64 : U64) ≠ seq.FAR := by
-      intro eq
-      have v := congrArg UScalar.val eq
-      rw [seq.FAR_val] at v
-      contradiction
+    have different : (0#u64 : U64) ≠ seq.FAR := by rw [TcpLayerTop.far_eq]; decide
     simp [different]
   obtain ⟨rowsAfter, general, count, at0, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_go_row vecTcpMemory vecTcpStorageLaws host

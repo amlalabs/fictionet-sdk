@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReplyReceive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
+import TcpLayer.Top.Wake.Far
 
 /-! The actual third reply drives the client's receive, fourth public ACK,
 native receive-slice, and fifth public quiet poll. -/
@@ -337,7 +338,7 @@ theorem LoopbackTcpEchoFourthFifth.firstClose
       clientHandle result.serverAcked (loopbackEchoClientDrained result.receiver) extra) := by
   have positive : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   exact bare_ip_loopback_tcp_first_close_after_echo result.fourth clientHandle out result.app
     result.hostRx result.hostExact result.fifth result.clientLookup result.receiverFields

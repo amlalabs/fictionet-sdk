@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoOptionsPair
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
+import TcpLayer.Top.Wake.Far
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpEffect
@@ -44,7 +45,7 @@ theorem loopback_echo_initial_client_fields
     exact (by unfold conn.COLD_IW; decide : conn.COLD_IW.val ≠ 0) readback
   have timerFar : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have rto : 0#u64 < rtoMs client := by
     change 0 < (rtoMs client).val
@@ -147,7 +148,7 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
   rw [sameSeq] at fields
   have timerFar : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have establishedClock : before.tcp.host = p4.host := p4.polled.tcpHost
   have synced : before.config_gen = p3.iface3.stack.config_gen :=

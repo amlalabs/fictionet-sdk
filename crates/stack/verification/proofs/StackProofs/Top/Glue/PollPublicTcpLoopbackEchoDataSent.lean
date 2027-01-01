@@ -10,6 +10,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Arrive.Offered
 import TcpLayer.Effect.Seq.Constants
 import StackProofs.Top.Glue.PollPublicTcpLoopbackSendOpen
+import TcpLayer.Top.Wake.Far
 
 /-! # Native sent bookkeeping for the six-byte loopback data segment -/
 
@@ -630,7 +631,7 @@ theorem loopback_echo_six_bytes_sent_window_readback
     have wake8 : sent8.incarnation.timers.wake = row.incarnation.timers.wake := by
       change karn.incarnation.timers.wake = _
       rw [karnInc]
-    have farPositive : (0 : Nat) < seq.FAR.val := by rw [seq.FAR_val]; decide
+    have farPositive : (0 : Nat) < seq.FAR.val := by rw [TcpLayerTop.far_eq]; decide
     have retransmit8 : 0#u64 < sent8.incarnation.timers.retransmit := by
       change 0#u64 < sent6.incarnation.timers.retransmit
       rw [retransTimer]

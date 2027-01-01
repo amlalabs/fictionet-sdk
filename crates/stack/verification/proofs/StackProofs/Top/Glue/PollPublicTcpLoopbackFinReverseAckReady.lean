@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientReverseReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseIngress
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinPeerAck
+import TcpLayer.Top.Wake.Far
 
 /-! The actual reverse FIN enters TIME-WAIT ready to emit its final ACK. -/
 
@@ -67,7 +68,7 @@ private theorem time_wait_wake_positive {client receiver : LoopbackTcpRow}
     (timers : LoopbackReverseFinTimers client receiver) (now : client.now = 0#u64) :
     0#u64 < receiver.incarnation.timers.wake := by
   change 0 < receiver.incarnation.timers.wake.val
-  rw [timers.wake, timers.deadline, now, seq.FAR_val]
+  rw [timers.wake, timers.deadline, now, TcpLayerTop.far_eq]
   decide
 
 private theorem time_wait_fin_not_unsent {client receiver : LoopbackTcpRow} {window : U16}

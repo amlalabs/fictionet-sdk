@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
+import TcpLayer.Top.Wake.Far
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
@@ -137,7 +138,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
     exact p3.ss3NoUdp
   have timerFar : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
-    rw [seq.FAR_val]
+    rw [TcpLayerTop.far_eq]
     decide
   have timeWait : 0#u64 < client.incarnation.timers.time_wait := by
     change 0#u64 < p3.ackTx.clientQuiet.incarnation.timers.time_wait

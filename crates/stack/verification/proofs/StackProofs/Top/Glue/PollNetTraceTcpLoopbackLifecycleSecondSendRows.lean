@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleSeams
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
+import TcpLayer.Top.Wake.Far
 
 /-! # The state after the echo, and the rows of the client's second send
 
@@ -51,7 +52,7 @@ variable {row : LoopbackTcpRow} {localPort remotePort : U16} {una recvNext : U64
 
 theorem far_positive : 0#u64 < seq.FAR := by
   change 0 < seq.FAR.val
-  rw [seq.FAR_val]
+  rw [TcpLayerTop.far_eq]
   decide
 
 theorem RowBetween.baseSum {state : conn.State} {window room : Nat}
