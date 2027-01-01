@@ -28,6 +28,7 @@ const OTHER: u8 = 22;
 const SOLICITED: u32 = 0x4000_0000;
 const OVERRIDE: u32 = 0x2000_0000;
 
+const ROUTER_SOLICITATION: u8 = 133;
 const SOLICITATION: u8 = 135;
 const ADVERTISEMENT: u8 = 136;
 
@@ -340,6 +341,14 @@ fn solicited_v6(w: &mut Walk<'_>) {
         "7.2.3",
         &moved,
     );
+    let for_routers = |n| Message {
+        kind: ROUTER_SOLICITATION,
+        dst: peer_ip(true),
+        data: address_option(1, OTHER),
+        ..moved(n)
+    };
+    let rule = "6.2.6 MUST";
+    w.keeps("a Router Solicitation", FIRST, rule, &for_routers);
 }
 
 type Case = (&'static str, fn(&mut Walk<'_>));
