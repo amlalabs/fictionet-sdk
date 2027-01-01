@@ -85,9 +85,10 @@
 //! - **You poll.** Packets move only inside [`Net::poll`]. A program calls it
 //!   in a loop, works on its sockets after each call, and then sleeps until
 //!   there is more to do. [The main loop](guide::main_loop) shows how.
-//! - **Nothing blocks.** A call does what it can do now. [`send`](Tcp::send)
-//!   takes the bytes there is room for and says how many; [`recv`](Tcp::recv)
-//!   gives those that have arrived, perhaps none.
+//! - **Nothing blocks.** A call does what it can do now, and answers
+//!   `WouldBlock` when there is nothing to read or no room to send.
+//!   [`send`](Tcp::send) takes the bytes there is room for and says how many;
+//!   [`recv`](Tcp::recv) gives the bytes that have arrived.
 //! - **The network owns the sockets.** [`listen`](Net::listen),
 //!   [`connect`](Net::connect) and [`bind_udp`](Net::bind_udp) give you a small
 //!   handle, and you name a socket by it: `net.tcp_mut(&stream).send(..)`.

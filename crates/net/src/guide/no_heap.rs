@@ -110,7 +110,7 @@
 //! ```
 //!
 //! Making the network needs more stack for a moment, because the value is copied on its way
-//! to you: up to 90,000 bytes in a release build, depending on the compiler's flags. Give
+//! to you: up to 70,000 bytes in a release build, depending on the compiler's flags. Give
 //! the thread that makes it as much.
 //!
 //! # In a `static`

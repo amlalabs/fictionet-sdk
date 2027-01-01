@@ -55,7 +55,7 @@ pub enum ListenError {
     /// network is in an array of yours and none of its free sockets has buffers as large
     /// as asked. Close one, or begin with more by [`Limits::tcp`](crate::Limits::tcp).
     Full,
-    /// A hop limit of zero.
+    /// The backlog or the hop limit is 0, or a buffer is longer than half of `usize::MAX`.
     InvalidOption,
     /// The port is 0.
     Unaddressable,
@@ -71,7 +71,7 @@ pub enum ConnectError {
     /// network is in an array of yours and none of its free sockets has buffers as large
     /// as asked. Close one, or begin with more by [`Limits::tcp`](crate::Limits::tcp).
     Full,
-    /// A hop limit of zero.
+    /// The hop limit is 0, or a buffer is longer than half of `usize::MAX`.
     InvalidOption,
     /// There already is a connection between the same two addresses and ports, or an old one
     /// still has to send its last packet: try again after a poll.
@@ -93,7 +93,8 @@ pub enum BindError {
     /// network is in an array of yours and none of its free sockets has buffers as large
     /// as asked. Close one, or begin with more by [`Limits::udp`](crate::Limits::udp).
     Full,
-    /// A hop limit of zero.
+    /// The hop limit is 0, or a size is one that
+    /// [`UdpBuffers`](crate::socket::udp::UdpBuffers) does not allow.
     InvalidOption,
     /// Another socket has the port. (Linux: `EADDRINUSE`.)
     InUse,

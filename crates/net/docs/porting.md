@@ -87,9 +87,10 @@ ports one program from each.
 - **A UDP port in use.** A second `bind_udp` on a port another socket holds for
   the address is `InUse`, and one to an address the network does not hold
   `NotLocal`, as Linux answers.
-- **Short writes.** TCP `send` queues what fits and gives the count, zero when
-  the buffer is full. `send_queue` in the status counts bytes sent and not yet
-  acknowledged as well as those not yet sent.
+- **Short writes.** TCP `send` queues what fits and gives the count, or
+  `Err(WouldBlock)` when the buffer is full and `data` is not empty.
+  `send_queue` in the status counts bytes sent and not yet acknowledged as well
+  as those not yet sent.
 - **Dropping the network.** It sends nothing: no FIN and no reset leave. Close
   the streams and poll until they have closed first.
 

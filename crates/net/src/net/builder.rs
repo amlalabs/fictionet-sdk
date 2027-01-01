@@ -166,7 +166,9 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
     /// client does: see [`Net::start_bootstrap`]. By default none may.
     ///
     /// The network then has the type
-    /// [`AcquiringOwnedNet`](crate::AcquiringOwnedNet).
+    /// [`AcquiringOwnedNet`](crate::AcquiringOwnedNet) from [`build`](Self::build),
+    /// or [`AcquiringBorrowedNet`](crate::AcquiringBorrowedNet) from
+    /// [`build_in`](Self::build_in).
     pub fn acquiring(self) -> Builder<true, M> {
         Builder {
             hardware: self.hardware,
@@ -382,13 +384,15 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
 
     /// Makes the network, with places for as many sockets as its capacities say.
     ///
-    /// Later it asks the allocator only in a call that opens a socket:
+    /// Later it asks the allocator in a call that opens a socket —
     /// [`listen`](Net::listen), [`accept`](Net::accept), [`connect`](Net::connect)
-    /// and [`bind_udp`](Net::bind_udp). They ask for the buffers of the socket, and
-    /// for more places when all are taken. The buffers of a TCP socket go back once
-    /// its connection is over and you have closed it, those of a UDP socket once you
-    /// have closed it and its last datagrams have gone: in that call, or in a later
-    /// [`poll`](Net::poll). A poll never asks for memory, but it may give some back.
+    /// and [`bind_udp`](Net::bind_udp) — for the buffers of the socket and for more
+    /// places when all are taken, and during [`poll`](Net::poll) only for a TCP
+    /// connection with many small packets on their way (up to twice as many octets as
+    /// its send buffer has; it goes on without if the allocator refuses). The buffers
+    /// of a TCP socket go back once its connection is over and you have closed it,
+    /// those of a UDP socket once you have closed it and its last datagrams have gone:
+    /// in that call, or in a later [`poll`](Net::poll).
     ///
     /// With some allocators, glibc's among them, opening and closing a socket with
     /// large buffers can take tens of microseconds more, since their memory comes from

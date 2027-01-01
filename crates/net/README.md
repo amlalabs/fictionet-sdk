@@ -10,6 +10,8 @@ fictionet-net = { git = "https://github.com/amlalabs/fictionet-sdk" }
 fictionet-core = { git = "https://github.com/amlalabs/fictionet-sdk" }
 ```
 
+It needs Rust 1.100 or later.
+
 This is the stack alone. The crate `fictionet` has it as `fictionet::net`,
 beside the router and the protocols.
 
