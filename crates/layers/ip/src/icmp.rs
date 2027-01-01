@@ -461,7 +461,7 @@ pub const BURST: u64 = 10;
 /// error messages it originates"; RFC 1122 section 3.2.2 lets an IPv4 host
 /// do the same. A token bucket of `BURST` errors refilled with one error
 /// each 100 ms tick, ten a second: in any `w` seconds at most `BURST +
-/// 10 * w` errors leave (`Icmp6RateLimited`).
+/// 10 * w` errors leave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     /// Available error tokens (`0..=BURST`).

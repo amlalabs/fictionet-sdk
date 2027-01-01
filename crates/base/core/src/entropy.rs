@@ -1,10 +1,11 @@
 //! Per-connection randomness: a keystream that forks into separate streams.
 //!
-//! The spec is `crates/base/core/verification/entropy-spec` (`EntropySpec`): a stream is
-//! a seed and a position in the seed's keystream, the blocks of a
-//! [`Generator`] for counters 0 to 2^64 - 1. A fork seeds a child with the
+//! A stream is a seed and a position in the seed's keystream, the blocks of
+//! a [`Generator`] for counters 0 to 2^64 - 1. A fork seeds a child with the
 //! parent's next 32 bytes, so every draw is a function of the root seed and
 //! the fork path, and two forks never share a byte.
+
+// The spec is `crates/base/core/verification/entropy-spec` (`EntropySpec`).
 
 /// A block function that makes keystream bytes from a seed.
 ///

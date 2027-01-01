@@ -61,6 +61,7 @@ pub use table::{Fold, Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
 /// Copies the value when present.
+#[doc(hidden)]
 #[must_use]
 pub fn clone_option<T: Clone>(value: &Option<T>) -> Option<T> {
     // Expose both arms to the translation, which treats Option::clone as opaque.

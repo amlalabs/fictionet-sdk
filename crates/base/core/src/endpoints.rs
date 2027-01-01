@@ -2,8 +2,9 @@
 //!
 //! The local addresses and ports applications bind, how an arrival finds
 //! its endpoint, and how a port is chosen when the application leaves it to
-//! the host (RFC 6056). UDP's bindings and TCP's listeners are both rows of [`Endpoints`]. The
-//! proofs are `crates/base/core/verification/proofs/Endpoints.lean`.
+//! the host (RFC 6056). UDP's bindings and TCP's listeners are both rows of [`Endpoints`].
+
+// The proofs are `crates/base/core/verification/proofs/Endpoints.lean`.
 
 use crate::Address;
 use crate::entropy::Generator;
@@ -329,13 +330,14 @@ impl<V, const N: usize> Suitable<Option<Address>> for Endpoints<V, N> {
 /// and two ports.
 pub const PRF_MESSAGE: usize = 40;
 
-/// The keyed pseudorandom function of the entropy spec (`EntropySpec.prf`).
+/// A keyed pseudorandom function.
 ///
 /// The message's length as 8 octets little-endian, then the message, cut
 /// into 8-octet little-endian words (the last padded with zeros); each word
 /// in turn keys the next step with the first 32 octets of the generator's
 /// block for that word as counter. A message longer than [`PRF_MESSAGE`] is
 /// cut there.
+// The entropy spec's `EntropySpec.prf`.
 pub fn prf<G: Generator>(generator: &G, key: &[u8; 32], message: &[u8]) -> [u8; 32] {
     let length = if message.len() < PRF_MESSAGE {
         message.len()

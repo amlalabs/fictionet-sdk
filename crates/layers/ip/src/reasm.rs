@@ -226,9 +226,9 @@ pub type Reasm<M> = Reassembly<M>;
 
 impl<M: Memory> Reassembly<M> {
     /// Reassembly of `layout.slots` datagrams of up to `layout.data_max`
-    /// data octets, in `octets` and `slots`, every slot freed. (Not
-    /// `memory`: in the Lean translation a parameter named like a module
-    /// hides the module.)
+    /// data octets, in `octets` and `slots`, every slot freed.
+    // Not `memory`: in the Lean translation a parameter named like a module
+    // hides the module.
     #[must_use]
     pub fn new(octets: M::Reassembly, slots: M::Slots, layout: &Layout) -> Self {
         let mut reassembly = Self {

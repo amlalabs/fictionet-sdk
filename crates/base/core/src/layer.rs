@@ -37,8 +37,8 @@
 ///
 /// That is `now`, or `u64::MAX - 1` for a `now` of `u64::MAX`. `u64::MAX` is
 /// the deadline that never comes, so no time a layer records (its clock, a
-/// timer's start) may equal it. The framework's `callTime` in Lean reads a
-/// call's time the same way.
+/// timer's start) may equal it.
+// `callTime` in Lean reads a call's time the same way.
 #[inline]
 #[must_use]
 pub const fn call_time(now: u64) -> u64 {

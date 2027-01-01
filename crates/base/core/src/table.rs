@@ -73,7 +73,8 @@ impl<K, V, const N: usize> Table<K, V, N> {
     }
 
     /// `start` carried through every row that holds an entry, first row
-    /// first, in one pass. Proved (`TableProofs.fold_spec`).
+    /// first, in one pass.
+    // Proved: `TableProofs.fold_spec`.
     pub fn fold<A, F: Fold<K, V, A>>(&self, step: &F, start: A) -> A {
         let mut acc = start;
         let mut at = 0;

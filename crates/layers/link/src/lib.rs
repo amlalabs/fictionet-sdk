@@ -82,7 +82,7 @@ pub const NEIGHBOURS: usize = 8;
 /// minute" (RFC 1122 section 2.3.2.1). [`Link::keep_ms`] sets it.
 pub const KEEP_MS: u64 = 60_000;
 /// How long a held neighbour's link address is kept from being replaced by
-/// another after its last update, in milliseconds (call 7, Linux
+/// another after its last update, in milliseconds (Linux
 /// `neigh/default/locktime`, one second).
 pub const LOCK_MS: u64 = 1_000;
 /// The least time between two ARP requests for one address (RFC 1122
@@ -667,10 +667,11 @@ impl<M: Memory> Link<M> {
 
     /// The longest Ethernet frame the link decodes, the FCS left out: the
     /// 1996-octet envelope (IEEE 802.3 clause 3.2.7), or on a jumbo link the
-    /// header and a datagram of the device MTU (`rfc/link/DEVIATIONS.md`,
-    /// jumbo Ethernet frames), so the link takes what its MTU lets IP
-    /// advertise (RFC 9293 section 3.7.1, RFC 1122 section 3.3.2). Frames
-    /// longer are refused. [`Link::set_receive_limit`] sets a lower bound.
+    /// header and a datagram of the device MTU, so the link takes what its
+    /// MTU lets IP advertise (RFC 9293 section 3.7.1, RFC 1122 section
+    /// 3.3.2). Frames longer are refused. [`Link::set_receive_limit`] sets a
+    /// lower bound.
+    // `rfc/link/DEVIATIONS.md`, jumbo Ethernet frames.
     #[must_use]
     #[inline]
     pub const fn longest_frame(&self) -> usize {

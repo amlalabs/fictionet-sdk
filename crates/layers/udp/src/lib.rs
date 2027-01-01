@@ -7,8 +7,8 @@
 //! of Fictionet's combined stack.
 //!
 //! The layer is the host's datagram sockets. A datagram from IP is checked
-//! where it lies (`fictionet_proto_udp::datagram`, proved against
-//! `rfc/udp`), and its data copied into the receive queue of the socket
+//! where it lies (`fictionet_proto_udp::datagram`, which is proved), and
+//! its data copied into the receive queue of the socket
 //! bound to its port; a datagram from a source no host sends from is
 //! dropped, and one for no socket is refused, for IP to answer with Port
 //! Unreachable, unless no ICMP error may be sent about it. An ICMP error
@@ -105,7 +105,8 @@ pub fn ephemeral_draw(key: &[u8; 32], step: u64) -> u32 {
     u32::from_le_bytes([block[0], block[1], block[2], block[3]])
 }
 
-/// Whether a received datagram carried a checksum (`Udp.Delivered.checksummed`).
+/// Whether a received datagram carried a checksum.
+// `Udp.Delivered.checksummed` in `rfc/udp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Checksummed {
     /// Its Checksum field was nonzero, and checked.
@@ -992,9 +993,10 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     }
 
     /// Closes the receive port: unbinds it, and discards the datagrams it
-    /// holds for the application (RFC 768 User Interface; rfc/udp's
-    /// `Step` on `close`). What it was asked to send stays queued and goes
-    /// to IP as any other send: each entry carries its own Source Port.
+    /// holds for the application (RFC 768 User Interface). What it was asked
+    /// to send stays queued and goes to IP as any other send: each entry
+    /// carries its own Source Port.
+    // `Step` on `close` in `rfc/udp`.
     pub const fn close(&mut self) {
         self.port = 0;
         self.address = None;

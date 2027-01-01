@@ -288,7 +288,8 @@ pub enum Df {
 /// locks it so datagrams in discovery mode `Want` go without DF and a
 /// router before the small link can fragment them. Linux's
 /// `net.ipv4.route.min_pmtu` default (`ip_rt_min_pmtu`, 512 + 20 + 20);
-/// RFC 1191 section 3 sets no floor (`rfc/ip/DEVIATIONS.md`).
+/// RFC 1191 section 3 sets no floor.
+// `rfc/ip/DEVIATIONS.md` has this one.
 pub const MIN_PMTU4: u16 = 552;
 
 /// A cached IPv4 path MTU.
@@ -593,13 +594,12 @@ pub struct Host<M: Memory> {
     pub last4: (u32, Option<u32>),
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
-    /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
-    /// Lean translation a field named like the module would shadow the
-    /// module in the fields after it.)
+    /// The limit on the rate of ICMP errors sent.
+    // Before `icmp`, as `limit4` is: in the Lean translation a field named
+    // like the module would shadow the module in the fields after it.
     pub limit: Limit,
-    /// Separate rate limit for `ICMPv4` errors (before `icmp` for the same
-    /// Lean module-shadowing reason; keeps `limit` exact for `ICMPv6`
-    /// RFC 4443 section 2.4 (f)).
+    /// Separate rate limit for `ICMPv4` errors (keeps `limit` exact for
+    /// `ICMPv6`, RFC 4443 section 2.4 (f)).
     pub limit4: Limit,
     /// The ICMP messages owed.
     pub icmp: Icmp<M>,
@@ -776,8 +776,9 @@ impl<M: Memory> Host<M> {
 
     /// The host on `config`, with no addresses and no static routes, in the
     /// address arenas `v4` and `v6`, route arenas `rt4` and `rt6`, owing the
-    /// ICMP messages of `owed`. (Parameters are not named like modules so they
-    /// never shadow module namespaces in the Lean translation.)
+    /// ICMP messages of `owed`.
+    // Parameters are not named like modules, so they never shadow module
+    // namespaces in the Lean translation.
     #[must_use]
     pub fn new(
         config: Config,
