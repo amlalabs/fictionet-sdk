@@ -174,6 +174,33 @@ fn refusals_carry_the_inner_capacity() {
 }
 
 #[test]
+fn forwarding_preserves_the_requested_hop_limit() {
+    let (mut left, _) = pair(100);
+    let mut sent = request(10);
+    for limit in [None, Some(1), Some(255)] {
+        sent.hop_limit = limit;
+        let Sending::Now(header) = left.header(&sent) else {
+            panic!("the datagram fits");
+        };
+        assert_eq!(header.requested.hop_limit, limit);
+    }
+}
+
+#[test]
+fn an_empty_datagram_fits_when_there_is_only_room_for_the_udp_header() {
+    assert!(ConnectedUdp::new(OUTER_LEFT, OUTER_RIGHT, LEFT, RIGHT, INNER, 7).is_none());
+    let (mut left, right) = pair(8);
+    let mut frame = [0; 8];
+    assert!(left.write_header(&request(0), &mut frame, &[]));
+    let (received, _) = right.receive(outer(&frame)).unwrap();
+    assert!(received.datagram().is_empty());
+    assert!(matches!(
+        left.header(&request(1)),
+        Sending::Never(SendRefusal::TooLarge(0))
+    ));
+}
+
+#[test]
 fn the_carrying_services_limit_bounds_what_is_forwarded() {
     let (mut left, _) = pair(100);
     left.apply_outer_limit(50);
