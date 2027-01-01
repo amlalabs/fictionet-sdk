@@ -490,7 +490,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             (¬ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∨
              (q.ring ≤ q.messages ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
               ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-                FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
+                let full := reassembledEcn4 z.header n code ++ body
+                FictionetSpec.Ip.v4Protocol full = 1 ∧ byteAt (payload4 full) 0 = 8))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
          (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
