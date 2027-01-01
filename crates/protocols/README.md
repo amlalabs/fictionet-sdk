@@ -21,6 +21,7 @@ proofs keep them in `verification/`.
 | `http3` | HTTP/3 frames and wire messages |
 | `httpsig` | HTTP Structured Fields and HTTP Message Signature bases |
 | `huffman` | HPACK Huffman coding |
+| [`imap`](imap/) | IMAP commands, replies, literals, mailbox names and message sections |
 | `ip` | IPv4, IPv6, and ICMP wire messages |
 | `jose` | Allocation-free Ed25519 JOSE compact codec |
 | `json` | Bounded I-JSON and unpadded base64url codecs |
@@ -29,6 +30,7 @@ proofs keep them in `verification/`.
 | `message` | Internet messages, address lists, dates and MIME parts |
 | `modbus` | Modbus wire messages |
 | `mptcp` | Multipath TCP wire options |
+| [`pop3`](pop3/) | POP3 commands, status lines and dot transparency |
 | `prefix-int` | RFC 7541 prefix integers |
 | `qpack` | QPACK header compression |
 | `quic` | QUIC wire messages, RTT estimation, and probe timers |

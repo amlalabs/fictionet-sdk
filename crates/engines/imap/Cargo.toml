@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-engine-imap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "IMAP engine for Fictionet, with no I/O."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", features = ["alloc"] }
+fictionet-core = { path = "../../base/core" }
+fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
+fictionet-proto-imap = { path = "../../protocols/imap" }
+fictionet-proto-sasl = { path = "../../protocols/sasl" }
+fictionet-proto-message = { path = "../../protocols/message" }

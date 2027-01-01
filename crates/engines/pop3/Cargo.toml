@@ -1,0 +1,18 @@
+[package]
+name = "fictionet-engine-pop3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "POP3 engine for Fictionet, with no I/O."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", features = ["alloc"] }
+fictionet-core = { path = "../../base/core" }
+fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
+fictionet-proto-pop3 = { path = "../../protocols/pop3" }
+fictionet-proto-sasl = { path = "../../protocols/sasl" }

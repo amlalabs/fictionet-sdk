@@ -1,0 +1,15 @@
+[package]
+name = "fictionet-proto-imap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "IMAP commands, replies, literals and MIME section selection."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", features = ["alloc"] }
+fictionet-proto-message = { path = "../message" }

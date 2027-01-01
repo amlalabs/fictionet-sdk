@@ -10,8 +10,10 @@ and the time, and it gives you what to send.
 | `http1` | HTTP/1.1 client or server connection | yes |
 | `http2` | HTTP/2 timers, PING and sending headers | no |
 | `http3` | HTTP/3 connection control and stream management over a supplied QUIC provider | no |
+| [`imap`](imap/) | IMAP client and server with application-owned mailboxes | no |
 | `modbus` | Modbus TCP connection | no |
 | `mptcp` | Data mapping of Multipath TCP | no |
+| [`pop3`](pop3/) | POP3 client and server with a locked maildrop snapshot | no |
 | [`smtp`](smtp/) | SMTP, submission and LMTP client and server | no |
 | `ssh` | SSH server: transport, login and channels | in part |
 

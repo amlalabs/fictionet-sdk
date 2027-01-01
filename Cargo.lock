@@ -1103,6 +1103,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-imap"
+version = "0.1.0"
+dependencies = [
+ "base64ct",
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
+ "fictionet-proto-imap",
+ "fictionet-proto-message",
+ "fictionet-proto-sasl",
+]
+
+[[package]]
 name = "fictionet-engine-modbus"
 version = "0.1.0"
 dependencies = [
@@ -1123,6 +1135,17 @@ dependencies = [
  "fictionet-proto-tcp",
  "internet-checksum",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "fictionet-engine-pop3"
+version = "0.1.0"
+dependencies = [
+ "base64ct",
+ "fictionet-core",
+ "fictionet-interface-byte-stream",
+ "fictionet-proto-pop3",
+ "fictionet-proto-sasl",
 ]
 
 [[package]]
@@ -1424,6 +1447,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-proto-imap"
+version = "0.1.0"
+dependencies = [
+ "base64ct",
+ "fictionet-proto-message",
+]
+
+[[package]]
 name = "fictionet-proto-ip"
 version = "0.1.0"
 dependencies = [
@@ -1514,6 +1545,13 @@ dependencies = [
  "fictionet-codec",
  "fictionet-core",
  "octets",
+]
+
+[[package]]
+name = "fictionet-proto-pop3"
+version = "0.1.0"
+dependencies = [
+ "base64ct",
 ]
 
 [[package]]
