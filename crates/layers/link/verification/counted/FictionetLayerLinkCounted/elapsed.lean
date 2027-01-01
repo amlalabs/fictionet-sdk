@@ -19,7 +19,7 @@ def elapsed
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← _root_.Counted.lift (lift (core.num.U64.saturating_sub now since))
+  let i ← _root_.Counted.lift (lift (core.num.U64.wrapping_sub now since))
   _root_.Counted.C.pure ((now >= since) && (i >= duration))
 
 theorem elapsed.up

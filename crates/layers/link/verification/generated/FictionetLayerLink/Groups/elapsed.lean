@@ -23,7 +23,7 @@ namespace fictionet_layer_link
     Visibility: public -/
 def elapsed
   (now : Std.U64) (since : Std.U64) (duration : Std.U64) : Result Bool := do
-  let i ← lift (core.num.U64.saturating_sub now since)
+  let i ← lift (core.num.U64.wrapping_sub now since)
   ok ((now >= since) && (i >= duration))
 
 end fictionet_layer_link
