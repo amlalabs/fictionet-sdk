@@ -84,31 +84,20 @@ theorem IpNativeUnifiedAt.path_too_big
   have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
   have hnowMax : s.host.now.val < U64.max := atSt.inv.nowBelowMax
   have hinvT := atSt.inv.with_now heff_ge (by omega)
-  have hnowT : min now.val (U64.max - 1) ≤ eff.val := by omega
   obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
     hinvT.age_step eff.val (by rw [atSt.aged]; exact heff_ge) (le_refl _)
-  have htickT : Host.tick (ipMem im) { s.host with now := eff } now =
-      ok (eff, { s.host with now := eff }) := by
-    rw [host_tick_spec]
-    have hng : ¬ (callNow now > eff) := fun hgt => by
-      have h1 : eff.val < (callNow now).val := hgt; rw [callNow_val] at h1; omega
-    simp [hng]
-  have hsame : Ip.path_too_big (ipMem im) s now t =
-      Ip.path_too_big (ipMem im) { s with host := { s.host with now := eff } } now t := by
-    unfold Ip.path_too_big; rw [htick_ok, htickT]
-  have hfam : ∃ s' q',
-      Ip.path_too_big (ipMem im) { s with host := { s.host with now := eff } } now t = ok s' ∧
-      s'.host.now = eff ∧ s'.host.ident4 = s.host.ident4 ∧
-      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
-        (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' ∧
-      q'.paths.routes = qa.paths.routes ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged ∧
-      redirOf s'.host = redirOf s.host := by
-    cases hdest : t.destination with
-    | V4 d => exact ipNativeRoutedInv_path_report_v4 now t d hdest hInvA (by rw [hShapeA]) hnowT
-    | V6 d => exact ipNativeRoutedInv_path_report_v6 now t d hdest hInvA (by rw [hShapeA]) hnowT
-  obtain ⟨s', q', hrunT, hnow', hident', hStepP, hInv', hroutes', hreasm', haged', hRedir'⟩ := hfam
-  have hrun : Ip.path_too_big (ipMem im) s now t = ok s' := hsame.trans hrunT
+  have aged : qa.aged = eff.val := by rw [hShapeA]
+  obtain ⟨s', q', hrun, hStepP, learned⟩ := IpLayerPathReport.path_reported (t := t) htick_ok rfl hInvA.routed aged
+  have hnow' : s'.host.now = eff := congrArg (·.host.now) learned.native
+  have hident' : s'.host.ident4 = s.host.ident4 := congrArg (·.host.ident4) learned.native
+  have hRedir' : redirOf s'.host = redirOf s.host := congrArg (redirOf ·.host) learned.native
+  have hroutes' : q'.paths.routes = qa.paths.routes := congrArg (·.paths.routes) learned.rules
+  have hreasm' : q'.reasm = qa.reasm := congrArg (·.reasm) learned.rules
+  have haged' : q'.aged = qa.aged := congrArg (·.aged) learned.rules
+  have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := .of_routed (learned.routed hInvA.routed) (by
+    rw [show q'.six = qa.six from congrArg (·.six) learned.rules,
+      show s'.host.address_limits = s.host.address_limits from congrArg (·.host.address_limits) learned.native]
+    exact hInvA.six.held_assigned)
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=

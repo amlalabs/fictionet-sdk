@@ -4,7 +4,7 @@ import IpLayer.Top.Admission.Reads
 import IpLayer.Top.Admission.Words4
 import IpLayer.Top.Form.AdmissionView
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
+import IpLayer.Top.Admission.Check6
 
 /-! The native check of one occupied slot is the check of the host's reading, in
 both families and with `any_ip` on or off. -/
@@ -13,27 +13,18 @@ open Aeneas Aeneas.Std Result
 open fictionet_core.addresses (Address)
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute IpLayerDropTo IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-open IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
-theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
-    (⟨BitVec.ofNat 32 value⟩ : U32) = word := by
-  subst same
-  apply UScalar.eq_of_val_eq
-  change (BitVec.ofNat _ word.bv.toNat).toNat = word.bv.toNat
-  rw [BitVec.toNat_ofNat]
-  exact Nat.mod_eq_of_lt word.bv.isLt
-
 /-- The native check of one IPv4 datagram that went to `old` is `recheck4`. -/
-theorem _root_.IpLayerTop.IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64) (begun : Bool) {old : Std.Array U8 4#usize}
     (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) (went : frame.nextHop = addrOf (.V4 old)) :
     ∃ chosen, nativeOwedPacketHop4 mem host packet begun (.V4 old) clock = ok chosen ∧
@@ -99,7 +90,7 @@ theorem _root_.IpLayerTop.IpAdmissionReads.packet4 {mem : Mem} {host : HostState
       exact ⟨none, rfl, rfl⟩
 
 /-- `checks` for the IPv6 family, from the part of the reading it uses. -/
-theorem _root_.IpLayerTop.IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (clock : U64) :
     NativeOwedCheckReads mem .V6 clock (view.recheck .V6 clock) host := by
   convert recheck6_reads reads.sends6_run fun destination => reads.next_hop6_run destination clock using 1
@@ -109,7 +100,7 @@ theorem _root_.IpLayerTop.IpAdmissionReads6.checks {mem : Mem} {host : HostState
   grind
 
 /-- For each family and at any clock, the native recheck of a frame is `IpAdmissionView.recheck` of it. -/
-theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
+theorem IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (family : reasm.Version) (clock : U64) :
     NativeOwedCheckReads mem family clock (view.recheck family clock) host := by
   cases family with
@@ -123,4 +114,4 @@ theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState}
       obtain ⟨chosen, run, same⟩ := reads.packet4 packet clock begun ⟨addrOf (.V4 octets), wire packet.val, 0⟩ rfl rfl
       exact ⟨chosen, congrArg some run, same.trans (ite_eq_left (by simp [addrOf])).symm⟩
 
-end StackGlue.Poll
+end IpLayerTop

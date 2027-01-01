@@ -23,7 +23,7 @@ variable {im : IpMemory}
 theorem IpNativeUnifiedRel.wrap_outside {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s prepared s' : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {out out' : Slice U8}
-    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) (admitted : s.host.now.val ≤ callTime now)
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (header : (ipTakes im).LayerInst.header s rq = ok (.Now hd, prepared)) (fits : hd.len.val ≤ out.length)
     (sized : out.length - hd.len.val = rq.payload.val) (run : (ipTakes im).LayerInst.wrap prepared now rq out = ok (s', out')) :
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
@@ -36,17 +36,10 @@ theorem IpNativeUnifiedRel.wrap_outside {c₀ : Config} {e4₀ : List Cidr4} {g4
   obtain ⟨_, least, bytes⟩ := IpLayerPads.header_shape (ipMem im) _ rq hd found
   have length : out.length = hd.requested.bytes.val := by omega
   rw [pad_of_le (by rw [least]; exact Nat.zero_le _)]
-  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, tail⟩ := rel
-  cases to_ : rq.destination with
-  | V4 =>
-    obtain ⟨_, _, es, _, ran, -, -, -, -, -, outside, reached, timed, onTime⟩ := atSt.wrap_v4_quiet tail to_ found now out length
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-    exact ⟨es, reached, outside, timed, onTime _ le_rfl⟩
-  | V6 =>
-    obtain ⟨_, _, es, ran, -, -, -, outside, reached, timed, onTime⟩ :=
-      atSt.wrap_v6_quiet tail to_ found now admitted out length
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-    exact ⟨es, reached, outside, timed, onTime _ le_rfl⟩
+  obtain ⟨rel, tail⟩ := rel
+  obtain ⟨_, _, es, ran, sends, -, -, reached, timed, onTime⟩ := rel.wraps found now length
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
+  exact ⟨es, ⟨reached, tail.append sends.quiet.1⟩, (sends.quiet (apart := True)).2.1, timed, onTime _ le_rfl⟩
 
 /-- **The link refuses a datagram of a transport**, and what goes on the record gives the link no message the host owed. -/
 theorem IpNativeUnifiedRel.refuses_outside {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}

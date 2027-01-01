@@ -21,8 +21,6 @@ def inOrder : IpAdmissionView :=
 
 theorem tried4_inOrder : view.inOrder.tried4 = view.tried4 := triedOrder_again _ _
 
-theorem tried6_inOrder : view.inOrder.tried6 = view.tried6 := triedOrder_again _ _
-
 theorem takes4_inOrder : view.inOrder.takes4 = view.takes4 := by
   unfold takes4
   rw [tried4_inOrder]
@@ -37,27 +35,5 @@ theorem arrivesFor4_inOrder : view.inOrder.arrivesFor4 = view.arrivesFor4 := by
   unfold arrivesFor4 takenFrom4
   rw [takes4_inOrder]
   rfl
-
-theorem recheckBoth_inOrder : view.inOrder.recheckBoth = view.recheckBoth := by
-  have sends : view.inOrder.sends4 = view.sends4 := by
-    unfold sends4
-    rw [takes4_inOrder]
-    rfl
-  have sends6 : view.inOrder.sends6 = view.sends6 := by
-    unfold IpAdmissionView.sends6
-    rw [tried6_inOrder]
-    rfl
-  have hop4 : view.inOrder.hop4 = view.hop4 := by
-    unfold IpAdmissionView.hop4
-    rw [nextHop4_inOrder]
-  have hop6 : view.inOrder.hop6 = view.hop6 := by
-    unfold IpAdmissionView.hop6 nextHop6
-    rw [tried6_inOrder]
-    rfl
-  have host : hostOf view.inOrder.config view.inOrder.addresses4 view.inOrder.addresses6 [] [] =
-      hostOf view.config view.addresses4 view.addresses6 [] [] := rfl
-  funext clock begun frame
-  simp only [recheckBoth, recheck4, recheck6, admits4, admits6, sends, sends6, hop4, hop6, host]
-  congr!
 
 end IpLayerTop.IpAdmissionView

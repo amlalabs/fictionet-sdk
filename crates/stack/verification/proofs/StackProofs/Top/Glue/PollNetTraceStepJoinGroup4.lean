@@ -16,9 +16,9 @@ theorem PublicCall.joinGroup4_steps {p : PublicProfile} {before : p.State} {mode
     (PublicCall.joinGroup4 (p := p) (before := before) group answer next ran : PublicCall p before
         (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
-  have ⟨valid, there⟩ := reached.grouped (call := .join4 group) took (.join4 took)
+  have ⟨_, asked, answered, valid, there⟩ := reached.grouped (call := .join4 group) took (.join4 took)
     (made := .joinGroup4 group answer _ ran) rfl rfl rfl
-  exact .setting valid there (And.intro rfl rfl)
+  exact .setting valid there ⟨_, asked, answered, rfl, rfl⟩
 
 #print axioms PublicCall.joinGroup4_steps
 

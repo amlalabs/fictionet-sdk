@@ -2,8 +2,7 @@ import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Lemmas.Age
-import IpLayer.Step.PathReport4
-import IpLayer.Step.PathReport6
+import IpLayer.Step.PathReport
 
 /-! # A transport's report of a path it validated (`Ip::path_too_big`) meets `rfc/ip`
 
@@ -53,29 +52,14 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have heff_ge : s.host.now.val ≤ eff.val := by omega
   have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
   have hinvT := ipInv_with_now hinv eff heff_ge (by have := hinv.nowBelowMax; omega)
-  have hnowT : min now.val (U64.max - 1) ≤ eff.val := by omega
   obtain ⟨eva, qa, A⟩ := IpLayerAge.ip_age hinvT eff.val (by rw [hrq.aged]; exact heff_ge) (Nat.le_refl _)
   obtain ⟨k4, k6, hevA⟩ := A.is_age
-  have htickT : Host.tick mem { s.host with now := eff } now = ok (eff, { s.host with now := eff }) := by
-    rw [host_tick_spec]
-    have hng : ¬ (callNow now > eff) := fun hgt => by
-      have h1 : eff.val < (callNow now).val := hgt
-      rw [callNow_val] at h1
-      omega
-    simp [hng]
-  have hsame : Ip.path_too_big mem s now t =
-      Ip.path_too_big mem { s with host := { s.host with now := eff } } now t := by
-    unfold Ip.path_too_big
-    rw [htick_ok, htickT]
-  have hfam : ∃ s' q', Ip.path_too_big mem { s with host := { s.host with now := eff } } now t = ok s' ∧
-      s'.host.now = eff ∧ s'.host.ident4 = s.host.ident4 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa
-        (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
-    cases hdest : t.destination with
-    | V4 d => exact IpLayerPathReport.path_report_v4 mem c e4 e6 g4 g6 _ qa now t d hdest A.inv A.aged_eq hnowT
-    | V6 d => exact IpLayerPathReport.path_report_v6 mem c e4 e6 g4 g6 _ qa now t d hdest A.inv A.aged_eq hnowT
-  obtain ⟨s', q', hrunT, hnow', same, hstepP, hinv', hreasm', haged'⟩ := hfam
+  obtain ⟨s', q', hrunT, hstepP, learned⟩ := IpLayerPathReport.path_reported (t := t) htick_ok rfl (.of_ipInv A.inv) A.aged_eq
+  have hinv' := learned.direct A.inv
+  have hnow' : s'.host.now = eff := congrArg (·.host.now) learned.native
+  have same : s'.host.ident4 = s.host.ident4 := congrArg (·.host.ident4) learned.native
+  have hreasm' : q'.reasm = qa.reasm := congrArg (·.reasm) learned.rules
+  have haged' : q'.aged = qa.aged := congrArg (·.aged) learned.rules
   let evp : Whole.Ev := .pathTooBig eff.val (RfcFormIpReading.ipReportOf t)
   have hrunA := runs_snoc_nr hrunC hHq A.step
     (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil A.above_nil)
@@ -113,7 +97,7 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   have hrelP : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s' (l ++ [eva, evp])
       (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) q' :=
     { runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hv6P, kept := hkept', now_eq := hnowP, aged := hagedP }
-  exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e6, hc, q', hrelP⟩, hat_ev,
+  exact ⟨s', [eva, evp], hrunT, ⟨c, e6, hc, q', hrelP⟩, hat_ev,
     onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (HostIs.now (by assumption)) hrun' hinv' _ hat_ev⟩
 
 end IpLayerTop

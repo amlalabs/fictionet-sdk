@@ -141,7 +141,8 @@ private theorem ColdWildcardLowerPrepared.head_ready {im : IpMemory} {s mid : st
     (prepared : ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) (none_ : plan = none)
     (at_ : IpLayerTop.RoutedAt (ipMem im) c₀ h s.ip st) (clock : s.ip.host.now.val ≤ callTime s.last_now) (same : mid.last_now = s.last_now)
     (eased : Eased mid) : IpLayerTop.HeadReady (ipMem im) (callTime s.last_now) mid.ip.host := by
-  obtain ⟨_, _, _, _, ran, ready⟩ := at_.prepares (now := s.last_now) (clock.trans_eq (callNow_val _).symm)
+  obtain ⟨_, _, _, _, ran, ready⟩ := at_.prepares (now := s.last_now) (call := callNow s.last_now)
+    (max_eq_left (clock.trans_eq (callNow_val _).symm)).symm
   have head {o ip} (again : (ipTakes im).LayerInst.prepare s.ip s.last_now = ok (o, ip)) :
       IpLayerTop.HeadReady (ipMem im) (callTime s.last_now) ip.host ∧ ip.host.now.val ≤ (callNow s.last_now).val := by
     have time : (callNow s.last_now).val = callTime s.last_now := callNow_val _

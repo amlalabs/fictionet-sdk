@@ -1,7 +1,6 @@
 import IpLayer.Top.Runs.Routed
-import IpLayer.Top.WakeReassembly
-import StackProofs.Top.Glue.PollEntryIpNativeRouted
-import StackProofs.Top.Glue.PollNativeUnifiedIpRel
+import IpLayer.Top.Settings.Wakes
+import StackProofs.Top.Glue.PollIpCallsLog
 
 /-! IP's wake comes at or before the deadline of every open reassembly, also of one whose deadline has
 passed. The reassemblies are those of any state the rules reach over IP's log: the log decides them
@@ -29,10 +28,11 @@ theorem ipNativeUnifiedRel_wake_by_reassembly
     ∃ w, (ipTakes im).LayerInst.wake s = ok w ∧
       ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st →
         ∀ k r, (k, r) ∈ st.q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
-  obtain ⟨c, e4, e6, r4, r6, own, atSt⟩ := rel
-  obtain ⟨w, run, before⟩ := IpLayerTop.wake_le_reassembly atSt.inv.routed
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, -⟩ := atSt.calls
+  obtain ⟨w, run, before, -⟩ := here.wakes
   refine ⟨w, run, fun st runs k r inside => ?_⟩
   rw [(ipNativeRoutedRuns_det runs atSt.runsInit).2.2.2.2.1] at inside
-  exact before k r inside
+  exact before (k, r) inside
 
 end StackGlue.Poll

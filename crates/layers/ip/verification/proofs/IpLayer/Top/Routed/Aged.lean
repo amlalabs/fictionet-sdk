@@ -68,6 +68,6 @@ theorem RoutedAt.ages (at_ : RoutedAt mem c₀ h s st) :
       q = { st.q with pmtu4 := q.pmtu4, paths := { st.q.paths with paths := q.paths.paths }, aged := s.host.now.val } := by
   obtain ⟨keep4, keep6, q, aged, here, same⟩ := at_.age at_.inv.agedLe le_rfl
   exact ⟨.evolved (.normal (.age s.host.now.val keep4 keep6)), q, ⟨⟨IpEvolvedStep.normal (by not_sets_host) q id aged, IpEvolvedEv.noEnd4 rfl⟩, trivial,
-    owedByRoute_none (by rw [same])⟩, fun _ => .still rfl, rfl, here, same⟩
+    .of_no_more (by rw [same])⟩, fun _ => .still rfl, rfl, here, same⟩
 
 end IpLayerTop

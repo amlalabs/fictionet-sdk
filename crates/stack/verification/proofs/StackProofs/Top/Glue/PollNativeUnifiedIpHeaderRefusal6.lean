@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
-import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
 import IpLayer.Top.Routed.PathsHop
 

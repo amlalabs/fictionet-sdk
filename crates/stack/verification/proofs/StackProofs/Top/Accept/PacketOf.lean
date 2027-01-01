@@ -4,7 +4,7 @@ import IpLayer.Top.Runs.Routed
 import IpLayer.Top.Error4.Key
 import StackProofs.Top.Accept.MessagesWire
 import StackProofs.Top.Glue.PollNetTraceStepsMade
-import StackProofs.Top.Glue.PollNativeTransportRouteReceipt
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import Ip.Facts.EncodeUnique
 
 /-! # What is in the packet that carries a transport's request
@@ -166,10 +166,10 @@ private theorem packetOf_send6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : W
     exact absurd two (by simp)
 
 /-- An IPv4 packet that IP makes for a request is a datagram with the request's addresses and type of service. -/
-theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.datagram4 {c₀ : fictionet_layer_ip.Config}
-    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now lookup : Nat} {address : TakenAddress}
-    {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
-    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address request frame event)
+theorem _root_.IpLayerTop.WroteEvent.datagram4 {c₀ : fictionet_layer_ip.Config}
+    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now : Nat} {redirect : Option (U32 × U32 × U8 × U32)}
+    {address : TakenAddress} {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
+    (is : WroteEvent c₀ before redirect address now request frame event)
     (step : IpNativeRoutedStep c₀ before event after) :
     ∃ d, Ipv4Encodes d frame.bytes ∧ request.source.length = 4 ∧ request.destination.length = 4 ∧
       d.header.src = addr4 request.source ∧ d.header.dst = addr4 request.destination ∧
@@ -184,10 +184,10 @@ theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.datagram4 {c₀ : fictio
     cases v4.symm.trans sends.1
 
 /-- Its path is the one the request names. -/
-theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.path4 {c₀ : fictionet_layer_ip.Config}
-    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now lookup : Nat} {address : TakenAddress}
-    {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
-    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address request frame event)
+theorem _root_.IpLayerTop.WroteEvent.path4 {c₀ : fictionet_layer_ip.Config}
+    {before after : IpEvolvedState} {event : IpNativeRoutedEv} {now : Nat} {redirect : Option (U32 × U32 × U8 × U32)}
+    {address : TakenAddress} {request : FictionetSpec.Ip.Host.Send} {frame : StackBoundary.Frame} (v4 : request.ipv6 = false)
+    (is : WroteEvent c₀ before redirect address now request frame event)
     (step : IpNativeRoutedStep c₀ before event after) : Whole.key4 frame.bytes = sendKey request := by
   obtain ⟨d, encodes, sourceLen, destinationLen, source, destination, tos⟩ := is.datagram4 v4 step
   rw [key4_of_carries4 (d := d) (f := { frame with tos := d.header.tos.toNat }) ⟨encodes, rfl⟩]
@@ -195,10 +195,10 @@ theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.path4 {c₀ : fictionet_
     natBytes_addr4 _ destinationLen]
 
 /-- **The packet of a send that IP's rules take holds what the transport asked for.** -/
-theorem _root_.StackGlue.Poll.NativeTransportFrameEvent.packetOf {c₀ : fictionet_layer_ip.Config} {before after : IpEvolvedState}
-    {event : IpNativeRoutedEv} {now lookup : Nat} {request : IpSend U32 Unit} {octets packet : List U8}
-    {hop : List UInt8} {tos : Nat} {address : TakenAddress}
-    (is : StackGlue.Poll.NativeTransportFrameEvent now lookup address (sendOf request (wire octets)) ⟨hop, wire packet, tos⟩ event)
+theorem _root_.IpLayerTop.WroteEvent.packetOf {c₀ : fictionet_layer_ip.Config} {before after : IpEvolvedState}
+    {event : IpNativeRoutedEv} {now : Nat} {redirect : Option (U32 × U32 × U8 × U32)} {request : IpSend U32 Unit}
+    {octets packet : List U8} {hop : List UInt8} {tos : Nat} {address : TakenAddress}
+    (is : WroteEvent c₀ before redirect address now (sendOf request (wire octets)) ⟨hop, wire packet, tos⟩ event)
     (step : IpNativeRoutedStep c₀ before event after) : PacketOf request octets packet := by
   cases is with
   | v4 =>

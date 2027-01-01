@@ -104,7 +104,7 @@ theorem reasonedStep6 {p : List UInt8} {destination : U128} (to_ : destination6 
     ReasonedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) none) { st with q } :=
   ⟨routedEv_step (router := none) to_ silent ordinary other (fun _ => .inl aged.symm) nofun (takenStep_of_plain plain step)
     stays,
-    reason, owedByRoute_none owed⟩
+    reason, .of_no_more (by rw [owed])⟩
 
 /-- A fragment that is kept in a slot had no reason to be dropped. -/
 theorem frag6_told {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {t : Nat} {p : List UInt8} {group : Bool}

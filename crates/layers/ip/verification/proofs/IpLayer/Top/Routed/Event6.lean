@@ -108,12 +108,4 @@ theorem routedEv_own_step {address : TakenAddress} {st' : IpEvolvedState}
       obtain ⟨⟨_, _, _, _, _, _, went, rfl⟩, -⟩ := step
       exact went.silentStep ordinary silent
 
-/-- An event that owes nothing owes each message by its own route. -/
-theorem owedByRoute_none {st' : IpEvolvedState} {e : IpNativeRoutedEv} (same : st'.q.owed = st.q.owed) :
-    OwedByRoute c₀ st st' e := by
-  intro _ _ _ more owed f member
-  rw [same] at owed
-  obtain rfl : more = [] := by simpa using owed
-  cases member
-
 end IpLayerTop

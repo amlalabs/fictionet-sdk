@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import IpLayer.Top.Form.AdmissionView
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Form.Commit
 
 /-! The route entries a configuration leaves: those of the Redirect in force, and no other. -/

@@ -52,13 +52,18 @@ theorem ipHostAt_eq (gw4 : U32) (gw6 : U128) (hl : U8) (mtu : Usize) (rm : U64) 
   · unfold RfcFormIpReading.ipGateway4; split <;> rfl
   · split <;> rfl
 
+/-- The default router is the configured one, else the one the link named, in IP's table as in the rules. -/
+theorem defaultRouter_of {six : Configured6} {gw : U128} {v : Whole.Six} (gateway : v.gateway = routerOf six.gateway)
+    (router : v.router = routerOf six.router) (default : gw = if six.gateway = 0#u128 then six.router else six.gateway) :
+    v.defaultRouter = routerOf gw := by
+  unfold Whole.Six.defaultRouter
+  rw [gateway, router, default]
+  unfold routerOf
+  by_cases none_ : six.gateway = 0#u128 <;> simp [none_]
+
 /-- The default router of the RFC state's addresses is the native gateway. -/
 theorem _root_.IpLayerSend.SixRel.defaultRouter {six : Configured6} {e6 : Addresses6} {gw : U128} {v : Whole.Six}
-    (h : SixRel six e6 gw v) : v.defaultRouter = routerOf gw := by
-  unfold Whole.Six.defaultRouter
-  rw [h.gateway, h.router, h.default]
-  unfold routerOf
-  by_cases hg : six.gateway = 0#u128 <;> simp [hg]
+    (h : SixRel six e6 gw v) : v.defaultRouter = routerOf gw := defaultRouter_of h.gateway h.router h.default
 
 /-- The addresses the RFC state configures are those of the native table. -/
 theorem configuredOf_cidrs (six : Configured6) :

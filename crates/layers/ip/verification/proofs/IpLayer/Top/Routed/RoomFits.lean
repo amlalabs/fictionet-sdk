@@ -39,6 +39,18 @@ theorem RoutedInv.fits_record (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     exact Nat.not_lt.mpr ((within.trans_eq limit).trans (Nat.min_le_right _ _))
   · simp [six]
 
+/-- So it is of a message that fits its path or is no longer than the least link of IPv6. -/
+theorem RoutedInv.owed_fits (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
+    (aged : s.host.has_pmtu6 = true → q.aged = s.host.now.val) {f : StackBoundary.Frame} (owed : f ∈ q.owed)
+    (fits : FitsPath6 mem s.host f ∨ f.bytes.length ≤ 1280) :
+    outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false := by
+  rcases fits with fits | short
+  · exact inv.fits_record aged fits
+  · have small := IpLayerSend.fitsCurrentLink6 (q := q) (k := Whole.key6 f.bytes) rfl inv.paths.learned
+      (le_min (inv.owedWire f owed).1 short) inv.pmax.mtu6_floor inv.pmax.mtu6_le
+    unfold outgrown
+    rw [decide_eq_false (Nat.not_lt.mpr small), Bool.and_false]
+
 private theorem first_goes {big : StackBoundary.Frame → Prop} {owed goes left : List StackBoundary.Frame}
     (drops : WholeDrops big owed goes left) (some_ : goes ≠ []) : ∃ f rest, owed = f :: rest ∧ big f := by
   cases drops with
@@ -56,12 +68,8 @@ private theorem RoutedInv.settles_still (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6
   refine (again.clock.resolve_right fun ⟨some_, _⟩ => ?_).2
   obtain ⟨f, rest, first, long⟩ := first_goes again.went some_
   suffices fitting : outgrown (qa.cfg6 (hostOf c e4 e6 g4 g6)) qa.paths f = false by cases fitting.symm.trans long
-  rcases fits f rest ((show q.owed = qa.owed by rw [shape]).trans first) with fits | short
-  · exact aged.fits_record (fun _ => by rw [shape]) fits
-  · have small := IpLayerSend.fitsCurrentLink6 (q := qa) (k := Whole.key6 f.bytes) rfl aged.paths.learned
-      (le_min (aged.owedWire f (by rw [first]; exact List.mem_cons_self)).1 short) aged.pmax.mtu6_floor aged.pmax.mtu6_le
-    unfold outgrown
-    rw [decide_eq_false (Nat.not_lt.mpr small), Bool.and_false]
+  exact aged.owed_fits (fun _ => by rw [shape]) (by rw [first]; exact List.mem_cons_self)
+    (fits f rest ((show q.owed = qa.owed by rw [shape]).trans first))
 
 /-- **The room check of a report drops nothing** when the queue has a place free or its first message fits. -/
 theorem RoutedInv.room_none (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (clock : now = s.host.now) {t : Nat} {room : Bool}

@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import IpLayer.Top.Form.AdmissionView
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Form.Commit
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import IpLayer.Lemmas.Reconfig.Inv

@@ -60,7 +60,7 @@ theorem ColdWildcardLowerAt.acquiring {before after : stackOn! lm im} {active : 
     StackUdpSourcesValid after ∧ ∃ ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor after target
       ll lh (il ++ ie) (ih ++ ihe) ∧ IpEvDeltaNoUnit ihe := by
   rcases live with staged | aligned
-  · obtain ⟨ip, native, _, reached⟩ :=
+  · obtain ⟨ip, native, reached⟩ :=
       staged.ip.set_acquiring4_step (match before.link.medium with | .Ethernet => active | .Ip => false)
     have written : after = { before with ip } := by
       unfold Stack.set_acquiring4 at run

@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpExpire
+import StackProofs.Top.Glue.PollNativeUnifiedIpControl
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV4
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Fragment
@@ -73,7 +74,9 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => ipOwnClock_kept.2 rel.1.kept
-  expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt_quiet now rel clock
+  expireAt := fun now rel _ =>
+    let ⟨s', es, ran, next, quiet, _⟩ := rel.1.expires now
+    ⟨s', es, ran, next, rel.2.append quiet⟩
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive_quiet mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec_quiet now q rel adm
   pull := fun now rel => ipNativeUnifiedRel_pull_quiet now rel
@@ -105,11 +108,14 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
       rw [length, bytes]
       omega
     · simpa only [noPadding] using live
-  want := fun now rq rel => ipNativeUnifiedRel_want_quiet now rq rel
-  prepareAt := fun now rel clock => ipNativeUnifiedRel_prepareAt_quiet now rel clock
-  unblocked := fun rel => by
-    obtain ⟨s', run, _, next⟩ := ipNativeUnifiedRel_unblocked_quiet rel
-    exact ⟨s', run, next⟩
+  want := fun now rq rel =>
+    let ⟨s', ran, next⟩ := rel.1.wants now rq
+    ⟨s', [], ran, by rw [List.append_nil]; exact ⟨next, rel.2⟩, (fun _ inside => nomatch inside),
+      fun recoverable => by simpa using recoverable⟩
+  prepareAt := fun now rel _ => ipNativeUnifiedRel_prepareAt_quiet now rel
+  unblocked := fun rel =>
+    let ⟨s', run, next⟩ := rel.1.unblocked
+    ⟨s', run, next, rel.2⟩
   wake := fun rel => ipNativeUnifiedRel_wake_spec rel.1
 
 /-- Assemble the IP specifications at every reached state, with
@@ -124,7 +130,9 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => ipOwnClock_kept.2 rel.kept
-  expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt now rel clock
+  expireAt := fun now rel _ =>
+    let ⟨s', es, ran, next, _⟩ := rel.expires (apart := True) now
+    ⟨s', es, ran, next⟩
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeUnifiedRel_pull_spec now rel
@@ -156,11 +164,12 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       rw [length, bytes]
       omega
     · simpa only [noPadding] using live
-  want := fun now rq rel => ipNativeUnifiedRel_want now rq rel
-  prepareAt := fun now rel clock => ipNativeUnifiedRel_prepareAt now rel clock
-  unblocked := fun rel => by
-    obtain ⟨s', run, _, next⟩ := ipNativeUnifiedRel_unblocked_spec rel
-    exact ⟨s', run, next⟩
+  want := fun now rq rel =>
+    let ⟨s', ran, next⟩ := rel.wants now rq
+    ⟨s', [], ran, by rw [List.append_nil]; exact next, (fun _ inside => nomatch inside),
+      fun recoverable => by simpa using recoverable⟩
+  prepareAt := fun now rel _ => ipNativeUnifiedRel_prepareAt now rel
+  unblocked := fun rel => rel.unblocked
   wake := fun rel => ipNativeUnifiedRel_wake_spec rel
 
 #print axioms ipNativeUnifiedRel_arrive_quiet

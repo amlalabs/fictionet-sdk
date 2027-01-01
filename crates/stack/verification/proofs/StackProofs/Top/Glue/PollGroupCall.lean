@@ -43,7 +43,8 @@ def MulticastKept (s out : stackOn! lm im) : Prop :=
     groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
     reports := out.ip.host.reports } } }
 
-private theorem run_host (s : stackOn! lm im) (call : MulticastCall) :
+/-- It is the call on IP's host. -/
+theorem run_host (s : stackOn! lm im) (call : MulticastCall) :
     call.run s = (do
       let (answer, host) ← call.onHost (ipMem im) s.ip.host
       ok (answer, { s with ip := { s.ip with host } })) := by
@@ -68,13 +69,6 @@ theorem group_call_ran {s out : stackOn! lm im} {due : List MulticastCall} {call
   obtain ⟨_, _, ran, told⟩ := group_call_returns at_ call
   cases Library.ok_inj (run.symm.trans ran)
   exact told
-
-/-- The event of a native group call. -/
-def groupCallOf (call : MulticastCall) (out : stackOn! lm im) (answer : Bool) : IpGroupCall where
-  call := call
-  answer := answer
-  groups4 := liveGroups4 out.ip
-  groups6 := liveGroups6 out.ip
 
 #print axioms group_call_returns
 #print axioms group_call_ran

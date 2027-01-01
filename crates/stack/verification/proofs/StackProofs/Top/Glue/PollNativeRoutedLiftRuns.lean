@@ -26,30 +26,6 @@ open scoped Classical
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
   {ctor : Whole.State → Prop} {i : Whole.Ids4}
 
-/-- An event with a time of its own leaves every setting as it was. -/
-theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
-    (timed : ipNativeRoutedTime c₀ e = some t) (hs : IpNativeRoutedStep c₀ st e st') :
-    st'.SameSettings st := by
-  cases e with
-  | evolved ev =>
-    obtain ⟨a, b, c, d, e, f, g⟩ := ipEvolvedStep_keeps_settings timed hs.1
-    exact ⟨a, b, c, d, ipEvolvedStep_tables timed hs.1, e, f, g⟩
-  | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | routedRedirect4 _ k =>
-    cases k with
-    | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | some _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | inHost _ ev _ =>
-    obtain ⟨_, _, move, rfl⟩ := hs.inside
-    obtain ⟨loopback, timeout⟩ := ipEvolved_takenStep_lbto move.step
-    have about := move.about
-    have same : ev.loopbackAfter st.q.loopback = st.q.loopback ∧ ev.timeout4After st.q.timeout4 = st.q.timeout4 := by
-      cases ev <;> first | exact ⟨rfl, rfl⟩ | exact False.elim (about.elim (absurd rfl) (absurd rfl))
-    exact ⟨rfl, rfl, rfl, rfl, rfl, loopback.trans same.1, timeout.trans same.2,
-      (ipEvolved_takenStep_gateway4 move.step :)⟩
-
 theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (hs : IpNativeRoutedStep c₀ st e st')
     (ht : ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t) :

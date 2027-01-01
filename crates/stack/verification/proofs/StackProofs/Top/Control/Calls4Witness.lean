@@ -68,22 +68,22 @@ theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemor
 /-- A group call returns. -/
 theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config)
     (ctor : Whole.State → Prop) (answer : Bool), call.run s = ok (answer, out) ∧
-      Explains c₀ ctor [.evolved (.setting (.group (groupCallOf call out answer)))] := by
+      ∃ change : IpGroupCall, change.call = call ∧ change.answer = answer ∧
+        Explains c₀ ctor [.evolved (.setting (.group change))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨answer, out, run, -⟩ := group_call_returns atSt.reports call
-  have next := ipNativeUnifiedRel_group rel run
-  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
+  obtain ⟨change, asked, answered, next⟩ := ipNativeUnifiedRel_group rel run
+  exact ⟨s, out, c₀, ctor, answer, run, change, asked, answered, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-- `any_ip` is set. -/
 theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop),
     Stack.set_any_ip _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s on = ok out ∧
-      Explains c₀ ctor [.evolved (.setting (.anyIp on (anyIpReadingOf s)))] := by
+      ∃ reading : IpAnyIpReading, Explains c₀ ctor [.evolved (.setting (.anyIp on reading))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
-  obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨out, run⟩ := stack_set_any_ip_returns rel.tablesRead on
-  have next := atSt.any_ip_step run
-  exact ⟨s, out, c₀, ctor, run, _, (next.control.reasons (covered_without6 next.kept next.control.crossed rfl)).control⟩
+  obtain ⟨reading, -, next⟩ := ipNativeUnifiedRel_any_ip rel run
+  exact ⟨s, out, c₀, ctor, run, reading, next.controlled (covered_without6 next.kept next.crossed rfl)⟩
 
 /-- The configuration with 10.0.0.1/24 alone is taken. -/
 theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop)

@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.OnMemory
-import StackProofs.Top.Glue.PollNativeIpAdmissionPass
+import IpLayer.Top.Admission.Recheck
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionCounts
 import StackProofs.Top.Glue.PollNativeConfigureOwed

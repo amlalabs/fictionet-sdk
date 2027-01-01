@@ -70,6 +70,11 @@ theorem Readied.by_call (ready : Readied mem c₀ h call s st es s1 st1) (forwar
     s1.host.now.val ≤ call.val :=
   ready.clock.elim (fun same => same ▸ forward) fun same => same ▸ le_rfl
 
+/-- The later of a time and the clock is still the call's. -/
+theorem Readied.later (ready : Readied mem c₀ h call s st es s1 st1) {t : Nat} (is : call.val = max t s.host.now.val) :
+    call.val = max t s1.host.now.val := by
+  rcases ready.clock with same | same <;> rw [same] <;> omega
+
 /-- The end of reassemblies. -/
 theorem Ended.readied (ended : Ended mem c₀ h call s st es s1 st1) : Readied mem c₀ h call s st es s1 st1 where
   run := ended.run

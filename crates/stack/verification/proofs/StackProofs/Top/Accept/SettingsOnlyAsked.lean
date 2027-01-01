@@ -52,11 +52,10 @@ theorem ip_setting_asked (low : call.LowerShown seen) (ev : IpSettingEv)
     | .timeout ms answer => ∃ asked, shownBy call = .reassemblyTimeout asked answer ∧
         ms.val = asked.micros.val / 1000 := by
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case setAnyIp => rw [low.2] at here; cases List.mem_singleton.mp here; exact rfl
-  case joinGroup4 => rw [low.2] at here; cases List.mem_singleton.mp here; exact rfl
-  case joinGroup6 => rw [low.2] at here; cases List.mem_singleton.mp here; exact rfl
-  case leaveGroup4 => rw [low.2] at here; cases List.mem_singleton.mp here; exact rfl
-  case leaveGroup6 => rw [low.2] at here; cases List.mem_singleton.mp here; exact rfl
+  case setAnyIp => obtain ⟨-, _, -, one⟩ := low; rw [one] at here; cases List.mem_singleton.mp here; exact rfl
+  case joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 =>
+    obtain ⟨-, _, ⟨called, answered⟩, one⟩ := low
+    rw [one] at here; cases List.mem_singleton.mp here; exact congrArg₂ ProgramCall.group called.symm answered.symm
   case setReassemblyTimeout =>
     rw [low.2] at here; cases List.mem_singleton.mp here; exact ⟨_, rfl, StackEffect.millis_val _⟩
   all_goals first

@@ -25,10 +25,6 @@ theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
   | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.2.2.1
   | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
-/-- An event with a time of its own is no setting call, and leaves every setting as it was. -/
-theorem ipEvolvedTime_not_setting {e : IpEvolvedEv} {t : Nat} (timed : ipEvolvedTime c₀ e = some t)
-    (ev : IpSettingEv) : e ≠ .setting ev := fun same => by subst same; cases timed
-
 theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
     (hs : IpEvolvedStep c₀ st e st')
     (ht : ipEvolvedTime c₀ e = none ∨ ipEvolvedTime c₀ e = some t) :

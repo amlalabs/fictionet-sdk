@@ -92,9 +92,7 @@ theorem refused_cause (stands : StandsWith o s n before m g r)
   cases refused_asked_for stands.reached ran len refused with
   | short most => omega
   | ip point ready long =>
-    have lower := point.reached.lower
-    obtain ⟨_, got⟩ := point.reached.long_offer
-      ((callTime_eq_val_of_le_max_instant lower.maxTime).2.2 ▸ lower.ready.ipClock) ready (by omega)
+    obtain ⟨_, got⟩ := point.reached.long_offer ready (by omega)
     obtain ⟨frame, old | new⟩ := packet_frame point got
     · exact .inl (List.append_ne_nil_of_left_ne_nil
         (List.ne_nil_of_mem (stand.ledger.got frame (stands.records.linkEvents ▸ old))) _)

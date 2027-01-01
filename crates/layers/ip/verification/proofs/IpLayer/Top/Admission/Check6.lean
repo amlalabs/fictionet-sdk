@@ -13,11 +13,10 @@ cache/state preservation (`updated = { host with icmp := updated.icmp }`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReroute IpLayerDropTo
 open FictionetSpec.Ip FictionetSpec.Ip.Host
-open IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerTop
 
 section StaticRevalidation
 
@@ -107,4 +106,4 @@ theorem revalidate_owed6_static_spec
 
 end StaticRevalidation
 
-end StackGlue.Poll
+end IpLayerTop

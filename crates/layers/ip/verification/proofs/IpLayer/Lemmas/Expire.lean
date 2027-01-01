@@ -41,6 +41,32 @@ private theorem activeSlots_eq
   have h2 : Classical.choose hex = ss := Result.ok.injEq.mp (h1.symm.trans hss)
   rw [h2]
 
+/-- Each reassembly of the rules has a slot of its own, and no other slot is in use. -/
+theorem activeSlots_length {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {entries : List (Key × Reassembly)}
+    (inv : ReasmInv mem cfg s.reasm entries) : activeSlots mem s = entries.length := by
+  obtain ⟨slots, octets, held⟩ := inv.wf.memSlices
+  obtain ⟨_, entry_of, slot_of⟩ := inv.matchSlices slots octets held.slots_ref held.memory_ref
+  have count := held.count_le
+  rw [activeSlots_eq mem s slots held.slots_ref, List.countP_eq_length_filter,
+    ← List.length_map (f := fun slot => keyOf slot.key), ← List.length_map («as» := entries) (f := Prod.fst)]
+  refine ((List.perm_ext_iff_of_nodup ?_ (List.pairwise_map.mpr inv.pairwise)).mpr fun key => ?_).length_eq
+  · refine List.pairwise_map.mpr (List.pairwise_filter.mpr (List.pairwise_iff_getElem.mpr fun i j low high before => ?_))
+    simp only [List.length_take, lt_min_iff] at low high
+    simp only [List.getElem_take]
+    intro active active' same
+    obtain ⟨_, _, one⟩ := entry_of i low.1 low.2 active
+    obtain ⟨_, _, other⟩ := entry_of j high.1 high.2 active'
+    exact held.keys_distinct i j low.1 high.1 before.ne active active' (keyOf_inj one.keyCanon other.keyCanon same)
+  · simp only [List.mem_map, List.mem_filter, List.mem_take_iff_getElem, lt_min_iff]
+    constructor
+    · rintro ⟨_, ⟨⟨i, ⟨below, inside⟩, rfl⟩, active⟩, rfl⟩
+      obtain ⟨entry, listed, _⟩ := entry_of i below inside active
+      exact ⟨_, listed, rfl⟩
+    · rintro ⟨⟨key, entry⟩, listed, rfl⟩
+      obtain ⟨i, slot⟩ := slot_of key entry listed
+      exact ⟨_, ⟨⟨i, ⟨slot.lt_count, slot.lt_len⟩, rfl⟩, slot.active⟩, slot.slot_matches.keyEq.symm⟩
+
 /-! ## Pure list helpers for `countP` and `minWake` -/
 
 private theorem countP_set_false {α : Type} (p : α → Bool) (x : α) (hx : p x = false) :

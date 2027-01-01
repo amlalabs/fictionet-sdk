@@ -1,5 +1,4 @@
 import IpLayer.Top.Configure6.Answers
-import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import IpLayer.Lemmas.Reconfig.Inv
 import IpLayer.Top.Routed.Paths6

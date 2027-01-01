@@ -157,8 +157,9 @@ theorem joined {s : Settings} {before after : p.State} {m : PublicModel p} {n : 
   intro change answer said
   rw [shown.said] at said
   cases call <;> simp only [shownBy, ProgramCall.group.injEq, reduceCtorEq] at said <;>
-    simp only [PublicCall.LowerShown] at low <;> obtain ⟨rfl, rfl⟩ := said <;> rename_i ran <;>
-    refine ⟨.inl (by show groupsIn (PublicObservation.ipSteps seen) = _; rw [low.2]; rfl), ?_⟩
+    simp only [PublicCall.LowerShown, GroupShown] at low <;> obtain ⟨rfl, rfl⟩ := said <;> rename_i ran <;>
+    obtain ⟨-, _, ⟨called, answered⟩, one⟩ := low <;>
+    refine ⟨.inl ((congrArg groupsIn one).trans (congrArg₂ (fun call answer => [(call, answer)]) called answered)), ?_⟩
   · obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran
     exact group_refused reached records holds mtu held once (call := .join4 _) took
   · obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group6_iff.mp ran

@@ -4,14 +4,13 @@ import IpLayer.Top.NotOwnAnswer6
 import IpLayer.Top.Admission.Takes
 import IpLayer.Top.Form.AdmissionView
 import IpLayer.Top.Routes.Select4
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 
 /-! The source rule of a transport's SEND with `any_ip` on or off: IP makes a header from an
 address the host holds and from one it takes in, and from no other; never from a broadcast
 address of the host's networks. The IPv4 next hop is `nextHop4`, as for the owed messages. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerDropTo
+open fictionet_layer_ip IpLayerWire IpLayerHost
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerTop
 

@@ -1,6 +1,7 @@
 import IpLayer.Top.Routed.Sends
 import IpLayer.Top.Runs.OwnMessage
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
+import IpLayer.Top.Settings.Goes
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepare
 import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 
@@ -39,16 +40,17 @@ theorem ipNativeUnifiedRel_long_offer {im : IpMemory} {c₀ : fictionet_layer_ip
     {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s s' : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     {now : U64} {unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (clock : s.host.now.val ≤ Machines.callTime now)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (run : (ipTakes im).LayerInst.prepare s now = ok (some unit, s')) (long : 76 < unit.len.val) :
     ∃ p, .below (.Packet p) ∈ h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨_, _, _, st', ran, next, _⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) now atSt clock
+  obtain ⟨_, _, _, _, ran, -, -, -, -, ready, -⟩ := atSt.prepares (apart := True) now
   cases Library.ok_inj (ran.symm.trans run)
-  obtain ⟨f, asked, -, owed⟩ := next.routedAt.offered_frame next.reports (.of_prepare run)
+  obtain ⟨-, _, _, _, _, next, here, -, offered, -⟩ := ready unit rfl
+  obtain ⟨f, asked, -, owed⟩ := here.offers offered
   obtain ⟨_, came⟩ | own := next.control.own
   · exact tookBelow_packet (next.kept.below ▸ came)
-  · obtain inside | short := owed
+  · obtain inside | ⟨_, -, -, short⟩ := owed
     · exact (own.owed f inside).elim
     · have := asked.len
       omega

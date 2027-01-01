@@ -38,7 +38,7 @@ theorem coldWildcardIngress_set_acquiring4
     ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor after ll lh
       (il ++ [.evolved (.normal (.setAcquiring4 enabled))]) (ih ++ [.above (.call (.acquiring enabled))]) := by
   intro enabled
-  obtain ⟨ip, native, _, reached⟩ := lower.ip.set_acquiring4_step enabled
+  obtain ⟨ip, native, reached⟩ := lower.ip.set_acquiring4_step enabled
   have written : after = { before with ip } := by
     unfold Stack.set_acquiring4 at run
     cases medium : before.link.medium <;>

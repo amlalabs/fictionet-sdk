@@ -297,67 +297,6 @@ theorem with_now (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     nowBelowMax := hlt
     agedLe := h.agedLe.trans hge }
 
-/-- Running `Host.set_now` with input `now1 = callNow now` under the monotonic
-clock guard `s.host.now.val ≤ callTime now` preserves `IpConfiguredSendInv` and
-establishes `IpSendLast6Fresh r6` at the resulting state. -/
-theorem set_now_monotone (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
-    ∃ host',
-      Host.set_now (ipMem im) s.host (callNow now) = ok host' ∧
-      host'.now = callNow now ∧
-      host'.now.val = Machines.callTime now ∧
-      IpSendLast6Fresh r6 { s with host := host' } ∧
-      IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 { s with host := host' } q := by
-  have hnow1_val : (callNow now).val = Machines.callTime now := callNow_val now
-  have hnow1_lt : (callNow now).val < U64.max := by
-    rw [hnow1_val]; unfold Machines.callTime; have : 0 < U64.max := by simp [U64.max, U64.numBits]
-    omega
-  have hcall_id : callNow (callNow now) = callNow now := callNow_of_lt hnow1_lt
-  have hge : s.host.now.val ≤ (callNow now).val := by rw [hnow1_val]; exact hMono
-  let host' : Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-    { s.host with
-      now := callNow now
-      last4 := if s.host.last4_until ≤ callNow now then (0#u32, none) else s.host.last4
-      last4_until := if s.host.last4_until ≤ callNow now then core.num.U64.MAX else s.host.last4_until
-      last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
-      last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
-  have hrun : Host.set_now (ipMem im) s.host (callNow now) = ok host' := by
-    simpa only [hcall_id] using set_now_route_cache_eq_of_le (ipMem im) s.host (callNow now)
-      (by rw [hcall_id]; exact hge)
-  have hfresh : IpSendLast6Fresh r6 { s with host := host' } := by
-    intro _
-    by_cases hdue : s.host.last6_until ≤ callNow now
-    · left; simp [host', hdue]
-    · right
-      have hlt : (callNow now).val < s.host.last6_until.val := by scalar_tac
-      simpa [host', hdue] using hlt
-  have hinv' : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 { s with host := host' } q :=
-    { h.with_now (callNow now) hge hnow1_lt with
-      pmax := ⟨h.pmax.payload4, h.pmax.payload6, h.pmax.mtu6_eq, h.pmax.mtu6_floor, h.pmax.mtu6_le⟩
-      cache := {
-        last4Cache := fun d nh heq => by
-          by_cases hdue : s.host.last4_until ≤ callNow now
-          · simp [host', hdue] at heq
-          · simp only [host', hdue, ↓reduceIte] at heq
-            exact h.cache.last4Cache d nh heq
-        last6Cache := fun src dst nh heq => by
-          by_cases hdue : s.host.last6_until ≤ callNow now
-          · simp [host', hdue] at heq
-          · simp only [host', hdue, ↓reduceIte] at heq
-            obtain ⟨hHeld, hEmpty, hNonEmpty⟩ := h.cache.last6Cache src dst nh heq
-            refine ⟨hHeld, hEmpty, fun hne => ?_⟩
-            obtain ⟨t₀, ht0, hlt0, hhop, hsafe⟩ := hNonEmpty hne
-            exact ⟨t₀, ht0.trans hge, by simpa [host', hdue] using hlt0, hhop,
-              fun row hrow hgt => by simpa [host', hdue] using hsafe row hrow hgt⟩ }
-      last4Redir := fun hred => by
-        by_cases hdue : s.host.last4_until ≤ callNow now
-        · simp [host', hdue]
-        · simpa [host', hdue] using h.last4Redir hred }
-  exact ⟨host', hrun, rfl, hnow1_val, hfresh, hinv'⟩
-
 /-- Exact live IPv4 next-hop readback on `IpConfiguredSendInv`. -/
 theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64) :
@@ -552,7 +491,6 @@ end Pmtu6
 #print axioms IpConfiguredSendInv.routes6_empty_iff
 #print axioms IpConfiguredSendInv.with_retry
 #print axioms IpConfiguredSendInv.with_now
-#print axioms IpConfiguredSendInv.set_now_monotone
 #print axioms IpConfiguredSendInv.next_hop4_lookup
 #print axioms IpConfiguredSendInv.next_hop6_lookup
 #print axioms bare_ip_offer_fits_link_configured

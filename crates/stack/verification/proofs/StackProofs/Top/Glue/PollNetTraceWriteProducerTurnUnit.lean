@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceWriteProducerCalls
 import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
-import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import LinkLayer.Top.StationKept
 
 /-! # The unit of the model is the one the native turn wrapped
@@ -203,10 +203,9 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
     rcases at_.lower.lower with staged | aligned
     · exact staged.ip
     · exact aligned.ip
-  have admitted : state.ifaceState.stack.ip.host.now.val ≤ Machines.callTime state.ifaceState.stack.last_now := by
-    rw [(callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2]; exact at_.lower.ready.ipClock
   have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip _ _ ready).2.2
-  obtain ⟨_, _, _, behind, _⟩ := live.transport_wrap_suffix ready (fun _ _ => admitted) (by omega) ran
+  obtain ⟨_, _, _, wrapped, _, _, behind, _⟩ := live.wraps (out := room) ready state.ifaceState.stack.last_now (by omega)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wrapped.symm.trans ran)
   exact behind
 
 #print axioms turn_unit_native

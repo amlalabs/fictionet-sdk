@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
+import IpLayer.Top.Settings.AnyIp
+import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollEntryIpSettingNative
 
 /-! `Stack::set_any_ip` on the unified native IP relation: the one event `.anyIp`. The
@@ -19,99 +20,45 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- The native invariant after `any_ip` is set and the owed messages are checked again: no
-other clause reads the setting. -/
-theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (kept : out = { s with
-      host := { s.host with config := { s.host.config with any_ip := on }, icmp := out.host.icmp }
-      deferred_at := core.num.U64.MAX, retry := none })
-    (count : out.host.icmp.count = s.host.icmp.count) (most : out.host.icmp.most = s.host.icmp.most)
-    (size : out.host.icmp.size = s.host.icmp.size)
-    (owes : Owes (ipMem im) out.host.icmp owed)
-    (fewer : (owed.map (·.bytes)).Sublist (q.owed.map (·.bytes)))
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
-    IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
-  rw [kept]
-  exact { inv with
-    cfgEq := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]
-    cfgOk := {
-    mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
-    reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
-    addrs4_ok := inv.cfgOk.addrs4_ok, addrs6_ok := inv.cfgOk.addrs6_ok
-    groups4_ok := inv.cfgOk.groups4_ok, groups6_ok := inv.cfgOk.groups6_ok }
-    pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
-    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    owed := owes
-    icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-    icmpSizeData := by rw [size]; exact inv.icmpSizeData
-    owedWire := wire
-    redirGateway := fun set => { inv.redirGateway set with }
-    paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
-    ringFrozen := by rw [most]; exact inv.ringFrozen
-    placesFrozen := by rw [count]; exact inv.placesFrozen
-    waits := (IpLayerQueue.taken_kept fewer).trans inv.waits
-    pmtu4 := by
-      obtain ⟨entries, view, estimates, floor, times⟩ := inv.pmtu4
-      exact ⟨entries, view, estimates, floor, times⟩
-    six := ⟨inv.six.configured, inv.six.networks, inv.six.held, inv.six.held_assigned, inv.six.gateway, inv.six.router,
-      inv.six.default⟩ }
-
-/-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
-theorem IpNativeUnifiedAt.any_ip_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm im} {on : Bool}
-    (run : Stack.set_any_ip lm.mem im.mem before on = ok out)
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
-    let reading := anyIpReadingOf before
-    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip
-      (l ++ [.evolved (.setting (.anyIp on reading))]) h (reading.state c₀ st on) := by
-  intro reading
-  have whole := atSt.inv
-  obtain ⟨live4, live6⟩ := whole.live
-  have router : liveGateway6 before.ip = c.gateway6 := by
-    show before.ip.host.config.gateway6 = _; rw [whole.cfgEq]
-  have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
-  obtain ⟨kept, fits, _, owes⟩ := stack_set_any_ip_native (on := on) run
-    whole.nativeBounds.toLiveBounds (by rw [whole.cfgEq]; exact atSt.cfgBase)
-    (stored := st.timeout4) (live4.trans atSt.addrs4Eq.symm) live6 (whole.routes4Take.trans atSt.routes4Eq.symm)
-    (whole.routes6Take.trans atSt.routes6Eq.symm) whole.owed whole.paths gateway
-    (by rw [router]; exact whole.six) atSt.aged.symm
-  have now : out.ip.host.now = before.ip.host.now := by rw [kept.ip]
-  have six : out.ip.host.six = before.ip.host.six := by rw [kept.ip]
-  have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept.ip]; rfl
-  have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
-      (reading.state c₀ st on).q :=
-    whole.with_any_ip kept.ip kept.count kept.most kept.size owes
-      (recheckAll_bytes fun _ _ _ left => (IpAdmissionView.recheckBoth_keeps left).1) (fun f inside => by
-      obtain ⟨_, old, inside, -, left⟩ := recheckAll_mem inside
-      obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
-      rw [bytes, tos]
-      exact whole.owedWire old inside)
-  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting (ev := .anyIp on reading)
-    (st' := reading.state c₀ st on) ⟨fits, rfl⟩
-    (IpLayerId4.hostIds_idle (host' := out.ip.host) (by rw [kept.ip]) (by rw [now])) (fun _ _ same => by cases same)
-  exact { atSt with
-    cfgBase := by
-      show { c with any_ip := on } = _
-      rw [atSt.cfgBase]; rfl
-    places := atSt.places.kept (by rw [kept.ip]; rfl)
-    tables := .trans (by rw [kept.ip]; rfl) atSt.tables
-    runs := runs, inv := inv
-    noStale4 := by rw [redirect]; exact atSt.noStale4
-    kept := history, control := control, passed := atSt.passed.append_log
-    redirects := atSt.redirects_after fun _ => redirect.symm.trans
-    hops := fun plain =>
+/-- **`Stack::set_any_ip`** is one event of IP at the stack's time, and the history stays. -/
+theorem ipNativeUnifiedRel_any_ip {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im} {on : Bool}
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out) :
+    ∃ reading : IpAnyIpReading, reading.clock = core.cmp.impls.OrdU64.max before.last_now before.ip.host.now ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [.evolved (.setting (.anyIp on reading))]) h := by
+  obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨ip, reading, st', ran, now, inForce, step, after⟩ := here.set_any_ip before.last_now on
+  rw [StackEffect.set_any_ip_eq] at run
+  obtain ⟨_, again, copy⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj (ran.symm.trans again)
+  have same : out.ip = ip := (copied_preserves_layers copy).2.1
+  rw [← same] at after
+  have logged : IpNativeRoutedStep c₀ st (.evolved (.setting (.anyIp on reading))) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
+  have rules : st' = reading.state c₀ st on := step.2
+  subst rules
+  have last : ∀ ev ∈ l, ∀ time, ipMovesTo c₀ ev = some time → time ≤ reading.clock.val := fun ev member time moves => by
+    rw [IpAnyIpReading.clock, core.cmp.impls.OrdU64.max_val, step.1.clock, atSt.aged, atSt.now_eq]
+    exact (le_latest_of_mem (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, moves⟩).trans (le_max_right ..)
+  have gone := atSt.goes_on (xs := []) here after (.one logged ⟨le_rfl, rfl, rfl⟩) ⟨rfl, rfl, .nil, .nil⟩
+    (atSt.untimed (latest_singleton_none _ _ rfl)) (by rw [counted, errorTimes4_append]; exact (List.append_nil _).symm)
+    (here.redirect ▸ atSt.redirects_after)
+    (fun plain =>
       have old := (List.forall_mem_append.mp plain).1
-      (atSt.hops old).again (view := reading.view c₀ st on) rfl (atSt.time_le (later := before.last_now)) rfl rfl rfl
-        (atSt.redirects.none_ old) rfl
-    reports := atSt.reports.kept (by rw [kept.ip]; rfl)
-    errors := atSt.errors_after (by rw [kept.ip])
-    now_eq := by rw [latest, now]; exact atSt.now_eq
-    aged := by rw [now]; exact atSt.aged }
+      (atSt.hops old).again (view := reading.view c₀ st on) rfl last rfl rfl rfl
+        (inForce.trans (here.redirect.symm.trans (atSt.redirects.none_ old))) rfl)
+    (atSt.control.set logged atSt.inv.owed.clean_parts rfl)
+    (atSt.passed.append (by simp))
+  rw [List.append_nil] at gone
+  exact ⟨reading, by rw [IpAnyIpReading.clock, now, UScalar.eq_of_val_eq (step.1.clock.trans atSt.aged)], _, _, _, _, _, _, gone⟩
 
-#print axioms IpNativeEvolvedInv.with_any_ip
-#print axioms IpNativeUnifiedAt.any_ip_step
+/-- It changes the setting and the messages owed, and IP waits for nothing. -/
+theorem IpNativeUnifiedRel.any_ip_kept {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im} {on : Bool}
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
+    (run : Stack.set_any_ip lm.mem im.mem before on = ok out) : AnyIpKept before out on := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  exact stack_set_any_ip_kept atSt.inv.nativeBounds.toLiveBounds atSt.inv.owed run
+
+#print axioms ipNativeUnifiedRel_any_ip
 
 end StackGlue.Poll

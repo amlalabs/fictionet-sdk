@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpEvolvedState
 import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Form.State
 
 /-! The reading an owed IPv6 message is checked against when the IPv6 addresses or the

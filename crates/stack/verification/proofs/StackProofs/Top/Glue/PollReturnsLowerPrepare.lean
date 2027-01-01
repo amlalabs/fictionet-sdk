@@ -64,7 +64,7 @@ private theorem link_header_short {link headed : lm.State} {rq : fictionet_inter
 private theorem deferred_for_returns {ip : StackDriven.IpState im} {l h} {now : U64} (retry : layer.Retry)
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip l h) :
     ∃ held, (ipTakes im).LayerInst.deferred_for ip now retry = ok held := by
-  obtain ⟨held, _, plain, _, rel, _⟩ := ipNativeUnifiedRel_prepared_deferred now live
+  obtain ⟨held, plain, rel⟩ := live.deferred now
   obtain ⟨c, e4', e6, r4, r6, st, at_⟩ := rel
   exact ⟨_, (IpLayerTop.deferred_for_returns plain at_.inv.owed retry).choose_spec.1⟩
 

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollNativeIpAdmissionSlot
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
 import IpLayer.Top.Admission.Arrive4
 import IpLayer.Top.Admission.Words4

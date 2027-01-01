@@ -18,14 +18,7 @@ open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile}
 
-/-- At a reached state the later clock of the stack and IP is the stack's. -/
-private theorem later_clock {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
-    (core.cmp.impls.OrdU64.max state.ifaceState.stack.last_now state.ifaceState.stack.ip.host.now).val ≤
-      state.ifaceState.stack.last_now.val := by
-  rw [core.cmp.impls.OrdU64.max_val]
-  exact max_le le_rfl (reached.ipRel.2.trans (Nat.min_le_left _ _))
-
-/-- Nor is it later once IP's clock has reached the time of the call. -/
+/-- At a reached state the later clock of the stack and IP is the stack's, once IP's has reached the time of the call. -/
 private theorem clocked_later_clock {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     (core.cmp.impls.OrdU64.max state.ifaceState.stack.last_now (clocked state.ifaceState.stack).ip.host.now).val ≤
       state.ifaceState.stack.last_now.val := by
@@ -63,11 +56,17 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
       | _ => cases clock
     | _ => cases clock
   case setAnyIp =>
-    rw [low.2] at here
+    obtain ⟨-, _, now, one⟩ := low
+    rw [one] at here
     cases List.mem_singleton.mp here
     cases clock
-    exact (later_clock reached).trans grows
+    exact Nat.le_trans now grows
   case setHardwareAddr | learnNeighbour4 => rw [low.1] at here; cases here
+  case joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 =>
+    obtain ⟨-, _, -, one⟩ := low
+    rw [one] at here
+    cases List.mem_singleton.mp here
+    cases clock
   all_goals
     rw [low.2] at here
     first

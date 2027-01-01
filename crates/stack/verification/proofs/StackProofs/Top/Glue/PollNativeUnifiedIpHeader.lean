@@ -105,12 +105,11 @@ theorem IpNativeUnifiedAt.header_v6_quiet
   · intro hd eq
     subst o
     refine ⟨?_, ?_⟩
-    · intro now admitted out fits payload
+    · intro now _ out fits payload
       obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
-      obtain ⟨s', out', es, actual, _, same, _, _, reached, timed, onTime⟩ :=
-        atSt.wrap_v6_quiet htail destination header now admitted out length
-      exact ⟨s', out', es, actual, same, reached, timed, onTime⟩
+      obtain ⟨s', out', es, actual, sends, -, same, reached, at_⟩ := live.wraps header now length
+      exact ⟨s', out', es, actual, same, ⟨reached, htail.append sends.quiet.1⟩, at_⟩
     · intro f selected
       obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v6_quiet htail destination header f selected
       exact ⟨g, actual, fun now => let ⟨es, after, _, timed⟩ := reached now; ⟨es, after, timed⟩⟩

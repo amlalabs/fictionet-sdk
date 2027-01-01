@@ -40,11 +40,9 @@ private theorem report_drops (at_ : RoutedAt mem c₀ h s st) {t : Nat}
     rw [← host_eq] at step
     have next : ReasonedStep c₀ { st with q := mid } (.evolved (.normal (.outTooBig t f))) { st with q := last } := by
       refine ⟨⟨IpEvolvedStep.normal (st := { st with q := mid }) (by not_sets_host) _ id step,
-        IpEvolvedEv.noEnd4 rfl⟩, trivial, fun _ _ _ more same => ?_⟩
-      have lengths := congrArg List.length same
-      rw [facts.owed_head] at lengths
+        IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more ?_⟩
       have := (List.dropWhile_suffix (l := rest) laterFragment).length_le
-      simp only [facts.state_eq, List.length_cons, List.length_append] at lengths
+      simp only [facts.owed_head, facts.state_eq, List.length_cons]
       omega
     refine ⟨?_, ?_⟩
     · rw [facts.state_eq, mid_eq]

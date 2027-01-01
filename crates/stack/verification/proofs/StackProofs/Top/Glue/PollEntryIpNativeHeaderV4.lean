@@ -295,7 +295,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                       rfl, by simp [hd, bytes4], rfl,
                       by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfHop⟩, ?_,
                       configured_headerRefusal_ok s hd.len⟩
-                    intro now out _ hout_len
+                    intro now out hout_len
                     obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
                       henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
                     exact ⟨{ s with host := host_new }, out',

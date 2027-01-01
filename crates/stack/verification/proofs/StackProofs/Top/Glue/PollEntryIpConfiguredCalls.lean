@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
-import IpLayer.Step.PathReport4
-import IpLayer.Step.PathReport6
+import IpLayer.Step.PathReport
 import StackProofs.Lemmas.IpLessons
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv

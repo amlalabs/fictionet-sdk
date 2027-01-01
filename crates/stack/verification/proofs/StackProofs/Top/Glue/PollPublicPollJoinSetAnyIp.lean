@@ -26,33 +26,24 @@ variable {p : PublicProfile}
 theorem set_any_ip_copies {im : IpMemory} {before out : stackOn! lm im} {on : Bool}
     (run : Stack.set_any_ip lm.mem im.mem before on = ok out) :
     ∃ last, Stack.copied lm.mem im.mem { before with ip := last } = ok out := by
-  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
-  obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+  rw [StackEffect.set_any_ip_eq] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   exact ⟨_, run⟩
-
-/-- The relation the trace reads takes it as one event. -/
-theorem ipNativeUnifiedRel_any_ip {im : IpMemory} {c₀ : fictionet_layer_ip.Config}
-    {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv} {before out : stackOn! lm im} {on : Bool}
-    (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (run : Stack.set_any_ip lm.mem im.mem before on = ok out) :
-    IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
-        (l ++ [.evolved (.setting (.anyIp on (anyIpReadingOf before)))]) h ∧ AnyIpKept before out on := by
-  obtain ⟨_, _, _, _, _, _, at_⟩ := live
-  have whole := at_.inv
-  exact ⟨⟨_, _, _, _, _, _, at_.any_ip_step run⟩,
-    stack_set_any_ip_kept whole.nativeBounds.toLiveBounds whole.owed run⟩
 
 /-- The layers below, with the one event of IP. -/
 theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : stackOn! p.link p.ip} {on : Bool} (run : Stack.set_any_ip p.link.mem p.ip.mem before.stack on = ok out) :
-    ∃ owed, IpCallsRan [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
-        m.owed.ip owed.ip ∧
+    ∃ reading : IpAnyIpReading, reading.clock ≤ before.stack.last_now ∧
+      ∃ owed, IpCallsRan [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip owed.ip ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget []
-        [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))] owed) := by
+        [.evolved (.setting (.anyIp on reading))] owed) := by
   have live := at_.lower.ip
-  obtain ⟨next, kept⟩ := ipNativeUnifiedRel_any_ip (before := before.stack) live run
-  refine ⟨⟨out.ip⟩, by rw [at_.owed.layer]; exact .one (.setAnyIp run), ?_⟩
+  obtain ⟨reading, now₀, next⟩ := ipNativeUnifiedRel_any_ip (before := before.stack) live run
+  have kept := IpNativeUnifiedRel.any_ip_kept (before := before.stack) live run
+  have inTime : reading.clock ≤ before.stack.last_now := by
+    rw [now₀]; refine UScalar.le_equiv .. |>.mpr ?_
+    rw [core.cmp.impls.OrdU64.max_val]; exact max_le le_rfl at_.ready.ipClock
+  refine ⟨reading, inTime, ⟨out.ip⟩, by rw [at_.owed.layer]; exact .one (.setAnyIp run), ?_⟩
   obtain ⟨last, copy⟩ := set_any_ip_copies run
   obtain ⟨link, sameIp, _, clock, due, _⟩ := copied_preserves_layers copy
   have sources : StackUdpSourcesValid out :=
@@ -102,18 +93,19 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
 /-- The stack shows one event of IP, the setting with what it read, and nothing else. -/
 theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {out : stackOn! p.link p.ip} {on : Bool} (run : Stack.set_any_ip p.link.mem p.ip.mem before.ifaceState.stack on = ok out) :
-    PublicStepValid p before (· = []) (· = [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
-      before.ifaceState.stack)))] ⟨out.ip⟩)
-        (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧
+    ∃ reading : IpAnyIpReading, reading.clock ≤ before.ifaceState.stack.last_now ∧
+      PublicStepValid p before (· = []) (· = [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) m
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on reading))] ⟨out.ip⟩)
+        (configurationSeen [] [.evolved (.setting (.anyIp on reading))]) ∧
       PublicReached p (before.withStack out)
-        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
-          before.ifaceState.stack)))] ⟨out.ip⟩) := by
-  obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.any_ip_set run
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on reading))] ⟨out.ip⟩) := by
+  obtain ⟨reading, now, ⟨layer⟩, calls, lower⟩ := reached.lower.any_ip_set run
   obtain rfl : layer = out.ip := lower.owed.layer
-  have silent : ipOwedOutputs [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] = [] := rfl
+  refine ⟨reading, now, ?_⟩
+  have silent : ipOwedOutputs [.evolved (.setting (.anyIp on reading))] = [] := rfl
   have stays := StaysInside.quiet reached.crossed.inside
-    (es := [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) (List.forall_mem_singleton.mpr rfl)
-  generalize ([.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] :
+    (es := [.evolved (.setting (.anyIp on reading))]) (List.forall_mem_singleton.mpr rfl)
+  generalize ([.evolved (.setting (.anyIp on reading))] :
     List IpNativeRoutedEv) = ip at lower silent stays ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
@@ -133,7 +125,6 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
         upper := reached.crossed.upper, inside := stays }
       reached.synced⟩
 
-#print axioms ipNativeUnifiedRel_any_ip
 #print axioms PublicLowerReached.any_ip_set
 #print axioms PublicReached.any_ip_set
 

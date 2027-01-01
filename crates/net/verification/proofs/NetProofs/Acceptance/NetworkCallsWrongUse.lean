@@ -116,7 +116,7 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
     change fictionet_net.net.Net.any_ip Lo.tcp Lo.udp Lo.link.mem Lo.ip.mem n = ok false
     simp only [fictionet_net.net.Net.any_ip, fictionet_net.iface.InterfaceOf.any_ip,
       iface.settings.InterfaceOf.any_ip, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
-    rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip (StackEffect.set_any_ip_ran ran).1).2.ip]
+    rw [(first.lower.lower.ip.any_ip_kept (before := iface0.stack) (StackEffect.set_any_ip_ran ran).1).ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
     ⟨_, _, ⟨start⟩, .cons (.setAnyIp false core sockets ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_
     (fun zero => absurd (zero 1#u8 (by simp)) (by decide)) (by simp)

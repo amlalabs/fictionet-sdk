@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
-import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceIpBook
 import StackProofs.Top.Glue.PollNetTraceBootstrapHolding
@@ -73,7 +73,8 @@ theorem CrossedInside.of_frames {p : PublicProfile} {clock : U64} {calls : List 
 /-- `es` are the events of the send of `unit` from `start` in a frame, and Link took the packet at once. -/
 def PublicIpSends {p : PublicProfile} (m : PublicModel p) (start : stackOn! p.link p.ip) (unit : PublicTransportUnit)
     (es : List IpLayerTop.IpNativeRoutedEv) : Prop :=
-  NativeTransportEvents m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart start.ip m.ipLog m.ipEvents unit.1 unit.2 es ∧
+  (∃ written, NativeTransportEvents m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart start.ip m.ipLog m.ipEvents
+      unit.1 unit.2 written es) ∧
     ∃ head taken link, fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem p.ip) start.ip.host unit.1 = ok (.Now head) ∧
       p.link.takes.LayerInst.header (unlimitedStack start).link head.requested = ok (.Now taken, link)
 

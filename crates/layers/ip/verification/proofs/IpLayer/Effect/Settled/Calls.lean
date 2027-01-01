@@ -9,8 +9,9 @@ import IpLayer.Top.Arrive.Limit4
 
 /-! # What only a configuration and the setters write, through each call of IP
 
-Every call of IP but a configuration and the setters keeps `fitted` of its host (`SameFit`). A
-datagram that is refused, by `refused` or by `release`, can count in the rate limit of IPv4 error
+Every call of IP but a configuration and the setters keeps `fitted` of its host (`SameFit`). An
+arrival can change the IPv6 addresses, and keeps the rest of it. A datagram that is refused, by `refused` or by `release`, can
+count in the rate limit of IPv4 error
 messages, and keeps `settled` (`SameSettled`). -/
 
 open Aeneas Aeneas.Std Result
@@ -34,18 +35,20 @@ local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
 theorem apply6_fit {mem : Mem} {ip next : IpState} {now : U64} (run : Ip.apply6 mem ip now = ok next) :
-    SameFit ip.host next.host := by
+    SameSettled ip.host next.host ∧ next.host.limit4 = ip.host.limit4 := by
   rw [IpLayerDropTo.native_apply6_field_frame mem now run]
-  exact rfl
+  exact ⟨rfl, rfl⟩
 
 theorem arrive_fit {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
-    (run : (Takes mem).arrive ip now below = ok (taken, next)) : SameFit ip.host next.host := by
-  obtain ⟨config, -, -, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, -,
+    (run : (Takes mem).arrive ip now below = ok (taken, next)) :
+    SameSettled ip.host next.host ∧ next.host.limit4 = ip.host.limit4 := by
+  obtain ⟨config, v4, -, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, -,
     configured⟩ := IpLayerTop.arrive_settings laws run
-  unfold SameFit fitted settled
-  rw [table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, configured,
-    IpLayerTop.arrive_limit4 laws run, show next.host.config.mtu = ip.host.config.mtu from congrArg (·.mtu) config,
+  refine ⟨?_, IpLayerTop.arrive_limit4 laws run⟩
+  unfold SameSettled settled
+  rw [v4, table4, count4, table6, count6, routes, addresses, groups4, joined4, groups6, joined6, reports, configured,
+    show next.host.config.mtu = ip.host.config.mtu from congrArg (·.mtu) config,
     show next.host.config.any_ip = ip.host.config.any_ip from congrArg (·.any_ip) config]
 
 theorem end_slot_fit {mem : Mem} {ip next : IpState} {slot : Usize} {now : U64}

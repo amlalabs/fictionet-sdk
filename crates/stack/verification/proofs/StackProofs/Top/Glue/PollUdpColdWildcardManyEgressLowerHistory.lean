@@ -31,13 +31,6 @@ private theorem ip_rel_of_retry {s : StackDriven.IpState im} {l : List IpNativeR
   obtain ⟨c, e4', e6, r4, r6, st, atSt⟩ := rel
   exact ⟨c, e4', e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry tick retry }⟩
 
-private theorem ip_lower_progress_rel {s next : StackDriven.IpState im} {l : List IpNativeRoutedEv}
-    {h : List IpEv} (rel : IpNativeUnifiedRel cfg e4 g4 g6 six ctor s l h)
-    (run : (ipTakes im).LayerInst.lower_progress s = ok next) :
-    IpNativeUnifiedRel cfg e4 g4 g6 six ctor next l h := by
-  rw [lower_progress_shape (StackEffect.Tx.ipMem im) run]
-  exact ip_rel_of_retry rel _ _
-
 /-- `deferred_for` is `deferred` with the retry kept beside it. -/
 private theorem ip_deferred_for_rel {s held next : StackDriven.IpState im} {now : U64} {retry : layer.Retry}
     {l : List IpNativeRoutedEv} {h : List IpEv}
@@ -139,7 +132,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
     | none => trivial
     | some hd => exact writes hd rfl
   obtain ⟨_, _, es, ipRun, ipReached, ipAt, ipSome, ipNone⟩ :=
-    ipNativeUnifiedRel_prepareAt s.last_now lower.ip lower.clock
+    ipNativeUnifiedRel_prepareAt s.last_now lower.ip
   cases prepared with
   | idle linkIdle ipIdle =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipIdle)
@@ -239,7 +232,9 @@ theorem ColdWildcardLowerCrossed.histories {driver : device.Device D} {now : tim
       change len.val ≤ buf.val.length at enough
       rw [Slice.length, part, List.length_take]; omega
     rw [← List.append_assoc]
-    exact ⟨(writes body wire out.link bodyLen emitted).1, ⟨_, ip_lower_progress_rel ip progress, stamped⟩⟩
+    obtain ⟨_, ran, next⟩ := ip.lower_progress
+    cases Library.ok_inj (ran.symm.trans progress)
+    exact ⟨(writes body wire out.link bodyLen emitted).1, ⟨_, next, stamped⟩⟩
   | @ip _ plan buf _ body packet framed wire _ _ prepared _ enough part emitted framedIs wrapped =>
     obtain ⟨_, _, writes⟩ := prepared.histories lower
     obtain ⟨ordered, fits⟩ := prepared.ip_plan_ordered

@@ -35,10 +35,11 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
       (hostEq : state.host = s.host)
       (deadline : state.deferred_at = core.num.U64.MAX) (retry : state.retry = none) :
       OwesPrepare (ipTakes im) state now := by
-    obtain ⟨out, s3, _, _, ran, prepared⟩ := related.routedAt.prepares (now := now)
-        (by rw [hostEq, callNow_val]; exact clock)
+    obtain ⟨out, s3, _, _, ran, prepared⟩ := related.routedAt.prepares (now := now) (call := callNow now)
+        (max_eq_left (by rw [hostEq, callNow_val]; exact clock)).symm
     cases out with
-    | none => exact (prepared.goes deadline retry (prepared.left (by rw [hostEq]; exact left)) rfl).elim
+    | none => exact (prepared.goes (by rw [callNow_val, U64.max_eq]; omega) deadline retry
+      (prepared.left (by rw [hostEq]; exact left)) rfl).elim
     | some hdr => exact ⟨hdr, s3, ran⟩
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)

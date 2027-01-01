@@ -100,8 +100,8 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     obtain ⟨_, planned, ip, clock, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
     obtain ⟨_, _, ipRan, _, _, _, size⟩ := planned.headers
     rw [ip, clock] at ipRan
-    obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
-    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
+    obtain ⟨⟨_, _, _, _, _, _, atSt⟩, -⟩ := reached.ipRel
+    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := atSt.prepares (apart := True) _
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]

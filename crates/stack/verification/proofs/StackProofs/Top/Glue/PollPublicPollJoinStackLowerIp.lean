@@ -47,7 +47,10 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
         body.length = plan'.total.val - plan'.link_len.val →
         (ipTakes p.ip).LayerInst.emit mid.ip s.last_now body = ok (ip, packet) →
         PublicIpWent m s.last_now frames m.ipLog m.ipEvents ip [.down (.unit plan'.request packet.val)] := by
-  obtain ⟨_, _, es, ran, kept, at_, some_, none_⟩ := ipNativeUnifiedRel_prepare_spec_quiet s.last_now rel clock
+  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, tail⟩ := id rel
+  obtain ⟨_, _, es, _, ran, atEnd, quiet, -, at_, some_, none_⟩ := atSt.prepares (apart := m.Apart) s.last_now
+  have tail := tail.append quiet
+  have kept : PublicIpRel m _ (m.ipLog ++ es) m.ipEvents := ⟨⟨_, _, _, _, _, _, atEnd⟩, tail⟩
   have stamped : Stamped m.ipClockRules m.ipLog s.last_now (m.ipLog ++ es) :=
     (Stamped.refl m.ipLog _).prepared at_ (fun header is => (some_ header is).1) fun is => (none_ is).1
   have silent {ip es} (kept : PublicIpRel m ip (m.ipLog ++ es) m.ipEvents) : LinkGets m.base.ipCfg frames es :=
@@ -68,8 +71,9 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
     refine ⟨.quiet (es := es) rel (by rwa [List.append_nil]) stamped rfl gets, rfl, ?_⟩
     rintro _ ⟨⟩ body packet ip length emitted
-    obtain ⟨_, _, es', native, wrote, at_, onTime, first⟩ := ipNativeUnifiedRel_prepared_emit_quiet s.last_now body kept
-      (.of_prepare ready) (some_ unit rfl).2 (by dsimp only at length; omega)
+    obtain ⟨_, _, es', native, wrote, quiet, at_, onTime, first⟩ :=
+      (some_ unit rfl).2.emits (apart := m.Apart) s.last_now (out := body) (by dsimp only at length; omega)
+    have wrote : PublicIpRel m _ _ _ := ⟨wrote, tail.append quiet⟩
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans emitted)
     obtain ⟨_, fewer, now_⟩ := owes.prepare ready
     obtain ⟨f, ev, _, _, _, rfl, sent⟩ := first now_.owes
@@ -84,8 +88,8 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
       · cases List.mem_singleton.mp here; cases named
   | @refused _ _ _ unit why _ _ ready _ dropped _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
-    obtain ⟨_, es', native, left_, at_, onTime, first⟩ :=
-      ipNativeUnifiedRel_prepared_unsent_quiet s.last_now why kept (.of_prepare ready)
+    obtain ⟨_, es', native, left_, quiet, at_, onTime, first⟩ := (some_ unit rfl).2.gives_up (apart := m.Apart) s.last_now why
+    have left_ : PublicIpRel m _ _ _ := ⟨left_, tail.append quiet⟩
     cases Library.ok_inj (native.symm.trans dropped)
     refine ⟨.quiet (es := es ++ es') rel (by rw [← List.append_assoc]; exact left_)
       (by rw [← List.append_assoc]; exact stamped.grow at_ onTime) rfl ?_, rfl, fun _ none_ => (link _ _ none_).elim⟩

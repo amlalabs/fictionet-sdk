@@ -37,7 +37,7 @@ private theorem ColdWildcardLowerAt.set_acquiring4
       (il ++ [.evolved (.normal (.setAcquiring4 enabled))]) (ih ++ [.above (.call (.acquiring enabled))]) := by
   intro enabled
   rcases lower with staged | aligned
-  · obtain ⟨ip, native, _, reached⟩ := staged.ip.set_acquiring4_step enabled
+  · obtain ⟨ip, native, reached⟩ := staged.ip.set_acquiring4_step enabled
     have written : after = { before with ip } := by
       unfold Stack.set_acquiring4 at run
       cases medium : before.link.medium <;>

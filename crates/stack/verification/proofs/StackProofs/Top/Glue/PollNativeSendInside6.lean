@@ -85,7 +85,7 @@ theorem IpNativeUnifiedAt.sends_inside6
   obtain ⟨sa, args⟩ := may
   have time : callTime now = now.val := by rw [show callTime now = (callNow now).val from (callNow_val now).symm, within]
   obtain ⟨host, out', run, wrote⟩ := ipNativeRoutedInv_wrap6_written atSt.inv args (by unfold receives6 at fits; omega) now
-    (by rw [time, here]) out length
+    out length
   have wraps : Host.wrap_inside (ipMem im) s.host now rq out = ok (host, out') := by
     obtain ⟨_, is, ran⟩ := IpLayerTop.wrap_iff.mp run
     cases is

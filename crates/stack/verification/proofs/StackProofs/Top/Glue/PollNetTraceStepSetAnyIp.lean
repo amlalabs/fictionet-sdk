@@ -15,11 +15,11 @@ theorem PublicCall.setAnyIp_steps {p : PublicProfile} {before : p.State} {model 
     (PublicCall.setAnyIp (p := p) (before := before) on next told ran : PublicCall p before
       ((before.withIface next).withSockets told)).StepsSaw model := by
   obtain ⟨sets, same, syncs⟩ := StackEffect.set_any_ip_ran ran
-  obtain ⟨valid, there⟩ := reached.any_ip_set sets
+  obtain ⟨_, now, valid, there⟩ := reached.any_ip_set sets
   rw [show before.withStack next.stack = before.withIface next from congrArg before.withIface same.symm] at there
   obtain ⟨_, _, heard, quiet, last⟩ := there.sockets_told syncs
   exact .setting (valid.then_still quiet fun _ _ one none_ => by rw [none_, List.append_nil]; exact one) last
-    ⟨_, _, _, ⟨rfl, rfl⟩, heard, rfl⟩
+    ⟨_, now, _, _, _, ⟨rfl, rfl⟩, heard, rfl⟩
 
 #print axioms PublicCall.setAnyIp_steps
 

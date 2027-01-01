@@ -1,5 +1,4 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpWrap4
-import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 
 /-! The route choice in an actual native transport wrap is indexed by the
 transport's SEND and the lookup clock. -/

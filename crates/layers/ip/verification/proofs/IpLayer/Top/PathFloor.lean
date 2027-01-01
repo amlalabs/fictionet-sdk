@@ -1,6 +1,6 @@
 import IpLayer.Inv.IpInv
 import IpLayer.Lemmas.Pmtu6Records
-import IpLayer.Step.PathReport6
+import IpLayer.Step.PathReport
 
 /-! # The least an IPv6 path is taken to carry
 

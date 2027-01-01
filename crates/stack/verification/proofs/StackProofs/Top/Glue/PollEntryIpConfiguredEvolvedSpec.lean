@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpSettingEvents
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import StackProofs.Top.Glue.PollEntryIpReconfigView
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Top.Form.EvolvedStep

@@ -62,6 +62,8 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     rw [← context] at held
     exact held
   | setHardwareAddr | learnNeighbour4 => obtain ⟨ip, -⟩ := shown; rw [ip] at here; cases here
+  | setAnyIp | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 =>
+    obtain ⟨-, _, -, ip⟩ := shown; rw [ip] at here; simp at here
   | _ => obtain ⟨-, ip⟩ := shown; rw [ip] at here; simp at here
 
 /-- **After every public call** IP has only addresses the interface shows. -/

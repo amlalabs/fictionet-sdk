@@ -129,8 +129,8 @@ theorem _root_.StackGlue.Poll.PublicReached.front (reached : PublicReached p sta
   obtain ⟨_, planned, ip, same, -⟩ := native_prepare_lower_owed_plan_with_entry prepared
   obtain ⟨_, _, ran, -⟩ := planned.headers
   rw [ip, same] at ran
-  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
-  obtain ⟨_, _, _, _, ran', atEnd, -, accounted, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
+  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, -⟩ := reached.ipRel
+  obtain ⟨_, _, _, _, ran', atEnd, -, accounted, -⟩ := atSt.prepares (apart := True) _
   cases Library.ok_inj (ran'.symm.trans ran)
   rw [atSt.inv.live.1]
   have run := accounted.extends (atSt.control.reasons reached.covered)

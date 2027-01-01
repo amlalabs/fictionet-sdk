@@ -77,9 +77,6 @@ structure IpNativeHeaderPost
          hd.requested.next_hop = .V6 (core.num.U128.to_be_bytes nh) ∧
          ConfiguredHop6 c e6 r6 s.host.now (core.num.U128.from_be_bytes da) (some nh)) ∧
     (∀ (now : U64) (out : Slice U8),
-      (match rq.destination with
-       | .V4 _ => True
-       | .V6 _ => r6 ≠ [] → s.host.now.val ≤ Machines.callTime now) →
       out.length = hd.len.val + rq.payload.val →
       ∃ s' out' q',
         (ipLayer im).wrap s now rq out = ok (s', out') ∧

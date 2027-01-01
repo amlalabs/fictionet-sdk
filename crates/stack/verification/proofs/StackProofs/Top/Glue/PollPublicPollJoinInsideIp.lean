@@ -1,7 +1,7 @@
 import IpLayer.Top.RingSize
 import StackProofs.Top.Glue.PollNativeUnifiedIpInside
 import StackProofs.Top.Glue.PollNativeUnifiedIpCallsInTime
-import StackProofs.Top.Glue.PollNativeUnifiedIpTick
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRxLayers
 
@@ -139,9 +139,10 @@ theorem publicIp_settles {ip ended : StackDriven.IpState p.ip} {host} (within : 
     rw [IpLayerHost.set_now_now_val _ _ _ _ ticks, within, Nat.max_eq_right clock]
   have low : host.now.val ≤ ended.host.now.val := IpLayerTop.expire_clock StackDriven.ipMem_laws ends
   have high := (ip_expire_keeps ends moved.le time.le).1
-  refine ⟨(at_.quiet fun rel => ipNativeUnifiedRel_ticked rel (time ▸ clock) ticks).quiet fun rel => ?_,
+  refine ⟨(at_.quiet fun rel => rel.ticks ticks).quiet fun rel => ?_,
     UScalar.eq_of_val_eq (high.antisymm (moved ▸ low))⟩
-  obtain ⟨es, after, -, quiet, timed⟩ := ipNativeUnifiedRel_expired rel (time ▸ moved.le) ends
+  obtain ⟨_, es, again, after, quiet, timed⟩ := rel.expires T
+  cases Library.ok_inj (again.symm.trans ends)
   exact ⟨es, after, quiet, timed⟩
 
 /-- **IP takes in the first message that it owes the host itself.** -/

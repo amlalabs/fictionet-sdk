@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpSettingTimeout
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet

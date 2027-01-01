@@ -1,4 +1,5 @@
 import IpLayer.Top.Routed.Frame
+import IpLayer.Top.Settings.CallsAt
 import StackProofs.Top.Driven.Seams
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 
@@ -42,5 +43,14 @@ theorem IpNativeEvolvedInv.of_routed (inv : RoutedInv (ipMem im) c e4 e6 r4 r6 g
     routes6Len := by simpa using len6
     routes6Take := by simpa [triedRoutes6, liveRoutes6] using take6
     six := { inv.six with held_assigned := held } }
+
+/-- The same, between two calls. -/
+theorem _root_.IpLayerTop.CallsAt.native {c₀ : Config} {limits : memory.Limits} {h : Hosted} {k : Carried} {st : IpEvolvedState}
+    (here : CallsAt (ipMem im) c₀ limits h k s st) :
+    IpNativeEvolvedInv h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 s st.q := by
+  obtain ⟨places, read, room⟩ := here.room6
+  obtain rfl : s.host.v6.to_slice = places := Library.ok_inj read
+  refine .of_routed here.at_.inv ?_
+  rw [here.held, here.addresses, Nat.min_eq_right (by simpa using room)]
 
 end StackGlue.Poll

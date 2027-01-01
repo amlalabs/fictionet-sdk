@@ -146,6 +146,15 @@ theorem IpNativeRoutedStep.same_loopback {e : IpNativeRoutedEv} (step : IpNative
     | _ => exact absurd rfl quiet
   | _ => exact absurd rfl quiet
 
+/-- So a run of events that move nothing of the host keeps the loopback setting. -/
+theorem runs_same_loopback {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
+    (quiet : es.any movesHost = false := by rfl) : st'.q.loopback = st.q.loopback := by
+  induction run with
+  | nil start => rw [start]
+  | snoc _ step ih =>
+    rw [List.any_append, Bool.or_eq_false_iff] at quiet
+    exact (IpNativeRoutedStep.same_host step (by simpa using quiet.2)).loopback.trans (ih quiet.1)
+
 #print axioms IpNativeRoutedStep.same_host
 #print axioms IpNativeRoutedStep.same_loopback
 

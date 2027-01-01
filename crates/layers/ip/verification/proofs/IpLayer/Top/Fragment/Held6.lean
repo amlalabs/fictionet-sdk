@@ -71,7 +71,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
       .inl ⟨_, rfl⟩, ⟨step (by not_sets_host) id rfl rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished, bytes,
         ecn, full, group, received, noIcmp,
         fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim, rfl⟩, ?_,
-        owedByRoute_none rfl⟩, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl, reads, accepted.1, fun protocol d same => ?_⟩
+        .of_no_more le_rfl⟩, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl, reads, accepted.1, fun protocol d same => ?_⟩
     · unfold Reasoned6
       rw [routedEv_rule]
       simp only [routedEv_seen]
@@ -82,7 +82,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
   · refine ⟨.completeReasmIcmp6 now.val k (wire made.val) (cast != .Unicast) out (.toUpperLayer pr x) [], .upward out,
       .inr ⟨_, _, rfl⟩, ⟨step (by not_sets_host) id rfl rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished,
         bytes, ecn, full, group, received, pos, st.q.paths, st.q.sent6Frag, accepted, answer st.q _ _ _ _,
-        by simp [released]⟩, ?_, owedByRoute_none rfl⟩, ?_, reads, accepted.1, ?_⟩
+        by simp [released]⟩, ?_, .of_no_more le_rfl⟩, ?_, reads, accepted.1, ?_⟩
     · unfold Reasoned6
       rw [routedEv_rule]
       simp only [routedEv_seen]

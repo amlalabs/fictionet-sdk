@@ -39,14 +39,6 @@ theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
-/-- `want` writes the time to ask again, which the invariant does not read. -/
-theorem IpNativeEvolvedInv.with_wake {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) {wake : U64} :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with want_wake := wake } } q :=
-  { inv with
-    pmax := inv.pmax.frame rfl rfl rfl
-    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
-
 /-- The invariant does not read which addresses the link refused. -/
 theorem IpNativeEvolvedInv.with_refused {c e4 e6 r4 r6 g4 g6 s q}
     (inv : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (refused : Array Bool 8#usize) :

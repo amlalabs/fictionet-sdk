@@ -1,5 +1,5 @@
 import LayerJoin.Effect.ChainWrap
-import StackProofs.Top.Glue.PollNativeTransportRouteSuffix
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLayers
 
@@ -25,13 +25,6 @@ def PublicIpStepped (m : PublicModel p) (T : U64) (tells : List IpLayerTop.IpNat
     (h : List PollIpEv) : Prop :=
   (∃ es, PublicIpKept m ip (m.ipLog ++ es) (m.ipEvents ++ h) ∧ Stamped m.ipClockRules m.ipLog T (m.ipLog ++ es) ∧ tells es) ∧
     IpEgressClockReadyAt T ip
-
-/-- The events of a send in a frame change no setting and send no message that IP owed. -/
-private theorem NativeTransportEvents.quiet {im : _root_.Ip.Calls.IpMemory} {c₀ e4₀ g4 g6 six₀ ctor l h rq payload es}
-    {apart : Prop} {s : StackDriven.IpState im} (sends : NativeTransportEvents c₀ e4₀ g4 g6 six₀ ctor s l h rq payload es) :
-    (∀ e ∈ es, IpEvQuiet apart e) ∧ ipOffTurn es = [] := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, -, -, event, -, rfl⟩ := sends
-  cases event <;> exact ⟨by simp [IpEvQuiet, IpLayerTop.IpNativeRoutedEv.refusedInside, StackAccept.insideOnly], rfl⟩
 
 /-- Nothing is said of a step that gave IP no unit. -/
 theorem network_unwritten {network : Network p.link p.ip} {h}
@@ -66,7 +59,8 @@ theorem network_wrote {start : stackOn! p.link p.ip} {pending} {ready after : Ne
   obtain ⟨-, none_, bytes⟩ := IpLayerPads.header_shape _ _ _ _ answer
   have cut : (input.drop first.len).length = inner.requested.bytes.val := by
     simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop] at room ⊢; omega
-  obtain ⟨es, sends, size, -, rel, at_, on⟩ := ip.1.transport_wrap_suffix answer (fun _ _ => clock.ceiling) cut ipRan
+  obtain ⟨_, packet, es, wrapped, sends, size, -, rel, at_, on⟩ := ip.1.wraps answer T cut
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wrapped.symm.trans ipRan)
   have fits : packet.val.length = input.val.length - first.len.val := by
     simp only [Slice.length] at size cut room ⊢; omega
   have behind : framed.val.drop first.len.val = packet.val := by
@@ -85,7 +79,7 @@ theorem network_wrote {start : stackOn! p.link p.ip} {pending} {ready after : Ne
     (H := [.above (.unit rq _)]) ⟨rfl, rfl, rfl, List.nil_subset _⟩ rfl rfl rfl rfl rfl (.inl rfl)
     ⟨List.nil_subset _, List.nil_subset _, List.Subset.refl _, rfl⟩ (behind ▸ linkKept)
     ⟨⟨es, ⟨⟨rel, ip.2.append (sends.quiet (apart := m.Apart)).1⟩, by
-        rw [ipOffTurn_append, (sends.quiet (apart := m.Apart)).2, List.append_nil]⟩,
-      Stamped.refl _ _ |>.grow at_ on, sends, _, _, _, answer, linkHeader⟩, clock.of_wrap cap ipRan⟩, rfl⟩
+        rw [ipOffTurn_append, (sends.quiet (apart := m.Apart)).2.2, List.append_nil]⟩,
+      Stamped.refl _ _ |>.grow at_ (on _ le_rfl), ⟨_, sends⟩, _, _, _, answer, linkHeader⟩, clock.of_wrap cap ipRan⟩, rfl⟩
 
 end StackGlue.Poll

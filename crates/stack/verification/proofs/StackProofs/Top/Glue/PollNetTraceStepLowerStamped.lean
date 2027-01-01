@@ -58,7 +58,11 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
       rcases link with none_ | ⟨_, _, _, _, one⟩
       · rw [none_] at hm; cases hm
       · rw [one] at hm; cases List.mem_singleton.mp hm
-  | setAnyIp _ _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _
+  | setAnyIp _ _ _ _ | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
+    obtain ⟨link, _, -, ip⟩ := shown
+    rw [link, ip]
+    exact ⟨(fun _ no => nomatch no), (fun _ here _ timed => by cases List.mem_singleton.mp here; cases timed),
+      requestsPutOff_of_no_request6 (by simp)⟩
   | setReassemblyTimeout _ _ _ _ =>
     obtain ⟨link, ip⟩ := shown
     rw [link, ip]

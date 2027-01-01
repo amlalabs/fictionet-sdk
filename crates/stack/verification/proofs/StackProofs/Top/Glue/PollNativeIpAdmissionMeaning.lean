@@ -1,5 +1,4 @@
 import IpLayer.Top.Runs.Owed
-import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 
 /-! An owed message that a check keeps has the octets and the Type of Service it had. -/
 

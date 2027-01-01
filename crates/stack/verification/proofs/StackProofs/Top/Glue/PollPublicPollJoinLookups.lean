@@ -34,7 +34,7 @@ private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
       IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart ip m.ipLog m.ipEvents := by
     obtain rfl | run := told
     · exact ⟨rfl, at_.lower.lower.ip⟩
-    · obtain ⟨_, ran, _, next⟩ := ipNativeUnifiedRel_unblocked_spec at_.lower.lower.ip
+    · obtain ⟨_, ran, next⟩ := at_.lower.lower.ip.unblocked
       obtain rfl := Library.ok_inj (run.symm.trans ran)
       exact ⟨ip_unblocked_keeps_now run, next⟩
   have alone : LowerAlone [] [] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩

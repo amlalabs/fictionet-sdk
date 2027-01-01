@@ -71,10 +71,15 @@ theorem Keeps.trans {kept : IpHostView → IpHostView → Prop} {mem : Mem} {ip 
   let ⟨after, read', held'⟩ := second between read
   ⟨after, read', chain view between after held held'⟩
 
-private theorem keeps_fitted {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
-    (same : IpEffect.SameFit ip.host next.host) : Keeps IpHostView.Fitted mem ip next := fun _ reads =>
+private theorem keeps_rate {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
+    (same : IpEffect.SameSettled ip.host next.host ∧ next.host.limit4 = ip.host.limit4) :
+    Keeps IpHostView.Fitted mem ip next := fun _ reads =>
   let ⟨after, read⟩ := IpReads.exists laws next
-  ⟨after, read, IpEffect.HostReads.fitted reads read same⟩
+  ⟨after, read, IpEffect.HostReads.fitted reads read same.1 same.2⟩
+
+private theorem keeps_fitted {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
+    (same : IpEffect.SameFit ip.host next.host) : Keeps IpHostView.Fitted mem ip next :=
+  keeps_rate laws ⟨same.settled, same.limit4⟩
 
 /-- What a host keeps of what only a configuration and the setters write, its reading keeps. -/
 theorem keeps_settled {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
@@ -248,12 +253,12 @@ theorem revalidate_owed_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {n
 
 theorem apply6_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     (run : Ip.apply6 mem ip now = ok next) : Keeps IpHostView.Fitted mem ip next :=
-  keeps_fitted laws (IpEffect.apply6_fit run)
+  keeps_rate laws (IpEffect.apply6_fit run)
 
 theorem arrive_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (run : (Takes mem).arrive ip now below = ok (taken, next)) : Keeps IpHostView.Fitted mem ip next :=
-  keeps_fitted laws (IpEffect.arrive_fit laws run)
+  keeps_rate laws (IpEffect.arrive_fit laws run)
 
 theorem expire_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
     (run : Ip.expire mem ip now = ok next) : Keeps IpHostView.Fitted mem ip next :=
@@ -336,7 +341,8 @@ theorem wrap_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U
     (run : (Layer mem).wrap ip now send out = ok (next, out')) : Keeps (Wrapped now send) mem ip next := by
   intro view reads
   obtain ⟨after, read⟩ := IpReads.exists laws next
-  refine ⟨after, read, IpEffect.HostReads.fitted reads read (IpEffect.wrap_fit (mem := mem) run), ?_, ?_, ?_⟩
+  refine ⟨after, read, (IpEffect.HostReads.fitted reads read (IpEffect.wrap_fit (mem := mem) run).settled
+    (IpEffect.wrap_fit (mem := mem) run).limit4), ?_, ?_, ?_⟩
   all_goals obtain ⟨clock, _, _, _, _, _, later, last6, rfl⟩ := IpEffect.wrap_writes (mem := mem) run
   · rw [read.acquiring4, reads.acquiring4]
   · rw [read.stored, reads.stored]; exact later

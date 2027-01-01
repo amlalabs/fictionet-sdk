@@ -65,7 +65,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
       (ipRules s).above e = [.send (sendOf unit.1 (wire unit.2))] ∧ (ipRules s).above age = [] ∧ (ipRules s).down age = [] ∧
       (∃ st, ControlRun s.ip (ipStart s) m.ipLog st) ∧
       ∀ st, ControlRun s.ip (ipStart s) m.ipLog st → HopsPart s st e frame { pathIn frame with tos := reset.tos.val } := by
-  obtain ⟨⟨c, e4, e6, r4, r6, st, after, head, packet, e, now, k4, k6, at_, goes, event, step, rfl⟩, _, _, _, goes', took⟩ := sends
+  obtain ⟨⟨packet, c, e4, e6, r4, r6, st, after, head, e, now, k4, k6, at_, goes, event, step, rfl⟩, _, _, _, goes', took⟩ := sends
   cases Library.ok_inj (goes.symm.trans goes')
   have host {rq answer} (run : (ipTakes p.ip).LayerInst.header start.ip rq = ok (answer, start.ip)) :
       fictionet_layer_ip.Host.header_for (ipMem p.ip) start.ip.host rq = ok answer := by
@@ -77,7 +77,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
         LinkLayerTop.LacksHop start.link header.requested.next_hop :=
     waits.imp host fun ⟨header, run, lacks⟩ => ⟨header, host run, lacks⟩
   have own_ : ControlRun s.ip (ipStart s) m.ipLog st := holds.control (at_.control.reasons covered).control
-  rw [← holds.ip] at at_ step
+  rw [← holds.ip] at at_ event step
   have apart {header} (lacks : LinkLayerTop.LacksHop start.link header) : head.requested.next_hop ≠ header :=
     (lacks.kept (.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX))).not_now took
   have v4 : ∃ a b, unit.1.source = .V4 a ∧ unit.1.destination = .V4 b := by

@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader
-import StackProofs.Top.Glue.PollNativeUnifiedIpWrap4
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderNever4
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderRefusal4
 
@@ -147,9 +146,8 @@ theorem IpNativeUnifiedAt.header_v4_quiet
     · intro now _ out fits payload
       obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
-      obtain ⟨s', out', es, _, actual, _, same, _, _, _, _, reached, timed, onTime⟩ :=
-        atSt.wrap_v4_quiet htail destination header now out length
-      exact ⟨s', out', es, actual, same, reached, timed, onTime⟩
+      obtain ⟨s', out', es, actual, sends, -, same, reached, at_⟩ := live.wraps header now length
+      exact ⟨s', out', es, actual, same, ⟨reached, htail.append sends.quiet.1⟩, at_⟩
     · intro f selected
       obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v4_quiet htail destination header f selected
       exact ⟨g, actual, fun now => let ⟨es, after, _, timed⟩ := reached now; ⟨es, after, timed⟩⟩

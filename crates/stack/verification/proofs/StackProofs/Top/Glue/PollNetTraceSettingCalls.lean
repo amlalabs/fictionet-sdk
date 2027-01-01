@@ -13,7 +13,7 @@ import LinkLayer.Top.Form.Setters.StationAddress
 /-! # The step a settings call made, read off its run
 
 `PublicCall.SettingOf call model next seen` names, for a settings call, the model after it and what it
-showed, each as a function of the call's arguments, its answer and the native states before and after.
+showed, read off the call's arguments, its answer and the native states before and after.
 
 STATED FOR: `joinGroup4`, `joinGroup6`, `leaveGroup4`, `leaveGroup6` (one event of IP's log
 each), `setReassemblyTimeout` (one event of IP's log, the call IP heard from above, and its refusal when
@@ -31,8 +31,7 @@ made on Link, `ConfigurationAdds`. What they hear is in PollNetTraceSaw.lean.
 
 NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and a list that is taken, on
 Ethernet), what Link's rules say an IPv6 request leaves (a list that is taken), and, of a slow sync (`setAnyIp`), which sources
-UDP checks and the model after it, but for the logs of Link, IP and TCP. So the step is one
-(`SettingOf.unique`) for the other six only (`oneSetting`).
+UDP checks and the model after it, but for the logs of Link, IP and TCP.
 
 For every call not named above it is `False`. -/
 
@@ -50,6 +49,12 @@ variable {p : PublicProfile}
 def ipSettingStep (m : PublicModel p) (event : IpNativeRoutedEv) (ip : StackEffect.StackIp p.ip)
     (next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
   next = m.configured m.applied m.linkTarget [] [event] ⟨ip⟩ ∧ seen = configurationSeen [] [event]
+
+/-- One event of IP's log, the group call `call` with its answer, and nothing else. -/
+def GroupStep (m : PublicModel p) (call : MulticastCall) (answer : Bool) (ip : StackEffect.StackIp p.ip)
+    (next : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+  ∃ change : IpGroupCall, change.call = call ∧ change.answer = answer ∧
+    ipSettingStep m (.evolved (.setting (.group change))) ip next seen
 
 /-- The step in which UDP alone took the settings of `stack`, with nothing past its sides. -/
 abbrev SettingsCopied (stack : stackOn! p.link p.ip) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
@@ -92,21 +97,18 @@ def PublicCall.SettingOf {before after : p.State} :
     PublicCall p before after → PublicModel p → PublicModel p → List (PublicObservation p) → Prop
   | .applyRoutes next _ _ _, m, n, seen => ∃ k given told,
     RoutesGiven before next m k given ∧ SocketsTold next.stack before k n told ∧ seen = given ++ told
-  | .setAnyIp on next _ _, m, n, seen => ∃ k given told,
-    ipSettingStep m (.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))) next.stack.ip k given ∧
+  | .setAnyIp on next _ _, m, n, seen =>
+    ∃ reading : IpAnyIpReading, reading.clock ≤ before.ifaceState.stack.last_now ∧ ∃ k given told,
+    ipSettingStep m (.evolved (.setting (.anyIp on reading))) next.stack.ip k given ∧
       SocketsTold next.stack before k n told ∧ seen = given ++ told
   | .joinGroup4 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join4 group) next.stack answer))))
-      next.stack.ip n seen
+    GroupStep m (.join4 group) answer next.stack.ip n seen
   | .joinGroup6 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.join6 group) next.stack answer))))
-      next.stack.ip n seen
+    GroupStep m (.join6 group) answer next.stack.ip n seen
   | .leaveGroup4 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave4 group) next.stack answer))))
-      next.stack.ip n seen
+    GroupStep m (.leave4 group) answer next.stack.ip n seen
   | .leaveGroup6 group answer next _, m, n, seen =>
-    ipSettingStep m (.evolved (.setting (.group (groupCallOf (.leave6 group) next.stack answer))))
-      next.stack.ip n seen
+    GroupStep m (.leave6 group) answer next.stack.ip n seen
   | .setReassemblyTimeout timeout answer next _, m, n, seen =>
     n = m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
         (timeoutCalls (StackEffect.millis timeout) answer) ⟨next.stack.ip⟩ ∧
@@ -197,9 +199,9 @@ theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQu
     obtain ⟨_, _, _, ⟨_, _, -, rfl, rfl, -⟩, told, rfl⟩ := named
     exact (configured _ _).trans told.quiet.1
   | setAnyIp =>
-    obtain ⟨_, _, _, ⟨rfl, rfl⟩, told, rfl⟩ := named
+    obtain ⟨_, _, _, _, _, ⟨rfl, rfl⟩, told, rfl⟩ := named
     exact (configured _ _).trans told.quiet.1
-  | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 => obtain ⟨rfl, rfl⟩ := named; exact configured _ _
+  | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 => obtain ⟨_, _, _, rfl, rfl⟩ := named; exact configured _ _
   | _ => exact named.elim
 
 end StackGlue.Poll

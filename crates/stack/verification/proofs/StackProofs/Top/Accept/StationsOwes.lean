@@ -58,7 +58,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
   rw [ip, same] at ran
   obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
   obtain ⟨_, _, es, st, ran', atEnd, quiet, accounted, times, -⟩ :=
-    ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
+    atSt.prepares (apart := True) _
   cases Library.ok_inj (ran'.symm.trans ran)
   refine atEnd.next_owed (fun f front hop => ?_) fun call _ reportable addrs6 hop => ?_
   case refine_2 =>

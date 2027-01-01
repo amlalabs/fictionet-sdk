@@ -30,7 +30,7 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
   intro before active next run m at_ synced
   obtain ⟨ready, _⟩ := set_acquiring4_keeps_ready run at_.lower.ready
   have routes := set_acquiring4_keeps_installed_routes run
-  obtain ⟨ip, native, _, reached⟩ := at_.lower.lower.ip.set_acquiring4_step
+  obtain ⟨ip, native, reached⟩ := at_.lower.lower.ip.set_acquiring4_step
     (match before.ifaceState.stack.link.medium with | .Ethernet => active | .Ip => false)
   have written : next = { before.ifaceState.stack with ip } := by
     unfold Stack.set_acquiring4 at run

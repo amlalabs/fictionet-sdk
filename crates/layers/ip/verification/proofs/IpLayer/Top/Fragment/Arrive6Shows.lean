@@ -128,12 +128,6 @@ theorem Fragment6.shows (post : Fragment6 mem c₀ h now p group st i a s' es st
           | exact one _ _ _ rfl rfl up rfl (.inr (congrArg some ends))
       · exact shows_all fun _ no => by cases no
 
-/-- A run of no step stays where it is. -/
-theorem ReasonedRun.stays (run : ReasonedRun c₀ st i es st' i') (none_ : es = []) : st' = st := by
-  cases run.runs with
-  | nil same => exact same
-  | snoc _ _ => simp at none_
-
 /-- Without a step that has a time, the state of the rules is as it was. -/
 theorem Fragment6.still (post : Fragment6 mem c₀ h now p group st i a s' es st')
     (untimed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) : st' = st := by

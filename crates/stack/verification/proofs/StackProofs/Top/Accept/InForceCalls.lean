@@ -249,7 +249,7 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
         (congrArg Prod.snd reached.lower.table_limits)
     case setAnyIp on next _ ran =>
       change st.anyIp = on
-      have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) (StackEffect.set_any_ip_ran ran).1).2.ip
+      have kept := ((reached_ip was).any_ip_kept (StackEffect.set_any_ip_ran ran).1).ip
       exact read.anyIp.trans (congrArg (·.host.config.any_ip) kept)
     case setReassemblyTimeout asked answer next ran =>
       obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran

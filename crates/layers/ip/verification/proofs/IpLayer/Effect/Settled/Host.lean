@@ -7,10 +7,10 @@ import IpLayer.Effect.PathMtuClock
 
 /-! # What only a configuration and the setters write, through the host's own steps
 
-`settled host` is the part of the host that only a configuration and the setters write: the static
+`settled host` is the part of the host that only a configuration and the setters write: the IPv4 addresses' places, the static
 routes and how many are installed, the limits of the tables, how many IPv6 addresses the host
 configured for itself, the link MTU, `any_ip`, the groups joined and the reports still due of them. `fitted host` is that and the
-rate limit of IPv4 error messages. The clock, the settling of owed messages, the link parameters, a
+rate limit of IPv4 error messages, and the IPv6 addresses' places. The clock, the settling of owed messages, the link parameters, a
 recheck of the owed messages and the end of a reassembly keep them. -/
 
 open Aeneas Aeneas.Std Result
@@ -33,12 +33,12 @@ local macro "pop2" h:ident : tactic =>
 
 /-- What only a configuration and the setters write. -/
 def settled (host : HostState) :=
-  (host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits, host.address_limits,
+  (host.v4, host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits, host.address_limits,
     host.six.len, host.config.mtu, host.config.any_ip, host.groups4, host.groups4_len, host.groups6,
     host.groups6_len, host.reports)
 
-/-- `settled`, and the rate limit of IPv4 error messages. -/
-def fitted (host : HostState) := (settled host, host.limit4)
+/-- `settled`, the rate limit of IPv4 error messages, and the places of the IPv6 addresses. -/
+def fitted (host : HostState) := (settled host, host.limit4, host.v6)
 
 /-- `after` has what `host` has of `settled`. -/
 def SameSettled (host after : HostState) : Prop := settled after = settled host
@@ -58,6 +58,9 @@ theorem SameFit.trans {a b c : HostState} (first : SameFit a b) (second : SameFi
 
 theorem SameFit.settled {host after : HostState} (same : SameFit host after) : SameSettled host after :=
   congrArg Prod.fst same
+
+theorem SameFit.limit4 {host after : HostState} (same : SameFit host after) : after.limit4 = host.limit4 :=
+  congrArg (·.2.1) same
 
 /-- A step that writes only the owed messages and the two rate limits keeps `settled`. -/
 theorem SameSettled.of_owed {host after : HostState} {run : Result HostState}

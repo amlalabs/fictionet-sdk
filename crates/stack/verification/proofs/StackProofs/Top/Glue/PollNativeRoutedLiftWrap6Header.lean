@@ -79,13 +79,13 @@ theorem ipNativeRoutedInv_wrap6_written {c : Config} {e4 : List Cidr4} {e6 : Add
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (args : SendArguments6 c e6 r6 s.host.now rq sa da)
-    (short : rq.payload.val ≤ 65535) (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
+    (short : rq.payload.val ≤ 65535) (now : U64) (out : Slice U8)
     (length : out.length = 40 + rq.payload.val) :
     ∃ host out', (ipLayer im).wrap s now rq out = ok ({ s with host }, out') ∧
       Wrote6 c e4 e6 r4 r6 g4 g6 s q rq now out out' host := by
   obtain ⟨out', wrote⟩ := args.write e4 g4 g6 r4 0#u128 out (by omega) (by omega)
   obtain ⟨host, run, clock, _, redirect, ident4, fresh, left⟩ :=
-    ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => admitted) args.source args.destination wrote.write_eq
+    ipNativeEvolvedInv_wrap6_exact_with_redirect inv args.source args.destination wrote.write_eq
   have whole : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false := by
     rw [wrote.next_header_eq]
     exact chainHasFragment_nonext _ _ args.p0 args.p43 args.p44 args.p51 args.p60
@@ -117,7 +117,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
-    (now : U64) (hMono : s.host.now.val ≤ callTime now) (out : Slice U8)
+    (now : U64) (out : Slice U8)
     (outSize : out.length = hd.requested.bytes.val) :
     ∃ (selected : Option U128) (s' : StackDriven.IpState im) (out' : Slice U8),
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -136,7 +136,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     ipNative_header6_now_arguments_of_fresh inv.toEvolvedV6Only aged destination
       ((header_for_v6_eq_cleared s rq da destination).trans header)
   obtain ⟨host, out', run, wrote⟩ :=
-    ipNativeRoutedInv_wrap6_written inv args short now hMono out (outSize.trans bytes)
+    ipNativeRoutedInv_wrap6_written inv args short now out (outSize.trans bytes)
   have forty : hd.len.val = 40 := by rw [size]; rfl
   have key := wrote.key.trans (args.key _)
   have hop : addrOf hd.requested.next_hop = natBytes 16 nh.val := by rw [nextHop, (addrOf_v6 nh).2]

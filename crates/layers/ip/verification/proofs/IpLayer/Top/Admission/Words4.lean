@@ -10,6 +10,15 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
+/-- The word of its own value. -/
+theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
+    (⟨BitVec.ofNat 32 value⟩ : U32) = word := by
+  subst same
+  apply UScalar.eq_of_val_eq
+  change (BitVec.ofNat _ word.bv.toNat).toNat = word.bv.toNat
+  rw [BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt word.bv.isLt
+
 /-- The four octets of an IPv4 address in a datagram. -/
 theorem slice4_word {bytes : List UInt8} {at_ : Nat} (long : at_ + 4 ≤ bytes.length) {word : U32}
     (value : word.val = be32 bytes at_) : slice bytes at_ 4 = natBytes 4 word.val := by

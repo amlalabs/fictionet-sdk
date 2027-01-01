@@ -76,7 +76,7 @@ private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st)
   exact {
     first := ⟨[], .idle .nil idle, List.forall_mem_nil _, clock.imp_left fun ⟨none_, same⟩ => ⟨none_, same, rfl, rfl, rfl⟩⟩
     step := ⟨⟨IpEvolvedStep.normal (by not_sets_host) st.q id silent, IpEvolvedEv.noEnd4 rfl⟩,
-      .inl (.inl (.inl (.inl short))), owedByRoute_none rfl⟩
+      .inl (.inl (.inl (.inl short))), .of_no_more le_rfl⟩
     left := at_, same := ⟨rfl, rfl, rfl, rfl⟩, redirect }
 
 /-- What follows after such events is what follows from the state before them. -/

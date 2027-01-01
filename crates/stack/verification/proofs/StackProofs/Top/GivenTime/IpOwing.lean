@@ -2,7 +2,7 @@ import Ip.Facts.IcmpActs
 import IpLayer.Top.OwedOfOtherFamily
 import StackProofs.Top.GivenTime.IpSettings
 import StackProofs.Lemmas.Driven.IpMemory
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
+import IpLayer.Top.Admission.Check6
 
 /-! # A message whose route ends at 3 seconds
 
@@ -11,7 +11,7 @@ seconds this one stays, after it goes no more. So the time a setting hands IP sh
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip fictionet_stack
 open _root_.Ip.Calls (IpMemory)
-open IpLayerQueue IpLayerTop StackGlue.Poll
+open IpLayerQueue IpLayerTop
 open StackEffect.Tx (ipMem)
 open FictionetSpec.Ip.Witness (reply6 reply6_encodes)
 

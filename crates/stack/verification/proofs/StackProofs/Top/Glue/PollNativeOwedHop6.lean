@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 
 /-! # An ICMPv6 message the host owes goes over the longest static route
 

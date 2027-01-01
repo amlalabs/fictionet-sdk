@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
-import IpLayer.Step.PathReport4
-import IpLayer.Step.PathReport6
+import IpLayer.Step.PathReport
 import StackProofs.Lemmas.IpLessons
 
 /-! # Native 68-byte IP path, max-sizes, and post-commit operations

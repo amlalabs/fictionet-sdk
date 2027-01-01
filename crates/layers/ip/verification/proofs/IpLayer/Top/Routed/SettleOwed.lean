@@ -107,10 +107,9 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
             { st.q with owed := rest.dropWhile Whole.laterFragment } :=
           outTooBig_step (q := { st.q with owed := f :: rest }) rfl (by rw [at_.host]; exact long) t
         refine ⟨⟨IpEvolvedStep.normal (st := { st with q := { st.q with owed := f :: rest } }) (by not_sets_host) _ id
-          step, IpEvolvedEv.noEnd4 rfl⟩, trivial, fun _ _ _ more same => ?_⟩
-        have := congrArg List.length same
+          step, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more ?_⟩
         have := (List.dropWhile_suffix (l := rest) Whole.laterFragment).length_le
-        simp at *
+        simp only [List.length_cons]
         omega
   have still : ReasonedRun c₀ st (hostIds s.host) _ _ (hostIds s.host) := .still run fun e member _ _ => by
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp member

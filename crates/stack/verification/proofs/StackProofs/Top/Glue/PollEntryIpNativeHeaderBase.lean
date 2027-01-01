@@ -197,70 +197,6 @@ theorem IpConfiguredRouteCache.last6_hop_at_now
         ht₀ hlt hsafe _ (selectRoute6_longest r6 dst t₀),
       hhop.symm⟩
 
-/-- Monotonic `Host.set_now` preserves `IpNativeEvolvedInv` and establishes
-`Last6Fresh r6` unconditionally across `68..65535`. -/
-theorem IpNativeEvolvedInv.set_now_monotone
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
-    ∃ h',
-      Host.set_now (ipMem im) s.host (callNow now) = ok h' ∧
-      h'.now = callNow now ∧
-      h'.now.val = Machines.callTime now ∧
-      Last6Fresh r6 { s with host := h' } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
-  have hcall_eq : callNow (callNow now) = callNow now := by
-    apply UScalar.eq_of_val_eq
-    simp only [callNow_val, min_assoc, min_self]
-  have hcall_val : (callNow now).val = Machines.callTime now := callNow_val now
-  have hcall_lt : (callNow now).val < U64.max := by
-    rw [hcall_val]; unfold Machines.callTime; have : 0 < U64.max := by rw [U64.max_eq]; omega
-    omega
-  have hle : s.host.now.val ≤ (callNow now).val := by rw [hcall_val]; exact hMono
-  let h' := { s.host with
-    now := callNow now
-    last4 := if s.host.last4_until ≤ callNow now then (0#u32, none) else s.host.last4
-    last4_until := if s.host.last4_until ≤ callNow now then core.num.U64.MAX else s.host.last4_until
-    last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
-    last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
-  have hset : Host.set_now (ipMem im) s.host (callNow now) = ok h' := by
-    rw [set_now_route_cache_eq_of_le (ipMem im) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
-  have hfresh : Last6Fresh r6 { s with host := h' } := by
-    intro _ hne
-    by_cases hdue : s.host.last6_until ≤ callNow now
-    · simp only [h', hdue, ↓reduceIte] at hne
-      exact (hne rfl).elim
-    · simp only [h', hdue, ↓reduceIte]
-      have : ¬ s.host.last6_until.val ≤ (callNow now).val := hdue
-      omega
-  refine ⟨h', hset, rfl, hcall_val, hfresh, {
-    h with
-    pmax := h.pmax.frame rfl rfl rfl
-    last4 := fun d nh hl => by
-      by_cases hdue : s.host.last4_until ≤ callNow now
-      · simp only [h', hdue, ↓reduceIte] at hl; cases hl
-      · simp only [h', hdue, ↓reduceIte] at hl; exact h.last4 d nh hl
-    last4Redir := fun hsetr => by
-      by_cases hdue : s.host.last4_until ≤ callNow now
-      · simp only [h', hdue, ↓reduceIte]
-      · simp only [h', hdue, ↓reduceIte]; exact h.last4Redir hsetr
-    routeCache := {
-      last4_empty := fun hne => by
-        by_cases hdue : s.host.last4_until ≤ callNow now
-        · simp only [h', hdue, ↓reduceIte]
-        · simp only [h', hdue, ↓reduceIte]; exact h.routeCache.last4_empty hne
-      last6_valid := fun src dst nh hl => by
-        by_cases hdue : s.host.last6_until ≤ callNow now
-        · simp only [h', hdue, ↓reduceIte] at hl; cases hl
-        · simp only [h', hdue, ↓reduceIte] at hl ⊢
-          obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := h.routeCache.last6_valid src dst nh hl
-          exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
-    limitLeNow := h.limitLeNow.trans hle
-    nowBelowMax := hcall_lt
-    agedLe := h.agedLe.trans hle }⟩
-
 /-- What `header` owes where it answers `Sending.Later`, on
 `IpNativeEvolvedInv`, unconditional across the entire `68..65535` range and
 arbitrary live static routes `r4`/`r6`. -/
@@ -296,7 +232,6 @@ end NativeHeaderBase
 #print axioms IpNativeEvolvedInv.next_hop6_lookup
 #print axioms IpNativeEvolvedInv.payload_max6_at
 #print axioms IpConfiguredRouteCache.last6_hop_at_now
-#print axioms IpNativeEvolvedInv.set_now_monotone
 #print axioms ipNativeEvolvedInv_header_later_clause
 
 end StackGlue.Poll

@@ -26,7 +26,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config} {
 private theorem RoutedAt.prepare_owes (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     ipBurst mem s' ≤ ipBurst mem s ∧ (∃ owed, Owes mem s'.host.icmp owed) ∧ (o ≠ none → ¬ IpEffect.OwesNone s'.host) := by
-  obtain ⟨_, _, _, _, ran, prepared⟩ := at_.prepares forward
+  obtain ⟨_, _, _, _, ran, prepared⟩ := at_.prepares (max_eq_left forward).symm
   cases Library.ok_inj (ran.symm.trans run)
   refine ⟨?_, ⟨_, prepared.at_.inv.owed⟩, mt prepared.offers⟩
   have reports := prepare_reports at_.inv.memLaws run

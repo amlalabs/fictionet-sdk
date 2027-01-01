@@ -6,7 +6,7 @@ import IpLayer.Top.HeaderMost
 
 /-! Lifted IPv4 `Ip.wrap`, lookup, clock, `Later`, and static-route send-replay
 theorems on `IpNativeRoutedInv`:
-1. `IpNativeRoutedInv` lookup, `payload_max6_at`, `set_now_monotone`, and
+1. `IpNativeRoutedInv` lookup, `payload_max6_at` and
    `Sending.Later` helpers;
 2. `ipNativeEvolvedInv_wrap4_exact` and `ipNativeEvolvedInv_wrap4_core` over
    arbitrary live static routes `r4`/`r6` and arbitrary `c.gateway4` (including

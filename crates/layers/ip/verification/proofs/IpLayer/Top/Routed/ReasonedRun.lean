@@ -22,6 +22,13 @@ variable {c c₀ : Config} {st st' : IpEvolvedState} {ev : Whole.Ev} {now : U64}
 /-- A run of steps with their reason, which takes the counters of Identifications from `i` to `i'`. -/
 abbrev ReasonedRun (c₀ : Config) := CountedRun (ReasonedStep c₀) c₀
 
+/-- A run of no step stays where it is. -/
+theorem ReasonedRun.stays {es : List IpNativeRoutedEv} {i' : Ids4} (run : ReasonedRun c₀ st i es st' i')
+    (none_ : es = []) : st' = st := by
+  cases run.runs with
+  | nil same => exact same
+  | snoc _ _ => simp at none_
+
 private theorem ids_of_plain6 (six : ev.Answers6) (plain : ∀ f ∈ owedMadeBy ev, Plain6 f.bytes) : IdsStep c q i ev q' i := by
   have owes : IdsOwe c q.owed i (owedMadeBy ev) i := .undrawn (.refl _) fun f made =>
     ite_eq_left (decide_eq_true ⟨(plain f made).long, (plain f made).version⟩)

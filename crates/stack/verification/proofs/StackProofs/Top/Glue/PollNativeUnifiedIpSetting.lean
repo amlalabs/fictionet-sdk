@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
-import StackProofs.Top.Glue.PollNativeUnifiedIpRel
+import IpLayer.Top.Settings.Groups
+import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollGroupCall
 
 /-! The calls that change a setting, on the unified native IP relation: each is its one
@@ -42,34 +42,6 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addr
     groups4Len := len4, groups4Take := take4, groups6Len := len6, groups6Take := take6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
 
-/-- One event with nothing sent, delivered or timed extends the relation's history: any
-setting but the reassembly timeout, which IP answers. -/
-theorem IpNativeUnifiedAt.kept_setting
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {st' : IpEvolvedState} {ev : IpSettingEv}
-    {i : Whole.Ids4}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpSettingStep c₀ st ev st') (ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.evolved (.setting ev)) st' i)
-    (quiet : ∀ ms ok, ev ≠ .timeout ms ok) :
-    RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting ev)]) st' ∧
-    Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      (l ++ [.evolved (.setting ev)]) h ∧
-    (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
-      (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l ∧
-    Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting ev)]) st' := by
-  have logged : IpNativeRoutedStep c₀ st (.evolved (.setting ev)) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
-  have runs := atSt.runs.snoc logged ids
-  have above : ipNativeRoutedAbove c₀ (.evolved (.setting ev)) = [] := by
-    cases ev with
-    | timeout ms ok => exact absurd rfl (quiet ms ok)
-    | _ => rfl
-  have up : ipNativeRoutedUp c₀ (.evolved (.setting ev)) = [] := by
-    cases ev with
-    | timeout ms ok => exact absurd rfl (quiet ms ok)
-    | _ => rfl
-  refine ⟨runs, kept_native_routed_silent runs atSt.kept (List.forall_mem_singleton.mpr ⟨rfl, above, up, rfl⟩), ?_,
-    atSt.control.set logged atSt.inv.owed.clean_parts rfl rfl above⟩
-  rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-
 /-- The addresses the relation names are the live ones. -/
 theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -84,69 +56,29 @@ theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   exact ⟨by rw [← taken4]; simp only [Array.val_to_slice, liveAddrs4],
     congrArg₂ Addresses6.mk (by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]) inv.six.networks.symm⟩
 
-/-- A native group call is the one event `.group`, whatever it answers, over the whole range
-of link MTUs. -/
-theorem IpNativeUnifiedAt.group_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : stackOn! lm im} {call : MulticastCall}
-    {answer : Bool} (run : call.run before = ok (answer, out))
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
-    let change := groupCallOf call out answer
-    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 out.ip
-      (l ++ [.evolved (.setting (.group change))]) h (change.state st) := by
-  intro change
-  have whole := atSt.inv
-  obtain ⟨answers, kept⟩ := group_call_ran atSt.reports run
-  have reports : ReportsAt out.ip.host (change.state st).due := atSt.reports.called answers
-  have mtu : before.ip.host.config.mtu = c₀.mtu := by rw [whole.cfgEq, atSt.cfgBase]
-  have tables := answers.groups
-  rw [mtu, atSt.reports.reports, show groups4Of before.ip.host = st.groups4 from whole.groups4Take,
-    show groups6Of before.ip.host = st.groups6 from whole.groups6Take] at tables
-  have kept : out.ip = { before.ip with host := { before.ip.host with
-      groups4 := out.ip.host.groups4, groups4_len := out.ip.host.groups4_len
-      groups6 := out.ip.host.groups6, groups6_len := out.ip.host.groups6_len
-      reports := out.ip.host.reports } } := congrArg (·.ip) kept
-  have now : out.ip.host.now = before.ip.host.now := by rw [kept]
-  have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept]; rfl
-  have inv : IpNativeEvolvedInv c e4 e6 r4 r6 change.groups4 change.groups6 out.ip st.q :=
-    whole.with_groups kept answers.tables.room4 answers.tables.room6 rfl rfl
-      (fun g inside =>
-        have ok := answers.tables.reported4 g inside
-        ⟨ok.1, fun same => ok.2 (by rw [same]; rfl)⟩)
-      (fun g inside =>
-        have ok := answers.tables.reported6 g inside
-        ⟨by simpa [MulticastWire.v6IsMulticast] using ok.1, ok.2.2, fun same =>
-          ok.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by
-            rw [show c.mtu = out.ip.host.config.mtu by rw [kept, whole.cfgEq]]
-            exact reports.carried (.inl (List.ne_nil_of_mem inside))⟩)
-  have step : IpSettingStep c₀ st (.group change) (change.state st) := ⟨tables, rfl⟩
-  have idle : (IpLayerId4.hostIds before.ip.host).Idle (IpLayerId4.hostIds out.ip.host) :=
-    IpLayerId4.hostIds_idle (by rw [kept]) (by rw [now])
-  obtain ⟨runs, history, latest, control⟩ := atSt.kept_setting step idle (fun _ _ same => by cases same)
-  exact { atSt with
-    places := atSt.places.kept (by rw [kept]; rfl), tables := .trans (by rw [kept]; rfl) atSt.tables, runs := runs, inv := inv
-    reports := reports
-    noStale4 := by rw [redirect]; exact atSt.noStale4
-    kept := history, control := control, passed := atSt.passed.append_log
-    redirects := atSt.redirects_after fun _ => redirect.symm.trans
-    hops := atSt.hops_step ⟨step, IpEvolvedEv.noEnd4 rfl⟩
-    errors := atSt.errors_after (by rw [kept])
-    now_eq := by rw [latest, now]; exact atSt.now_eq
-    aged := by rw [now]; exact atSt.aged }
-
-/-- The four group calls on the relation the final trace reads: one event each, and the
-history stays. -/
+/-- **A group call of the stack** is one event of IP, the call with its answer, and the history stays. -/
 theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im}
     {call : MulticastCall} {answer : Bool}
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : call.run before = ok (answer, out)) :
-    IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
-      (l ++ [.evolved (.setting (.group (groupCallOf call out answer)))]) h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ⟨_, _, _, _, _, _, atSt.group_step run⟩
+    ∃ change : IpGroupCall, change.call = call ∧ change.answer = answer ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ [.evolved (.setting (.group change))]) h := by
+  obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨host, change, st', ran, asked, step, after⟩ := here.group call
+  rw [run_host] at run
+  obtain ⟨_, again, same⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj (ran.symm.trans again)
+  cases Library.ok_inj same
+  have logged : IpNativeRoutedStep c₀ st (.evolved (.setting (.group change))) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
+  have rules : st' = change.state st := step.2
+  subst rules
+  have gone := atSt.goes_quietly (xs := []) here counted after (.one logged ⟨le_rfl, rfl, rfl⟩) ⟨rfl, rfl, .nil, .nil⟩
+    (atSt.untimed (latest_singleton_none _ _ rfl)) (atSt.control.step logged) (atSt.passed.append (by simp))
+  rw [List.append_nil] at gone
+  exact ⟨change, asked, rfl, _, _, _, _, _, _, gone⟩
 
 #print axioms IpNativeEvolvedInv.with_groups
-#print axioms IpNativeUnifiedAt.kept_setting
-#print axioms IpNativeUnifiedAt.group_step
 #print axioms ipNativeUnifiedRel_group
 
 end StackGlue.Poll

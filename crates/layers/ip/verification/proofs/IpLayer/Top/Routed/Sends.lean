@@ -8,6 +8,7 @@ import IpLayer.Top.Multicast.ReportsAt
 import IpLayer.Top.FrameGone
 import IpLayer.Top.Offered
 import IpLayer.Top.Routed.Aged
+import IpLayer.Top.Routed.ReasonedRun
 import IpLayer.Top.Routed.SettleOwed
 
 /-! # The packet that `prepare` offered goes, or is given up, on a host with any static routes
@@ -97,22 +98,24 @@ private theorem RoutedAt.first_report (at_ : RoutedAt mem c₀ h s st) (dues : R
   have fits := dues.fits (by have := at_.inv.cfgOk.mtu_ge; rw [at_.inv.cfgEq]; split at this <;> omega) h.addresses4 h.addresses6.held inside
   rwa [at_.inv.cfgEq] at fits
 
-/-- The packet offered fits the link. It is a message owed, or a report of a group, which has 76 octets at most. -/
+/-- The packet offered fits the link. It is a message owed, or the report of a group call, which has 76 octets at most. -/
 theorem RoutedAt.offered_frame (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host st.due)
     (offered : Offered mem s.host head) :
-    ∃ f, HeaderOf head f ∧ f.bytes.length ≤ h.config.mtu.val ∧ (f ∈ st.q.owed ∨ f.bytes.length ≤ 76) := by
+    ∃ f, HeaderOf head f ∧ f.bytes.length ≤ h.config.mtu.val ∧
+      (f ∈ st.q.owed ∨ ∃ call ∈ st.due, ReportOf call f ∧ f.bytes.length ≤ 76) := by
   by_cases quiet : s.host.reports.len = 0#usize
   · obtain ⟨f, rest, owed, asked⟩ := offered.message at_.inv.memLaws quiet at_.inv.owed
     have inside : f ∈ st.q.owed := owed ▸ .head _
     exact ⟨f, asked, (at_.inv.owedWire f inside).1, .inl inside⟩
-  · obtain ⟨report, _, _, _, _, asked, _, fits⟩ := at_.first_report dues offered quiet
-    refine ⟨_, asked, fits, .inr ((IpLayerMulticast.octetsFrom_length report _ _).trans_le ?_)⟩
+  · obtain ⟨report, _, _, _, reportable, asked, due, fits⟩ := at_.first_report dues offered quiet
+    refine ⟨_, asked, fits, .inr ⟨_, due.1 ▸ List.mem_cons_self, ⟨reportable, _, _, rfl⟩,
+      (IpLayerMulticast.octetsFrom_length report _ _).trans_le ?_⟩⟩
     cases report <;> simp [IpEffect.reportLen]
 
 /-- What an event that lets the first packet go, or gives it up, leaves: the packet is gone from what the host has to send. -/
 private structure Left (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (ev : IpEvolvedEv) (q : Whole.State) : Prop where
-  step : IpNativeRoutedStep c₀ st (.evolved ev) { st with q, due := st.due.tail }
+  step : ReasonedStep c₀ st (.evolved ev) { st with q, due := st.due.tail }
   ids : RoutedIds c₀ st (hostIds s.host) (.evolved ev) { st with q, due := st.due.tail } (hostIds s'.host)
   at_ : RoutedAt mem c₀ h s' { st with q, due := st.due.tail }
   rest : q = { st.q with owed := q.owed, sent6 := q.sent6 }
@@ -124,7 +127,9 @@ private theorem RoutedAt.emits_first (at_ : RoutedAt mem c₀ h s st) (dues : Re
       f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 f.bytes)) :
     ∃ s' out' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       HeaderOf head f ∧ wire out'.val = f.bytes ∧
-      (ev = .configuredOut s'.host.now.val f ∧ f ∈ st.q.owed ∨ ∃ call, ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧ Left mem c₀ h s s' st ev q := by
+      (st.due = [] ∧ ev = .configuredOut s'.host.now.val f ∧ (∃ rest, st.q.owed = f :: rest) ∨
+        ∃ call rest, st.due = call :: rest ∧ ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧
+        Left mem c₀ h s s' st ev q := by
   have alive : 0 < (st.hostConfig c₀).mdl := at_.host ▸ hostOf_mdl_pos ..
   by_cases quiet : s.host.reports.len = 0#usize
   · obtain ⟨f, rest, owed, asked⟩ := offered.message at_.inv.memLaws quiet at_.inv.owed
@@ -135,8 +140,10 @@ private theorem RoutedAt.emits_first (at_ : RoutedAt mem c₀ h s st) (dues : Re
     obtain ⟨_, out', pop, octets, popped⟩ := ticked.inv.pop_into owed (size.trans asked.len) key _
     have wire_ := at_.inv.owedWire f (owed ▸ .head _)
     have none_ : st.due.tail = st.due := by rw [dues.none_due quiet]; rfl
-    refine ⟨_, out', f, .configuredOut eff.val f, _, ?_, asked, octets, .inl ⟨rfl, owed ▸ .head _⟩,
-      ⟨⟨rest, owed, at_.mtu_eq ▸ wire_.1, wire_.2.1, at_.inv.owed.sameWay, fits6 f rest owed, by rw [none_]⟩, IpEvolvedEv.noEnd4 rfl⟩, ?_,
+    refine ⟨_, out', f, .configuredOut eff.val f, _, ?_, asked, octets, .inl ⟨dues.none_due quiet, rfl, rest, owed⟩,
+      ⟨⟨⟨rest, owed, at_.mtu_eq ▸ wire_.1, wire_.2.1, at_.inv.owed.sameWay, fits6 f rest owed, by rw [none_]⟩,
+        IpEvolvedEv.noEnd4 rfl⟩,
+        trivial, .of_no_more (by rw [owed]; exact Nat.le_succ _)⟩, ?_,
       { ticked with inv := popped }, rfl⟩
     · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
       rw [tick.run]
@@ -156,8 +163,9 @@ private theorem RoutedAt.emits_first (at_ : RoutedAt mem c₀ h s st) (dues : Re
     rw [take4, take6] at wrote
     have below := at_.inv.nowBelowMax
     have later := at_.inv.withNow (now := eff) (by omega) (by omega)
-    exact ⟨_, out', _, .groupOut eff.val _ _, _, ran, asked, wrote, .inr ⟨_, rfl, reportable, _, _, rfl⟩,
-      ⟨⟨_, due, at_.mtu_eq ▸ fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, ⟨⟨clock.ge.trans' (Nat.le_max_left _ _), rfl, rfl⟩, rfl, alive⟩,
+    exact ⟨_, out', _, .groupOut eff.val _ _, _, ran, asked, wrote, .inr ⟨_, _, due.1, rfl, reportable, _, _, rfl⟩,
+      ⟨⟨⟨_, due, at_.mtu_eq ▸ fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more le_rfl⟩,
+      ⟨⟨clock.ge.trans' (Nat.le_max_left _ _), rfl, rfl⟩, rfl, alive⟩,
       { at_ with inv := later.report_left left _ }, rfl⟩
 
 /-- **`emit`** writes the packet that `prepare` offered: a message owed, or the report of a group. The clock moves to the time
@@ -170,15 +178,17 @@ theorem RoutedAt.emits (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host
     ∃ s' out' f ev keep4 keep6 q,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       HeaderOf head f ∧ wire out'.val = f.bytes ∧
-      (ev = .configuredOut s'.host.now.val f ∧ f ∈ st.q.owed ∨ ∃ call, ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧
-      RoutedIdsRun c₀ st (hostIds s.host) [.evolved ev, .evolved (.normal (.age s'.host.now.val keep4 keep6))]
+      (st.due = [] ∧ ev = .configuredOut s'.host.now.val f ∧ (∃ rest, st.q.owed = f :: rest) ∨
+        ∃ call rest, st.due = call :: rest ∧ ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧
+      ReasonedRun c₀ st (hostIds s.host) [.evolved ev, .evolved (.normal (.age s'.host.now.val keep4 keep6))]
         { st with q, due := st.due.tail } (hostIds s'.host) ∧
       RoutedAt mem c₀ h s' { st with q, due := st.due.tail } ∧
       q.paths.routes = st.q.paths.routes ∧ q.six = st.q.six ∧ q.reasm = st.q.reasm ∧ q.aged = s'.host.now.val := by
   obtain ⟨s', out', f, ev, q, ran, asked, octets, sent, left⟩ := at_.emits_first dues offered now size fits6
   obtain ⟨keep4, keep6, qa, aged, after, same⟩ := left.at_.age left.at_.inv.agedLe le_rfl
-  have step : IpNativeRoutedStep c₀ { st with q, due := st.due.tail } (.evolved (.normal (.age s'.host.now.val keep4 keep6)))
-      { st with q := qa, due := st.due.tail } := ⟨IpEvolvedStep.normal (by not_sets_host) qa id aged, IpEvolvedEv.noEnd4 rfl⟩
+  have step : ReasonedStep c₀ { st with q, due := st.due.tail } (.evolved (.normal (.age s'.host.now.val keep4 keep6)))
+      { st with q := qa, due := st.due.tail } :=
+    ⟨⟨IpEvolvedStep.normal (by not_sets_host) qa id aged, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more (by rw [same])⟩
   exact ⟨s', out', f, ev, keep4, keep6, qa, ran, asked, octets, sent, (CountedRun.one left.step left.ids).snoc step (.still rfl),
     after, by rw [same, left.rest], by rw [same, left.rest], by rw [same, left.rest], by rw [same]⟩
 
@@ -186,9 +196,11 @@ theorem RoutedAt.emits (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host
 theorem RoutedAt.gives_up (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host st.due)
     (offered : Offered mem s.host head) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
     ∃ s' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s' ∧
-      HeaderOf head f ∧ (ev = .configuredOutUnsent f (RfcFormIpReading.ipSendRefusalOf why) ∧ f ∈ st.q.owed ∨
-        ∃ call, ev = .groupOutUnsent call f (RfcFormIpReading.ipSendRefusalOf why) ∧ ReportOf call f) ∧
-      RoutedIdsRun c₀ st (hostIds s.host) [.evolved ev] { st with q, due := st.due.tail } (hostIds s'.host) ∧
+      HeaderOf head f ∧
+      (st.due = [] ∧ ev = .configuredOutUnsent f (RfcFormIpReading.ipSendRefusalOf why) ∧ (∃ rest, st.q.owed = f :: rest) ∨
+        ∃ call rest, st.due = call :: rest ∧ ev = .groupOutUnsent call f (RfcFormIpReading.ipSendRefusalOf why) ∧
+          ReportOf call f) ∧
+      ReasonedRun c₀ st (hostIds s.host) [.evolved ev] { st with q, due := st.due.tail } (hostIds s'.host) ∧
       RoutedAt mem c₀ h s' { st with q, due := st.due.tail } ∧
       q.paths.routes = st.q.paths.routes ∧ q.six = st.q.six ∧ q.reasm = st.q.reasm ∧ q.aged = st.q.aged := by
   by_cases quiet : s.host.reports.len = 0#usize
@@ -196,14 +208,17 @@ theorem RoutedAt.gives_up (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.h
     obtain ⟨icmp', pop, popped⟩ := at_.inv.pop owed st.q.sent6
     have wire_ := at_.inv.owedWire f (owed ▸ .head _)
     have none_ : st.due.tail = st.due := by rw [dues.none_due quiet]; rfl
-    refine ⟨{ s with host := { s.host with icmp := icmp' } }, f, .configuredOutUnsent f _, { st.q with owed := rest.dropWhile laterFragment }, ?_, asked, .inl ⟨rfl, owed ▸ .head _⟩,
-      .one ⟨⟨rest, owed, at_.mtu_eq ▸ wire_.1, wire_.2.1, by rw [none_]⟩, IpEvolvedEv.noEnd4 rfl⟩ (hostIds_idle rfl le_rfl),
+    refine ⟨{ s with host := { s.host with icmp := icmp' } }, f, .configuredOutUnsent f _,
+      { st.q with owed := rest.dropWhile laterFragment }, ?_, asked, .inl ⟨dues.none_due quiet, rfl, rest, owed⟩,
+      .one ⟨⟨⟨rest, owed, at_.mtu_eq ▸ wire_.1, wire_.2.1, by rw [none_]⟩, IpEvolvedEv.noEnd4 rfl⟩, trivial,
+        .of_no_more (by rw [owed]; exact (List.dropWhile_suffix _).length_le.trans (Nat.le_succ _))⟩ (hostIds_idle rfl le_rfl),
       { at_ with inv := popped }, rfl, rfl, rfl, rfl⟩
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     simp [quiet, pop]
   · obtain ⟨report, left, first, drop, reportable, asked, due, -⟩ := at_.first_report dues offered quiet
-    refine ⟨{ s with host := { s.host with reports := left } }, _, .groupOutUnsent _ _ _, st.q, ?_, asked, .inr ⟨_, rfl, reportable, _, _, rfl⟩,
-      .one ⟨⟨_, due, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩ (hostIds_idle rfl le_rfl),
+    refine ⟨{ s with host := { s.host with reports := left } }, _, .groupOutUnsent _ _ _, st.q, ?_, asked,
+      .inr ⟨_, _, due.1, rfl, reportable, _, _, rfl⟩,
+      .one ⟨⟨⟨_, due, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more le_rfl⟩ (hostIds_idle rfl le_rfl),
       { at_ with inv := at_.inv.report_left left st.q.sent6 }, rfl, rfl, rfl, rfl⟩
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     simp [quiet, drop]

@@ -88,6 +88,10 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
     rw [shown] at other
     exact reached.lower.commitAsked fits.1 (native other)
   case setHardwareAddr | learnNeighbour4 => rw [low.1] at here; cases here
+  case setAnyIp | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 =>
+    obtain ⟨-, _, -, one⟩ := low
+    rw [one] at here
+    simp at here
   all_goals
     rw [low.2] at here
     simp at here

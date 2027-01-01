@@ -90,7 +90,7 @@ macro "keeps_reports" : tactic =>
     refine ReportsAt.kept (IpNativeUnifiedAt.reports (by assumption)) ?_
     first
     | rfl
-    | exact (IpEffect.arrive_fit StackDriven.ipMem_laws (by assumption)).settled.groupsRead
+    | exact (IpEffect.arrive_fit StackDriven.ipMem_laws (by assumption)).1.groupsRead
     | exact (IpEffect.wrap_fit (by assumption)).settled.groupsRead
     | exact (IpEffect.path_too_big_fit (by assumption)).settled.groupsRead
     | exact (IpEffect.expire_fit (by assumption)).settled.groupsRead))

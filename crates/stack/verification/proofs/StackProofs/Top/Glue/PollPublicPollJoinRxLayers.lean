@@ -106,10 +106,10 @@ theorem publicIp_mtu {s : StackDriven.IpState p.ip} {h : List PollIpEv}
   exact small
 
 /-- What IP wraps for the link crosses nothing inside the host. -/
-theorem publicIp_wraps {C : StackDriven.IpState p.ip → Prop} (ceiling : ∀ {s}, C s → s.host.now.val ≤ callTime T) :
+theorem publicIp_wraps {C : StackDriven.IpState p.ip → Prop} :
     WrapsOutside m.ipClockRules T (PublicIpRel m) C (fun rq n => n = rq.payload.val) (fun now => now = T) := by
   rintro s prepared s' l h rq hd now out out' rel clock rfl header fits sized run
-  obtain ⟨es, reached, outside, at_, onTime⟩ := IpNativeUnifiedRel.wrap_outside rel (ceiling clock) header fits sized run
+  obtain ⟨es, reached, outside, at_, onTime⟩ := IpNativeUnifiedRel.wrap_outside rel header fits sized run
   exact ⟨es, reached, outside, (Stamped.refl l now).grow at_ onTime⟩
 
 /-- What the link refuses of a transport is none that IP owed. -/
@@ -125,7 +125,7 @@ theorem publicIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpRe
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) (some (fun _ => False)) := by
   have laws := lawful_no_unit <| lawful_still (out := ipOffTurn m.ipLog) (fun rel => rel.1.kept)
       (fun _ _ => (spec m).lawful_since cap)
-    (publicIp_wraps id) publicIp_refuses m.ipLog m.ipEvents
+    (@publicIp_wraps _ _ _ _) publicIp_refuses m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in

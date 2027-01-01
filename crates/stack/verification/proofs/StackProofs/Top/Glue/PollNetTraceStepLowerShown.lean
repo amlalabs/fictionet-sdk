@@ -21,6 +21,11 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
+/-- One event of IP's log, the group call `call` with its answer, and nothing of Link's. -/
+def GroupShown (call : IpLayerTop.MulticastCall) (answer : Bool) (seen : List (PublicObservation p)) : Prop :=
+  PublicObservation.linkSteps seen = [] ∧ ∃ change : IpLayerTop.IpGroupCall, (change.call = call ∧ change.answer = answer) ∧
+    PublicObservation.ipSteps seen = [.evolved (.setting (.group change))]
+
 /-- What the law of the call says its step added to Link's log and to IP's log. -/
 def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before after)
     (seen : List (PublicObservation p)) : Prop :=
@@ -38,15 +43,12 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
           (¬ InterfaceHolds before.ifaceState given.cx.asked ∧ ∃ keep4 keep6, PublicObservation.ipSteps seen =
             (commitEvents before.ifaceState.stack given.stack keep4 keep6).map .evolved ++ heard)))
   | .setAnyIp on _ _ _ => PublicObservation.linkSteps seen = [] ∧
-      PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]
-  | .joinGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.join4 group) next.stack answer)))]
-  | .joinGroup6 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.join6 group) next.stack answer)))]
-  | .leaveGroup4 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.leave4 group) next.stack answer)))]
-  | .leaveGroup6 group answer next _ => PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen =
-      [.evolved (.setting (.group (groupCallOf (.leave6 group) next.stack answer)))]
+      ∃ reading : IpLayerTop.IpAnyIpReading, reading.clock ≤ before.ifaceState.stack.last_now ∧
+        PublicObservation.ipSteps seen = [.evolved (.setting (.anyIp on reading))]
+  | .joinGroup4 group answer _ _ => GroupShown (.join4 group) answer seen
+  | .joinGroup6 group answer _ _ => GroupShown (.join6 group) answer seen
+  | .leaveGroup4 group answer _ _ => GroupShown (.leave4 group) answer seen
+  | .leaveGroup6 group answer _ _ => GroupShown (.leave6 group) answer seen
   | .setReassemblyTimeout timeout answer _ _ => PublicObservation.linkSteps seen = [] ∧
       PublicObservation.ipSteps seen = [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
   | .setHardwareAddr address answer _ _ => PublicObservation.ipSteps seen = [] ∧
@@ -176,16 +178,16 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
     obtain ⟨_, _, _, ⟨_, _, -, -, -, quiet⟩, told, rfl⟩ := saw.of_setting rfl rfl
     exact ⟨_, quiet.then_told told.quiet⟩
   | setAnyIp =>
-    obtain ⟨_, _, _, ⟨-, rfl⟩, told, rfl⟩ := saw.of_setting rfl rfl
+    obtain ⟨_, now, _, _, _, ⟨-, rfl⟩, told, rfl⟩ := saw.of_setting rfl rfl
     obtain ⟨-, link, ip⟩ := told.quiet
     obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) [] _
-    exact ⟨by rw [PublicObservation.linkSteps_append, linkRead, link]; rfl,
+    exact ⟨by rw [PublicObservation.linkSteps_append, linkRead, link]; rfl, _, now,
       by rw [PublicObservation.ipSteps_append, ipRead, ip]; rfl⟩
   | joinGroup4 _ _ _ _ | joinGroup6 _ _ _ _ | leaveGroup4 _ _ _ _ | leaveGroup6 _ _ _ _ =>
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
-    · exact (no _ _ (And.intro rfl rfl)).elim
-    · obtain ⟨_, rfl⟩ := named
-      exact ⟨(configurationSeen_reads _ _).1, (configurationSeen_reads _ _).2.1⟩
+    · exact (no _ _ ⟨⟨_, _, [], []⟩, rfl, rfl, rfl, rfl⟩).elim
+    · obtain ⟨_, asked, answered, _, rfl⟩ := named
+      exact ⟨(configurationSeen_reads _ _).1, _, ⟨asked, answered⟩, (configurationSeen_reads _ _).2.1⟩
   | setReassemblyTimeout _ _ _ _ =>
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
     · exact (no _ _ (And.intro rfl rfl)).elim

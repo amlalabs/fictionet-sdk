@@ -66,16 +66,16 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Unreachable u) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨four, six⟩ := Prod.mk.inj atSt.tables
-  obtain ⟨s', es, q, actual, run, idle, here, table, times⟩ := atSt.routedAt.arrive_unreachable StackDriven.ipMem_laws
+  obtain ⟨s', es, q, actual, run, here, table, -, times⟩ := atSt.routedAt.arrive_unreachable
     ⟨_, rfl, by simpa [liveRoutes4] using four.symm⟩ ⟨_, rfl, by simpa [liveRoutes6] using six.symm⟩ now u
+  replace run := run.mono And.left
   replace actual : (ipTakes im).arrive s now (.Unreachable u) = ok (.Done, s') := actual
   have fitted := SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)
   have redirect := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
   dsimp only [ipHostView, tablesView] at redirect
   let lost : IpNativeRoutedEv :=
     .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) (u.reason matches .NoAnswer)))
-  obtain ⟨quiet, ids, still, outside, unjudged_, noError, below, above, up, down⟩ : (∀ ev ∈ es ++ [lost], IpEvQuiet apart ev) ∧
-      (∀ ev ∈ es ++ [lost], ∀ a b, RoutedIds c₀ a (IpLayerId4.hostIds s.host) ev b (IpLayerId4.hostIds s.host)) ∧
+  obtain ⟨quiet, still, outside, unjudged_, noError, below, above, up, down⟩ : (∀ ev ∈ es ++ [lost], IpEvQuiet apart ev) ∧
       (es ++ [lost]).any (·.touchesHops4) = false ∧ (es ++ [lost]).any StackAccept.insideOnly = false ∧ (es ++ [lost]).all unjudged
           = true ∧ errorTimes4 (es ++ [lost]) = [] ∧
       (es ++ [lost]).flatMap (ipNativeRoutedBelow c₀) =
@@ -84,7 +84,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
       (es ++ [lost]).flatMap (ipNativeRoutedDown c₀) = [] := by
     rcases times with ⟨rfl, -⟩ | ⟨⟨_, _, rfl⟩, -⟩ <;>
       exact ⟨by simp [lost, ipEvQuiet_of_normal],
-        by intro ev member _ _; fin_cases member <;> exact .still rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl,
         by dsimp only [lost]; rcases u with ⟨nh, reason, pkt⟩; cases reason <;> rfl,
         rfl, rfl, rfl⟩
   obtain ⟨now_eq, aged, at_⟩ : s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [lost])) ∧
@@ -106,7 +106,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
       rcases List.mem_append.mp member with aging | last
       · rw [List.mem_singleton.mp aging, timed] at when; cases when; exact clock
       · rw [List.mem_singleton.mp last, untimed] at when; cases when
-  have runs := atSt.runs.append ((CountedRun.still run ids).idle idle)
+  have runs := atSt.runs.append run
   exact atSt.notice_done_quiet htail quiet at_ actual (st' := IpEvolvedState.after { st with q } _ _) { atSt with
     routes4Eq := rfl
     routes6Eq := rfl
@@ -119,14 +119,14 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     noStale4 := Decidable.or_iff_not_imp_left.mpr here.entries4
     clean6 := here.entries6
     redirects := atSt.redirects_after fun _ is => (Option.filter_eq_some_iff.mp (redirect ▸ is)).1
-    hops := atSt.hops_after run still
+    hops := atSt.hops_after run.runs still
     v6_entries := here.stored
     kept := kept_native_routed_append runs atSt.kept below above (up ▸ .nil) (down ▸ .nil)
     now_eq
     reports := atSt.reports.kept (arrive_held actual).groups
     errors := atSt.errors_after fitted.limit4_eq noError
     aged
-    control := atSt.control.after run unjudged_ outside
+    control := atSt.control.after run.runs unjudged_ outside
     passed := atSt.passed.append (by simp [answer]) }
 
 theorem ipNativeUnifiedRel_notice_unreachable

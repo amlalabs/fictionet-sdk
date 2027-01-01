@@ -41,7 +41,7 @@ theorem link_parameters_groups {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem arrive_groups (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (run : (Takes mem).arrive ip now below = ok (taken, next)) : groupsRead next.host = groupsRead ip.host :=
-  (IpEffect.arrive_fit laws run).settled.groupsRead
+  (IpEffect.arrive_fit laws run).1.groupsRead
 
 theorem refused_groups {why} (run : (Takes mem).refused ip now why = ok next) :
     groupsRead next.host = groupsRead ip.host :=

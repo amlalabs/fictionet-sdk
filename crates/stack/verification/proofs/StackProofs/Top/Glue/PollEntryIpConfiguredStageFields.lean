@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import StackProofs.Top.Glue.PollEntryIpConfigReplay
 
 /-! The fields of `Host` and `Ip` that no step of a configuration touches (`IpConfigAuxPreserved`). -/

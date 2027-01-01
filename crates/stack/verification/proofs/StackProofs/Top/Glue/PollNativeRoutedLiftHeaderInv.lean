@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNativeLowerQuietCache
 across the full `68..65535` device MTU range and arbitrary live static routes
 `r4`/`r6` (including `c.gateway4 = 0#u32` and broadcast defaults):
 1. `IpNativeRoutedInv.toEvolvedV6Only` and `IpNativeRoutedHeaderPost`;
-2. `ipNativeRoutedInv_header_v4` and the totality `ipNativeRoutedInv_header_totality`. -/
+2. `ipNativeRoutedInv_header_v4`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -417,22 +417,6 @@ theorem ipNativeRoutedInv_header_v4
                 exact ⟨e, he, UScalar.eq_of_val_eq hval_eq.symm⟩
               · rw [hdg_src] at hs00; omega)
 
-/-- Unconditional totality of `Host.header_for` on `IpNativeRoutedInv` across
-the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`. -/
-theorem ipNativeRoutedInv_header_totality
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
-    ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
-  obtain ⟨_, _, qa, _, hinvA, hqaEq⟩ := hinv.age_step s.host.now.val hinv.agedLe le_rfl
-  have hqa : qa.aged = s.host.now.val := by rw [hqaEq]
-  cases hdst : rq.destination with
-  | V4 da => obtain ⟨o, hp⟩ := ipNativeRoutedInv_header_v4 hinvA hqa hdst; exact ⟨o, hp.header_eq⟩
-  | V6 da =>
-    obtain ⟨o, hrun⟩ := ipNativeEvolvedInv_header_totality hinvA.toEvolvedV6Only rq
-    exact ⟨o, by rw [← header_for_v6_eq_cleared s rq da hdst]; exact hrun⟩
-
 end RoutedLiftHeaderInv
 
 #print axioms IpNativeRoutedInv.toEvolvedV6Only
@@ -440,6 +424,5 @@ end RoutedLiftHeaderInv
 #print axioms filter_v6_route_eq
 #print axioms firstHop_v6_filter_iff
 #print axioms ipNativeRoutedInv_header_v4
-#print axioms ipNativeRoutedInv_header_totality
 
 end StackGlue.Poll

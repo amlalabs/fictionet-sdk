@@ -16,9 +16,9 @@ theorem PublicCall.leaveGroup6_steps {p : PublicProfile} {before : p.State} {mod
     (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran : PublicCall p before
         (before.withIface next)).StepsSaw model := by
   obtain ⟨_, took, rfl⟩ := StackEffect.interface_leave_group6_iff.mp ran
-  have ⟨valid, there⟩ := reached.grouped (call := .leave6 group) took (.leave6 took)
+  have ⟨_, asked, answered, valid, there⟩ := reached.grouped (call := .leave6 group) took (.leave6 took)
     (made := .leaveGroup6 group answer _ ran) rfl rfl rfl
-  exact .setting valid there (And.intro rfl rfl)
+  exact .setting valid there ⟨_, asked, answered, rfl, rfl⟩
 
 #print axioms PublicCall.leaveGroup6_steps
 

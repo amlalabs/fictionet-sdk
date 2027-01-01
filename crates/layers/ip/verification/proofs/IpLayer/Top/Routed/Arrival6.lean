@@ -86,7 +86,7 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
       (by not_sets_host) id rfl (by rw [same]; rintro (taken | no); exacts [.inl (aged taken), by cases no]) nofun
       (q := q) (by rw [same, here.host]; exact step q later)
     rw [same] at moved
-    refine ⟨moved, ?_, owedByRoute_none rfl⟩
+    refine ⟨moved, ?_, .of_no_more le_rfl⟩
     unfold Reasoned6
     rw [← same, routedEv_rule, same, here.host]
     simp only [routedEv_seen]

@@ -52,10 +52,10 @@ variable {before out : stackOn! lm im}
 
 theorem set_any_ip_inTime {on : Bool} (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.set_any_ip lm.mem im.mem before on = ok out) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l [.evolved (.setting (.anyIp on (anyIpReadingOf before)))] h t := by
-  have reached := rel
-  obtain ⟨_, _, _, _, _, _, at_⟩ := reached
-  exact rel.calledInTime ⟨_, _, _, _, _, _, at_.any_ip_step run⟩ (ipNativeRouted_at_untimed rfl t)
+    ∃ reading : IpAnyIpReading, reading.clock = core.cmp.impls.OrdU64.max before.last_now before.ip.host.now ∧
+      IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l [.evolved (.setting (.anyIp on reading))] h t :=
+  have ⟨reading, now, next⟩ := ipNativeUnifiedRel_any_ip rel run
+  ⟨reading, now, rel.calledInTime next (ipNativeRouted_at_untimed rfl t)⟩
 
 theorem set_reassembly_timeout_inTime {timeout : time.Duration} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
@@ -65,33 +65,14 @@ theorem set_reassembly_timeout_inTime {timeout : time.Duration} {answer : Bool}
       (h ++ timeoutCalls (StackEffect.millis timeout) answer) t :=
   rel.calledInTime (ipNativeUnifiedRel_timeout rel run) (ipNativeRouted_at_untimed rfl t)
 
-theorem join_group4_inTime {group : U32} {answer : Bool}
+/-- A group call is one event that misses no deadline. -/
+theorem group_inTime {call : MulticastCall} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.join_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.join4 group) out answer)))] h t :=
-  rel.calledInTime (ipNativeUnifiedRel_group (call := .join4 group) rel run) (ipNativeRouted_at_untimed rfl t)
-
-theorem leave_group4_inTime {group : U32} {answer : Bool}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.leave_group4 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.leave4 group) out answer)))] h t :=
-  rel.calledInTime (ipNativeUnifiedRel_group (call := .leave4 group) rel run) (ipNativeRouted_at_untimed rfl t)
-
-theorem join_group6_inTime {group : U128} {answer : Bool}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.join_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.join6 group) out answer)))] h t :=
-  rel.calledInTime (ipNativeUnifiedRel_group (call := .join6 group) rel run) (ipNativeRouted_at_untimed rfl t)
-
-theorem leave_group6_inTime {group : U128} {answer : Bool}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
-    (run : Stack.leave_group6 lm.mem im.mem before group = ok (answer, out)) (t : Nat) :
-    IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
-      [.evolved (.setting (.group (groupCallOf (.leave6 group) out answer)))] h t :=
-  rel.calledInTime (ipNativeUnifiedRel_group (call := .leave6 group) rel run) (ipNativeRouted_at_untimed rfl t)
+    (run : call.run before = ok (answer, out)) (t : Nat) :
+    ∃ change : IpGroupCall, change.call = call ∧ change.answer = answer ∧
+      IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l [.evolved (.setting (.group change))] h t :=
+  have ⟨change, asked, answered, next⟩ := ipNativeUnifiedRel_group rel run
+  ⟨change, asked, answered, rel.calledInTime next (ipNativeRouted_at_untimed rfl t)⟩
 
 /-- A configuration is on the clock of its call. A refused one is no event. -/
 theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {addrs6 : Array Cidr6 8#usize}
@@ -119,10 +100,7 @@ theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {add
 
 #print axioms set_any_ip_inTime
 #print axioms set_reassembly_timeout_inTime
-#print axioms join_group4_inTime
-#print axioms leave_group4_inTime
-#print axioms join_group6_inTime
-#print axioms leave_group6_inTime
+#print axioms group_inTime
 #print axioms configure_inTime
 
 end StackGlue.Poll

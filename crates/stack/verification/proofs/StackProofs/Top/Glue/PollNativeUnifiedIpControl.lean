@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
+import IpLayer.Top.Settings.Switches
+import IpLayer.Top.Settings.Waits
+import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
@@ -30,36 +32,22 @@ section UnifiedIpCoreOps
 
 variable {im : IpMemory}
 
-/-- `Ip.set_acquiring4` preserves `IpNativeUnifiedRel`. -/
+/-- **`Ip::set_acquiring4`** is one event of the log. -/
 theorem IpNativeUnifiedRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
     ∃ s', Ip.set_acquiring4 (ipMem im) s enabled = ok s' ∧
-      s'.host.six = s.host.six ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s'
         (l ++ [.evolved (.normal (.setAcquiring4 enabled))])
         (h ++ [.above (.call (.acquiring enabled))]) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  let s' : StackDriven.IpState im :=
-    { s with host := { s.host with acquiring4 := if enabled then .OnLink else .No } }
-  have hSet : Ip.set_acquiring4 (ipMem im) s enabled = ok s' := by
-    unfold Ip.set_acquiring4; cases enabled <;> rfl
-  let q' : Whole.State := { st.q with acquiring4 := enabled }
-  have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-    { atSt.inv with
-      pmax := atSt.inv.pmax.frame rfl rfl rfl
-      routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
-      acquiring4 := by cases enabled <;> rfl }
-  have ids := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s'.host)
-    (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])) (.still rfl)
-  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, _, atSt.of_unjudged_suffix (xs := [.above (.call (.acquiring enabled))]) ids
-    (atSt.hops_after ids.runs) hInv' (by same_settled) rfl rfl rfl atSt.v6_entries
-    (by
-      show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero])
-    atSt.aged rfl rfl .nil .nil⟩
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', ran, steps, after⟩ := here.set_acquiring4 enabled
+  have run := steps.mono And.left
+  exact ⟨s', ran, _, _, _, _, _, _, atSt.goes_quietly here counted after run ⟨rfl, rfl, .nil, .nil⟩
+    (atSt.untimed (latest_singleton_none _ _ rfl)) (atSt.control.after run.runs) (atSt.passed.append (by simp))⟩
 
 theorem ipNativeUnifiedRel_pull_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -99,29 +87,17 @@ theorem ipNativeUnifiedRel_pull_spec
     (by simpa [Machines.Calls.pulled] using rel), (fun _ hx => by cases hx),
     (fun hrec => by simpa using hrec), (fun _ hp => by cases hp)⟩
 
-theorem ipNativeUnifiedRel_unblocked_quiet
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    ∃ s', (ipTakes im).LayerInst.unblocked s = ok s' ∧
-      s'.host.six = s.host.six ∧
-      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' l h := by
-  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  exact ⟨_, IpEffect.ip_unblocked_effect (ipMem im) s, rfl,
-    ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry core.num.U64.MAX none }⟩, htail⟩
-
-theorem ipNativeUnifiedRel_unblocked_spec
+/-- The layer below may take what it put off, and nothing goes on the log. -/
+theorem IpNativeUnifiedRel.unblocked
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    ∃ s', (ipTakes im).LayerInst.unblocked s = ok s' ∧
-      s'.host.six = s.host.six ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ⟨_, IpEffect.ip_unblocked_effect (ipMem im) s, rfl,
-    c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry core.num.U64.MAX none }⟩
+    ∃ s', (ipTakes im).LayerInst.unblocked s = ok s' ∧ IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', ran, after⟩ := here.unblocked
+  exact ⟨s', ran, _, _, _, _, _, _, atSt.stays here counted after⟩
 
 /-- IP's wake comes before `t`, or IP finishes its log from `t` on by events that are no call and
 that nothing asks for. -/
@@ -179,21 +155,29 @@ theorem ipNativeUnifiedRel_wake_before_duties
   · exact early
   · exact absurd ⟨ext, fun e inside => ⟨(own e inside).1, own_ e (own e inside).2⟩, from_, done⟩ late
 
-theorem ipNativeUnifiedRel_prepared_deferred
+/-- The layer below made progress, and nothing goes on the log. -/
+theorem IpNativeUnifiedRel.lower_progress
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes im).LayerInst.deferred s now = ok s' ∧
-      s'.host.six = s.host.six ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem im) s now
-  exact ⟨_, [], run, rfl,
-    by rw [List.append_nil]; exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry tick none }⟩,
-    (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    ∃ s', (ipTakes im).LayerInst.lower_progress s = ok s' ∧ IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', ran, after⟩ := here.lower_progress
+  exact ⟨s', ran, _, _, _, _, _, _, atSt.stays here counted after⟩
+
+/-- The layer below tells IP to wait, and nothing goes on the log. -/
+theorem IpNativeUnifiedRel.deferred
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (now : U64) :
+    ∃ s', (ipTakes im).LayerInst.deferred s now = ok s' ∧ IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', ran, after⟩ := here.deferred now
+  exact ⟨s', ran, _, _, _, _, _, _, atSt.stays here counted after⟩
 
 end UnifiedIpCoreOps
 

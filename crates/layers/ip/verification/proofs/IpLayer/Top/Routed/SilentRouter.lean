@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Id4.HostIds
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Routed.Aged
+import IpLayer.Top.Routed.ReasonedRun
 import IpLayer.Top.Routed.Unreachable
 import IpLayer.Top.Routes.PassTried
 import IpLayer.Top.UnreachableRedirect4
@@ -60,6 +61,16 @@ theorem HostGaveUp.idle (gave : HostGaveUp mem rows4 rows6 now hop silent before
     cases Library.ok_inj timed
     exact hostIds_idle (congrArg (·.ident4) passed.host) (by omega)
 
+/-- The places of the IPv6 addresses stay. -/
+theorem HostGaveUp.v6 (gave : HostGaveUp mem rows4 rows6 now hop silent before after) : after.v6 = before.v6 := by
+  cases silent with
+  | false => obtain ⟨_, rfl⟩ := gave; rfl
+  | true =>
+    obtain ⟨_, _, timed, passed⟩ := gave
+    rw [set_now_route_cache_eq] at timed
+    cases Library.ok_inj timed
+    exact congrArg (·.v6) passed.host
+
 /-- A host that forgets what goes through a hop may forget the aged path MTUs before. -/
 private theorem aged_before_lost {hop : fictionet_core.addresses.Address} {q last : Whole.State} {t : Nat}
     {keep4 : Nat → Bool} {keep6 : PathEntry → Bool} (aged : Whole.Aged (hopLost hop q) t keep4 keep6 last) :
@@ -68,7 +79,7 @@ private theorem aged_before_lost {hop : fictionet_core.addresses.Address} {q las
   exact ⟨_, ⟨four, six, rfl⟩, rfl⟩
 
 /-- **IP takes the notice of an unreachable next hop as the rules do.** -/
-theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : MemLaws mem)
+theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st)
     (read4 : ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
       st.routes4 = rows.val.take s.host.routes4_len.val)
     (read6 : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
@@ -78,15 +89,15 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
     ∃ s' es q, let st' := IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
-      Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es ++ [.evolved (.normal lost)]) st' ∧
-      (hostIds s.host).Idle (hostIds s'.host) ∧
-      RoutedAt mem c₀ { h with routes4 := st'.tried4, routes6 := st'.tried6 } s' st' ∧ q.six = st.q.six ∧
+      ReasonedRun c₀ st (hostIds s.host) (es ++ [.evolved (.normal lost)]) st' (hostIds s'.host) ∧
+      RoutedAt mem c₀ { h with routes4 := st'.tried4, routes6 := st'.tried6 } s' st' ∧ q.six = st.q.six ∧ s'.host.v6 = s.host.v6 ∧
       (es = [] ∧ q = st.q ∧ s'.host.now = s.host.now ∨
         (∃ keep4 keep6, es = [.evolved (.normal (.age s'.host.now.val keep4 keep6))]) ∧ q.aged = s'.host.now.val ∧
           s'.host.now.val = max (callNow now).val s.host.now.val) := by
   intro lost
   obtain ⟨s', run, gave, inv⟩ := at_.inv.arrive_unreachable read4 read6 now notice
   have redirect : redirOf s'.host = redirectPast (addrOf notice.next_hop) (redirOf s.host) := by
+    have laws := at_.inv.memLaws
     obtain ⟨view, reads⟩ := IpReads.exists laws s
     obtain ⟨_, reads', same⟩ := arrive_unreachable_redirect4 laws run view reads
     rwa [reads'.redirect4, reads.redirect4] at same
@@ -116,15 +127,16 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
         rw [← at_.routes4, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried4, none_, triedOrder_nil])) _
       entries6 := fun some_ e left => at_.entries6 (fun none_ => some_ (by
         rw [← at_.routes6, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried6, none_, triedOrder_nil])) e (List.mem_filter.mp left).1 }
-  have lose (q : Whole.State) (same : q.owed = st.q.owed) : IpNativeRoutedStep c₀ { st with q } (.evolved (.normal lost))
+  have lose (q : Whole.State) (same : q.owed = st.q.owed) : ReasonedStep c₀ { st with q } (.evolved (.normal lost))
       (IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)) :=
-    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q
+    ⟨⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q
         notice.next_hop (notice.reason matches .NoAnswer) (same ▸ at_.inv.owed.sameWay)),
-      IpEvolvedEv.noEnd4 rfl⟩
+      IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more (List.length_filter_le ..)⟩
   cases heard : notice.reason matches .NoAnswer with
   | false =>
     obtain ⟨clock, stays4, stays6⟩ := gave.answered heard
-    refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q rfl), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩
+    refine ⟨s', [], st.q, run, (CountedRun.one (lose st.q rfl) (.still rfl)).idle gave.idle, ?_, rfl, gave.v6,
+      .inl ⟨rfl, rfl, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard] using
       at' (stays4 ▸ tried4) (stays6 ▸ tried6)
   | true =>
@@ -135,10 +147,10 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
     obtain ⟨q, ages, rfl⟩ := aged_before_lost aged
     obtain ⟨time, six, owed⟩ : q.aged = s'.host.now.val ∧ q.six = st.q.six ∧ q.owed = st.q.owed := by
       obtain ⟨-, -, rfl⟩ := ages; exact ⟨rfl, rfl, rfl⟩
-    refine ⟨s', [.evolved (.normal (.age s'.host.now.val keep4 keep6))], q, run,
-      .snoc (.snoc (log := []) (.nil rfl) ⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩) (lose q owed), gave.idle,
-          ?_,
-      six, .inr ⟨⟨_, _, rfl⟩, time, clock⟩⟩
+    have ages : ReasonedRun c₀ st (hostIds s.host) [.evolved (.normal (.age s'.host.now.val keep4 keep6))] { st with q }
+        (hostIds s.host) :=
+      .one ⟨⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more (by rw [owed])⟩ (.still rfl)
+    refine ⟨s', _, q, run, (ages.snoc (lose q owed) (.still rfl)).idle gave.idle, ?_, six, gave.v6, .inr ⟨⟨_, _, rfl⟩, time, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard, time, ipAddrOf_eq] using left
 
 #print axioms RoutedAt.arrive_unreachable

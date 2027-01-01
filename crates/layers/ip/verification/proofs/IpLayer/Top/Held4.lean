@@ -132,13 +132,6 @@ private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array
   cases Library.ok_inj ran
   rfl
 
-theorem wrap_held4 {request room out}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
-    held4 out.1.host = held4 ip.host := by
-  obtain ⟨after, written⟩ := out
-  obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.wrap_writes ran
-  rfl
-
 theorem want_held4 {request}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :
     held4 ip'.host = held4 ip.host := by

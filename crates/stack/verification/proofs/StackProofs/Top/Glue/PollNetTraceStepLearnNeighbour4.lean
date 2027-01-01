@@ -97,7 +97,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     stack_learn_neighbour4_stage_with_forget stage reached.lower.medium early whole.1 wide
   rw [← model.base.linkClock_stage] at after
   -- IP: the same history, and one call of IP.
-  obtain ⟨ipOut, toldIp', -, ipNext⟩ := ipNativeUnifiedRel_unblocked_spec ip
+  obtain ⟨ipOut, toldIp', ipNext⟩ := ip.unblocked
   obtain rfl : ipOut = next.ip := Library.ok_inj (toldIp'.symm.trans toldIp)
   have calls : IpCallsRan [stackCall .unblocked before.ifaceState.stack next] model.owed.ip next.ip := by
     rw [reached.lower.owed.layer]; exact .one (.unblocked toldIp)

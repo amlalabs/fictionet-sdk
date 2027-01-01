@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
+import IpLayer.Top.Settings.Wants
+import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 
 /-! The actual clock-free header decision on the unified native relation. -/
@@ -27,7 +28,7 @@ theorem ipNativeUnifiedRel_header_totality
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ipNativeRoutedInv_header_totality atSt.inv rq
+  exact atSt.inv.routed.header_answers rq
 
 theorem ipNativeUnifiedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -45,35 +46,17 @@ theorem ipNativeUnifiedRel_header_decision
   obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem im) _ rq hd decision
   exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
 
-theorem ipNativeUnifiedRel_want_quiet
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rq : IpSend U32 Unit)
-    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
-      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel.1
-  obtain ⟨s', es, wanted, reached, atTime, onTime⟩ :=
-    ipNativeUnifiedRel_want_of_header_quiet now rq rel ⟨o, s, decision⟩
-  exact ⟨s', es, wanted, reached, atTime, onTime⟩
-
-theorem ipNativeUnifiedRel_want
+/-- **A transport that could not send asks for a later call**, and nothing goes on the log. -/
+theorem IpNativeUnifiedRel.wants
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rq : IpSend U32 Unit)
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel
-  obtain ⟨s', es, wanted, reached, atTime, onTime⟩ :=
-    ipNativeUnifiedRel_want_of_header now rq rel ⟨o, s, decision⟩
-  exact ⟨s', es, wanted, reached, atTime, onTime⟩
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (now : U64) (rq : IpSend U32 Unit) :
+    ∃ s', (ipTakes im).LayerInst.want s now rq = ok s' ∧ IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', ran, after⟩ := here.want now rq
+  exact ⟨s', ran, _, _, _, _, _, _, atSt.stays here counted after⟩
 
 /-- A native Later decision keeps the sender busy and retains its finite wake
 across every quiet preparation. -/
@@ -101,7 +84,7 @@ theorem ipNativeUnifiedRel_header_later
     (by rwa [sameClock, Machines.callNow_val]) quiet
 
 #print axioms ipNativeUnifiedRel_header_decision
-#print axioms ipNativeUnifiedRel_want
+#print axioms IpNativeUnifiedRel.wants
 #print axioms ipNativeUnifiedRel_header_later
 
 end StackGlue.Poll

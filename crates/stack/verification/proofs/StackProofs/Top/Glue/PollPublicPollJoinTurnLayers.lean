@@ -92,7 +92,7 @@ theorem turnIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpRead
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
   have laws := lawful_still (out := ipOffTurn m.ipLog) (fun rel => rel.1.kept) (fun _ _ => (spec m).lawful_turn T cap)
-    (publicIp_wraps (·.ceiling)) publicIp_refuses m.ipLog m.ipEvents
+    publicIp_wraps publicIp_refuses m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in

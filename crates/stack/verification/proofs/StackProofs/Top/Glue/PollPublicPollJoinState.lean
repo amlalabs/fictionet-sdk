@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollPublicOnClock
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedContinuation
 import StackProofs.Top.Glue.PollLinkDeviceFramesLower
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
-import StackProofs.Top.Glue.PollNativeUnifiedIpExpire
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 
 /-! # One step inside a public poll

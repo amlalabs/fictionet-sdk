@@ -102,6 +102,13 @@ def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv)
       OrderedFirstHopWithStatic (e.seen (hostConfigTaking (st.hostConfig c₀) address)) st.tried4 st.tried6 st.q.paths now
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 
+/-- An event after which no more is owed makes no message owed. -/
+theorem OwedByRoute.of_no_more {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
+    (fewer : st'.q.owed.length ≤ st.q.owed.length) : OwedByRoute c₀ st st' e := fun _ _ _ more same => by
+  rw [same, List.length_append] at fewer
+  obtain rfl : more = [] := List.eq_nil_of_length_eq_zero (by omega)
+  exact nofun
+
 /-- A step of the rules with its reason, whose messages go by their own routes. -/
 def ReasonedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧ Reasoned6 c₀ st e ∧ OwedByRoute c₀ st st' e
