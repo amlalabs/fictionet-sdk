@@ -14,10 +14,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 6062996408219921355
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 8803059885089135359
+WireProofs.Top.Refines 5202584378593660760
 -/
 #guard_msgs in
 #statement_pin NetRefines.new_represents
@@ -30,10 +30,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 15487830011177578515
+WireProofs.Top.Refines 495545701869079272
 -/
 #guard_msgs in
 #statement_pin NetRefines.translated_refines
@@ -46,10 +46,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 12791006713055384708
+WireProofs.Top.Refines 10131858626163430891
 -/
 #guard_msgs in
 #statement_pin NetRefines.delivery_origin
@@ -62,10 +62,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 18186733740671576980
+WireProofs.Top.Refines 10137520450359113755
 -/
 #guard_msgs in
 #statement_pin NetRefines.no_gateway_routes
@@ -78,10 +78,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 11396805523630439207
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 332436073349876827
+WireProofs.Lemmas.Model 17383535259519187239
 WireProofs.Lemmas.Setup 15572504989579884071
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 7176084308395681948
+WireProofs.Top.Refines 8988264778418714899
 -/
 #guard_msgs in
 #statement_pin NetRefines.config_fixed
@@ -94,10 +94,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 13137389925889301852
+WireProofs.Lemmas.Model 3177242781298047208
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 11639310832388849432
+WireProofs.Top.Refines 1943006161327435839
 -/
 #guard_msgs in
 #statement_pin NetRefines.memory_bound
@@ -110,10 +110,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 6319097543243130549
+WireProofs.Top.Refines 8181127917357450498
 -/
 #guard_msgs in
 #statement_pin NetRefines.held_counted
@@ -126,10 +126,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 10802579831092580316
+WireProofs.Top.Refines 2713825866443822803
 -/
 #guard_msgs in
 #statement_pin NetRefines.held_bytes_bound
@@ -143,10 +143,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 4029419887047925071
+WireProofs.Top.Refines 11041151897267034964
 -/
 #guard_msgs in
 #statement_pin NetRefines.trusted_fixed
@@ -160,10 +160,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 11396805523630439207
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 332436073349876827
+WireProofs.Lemmas.Model 17383535259519187239
 WireProofs.Lemmas.Setup 15572504989579884071
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 1366438340027220485
+WireProofs.Top.Refines 9518279358052453070
 -/
 #guard_msgs in
 #statement_pin NetRefines.untrusted_cannot_move_trusted
@@ -177,10 +177,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 7309945213873931857
+WireProofs.Top.Refines 16959181286319665086
 -/
 #guard_msgs in
 #statement_pin NetRefines.realizes
@@ -194,10 +194,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 11856695862472431899
+WireProofs.Top.Refines 16689039504964040340
 -/
 #guard_msgs in
 #statement_pin NetRefines.gateway_reachable
@@ -212,10 +212,10 @@ WireProofs.Lemmas.Header 7220750360252289044
 WireProofs.Lemmas.Heap 1287773297532112487
 WireProofs.Lemmas.Lookup 13233697331357623661
 WireProofs.Lemmas.LookupBuild 13105660248031509756
-WireProofs.Lemmas.Model 11933927643938193073
+WireProofs.Lemmas.Model 8980221594593382397
 WireProofs.Lemmas.Setup 17638057771158868000
 WireProofs.Step.View 1751001790817783204
-WireProofs.Top.Refines 13609786314515258502
+WireProofs.Top.Refines 8977664073068454857
 -/
 #guard_msgs in
 #statement_pin NetRefines.fair_gateway_execution

@@ -306,7 +306,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at htick
     obtain ⟨-, rfl⟩ := htick
     cases hp')
-  (pin := 14095525741601760294)
+  (pin := 6394943459200231771)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_renew_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
@@ -508,7 +508,7 @@ breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.step := @DhcpServerCheck.mutStep)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 5570332628990123213)
+  (pin := 6056348582584318862)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -524,7 +524,7 @@ server `Builder::build_in` returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.step := @DhcpServerTotalCheck.mutStep)
   (refutes := DhcpServerTotalCheck.refutes_backwards)
-  (pin := 7959121422493379677)
+  (pin := 13987975876512819820)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `step` reporting `true` lets go of each offer whose hold
@@ -541,7 +541,7 @@ statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.step := @DhcpServerShouldCheck.keepStep)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 1815368894370501296)
+  (pin := 15964253875170260910)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -562,7 +562,7 @@ statement on the one-call run from the server `Builder::build_in` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 5058977125557233000)
+  (pin := 10553037618685836736)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -580,7 +580,7 @@ one-call run from the server `Builder::build_in` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 3954356069271887485)
+  (pin := 10488605412335323829)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -598,7 +598,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 1057269825807638005)
+  (pin := 44321150692598978)
 
 /-! ## 4b. Every run of the client
 
@@ -643,7 +643,7 @@ that starts again from zero past the last moment of the clock. -/
         (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
         (b' := DhcpClientCheck.sampleBuilder 1#u8) (st := fun i => Nat.casesOn i c fun _ => c') made run
         given allowed))
-  (pin := 13442364536648780783)
+  (pin := 16681628294527765808)
 
 /-! ## Client construction and public calls
 
@@ -697,7 +697,7 @@ DhcpEngine.PublicReturns 779053027821010391
 
 /--
 info: DhcpEngine.ClientCalls 4930830090720451443
-DhcpEngine.PublicReturns 17172491314577679232
+DhcpEngine.PublicReturns 16314047036817383099
 DhcpEngine.Top.Client.Returns 1416390918963133128
 -/
 #guard_msgs in
@@ -725,8 +725,8 @@ is not proved. Six servers that do not keep the time are refused. -/
   DhcpServerClockCheck.copy_refuted
 
 /--
-info: DhcpEngine.Top.Server.Clock 12709142573864630621
-DhcpEngine.Top.Server.Clock.Keeps 1800243186238294392
+info: DhcpEngine.Top.Server.Clock 17574851990509708929
+DhcpEngine.Top.Server.Clock.Keeps 2611518208814285224
 StorageLaws 2801115541096138724
 -/
 #guard_msgs in
@@ -734,23 +734,23 @@ StorageLaws 2801115541096138724
 
 /--
 info: DhcpEngine.Top.Server.Build 16572217031060966475
-DhcpEngine.Top.Server.Clock 6031380379564881478
-DhcpEngine.Top.Server.Clock.Keeps 4134882683562663434
+DhcpEngine.Top.Server.Clock 8871370359722287362
+DhcpEngine.Top.Server.Clock.Keeps 11644203203297653021
 -/
 #guard_msgs in
 #statement_pin DhcpServerClock.allocated_keeps_time
 
 /--
 info: DhcpEngine.Top.Server.Build 16572217031060966475
-DhcpEngine.Top.Server.Clock 14663997265183963976
-DhcpEngine.Top.Server.Clock.Keeps 17297972660405078488
+DhcpEngine.Top.Server.Clock 4606688716456220182
+DhcpEngine.Top.Server.Clock.Keeps 764494988770861065
 -/
 #guard_msgs in
 #statement_pin DhcpServerClock.allocated_reached
 
 /--
-info: DhcpEngine.Top.Server.Clock 17062659490530908069
-DhcpEngine.Top.Server.Clock.Keeps 7650618416010573601
+info: DhcpEngine.Top.Server.Clock 8553779014271903531
+DhcpEngine.Top.Server.Clock.Keeps 3302620341135999325
 StorageLaws 2801115541096138724
 -/
 #guard_msgs in

@@ -7,6 +7,8 @@ import StatementPin
 /--
 info: AddressesRoutes 17492511649517119631
 CallTime 11396238558034782148
+ClockEnd 11621830457777238124
+CoreModels.Duration 17502809680274934601
 CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CryptoSpec.ChaChaPoly 15648748527460147563
@@ -227,11 +229,11 @@ StackProofs.Acceptance.ControlOwed 14673649665820669774
 StackProofs.Acceptance.Datagrams 6567649761992821858
 StackProofs.Acceptance.Inside 15931911984839359108
 StackProofs.Acceptance.LeftOnly 13028534710664566964
-StackProofs.Acceptance.Program 15301463985325998373
-StackProofs.Acceptance.PublicCall 3149980890947514248
-StackProofs.Acceptance.PublicNetStart 153512213110765732
+StackProofs.Acceptance.Program 17461212243645017511
+StackProofs.Acceptance.PublicCall 7469063067690622371
+StackProofs.Acceptance.PublicNetStart 8485535948610656634
 StackProofs.Acceptance.PublicProfile 967010419551552299
-StackProofs.Acceptance.Reads 7389519870146099406
+StackProofs.Acceptance.Reads 8455831351831449632
 StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
@@ -284,7 +286,7 @@ StackProofs.Top.Glue.PollNativeUnifiedIpRel 11582558587522654462
 StackProofs.Top.Glue.PollNetTraceCrossing 5023555301287560587
 StackProofs.Top.Glue.PollNetTraceLeftOnly 9058111299785456834
 StackProofs.Top.Glue.PollNetTraceModel 14675858371552001465
-StackProofs.Top.Glue.PollNetTraceReached 1756728863957771200
+StackProofs.Top.Glue.PollNetTraceReached 6404866519332518325
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StackProofs.Top.Glue.PollNetTraceTcpLeftOnly 116814306602989337
 StackProofs.Top.Glue.PollNetTraceUdpEnds 14173947818268332298
@@ -296,15 +298,13 @@ StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable 7387050499759539
 StackProofs.Top.Glue.PollPublicPollJoinIpBook 12260491326386944436
 StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls 6339731401889500080
 StackProofs.Top.Glue.PollPublicReachedSettingsTags 4605291413307715835
-StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions 15464941662384182340
-StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptionsReach 6605915702996908849
 StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsHost 16321387145444954492
 StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsState 17561172027864603507
 StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable 13869564391706669145
 StackProofs.Top.Glue.PollPublicUdpFacadeHistory 2648625327587407491
 StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancy 626361175319332241
 StackProofs.Top.Glue.PollPublicUdpLifecycleStorage 3128209166867441679
-StackProofs.Top.Glue.PollReturnsTcpTable 8641512525820135737
+StackProofs.Top.Glue.PollReturnsTcpTable 504628484698236494
 StackProofs.Top.Glue.PollStackSizesCopied 1097306989552768483
 StackProofs.Top.Glue.PollTcpFreeUnnamed 3374671038518407174
 StackProofs.Top.Glue.PollTcpHeldFor 8974412348679593765

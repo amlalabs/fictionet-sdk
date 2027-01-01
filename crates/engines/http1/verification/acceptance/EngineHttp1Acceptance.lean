@@ -795,10 +795,11 @@ Http1Engine.Top.RetryReturns 16314666326059702192
 #statement_pin Http1EnginePorts.intake_room_retry_returns
 
 /--
-info: Http1Engine.TimeoutCalls 4421759278186125570
-Http1Engine.TimeoutSpec 2112089233260105253
+info: Http1Engine.TimeoutCalls 6645067415739127880
+Http1Engine.TimeoutSpec 15119326711666945997
 Http1Engine.Top.Timeouts 12601708279802120195
 Http1Properties.Timeouts 8872038110783369733
+Millis 9517390324948697783
 Queue 15578908260622339479
 -/
 #guard_msgs in
@@ -834,7 +835,7 @@ Http1Engine.Top.Returns 9268546135063413579
 /--
 info: Http1Engine.Effect.Core.Result 13951634078428905561
 Http1Engine.Effect.Timeout.Turns 13264423009433355100
-Http1Engine.StepActivity 4314834902776991583
+Http1Engine.StepActivity 8702010049136536267
 Http1Engine.TimeoutCalls 14316927753241839094
 Http1Engine.TimeoutSpec 10100248354018109246
 -/
@@ -855,10 +856,11 @@ Http1Engine.TimeoutSpec 10100248354018109246
 info: Http1Engine.Effect.Core.Result 13951634078428905561
 Http1Engine.Effect.Timeout.Effects 8023109466867784819
 Http1Engine.PublicReturns 9584947041905397658
-Http1Engine.StepEffects 12509592838687630718
-Http1Engine.TimeoutCalls 4421759278186125570
-Http1Engine.TimeoutSpec 9584343610197182531
+Http1Engine.StepEffects 2878991717239426340
+Http1Engine.TimeoutCalls 6645067415739127880
+Http1Engine.TimeoutSpec 9846840281641085927
 Http1Properties.Timeouts 8872038110783369733
+Millis 9517390324948697783
 Queue 15578908260622339479
 -/
 #guard_msgs in
@@ -874,11 +876,12 @@ Http1Engine.TimeoutSpec 3867951531328802753
 #statement_pin Http1EngineRuns.http1_timeout_space
 
 /--
-info: Http1Engine.ClockLimit 10865407876599377332
+info: Http1Engine.ClockLimit 12736106344535525117
 Http1Engine.Effect.Timeout.Limit 2902149043812756961
-Http1Engine.TimeoutCalls 17952013849391989071
+Http1Engine.TimeoutCalls 10020794677072932917
 Http1Engine.TimeoutSpec 6079153677514651643
 Http1Properties.Timeouts 8872038110783369733
+Millis 9517390324948697783
 -/
 #guard_msgs in
 #statement_pin Http1Timeout.http1_clock_limit
@@ -896,9 +899,9 @@ Http1Engine.TimeoutSpec 10100248354018109246
 info: Http1Engine.CommandWait 13691827169742232122
 Http1Engine.Effect.Core.Result 13951634078428905561
 Http1Engine.Effect.Timeout.Origins 15328257571269269748
-Http1Engine.IdleOrigin 8240685820168390697
+Http1Engine.IdleOrigin 17903990962060233719
 Http1Engine.StepActivity 11160420160829944973
-Http1Engine.TimeoutCalls 4885405281489030129
+Http1Engine.TimeoutCalls 3168012050010918699
 Http1Engine.TimeoutSpec 17909509382197700793
 Http1Properties.Timeouts 3521908348513004451
 -/
@@ -908,12 +911,13 @@ Http1Properties.Timeouts 3521908348513004451
 /--
 info: Http1Engine.Effect.Timeout.Stop 10232189815064079731
 Http1Engine.IdleOrigin 401384264156220522
-Http1Engine.IdleStop 12291613187230801283
+Http1Engine.IdleStop 17178312698248104508
 Http1Engine.PublicReturns 9584947041905397658
 Http1Engine.StepEffects 4317436489480381
-Http1Engine.TimeoutCalls 17952013849391989071
-Http1Engine.TimeoutSpec 5250913138414153755
+Http1Engine.TimeoutCalls 10020794677072932917
+Http1Engine.TimeoutSpec 8661256051191353826
 Http1Properties.Timeouts 3521908348513004451
+Millis 9517390324948697783
 Queue 15578908260622339479
 -/
 #guard_msgs in
@@ -938,12 +942,12 @@ Http1Engine.TimeoutSpec 10100248354018109246
 #statement_pin Http1Timeout.http1_never_overruns
 
 /--
-info: Http1Engine.DeliverySpace 15980912041218025765
+info: Http1Engine.DeliverySpace 14818760587577156232
 Http1Engine.Effect.Timeout.Stop 4909540821146810362
 Http1Engine.PublicReturns 9584947041905397658
 Http1Engine.StepEffects 4317436489480381
-Http1Engine.TimeoutCalls 17952013849391989071
-Http1Engine.TimeoutSpec 14333302190359877632
+Http1Engine.TimeoutCalls 10020794677072932917
+Http1Engine.TimeoutSpec 11472078167469858313
 Http1Properties.Timeouts 3521908348513004451
 Queue 15578908260622339479
 -/
@@ -952,10 +956,11 @@ Queue 15578908260622339479
 
 /--
 info: Http1Engine.Effect.Timeout.ErrorSpace 62851555406835204
-Http1Engine.ErrorSpace 335923722047680559
+Http1Engine.ErrorSpace 9841244072471962083
 Http1Engine.PublicReturns 9584947041905397658
 Http1Engine.TimeoutCalls 6197364357338236038
-Http1Engine.TimeoutSpec 15557608140874811070
+Http1Engine.TimeoutSpec 1825285323371800341
+Millis 9517390324948697783
 -/
 #guard_msgs in
 #statement_pin Http1Timeout.http1_error_space
@@ -972,7 +977,7 @@ Http1Engine.TimeoutSpec 17909509382197700793
 /--
 info: Http1Engine.Effect.Core.Result 13951634078428905561
 Http1Engine.Effect.Refusal.Run 10066478288571110327
-Http1Engine.Refusals 9917429790406992826
+Http1Engine.Refusals 1654648358874185508
 Http1Engine.StepActivity 7710251007220292081
 Http1Engine.TimeoutCalls 16284548475517400129
 Http1Engine.TimeoutSpec 10100248354018109246
