@@ -45,6 +45,7 @@ pub mod long;
 #[cfg(feature = "lwip")]
 pub mod lwip;
 pub mod monitor;
+pub mod neighbors;
 pub mod netcases;
 pub mod next_hops;
 pub mod nohangs;

@@ -5,6 +5,7 @@ mod full_send_buffer_busy_poll;
 mod harness;
 mod initial_window;
 mod last_line;
+mod neighbors;
 mod next_hops;
 #[cfg(feature = "packetdrill")]
 mod packetdrill;

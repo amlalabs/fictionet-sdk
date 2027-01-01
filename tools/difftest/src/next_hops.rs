@@ -31,7 +31,7 @@ pub(crate) const A: u8 = 11;
 pub(crate) const B: u8 = 12;
 pub(crate) const C: u8 = 13;
 
-const fn mac(station: u8) -> [u8; 6] {
+pub(crate) const fn mac(station: u8) -> [u8; 6] {
     [2, 0, 0, 0, 0xc, station]
 }
 
@@ -60,23 +60,23 @@ fn octets(address: IpAddr) -> Vec<u8> {
     }
 }
 
-/// An ICMP message of a router, and what may be wrong with it.
+/// An ICMP message of a station, and what may be wrong with it.
 #[derive(Clone)]
-struct Message {
-    /// The router that sends it, by its Ethernet address.
-    by: u8,
-    src: IpAddr,
-    dst: IpAddr,
-    kind: u8,
-    code: u8,
-    rest: u32,
-    data: Vec<u8>,
-    hop_limit: u8,
-    is_checksum_right: bool,
+pub(crate) struct Message {
+    /// The station that sends it, by its Ethernet address.
+    pub(crate) by: u8,
+    pub(crate) src: IpAddr,
+    pub(crate) dst: IpAddr,
+    pub(crate) kind: u8,
+    pub(crate) code: u8,
+    pub(crate) rest: u32,
+    pub(crate) data: Vec<u8>,
+    pub(crate) hop_limit: u8,
+    pub(crate) is_checksum_right: bool,
 }
 
 impl Message {
-    fn frame(&self) -> Vec<u8> {
+    pub(crate) fn frame(&self) -> Vec<u8> {
         let (v6, kind) = (self.src.is_ipv6(), (self.kind, self.code));
         let mut m = frames::icmp(self.src, self.dst, kind, self.rest, &self.data);
         if !self.is_checksum_right {
@@ -88,7 +88,8 @@ impl Message {
         if v6 {
             packet[7] = self.hop_limit;
             if self.dst.is_multicast() {
-                to = [0x33, 0x33, 0, 0, 0, 1];
+                // RFC 2464 section 7.
+                to = [0x33, 0x33, packet[36], packet[37], packet[38], packet[39]];
             }
         }
         frames::ethernet(mac(self.by), to, &packet)
@@ -157,21 +158,25 @@ fn no_router(by: u8) -> Message {
     }
 }
 
-/// One thing that makes an `ICMPv6` message invalid (RFC 4861 6.1.2, 8.1).
-type Fault = (&'static str, fn(&mut Message));
+/// One thing that makes an `ICMPv6` message invalid (RFC 4861 6.1.2, 7.1.1,
+/// 7.1.2, 8.1).
+pub(crate) type Fault = (&'static str, fn(&mut Message));
 
-const FAULTS: &[Fault] = &[
+/// What makes each message of Neighbor Discovery invalid.
+pub(crate) const FAULTS: &[Fault] = &[
     ("a hop limit of 254", |m| m.hop_limit = 254),
     ("a wrong checksum", |m| m.is_checksum_right = false),
     ("code 1", |m| m.code = 1),
-    ("a source that is not link-local", |m| {
-        m.src = far(true, 200);
-    }),
     ("an option of length 0", |m| {
         m.data.extend([253, 0, 0, 0, 0, 0, 0, 0]);
     }),
     ("its last octets missing", |m| m.data.truncate(4)),
 ];
+
+/// What also makes a router's message invalid.
+const FAR_SOURCE: &[Fault] = &[("a source that is not link-local", |m| {
+    m.src = far(true, 200);
+})];
 
 /// The router a datagram went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -416,7 +421,9 @@ fn advertisement_v6(w: &mut Walk<'_>) {
     use {Hop::Nowhere, Hop::Station, Word::Linux, Word::Must};
     let good = advertisement(A, 1800, 0);
     w.goes(1, "the start", &[Nowhere], Linux, "RFC 4861 6.3.4");
-    w.ignores(1, &good, FAULTS, Nowhere, VALID_ADVERTISEMENT);
+    for faults in [FAULTS, FAR_SOURCE] {
+        w.ignores(1, &good, faults, Nowhere, VALID_ADVERTISEMENT);
+    }
     let mut new = good;
     // A reserved flag and an option of no known type.
     new.rest |= 1 << 16;
@@ -493,14 +500,15 @@ fn redirect_v6(w: &mut Walk<'_>) {
     w.tell(&advertisement(A, 1800, 0));
     w.goes(1, "the start", &[Station(A)], Linux, "RFC 4861 6.3.4");
     let good = redirect(A, near(true, B), B, &w.reply);
-    w.ignores(1, &good, FAULTS, Station(A), VALID_REDIRECT);
     let more: &[Fault] = &[
         ("another router as its source", |m| m.src = near(true, C)),
         ("a target that is neither link-local nor its host", |m| {
             m.data[..16].copy_from_slice(&octets(far(true, 99)));
         }),
     ];
-    w.ignores(1, &good, more, Station(A), VALID_REDIRECT);
+    for faults in [FAULTS, FAR_SOURCE, more] {
+        w.ignores(1, &good, faults, Station(A), VALID_REDIRECT);
+    }
     w.tell(&good);
     let rule = "RFC 4861 8.3";
     w.goes(1, "a Redirect to 12", &[Station(B)], Should, rule);
