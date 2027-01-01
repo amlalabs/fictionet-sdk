@@ -87,7 +87,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2026-12-31 with that of commit `a0de38fb8a6`.
+and instructions on 2026-12-31 with that of commit `fb41240f4d5`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -95,10 +95,10 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 241,849 | 206,581 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 416,657 | 348,949 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 241,831 | 206,499 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 510,714 | 368,042 | 90,078 | 76,848 |
+| Flash | 241,877 | 206,601 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 416,693 | 348,985 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 241,855 | 206,531 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 510,746 | 368,074 | 90,078 | 76,848 |
 | RAM the stack keeps | 67,592 | 67,592 | 18,312 | 13,764 |
 | Call stack of a poll | 3,892 | 3,108 | 4,724 | 532 |
 | Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
@@ -108,7 +108,7 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 199,349 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 199,373 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
@@ -122,7 +122,7 @@ the machine does not change it: the median of 1,001 transfers with different see
 |---|---|---|---|
 | Instructions, 64 bytes over TCP | 4,698 | 5,284 | 4,196 |
 | Instructions, 64 bytes over TCP on Ethernet | 4,998 | 5,630 | 4,638 |
-| Instructions, 1,460 bytes over TCP | 6,183 | 7,137 | 6,123 |
+| Instructions, 1,460 bytes over TCP | 6,181 | 7,137 | 6,123 |
 | Instructions, 64 bytes over UDP | 2,214 | 2,230 | 1,770 |
 | Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 70.5 |
 | Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.9 |
