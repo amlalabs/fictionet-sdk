@@ -378,6 +378,28 @@
   follow it here.
 - **Goes away** No.
 
+## An address on the link is reached directly, whatever routes there are
+
+- **Does** A destination on the host's own network goes straight to it, also
+  when a route the program gave has a longer prefix that covers it. With
+  10.0.0.2/24 and a route to 10.0.0.128/25, a datagram to 10.0.0.177 does not
+  go to the router. IPv6 does the same. Linux sends both to the router: the
+  net of an address is one route among the others there, and the longest
+  prefix counts.
+- **RFC 1122 section 3.3.1.1** "To decide if the destination is on a
+  connected network, the following algorithm MUST be used: ... (b) If the IP
+  destination address bits extracted by the address mask match the IP
+  source address bits extracted by the same mask, then the destination is
+  on the corresponding connected network, and the datagram is to be
+  transmitted directly to the destination host."
+- **RFC 4861 section 5.2** "If the destination is on-link, the next-hop
+  address is the same as the packet's destination address. Otherwise, the
+  sender selects a router from the Default Router List".
+- **Kind** Departs from Linux, as the RFCs ask.
+- **Why** The algorithm of RFC 1122 section 3.3.1.1 is a MUST. The cases
+  `route-prefix` and `route-prefix-v6` of `tools/difftest` show both hosts.
+- **Goes away** No.
+
 ## An IPv4 address of the host is reached directly from any source
 
 - **Does** An IPv4 address the host holds is its own first hop, whichever of
