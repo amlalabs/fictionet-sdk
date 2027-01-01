@@ -84,8 +84,12 @@ const CASES: &[Case] = &[
     case("icmp-echo-v6", true, Ask::Echo(56)),
     case("icmp-echo-over-link", false, Ask::Echo(3000)),
     case("icmp-echo-over-link-v6", true, Ask::Echo(3000)),
-    // No RFC sentence names a fragment of a fragment. Fictionet answers, and
-    // Linux drops it: only Fictionet is held to an answer.
+    // RFC 8200 section 4.1: "IPv6 nodes must accept and attempt to process
+    // extension headers in any order and occurring any number of times in the
+    // same packet", a Fragment header behind another one too. Linux drops it, as
+    // RFC 8504 section 5.3 lets it: "a host may place limits on the number and
+    // sizes of extension headers and options it is willing to process". So only
+    // Fictionet is held to an answer.
     case("icmp-echo-nested-v6", true, Ask::NestedEcho(3000)),
     Case {
         path: Some((1000, About::Datagram)),
