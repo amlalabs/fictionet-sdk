@@ -90,7 +90,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2027-01-01 with that of commit `751933f7f3f`.
+and instructions on 2027-01-01 with that of commit `5eccd3aa582`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -98,9 +98,9 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 241,909 | 206,625 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 416,709 | 348,997 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 241,867 | 206,551 | 51,647 | 38,352 |
+| Flash | 241,901 | 206,617 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 416,705 | 349,009 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 241,875 | 206,547 | 51,647 | 38,352 |
 | Code and constants, x86-64, `opt-level = 3` | 510,762 | 368,090 | 90,078 | 76,848 |
 | RAM the stack keeps | 67,592 | 67,592 | 18,312 | 13,764 |
 | Call stack of a poll | 3,892 | 3,108 | 4,724 | 532 |
