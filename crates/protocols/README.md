@@ -7,6 +7,8 @@ Use the mail crates directly. The other protocols are available through
 
 The rules live in [`rfc/`](../../rfc/). Crates with a Lean translation and
 proofs keep them in `verification/`.
+The mail rules (`rfc/message`, `rfc/sasl`, `rfc/smtp`, `rfc/imap`, `rfc/pop3`)
+are written from the RFCs; no proof uses them yet, and they have not been reviewed.
 
 | Folder | What it reads and writes |
 |---|---|

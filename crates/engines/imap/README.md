@@ -1,6 +1,6 @@
 # IMAP
 
-The IMAP engine has no Lean proof yet.
+The IMAP engine has no Lean proof yet. Its rules in [`rfc/imap/`](../../../rfc/imap/) are written from the RFCs; no proof uses them yet, and they have not been reviewed.
 
 `fictionet-engine-imap` owns one connection. It re-exports the wire crate
 as `proto`, the message reader as `message` and the authentication crate as

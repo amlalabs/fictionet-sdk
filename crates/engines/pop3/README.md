@@ -1,6 +1,6 @@
 # POP3
 
-The POP3 engine has no Lean proof yet.
+The POP3 engine has no Lean proof yet. Its rules in [`rfc/pop3/`](../../../rfc/pop3/) are written from the RFCs; no proof uses them yet, and they have not been reviewed.
 
 `fictionet-engine-pop3` provides one client or server. It re-exports
 `fictionet-proto-pop3` as `proto` and the shared authentication crate as

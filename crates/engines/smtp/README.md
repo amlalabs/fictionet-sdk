@@ -1,6 +1,6 @@
 # SMTP, submission and local delivery
 
-The SMTP engine, including submission and LMTP, has no Lean proof yet.
+The SMTP engine, including submission and LMTP, has no Lean proof yet. Its rules in [`rfc/smtp/`](../../../rfc/smtp/) are written from the RFCs; no proof uses them yet, and they have not been reviewed.
 
 Call `Smtp::new(now, role, config)` for each connection. The caller supplies
 a monotone `Time` in microseconds. Cloning copies the complete
