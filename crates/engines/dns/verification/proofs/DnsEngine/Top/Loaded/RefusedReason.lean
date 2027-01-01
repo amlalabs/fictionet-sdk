@@ -51,7 +51,7 @@ theorem record_reason (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given 
     have := fits.forRows
     have := rows_fit tables
     rw [room.records] at full
-    have : recordRows record = rowsOf (typeOf record.data) := rfl
+    have : recordRows record = rowsOfKind (typeOf record.data) := rfl
     simp only [List.map_append, List.sum_append, List.map_singleton, List.sum_singleton] at *
     omega
   | octets full =>

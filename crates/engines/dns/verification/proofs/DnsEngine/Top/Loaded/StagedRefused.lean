@@ -17,7 +17,7 @@ namespace DnsLoaded
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
 /-- The rows that a record of this TYPE may take. -/
-def rowsOf (kind : U16) : Nat := if kind = 2#u16 then 2 else 1
+def rowsOfKind (kind : U16) : Nat := if kind = 2#u16 then 2 else 1
 
 /-- Why the server `s` refuses a record for the zone `zone`. -/
 inductive Refused (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (zone : Nat) (n : Dns.Name) (kind : U16) (ttl : U32)
@@ -27,7 +27,7 @@ inductive Refused (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
   | fault {r : Dns.RR} {why : responder.Refusal} (inUse : zone < (zoneRows MI s).length) (is : Stands (clOf MI s zone) n kind ttl data r)
       (fault : StoreFault MI s zone r why) : Refused MI s zone n kind ttl data why
   | rows (full : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length <
-      s.records_len.val + rowsOf kind) :
+      s.records_len.val + rowsOfKind kind) :
       Refused MI s zone n kind ttl data .NoRoom
   | octets (full : (octetsOf MI s).length < s.octets_len.val + (n.flat.length + data.length)) : Refused MI s zone n kind ttl data .NoRoom
 
@@ -60,10 +60,10 @@ theorem add_staged_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : St
   | @noRoom _ pair _ _ checked _ need view full =>
     obtain ⟨held, _, partner, _, _⟩ := checked
     have out := cut_partner_ok MI hlaw good zone (count ▸ inUse held) x kind n valid wire pair partner
-    have most : (DnsEffect.Responder.Store.AddRecord.room pair).val ≤ rowsOf kind := by
+    have most : (DnsEffect.Responder.Store.AddRecord.room pair).val ≤ rowsOfKind kind := by
       cases pair with
-      | none => unfold rowsOf; split <;> simp [DnsEffect.Responder.Store.AddRecord.room]
-      | some => rw [rowsOf, out.kind_ns, DnsEffect.Responder.Store.NS_eq]; simp [DnsEffect.Responder.Store.AddRecord.room]
+      | none => unfold rowsOfKind; split <;> simp [DnsEffect.Responder.Store.AddRecord.room]
+      | some => rw [rowsOfKind, out.kind_ns, DnsEffect.Responder.Store.NS_eq]; simp [DnsEffect.Responder.Store.AddRecord.room]
     refine .rows ?_
     rw [listOf_ok _ _ _ view]
     have := add_val need

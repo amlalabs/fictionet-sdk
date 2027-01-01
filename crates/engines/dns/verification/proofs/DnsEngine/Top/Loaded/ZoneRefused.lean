@@ -97,7 +97,7 @@ theorem made_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGoo
             notSoa := by rw [NS_val]; decide
             short := by simp [wireOf, dataOctets, DnsEffect.Names.nameBytes_val]
             ttl := is.serverTtl }
-  | rows full => have := made.spare; simp [rowsOf, DnsEffect.Responder.Store.NS_eq] at full; omega
+  | rows full => have := made.spare; simp [rowsOfKind, DnsEffect.Responder.Store.NS_eq] at full; omega
   | octets full =>
     have mark := made.octets_len
     rw [made.room.octets] at full
