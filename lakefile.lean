@@ -332,6 +332,13 @@ input_file engineDhcpAcceptancePins where
 @[default_target] lean_lib FictionetEngineDnsCounted where
   srcDir := "crates/engines/dns/verification/counted"
 
+-- The work bounds over the DNS engine's counted twins.
+@[default_target] lean_lib engineDnsWork where
+  srcDir := "crates/engines/dns/verification/work"
+  roots := #[`DnsWork]
+  globs := #[.andSubmodules `DnsWork]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib engineDns where
   srcDir := "crates/engines/dns/verification/proofs"
   roots := #[`DnsEngine]
