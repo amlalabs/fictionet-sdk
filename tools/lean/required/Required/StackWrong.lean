@@ -6,6 +6,18 @@ import StackProofs.Acceptance.WrongAckInside
 import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.ProbeWrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
+import StackProofs.Acceptance.Met.Answered
+import StackProofs.Acceptance.Met.Control
+import StackProofs.Acceptance.Met.DatagramSizes
+import StackProofs.Acceptance.Met.FirstHop
+import StackProofs.Acceptance.Met.Kept
+import StackProofs.Acceptance.Met.Opening
+import StackProofs.Acceptance.Met.Read
+import StackProofs.Acceptance.Met.Resets
+import StackProofs.Acceptance.Met.Router6
+import StackProofs.Acceptance.Met.Sends
+import StackProofs.Acceptance.Met.Tcp
+import StackProofs.Acceptance.Met.Unsent
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairWrong
 import StackProofs.Acceptance.WrongRefusedListener
@@ -200,6 +212,19 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.crossedUnanswered_refuted
   StackAccept.neverNamesATime_refuted
   StackAccept.text_waits
+  StackAccept.stalled_stands
+  StackAccept.lost_stands
+  StackAccept.held_stands
+  StackAccept.keeps_stands
+  StackAccept.probePutOff_stands
+  StackAccept.expiresAgain_stands
+  StackAccept.outlives_stands
+  StackAccept.putOff_stands
+  StackAccept.putsOff_stands
+  StackAccept.crossed_stands
+  StackAccept.backedOff_stands
+  StackAccept.silent_stands
+  StackAccept.expired_stands
   StackAccept.untold_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
