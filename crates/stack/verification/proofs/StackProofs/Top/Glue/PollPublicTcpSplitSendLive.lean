@@ -1,12 +1,8 @@
-import StackProofs.Top.Glue.PollPublicTcpSplitSendReach
+import StackProofs.Top.Glue.PollPublicTcpSplitSendState
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 
-/-! # The public state after either half of a split send
-
-A refused `send_room` leaves the joined layers where they were. A lent room is a
-write of the caller's octets. A `send_written` that
-reaches the layer is one SEND of the octets that lie past the held ones then. -/
+/-! # What either half of a split send leaves of the public state as it was -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open _root_.Ip.Calls (IpMemory)
@@ -112,32 +108,5 @@ theorem NativeTcpSplitSend.keeps
         fun handle => written.row_of tag handle⟩
   exact ⟨rest, by rw [rest], by rw [rest], by rw [rest], by rw [frame], by rw [frame], by rw [frame],
     by rw [frame], by rw [frame], by rw [frame], by rw [frame], naming.2, naming.1⟩
-
-/-- The joined call that a split send made. `kept`: none. `filled`: the caller's octets
-written in the room lent, and no SEND. `sent`: one SEND, which the layer answered; when
-it took the octets, the ones recorded are those that lay in the buffer. -/
-inductive TcpSplitSendReached (laws : TcpStorageLaws TcpMem) (deviceMtu : U32) (before after : State)
-    (joined final : Layers) : Prop where
-  | kept (same : final = joined)
-      (host : RowsAgree TcpRows after.sockets.tcp.host.rows before.sockets.tcp.host.rows)
-  | filled {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry}
-      {connection : fictionet_interface_streams.tcp.TcpName} {first second written : Slice U8}
-      {back : Option (Slice U8 × Slice U8) → Tcp TM B G C O}
-      (selected : TcpEntryAt tcp before.sockets.tcp handle slot entry)
-      (named : TcpSendNamed tcp before.sockets.tcp slot entry connection)
-      (length : written.length = first.length)
-      (lent : stream.Tcp.send_room TcpMem joined.upper.first connection = ok (some (first, second), back))
-      (reached : final = { joined with upper := { joined.upper with first := back (some (written, second)) } })
-  | sent {handle : sockets.TcpHandle} {slot count : Usize} {entry : sockets.TcpEntry}
-      {connection : fictionet_interface_streams.tcp.TcpName} {octets : Slice U8}
-      {said : fictionet_interface_streams.tcp.TcpHostAnswer}
-      (selected : TcpEntryAt tcp before.sockets.tcp handle slot entry)
-      (named : TcpSendNamed tcp before.sockets.tcp slot entry connection)
-      (length : octets.length = count.val)
-      (taken : said = .Taken → ∃ conn, (TcpRows).row before.sockets.tcp.host.rows slot = ok (some conn) ∧
-        octets.val = tcpTail (bufLaw laws) conn.send_buffer count.val)
-      (ran : (tcpHostApiWithSettleOn TcpMem (fun _ => none) deviceMtu).call joined.upper.first before.sockets.tcp.now
-        (.inl (.SendWritten connection count false, octets)) = ok (.inl (said, []), final.upper.first))
-      (reached : final = { joined with upper := { joined.upper with first := final.upper.first } })
 
 end StackGlue.Poll

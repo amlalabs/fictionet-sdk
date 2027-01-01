@@ -3,13 +3,8 @@ import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
 import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
-import TcpLayer.Top.Join.RowsHeldRel
 
-/-! # TCP in-place send-room refusals, uncommitted writes, and invalid commits
-
-Covers every refusal and invalid-commit path of `TcpSockets.send_room` and
-`TcpSockets.send_written` on the actual returned socket state, keeping
-`public_tcp_send_inplace_preserves_live` unchanged. -/
+/-! # A refused `send_room` leaves every row as it reads -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
@@ -17,8 +12,6 @@ open UdpLayerTop (UdpPullHistoryItem)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn OpenResolutionRelWithSettle)
 open TcpLayerTopInv (TcpStorageLaws RingWf bufLaw)
 open TcpLayerTopDataRing (free_runs_write_spec)
-open TcpLayerTopDataSendRoom (send_room_write_spec)
-open TcpLayerTopFrameSendHeld (RowsHeld tcpTopRel_of_rowsHeld recordsInv_of_rowsHeld)
 open TcpProtoSpec.HostCalls (writtenOver)
 
 set_option autoImplicit false
@@ -164,82 +157,6 @@ theorem tcp_send_room_refused_rows_agree
             cases o1 <;> cases (Library.ok_pair_inj hRoom).1
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRoom; exact ⟨rfl, Machines.Storage.RowsAgree.refl TcpRows ts.host.rows⟩
 
-/-- Uncommitted `TcpSockets.send_room` (`.Ok first` followed by an arbitrary
-free-room write `writtenOver first payload.val` with `payload.val.length ≤ first.val.length`)
-preserves `RowsHeld` (hence `OpenResolutionRelWithSettle` at the exact same
-log and history), and when `payload.val = []` preserves `RowsAgree`. -/
-theorem public_tcp_send_room_uncommitted_rowsHeld
-    (laws : TcpStorageLaws TcpMem)
-    (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
-    {ts : TcpSocks} {h : sockets.TcpHandle} {first payload : Slice U8}
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks}
-    (hwf : ∀ at_ row, layer.Rows.row TcpRows ts.host.rows at_ = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer)
-    (hFits : payload.val.length ≤ first.val.length)
-    (hRoom : sockets.tcp_data.TcpSockets.send_room tcp ts h = ok (.Ok first, back)) :
-    let tsMid := back (.Ok (writtenOver first payload.val))
-    tsMid.host = { ts.host with rows := tsMid.host.rows } ∧
-    tsMid.host.too_big = ts.host.too_big ∧
-    RowsHeld TcpMem laws ts.host tsMid.host.rows ∧
-    (payload.val = [] → RowsAgree TcpRows tsMid.host.rows ts.host.rows) := by
-  unfold sockets.tcp_data.TcpSockets.send_room at hRoom
-  obtain ⟨r, _, hRoom⟩ := Library.bind_ok_inv hRoom
-  cases r with
-  | Err _ => cases (Library.ok_pair_inj hRoom).1
-  | Ok at_ =>
-    obtain ⟨r1, _, hRoom⟩ := Library.bind_ok_inv hRoom
-    cases r1 with
-    | Err _ => cases (Library.ok_pair_inj hRoom).1
-    | Ok nm =>
-      obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
-      split at hRoom
-      · obtain ⟨⟨o, srBack⟩, hSr, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
-        cases o with
-        | none => cases (Library.ok_pair_inj hRoom).1
-        | some p =>
-          obtain ⟨first0, second0⟩ := p
-          obtain ⟨_, _, hRoom⟩ := Library.bind_ok_inv hRoom
-          split at hRoom
-          · cases (Library.ok_pair_inj hRoom).1
-          · obtain ⟨⟨_, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
-            obtain ⟨⟨o1, _⟩, _, hRoom⟩ := Library.bind_ok_inv hRoom; simp only [Std.uncurry_apply_pair] at hRoom
-            have hRoomFin : first0 = first ∧
-                (back (.Ok (writtenOver first payload.val))).host =
-                  srBack (some (writtenOver first payload.val, second0)) := by
-              cases o1 <;>
-              · obtain ⟨hFirstEq, hBackEq⟩ := Library.ok_pair_inj hRoom
-                have hF : first0 = first := core.result.Result.Ok.inj hFirstEq
-                subst hF; subst hBackEq
-                exact ⟨rfl, rfl⟩
-            obtain ⟨hF, hHostBack⟩ := hRoomFin
-            subst hF
-            obtain ⟨oW, backW, hSrW, rows₁, hRwEq, hHeld, _⟩ :=
-              send_room_write_spec TcpMem laws ts.host nm payload (hwf nm.row)
-            obtain ⟨hOEq, hBkEq⟩ := Library.ok_pair_inj (hSr.symm.trans hSrW)
-            subst hOEq hBkEq
-            have hDrop : payload.val.drop first0.val.length = [] := List.drop_eq_nil_of_le hFits
-            have hSecSame : writtenOver second0 (payload.val.drop first0.val.length) = second0 := by
-              rw [hDrop]; apply Slice.ext; simp [writtenOver]
-            have hHostEq : srBack (some (writtenOver first0 payload.val, second0)) =
-                { ts.host with rows := rows₁ } := by
-              have h1 := hRwEq
-              dsimp only [TcpLayerTopDataSendRoom.roomWritten] at h1
-              rw [hSecSame] at h1
-              exact h1
-            have hHostFinal : (back (.Ok (writtenOver first0 payload.val))).host =
-                { ts.host with rows := rows₁ } := hHostBack.trans hHostEq
-            refine ⟨by rw [hHostFinal], by rw [hHostFinal], by rw [hHostFinal]; exact hHeld, ?_⟩
-            intro hNil
-            have hFirstSame : writtenOver first0 payload.val = first0 := by
-              rw [hNil]; apply Slice.ext; simp [writtenOver]
-            rw [hHostBack, hFirstSame]
-            exact (stream_send_room_unchanged_rows_agree laws inj (hwf nm.row) hSr).2
-      · cases (Library.ok_pair_inj hRoom).1
-
 end TcpSendInPlaceRefusals
-
-#print axioms stream_send_room_unchanged_rows_agree
-#print axioms tcp_send_room_refused_rows_agree
-#print axioms public_tcp_send_room_uncommitted_rowsHeld
 
 end StackGlue.Poll
