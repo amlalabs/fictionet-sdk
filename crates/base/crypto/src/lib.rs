@@ -1,12 +1,12 @@
 //! Cryptography for Fictionet's protocols.
 //!
-//! Implementations of [`fictionet_crypto_traits`] over published crates
-//! (`sha2`, `aes-gcm`, `p256`, `x25519-dalek`, `libcrux-ml-kem` and others),
-//! and the TLS 1.2 and QUIC key schedules built on `fictionet-kdf`.
+//! Implementations of [`fictionet_crypto_traits`] over `fictionet-kdf`'s
+//! proved hashes and published crates (`aes-gcm`, `p256`, `x25519-dalek`,
+//! `libcrux-ml-kem` and others), and the TLS 1.2 and QUIC key schedules
+//! built on `fictionet-kdf`.
 #![no_std]
 
 mod aead;
-mod hash;
 mod kx;
 mod provider;
 pub mod quic;
@@ -17,7 +17,7 @@ pub use aead::{Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, HeaderProtection};
 pub use fictionet_crypto_traits::{
     Aead, CryptoProvider, Error, KeyExchange, Random, SignatureVerifier,
 };
-pub use hash::{Sha256, Sha384};
+pub use fictionet_kdf::{Sha256, Sha384, Sha512};
 pub use kx::{P256, P384, X25519, X25519MlKem768};
 pub use provider::RustCrypto;
 pub use sign::{

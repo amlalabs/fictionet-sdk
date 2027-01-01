@@ -999,7 +999,6 @@ dependencies = [
  "p384",
  "ring",
  "rsa",
- "sha2 0.11.1",
  "x25519-dalek",
 ]
 
@@ -1257,9 +1256,6 @@ dependencies = [
 [[package]]
 name = "fictionet-kdf"
 version = "0.1.0"
-dependencies = [
- "sha2 0.11.1",
-]
 
 [[package]]
 name = "fictionet-layer-ip"

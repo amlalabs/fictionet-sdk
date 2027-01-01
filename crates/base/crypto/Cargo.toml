@@ -16,7 +16,6 @@ aes-gcm = { version = "0.11.1", default-features = false, features = ["aes"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false }
 aes = { version = "0.9", default-features = false }
 chacha20 = { version = "0.10.2", default-features = false }
-sha2 = { version = "0.11.1", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"] }
 x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets"] }

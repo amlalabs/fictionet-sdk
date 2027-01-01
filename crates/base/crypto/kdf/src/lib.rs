@@ -10,9 +10,13 @@
 //! parameter: nothing here calls a hash library.
 
 mod sha1;
+mod sha256;
+mod sha512;
 pub mod tls13;
 
 pub use sha1::{Sha1, Sha1State};
+pub use sha256::{Sha256, Sha256State};
+pub use sha512::{Sha384, Sha384State, Sha512, Sha512State};
 
 /// A hash function H fed in pieces (RFC 2104 section 2).
 ///
