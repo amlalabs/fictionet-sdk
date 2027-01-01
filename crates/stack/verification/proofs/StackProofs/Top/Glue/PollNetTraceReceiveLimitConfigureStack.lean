@@ -23,6 +23,11 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
+/-- The stack with no receive limit. The Link relation is of the link as it reads a frame
+within the limit; a longer one never reaches its decoder. -/
+abbrev unlimitedStack (s : stackOn! lm im) : stackOn! lm im :=
+  { s with link := LinkLayerTop.limited core.num.Usize.MAX s.link }
+
 def unboundedStack (stack : stackOn! lm im) : stackOn! lm im :=
   { stack with link := LinkLayerTop.limited core.num.Usize.MAX stack.link }
 

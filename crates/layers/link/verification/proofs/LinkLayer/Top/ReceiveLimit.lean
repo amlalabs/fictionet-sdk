@@ -2,6 +2,7 @@ import LinkLayer.Effect.Learn
 import LinkLayer.Effect.ReceiveLimit.Merge
 import LinkLayer.Effect.ReceiveLimitRead
 import LinkLayer.Effect.SetReceiveLimit
+import LinkLayer.Top.Limited
 
 /-! # Link's receive limit: a new link's, what a read answers, what the setter does, and that a taught pair does not
 depend on it, for the stack -/
@@ -18,10 +19,6 @@ variable {M A N O N6 R6 D6 Ow OU : Type}
 theorem receive_limit_eq (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU) :
     Link.impl.receive_limit mem s = ok s.receive_limit :=
   LinkEffect.receive_limit_eq mem s
-
-/-- The link that `Link::set_receive_limit` leaves. -/
-@[irreducible] def limited (limit : Usize) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
-  { s with receive_limit := limit }
 
 /-- The setter always answers. -/
 theorem set_receive_limit_eq (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
