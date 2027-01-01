@@ -137,44 +137,47 @@ variable {p : PublicProfile}
 def withSockets (n : NetOf p) (sockets : p.Sockets) : NetOf p := { n with sockets }
 
 open Classical in
-/-- A TCP socket is a row the stack adds with `buffers` and gives `options`. `opening` is the call that opens it. With no
-row the answer is `full`; buffers that no socket can have, for which no row is asked, and options the stack refuses are
-`noOption`. When it or `opening` refuses, the row is given up again; what that answers the program is not told. -/
-noncomputable def onNewTcp {S E : Type} (full noOption : E) (n : NetOf p) (buffers : TcpBuffers) (options : TcpOptions)
-    (opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)) : Result (SocketAnswer S E × NetOf p) :=
-  if TcpMisfit buffers then ok (.Err noOption, n) else do
-  let (added, ss) ← sockets.SocketSet.add_tcp p.tcp p.udp n.sockets buffers
-  match added with
-  | .Err _ => ok (.Err full, withSockets n ss)
-  | .Ok h => do
-    let (set, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp ss.tcp h options
-    let (answer, left) ← (match set with
-      | .Err _ => ok (.Err noOption, withTcp (withSockets n ss) tcp)
-      | .Ok _ => opening (withTcp (withSockets n ss) tcp) h : Result (SocketAnswer S E × NetOf p))
-    match answer with
-    | .Ok socket => ok (.Ok socket, left)
-    | .Err e => do
-      let (_, ss) ← sockets.SocketSet.remove_tcp p.tcp p.udp left.sockets h
-      ok (.Err e, withSockets left ss)
+/-- A TCP socket is a row the stack adds with `buffers` and gives `options`. `opening` is the call that opens it, on the local
+end as the stack gets it. No row is asked for buffers that no socket can have or a hop limit of 0, which are `noOption`, nor for
+a port given as 0, which is `noPort`. With no row the answer is `full`. When `opening` refuses, the row is given up again; what
+that answers the program is not told. -/
+noncomputable def onNewTcp {S E : Type} (full noOption noPort : E) (n : NetOf p) (named : LocalEnd) (buffers : TcpBuffers)
+    (options : TcpOptions) (opening : NetOf p → ListenEnd → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)) :
+    Result (SocketAnswer S E × NetOf p) :=
+  if TcpMisfit buffers ∨ NoHops options then ok (.Err noOption, n) else match forStack named with
+  | none => ok (.Err noPort, n)
+  | some own => do
+    let (added, ss) ← sockets.SocketSet.add_tcp p.tcp p.udp n.sockets buffers
+    match added with
+    | .Err _ => ok (.Err full, withSockets n ss)
+    | .Ok h => do
+      let (_, tcp) ← sockets.tcp.TcpSockets.set_options p.tcp ss.tcp h options
+      let (answer, left) ← opening (withTcp (withSockets n ss) tcp) own h
+      match answer with
+      | .Ok socket => ok (.Ok socket, left)
+      | .Err e => do
+        let (_, ss) ← sockets.SocketSet.remove_tcp p.tcp p.udp left.sockets h
+        ok (.Err e, withSockets left ss)
 
 open Classical in
 /-- The same for a UDP socket. -/
-noncomputable def onNewUdp {S E : Type} (full noOption : E) (n : NetOf p) (buffers : UdpBuffers) (options : UdpOptions)
-    (opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)) : Result (SocketAnswer S E × NetOf p) :=
-  if ¬ UdpBuffersFit buffers then ok (.Err noOption, n) else do
-  let (added, ss) ← sockets.SocketSet.add_udp p.tcp p.udp n.sockets buffers
-  match added with
-  | .Err _ => ok (.Err full, withSockets n ss)
-  | .Ok h => do
-    let (set, udp) ← sockets.udp_calls.UdpSockets.set_options p.udp ss.udp h options
-    let (answer, left) ← (match set with
-      | .Err _ => ok (.Err noOption, withUdp (withSockets n ss) udp)
-      | .Ok _ => opening (withUdp (withSockets n ss) udp) h : Result (SocketAnswer S E × NetOf p))
-    match answer with
-    | .Ok socket => ok (.Ok socket, left)
-    | .Err e => do
-      let (_, ss) ← sockets.SocketSet.remove_udp p.tcp p.udp left.sockets h
-      ok (.Err e, withSockets left ss)
+noncomputable def onNewUdp {S E : Type} (full noOption noPort : E) (n : NetOf p) (named : LocalEnd) (buffers : UdpBuffers)
+    (options : UdpOptions) (opening : NetOf p → ListenEnd → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)) :
+    Result (SocketAnswer S E × NetOf p) :=
+  if ¬ UdpBuffersFit buffers ∨ options.hop_limit = some 0#u8 then ok (.Err noOption, n) else match forStack named with
+  | none => ok (.Err noPort, n)
+  | some own => do
+    let (added, ss) ← sockets.SocketSet.add_udp p.tcp p.udp n.sockets buffers
+    match added with
+    | .Err _ => ok (.Err full, withSockets n ss)
+    | .Ok h => do
+      let (_, udp) ← sockets.udp_calls.UdpSockets.set_options p.udp ss.udp h options
+      let (answer, left) ← opening (withUdp (withSockets n ss) udp) own h
+      match answer with
+      | .Ok socket => ok (.Ok socket, left)
+      | .Err e => do
+        let (_, ss) ← sockets.SocketSet.remove_udp p.tcp p.udp left.sockets h
+        ok (.Err e, withSockets left ss)
 
 /-- A call that takes a socket's row away, as the program gets it. -/
 def ends {S : Type} (n : NetOf p) (socket : S)
@@ -201,19 +204,15 @@ structure RunsMeet (calls : OpenCalls) : Prop where
     (buffers : TcpBuffers) (options : TcpOptions), calls.connect p toRemote toLocal n remote from_ buffers options = do
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
-      onNewTcp .Full .InvalidOption n buffers options fun n h => match forStack named with
-        | none => ok (.Err .Unaddressable, n)
-        | some named => do
-          let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem n.sockets.tcp h n.iface.core remote named
-          ok (opened connectRefused { h } answer, { withTcp n tcp with iface := { core } })
+      onNewTcp .Full .InvalidOption .Unaddressable n named buffers options fun n own h => do
+        let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem n.sockets.tcp h n.iface.core remote own
+        ok (opened connectRefused { h } answer, { withTcp n tcp with iface := { core } })
   bindUdp : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
     (buffers : UdpBuffers) (options : UdpOptions), calls.bindUdp p into n at_ buffers options = do
       let named ← into.into at_
-      onNewUdp .Full .InvalidOption n buffers options fun n h => match forStack named with
-        | none => ok (.Err .Unaddressable, n)
-        | some named => do
-          let (answer, ss) ← iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets h named
-          ok (opened bindRefused { h } answer, withSockets n ss)
+      onNewUdp .Full .InvalidOption .Unaddressable n named buffers options fun n own h => do
+        let (answer, ss) ← iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets h own
+        ok (opened bindRefused { h } answer, withSockets n ss)
   /-- A stream is given only when the stack gives its row; the listener is the one the stack left. -/
   accept : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.accept p n listener = do
     let (answer, ss, listening) ← sockets.listener.SocketSet.accept p.tcp p.udp n.sockets listener.listening
@@ -350,13 +349,11 @@ structure OpensMeet (calls : OpenCalls) : Prop where
         ∃ here, s.local = some here ∧ (routed n = ok n → ¬ NoWay n here.address remote.address) ∧ here.port ≠ 0#u16 ∧
           (∀ port, named.port = .Number port → here.port = port) ∧
           ∀ a, named.address = some a → here.address = a
-  /-- `InvalidOption` is for a hop limit of 0, which gets no other refusal but `Full`, and for buffers that no socket can
-  have, which get no other. -/
+  /-- `InvalidOption` is for buffers that no socket can have and for a hop limit of 0, which get no other refusal. -/
   connectRefuses : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {buffers : TcpBuffers}
     {options : TcpOptions} {e : ConnectError}, Reached n → calls.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left) →
-      (e = .InvalidOption → NoHops options ∨ TcpMisfit buffers) ∧ (NoHops options → e = .Full ∨ e = .InvalidOption) ∧
-        (TcpMisfit buffers → e = .InvalidOption)
+      (e = .InvalidOption ↔ TcpMisfit buffers ∨ NoHops options)
   /-- A refused `connect` leaves the network as it was but for the row it tried: no socket is ended, no datagram dropped, and
   no frame or time taken. -/
   connectLeaves : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
@@ -377,28 +374,25 @@ structure OpensMeet (calls : OpenCalls) : Prop where
           s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a)
   /-- The same of `bind_udp`. -/
   bindRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {e : BindError}, Reached n → MadeByNew options.ip_options →
-    calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
-      (e = .InvalidOption → options.hop_limit = some 0#u8 ∨ ¬ UdpBuffersFit buffers) ∧
-        (options.hop_limit = some 0#u8 → e = .Full ∨ e = .InvalidOption) ∧ (¬ UdpBuffersFit buffers → e = .InvalidOption)
+    {buffers : UdpBuffers} {options : UdpOptions} {e : BindError},
+    Reached n → MadeByNew options.ip_options → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
+      (e = .InvalidOption ↔ ¬ UdpBuffersFit buffers ∨ options.hop_limit = some 0#u8)
   /-- A refused `bind_udp` leaves the network as it was but for the row it tried. -/
   bindLeaves : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {buffers : UdpBuffers} {options : UdpOptions} {e : BindError},
     Reached n → MadeByNew options.ip_options → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
       UdpRowTried n left
-  /-- A port given as 0 is refused, as `listenRefuses` says of a listener. `connectRefuses` and `bindRefuses` say when it
-  is `InvalidOption`, and `RefusalsMeet` when `Full`. -/
+  /-- A port given as 0 is refused, as `listenRefuses` says of a listener, and the network is the one it was.
+  `connectRefuses` and `bindRefuses` say when it is `InvalidOption`. -/
   connectNoPort : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {buffers : TcpBuffers} {options : TcpOptions}
-    {remote : RemoteEnd} {named : LocalEnd}, Reached n → toRemote.into to_ = ok remote →
+    {remote : RemoteEnd} {named : LocalEnd}, toRemote.into to_ = ok remote →
     toLocal.into from_ = ok named → named.port = .Number 0#u16 →
-    ∃ e left, calls.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left) ∧
-      (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
+    ∃ e, calls.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, n) ∧
+      (e = .InvalidOption ∨ e = .Unaddressable)
   bindNoPort : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, Reached n →
-    MadeByNew options.ip_options → into.into at_ = ok named → named.port = .Number 0#u16 →
-    ∃ e left, calls.bindUdp p into n at_ buffers options = ok (.Err e, left) ∧
-      (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
+    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, into.into at_ = ok named → named.port = .Number 0#u16 →
+    ∃ e, calls.bindUdp p into n at_ buffers options = ok (.Err e, n) ∧ (e = .InvalidOption ∨ e = .Unaddressable)
   /-- The calls return. `AddressesSet` is of memory that a program gives the sockets itself: its own
   `UdpMemory::set_addresses` returns, for `bind_udp` writes the interface's addresses there. The memories of
   this crate, on the heap and borrowed, meet it: `addressesSet_owned` and `addressesSet_borrowed`. -/
@@ -476,17 +470,21 @@ structure RefusalsMeet (calls : OpenCalls) : Prop where
     Reached n → calls.listen p into n at_ backlog buffers options = ok (.Err e, left) →
       (e ≠ .Full → left = n) ∧
       (e = .Full → TcpGivenBack n left ∧ (¬ TcpRoom n buffers backlog.val ∨ NoNames left))
-  /-- For buffers that no socket can have it asks for no row. -/
+  /-- For buffers that no socket can have, a hop limit of 0 or a port given as 0 it asks for no row. -/
   connect : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {buffers : TcpBuffers}
-    {options : TcpOptions} {e : ConnectError}, Reached n →
+    {options : TcpOptions} {named : LocalEnd} {e : ConnectError}, Reached n → toLocal.into from_ = ok named →
     calls.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left) →
-      (TcpMisfit buffers → left = n) ∧ (¬ TcpMisfit buffers → e ≠ .Full → TcpFreed n left) ∧
+      (TcpMisfit buffers ∨ NoHops options ∨ named.port = .Number 0#u16 → left = n) ∧
+        (¬ (TcpMisfit buffers ∨ NoHops options ∨ named.port = .Number 0#u16) → e ≠ .Full → TcpFreed n left) ∧
         (e = .Full → ¬ TcpRoom n buffers 1)
   bindUdp : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {e : BindError},
-    Reached n → MadeByNew options.ip_options → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
-      (¬ UdpBuffersFit buffers → left = n) ∧ (UdpBuffersFit buffers → e ≠ .Full → UdpFreed n left) ∧
+    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd} {e : BindError},
+    Reached n → MadeByNew options.ip_options → into.into at_ = ok named →
+    calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
+      (¬ UdpBuffersFit buffers ∨ options.hop_limit = some 0#u8 ∨ named.port = .Number 0#u16 → left = n) ∧
+        (¬ (¬ UdpBuffersFit buffers ∨ options.hop_limit = some 0#u8 ∨ named.port = .Number 0#u16) → e ≠ .Full →
+          UdpFreed n left) ∧
         (e = .Full → ¬ UdpRoom n buffers)
 
 /-- The statement, for the calls `calls`. -/
