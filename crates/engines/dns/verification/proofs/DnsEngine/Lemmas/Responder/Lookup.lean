@@ -182,6 +182,13 @@ inductive AfterLookup (MI : responder.Memory M Z R B O S X) (s s1 : responder.Se
       (sends : ∀ {truncate out} res, responder.write.Server.finish MI s1 Q rp1 on truncate out = ok res →
         responder.resolve.Server.standard MI s Q rp on truncate out ask = ok res) : AfterLookup MI s s1 Q rp rp1 on st ask (.Ok step)
 
+/-- The stage has no room for the OPT record when fewer than 7 octets are left. -/
+theorem no_room_iff (rp : responder.write.Reply) (st : Slice U8) :
+    DnsEffect.Responder.Resolve.noRoomB rp st = true ↔ rp.opt = true ∧ st.length < rp.staged.val + 7 := by
+  rw [DnsEffect.Responder.Resolve.noRoomB, Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, DnsEncWalk.usize_sat_val,
+    DnsEffect.Responder.Resolve.OPT_ROOM_val, Slice.len_val]
+  exact and_congr_right fun _ => by omega
+
 theorem after_lookup {MI : responder.Memory M Z R B O S X} {s s1 : responder.Server M Z R B O S X} (Q : responder.read.Query)
     {rp rp1 : responder.write.Reply} (on : responder.Transport) {st : Slice U8} {ask : responder.Ask} {r}
     (good : DataClass rp.qclass.val) (run : responder.resolve.Server.lookup MI s rp ask = ok (r, s1, rp1))
@@ -190,19 +197,13 @@ theorem after_lookup {MI : responder.Memory M Z R B O S X} {s s1 : responder.Ser
   have standard {truncate out res} := (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on truncate out ask res).mpr
   have ended {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
       (run : responder.resolve.Server.lookup MI s rp ask = ok (.Ok step, s1, rp1)) : AfterLookup MI s s1 Q rp rp1 on st ask (.Ok step) := by
-    have isLess : core.num.Usize.saturating_sub (Slice.len st) rp1.staged < responder.resolve.OPT_ROOM ↔ st.length < rp1.staged.val + 7 := by
-      rw [UScalar.lt_equiv, DnsEncWalk.usize_sat_val, DnsEffect.Responder.Resolve.OPT_ROOM_val, Slice.len_val]
-      omega
     cases room : DnsEffect.Responder.Resolve.noRoomB rp1 st with
     | true =>
       refine .failed (fun _ same => ?_) fun _ finish => standard (.noRoom good run ends view room finish)
       cases same
-      rw [DnsEffect.Responder.Resolve.noRoomB, Bool.and_eq_true, decide_eq_true_eq, isLess] at room
-      exact ⟨ends, room.2⟩
+      exact ⟨ends, ((no_room_iff rp1 st).mp room).2⟩
     | false =>
-      refine .built ends (fun opt => ?_) fun _ finish => standard (.ended good run ends view room finish)
-      rw [DnsEffect.Responder.Resolve.noRoomB, opt, Bool.true_and, decide_eq_false_iff_not, isLess] at room
-      omega
+      exact .built ends (fun opt => by grind [no_room_iff rp1 st]) fun _ finish => standard (.ended good run ends view room finish)
   match r, run with
   | .Err (), run => exact .failed nofun fun _ finish => standard (.full good run finish)
   | .Ok (.Missing a l), run => exact .missing fun _ copied => standard (.missing good run view copied)

@@ -39,7 +39,8 @@ private theorem fail_ne_ok {α : Type} {e : Error} {x : α} (h : (fail e : Resul
   have h1 : (ok x : Result α) ⦃ fun _ => True ⦄ := by simp
   rw [← h] at h1; simp at h1
 
-private theorem to_val {α : Type} {s t : Slice α} {e : Std.Usize}
+/-- The octets or rows up to `e`. -/
+theorem to_val {α : Type} {s t : Slice α} {e : Std.Usize}
     (h : core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := e } s = ok t) :
     t.val = s.val.slice 0 e.val := by
   have h0 := h
@@ -59,7 +60,8 @@ private theorem to_exists {α : Type} (s : Slice α) (e : Std.Usize) (hle : e.va
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := e } s hle)
   exact ⟨z, hz⟩
 
-private theorem range_val {α : Type} {s t : Slice α} {a b : Std.Usize}
+/-- The octets or rows from `a` to `b`. -/
+theorem range_val {α : Type} {s t : Slice α} {a b : Std.Usize}
     (h : core.slice.index.SliceIndexRangeUsizeSlice.index { start := a, «end» := b } s = ok t) :
     t.val = s.val.slice a.val b.val := by
   have h0 := h
@@ -109,6 +111,15 @@ inductive Questions (reply : responder.write.Reply) :
       (single : qs.val = [q]) (asked : Asked reply q) : Questions reply qs
   | silent {qs : Slice fictionet_proto_dns.dns_message.Question} (echo : reply.echo = false)
       (empty : qs.val = []) : Questions reply qs
+
+/-- A reply that does not echo the question takes none of the one that `emit` makes. -/
+theorem Questions.none_of {reply : responder.write.Reply} {made : Array fictionet_proto_dns.dns_message.Question 1#usize}
+    {qs : Slice fictionet_proto_dns.dns_message.Question} (echo : ¬ reply.echo = true)
+    (empty : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice fictionet_proto_dns.dns_message.Question)) made { «end» := 0#usize } = ok qs) :
+    Questions reply qs := by
+  rw [Array.index_SliceIndexRangeToUsizeSlice] at empty
+  exact .silent (Bool.eq_false_iff.mpr echo) (by rw [to_val empty]; simp [List.slice])
 
 /-- The message `emit` hands the encoder: the query's ID, `flags`, the
 questions `qs`, and the first `count` rows split into the sections. -/
@@ -195,9 +206,8 @@ theorem emit_to_run (s : responder.Server M Z R B O S X) (query : responder.read
       subst hqs
       exact .echoed hecho rfl { nameStart := rfl, nameEnd := rfl, kind := rfl, klass := rfl }
     | false =>
-      simp only [hecho, Bool.false_eq_true, ↓reduceIte, Array.index_SliceIndexRangeToUsizeSlice]
-        at hqs
-      exact .silent hecho (by rw [to_val hqs]; simp [List.slice])
+      simp only [hecho, Bool.false_eq_true, ↓reduceIte] at hqs
+      exact .none_of (by simp [hecho]) hqs
   obtain ⟨stage, hst, h⟩ := Library.bind_eq_ok.mp h
   obtain ⟨rows, hrows, h⟩ := Library.bind_eq_ok.mp h
   obtain ⟨n, hn, h⟩ := Library.bind_eq_ok.mp h

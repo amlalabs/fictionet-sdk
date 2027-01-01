@@ -260,21 +260,17 @@ theorem forall₂_take {α β : Type} {R : α → β → Prop} :
     | zero => simp
     | succ n => simp only [List.take_succ_cons]; exact List.Forall₂.cons hr (ih n)
 
-/-- `emit` of a staged reply's question, answer and authority rows, OPT and
-the first `ar'.length` additional rows (a prefix `ar'` of its additional
-RRs): the encoding of that reply. -/
-theorem emit_staged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (rp : responder.write.Reply) (tc : Bool) (qs : List Dns.Question)
-    (an ns : List Dns.RR) (oo : Option Dns.Opt) (ar ar' : List Dns.RR) (count size : Std.Usize)
+/-- A staged reply's question, answer and authority rows, OPT and the first `ar'.length` additional rows (a prefix `ar'` of its additional RRs)
+are a message for `emit`. -/
+theorem staged_holds {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {Q : responder.read.Query} {rp : responder.write.Reply} {tc : Bool} {qs : List Dns.Question}
+    {an ns : List Dns.RR} {oo : Option Dns.Opt} {ar ar' : List Dns.RR} {count : Std.Usize}
     (hs : Staged MI s rp qs an ns oo ar) (hpre : ar' <+: ar)
     (hcount : count.val = rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + ar'.length)
     (hfits : Dns.Wire.MessageFits (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar') ∧
-      Dns.SenderRules (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar'))
-    (out : Slice Std.U8)
-    (hout : (Dns.Encode.message (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar')).length ≤ out.length)
-    (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n s' out', responder.write.Server.emit MI s Q rp tc count size out = ok (.Reply n, s', out') ∧
-      Wrote n out' (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar') := by
+      Dns.SenderRules (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar')) :
+    ∃ st rows, HoldsMessage MI s Q rp tc count st rows (bytesOf st rp.staged.val)
+      (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar') := by
   obtain ⟨st, rows, hsa⟩ := hs
   have hst := hsa.stage_ref; have hrows := hsa.sections_ref; have hstg := hsa.staged_le
   have hmax := hsa.stage_max; have han := hsa.answers_len; have hns := hsa.authorities_len
@@ -320,8 +316,29 @@ theorem emit_staged (MI : responder.Memory M Z R B O S X) (s : responder.Server 
         simp only [Slice.length, hopt, ↓reduceIte] at hcnt; simp at har; omega)]
       exact List.Forall₂.cons hom (hamean _ _ hR')
   have hcnt' : count.val ≤ rows.length := by rw [hcount]; simp at har; omega
-  obtain ⟨n, _, out', emit, isLength, octets, -⟩ := emit_gen MI s Q rp tc count size out st rows (bytesOf st rp.staged.val) _ hst hstg hmax hrows
-    hcnt' (by rw [hcount]; omega) (by simp) rfl hq (hrmean _ _ hA) (hrmean _ _ hN) hD hfits hout hout'
+  exact ⟨st, rows, {
+    stage_ref := hst, staged_le := hstg, stage_max := hmax, sections_ref := hrows
+    count_le := hcnt', sections_le := by rw [hcount]; omega
+    octets := by simp
+    header := rfl, question := hq, answers := hrmean _ _ hA, authorities := hrmean _ _ hN, additionals := hD, allowed := hfits }⟩
+
+/-- `emit` of a staged reply's question, answer and authority rows, OPT and
+the first `ar'.length` additional rows (a prefix `ar'` of its additional
+RRs): the encoding of that reply. -/
+theorem emit_staged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (rp : responder.write.Reply) (tc : Bool) (qs : List Dns.Question)
+    (an ns : List Dns.RR) (oo : Option Dns.Opt) (ar ar' : List Dns.RR) (count size : Std.Usize)
+    (hs : Staged MI s rp qs an ns oo ar) (hpre : ar' <+: ar)
+    (hcount : count.val = rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + ar'.length)
+    (hfits : Dns.Wire.MessageFits (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar') ∧
+      Dns.SenderRules (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar'))
+    (out : Slice Std.U8)
+    (hout : (Dns.Encode.message (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar')).length ≤ out.length)
+    (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ n s' out', responder.write.Server.emit MI s Q rp tc count size out = ok (.Reply n, s', out') ∧
+      Wrote n out' (DnsResponderTrunc.reply (replyHeader Q rp tc) qs an ns oo ar') := by
+  obtain ⟨_, _, held⟩ := staged_holds hs hpre hcount hfits
+  obtain ⟨n, _, out', emit, isLength, octets, -⟩ := emit_gen size held hout hout'
   exact ⟨n, _, out', emit, isLength, octets⟩
 
 /-- `emit_truncated` moves the OPT row to the front and leaves out the other rows. What is left is a staged reply without records. -/

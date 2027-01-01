@@ -113,6 +113,15 @@ theorem staged_of_pre (MI : responder.Memory M Z R B O S X) (s : responder.Serve
 def optFor (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply) : Option Dns.Opt :=
   if rp.opt then some (optOf payload rp.rcode.val (doOf Q) rp.blocked) else none
 
+/-- The steps of `finish` up to the reply `rp1` on the server `s1`: none without OPT, and else the OPT record staged and put in its row. -/
+inductive OptPlaced (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (Q : responder.read.Query)
+    (rp : responder.write.Reply) : responder.Server M Z R B O S X → responder.write.Reply → Prop
+  | none (noOpt : rp.opt = false) : OptPlaced MI s Q rp s rp
+  | placed {base : Std.Usize} {row : fictionet_proto_dns.dns_message.Record} {s1 s2 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+      (withOpt : rp.opt = true) (optAt : base.val = rp.answers.val + rp.authorities.val)
+      (stage : responder.write.Server.stage_opt MI s Q rp = ok (some row, s1, rp1))
+      (put : responder.write.Server.put MI s1 base row = ok (true, s2)) : OptPlaced MI s Q rp s2 rp1
+
 /-- What `finish` does first: it stages the OPT record, if the reply has one. The server `s1` holds the reply `rp1`, staged for the question `qs`,
 the records and OPT, and the rest of `finish` is `Sized` on them, whatever room there is for the message and in the buffer. -/
 structure OptStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (Q : responder.read.Query)
@@ -120,8 +129,16 @@ structure OptStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     (rp1 : responder.write.Reply) : Prop where
   staged : Staged MI s1 rp1 qs an ns (optFor s.config.udp_payload Q rp) ar
   rows_pos : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s1.arenas.sections = ok rows → 1 ≤ rows.length
-  finish : ∀ {room out outcome s' out'}, DnsEffect.Responder.Write.Sized MI s1 Q rp1 room out outcome s' out' →
-    DnsEffect.Responder.Write.FinishRun MI s Q rp room out outcome s' out'
+  placed : OptPlaced MI s Q rp s1 rp1
+
+theorem OptStaged.finish {MI : responder.Memory M Z R B O S X} {s s1 s' : responder.Server M Z R B O S X} {Q : responder.read.Query}
+    {rp rp1 : responder.write.Reply} {qs : List Dns.Question} {an ns ar : List Dns.RR} (ready : OptStaged MI s Q rp qs an ns ar s1 rp1)
+    {room : Std.Usize} {out out' : Slice U8} {outcome : responder.Outcome}
+    (sized : DnsEffect.Responder.Write.Sized MI s1 Q rp1 room out outcome s' out') :
+    DnsEffect.Responder.Write.FinishRun MI s Q rp room out outcome s' out' := by
+  cases ready.placed with
+  | none noOpt => exact .plain noOpt sized
+  | placed withOpt optAt stage put => exact .placed withOpt optAt stage put sized
 
 /-- A reply without OPT is staged as it is. -/
 theorem opt_staged_none {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X} {Q : responder.read.Query}
@@ -131,7 +148,7 @@ theorem opt_staged_none {MI : responder.Memory M Z R B O S X} {s : responder.Ser
     OptStaged MI s Q rp qs an ns ar s rp where
   staged := by simpa [optFor, noOpt] using staged
   rows_pos := pos
-  finish := .plain noOpt
+  placed := .none noOpt
 
 theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (rp : responder.write.Reply) (qs : List Dns.Question) (an ns ar : List Dns.RR)
@@ -224,7 +241,7 @@ theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Serve
     have hrows1 : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs → 1 ≤ rs.length := by
       intro rs h; rw [ht2, ok.injEq] at h; subst h; rw [hlen1]; exact h1
     exact ⟨_, i1, {
-      staged := hoo ▸ hs, rows_pos := hrows1, finish := fun sized => .placed hopt hbasev' hso hput sized }⟩
+      staged := hoo ▸ hs, rows_pos := hrows1, placed := .placed hopt hbasev' hso hput }⟩
 
 /-- The message that the reply `rp` to `Q` stands for, with the questions `qs` and the records. -/
 def messageOf (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply) (qs : List Dns.Question) (an ns ar : List Dns.RR) :
@@ -297,6 +314,21 @@ theorem Sendable.finish (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendabl
   obtain ⟨_, _, _, sized, said⟩ := sends short
   exact ⟨_, _, _, (DnsEffect.Responder.Write.finish_effect ..).mpr ⟨_, _, isRoom, ready.finish sized⟩, said⟩
 
+/-- Each of the replies that `finish` chooses from is one that a server may send. -/
+theorem Sendable.chosen (is : Sendable MI s Q rp qs an ns glue extra) {room : Nat} {sent : Dns.Message}
+    (chosen : Chosen room (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra)) (messageOf s.config.udp_payload Q rp qs an ns glue)
+      (truncatedOf s.config.udp_payload Q rp qs) sent) : Dns.Wire.MessageFits sent ∧ Dns.SenderRules sent := by
+  have sub {tc} {an' ns' ar'} (header : replyHeader Q rp tc = { replyHeader Q rp false with tc := (replyHeader Q rp tc).tc })
+      (less : an'.Sublist an) (less' : ns'.Sublist ns) (front : ar' <+: glue ++ extra) :=
+    DnsResponderTrunc.sub_rules (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra)) _ _ qs an ns an' ns' _ _ ar' header less less' front
+      is.fits is.rules is.sets
+  cases chosen with
+  | whole => exact ⟨is.fits, is.rules⟩
+  | required => obtain ⟨fits, rules, -⟩ := sub rfl (.refl _) (.refl _) (List.prefix_append _ _); exact ⟨fits, rules⟩
+  | truncated =>
+    obtain ⟨fits, rules, -⟩ := sub (by rw [replyHeader_tc _ _ true]) (List.nil_sublist _) (List.nil_sublist _) List.nil_prefix
+    exact ⟨fits, rules⟩
+
 /-- `finish` on a reply that is truncated only as needed. The room for the message is that of the transport. -/
 theorem Sendable.as_needed (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport) :
     ∃ room sent, responder.write.limit on Q s.config.udp_reply_bytes = ok room ∧ 512 ≤ room.val ∧
@@ -306,21 +338,8 @@ theorem Sendable.as_needed (hlaw : DnsResponderArena.MemoryLawful MI) (is : Send
         ∃ outcome s' out', responder.write.Server.finish MI s Q rp on .AsNeeded out = ok (outcome, s', out') ∧
           WholeOrNoRoom sent out out' outcome ∧ (65535 ≤ out.length → ∃ length, outcome = .Reply length) := by
   obtain ⟨room, limit, enough, small⟩ := limit_range on Q s.config.udp_reply_bytes
-  have rules sent (chosen : Chosen room.val (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra))
-      (messageOf s.config.udp_payload Q rp qs an ns glue) (truncatedOf s.config.udp_payload Q rp qs) sent) :
-      Dns.Wire.MessageFits sent ∧ Dns.SenderRules sent := by
-    have sub {tc} {an' ns' ar'} (header : replyHeader Q rp tc = { replyHeader Q rp false with tc := (replyHeader Q rp tc).tc })
-        (less : an'.Sublist an) (less' : ns'.Sublist ns) (front : ar' <+: glue ++ extra) :=
-      DnsResponderTrunc.sub_rules (messageOf s.config.udp_payload Q rp qs an ns (glue ++ extra)) _ _ qs an ns an' ns' _ _ ar' header less less' front
-        is.fits is.rules is.sets
-    cases chosen with
-    | whole => exact ⟨is.fits, is.rules⟩
-    | required => obtain ⟨fits, rules, -⟩ := sub rfl (.refl _) (.refl _) (List.prefix_append _ _); exact ⟨fits, rules⟩
-    | truncated =>
-      obtain ⟨fits, rules, -⟩ := sub (by rw [replyHeader_tc _ _ true]) (List.nil_sublist _) (List.nil_sublist _) List.nil_prefix
-      exact ⟨fits, rules⟩
-  obtain ⟨sent, chosen, sends⟩ := is.finish hlaw ((DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded limit)) small rules
-  refine ⟨room, sent, limit, enough, chosen, (rules _ chosen).1, fun short => ?_⟩
+  obtain ⟨sent, chosen, sends⟩ := is.finish hlaw ((DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded limit)) small fun _ => is.chosen
+  refine ⟨room, sent, limit, enough, chosen, (is.chosen chosen).1, fun short => ?_⟩
   obtain ⟨_, _, _, run, said⟩ := sends short
   refine ⟨_, _, _, run, said, fun long => ?_⟩
   cases said with

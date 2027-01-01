@@ -22,11 +22,16 @@ def recordCount (rp : responder.write.Reply) : Nat := rp.answers.val + rp.author
 def Seats (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (most : Nat) : Prop :=
   ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧ rows.length = most + 1
 
-theorem Seats.keeps {s s' : responder.Server M Z R B O S X} {most k : Nat} (seats : Seats MI s most) (keeps : Keeps MI k s s') :
+theorem Seats.frame {s s' : responder.Server M Z R B O S X} {most : Nat} (seats : Seats MI s most) (frame : DnsResponderBare.Frame MI s s') :
     Seats MI s' most := by
-  obtain ⟨rows, view, len⟩ := seats
-  obtain ⟨rows', view', same⟩ := keeps.sections view
-  exact ⟨rows', view', same.trans len⟩
+  obtain ⟨_, view, isLength⟩ := seats
+  obtain ⟨_, _, _, frame⟩ := frame
+  obtain ⟨rows, view, same⟩ := frame.sections _ view
+  rw [frame.eq]
+  exact ⟨rows, view, same.trans isLength⟩
+
+theorem Seats.keeps {s s' : responder.Server M Z R B O S X} {most k : Nat} (seats : Seats MI s most) (keeps : Keeps MI k s s') :
+    Seats MI s' most := seats.frame keeps.frame
 
 theorem needed_eq (rp : responder.write.Reply) : needed rp = recordCount rp + 2 := by
   have := optRow_le rp
