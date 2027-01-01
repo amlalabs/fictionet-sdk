@@ -65,7 +65,7 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
     medium = .Ethernet → Behind s t l h →
     Behind { s with address := mac } t (l ++ [.directSetAddress (.ofMac (macOf mac) individual)]) h
   learn : ∀ {s s' t l h} {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}, Behind s t l h → t.val < U64.max →
-    Link.learn lm.mem s address mac t .Yes .No = ok (merged, s') →
+    Link.learn lm.mem s address mac t .Yes .Told = ok (merged, s') →
     match medium with
     | .Ethernet => s' = s ∨ Behind s' t (l ++ [.directLearn4 address mac t]) h
     | .Ip => Behind s' t l h

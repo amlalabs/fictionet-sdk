@@ -23,7 +23,7 @@ variable {m : LinkMemory}
 /-- **When the link takes a pair it is taught**. -/
 def LearnRule (calls : Calls m) : Prop :=
   ∀ (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached calls s t →
-    ∃ merged s', calls.learn s address mac t .Yes .No = ok (merged, s') ∧
+    ∃ merged s', calls.learn s address mac t .Yes .Told = ok (merged, s') ∧
       Learned s (Machines.callNow t) address mac s'
 
 /-- A link that lets every taught pair go by. -/

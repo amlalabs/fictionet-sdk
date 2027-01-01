@@ -31,7 +31,7 @@ theorem Reached.called {s : lm.State} {t : U64} (reached : Reached (shipped lm) 
   | send_to _ _ ran ih => exact ⟨_, ih.choose_spec.send_to ran⟩
   | wrap_resolved _ _ answered _ ran ih => exact ⟨_, (ih.choose_spec.send_to answered).wrap_resolved ran⟩
   | @learn s t address mac merged s_ _ ran ih =>
-    have ran : Link.learn lm.mem s address mac t .Yes .No = ok (merged, s_) := ran
+    have ran : Link.learn lm.mem s address mac t .Yes .Told = ok (merged, s_) := ran
     exact ⟨_, ih.choose_spec.learn ran⟩
   | address4 _ ran ih => exact ⟨_, ih.choose_spec.address4 ran⟩
   | set_ipv4_broadcasts _ ran ih => exact ⟨_, ih.choose_spec.set_ipv4_broadcasts ran⟩

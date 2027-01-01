@@ -7,12 +7,12 @@ section
 namespace Link
 namespace Arp
 
-private theorem map_fst_lock_zero (now : Nat) (p : Packet) (tbl : TimedTable)
-    (hmono : ∀ ea ∈ tbl, ea.2 ≤ now) :
+private theorem map_fst_lock_zero (now : Nat) (st : Station) (p : Packet) (tbl : TimedTable)
+    (hmono : ∀ ea ∈ tbl, ea.2.changed ≤ now) :
     (tbl.map fun ea =>
       if ea.1.pro == p.pro && ea.1.spa == p.spa then
-        if mergeOverrides 0 now ea.2 ea.1.sha p then
-          ({ ea.1 with sha := p.sha }, now)
+        if mergeOverrides 0 now ea.2.changed ea.1.sha st p then
+          ({ ea.1 with sha := p.sha }, ea.2.merge now (ea.1.sha != p.sha) (confirms st p))
         else ea
       else ea).map Prod.fst =
     (tbl.map Prod.fst).map fun e =>
@@ -20,9 +20,9 @@ private theorem map_fst_lock_zero (now : Nat) (p : Packet) (tbl : TimedTable)
   induction tbl with
   | nil => rfl
   | cons ea rest ih =>
-    have hhead : ea.2 ≤ now := hmono ea (by simp)
-    have htail : ∀ x ∈ rest, x.2 ≤ now := fun x hx => hmono x (by simp [hx])
-    have hov : mergeOverrides 0 now ea.2 ea.1.sha p = true := by
+    have hhead : ea.2.changed ≤ now := hmono ea (by simp)
+    have htail : ∀ x ∈ rest, x.2.changed ≤ now := fun x hx => hmono x (by simp [hx])
+    have hov : mergeOverrides 0 now ea.2.changed ea.1.sha st p = true := by
       unfold mergeOverrides
       simp [hhead]
     simp only [List.map_cons, hov, ↓reduceIte]
@@ -40,7 +40,7 @@ private theorem any_map_fst (p : Packet) (tbl : TimedTable) :
 /-- With a zero lock time and monotonic timestamps, the lock-time profile
 clause produces the same table entries and reply as RFC 826's `receive`. -/
 theorem receiveWithLock_zero (now : Nat) (st : Station) (chk : OptionalChecks)
-    (tbl : TimedTable) (p : Packet) (hmono : ∀ ea ∈ tbl, ea.2 ≤ now) :
+    (tbl : TimedTable) (p : Packet) (hmono : ∀ ea ∈ tbl, ea.2.changed ≤ now) :
     ((receiveWithLock 0 now st chk tbl p).1.map Prod.fst,
      (receiveWithLock 0 now st chk tbl p).2) =
     receive st chk (tbl.map Prod.fst) p := by
@@ -59,7 +59,7 @@ theorem receiveWithLock_zero (now : Nat) (st : Station) (chk : OptionalChecks)
     by_cases h3 : chk.pln ∧ p.spa.length ≠ myAddr.length
     · simp [h3]
     simp only [h3, ↓reduceIte]
-    have htbl1 := map_fst_lock_zero now p tbl hmono
+    have htbl1 := map_fst_lock_zero now st p tbl hmono
     have hmerge := any_map_fst p tbl
     cases h4 : st.addrs.contains (p.pro, p.tpa) with
     | false =>

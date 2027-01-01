@@ -92,7 +92,7 @@ def withNeighbour (address mac : _root_.Link.Bytes) (q : _root_.Link.Calls.State
   { q with
     arp := { q.arp with
       table := q.arp.table.filter (fun entry => decide (entry.1.spa ≠ address)) ++
-        [(⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩, q.arp.clock)]
+        [(⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩, ⟨q.arp.clock, q.arp.clock, true⟩)]
       unanswered := q.arp.unanswered.filter fun request => decide (request.1 ≠ address) }
     failed4 := q.failed4.filter fun row => decide (row.1 ≠ address) }
 

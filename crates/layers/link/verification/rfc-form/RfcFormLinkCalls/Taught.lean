@@ -23,10 +23,13 @@ variable {m : LinkMemory}
 def entryOf (address : U32) (mac : Std.Array U8 6#usize) : Arp.Entry :=
   ⟨Eth.etherTypeIPv4, linkBytes4 address, mac.val.map ofWire⟩
 
-/-- The pair of a row at `t`, with the time of its last update: none without a hardware address, or out of date. -/
-def pairAt (t : Nat) (n : Neighbour) : Option (Arp.Entry × Nat) :=
+/-- The times of the pair of a row. -/
+def timesOf (n : Neighbour) : Arp.Times := ⟨n.updated.val, n.changed.val, n.confirmed⟩
+
+/-- The pair of a row at `t`, with its times: none without a hardware address, or out of date. -/
+def pairAt (t : Nat) (n : Neighbour) : Option (Arp.Entry × Arp.Times) :=
   match n.kept with
-  | .Resolved => if t < n.until.val then some (entryOf n.address n.link, n.updated.val) else none
+  | .Resolved => if t < n.until.val then some (entryOf n.address n.link, timesOf n) else none
   | _ => none
 
 /-- The translation table at `t`. -/
@@ -54,14 +57,14 @@ def HasPlace (s : m.State) (t : Nat) (address : U32) : Prop :=
       (n.kept ≠ .Unresolved ∧ n.until.val ≤ t ∧ ∀ asked, n.asked = .At asked → asked.val + 1000 ≤ t)
 
 /-- `x` is a pair in date at `t` that a peer made, and no request for its address went within the last second. -/
-def GivesWay (s : m.State) (t : Nat) (x : Arp.Entry × Nat) : Prop :=
+def GivesWay (s : m.State) (t : Nat) (x : Arp.Entry × Arp.Times) : Prop :=
   ∃ n ∈ LinkMemory.rows s, pairAt t n = some x ∧ n.origin = .Peer ∧ ∀ asked, n.asked = .At asked → asked.val + 1000 ≤ t
 
 /-- `x` is the pair the table is without once it was taught the pair of `e` at `t` and had no place for it: of those that
 give way the least recently updated, and the taught pair itself when none does. A pair this host resolved never gives
 way to it. -/
-def GivenUp (s : m.State) (t : Nat) (e : Arp.Entry) (x : Arp.Entry × Nat) : Prop :=
-  (GivesWay s t x ∧ ∀ y, GivesWay s t y → x.2 ≤ y.2) ∨ ((∀ y, ¬ GivesWay s t y) ∧ x = (e, t))
+def GivenUp (s : m.State) (t : Nat) (e : Arp.Entry) (x : Arp.Entry × Arp.Times) : Prop :=
+  (GivesWay s t x ∧ ∀ y, GivesWay s t y → x.2.merged ≤ y.2.merged) ∨ ((∀ y, ¬ GivesWay s t y) ∧ x = (e, ⟨t, t, true⟩))
 
 /-- The table once `address` was taught at `mac` at `t`. With a place for the pair it is the one of RFC 826. Without one
 it is that table but for the pair given up. -/
@@ -78,9 +81,10 @@ structure Taught (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#u
   /-- The answer is RFC 826's Merge_flag. -/
   flag : ¬ OfGroup s address → (merged = true ↔ ∃ x ∈ tableAt s t.val, Arp.SamePair (entryOf address mac) x)
   /-- The timeout of the pair starts at `t`. -/
-  timeout : (entryOf address mac, t.val) ∈ tableAt s' t.val → ∀ later : U64, t.val ≤ later.val → later.val < U64.max →
-    ((entryOf address mac, t.val) ∈ tableAt s' later.val ↔
-      Arp.InDate s.keep_ms.val later.val (entryOf address mac, t.val))
+  timeout : ∀ times : Arp.Times, times.merged = t.val → (entryOf address mac, times) ∈ tableAt s' t.val →
+    ∀ later : U64, t.val ≤ later.val → later.val < U64.max →
+      ((entryOf address mac, times) ∈ tableAt s' later.val ↔
+        Arp.InDate s.keep_ms.val later.val (entryOf address mac, times))
   /-- No other pair is kept for longer. -/
   others : ∀ later : U64, t.val ≤ later.val → ∀ x ∈ tableAt s' later.val,
     ¬ Arp.SamePair (entryOf address mac) x → x ∈ tableAt s later.val
@@ -93,10 +97,10 @@ structure Taught (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#u
 /-- **What teaching the link an ARP pair does**, in every state public calls lead to. `t` is no earlier than the link's
 own clock. The last number of the clock stands for no time, and the link takes it as the number before it, in this call
 as in its others (`Machines.callNow`). -/
-def TaughtRule (learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × m.State)) :
+def TaughtRule (learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Heard → Result (Bool × m.State)) :
     Prop :=
   ∀ (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached s → s.now.val ≤ t.val →
-    ∃ merged s', learn s address mac t .Yes .No = ok (merged, s') ∧
+    ∃ merged s', learn s address mac t .Yes .Told = ok (merged, s') ∧
       Taught s (Machines.callNow t) address mac merged s'
 
 end Calls

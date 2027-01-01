@@ -105,31 +105,37 @@ is, why, and whether it is meant to go away. Kinds are as in
 
 ## ARP merge lock time with gratuitous-ARP override
 
-- **Does:** within `LOCK_MS` (1,000 ms) of a held neighbor entry's last update,
+- **Does:** within `LOCK_MS` (1,000 ms) of a held neighbor entry's last change,
   an ARP packet carrying a different hardware address does not replace the
-  cached hardware address unless the packet is a gratuitous ARP (sender
-  protocol address equal to target protocol address). After `LOCK_MS`, on a
-  matching hardware address, or on a gratuitous ARP, the merge updates the
-  entry and refreshes its timestamp (`Arp.receiveWithLock`).
+  cached one, unless the packet is a gratuitous ARP (sender protocol address
+  equal to target protocol address, and in a reply the two hardware addresses
+  equal too) or a request for the host's own address. Any other packet of the
+  entry's sender merges and restarts the entry's timeout
+  (`Arp.receiveWithLock`). The entry changes when its hardware address does, and
+  when a reply to this host first confirms that address (`Arp.Times`).
 - **RFC 826 (Packet Reception):** "if an entry already exists for the
   `<protocol type, sender protocol address>` pair, then the new hardware
   address supersedes the old one" (no lock time).
 - **Kind:** Departs.
 - **Why:** stops two answers racing for one address from flipping the entry while
-  still accepting failover announcements (VRRP, moved VMs) immediately. The lock
-  is taken from Linux `arp_process` (`net/ipv4/arp.c`: `override =
-  time_after(jiffies, n->updated + locktime) || is_garp`). How far it reaches is
-  this link's own choice. The kernels 5.10 to 7.3 differ in three ways, as the
-  `arp-` cases of `tools/difftest` show:
-  - A packet that changes nothing does not start the second again
-    (`neigh_update` in `net/core/neighbour.c`). Here it does, so a neighbour
-    heard more often than once a second moves only by an announcement.
-  - A request for the host's own address is not locked out: its pair is taken
-    at once (`neigh_event_ns`).
-  - A reply whose two protocol addresses are equal is an announcement only if
-    its two hardware addresses are equal too (`arp_is_garp`).
-- **Goes away:** the three differences, yes, once the merge does as Linux does.
-  The lock, no.
+  still accepting failover announcements (VRRP, moved VMs) immediately. It is
+  the lock of Linux `arp_process` (`net/ipv4/arp.c`: `override =
+  time_after(jiffies, n->updated + locktime) || is_garp`, `arp_is_garp`,
+  `neigh_event_ns`), with the time of the last change as `__neigh_update`
+  (`net/core/neighbour.c`) keeps it. Three things differ from the kernels 5.10
+  to 7.3:
+  - Linux also starts the second when it uses a pair that no reply has confirmed
+    (`__neigh_event_send`), and when its timers change the entry's state
+    (`neigh_timer_handler`). Here only what is merged starts it, as the case
+    `arp-reply-after-use` of `tools/difftest` shows.
+  - Linux takes a reply as a confirmation when its frame was sent to this host's
+    hardware address; here it is one when it names this host's protocol address.
+  - `arp_is_garp` also wants the announced protocol address to be a unicast
+    address that is not the host's own. Here the table holds no multicast or
+    broadcast address, so none is replaced, but a gratuitous reply for the
+    host's own address replaces a pair that was held before the host had that
+    address.
+- **Goes away:** no.
 
 ## Hold after a failed IPv4 lookup
 
@@ -158,9 +164,10 @@ is, why, and whether it is meant to go away. Kinds are as in
 ## Taught ARP pairs
 
 - **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
-  pair is merged as one from an ARP reply is (`Arp.learned`), the lock time
-  included, so within `LOCK_MS` of the entry's last update another hardware
-  address is not taken. "Bounded ARP table" (above) says which place it takes
+  pair is merged as one that an ARP reply confirms (`Arp.learned`), the lock time
+  included, so within `LOCK_MS` of the entry's last change another hardware
+  address is not taken. Each pair taken starts the lock time again, the same one
+  too. "Bounded ARP table" (above) says which place it takes
   and when it has none. A pair for a multicast address, the limited broadcast
   address or a directed broadcast address of the interface is not taken. The
   sender filter below is not applied to it.
@@ -168,11 +175,14 @@ is, why, and whether it is meant to go away. Kinds are as in
   source and no group addresses.
 - **Kind:** Chooses.
 - **Why:** a DHCP server answers a client that cannot answer ARP yet at the
-  hardware address the client gave (RFC 2131 section 4.1). That a user's pair
-  waits out the lock time is this link's own choice, not Linux's: there a pair
-  the user sets replaces the held one at once (`arp_req_set` in
-  `net/ipv4/arp.c`, `neigh_add` in `net/core/neighbour.c` with a replace). So is
-  its rank in the bounded table. Linux `arp_constructor`
+  hardware address the client gave (RFC 2131 section 4.1). Linux has neither
+  limit for a pair that the user sets (v6.12, `arp_req_set` in `net/ipv4/arp.c`
+  and `neigh_add` with a replace, which call `__neigh_update` in
+  `net/core/neighbour.c` with `NEIGH_UPDATE_F_OVERRIDE` and
+  `NEIGH_UPDATE_F_ADMIN`): it replaces the held one at once, and one that
+  changes neither the hardware address nor the entry's state does not start the
+  lock time again. A user's pair's rank in the bounded table is this link's own
+  choice. Linux `arp_constructor`
   (`net/ipv4/arp.c`) gives a multicast or broadcast address its fixed hardware
   address and asks no ARP for it.
 - **Goes away:** no.

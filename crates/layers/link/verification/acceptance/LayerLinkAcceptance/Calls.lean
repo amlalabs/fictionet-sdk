@@ -41,7 +41,7 @@ structure Calls (m : LinkMemory) where
   advance : m.State → U64 → Result m.State
   send_to : m.State → Request → Result (SendTo × m.State)
   wrap_resolved : m.State → U64 → Request → Std.Array U8 6#usize → Slice U8 → Result (m.State × Slice U8)
-  learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × m.State)
+  learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Heard → Result (Bool × m.State)
   address4 : m.State → fictionet_interface_packets.Address4Request → Result m.State
   set_ipv4_broadcasts : m.State → Slice U32 → Result m.State
   request : m.State → U64 → fictionet_interface_packets.AddressRequest → Result m.State
@@ -104,7 +104,7 @@ inductive Reached {m : LinkMemory} (calls : Calls m) : m.State → U64 → Prop
       (room : out.length = HEADER.val + request.bytes.val)
       (ran : calls.wrap_resolved s' t request mac out = ok (s'', out')) : Reached calls s'' t
   | learn {s t address mac merged s'} (before : Reached calls s t)
-      (ran : calls.learn s address mac t .Yes .No = ok (merged, s')) : Reached calls s' t
+      (ran : calls.learn s address mac t .Yes .Told = ok (merged, s')) : Reached calls s' t
   | address4 {s t request s'} (before : Reached calls s t)
       (ran : calls.address4 s request = ok s') : Reached calls s' t
   | set_ipv4_broadcasts {s t broadcasts s'} (before : Reached calls s t)

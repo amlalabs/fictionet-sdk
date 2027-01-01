@@ -441,12 +441,12 @@ def Resets (g : Program) (call : ProgramCall) : Prop :=
     | _ => False)
 
 /-- Why Link did not learn a neighbour the program named: there is no Ethernet, the address is not of
-one station, it had another link address less than a second ago (`rfc/link/DEVIATIONS.md`, "ARP merge lock time"),
+one station, its pair in the table changed less than a second ago (`rfc/link/DEVIATIONS.md`, "ARP merge lock time"),
 or the places of the table are all taken: by a pair, by a request with no answer, or by the time of a request made less than a
 second ago, which spaces the next one (RFC 1122 2.3.2.1). -/
 def NotLearned (s : Settings) (r : Records) (address : List UInt8) : Prop :=
   s.medium = .Ip ∨ 224 ≤ (address.headD 0).toNat ∨ LinkNow s r fun q => address ∈ q.broadcasts ∨
-    (∃ entry ∈ q.state.arp.table, entry.1.spa = address ∧ q.state.arp.clock < entry.2 + 1000) ∨
+    (∃ entry ∈ q.state.arp.table, entry.1.spa = address ∧ q.state.arp.clock < entry.2.changed + 1000) ∨
     ((∀ entry ∈ q.state.arp.table, entry.1.spa ≠ address) ∧
       s.neighbours ≤ q.state.arp.table.length + q.state.arp.unanswered.length +
       (q.state.arp.asked.filter fun x => decide (q.state.arp.clock < x.2 + 1000 ∧ x.1 ∉ q.state.arp.unanswered.map Prod.fst ∧

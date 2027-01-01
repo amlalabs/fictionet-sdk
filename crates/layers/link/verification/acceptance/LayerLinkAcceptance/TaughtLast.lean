@@ -38,8 +38,8 @@ private theorem none_live (n : Neighbour) : ¬ LinkLearn.Live n noTime := fun li
 
 /-- Taught another hardware address at the last number, `unread` holds it. -/
 private theorem unread_replaces {s s' : LinkMemory.owned.State} (filled : Filled s [held neighbour lastTime .Peer] 7)
-    {merged : Bool} (ran : unread s neighbour otherMac noTime .Yes .No = ok (merged, s')) :
-    (entryOf neighbour otherMac, noTime.val) ∈ tableAt s' lastTime.val := by
+    {merged : Bool} (ran : unread s neighbour otherMac noTime .Yes .Told = ok (merged, s')) :
+    (entryOf neighbour otherMac, ⟨noTime.val, noTime.val, true⟩) ∈ tableAt s' lastTime.val := by
   obtain ⟨_, _, again, learned⟩ :=
     LinkLearn.learned_of_table filled.reached.called.choose_spec.ready.2.1 noTime neighbour otherMac
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (again.symm.trans ran)
@@ -53,7 +53,7 @@ private theorem unread_replaces {s s' : LinkMemory.owned.State} (filled : Filled
   | renewed _ at_ =>
     refine List.mem_filterMap.mpr ⟨_, (congrArg (_ ∈ ·) rows).mpr
       (List.mem_set (by simpa using (List.getElem?_eq_some_iff.mp at_).1) _), ?_⟩
-    simp [pairAt, LinkLearn.taught, filled.keep_ms, kept_past, lastTime, noTime, U64.max_eq]
+    simp [pairAt, timesOf, LinkLearn.taught, filled.keep_ms, kept_past, lastTime, noTime, U64.max_eq]
 
 theorem unread_refuted : ¬ TaughtRule unread := by
   intro rule
@@ -66,7 +66,7 @@ theorem unread_refuted : ¬ TaughtRule unread := by
   have before : tableAt s lastTime.val = [pair neighbour lastTime.val] := by
     refine List.perm_singleton.mp ((filled.rows.filterMap _).trans ?_)
     rw [List.singleton_append, List.filterMap_cons, unused_rows]
-    simp [pairAt, held, pair, kept_past, lastTime, U64.max_eq]
+    simp [pairAt, timesOf, held, pair, kept_past, lastTime, U64.max_eq]
   have after := ((taught.station (one s (by decide))).1 ⟨_, mine, .inl ⟨nofun, rfl⟩⟩ _).mp (unread_replaces filled ran)
   rw [before, show LOCK_MS.val = 1000 by simp [LOCK_MS]] at after
   exact absurd after (by decide)

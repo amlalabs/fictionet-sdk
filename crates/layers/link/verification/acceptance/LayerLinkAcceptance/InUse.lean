@@ -208,7 +208,7 @@ structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls m) (config :
   Ethernet the rules' table has the pair from then on, or `Learned` had a reason to leave the link as it
   was. -/
   learn : ∀ {limit s t l h} (address : U32) (mac : Std.Array U8 6#usize), Ahead limit s t l h →
-    ∃ merged s', calls.learn s address mac t .Yes .No = ok (merged, s') ∧
+    ∃ merged s', calls.learn s address mac t .Yes .Told = ok (merged, s') ∧
       LinkLearn.Learned s t address mac s' ∧
       match medium with
       | .Ethernet => s' = s ∨ Ahead limit s' t (l ++ [.directLearn4 address mac t]) h

@@ -202,11 +202,11 @@ theorem arp_failure_before_retry_deadline (q' : State) :
 /-- Accepting a sender's mapping ends that round. Flushing the mapping
 cannot make those earlier requests count toward a later failure. -/
 theorem arp_failure_requires_attempts_after_learning {c : Config} {q learned expired result : State}
-    {b : Bytes} {frame : Eth.Frame} {t learnedAt flushAt : Nat} {chk : Arp.OptionalChecks}
+    {b : Bytes} {frame : Eth.Frame} {t flushAt : Nat} {learnedAt : Arp.Times} {chk : Arp.OptionalChecks}
     {p : Arp.Packet} {entry : Arp.Entry}
     (receive : Step c q (.station (.arp b frame t chk p)) learned)
     (mapping : ∃ fresh ∈ learned.arp.table, fresh.1.pro = etherTypeIPv4 ∧
-      fresh.1.spa = p.spa ∧ fresh.2 = t ∧ fresh ∉ q.arp.table)
+      fresh.1.spa = p.spa ∧ fresh.2.merged = t ∧ fresh ∉ q.arp.table)
     (flush : Step c learned (.station (.flush flushAt entry learnedAt)) expired) :
     ¬ Step c expired (.arpResolutionFailed p.spa) result := by
   have cleared : learned.arp.unanswered = q.arp.unanswered.filter (fun attempt => attempt.1 != p.spa) := by
@@ -304,7 +304,7 @@ private def arpEntryDuringCooldown (clock expiry : Nat) : State :=
     failed4 := [(xIp, expiry)]
     arp := { arpCooling.arp with
       clock
-      table := [(⟨etherTypeIPv4, xIp, Link.Examples.xMac.toList⟩, clock)] } }
+      table := [(⟨etherTypeIPv4, xIp, Link.Examples.xMac.toList⟩, ⟨clock, clock, false⟩)] } }
 
 open Link.Examples in
 /-- A next hop whose pair the table holds is never refused, its resolution
@@ -507,7 +507,7 @@ theorem own_multicast_up_refused (out : StackBoundary.IpInput Bytes) :
 be flushed before the one-minute timeout runs out. -/
 @[rfc_trigger timer Link.Station.Ev.flush]
 theorem flush_not_early (e : Arp.Entry) (q' : State) :
-    ¬ Step Checks.y Checks.afterTook (.flush 59999 e 0) q' := by
+    ¬ Step Checks.y Checks.afterTook (.flush 59999 e ⟨0, 0, false⟩) q' := by
   rintro ⟨-, -, hle, -⟩
   simp [Checks.y] at hle
 

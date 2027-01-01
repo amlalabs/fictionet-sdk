@@ -21,12 +21,12 @@ set_option autoImplicit false
 namespace LinkTaught
 
 /-- The pair of `address` at `neighbourMac`, updated at `t`. -/
-def pair (address : U32) (t : Nat) : Link.Arp.Entry × Nat := (entryOf address neighbourMac, t)
+def pair (address : U32) (t : Nat) : Link.Arp.Entry × Link.Arp.Times := (entryOf address neighbourMac, ⟨t, t, true⟩)
 
 /-- The row of `address` at `neighbourMac`, updated at `t`. -/
 def held (address : U32) (t : U64) (origin : Origin) : Neighbour :=
   { kept := .Resolved, address, link := neighbourMac, «until» := core.num.U64.saturating_add t KEEP_MS, updated := t
-    sent := 0#u8, want := .No, asked := .Never, origin, failed := NO_NEIGHBOUR.failed }
+    changed := t, confirmed := true, sent := 0#u8, want := .No, asked := .Never, origin, failed := NO_NEIGHBOUR.failed }
 
 /-- The rows of the full table. -/
 def fullRows : List Neighbour :=

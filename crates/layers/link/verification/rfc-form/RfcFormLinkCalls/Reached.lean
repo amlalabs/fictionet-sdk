@@ -40,8 +40,8 @@ inductive Reached {m : LinkMemory} : m.State → Prop
       (ran : Link.send_to m.mem s request = ok (answer, s')) : Reached s'
   | wrap_resolved {s now request mac out s' out'} (before : Reached s)
       (ran : Link.wrap_resolved m.mem s now request mac out = ok (s', out')) : Reached s'
-  | learn {s address mac now insert announced merged s'} (before : Reached s)
-      (ran : Link.learn m.mem s address mac now insert announced = ok (merged, s')) : Reached s'
+  | learn {s address mac now insert heard merged s'} (before : Reached s)
+      (ran : Link.learn m.mem s address mac now insert heard = ok (merged, s')) : Reached s'
   | call {s now request answer s'} (before : Reached s)
       (ran : Link.call m.mem s now request = ok (answer, s')) : Reached s'
   | address4 {s request s'} (before : Reached s) (ran : Link.address4 m.mem s request = ok s') : Reached s'

@@ -145,20 +145,55 @@ private def yGarpMoved : Arp.Packet :=
 private def ySameMacReply : Arp.Packet :=
   ⟨1, 0x0800, 2, yMac.toList, Examples.yIp, xMac.toList, Examples.xIp⟩
 
-/-- Inside the 1 s lock window, a non-gratuitous ARP carrying a different
-hardware address does not replace the cached entry (while RFC 826's `receive`
-replaces it). At 1,000 ms, on a gratuitous ARP inside the window, or on the
-same hardware address, the entry updates. -/
+private def yMovedAsk : Arp.Packet :=
+  ⟨1, 0x0800, 1, zMac.toList, Examples.yIp, List.replicate 6 0, Examples.xIp⟩
+private def yMovedAskOther : Arp.Packet :=
+  ⟨1, 0x0800, 1, zMac.toList, Examples.yIp, List.replicate 6 0, [10, 0, 0, 77]⟩
+private def yReplyToItself : Arp.Packet :=
+  ⟨1, 0x0800, 2, zMac.toList, Examples.yIp, xMac.toList, Examples.yIp⟩
+
+/-- Y's pair, last merged at `merged`; its hardware address changed at
+`changed`. -/
+private def yRow (merged changed : Nat) (confirmed : Bool) : Arp.Entry × Arp.Times :=
+  (yEntry, ⟨merged, changed, confirmed⟩)
+
+/-- Inside the 1 s lock window, a reply carrying a different hardware address
+does not replace the cached entry (while RFC 826's `receive` replaces it). At
+1,000 ms, on a gratuitous ARP inside the window, or on the same hardware
+address, the entry updates. -/
 example :
     Arp.receive station ⟨true, true, true⟩ [yEntry] yNewMacReply = ([yMoved], none) ∧
-    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [(yEntry, 0)] yNewMacReply =
-      ([(yEntry, 0)], none) ∧
-    Arp.receiveWithLock 1000 1000 station ⟨true, true, true⟩ [(yEntry, 0)] yNewMacReply =
-      ([(yMoved, 1000)], none) ∧
-    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [(yEntry, 0)] yGarpMoved =
-      ([(yMoved, 999)], none) ∧
-    Arp.receiveWithLock 1000 500 station ⟨true, true, true⟩ [(yEntry, 0)] ySameMacReply =
-      ([(yEntry, 500)], none) := by
+    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [yRow 0 0 true] yNewMacReply =
+      ([yRow 0 0 true], none) ∧
+    Arp.receiveWithLock 1000 1000 station ⟨true, true, true⟩ [yRow 0 0 true] yNewMacReply =
+      ([(yMoved, ⟨1000, 1000, true⟩)], none) ∧
+    Arp.receiveWithLock 1000 999 station ⟨true, true, true⟩ [yRow 0 0 true] yGarpMoved =
+      ([(yMoved, ⟨999, 999, false⟩)], none) ∧
+    Arp.receiveWithLock 1000 500 station ⟨true, true, true⟩ [yRow 0 0 true] ySameMacReply =
+      ([yRow 500 0 true], none) := by
+  decide
+
+/-- A pair heard again does not start the lock time again, but for the first
+reply that confirms it. -/
+example :
+    (Arp.receiveWithLock 1000 1000 station ⟨true, true, true⟩ [yRow 900 0 true] yNewMacReply).1 =
+      [(yMoved, ⟨1000, 1000, true⟩)] ∧
+    (Arp.receiveWithLock 1000 900 station ⟨true, true, true⟩ [yRow 0 0 false] ySameMacReply).1 =
+      [yRow 900 900 true] ∧
+    (Arp.receiveWithLock 1000 1400 station ⟨true, true, true⟩ [yRow 900 900 true] yNewMacReply).1 =
+      [yRow 900 900 true] := by
+  decide
+
+/-- A request for the station's own address is not locked out; one for
+another's is, and so is a reply to the sender's own protocol address at another
+hardware address. -/
+example :
+    (Arp.receiveWithLock 1000 400 station ⟨true, true, true⟩ [yRow 0 0 false] yMovedAsk).1 =
+      [(yMoved, ⟨400, 400, false⟩)] ∧
+    (Arp.receiveWithLock 1000 400 station ⟨true, true, true⟩ [yRow 0 0 false] yMovedAskOther).1 =
+      [yRow 0 0 false] ∧
+    (Arp.receiveWithLock 1000 400 station ⟨true, true, true⟩ [yRow 0 0 false] yReplyToItself).1 =
+      [yRow 0 0 false] := by
   decide
 
 /-! ### ARP sender hardware address filter -/

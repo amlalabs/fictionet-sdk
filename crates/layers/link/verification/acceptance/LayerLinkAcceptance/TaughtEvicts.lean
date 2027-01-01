@@ -26,20 +26,20 @@ def takes (gone address : U32) (t : U64) (n : Neighbour) : Neighbour :=
   if n.address = gone then held address t .Peer else n
 
 /-- The link that ships, but for a full table. -/
-def evicts (gone : U32) : Learn := fun s address mac t insert announced =>
+def evicts (gone : U32) : Learn := fun s address mac t insert heard =>
   if fullWithout (LinkMemory.rows s) address then
     ok (false, { s with neighbours := .from ((LinkMemory.rows s).map (takes gone address t)) (by
       rw [List.length_map]; exact s.neighbours.property) })
-  else Link.learn LinkMemory.owned.mem s address mac t insert announced
+  else Link.learn LinkMemory.owned.mem s address mac t insert heard
 
 theorem held_pair (address : U32) (t : U64) (origin : Origin) (early : t.val ≤ 8) :
     pairAt 8 (held address t origin) = some (pair address t.val) := by
   have late : 8 < (held address t origin).until.val := by rw [held_until _ _ _ early]; omega
   simp only [pairAt, held] at late ⊢
-  simp [late, pair]
+  simp [late, pair, timesOf]
 
 /-- The pairs of the full table. -/
-def fullTable : List (Link.Arp.Entry × Nat) :=
+def fullTable : List (Link.Arp.Entry × Link.Arp.Times) :=
   [pair 0x0a00000c#u32 7, pair 0x0a00000a#u32 6, pair 0x0a000009#u32 5, pair 0x0a000008#u32 4, pair 0x0a000006#u32 3,
     pair 0x0a000005#u32 2, pair 0x0a000004#u32 1, pair neighbour 0]
 
@@ -49,7 +49,7 @@ theorem full_table : fullRows.filterMap (pairAt 8) = fullTable := by
 /-- What the rule says of `evicts gone` once a new pair meets the full table: a pair was given up, and the table holds
 every other. -/
 theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
-    ∃ (s : LinkMemory.owned.State) (lost : Link.Arp.Entry × Nat), (LinkMemory.rows s).Perm fullRows ∧ GivenUp s 8 (entryOf newcomer neighbourMac) lost ∧
+    ∃ (s : LinkMemory.owned.State) (lost : Link.Arp.Entry × Link.Arp.Times), (LinkMemory.rows s).Perm fullRows ∧ GivenUp s 8 (entryOf newcomer neighbourMac) lost ∧
       ∀ x, x ∈ (fullRows.map (takes gone newcomer 8#u64)).filterMap (pairAt 8) ↔
         x ∈ fullTable ++ [pair newcomer 8] ∧ x ≠ lost := by
   obtain ⟨s, filled⟩ := full
@@ -92,7 +92,7 @@ theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
   exact ((rows.map (takes gone newcomer 8#u64)).filterMap (pairAt 8)).mem_iff.symm
 
 /-- Of the full table the pairs a peer made give way, and the one this host resolved does not. -/
-theorem gives_way_iff {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) (x : Link.Arp.Entry × Nat) :
+theorem gives_way_iff {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) (x : Link.Arp.Entry × Link.Arp.Times) :
     GivesWay s 8 x ↔ x ∈ fullTable ∧ x ≠ pair neighbour 0 := by
   have never (address : U32) (t : U64) (origin : Origin) :
       ∀ asked, (held address t origin).asked = .At asked → asked.val + 1000 ≤ 8 := fun _ no => nomatch no
@@ -122,12 +122,12 @@ theorem gives_way_iff {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).P
     · exact absurd rfl other
 
 /-- The pair given up is the least recently updated one a peer made, 10.0.0.4's. -/
-theorem given_up {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) {lost : Link.Arp.Entry × Nat}
+theorem given_up {s : LinkMemory.owned.State} (rows : (LinkMemory.rows s).Perm fullRows) {lost : Link.Arp.Entry × Link.Arp.Times}
     (given : GivenUp s 8 (entryOf newcomer neighbourMac) lost) : lost = pair 0x0a000004#u32 1 := by
   have oldest : GivesWay s 8 (pair 0x0a000004#u32 1) := (gives_way_iff rows _).mpr (by decide)
   rcases given with ⟨gives, first⟩ | ⟨none_, _⟩
   · obtain ⟨mem, other⟩ := (gives_way_iff rows lost).mp gives
-    have single : ∀ y ∈ fullTable, y ≠ pair neighbour 0 → y.2 ≤ 1 → y = pair 0x0a000004#u32 1 := by decide
+    have single : ∀ y ∈ fullTable, y ≠ pair neighbour 0 → y.2.merged ≤ 1 → y = pair 0x0a000004#u32 1 := by decide
     exact single lost mem other (first _ oldest)
   · exact absurd oldest (none_ _)
 

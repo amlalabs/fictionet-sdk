@@ -17,7 +17,7 @@ RFC 826, verbatim:
 
 RFC 1122 section 2.3.2.1 lets no request for one address go within a second of the last, so a row asked
 for less than a second ago is not forgotten. `rfc/link/DEVIATIONS.md` has the rest: "ARP merge lock time
-with gratuitous-ARP override" (a pair updated less than a second ago keeps its hardware address) and
+with gratuitous-ARP override" (a pair that changed less than a second ago keeps its hardware address) and
 "Bounded ARP table: peer places give way first" (a new pair takes a free place, else the least recently
 updated one a peer made; one this host resolved never gives way to it). A lookup whose request is not written
 yet does not hold its place against a taught pair. A multicast or broadcast address
@@ -77,21 +77,22 @@ failure of a resolution. -/
 def taught (s : m.State) (n : Neighbour) (address : U32) (mac : Std.Array U8 6#usize) (t : U64) (asked : When)
     (origin : Origin) : Neighbour :=
   { kept := .Resolved, address, link := mac, «until» := core.num.U64.saturating_add t s.keep_ms
-    updated := t, sent := 0#u8, want := .No, asked, origin, failed := n.failed }
+    updated := t, changed := t, confirmed := true, sent := 0#u8, want := .No, asked, origin, failed := n.failed }
 
 /-- What teaching `address` at `mac` at `t` makes of the table. -/
 inductive Table (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize) :
     List Neighbour → Prop
   | group (group : Group s address) : Table s t address mac (rows s)
-  /-- Updated less than a second ago with another address: it stays. -/
+  /-- It changed less than a second ago and has another address: it stays. -/
   | locked {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
       (named : n.address = address) (live : Live n t) (other : n.link ≠ mac)
-      (recent : t.val < min (n.updated.val + 1000) U64.max) : Table s t address mac (rows s)
+      (recent : t.val < min (n.changed.val + 1000) U64.max) : Table s t address mac (rows s)
   | merged {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
       (named : n.address = address) (live : Live n t)
-      (free : n.link = mac ∨ min (n.updated.val + 1000) U64.max ≤ t.val) :
+      (free : n.link = mac ∨ min (n.changed.val + 1000) U64.max ≤ t.val) :
       Table s t address mac ((rows s).set i
-        { n with link := mac, «until» := core.num.U64.saturating_add t s.keep_ms, updated := t })
+        { n with link := mac, «until» := core.num.U64.saturating_add t s.keep_ms, updated := t
+                 changed := t, confirmed := true })
   /-- The address has a row, out of date or waiting for an answer: the pair goes there. -/
   | renewed {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
       (named : n.address = address) (used : n.kept ≠ .Empty) (stale : ¬ Live n t) :

@@ -180,7 +180,7 @@ solicitations, address resolution has failed" (RFC 4861 7.2.2), and not before. 
 def NoRequestYet (now : Nat) (hop : List UInt8) : Prop :=
   (hop.length = 4 ∧ LinkNow s r fun q =>
     let asked := (q.state.arp.asked.filter fun x => now < x.2 + 1000).map Prod.fst
-    (∀ entry ∈ q.state.arp.table, entry.1.spa = hop → entry.2 + s.link.station.timeout ≤ now) ∧
+    (∀ entry ∈ q.state.arp.table, entry.1.spa = hop → entry.2.merged + s.link.station.timeout ≤ now) ∧
       (hop ∈ asked ∨ s.neighbours ≤ (asked.filter fun a => a ≠ hop ∧ tries q.state a ≤ 3 ∧ ¬ q.state.failed4.any fun x => x.1 = a ∧ now < x.2).eraseDups.length)) ∨
   s.medium = .Ethernet ∧ LinkNow s r fun q => Full6 s.neighbours6 q.state.nd now hop ∨ Forgot6 q.state.nd now hop
 

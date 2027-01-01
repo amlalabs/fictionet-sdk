@@ -36,21 +36,22 @@ namespace Link
 namespace Arp
 
 /-- The entry `x` is the one of the pair <`e.pro`, `e.spa`>. -/
-def SamePair (e : Entry) (x : Entry × Nat) : Prop := x.1.pro = e.pro ∧ x.1.spa = e.spa
+def SamePair (e : Entry) (x : Entry × Times) : Prop := x.1.pro = e.pro ∧ x.1.spa = e.spa
 
-instance (e : Entry) (x : Entry × Nat) : Decidable (SamePair e x) := inferInstanceAs (Decidable (_ ∧ _))
+instance (e : Entry) (x : Entry × Times) : Decidable (SamePair e x) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- The table `tbl` once the triplet `e` is learned at `now`: its entry gets the hardware address of `e` and the time
-`now`, or `e` is added. An entry updated less than `lockMs` ago keeps another hardware address (Linux `arp_process`,
-`locktime`: `mergeOverrides`, and "ARP merge lock time" in `DEVIATIONS.md`; RFC 826 has no such time, `lockMs = 0`). -/
+/-- The table `tbl` once the triplet `e` is learned at `now`: its entry gets the hardware address and the time, or `e` is
+added. An entry that changed less than `lockMs` ago keeps another hardware address (Linux `arp_process`, `locktime`:
+`mergeOverrides`, and "ARP merge lock time" in `DEVIATIONS.md`; RFC 826 has no such time, `lockMs = 0`). -/
 def learned (lockMs now : Nat) (tbl : TimedTable) (e : Entry) : TimedTable :=
   if ∃ x ∈ tbl, SamePair e x then
-    tbl.map fun x => if SamePair e x ∧ (x.1.sha = e.sha ∨ x.2 + lockMs ≤ now) then (e, now) else x
-  else tbl ++ [(e, now)]
+    tbl.map fun x =>
+      if SamePair e x ∧ (x.1.sha = e.sha ∨ x.2.changed + lockMs ≤ now) then (e, ⟨now, now, true⟩) else x
+  else tbl ++ [(e, ⟨now, now, true⟩)]
 
-/-- An entry with a timeout of `timeout` is in date at `now`. The timeout runs from its last update: "this timeout should
+/-- An entry with a timeout of `timeout` is in date at `now`. The timeout runs from its last merge: "this timeout should
 be restarted when the cache entry is "refreshed"" (RFC 1122 2.3.2.1). -/
-def InDate (timeout now : Nat) (x : Entry × Nat) : Prop := now < x.2 + timeout
+def InDate (timeout now : Nat) (x : Entry × Times) : Prop := now < x.2.merged + timeout
 
 /-- `asked` and `asked'` are the requests a station remembers, each with its address and time, before and after a step
 at `now`. A request of the last second is not forgotten, or the next one for its address could go within the second:

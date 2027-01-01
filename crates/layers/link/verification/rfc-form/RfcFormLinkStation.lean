@@ -21,9 +21,9 @@ layer, as they are; nothing here restates a rule.
   (`ip`): only a frame the station's MAC recognizes, as IPv4 or IPv6.
 * A decoded frame the station recognizes that carries an ARP packet (RFC 894
   type 0806) is processed as `Arp.receive` says (`arp`): the table changes,
-  and the reply it makes is owed. The merge into an entry updated less than
+  and the reply it makes is owed. The merge into an entry changed less than
   `lockMs` ago takes the new hardware address only when it is the same one
-  or the packet is an announcement (`Arp.receiveWithLock`; call 7, rfc/link
+  or the packet `Arp.claims` it (`Arp.receiveWithLock`; call 7, rfc/link
   DEVIATIONS.md, Departs). One whose packet does not decode is
   discarded (`arpBad`). A frame the MAC does not recognize goes nowhere, ARP
   included (IEEE 802.3 clause 4.2.9: the frame is disassembled and passed on
@@ -133,12 +133,12 @@ structure Owed where
   request : Arp.Packet
   reply : Arp.Reply
 
-/-- The station's state: RFC 826's translation table, each entry with the
-time it was last merged or added; the replies owed, in order; the ARP
+/-- The station's state: RFC 826's translation table, each entry with its
+times; the replies owed, in order; the ARP
 requests sent, each with its target and time; and the latest time an event
 happened at. -/
 structure State where
-  table : List (Arp.Entry × Nat)
+  table : Arp.TimedTable
   owed : List Owed
   asked : List (Bytes × Nat)
   clock : Nat
@@ -147,7 +147,7 @@ structure State where
 
 /-- `table`, the station's next one, has an IPv4 pair of `sender` that was put in or refreshed at `t`. -/
 def State.learns (q : State) (sender : Bytes) (t : Nat) (table : Arp.TimedTable) : Bool :=
-  table.any fun row => row.1.pro == etherTypeIPv4 && row.1.spa == sender && row.2 == t && !(q.table.contains row)
+  table.any fun row => row.1.pro == etherTypeIPv4 && row.1.spa == sender && row.2.merged == t && !(q.table.contains row)
 
 /-- A learned or refreshed IPv4 sender mapping ends its unanswered round. -/
 def State.unansweredAfter (q : State) (sender : Bytes) (t : Nat) (table : Arp.TimedTable) :
@@ -159,7 +159,7 @@ def State.unansweredAfter (q : State) (sender : Bytes) (t : Nat) (table : Arp.Ti
 /-- RFC 826's table. -/
 def State.tbl (q : State) : Arp.Table := q.table.map (·.1)
 
-/-- How long after its last update an entry's hardware address is kept from
+/-- How long after its last change an entry's hardware address is kept from
 being replaced by another, in milliseconds: Linux `neigh/default/locktime`,
 one second (call 7, rfc/link DEVIATIONS.md). -/
 def lockMs : Nat := 1000
@@ -169,7 +169,7 @@ time: each was merged or added less than `timeout` milliseconds ago. An
 entry past its timeout is one the flush mechanism (`flush`) removes; a send
 never maps a next hop through it. -/
 def State.fresh (timeout : Nat) (q : State) : Arp.Table :=
-  (q.table.filter fun ea => q.clock < ea.2 + timeout).map (·.1)
+  (q.table.filter fun ea => q.clock < ea.2.merged + timeout).map (·.1)
 
 /-- What happens at the station's sides. -/
 inductive Ev where
@@ -191,10 +191,10 @@ inductive Ev where
   /-- IP's send of an IPv4 datagram, as the frame `w`. -/
   | send (f : StackBoundary.Frame) (w : Bytes)
   /-- A flush of an out-of-date entry at `t`. -/
-  | flush (t : Nat) (e : Arp.Entry) (a : Nat)
-  /-- Bounded memory (call 6): the entry `e`, merged or added at `a`, is
+  | flush (t : Nat) (e : Arp.Entry) (a : Arp.Times)
+  /-- Bounded memory (call 6): the entry `e`, with its times `a`, is
   dropped, at any time, before its timeout. -/
-  | forget (e : Arp.Entry) (a : Nat)
+  | forget (e : Arp.Entry) (a : Arp.Times)
   /-- IP's answer to a packet handed up. -/
   | taken
 
@@ -270,7 +270,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   -/
   | .send f w, q' =>
       SendsIpv4UpTo c.deviceMtu c.st (q.fresh c.timeout) f (.frame w) c.isIpv4Broadcast ∧ q' = q
-  | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
+  | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a.merged + c.timeout ≤ t ∧
       q' = { q with table := q.table.erase (e, a), clock := t }
   /-
   Bounded memory (call 6, rfc/link DEVIATIONS.md, Adds a limit). RFC 826
@@ -307,7 +307,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
 /-- Nothing owed: every reply sent, and no entry out of date at the latest
 time. -/
 def Done (c : Config) (q : State) : Prop :=
-  q.owed = [] ∧ ∀ ea ∈ q.table, q.clock < ea.2 + c.timeout
+  q.owed = [] ∧ ∀ ea ∈ q.table, q.clock < ea.2.merged + c.timeout
 
 /-- The station rules of `rfc/link` for a layer of calls, as core reads an
 RFC spec: below the octets of frames, up what goes to IP, above what IP
@@ -380,7 +380,7 @@ theorem receive_request :
 
 /-- Y's table after X's request: X's pair, added at 0. -/
 theorem receive_request_table :
-    (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1 = [(⟨etherTypeIPv4, xIp, xMac.toList⟩, 0)] := by
+    (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1 = [(⟨etherTypeIPv4, xIp, xMac.toList⟩, ⟨0, 0, false⟩)] := by
   decide
 
 /-- X's sender hardware address is an individual address, not Y's own. -/
@@ -396,7 +396,7 @@ def answered : Ev := .reply replyRequest replyFrame
 
 /-- The state after the reception. -/
 def afterTook : State :=
-  ⟨[(⟨etherTypeIPv4, xIp, xMac.toList⟩, 0)],
+  ⟨[(⟨etherTypeIPv4, xIp, xMac.toList⟩, ⟨0, 0, false⟩)],
     [⟨yStation, checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
     [], 0, []⟩
 
@@ -578,14 +578,14 @@ broadcast request for X is refused (`request_while_held_refused`). -/
 def xEntry : Arp.Entry := ⟨etherTypeIPv4, xIp, xMac.toList⟩
 
 /-- Y at `t`: X's pair merged at 30000. -/
-def heldX (t : Nat) : State := ⟨[(xEntry, 30000)], [], [], t, []⟩
+def heldX (t : Nat) : State := ⟨[(xEntry, ⟨30000, 30000, false⟩)], [], [], t, []⟩
 
 theorem forget_any_time_allowed :
-    ∃ q', Step y (heldX 30000) (.forget xEntry 30000) q' ∧ q'.tbl = [] :=
+    ∃ q', Step y (heldX 30000) (.forget xEntry ⟨30000, 30000, false⟩) q' ∧ q'.tbl = [] :=
   ⟨_, ⟨List.mem_singleton_self _, rfl⟩, by simp [State.tbl, heldX]⟩
 
 theorem flush_refused_before_timeout (q' : State) :
-    ¬ Step y (heldX 60000) (.flush 60000 xEntry 30000) q' := by
+    ¬ Step y (heldX 60000) (.flush 60000 xEntry ⟨30000, 30000, false⟩) q' := by
   rintro ⟨-, -, h, -⟩
   simp [y] at h
 
