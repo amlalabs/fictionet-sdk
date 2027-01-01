@@ -362,3 +362,56 @@ fn favicon_requests_succeed_without_authentication_or_errors() {
     );
     assert_eq!(auth.status, 204);
 }
+
+#[test]
+fn attachment_downloads_send_sanitized_filenames() {
+    let mut site = pair();
+    for (n, name) in [(1, "garden-map.bin"), (2, "../dir/café.txt")] {
+        site.send(
+            BOB,
+            Compose {
+                to: ANN.into(),
+                subject: format!("File {n}"),
+                text: "body".into(),
+                attachment: Some(Attachment {
+                    name: name.into(),
+                    bytes: b"data".to_vec(),
+                }),
+                ..Compose::default()
+            },
+            visit(n),
+        )
+        .unwrap();
+        let message = site.give_mail().unwrap();
+        site.deliver(ANN, message.bytes).unwrap();
+    }
+    let fields = login(&mut site);
+    let disposition = |reply: &Reply<Bytes>| {
+        std::str::from_utf8(
+            &reply
+                .fields
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("Content-Disposition"))
+                .unwrap()
+                .1,
+        )
+        .unwrap()
+        .to_owned()
+    };
+
+    let ascii = ask(&mut site, head("/attachment/1/1", "GET", &fields), &[], visit(4));
+    let ascii_cd = disposition(&ascii);
+    assert!(
+        ascii_cd.contains("filename=\"garden-map.bin\""),
+        "{ascii_cd}"
+    );
+
+    let unicode = ask(&mut site, head("/attachment/2/1", "GET", &fields), &[], visit(5));
+    let unicode_cd = disposition(&unicode);
+    assert!(!unicode_cd.contains(".."), "{unicode_cd}");
+    assert!(!unicode_cd.contains('/'), "{unicode_cd}");
+    assert!(
+        unicode_cd.contains("filename*=UTF-8''caf%C3%A9.txt"),
+        "{unicode_cd}"
+    );
+}
