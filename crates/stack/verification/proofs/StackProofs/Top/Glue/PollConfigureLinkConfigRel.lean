@@ -114,30 +114,6 @@ theorem ConfigureInstalls.linkConfigRel {c₀ : _root_.Link.Calls.Config}
       ⟨hrel, rfl⟩
     exact ⟨es₁, rel, clock, requests⟩
 
-/-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
-theorem configure_loop2_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
-    (hrel : LinkConfigRel c₀ link g₁ h₁) :
-    ∃ es₁, LinkConfigRel c₀ (unpackLoop3 t) (g₁ ++ es₁) h₁ ∧
-      (unpackLoop3 t).now = link.now := by
-  obtain ⟨gone, calls⟩ := configure_loop2_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.linkConfigRel hrel
-  exact ⟨es₁, rel, clock⟩
-
-/-- Replay `Stack.configure_loop3`, the installs of the missing addresses. -/
-theorem configure_loop3_preserves_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
-    (hClock : len6.val ≤ j.val ∨ now = link.now)
-    (hrel : LinkConfigRel c₀ link g₁ h₁) :
-    ∃ es₁, LinkConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  obtain ⟨added, calls⟩ := configure_loop3_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.linkConfigRel (hClock.imp_left calls.none_asked) hrel
-  exact ⟨es₁, rel, clock⟩
-
 /-- The whole Link half of one accepted configuration, with its IPv6 calls.
 The clocks must agree only where an address was installed. -/
 theorem NativeStackConfigureStages.LinkCalls.linkConfigRel {im : IpMemory}
@@ -160,26 +136,6 @@ theorem NativeStackConfigureStages.LinkCalls.linkConfigRel {im : IpMemory}
     stages.linkStable.2.1, stages.linkStable.1⟩
   rw [stages.returned_layers.1]
   simpa [List.append_assoc] using rel
-
-/-- Replay the full 5-stage Link half of native `Stack.configure` into `LinkConfigRel c₀`
-under the exact weakest clock premise `addrs6Len = 0#usize ∨ self.last_now = self.link.now`:
-pure IPv4 address/broadcast reconfigurations (`addrs6Len = 0#usize`) require zero clock
-premise, and IPv6 installations require `self.last_now = self.link.now`. Leaves
-Link-to-IP history `h₁`, `link.now`, and `link.medium` unchanged. -/
-theorem stack_configure_link_preserves_linkConfigRel {im : IpMemory}
-    {c₀ : _root_.Link.Calls.Config}
-    {self out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure lm.mem im.mem self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
-    (hClock : addrs6Len = 0#usize ∨ self.last_now = self.link.now)
-    (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
-    ∃ es₁, LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
-      out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
-  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
-  obtain ⟨gone, added, calls⟩ := stages.linkCalls
-  obtain ⟨es₁, rel, _, clock, medium⟩ := calls.linkConfigRel (hClock.imp_left calls.none_asked) hrel
-  exact ⟨es₁, rel, clock, medium⟩
 
 /-- The IPv6 address rows of a Link under `LinkConfigRel`. -/
 theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}

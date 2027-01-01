@@ -10,30 +10,27 @@ import StackProofs.Top.Glue.PollEgressTx
 import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
-import LinkLayer.Top.Form.Ethernet.Rel
 import StackProofs.Effect.Iface.RoutesDue
 
 /-! Derived static hook premises (`TcpActiveNetworkHooks`, `UdpActiveNetworkHooks`)
 and unconditional `pollBeforeEgress` medium preservation for configured poll
-egress, discharging every packet-size bound, clock bound, Link/IP invariant,
-row-agreement transfer, and bare-IP MTU check directly from constructor facts
-and `LinkRelShape` without re-listing hook fields. -/
+egress, discharging every packet-size bound, clock bound, IP invariant,
+and row-agreement transfer directly from constructor facts without re-listing hook fields. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls Machines.Storage
 open StackEffect.Tx (ipMem)
-open LinkLayerForm
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
+variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
 section DerivedBoundsAndRelations
 
-/-! ## Section 1: Packet-size, clock, Link/IP, and `pollBeforeEgress` medium lemmas -/
+/-! ## Section 1: Packet-size, clock, IP, and `pollBeforeEgress` medium lemmas -/
 
 /-- Ethernet header size fits inside the device's maximum frame length bound. -/
 theorem configured_linkBound (deviceMtu : U32) :
@@ -62,60 +59,6 @@ theorem configured_udp_frameBound :
   have h1 := configured_linkBound 0#u32
   have h2 := StackHeadlineJoin.iface_bounds_le_usize_max 0#u32 (by decide)
   omega
-
-/-- `InterfaceOf.new` initializes `stack.link.device_mtu` and `stack.ip.host.config.mtu`
-to the same byte value. -/
-theorem iface_new_device_mtu_eq_ip_mtu {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
-    {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : fictionet_core.Time} {s₀ : ifaceOn! lm im}
-    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev₀ now₀ = ok (some s₀, dev₀')) :
-    s₀.stack.link.device_mtu.val = s₀.stack.ip.host.config.mtu.val := by
-  have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev₀ dev₀' now₀ s₀ hNew
-  obtain ⟨caps, medium, linkAddr, mtu, link0, _, _, _,
-      _, _, hLinkNew, hLinkEq, _, _, hMtuVal, _, _, _, _, _, hIpCfgEq, _⟩ := f.readback
-  have hLink0Mtu : link0.device_mtu = s₀.cx.device_ip_mtu := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium linkAddr linkSources s₀.cx.device_ip_mtu (some link0) hLinkNew with
-    | .created (fields := lf) .. => exact lf.deviceMtuEq
-  have hLinkMtu : s₀.stack.link.device_mtu = link0.device_mtu := by
-    rw [hLinkEq]
-    rfl
-  rw [hLinkMtu, hLink0Mtu, hMtuVal, hIpCfgEq]
-  rfl
-
-/-- Derive `bareIpFits` for any reachable `(link, ip)` pair from `InterfaceOf.new`,
-`LinkRelShape`, and `IpRelHosts`. -/
-theorem configured_bareIpFits_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
-    {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : fictionet_core.Time} {s₀ : ifaceOn! lm im}
-    {Rel₁ : lm.State → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
-    {ipHosts : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {link : lm.State} {l₁ h₁} {ip : StackDriven.IpState im} {l₂ h₂}
-    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev₀ now₀ = ok (some s₀, dev₀'))
-    (shape : LinkRelShape Rel₁)
-    (start₁ : Rel₁ s₀.stack.link [] [])
-    (start₂ : IpLayerTop.IpRelHosts (ipMem im) ipHosts ipCfg e4 g4 g6 ct s₀.stack.ip [] [])
-    (live₁ : Rel₁ link l₁ h₁)
-    (live₂ : IpLayerTop.IpRelHosts (ipMem im) ipHosts ipCfg e4 g4 g6 ct ip l₂ h₂)
-    (bare : link.medium = .Ip) :
-    link.device_mtu.val = ip.host.config.mtu.val ∧
-      link.nd.link_mtu.val = ip.host.config.mtu.val := by
-  have hInitMtu : s₀.stack.link.device_mtu.val = ipCfg.mtu.val := by
-    obtain ⟨_, _, _, -, -, hIpMtu, -⟩ := ipInv_of_ipRelHosts start₂
-    rw [iface_new_device_mtu_eq_ip_mtu hNew, hIpMtu]
-  exact ip_fits_link_of_rfc_rels shape start₁ live₁ live₂ (fun _ => hInitMtu) bare
-
-/-- Evolving Ethernet `LinkConfigRel` always implies `LinkLayerArp.LinkCoherent`. -/
-theorem linkCoherent_of_linkConfigRel {c₀ : _root_.Link.Calls.Config}
-    {s : lm.State} {l : List LinkConfigEv} {h : LinkCrossed}
-    (live : LinkConfigRel c₀ s l h) :
-    LinkLayerArp.LinkCoherent s := by
-  obtain ⟨_, body⟩ := live
-  exact LinkLayerArp.LinkCoherent.of_stateInv body.inv
 
 /-- A stable-mode `IpConfigRelBody` directly supplies `IpLayerSend.IpInv`. -/
 theorem ipInv_of_ipConfigRel_stable {im : IpMemory}
@@ -346,9 +289,6 @@ end DerivedBoundsAndRelations
 #print axioms configured_tcpMaxPayload
 #print axioms configured_ipHeaderBound
 #print axioms configured_udp_frameBound
-#print axioms iface_new_device_mtu_eq_ip_mtu
-#print axioms configured_bareIpFits_of_iface_new
-#print axioms linkCoherent_of_linkConfigRel
 #print axioms ipInv_of_ipConfigRel_stable
 #print axioms medium_of_isIpMediumBool
 #print axioms pollBeforeEgress_medium_and_isIp

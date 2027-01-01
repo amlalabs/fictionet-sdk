@@ -22,41 +22,6 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock target : U64}
-    {link : lm.State} {events : List LinkConfigEv}
-    (request : fictionet_interface_packets.Address4Request)
-    (rel : LinkClockRel c₀ link target events h₁ ∧ link.now = clock) :
-    ∃ next more, Link.address4 lm.mem link request = ok next ∧
-      (LinkClockRel c₀ next target (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
-  obtain ⟨next, run, same, after⟩ := rel.1.address4_step request
-  exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
-
-/-- Replay `Stack.configure_loop0` under `LinkClockRel c₀` with zero clock premise. -/
-theorem configure_loop0_preserves_linkClockRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : lm.State} {targetClock : U64} {t : _}
-    {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t)
-    (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
-    ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
-      (unpackLoop0 t).now = link.now := by
-  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop0_calls run).replay
-    (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now) linkClockRel_address4 ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock⟩
-
-/-- Replay the Link half of `Stack.configure_loop1` under `LinkClockRel c₀` with zero clock premise. -/
-theorem configure_loop1_preserves_linkClockRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost im} {link link' : lm.State} {targetClock : U64}
-    {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt'))
-    (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
-    ∃ es₁, LinkClockRel c₀ link' targetClock (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
-    (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now) linkClockRel_address4 ⟨hrel, rfl⟩
-  exact ⟨es₁, rel, clock⟩
-
 /-- The withdrawals keep `LinkClockRel` at the same clock. -/
 theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 at_ : Usize}
@@ -68,9 +33,9 @@ theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
   obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
     (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now)
     (fun address rel => by
-      obtain ⟨next, _, _, cs, run, same, -, after⟩ := rel.1.request6_withdraw_step (reqNow := now) address
-      refine ⟨next, (LinkLayerProgress.startEvents cs.state.nd targetClock.val).map LinkConfigEv.normal ++ [_],
-        run, ⟨by simpa [List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
+      obtain ⟨next, _, _, _, run, same, -, after⟩ := rel.1.request6_withdraw_step (reqNow := now) address
+      rw [List.append_assoc] at after
+      refine ⟨next, _, run, ⟨after, same.trans rel.2⟩, ?_⟩
       rw [linkRequests6_append, linkRequests6_normal]
       rfl)
     ⟨hrel, rfl⟩
@@ -95,51 +60,15 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now.val)
       (Rel := fun s l => LinkClockRel c₀ s now l h₁ ∧ s.now = link.now)
       (fun address rel => by
-        obtain ⟨next, _, _, waits, cs, run, same, -, -, after⟩ :=
+        obtain ⟨next, _, _, _, _, run, same, -, -, after⟩ :=
           rel.1.request6_step (Nat.le_refl _) (.Install address false none none)
-        refine ⟨next, (waits ++ LinkLayerProgress.startEvents cs.state.nd now.val).map LinkConfigEv.normal ++ [_], run,
-          ⟨by simpa [List.map_append, List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
-        rw [linkRequests6_append, linkRequests6_normal]
+        rw [List.append_assoc, List.append_assoc] at after
+        refine ⟨next, _, run, ⟨after, same.trans rel.2⟩, ?_⟩
+        rw [linkRequests6_append, linkRequests6_normal, linkRequests6_append, linkRequests6_normal]
         rfl)
       ⟨late, rfl⟩
     exact ⟨ticks.map LinkConfigEv.normal ++ more, by simpa [List.append_assoc] using rel, clock,
       by simpa using requests, fun empty => empty.elim⟩
-
-/-- Replay `Stack.configure_loop2`, the withdrawals, with no clock premise. -/
-theorem configure_loop2_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now targetClock : U64} {len6 at_ : Usize}
-    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
-    (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
-    ∃ es₁, LinkClockRel c₀ (unpackLoop3 t) targetClock (g₁ ++ es₁) h₁ ∧
-      (unpackLoop3 t).now = link.now := by
-  obtain ⟨gone, calls⟩ := configure_loop2_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.linkClockRel hrel
-  exact ⟨es₁, rel, clock⟩
-
-/-- Replay `Stack.configure_loop3`, the installs of the missing addresses,
-read at `now` where any address was asked for. -/
-theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : lm.State} {targetClock : U64}
-    {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
-    (hMono : len6.val ≤ j.val ∨ targetClock.val ≤ now.val)
-    (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
-    ∃ es₁, LinkClockRel c₀ link' (if len6.val ≤ j.val then targetClock else now) (g₁ ++ es₁) h₁ ∧
-      link'.now = link.now := by
-  obtain ⟨added, calls⟩ := configure_loop3_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.linkClockRel (hMono.imp_left calls.none_asked) hrel
-  by_cases nothing : len6.val ≤ j.val
-  · simp only [calls.none_asked nothing, ↓reduceIte] at rel
-    exact ⟨es₁, by simpa only [nothing, ↓reduceIte] using rel, clock⟩
-  · simp only [nothing, ↓reduceIte]
-    by_cases skipped : added = []
-    · simp only [skipped, ↓reduceIte] at rel
-      obtain ⟨ticks, -, late⟩ := rel.later (hMono.resolve_left nothing)
-      exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock⟩
-    · simp only [skipped, ↓reduceIte] at rel
-      exact ⟨es₁, rel, clock⟩
 
 /-- Weakest monotonic Link clock guard for `Stack.configure`. -/
 def CombinedLinkMonotonicGuard {im : IpMemory} (self : stackOn! lm im) (addrs6Len : Usize) : Prop :=
@@ -169,9 +98,9 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {im : IpMemor
       obtain ⟨next, run, same, after⟩ := rel.set_ipv4_broadcasts_step addresses
       exact ⟨next, _, run, ⟨after, same.trans clock⟩, rfl⟩)
     (fun address ⟨rel, clock⟩ => by
-      obtain ⟨next, _, _, cs, run, same, -, after⟩ := rel.request6_withdraw_step (reqNow := self.last_now) address
-      refine ⟨next, (LinkLayerProgress.startEvents cs.state.nd t₀.val).map LinkConfigEv.normal ++ [_],
-        run, ⟨by simpa [List.append_assoc] using after, same.trans clock⟩, ?_⟩
+      obtain ⟨next, _, _, _, run, same, -, after⟩ := rel.request6_withdraw_step (reqNow := self.last_now) address
+      rw [List.append_assoc] at after
+      refine ⟨next, _, run, ⟨after, same.trans clock⟩, ?_⟩
       rw [linkRequests6_append, linkRequests6_normal]
       rfl)
     ⟨hrel, rfl⟩

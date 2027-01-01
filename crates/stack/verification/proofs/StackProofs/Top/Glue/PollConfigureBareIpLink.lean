@@ -49,29 +49,6 @@ private theorem bareIpConfigRel_request6 {c₀ : _root_.Link.Calls.Config} {h₁
   obtain ⟨next, _, _, run, after, same⟩ := rel.1.request6_step now request
   exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
 
-theorem configure_loop0_preserves_bareIpConfigRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t)
-    (hrel : BareIpLogRel ahead c₀ link g₁ h₁) :
-    ∃ es₁, BareIpLogRel ahead c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
-      (unpackLoop0 t).now = link.now := by
-  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop0_calls run).replay
-    (Rel := Logged ahead c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) bareIpConfigRel_address4 ⟨⟨hrel, rfl⟩, rfl⟩
-  exact ⟨es₁, rel.rel, clock⟩
-
-theorem configure_loop1_preserves_bareIpConfigRel {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
-    {host host' : StackHost im} {link link' : lm.State}
-    {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i =
-      ok (host', link', bcasts', cnt'))
-    (hrel : BareIpLogRel ahead c₀ link g₁ h₁) :
-    ∃ es₁, BareIpLogRel ahead c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
-    (Rel := Logged ahead c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) bareIpConfigRel_address4 ⟨⟨hrel, rfl⟩, rfl⟩
-  exact ⟨es₁, rel.rel, clock⟩
-
 /-- The withdrawals keep the relation, one request event for each. -/
 theorem ConfigureWithdrawals.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
     {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link out : lm.State}
@@ -95,29 +72,6 @@ theorem ConfigureInstalls.bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
     (Rel := Logged ahead c₀ ((linkConfigRfc c₀).latest g₁) h₁ link.now) (fun _ => bareIpConfigRel_request6 _)
     ⟨⟨hrel, rfl⟩, rfl⟩
   exact ⟨es₁, rel.rel, clock, requests⟩
-
-/-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
-theorem configure_loop2_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : lm.State} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t)
-    (hrel : BareIpLogRel ahead c₀ link g₁ h₁) :
-    ∃ es₁, BareIpLogRel ahead c₀ (unpackLoop3 t) (g₁ ++ es₁) h₁ ∧
-      (unpackLoop3 t).now = link.now := by
-  obtain ⟨gone, calls⟩ := configure_loop2_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.bareIpConfigRel hrel
-  exact ⟨es₁, rel, clock⟩
-
-/-- Replay `Stack.configure_loop3`, the installs of the missing addresses. -/
-theorem configure_loop3_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Config}
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : lm.State} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok link')
-    (hrel : BareIpLogRel ahead c₀ link g₁ h₁) :
-    ∃ es₁, BareIpLogRel ahead c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  obtain ⟨added, calls⟩ := configure_loop3_calls run
-  obtain ⟨es₁, rel, clock, _⟩ := calls.bareIpConfigRel hrel
-  exact ⟨es₁, rel, clock⟩
 
 /-- The whole Link half of one accepted configuration, with its IPv6 calls. -/
 theorem NativeStackConfigureStages.LinkCalls.bareIpConfigRel {im : IpMemory}
@@ -174,12 +128,8 @@ theorem _root_.LinkLayerForm.BareIpConfigRel.rows_fit {c₀ : _root_.Link.Calls.
   obtain ⟨_, body⟩ := rel
   exact ⟨body.inv.own_len_le, body.inv.own_nodup⟩
 
-#print axioms configure_loop0_preserves_bareIpConfigRel
-#print axioms configure_loop1_preserves_bareIpConfigRel
 #print axioms ConfigureWithdrawals.bareIpConfigRel
 #print axioms ConfigureInstalls.bareIpConfigRel
-#print axioms configure_loop2_preserves_bareIpConfigRel
-#print axioms configure_loop3_preserves_bareIpConfigRel
 #print axioms NativeStackConfigureStages.LinkCalls.bareIpConfigRel
 #print axioms stack_configure_link_preserves_bareIpConfigRel
 #print axioms BareIpConfigRel.rows_fit

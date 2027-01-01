@@ -110,14 +110,6 @@ theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} 
     subst h
     exact ⟨rfl, rfl⟩
 
-theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
-    (∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
-      (unpackLoop0 t).receive_limit = link.receive_limit := by
-  obtain ⟨same, kept⟩ := loop0_row run
-  exact ⟨⟨_, same, rfl⟩, kept⟩
-
 theorem configure_loop0_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _} (now : U64)
     (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
@@ -251,14 +243,6 @@ theorem configure_loop1_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {l
         rw [installs4_new more read after fun held => Bool.false_ne_true (reads.mpr held),
           List.filter_cons_of_neg (by simpa using member)]
 
-theorem configure_loop2_unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : lm.State} {t : _} (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t) :
-    (∃ u, Stack.configure_loop2 lm.mem addrs6 now len6 (unboundedReceive link) at_ = ok u ∧
-        unpackLoop3 u = unboundedReceive (unpackLoop3 t)) ∧
-      (unpackLoop3 t).receive_limit = link.receive_limit := by
-  obtain ⟨same, kept⟩ := loop2_row run
-  exact ⟨⟨_, same, rfl⟩, kept⟩
-
 theorem configure_loop3_unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
     {link out : lm.State} (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok out) :
     Stack.configure_loop3 lm.mem addrs6 now len6 (unboundedReceive link) j = ok (unboundedReceive out) ∧
@@ -344,11 +328,9 @@ theorem ConfigureInstalls.course {addrs6 : Array Cidr6 8#usize} {now : U64} {len
     obtain ⟨steps, course, names⟩ := ih
     exact ⟨_, .call (call := .request (.Install cidr.address false none none)) call course, by simp [names]⟩
 
-#print axioms configure_loop0_unbounded
 #print axioms configure_loop0_course
 #print axioms configure_loop1_unbounded
 #print axioms configure_loop1_course
-#print axioms configure_loop2_unbounded
 #print axioms configure_loop3_unbounded
 #print axioms ConfigureWithdrawals.unbounded
 #print axioms ConfigureWithdrawals.course

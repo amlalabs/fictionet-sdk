@@ -9,8 +9,7 @@ permanently empty (`own = []`, `routers = none`, `cache = none`,
 packet, `Up.parameters`, or `Up.report`.
 
 Exports:
-- `linkSixNoticeMtuOk`, `bareIpNoticeOk`, `disabledV6NoticeOk`, and
-  `linkSixNoticeMtuOk_congr`;
+- `linkSixNoticeMtuOk`, `bareIpNoticeOk` and `disabledV6NoticeOk`;
 - `offNotices_linkConfigRuns` and `no_six_notice_up_of_offNotices`;
 - `disabledV6EthConfigRel_hands_no_six_notices`: `DisabledV6EthConfigRel`
   rules out `ToIp.Parameters`, `ToIp.Address`, and `ToIp.Packet (.Ipv6 ..)`. -/
@@ -35,13 +34,6 @@ def linkSixNoticeMtuOk (deviceMtu : U32) :
     fictionet_interface_packets.ToIp (Slice U8) → Prop
   | .Parameters _ | .Address _ => 1280 ≤ deviceMtu.val
   | .Packet _ | .Unreachable _ => True
-
-/-- `linkSixNoticeMtuOk` is invariant under replacing `deviceMtu` by any
-configuration carrying the same effective MTU value. -/
-theorem linkSixNoticeMtuOk_congr {m₁ m₂ : U32} (hEq : m₁.val = m₂.val)
-    (b : fictionet_interface_packets.ToIp (Slice U8)) :
-    linkSixNoticeMtuOk m₁ b ↔ linkSixNoticeMtuOk m₂ b := by
-  cases b <;> simp [linkSixNoticeMtuOk, hEq]
 
 /-- Strengthened bare-IP notice classification: no `Parameters` at any MTU, no
 `Address` or `Ipv6` packet below `1280`, and any `Address` at `1280..65535` is

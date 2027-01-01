@@ -9,9 +9,8 @@ import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 /-! # `Stack.configure` on Link on bare IP
 
 1. `Stack.configure` keeps the relation `BareIpConfigRel c₀` of Link, alone and inside the four joined layers.
-2. What Link hands IP on bare IP, how the two resolve an address, and that IP's packets fit Link
-   (`bareIpConfig_hands_v6_ok`, `bareIpConfig_joinResolution_of_ip`, `bareIpConfig_link_ip_resolution`,
-   `bareIpConfig_ip_fits_link`). -/
+2. What Link hands IP on bare IP, and how the two resolve an address (`bareIpConfig_hands_v6_ok`,
+   `bareIpConfig_joinResolution_of_ip`, `bareIpConfig_link_ip_resolution`). -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -224,28 +223,5 @@ theorem bareIpConfig_link_ip_resolution
   bareIpConfig_joinResolution_of_ip mem c₀ _ okTime
     (fun token rel => rel.record_failed token.val)
     (fun token rel => rel.record_waiting token.val)
-
-/-- Derive `StackDriven.Own.ip_fits_link` from `BareIpConfigRel c₀` and `IpRelHosts`
-using BOTH outgoing Link MTUs (`device_mtu` and `nd.link_mtu`). -/
-theorem bareIpConfig_ip_fits_link
-    {im : IpMemory} {c₀ : _root_.Link.Calls.Config}
-    {s₀ s₁ : lm.State} {l₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {s₂ : StackDriven.IpState im} {l₂ h₂}
-    (start₁ : BareIpConfigRel c₀ s₀ [] [])
-    (live₁ : BareIpConfigRel c₀ s₁ l₁ h₁)
-    (live₂ : IpLayerTop.IpRelHosts (StackEffect.Tx.ipMem im) H ipCfg e4 g4 g6 ct s₂ l₂ h₂)
-    (initMtu : s₀.device_mtu.val = ipCfg.mtu.val) :
-    s₁.medium = .Ip →
-      s₁.device_mtu.val = s₂.host.config.mtu.val ∧
-      s₁.nd.link_mtu.val = s₂.host.config.mtu.val := by
-  intro _
-  obtain ⟨hDmtu, hLmtu⟩ := start₁.mtu_eq_start live₁
-  obtain ⟨_, _, _, -, -, hIpMtu, -⟩ := ipInv_of_ipRelHosts live₂
-  rw [hDmtu, hLmtu, hIpMtu]
-  exact ⟨initMtu, initMtu⟩
-
 
 end StackGlue.Poll
