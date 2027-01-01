@@ -12,7 +12,7 @@ public import FictionetRouterCounted.kinds_is_unicast
 public import FictionetRouterCounted.kinds_is_v4
 public import FictionetRouterCounted.table_Table_broadcast_port_loop
 public import FictionetRouterCounted.table_Table_network_for_loop
-public import FictionetRouterCounted.table_Table_route_for_loop
+public import FictionetRouterCounted.table_Table_route_for
 public import FictionetRouterCounted.table_Way
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

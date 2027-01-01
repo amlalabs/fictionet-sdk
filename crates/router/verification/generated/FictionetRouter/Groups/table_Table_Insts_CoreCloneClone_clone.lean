@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetStack.Groups.time_Instant_Insts_CoreCloneClone_clone
-public import FictionetRouter.Groups.table_Table
+public import FictionetRouter.Groups.order_RouteIndex
+public import FictionetRouter.Groups.order_RouteIndex_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +33,7 @@ def table.Table.Insts.CoreCloneClone.clone
   := do
   let t ← corecloneCloneInst.clone self.ports
   let t1 ← corecloneCloneInst1.clone self.routes
+  let ri ← order.RouteIndex.Insts.CoreCloneClone.clone self.index
   let i ← fictionet_stack.time.Instant.Insts.CoreCloneClone.clone self.now
   let i1 ← lift (core.clone.impls.CloneI64.clone self.expiry)
   let b ← lift (core.clone.impls.CloneBool.clone self.has_net)
@@ -42,6 +44,7 @@ def table.Table.Insts.CoreCloneClone.clone
     {
       ports := t,
       routes := t1,
+      index := ri,
       now := i,
       expiry := i1,
       has_net := b,

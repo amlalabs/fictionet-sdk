@@ -2,14 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.addresses_Cidr_contains
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetRouter.Groups.kinds_same_family
-public import FictionetRouter.Groups.table_Table
+public import FictionetRouter.Groups.order_RouteIndex
 public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.interface_Port
-public import FictionetRouter.Groups.table_Table_port
-public import FictionetRouter.Groups.table_is_live
+public import FictionetRouter.Groups.table_Table_route_for_v6
+public import FictionetRouter.Groups.table_Table_route_for_v4_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,32 +25,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_router
-/-- [fictionet_router::table::{fictionet_router::table::Table<Ports, Routes>}::leads]:
+/-- [fictionet_router::table::{fictionet_router::table::Table<Ports, Routes>}::route_for]:
     Source: 'crates/router/src/table.rs' -/
-def table.Table.leads
+def table.Table.route_for
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
-  (self : table.Table Ports Routes) (port : Std.Usize)
-  (route : fictionet_net.iface.types.Route)
-  («to» : fictionet_core.addresses.Address) :
-  Result Bool
+  (self : table.Table Ports Routes) («to» : fictionet_core.addresses.Address)
+  :
+  Result (Option (Std.Usize × fictionet_net.iface.types.Route))
   := do
-  let b ← fictionet_core.addresses.Cidr.contains route.cidr «to»
-  if b
-  then
-    let b1 ← kinds.same_family route.via_router «to»
-    if b1
-    then
-      let b2 ← table.is_live route self.now
-      if b2
-      then
-        let o ←
-          table.Table.port roomRoomPortsPortInst
-            roomRoomRoutesPairUsizeRouteInst self port
-        ok (core.option.Option.is_some o)
-      else ok false
-    else ok false
-  else ok false
+  let routes ← roomRoomRoutesPairUsizeRouteInst.all self.routes
+  match «to» with
+  | fictionet_core.addresses.Address.V4 bytes =>
+    let i ← lift (core.num.U32.from_be_bytes bytes)
+    table.Table.route_for_v4 roomRoomPortsPortInst
+      roomRoomRoutesPairUsizeRouteInst self routes «to» i
+  | fictionet_core.addresses.Address.V6 bytes =>
+    let i ← lift (core.num.U128.from_be_bytes bytes)
+    table.Table.route_for_v6 roomRoomPortsPortInst
+      roomRoomRoutesPairUsizeRouteInst self routes «to» i
 
 end fictionet_router

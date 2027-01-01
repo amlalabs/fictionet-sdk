@@ -6,6 +6,7 @@ public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetRouterCounted.queue_Queue_new_loop
 public import FictionetRouterCounted.router_all_fit_loop
 public import FictionetRouterCounted.table_Table_find_expiry_loop
+public import FictionetRouterCounted.table_Table_prepare_routes
 public import FictionetRouterCounted.table_are_sound_loop
 public import FictionetStackCounted.time_Instant_from_micros
 public import CoreProofs.Lemmas.CountedBound
@@ -48,12 +49,13 @@ def router.Router.new
       then
         let i2 ← fictionet_stack.Counted.time.Instant.from_micros 0#i64
         let l ← fictionet_layer_ip.Counted.icmp.Limit.new
-        let table ←
-          table.Table.find_expiry roomRoomPortsPortInst
+        let built ←
+          table.Table.prepare_routes roomRoomPortsPortInst
             roomRoomRoutesPairUsizeRouteInst
             {
               ports,
               routes,
+              index := order.RouteIndex.EMPTY,
               now := i2,
               expiry := core.num.I64.MAX,
               has_net := false,
@@ -61,9 +63,18 @@ def router.Router.new
               limit := l,
               identification := 0#u16
             }
+        let built1 ←
+          table.Table.find_expiry roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst built
         let q ← queue.Queue.new roomRoomSlotsSlotInst slots
         _root_.Counted.C.pure (core.result.Result.Ok
-          { table, queue := q, rule, is_lent := false, read_by_net := none })
+          {
+            table := built1,
+            queue := q,
+            rule,
+            is_lent := false,
+            read_by_net := none
+          })
       else _root_.Counted.C.pure (core.result.Result.Err Error.Slots)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -83,6 +94,7 @@ theorem router.Router.new.up
   have := @fictionet_router.Counted.router.all_fit.up
   have := @fictionet_stack.Counted.time.Instant.from_micros.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.up
+  have := @fictionet_router.Counted.table.Table.prepare_routes.up
   have := @fictionet_router.Counted.table.Table.find_expiry.up
   have := @fictionet_router.Counted.queue.Queue.new.up
   unfold fictionet_router.router.Router.new router.Router.new
@@ -101,6 +113,7 @@ theorem router.Router.new.down
   have := @fictionet_router.Counted.router.all_fit.down
   have := @fictionet_stack.Counted.time.Instant.from_micros.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.down
+  have := @fictionet_router.Counted.table.Table.prepare_routes.down
   have := @fictionet_router.Counted.table.Table.find_expiry.down
   have := @fictionet_router.Counted.queue.Queue.new.down
   unfold fictionet_router.router.Router.new router.Router.new

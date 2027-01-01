@@ -12,7 +12,9 @@ public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_find_expiry_loop
+public import FictionetRouter.Groups.order_RouteIndex_EMPTY
 public import FictionetRouter.Groups.queue_Queue_new_loop
+public import FictionetRouter.Groups.table_Table_prepare_routes
 public import FictionetRouter.Groups.table_are_sound_loop
 public import FictionetRouter.Groups.router_all_fit_loop
 public section
@@ -61,12 +63,13 @@ def router.Router.new
       then
         let i2 ← fictionet_stack.time.Instant.from_micros 0#i64
         let l ← fictionet_layer_ip.icmp.Limit.new
-        let table ←
-          table.Table.find_expiry roomRoomPortsPortInst
+        let built ←
+          table.Table.prepare_routes roomRoomPortsPortInst
             roomRoomRoutesPairUsizeRouteInst
             {
               ports,
               routes,
+              index := order.RouteIndex.EMPTY,
               now := i2,
               expiry := core.num.I64.MAX,
               has_net := false,
@@ -74,9 +77,18 @@ def router.Router.new
               limit := l,
               identification := 0#u16
             }
+        let built1 ←
+          table.Table.find_expiry roomRoomPortsPortInst
+            roomRoomRoutesPairUsizeRouteInst built
         let q ← queue.Queue.new roomRoomSlotsSlotInst slots
         ok (core.result.Result.Ok
-          { table, queue := q, rule, is_lent := false, read_by_net := none })
+          {
+            table := built1,
+            queue := q,
+            rule,
+            is_lent := false,
+            read_by_net := none
+          })
       else ok (core.result.Result.Err Error.Slots)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

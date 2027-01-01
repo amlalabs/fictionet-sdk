@@ -25,20 +25,4 @@ namespace fictionet_router
 structure interface.Port (D : Type _) where
   used : Option (interface.Used D)
 
-/-- [fictionet_router::interface::at]:
-    Source: 'crates/router/src/interface.rs'
-    Visibility: public -/
-def interface.at
-  {D : Type _} (ports : Slice (interface.Port D)) (port : Std.Usize) :
-  Result (Option (interface.Used D))
-  := do
-  let i := Slice.len ports
-  if port >= i
-  then ok none
-  else
-    let p ← Slice.index_usize ports port
-    match p.used with
-    | none => ok none
-    | some _ => ok p.used
-
 end fictionet_router

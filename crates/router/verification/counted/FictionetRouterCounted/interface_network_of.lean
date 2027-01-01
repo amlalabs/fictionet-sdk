@@ -2,8 +2,8 @@
 module
 public import FictionetRouter.Groups.interface_network_of
 import all FictionetRouter.Groups.interface_network_of
-public import FictionetRouterCounted.interface_Port
 public import FictionetRouterCounted.interface_Used_network_of_loop
+public import FictionetRouterCounted.interface_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

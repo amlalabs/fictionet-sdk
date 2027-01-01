@@ -5,11 +5,11 @@ public import FictionetCore.Groups.addresses_Address_v4
 public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetRouter.Groups.Counts
-public import FictionetRouter.Groups.table_Table
+public import FictionetRouter.Groups.order_RouteIndex
 public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_port
-public import FictionetRouter.Groups.table_Table_route_for_loop
+public import FictionetRouter.Groups.table_Table_route_for
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

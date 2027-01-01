@@ -11,6 +11,7 @@ public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_find_expiry_loop
 public import FictionetRouter.Groups.router_Router_drop_changed_loop
+public import FictionetRouter.Groups.table_Table_prepare_routes
 public import FictionetRouter.Groups.table_are_sound_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,12 +52,15 @@ def router.Router.set_routes
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
     let t ←
-      table.Table.find_expiry roomRoomPortsPortInst
+      table.Table.prepare_routes roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst { self.table with routes }
+    let t1 ←
+      table.Table.find_expiry roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst t
     let self1 ←
       router.Router.drop_changed roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-        fictionet_stackdeviceDeviceInst { self with table := t }
+        fictionet_stackdeviceDeviceInst { self with table := t1 }
     ok (core.result.Result.Ok (), self1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←

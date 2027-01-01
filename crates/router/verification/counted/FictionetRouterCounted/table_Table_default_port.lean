@@ -5,7 +5,7 @@ import all FictionetRouter.Groups.table_Table_default_port
 public import FictionetCoreCounted.addresses_Address_v4
 public import FictionetCoreCounted.addresses_Address_v6
 public import FictionetRouterCounted.table_Table_port
-public import FictionetRouterCounted.table_Table_route_for_loop
+public import FictionetRouterCounted.table_Table_route_for
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

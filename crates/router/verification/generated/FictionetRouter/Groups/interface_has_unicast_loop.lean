@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
 public import FictionetRouter.Groups.interface_Port
+public import FictionetRouter.Groups.interface_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

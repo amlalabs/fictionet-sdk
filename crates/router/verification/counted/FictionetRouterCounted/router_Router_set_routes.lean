@@ -4,6 +4,7 @@ public import FictionetRouter.Groups.router_Router_set_routes
 import all FictionetRouter.Groups.router_Router_set_routes
 public import FictionetRouterCounted.router_Router_drop_changed_loop
 public import FictionetRouterCounted.table_Table_find_expiry_loop
+public import FictionetRouterCounted.table_Table_prepare_routes
 public import FictionetRouterCounted.table_are_sound_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -37,12 +38,15 @@ def router.Router.set_routes
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
     let t ←
-      table.Table.find_expiry roomRoomPortsPortInst
+      table.Table.prepare_routes roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst { self.table with routes }
+    let t1 ←
+      table.Table.find_expiry roomRoomPortsPortInst
+        roomRoomRoutesPairUsizeRouteInst t
     let self1 ←
       router.Router.drop_changed roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst
-        fictionet_stackdeviceDeviceInst { self with table := t }
+        fictionet_stackdeviceDeviceInst { self with table := t1 }
     _root_.Counted.C.pure (core.result.Result.Ok (), self1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
@@ -60,6 +64,7 @@ theorem router.Router.set_routes.up
   (self : router.Router Ports Routes Slots R) (routes : Routes)  :
     Up (fictionet_router.router.Router.set_routes roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self routes) (router.Router.set_routes roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self routes) := by
   have := @fictionet_router.Counted.table.are_sound.up
+  have := @fictionet_router.Counted.table.Table.prepare_routes.up
   have := @fictionet_router.Counted.table.Table.find_expiry.up
   have := @fictionet_router.Counted.router.Router.drop_changed.up
   unfold fictionet_router.router.Router.set_routes router.Router.set_routes
@@ -75,6 +80,7 @@ theorem router.Router.set_routes.down
   (self : router.Router Ports Routes Slots R) (routes : Routes)  :
     Down (fictionet_router.router.Router.set_routes roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self routes) (router.Router.set_routes roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self routes) := by
   have := @fictionet_router.Counted.table.are_sound.down
+  have := @fictionet_router.Counted.table.Table.prepare_routes.down
   have := @fictionet_router.Counted.table.Table.find_expiry.down
   have := @fictionet_router.Counted.router.Router.drop_changed.down
   unfold fictionet_router.router.Router.set_routes router.Router.set_routes

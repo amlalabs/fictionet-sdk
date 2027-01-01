@@ -2,7 +2,7 @@
 module
 public import FictionetRouter.Groups.table_Table_port
 import all FictionetRouter.Groups.table_Table_port
-public import FictionetRouterCounted.interface_Port
+public import FictionetRouterCounted.interface_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
