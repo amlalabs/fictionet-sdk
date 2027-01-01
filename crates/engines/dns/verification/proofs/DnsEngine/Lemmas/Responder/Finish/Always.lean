@@ -44,6 +44,11 @@ theorem Sendable.bare_length (is : Sendable MI s Q rp qs an ns glue extra) (tc :
   cases rp.echo <;> cases opt : rp.opt <;>
     simp [optFor, addsOf, optOf, Dns.Encode.additional, Dns.Encode.opt] <;> omega
 
+theorem Sendable.bare_short (is : Sendable MI s Q rp qs an ns glue extra) (tc : Bool) :
+    (Dns.Encode.message (bareOf s.config.udp_payload Q rp qs tc)).length ≤ 512 := by
+  rw [is.bare_length, ← is.bare_length true]
+  exact truncated_short (Q := Q) (rp := { rp with blocked := false }) _ is.one is.valid
+
 /-- The octets that `finish` gives the message: those of the bare reply, or none when an extended error is left out, which the reply must tell. -/
 theorem Sendable.always_room (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport) :
     ∃ room blocked, responder.write.Server.room MI s Q rp on .Always = ok (room, { rp with blocked }) ∧ (rp.opt && blocked) = false ∧
@@ -60,9 +65,12 @@ theorem Sendable.always_room (is : Sendable MI s Q rp qs an ns glue extra) (on :
     · exact ⟨room, rp.blocked, .noError opt blocked (by simpa [opt] using size), by simp [blocked], by simpa [blocked] using isRoom⟩
   · exact ⟨room, rp.blocked, .noOpt opt (by simpa [opt] using size), by simp [opt], by simpa [opt] using isRoom⟩
 
-theorem Sendable.always (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport)
-    {out : Slice U8} (short : out.length + 65600 ≤ Usize.max) : ∃ outcome s' out', responder.write.Server.finish MI s Q rp on .Always out = ok (outcome, s', out') ∧
-      WholeOrNoRoom (bareOf s.config.udp_payload Q rp qs (mustAskAgain rp an ns)) out out' outcome := by
+/-- What `finish` chooses in those octets is the bare reply. -/
+theorem Sendable.always_chosen (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport) :
+    ∃ room blocked, responder.write.Server.room MI s Q rp on .Always = ok (room, { rp with blocked }) ∧ room.val ≤ 65535 ∧
+      ∀ sent, Chosen room.val (messageOf s.config.udp_payload Q { rp with blocked } qs an ns (glue ++ extra))
+        (messageOf s.config.udp_payload Q { rp with blocked } qs an ns glue) (truncatedOf s.config.udp_payload Q { rp with blocked } qs) sent →
+        sent = bareOf s.config.udp_payload Q rp qs (mustAskAgain rp an ns) := by
   obtain ⟨room, blocked, isRoom, unblocked, size⟩ := is.always_room on
   have sameOpt : optFor s.config.udp_payload Q { rp with blocked } = optFor s.config.udp_payload Q { rp with blocked := false } := by
     cases opt : rp.opt <;> simp_all [optFor]
@@ -80,10 +88,12 @@ theorem Sendable.always (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendabl
       obtain ⟨rfl, rfl, rfl⟩ := no_records fits
       simp only [mustAskAgain, told]
       rfl
-  have isBare sent (chosen : Chosen room.val (messageOf s.config.udp_payload Q { rp with blocked } qs an ns (glue ++ extra))
-      (messageOf s.config.udp_payload Q { rp with blocked } qs an ns glue) (truncatedOf s.config.udp_payload Q { rp with blocked } qs) sent) :
-      sent = bareOf s.config.udp_payload Q rp qs (mustAskAgain rp an ns) := by
-    cases chosen with
+  refine ⟨room, blocked, isRoom, ?_, fun sent chosen => ?_⟩
+  · rw [size]
+    split
+    · omega
+    · exact (is.bare_short true).trans (by decide)
+  · cases chosen with
     | whole fits | required _ fits => exact fitting fits
     | truncated _ over =>
       have must : mustAskAgain rp an ns = true := by
@@ -95,15 +105,32 @@ theorem Sendable.always (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendabl
         exact absurd sameLength (ne_of_gt over)
       rw [must, truncatedOf, sameOpt]
       rfl
-  obtain ⟨sent, chosen, sends⟩ := is.finish hlaw isRoom (by
-    have few := truncated_short (Q := Q) (rp := { rp with blocked := false }) s.config.udp_payload is.one is.valid
-    rw [size]
-    split
-    · omega
-    · exact few.trans (by decide)) (fun sent chosen => by
-    obtain ⟨fits, rules, -⟩ := question_allowed (Q := Q) (rp := { rp with blocked := false }) s.config.udp_payload is.one is.valid is.rcode rfl
-      (mustAskAgain rp an ns)
-    exact isBare sent chosen ▸ ⟨fits, rules⟩)
+
+theorem Sendable.bare_allowed (is : Sendable MI s Q rp qs an ns glue extra) (tc : Bool) :
+    Dns.Wire.MessageFits (bareOf s.config.udp_payload Q rp qs tc) ∧ Dns.SenderRules (bareOf s.config.udp_payload Q rp qs tc) :=
+  have ⟨fits, rules, _⟩ := question_allowed (Q := Q) (rp := { rp with blocked := false }) s.config.udp_payload is.one is.valid is.rcode rfl tc
+  ⟨fits, rules⟩
+
+theorem Sendable.always (hlaw : DnsResponderArena.MemoryLawful MI) (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport)
+    {out : Slice U8} (short : out.length + 65600 ≤ Usize.max) :
+    ∃ outcome s' out', responder.write.Server.finish MI s Q rp on .Always out = ok (outcome, s', out') ∧
+      WholeOrNoRoom (bareOf s.config.udp_payload Q rp qs (mustAskAgain rp an ns)) out out' outcome := by
+  obtain ⟨room, blocked, isRoom, small, isBare⟩ := is.always_chosen on
+  obtain ⟨sent, chosen, sends⟩ := is.finish hlaw isRoom small fun sent chosen => isBare sent chosen ▸ is.bare_allowed _
   exact isBare sent chosen ▸ sends short
+
+/-- The octets that `finish` gives the message, truncated always or only as needed. The server may send whatever it chooses in them. -/
+theorem Sendable.room (is : Sendable MI s Q rp qs an ns glue extra) (on : responder.Transport) (truncate : responder.Truncate) :
+    ∃ room blocked, responder.write.Server.room MI s Q rp on truncate = ok (room, { rp with blocked }) ∧ room.val ≤ 65535 ∧
+      ∀ sent, Chosen room.val (messageOf s.config.udp_payload Q { rp with blocked } qs an ns (glue ++ extra))
+        (messageOf s.config.udp_payload Q { rp with blocked } qs an ns glue) (truncatedOf s.config.udp_payload Q { rp with blocked } qs) sent →
+        Dns.Wire.MessageFits sent ∧ Dns.SenderRules sent := by
+  cases truncate with
+  | AsNeeded =>
+    obtain ⟨room, limit, -, small⟩ := limit_range on Q s.config.udp_reply_bytes
+    exact ⟨room, rp.blocked, (room_effect ..).mpr (.asNeeded limit), small, fun _ => is.chosen⟩
+  | Always =>
+    obtain ⟨room, blocked, isRoom, small, isBare⟩ := is.always_chosen on
+    exact ⟨room, blocked, isRoom, small, fun sent chosen => isBare sent chosen ▸ is.bare_allowed _⟩
 
 end DnsResponderFinish

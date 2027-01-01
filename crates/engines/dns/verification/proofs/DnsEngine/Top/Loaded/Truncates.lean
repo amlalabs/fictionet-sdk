@@ -46,8 +46,8 @@ theorem engine_truncates (hlaw : DnsResponderArena.MemoryLawful MI) : TruncatesW
     obtain ⟨outcome, _, _, always, short⟩ := is.always hlaw .Udp isOut.short
     rw [← cutShort_chosen is atLeast chosen] at short
     have few : (Dns.Encode.message (cutShort full)).length ≤ 512 := by
-      rw [cutShort_chosen is atLeast chosen, is.bare_length, ← is.bare_length true]
-      exact truncated_short (Q := Q) (rp := { rp with blocked := false }) _ is.one is.valid
+      rw [cutShort_chosen is atLeast chosen]
+      exact is.bare_short _
     cases said with | whole wrote =>
     have isFull := (congrArg Dns.decode wrote.octets).trans (Dns.Wire.decode_message false fits)
     have isLength : replyLength outcome = (Dns.Encode.message (cutShort full)).length := by

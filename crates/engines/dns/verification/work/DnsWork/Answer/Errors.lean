@@ -39,8 +39,9 @@ theorem version_gives (Q : responder.read.Query) :
     exact .pure ⟨few, isOpt ▸ .some isOpt run⟩
 
 theorem unsupported_gives (law : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (small : query.val.length + 65600 ≤ Usize.max)
-    {flags : U8} (head : ReplyTo.Head query flags Q) (seats : Seats MI s most) (on : responder.Transport) (short : out.length + 65600 ≤ Usize.max) :
-    Gives (Counted.responder.resolve.Server.unsupported MI s Q on .AsNeeded out) fun answer c =>
+    {flags : U8} (head : ReplyTo.Head query flags Q) (seats : Seats MI s most) (on : responder.Transport) (truncate : responder.Truncate)
+    (short : out.length + 65600 ≤ Usize.max) :
+    Gives (Counted.responder.resolve.Server.unsupported MI s Q on truncate out) fun answer c =>
       c ≤ 20 * (most + 1) + 118 * DnsLoaded.replyOctets answer.1 + 500 := by
   unfold Counted.responder.resolve.Server.unsupported
   refine .after .tick fun _ _ _ => .bind (version_gives Q) ?_
@@ -51,13 +52,13 @@ theorem unsupported_gives (law : DnsResponderArena.MemoryLawful MI) (good : Stor
   rintro _ _ ⟨rfl, rfl⟩
   refine .bind (empty_gives _) ?_
   rintro r _ ⟨_, empty⟩
-  refine (finish_gives law (DnsResponderWrites.unsupported_sendable law good small head version empty) seats on short).mono ?_
+  refine (finish_gives law (DnsResponderWrites.unsupported_sendable law good small head version empty) seats on truncate short).mono ?_
   grind [Counted.responder.read.Opt.version.cost, Counted.responder.write.Reply.empty.cost]
 
 theorem error_gives (law : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (seats : Seats MI s most) (query : Slice U8)
     (Q : responder.read.Query) {rcode : U16} (allowed : rcode.val ≤ Dns.Rcode.yxDomain) (on : responder.Transport)
-    (short : out.length + 65600 ≤ Usize.max) :
-    Gives (Counted.responder.resolve.Server.error MI s Q query rcode on .AsNeeded out) fun answer c =>
+    (truncate : responder.Truncate) (short : out.length + 65600 ≤ Usize.max) :
+    Gives (Counted.responder.resolve.Server.error MI s Q query rcode on truncate out) fun answer c =>
       c ≤ 20 * (most + 1) + 118 * DnsLoaded.replyOctets answer.1 + 4 * query.len.val + 800 := by
   unfold Counted.responder.resolve.Server.error
   refine .after .tick fun _ _ _ => .bind (empty_gives _) ?_
@@ -84,7 +85,7 @@ theorem error_gives (law : DnsResponderArena.MemoryLawful MI) (good : StoreGood 
       obtain ⟨_, sendable⟩ := DnsResponderWrites.question_sendable (q := Q) (any := r.any) law good view expand (.inl allowed)
       exact ⟨by omega, seats, _, echoReply_of_empty empty ▸ sendable⟩
   rintro ⟨s1, first, echo, len, kind, class_, staged⟩ _ ⟨_, seats, _, sendable⟩
-  refine (finish_gives law sendable seats on short).mono ?_
+  refine (finish_gives law sendable seats on truncate short).mono ?_
   grind [Counted.responder.read.Query.opcode.cost, Counted.responder.write.Reply.empty.cost]
 
 end DnsWork

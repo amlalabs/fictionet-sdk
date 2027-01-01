@@ -50,18 +50,18 @@ theorem heldHosts_le : ∑ k ∈ heldTypes MI s, hostWork MI s most (if k ∈ ho
   simp only [apply_ite (hostWork MI s most), none, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
   exact Nat.mul_le_mul_right _ (Finset.card_le_card (fun _ mem => (Finset.mem_filter.mp mem).2) : _ ≤ hostTypes.card)
 
-/-- `n` names of the bound pay for the look for each, and for the rows of a reply. -/
+/-- `n` names of the bound pay for the look for each, and for the rows of two replies: one may have no room, and another then says so. -/
 theorem names_le {n work : Nat} (some_ : 1 ≤ n) (few : n ≤ namesOf MI s most)
-    (one : work + 20 * (most + 1) ≤ DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val) :
-    n * work + 20 * (most + 1) ≤ namesOf MI s most * DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val :=
-  calc _ ≤ n * (work + 20 * (most + 1)) := Nat.mul_add n work _ ▸ Nat.add_le_add_left (Nat.le_mul_of_pos_left _ some_) _
+    (one : work + 40 * (most + 1) ≤ DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val) :
+    n * work + 40 * (most + 1) ≤ namesOf MI s most * DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val :=
+  calc _ ≤ n * (work + 40 * (most + 1)) := Nat.mul_add n work _ ▸ Nat.add_le_add_left (Nat.le_mul_of_pos_left _ some_) _
     _ ≤ _ := Nat.mul_le_mul few one
 
 theorem triesWork_le (zones : s.zones_len.val ≤ s.records_len.val) :
     tryWork s most + kindHosts MI s most none +
-        ∑ k ∈ heldTypes MI s, (tryWork s most + hostWork MI s most (if k ∈ hostTypes then 1 else 0)) + 2 + 20 * (most + 1) ≤
+        ∑ k ∈ heldTypes MI s, (tryWork s most + hostWork MI s most (if k ∈ hostTypes then 1 else 0)) + 2 + 40 * (most + 1) ≤
       lookupWork MI s most := by
-  have tries : tryWork s most + 20 * (most + 1) ≤ DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val := by
+  have tries : tryWork s most + 40 * (most + 1) ≤ DnsLoaded.nameSteps (most + 1) s.zones_len.val s.records_len.val s.blocked_len.val := by
     rw [tryWork_eq]
     unfold nameWork DnsLoaded.nameSteps
     omega
@@ -83,8 +83,8 @@ theorem triesWork_le (zones : s.zones_len.val ≤ s.records_len.val) :
   rw [kindHosts, lookupWork]
   omega
 
-/-- There is always work for one name, and it pays for the rows of a reply. -/
-theorem lookupWork_ge (s : responder.Server M Z R B O S X) (most : Nat) : 1_400 + 20 * (most + 1) ≤ lookupWork MI s most := by
+/-- There is always work for one name, and it pays for the rows of two replies. -/
+theorem lookupWork_ge (s : responder.Server M Z R B O S X) (most : Nat) : 1_400 + 40 * (most + 1) ≤ lookupWork MI s most := by
   have names := names_le (MI := MI) (s := s) (most := most) (n := 1) (work := 0) le_rfl (by rw [namesOf]; split <;> omega) (by
     unfold DnsLoaded.nameSteps; omega)
   rw [lookupWork]
@@ -94,7 +94,7 @@ theorem lookupWork_ge (s : responder.Server M Z R B O S X) (most : Nat) : 1_400 
 theorem follow_le (law : DnsResponderArena.MemoryLawful MI) (taken : QuestionTaken MI config s query q qn Q asked t len s1) (seats : Seats MI s most)
     (opt : Bool) (any : responder.write.AnyAnswer) (ask : responder.Ask) :
     Bounded (Counted.responder.resolve.Server.follow MI (staged0 s t) (echoReply opt responder.write.NOERROR len asked any) ask)
-      (lookupWork MI s most - 20 * (most + 1) - 3) := by
+      (lookupWork MI s most - 40 * (most + 1) - 3) := by
   have walking := starts taken seats (.refl MI len.val _) opt any
   have isLast := lastWork_le (MI := MI) (most := most) (zones_le_records taken.good)
   have hosts := (Nat.add_le_add_left (hostWork_mono (MI := MI) (s := s) most (mostKinds_le asked.kind any)) _).trans
@@ -131,12 +131,12 @@ theorem lookup_work (law : DnsResponderArena.MemoryLawful MI) (taken : QuestionT
     (seats : Seats MI s most)
     (opt : Bool) (on : responder.Transport) (ask : responder.Ask) :
     Bounded (Counted.responder.resolve.Server.lookup MI (staged0 s t) (echoReply opt responder.write.NOERROR len asked (anyOf on)) ask)
-      (lookupWork MI s most - 20 * (most + 1)) := by
+      (lookupWork MI s most - 40 * (most + 1)) := by
   have enough := lookupWork_ge (MI := MI) s most
   have loop (one : Bool) (is : one = true → asked.kind = responder.resolve.ANY ∧ on = .Udp) :
       Bounded (Counted.responder.resolve.Server.lookup_loop MI ask (staged0 s t) (echoReply opt responder.write.NOERROR len asked (anyOf on))
         responder.write.NOERROR false true len asked.kind asked.class 0#usize 0#usize opt 0#usize 0#usize false len one 0#u16)
-        (lookupWork MI s most - 20 * (most + 1) - 2) := by
+        (lookupWork MI s most - 40 * (most + 1) - 2) := by
     cases one with
     | true =>
       obtain ⟨isAny, rfl⟩ := is rfl

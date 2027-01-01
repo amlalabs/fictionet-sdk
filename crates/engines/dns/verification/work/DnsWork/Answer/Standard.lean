@@ -48,10 +48,11 @@ theorem copied_work (x : Slice U8) («at» len : Usize) : Bounded (Counted.names
 
 theorem standard_gives (law : DnsResponderArena.MemoryLawful MI) (content : DoneContent MI)
     (taken : QuestionTaken MI config s query m q Q asked t len st)
-    (notTransfer : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)) (seats : Seats MI s most) (on : responder.Transport) {out : Slice U8}
-    (short : out.length + 65600 ≤ Usize.max) (ask : responder.Ask) :
+    (notTransfer : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)) (seats : Seats MI s most) (on : responder.Transport)
+    (truncate : responder.Truncate) {out : Slice U8} (short : out.length + 65600 ≤ Usize.max) (ask : responder.Ask) :
     Gives (Counted.responder.resolve.Server.standard MI (staged0 s t) Q (echoReply Q.opt.isSome responder.write.NOERROR len asked (anyOf on)) on
-      .AsNeeded out ask) fun answer c => c ≤ lookupWork MI s most + 118 * DnsLoaded.replyOctets answer.1 + 450 := by
+      truncate out ask) fun answer c =>
+      c + 20 * (most + 1) ≤ lookupWork MI s most + 118 * DnsLoaded.replyOctets answer.1 + 450 := by
   have enough := lookupWork_ge (MI := MI) s most
   have class_ := Gives.both (Counted.responder.store.data_class.bounded asked.class) (.plain (Counted.responder.store.data_class.erase asked.class))
   have lookup := Gives.both (lookup_work law taken seats Q.opt.isSome on ask) (.plain (Counted.responder.resolve.Server.lookup.erase MI _ _ ask))
@@ -65,11 +66,11 @@ theorem standard_gives (law : DnsResponderArena.MemoryLawful MI) (content : Done
     have sends := DnsResponderWrites.lookup_sends law content taken notTransfer data run
     have seats := Seats.frame (s := staged0 s t) seats sends.frame
     have refused : Gives (Counted.C.bind (Counted.responder.resolve.failed rp1) fun r =>
-        Counted.responder.write.Server.finish MI s1 Q r on .AsNeeded out) fun answer c =>
+        Counted.responder.write.Server.finish MI s1 Q r on truncate out) fun answer c =>
           c ≤ 20 * (most + 1) + 118 * DnsLoaded.replyOctets answer.1 + 410 := by
       refine .bind ((Counted.responder.resolve.failed.bounded rp1).gives.known (Counted.responder.resolve.failed.erase rp1) (failed_eq rp1)) ?_
       rintro _ _ ⟨rfl, _⟩
-      refine (finish_gives law sends.failed seats on short).mono ?_
+      refine (finish_gives law sends.failed seats on truncate short).mono ?_
       grind [Counted.responder.resolve.failed.cost]
     rcases r with (⟨a, l⟩ | _ | ⟨a, l⟩) | _
     · exact absurd rfl (sends.notNext a l)
@@ -79,14 +80,14 @@ theorem standard_gives (law : DnsResponderArena.MemoryLawful MI) (content : Done
       obtain ⟨_, _, _, _, built⟩ := sends.built rfl fun _ same opt => by
         obtain rfl := DnsEffect.Lib.ok_inj (view.symm.trans same)
         exact Nat.le_of_not_lt fun full => room ((DnsResponderLookup.no_room_iff rp1 st).mpr ⟨opt, full⟩)
-      refine (finish_gives law built seats on short).mono ?_
+      refine (finish_gives law built seats on truncate short).mono ?_
       grind [Counted.responder.store.data_class.cost]
     · refine .storage fun st _ => .after (copied_work st a l) fun _ _ _ => .pure ?_
       grind [Counted.responder.store.data_class.cost]
     · refine refused.mono ?_
       grind [Counted.responder.store.data_class.cost]
   · refine (finish_gives law (DnsResponderWrites.taken_sendable (rcode := responder.write.REFUSED) law taken (by
-      rw [DnsEffect.Responder.Write.REFUSED_val]; decide)) seats on short).mono ?_
+      rw [DnsEffect.Responder.Write.REFUSED_val]; decide)) seats on truncate short).mono ?_
     grind [Counted.responder.store.data_class.cost]
 
 end DnsWork

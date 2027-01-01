@@ -1,4 +1,4 @@
-import DnsEngine.Lemmas.Responder.Finish.Opt
+import DnsEngine.Lemmas.Responder.Finish.Always
 import DnsEngine.Lemmas.Responder.Lookup.Full.Push
 import DnsEngine.Lemmas.Responder.Writes.Finish
 import DnsWork.Reply.Octets
@@ -13,7 +13,6 @@ The OPT record is staged, the reply is measured at most twice, and then it is se
 rest, or the octets that would go out if the buffer had room for them. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_engine_dns
-open DnsResponderError (limit_range)
 open DnsResponderFinish DnsEffect.Responder.Write
 
 set_option autoImplicit false
@@ -47,13 +46,14 @@ theorem octets_sent {sent : Dns.Message} {out out' : Slice U8} {outcome : respon
 theorem finish_work (law : DnsResponderArena.MemoryLawful MI) {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
     {qs : List Dns.Question} {an ns glue extra : List Dns.RR} {most : Nat} (ready : OptStaged MI s Q rp qs an ns (glue ++ extra) s1 rp1)
     (isGlue : glue.length = rp1.glue.val) (isExtra : extra.length = rp1.extra.val) (seats : DnsResponderFull.Seats MI s most)
-    {on : responder.Transport} {room : Usize} (isRoom : responder.write.Server.room MI s Q rp on .AsNeeded = ok (room, rp)) (small : room.val ≤ 65535)
+    {on : responder.Transport} {truncate : responder.Truncate} {rp0 : responder.write.Reply} {room : Usize}
+    (isRoom : responder.write.Server.room MI s Q rp0 on truncate = ok (room, rp)) (small : room.val ≤ 65535)
     {full part mini sent : Dns.Message}
     (isFull : full = DnsResponderTrunc.reply (replyHeader Q rp1 false) qs an ns (optFor s.config.udp_payload Q rp) (glue ++ extra))
     (isPart : part = DnsResponderTrunc.reply (replyHeader Q rp1 false) qs an ns (optFor s.config.udp_payload Q rp) glue)
     (isMini : mini = DnsResponderTrunc.reply (replyHeader Q rp1 true) qs [] [] (optFor s.config.udp_payload Q rp) [])
     (chosen : Chosen room.val full part mini sent) (allowed : Dns.Wire.MessageFits sent ∧ Dns.SenderRules sent) (out : Slice U8) :
-    Bounded (Counted.responder.write.Server.finish MI s Q rp on .AsNeeded out) (20 * (most + 1) + 118 * (Dns.Encode.message sent).length + 400) := by
+    Bounded (Counted.responder.write.Server.finish MI s Q rp0 on truncate out) (20 * (most + 1) + 118 * (Dns.Encode.message sent).length + 400) := by
   obtain ⟨size⟩ := tail_sizes MI s1 rp1 (replyHeader Q rp1 false) qs an ns _ glue extra ready.staged isGlue isExtra
   have rows : size.total_recs.val ≤ most + 1 := by
     obtain ⟨_, view, isLength⟩ := seats
@@ -74,8 +74,8 @@ theorem finish_work (law : DnsResponderArena.MemoryLawful MI) {s1 : responder.Se
   rw [← sat_val, ← isPart] at partSize
   have last : room.val < Usize.max := by scalar_tac
   -- what the steps before the last one answer
-  have room' := (Counted.responder.write.Server.room.bounded MI s Q rp on .AsNeeded).gives.known
-    (Counted.responder.write.Server.room.erase MI s Q rp on .AsNeeded) isRoom
+  have room' := (Counted.responder.write.Server.room.bounded MI s Q rp0 on truncate).gives.known
+    (Counted.responder.write.Server.room.erase MI s Q rp0 on truncate) isRoom
   have head := (Counted.responder.write.Server.head_size.bounded MI s1 rp1).gives.known
     (Counted.responder.write.Server.head_size.erase MI s1 rp1) size.head_ok
   have records := (Counted.responder.write.Reply.records.bounded rp1).gives.known
@@ -133,23 +133,19 @@ theorem finish_work (law : DnsResponderArena.MemoryLawful MI) {s1 : responder.Se
       omega
 
 theorem finish_gives (law : DnsResponderArena.MemoryLawful MI) {qs : List Dns.Question} {an ns glue extra : List Dns.RR} {most : Nat}
-    (is : Sendable MI s Q rp qs an ns glue extra) (seats : DnsResponderFull.Seats MI s most) (on : responder.Transport) {out : Slice U8}
-    (short : out.length + 65600 ≤ Usize.max) :
-    Gives (Counted.responder.write.Server.finish MI s Q rp on .AsNeeded out) fun answer c =>
+    (is : Sendable MI s Q rp qs an ns glue extra) (seats : DnsResponderFull.Seats MI s most) (on : responder.Transport)
+    (truncate : responder.Truncate) {out : Slice U8} (short : out.length + 65600 ≤ Usize.max) :
+    Gives (Counted.responder.write.Server.finish MI s Q rp on truncate out) fun answer c =>
       c ≤ 20 * (most + 1) + 118 * DnsLoaded.replyOctets answer.1 + 400 := by
-  obtain ⟨room, sent, limit, -, chosen, -, sends⟩ := is.as_needed law on
-  obtain ⟨_, _, _, run, said, -⟩ := sends short
-  have small : room.val ≤ 65535 := by
-    obtain ⟨_, same, -, small⟩ := limit_range on Q s.config.udp_reply_bytes
-    rw [limit, ok.injEq] at same
-    exact same ▸ small
-  have isRoom := (room_effect MI s Q rp on .AsNeeded room rp).mpr (.asNeeded limit)
-  obtain ⟨s1, staged, ready⟩ := is.staged rp.blocked
+  obtain ⟨room, blocked, isRoom, small, allowed⟩ := is.room on truncate
+  obtain ⟨sent, chosen, sends⟩ := is.finish law isRoom small allowed
+  obtain ⟨_, _, _, run, said⟩ := sends short
+  obtain ⟨s1, staged, ready⟩ := is.staged blocked
   refine (Gives.known (good := fun _ c => c ≤ 20 * (most + 1) + 118 * (Dns.Encode.message sent).length + 400) ?_
     (fun _ => Counted.responder.write.Server.finish.erase ..) run).mono ?_
   swap
   · rintro _ _ ⟨rfl, few⟩
     rwa [octets_sent said]
-  exact (finish_work law ready is.glue_len is.extra_len seats isRoom small rfl rfl rfl chosen (is.chosen chosen) out).gives
+  exact (finish_work law ready is.glue_len is.extra_len seats isRoom small rfl rfl rfl chosen (allowed _ chosen) out).gives
 
 end DnsWork
