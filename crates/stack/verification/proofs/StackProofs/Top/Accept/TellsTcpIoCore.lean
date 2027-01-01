@@ -273,9 +273,9 @@ theorem StandsWith.read_size (stands : StandsWith codeOffsets s n before m g r) 
     (filled.val.take count.val).length = count.val := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, -, rfl, owns⟩
-  · exact nomatch TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read
+  · exact nomatch TcpTop.read_recv_at_unnamed rel unnamed rfl read
   obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
-  obtain ⟨-, -, octets⟩ := TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read
+  obtain ⟨-, -, octets⟩ := TcpTop.read_recv_at_outcome_top rel owns rfl read
   rcases Nat.eq_zero_or_pos count.val with zero | some_
   · simp [zero]
   obtain ⟨is, held⟩ := (octets count owes rfl some_).2 _ _ runs

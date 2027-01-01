@@ -23,7 +23,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {nm : TcpName}
-  {slot : Usize} {row : conn.Conn Bf Rn} {mtu : U32} {now : U64}
+  {slot : Usize} {row : conn.Conn Bf Rn} {now : U64}
 
 /-- A row with no generation is CLOSED, has no octet unread, and has no end to tell but "no connection". -/
 theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -45,18 +45,20 @@ theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
 /-- A place whose row no OPEN named refuses a RECEIVE: there is no connection. -/
 theorem read_recv_at_unnamed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (unnamed : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
-      row.generation = 0#u64) {out filled : Slice U8} {answer : core.result.Result (Usize × Bool) TcpError}
-    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } now slot out = ok (answer, s', filled)) :
+      row.generation = 0#u64) {t t' : Tcp M Bf Rn Rw Ow} (set : Tcp.set_device_mtu mem t deviceMtu = ok s)
+    {out filled : Slice U8} {answer : core.result.Result (Usize × Bool) TcpError}
+    (ran : stream.Tcp.read_recv_at mem t now slot out = ok (answer, t', filled)) :
     answer = .Err .ConnectionDoesNotExist := by
-  obtain ⟨found, back, read, place⟩ := laws.rows.1 s.rows slot
+  cases Library.ok_inj set
+  obtain ⟨found, back, read, place⟩ := laws.rows.1 t.rows slot
   by_cases gone : ∀ row, found = some row → row.orphaned = true
   · exact (Library.ok_pair_inj (ran.symm.trans
-      (read_recv_at_absent (s := { s with device_mtu := mtu }) place gone out))).1
+      (read_recv_at_absent place gone out))).1
   · obtain ⟨row, gone⟩ := not_forall.mp gone
     obtain ⟨rfl, held⟩ := Classical.not_imp.mp gone
     obtain ⟨-, nothing, over⟩ := unnamed_row rel read (unnamed row read)
     have refused :=
-      read_recv_at_nothing (s := { s with device_mtu := mtu }) (now := now) place
+      read_recv_at_nothing (now := now) place
         (Bool.eq_false_iff.mpr held) nothing out
     rw [over] at refused
     exact (Library.ok_pair_inj (ran.symm.trans refused)).1

@@ -306,12 +306,13 @@ theorem row_ready_readable (rel : TcpRel mem laws config key cookieKey deviceMtu
   rw [row_ready_some read, ← (owned_runs rel read owned runs).2] at told
   rw [← Library.ok_inj told, decide_eq_true_eq, List.length_pos_iff]
 
-/-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. The host it ran on
-may have another device MTU, which the call does not read. -/
+/-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. It may
+have run before the host was given its device MTU, which it does not read. -/
 theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} (owns : RowOwnsName mem s nm) {mtu : U32} {now : U64} {out filled : Slice U8}
+    {nm : TcpName} (owns : RowOwnsName mem s nm) {t : Tcp M Bf Rn Rw Ow}
+    (set : Tcp.set_device_mtu mem t deviceMtu = ok s) {now : U64} {out filled : Slice U8}
     {answer : core.result.Result (Usize × Bool) TcpError} {next : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } now nm.row out = ok (answer, next, filled)) :
+    (ran : stream.Tcp.read_recv_at mem t now nm.row out = ok (answer, next, filled)) :
     (∀ e, answer = .Err e →
       stream.Tcp.read_refusal mem s nm = ok (some e) ∧
       ∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧
@@ -323,25 +324,24 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
       ∀ first second, stream.Tcp.readable mem s nm = ok (first, second) →
         filled.val.take count.val = (first.val ++ second.val).take count.val ∧
         count.val ≤ (first.val ++ second.val).length) := by
+  cases Library.ok_inj set
   obtain ⟨-, row, read, owned⟩ := owns
-  obtain ⟨found, back, again, place⟩ := laws.rows.1 s.rows nm.row
+  obtain ⟨found, back, again, place⟩ := laws.rows.1 t.rows nm.row
   obtain rfl : found = some row := Library.ok_inj (again.symm.trans read)
   rcases Nat.eq_zero_or_pos row.recv_buffer.len.val with zero | unread
   · have nothing : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq zero
     have refusal := read_refusal_nothing read owned.1 owned.2 nothing
-    obtain ⟨is, -⟩ := Library.ok_pair_inj (ran.symm.trans
-      (read_recv_at_nothing (s := { s with device_mtu := mtu }) place owned.2 nothing out))
+    obtain ⟨is, -⟩ := Library.ok_pair_inj (ran.symm.trans (read_recv_at_nothing place owned.2 nothing out))
     rw [refusal]
     cases ends : readEnd row <;> rw [ends] at is <;> cases is
     · exact ⟨nofun, fun _ _ _ => ⟨rfl, no_runs rel read owned nothing⟩,
         fun _ _ same some_ => by cases same; exact absurd some_ (by decide)⟩
     · exact ⟨fun _ same => by cases same; exact ⟨rfl, no_runs rel read owned nothing⟩, nofun, nofun⟩
   rcases Nat.eq_zero_or_pos out.length with full | room
-  · obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans
-      (read_recv_at_no_room (s := { s with device_mtu := mtu }) place owned.2 unread full))
+  · obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans (read_recv_at_no_room place owned.2 unread full))
     exact ⟨nofun, fun _ _ some_ => by omega, fun _ _ same some_ => by cases same; exact absurd some_ (by decide)⟩
-  obtain ⟨front, back_, count, written, ready, size, holds, took⟩ := read_recv_at_ready
-    (s := { s with device_mtu := mtu }) (bufLaw laws) place owned.2 (row_wf_of_rel rel read).2.1 unread room
+  obtain ⟨front, back_, count, written, ready, size, holds, took⟩ :=
+    read_recv_at_ready (bufLaw laws) place owned.2 (row_wf_of_rel rel read).2.1 unread room
   rw [took] at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rest⟩ := Library.ok_pair_inj ran
@@ -349,8 +349,8 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
   refine ⟨nofun, fun _ same _ => by cases same; change 0 = _ at size; omega, fun _ _ same _ => ?_⟩
   cases same
   refine ⟨by omega, fun first second runs => ?_⟩
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (runs.symm.trans ((TcpEffect.readable_effect mem s nm _).mpr
-    (.live ((TcpEffect.named_effect mem s nm (some row)).mpr (.live read owned)) ready)))
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (runs.symm.trans ((TcpEffect.readable_effect mem _ nm _).mpr
+    (.live ((TcpEffect.named_effect mem _ nm (some row)).mpr (.live read owned)) ready)))
   have length := (owned_runs rel read owned runs).2
   refine ⟨?_, by omega⟩
   rw [holds, List.take_append_of_le_length (by rw [List.length_take]; omega), List.take_take, Nat.min_self]

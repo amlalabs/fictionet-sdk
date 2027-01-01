@@ -41,10 +41,10 @@ private theorem tellsTcp_recvSlice_given (stands : StandsWith codeOffsets s n be
       (.tcpTaken handle out.length (.Ok (filled.val.take count.val))) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
-  · exact nomatch TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read
+  · exact nomatch TcpTop.read_recv_at_unnamed rel unnamed rfl read
   · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨-, noOctet, octets⟩ :=
-      TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read
+      TcpTop.read_recv_at_outcome_top rel owns rfl read
     obtain ⟨held, there, number, unread⟩ := TcpTop.readable_unread rel owns runs
     have made := tcpReadIntoCalls_given p.storage.tcpLayer read there
     rw [number, unread] at made
@@ -80,13 +80,13 @@ private theorem receiveRefused_of_read (stands : StandsWith codeOffsets s n befo
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨none_, unnamed⟩ | ⟨nm, has, rfl, owns⟩
   · obtain rfl := core.result.Result.Err.inj
-      (TcpTop.read_recv_at_unnamed (mtu := before.sockets.tcp.host.device_mtu) rel unnamed read)
+      (TcpTop.read_recv_at_unnamed rel unnamed rfl read)
     unfold sockets.tcp_data.recv_error at mapped
     obtain rfl := Library.ok_inj mapped
     exact .never none_
   · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨refusal, empty⟩ :=
-      (TcpTop.read_recv_at_outcome_top (mtu := before.sockets.tcp.host.device_mtu) rel owns read).1 why rfl
+      (TcpTop.read_recv_at_outcome_top rel owns rfl read).1 why rfl
     exact receiveRefused_of_read_refusal stands.reached stands.records stands.holds has owns runs (empty _ _ runs) refusal
       mapped none
 
