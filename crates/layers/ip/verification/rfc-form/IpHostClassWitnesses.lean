@@ -452,9 +452,10 @@ theorem rIcmp4ab_reassembles : Reassembles rIcmp4ab.fragments 16 icmp4EchoReqMsg
 theorem rIcmp4ab_short : (zero4of testCfg icmp4Frag0 .unicast).header.length + 16 ≤ limit4 testCfg := by
   unfold zero4of limit4 testCfg icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg; decide +kernel
 
-theorem rIcmp4ab_protocol :
-    v4Protocol (reassembledEcn4 (zero4of testCfg icmp4Frag0 .unicast).header 16 0 ++
-      icmp4EchoReqMsg) = 1 := by
+/-- The datagram they make is an Echo Request. -/
+theorem rIcmp4ab_echo :
+    let full := reassembledEcn4 (zero4of testCfg icmp4Frag0 .unicast).header 16 0 ++ icmp4EchoReqMsg
+    v4Protocol full = 1 ∧ byteAt (payload4 full) 0 = 8 := by
   unfold zero4of reassembledEcn4 reassembled4 icmp4Frag0 icmp4Frag0Hdr icmp4EchoReqMsg
   decide +kernel
 
@@ -504,7 +505,7 @@ theorem r4_13_positive_icmp_slot_dropped_when_ring_full :
       v4Identification icmp4Frag0, rfl⟩,
     Or.inl ⟨16, zero4of testCfg icmp4Frag0 .unicast, finished_rIcmp4ab,
       Or.inr ⟨by simp [qDrop4, State.messages, one_message], rIcmp4ab_short, icmp4EchoReqMsg, 0, rIcmp4ab_reassembles,
-        rIcmp4ab_ecn, rIcmp4ab_protocol⟩⟩, ?_⟩
+        rIcmp4ab_ecn, rIcmp4ab_echo⟩⟩, ?_⟩
   simp [qDrop4, qIcmp4abHeld, qIcmp4ab, initState]
 
 /-! ## `expireReasm4` with nothing owed needs a reason -/

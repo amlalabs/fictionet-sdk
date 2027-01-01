@@ -18,14 +18,15 @@ def State.lostReply (q : State) (k : Key) (no : Machines.Storage.Refusal) : Stat
     reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := if q.held = some k then none else q.held,
     refused := q.refused ++ [no] }
 
-/-- The reply to an ICMP message put together from IPv4 fragments. -/
+/-- The reply to an Echo Request put together from IPv4 fragments. -/
 theorem loses_completed4 (mem : (k, r) ∈ q.reasm) (key : ∃ s d p i, k = .v4 s d p i) (finished : Finished r n z)
     (fits : FitsReassembly4 cfg q.reassembly_data4 z.header.length n) (reassembles : Reassembles r.fragments n body)
     (ecn : ReassemblyEcn r.fragments code) (icmp : v4Protocol (reassembledEcn4 z.header n code ++ body) = 1)
+    (echo : byteAt (payload4 (reassembledEcn4 z.header n code ++ body)) 0 = 8)
     (asks : q.Asks (z.header.length + n + 48) ∧ q.MayAsk (q.kept + (z.header.length + n + 48)) no) :
     Loses cfg ch q no (.completed k) (q.lostReply k no) :=
   ⟨.inl (StepDropReasm4Facts.step_of (q := q.full) mem key ⟨.finished { length := n, zero := z, finished, reason := .inr ⟨{
-      body, code, queue_full := Nat.min_le_right _ _, fits, reassembles, ecn, icmp_protocol := icmp }⟩ }⟩ rfl),
+      body, code, queue_full := Nat.min_le_right _ _, fits, reassembles, ecn, icmp_protocol := icmp, echo }⟩ }⟩ rfl),
     rfl, ⟨r, n, z, mem, finished, asks⟩, rfl⟩
 
 /-- The reply to an ICMPv6 message put together from IPv6 fragments, or the error for its headers. -/

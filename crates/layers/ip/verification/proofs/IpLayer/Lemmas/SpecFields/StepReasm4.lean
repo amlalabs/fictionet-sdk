@@ -230,7 +230,7 @@ theorem StepCompleteReasmIcmp4Facts.step {cfg : HostConfig} {ch : Choices} {q : 
       x_full_eq, x_link_group, x_icmp_protocol, x_accepted, x_recv_icmp, x_paths, x_owed',
       x_answer, x_rerouted, x_state_eq⟩
 
-/-- A reassembled ICMP packet cannot be processed while its reply queue is full. -/
+/-- A reassembled Echo Request cannot be answered while the reply queue is full. -/
 structure Reasm4IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (length : Nat) (zero : Zero) where
   body : List UInt8
   code : Nat
@@ -239,8 +239,9 @@ structure Reasm4IcmpQueueFull (cfg : HostConfig) (q : State) (r : Reassembly) (l
   reassembles : Reassembles r.fragments length body
   ecn : ReassemblyEcn r.fragments code
   icmp_protocol : FictionetSpec.Ip.v4Protocol (reassembledEcn4 zero.header length code ++ body) = 1
+  echo : byteAt (payload4 (reassembledEcn4 zero.header length code ++ body)) 0 = 8
 
-/-- A finished reassembly is too large or cannot be processed as ICMP. -/
+/-- A finished reassembly is too large or is an Echo Request that cannot be answered. -/
 structure Reasm4FinishedDrop (cfg : HostConfig) (q : State) (r : Reassembly) where
   length : Nat
   zero : Zero
@@ -272,11 +273,11 @@ theorem step_drop_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {k 
     rcases reason with finished | conflictingEcn | beyondLast | pastLastFragment
     · obtain ⟨length, zero, complete, why⟩ := finished
       refine ⟨.finished { length := length, zero := zero, finished := complete, reason := ?_ }⟩
-      rcases why with exceeds | ⟨full, fits, body, code, reassembles, ecn, protocol⟩
+      rcases why with exceeds | ⟨full, fits, body, code, reassembles, ecn, protocol, echo⟩
       · exact Or.inl exceeds
       · exact Or.inr ⟨{
           body := body, code := code, queue_full := full, fits := fits
-          reassembles := reassembles, ecn := ecn, icmp_protocol := protocol }⟩
+          reassembles := reassembles, ecn := ecn, icmp_protocol := protocol, echo := echo }⟩
     · exact ⟨.conflictingEcn conflictingEcn⟩
     · obtain ⟨fragment, last, facts⟩ := fragment_past_last beyondLast
       exact ⟨.beyondLast fragment last facts⟩
@@ -297,7 +298,7 @@ theorem StepDropReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {
     · exact Or.inl too_big
     · obtain ⟨full⟩ := queue_full
       exact Or.inr ⟨full.queue_full, full.fits, full.body, full.code, full.reassembles,
-        full.ecn, full.icmp_protocol⟩
+        full.ecn, full.icmp_protocol, full.echo⟩
   | conflictingEcn no_code => exact Or.inr (Or.inl no_code)
   | beyondLast fragment last facts =>
     exact Or.inr (Or.inr (Or.inl ⟨fragment, facts.mem, last, facts.last_eq, facts.past⟩))

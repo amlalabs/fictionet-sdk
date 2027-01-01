@@ -119,7 +119,7 @@ private theorem dropped_step : IpNativeRoutedStep settings (hostWith noRoom) dro
   refine normal (by simp [Whole.Ev.Reconfig]) (by not_sets_host) rfl
     ⟨rIcmp4ab, List.mem_singleton_self _, ⟨_, _, _, _, rfl⟩,
       .inl ⟨16, _, finished_rIcmp4ab, .inr ⟨Nat.le_refl 1, ?_, icmp4EchoReqMsg, 0, rIcmp4ab_reassembles, rIcmp4ab_ecn,
-        rIcmp4ab_protocol⟩⟩, ?_⟩
+        rIcmp4ab_echo⟩⟩, ?_⟩
   · show _ + 16 ≤ limit4 _
     unfold limit4; decide +kernel
   · simp [noRoom, start, initState]

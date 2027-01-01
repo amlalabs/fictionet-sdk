@@ -783,7 +783,8 @@ theorem v4_reassembled_routed
               | full full inv ids =>
                 have hqueue : Reasm4IcmpQueueFull (hostOf c e4 e6 g4 g6) { qa with owed := left } r sl.total.val z :=
                   { body := body, code := ecn.val, queue_full := full, fits := hfit_lim,
-                    reassembles := hreasm_body, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v }
+                    reassembles := hreasm_body, ecn := hecn_rfc, icmp_protocol := by rw [← hfull_eq]; exact hp1v
+                    echo := by rw [← hfull_eq]; exact ht8 }
                 have hstep_b : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { qa with owed := left } (.dropReasm4 k)
                     { qa with reasm := qrRest, owed := left } :=
                   StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
@@ -806,7 +807,8 @@ theorem v4_reassembled_routed
                     { qa with owed := left, reasm := qrRest, refused := qa.refused ++ [no] } :=
                   ⟨.inl (StepDropReasm4Facts.step_of (r := r) hmem hk_v4 ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := .inr ⟨{
                       body, code := ecn.val, queue_full := Nat.min_le_right _ _, fits := hfit_lim, reassembles := hreasm_body, ecn := hecn_rfc
-                      icmp_protocol := by rw [← hfull_eq]; exact hp1v }⟩ }⟩ (by simp [State.full, qrRest, qa, hinv.heldNone])),
+                      icmp_protocol := by rw [← hfull_eq]; exact hp1v
+                      echo := by rw [← hfull_eq]; exact ht8 }⟩ }⟩ (by simp [State.full, qrRest, qa, hinv.heldNone])),
                     rfl, ⟨r, _, z, hmem, hfin, asks⟩, rfl⟩
                 exact ⟨.Done, { s with host, reasm := r1 }, {
                   run, limit_last, now_kept
