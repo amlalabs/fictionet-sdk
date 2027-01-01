@@ -11,7 +11,7 @@
 //! straight into the caller's frame from the send buffer.
 //!
 //! One table is not in the caller's arenas: the flow table (`Tcp::flows`),
-//! 256 buckets of 4 row numbers keyed by a connection's two ports, 4,096
+//! 256 buckets of 4 row numbers keyed by a connection's two ports, 2,048
 //! octets inside the host value whatever the configuration. It lets a
 //! predicted segment (header prediction) find its row without scanning. A
 //! bucket holds 4 rows, so with connections spread evenly 0.4% of 256

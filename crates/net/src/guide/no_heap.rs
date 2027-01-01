@@ -6,11 +6,14 @@
 //!
 //! ```toml
 //! [dependencies]
-//! fictionet-net = { git = "https://github.com/amlalabs/fictionet-sdk", default-features = false }
+//! fictionet-net = { git = "https://github.com/amlalabs/fictionet-sdk", default-features = false, features = ["socket-tcp-cubic"] }
 //! fictionet-core = { git = "https://github.com/amlalabs/fictionet-sdk" }
 //! ```
 //!
-//! With the one crate `fictionet`, put `default-features = false` on that.
+//! With the one crate `fictionet`, put both settings on that. `socket-tcp-cubic` needs no
+//! heap and is on by default: it adds `Algorithm::Cubic`, a second way for a TCP connection
+//! to choose its speed. The proofs are about the build that has it. Without it the program
+//! is smaller.
 //!
 //! # A whole program
 //!
@@ -196,5 +199,3 @@
 //! - `clone` doesn't work: a copy would need memory of its own.
 //! - `phy::Loopback` needs a heap. [`FixedLoopback`](crate::phy::FixedLoopback) has a fixed
 //!   size.
-//! - `default-features = false` also leaves out `Algorithm::Cubic`, a second way for a TCP
-//!   connection to choose its speed. The feature `socket-tcp-cubic` adds it again.

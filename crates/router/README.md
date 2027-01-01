@@ -35,5 +35,10 @@ The theorem `router_answers`, in
 says that every call returns after a bounded number of steps, and that the router comes
 to rest when nothing comes in. It asks that the calls of your devices and of your rule
 return. It covers a router on arrays or a `Vec`. It is not yet shown for one on borrowed
-slices, nor for a rule that is a function, like the one above. That packets go only where
-the routes and the rule send them is not proved yet.
+slices, nor for a rule that is a function, like the one above.
+
+The theorem `router_contained`, in
+[`RouterContained.lean`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/verification/RouterProofs/Contained/Top/RouterContained.lean),
+says that everything the router sends is allowed by its routes, its rule and the packets
+that came in. It is about calls that returned, for the same routers, with any rule and any
+device.

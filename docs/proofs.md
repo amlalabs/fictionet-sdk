@@ -772,16 +772,18 @@ git clone https://github.com/amlalabs/fictionet-sdk
 cd fictionet-sdk
 ulimit -n 65536        # with many cores, the next step opens many files
 lake exe cache get     # Mathlib, already built; without it Lake builds all of it
-lake build +StackProofs.Top.Accept.Final
+lake build +StackProofs.Top.Accept.Final +StackProofs.OnePair.Delivers
 ```
 
 The last command may begin with a warning about `aeneas:extraDep`: "building from
 source; failed to fetch GitHub release". It is harmless. Lake looks for a built copy
 of Aeneas, our fork has none, and so Lake builds it.
 
-That command checks the final theorem and all it uses, and prints the axioms
-it rests on. It is a large build, of 14,605 Lean modules (34,004 Lake jobs; the
-repository holds 32,378 Lean files in all), for a machine with many cores.
+That command checks the final theorem, [the one about two connected
+programs](#one-tcp-connection-between-two-hosts) and all they use, and prints the axioms
+they rest on. It is a large build, for a machine with many cores. The final theorem
+alone takes 14,605 Lean modules (34,004 Lake jobs; the repository holds 32,378 Lean
+files in all).
 
 Measured from a fresh clone on 2027-01-01 at commit `43c3b5f0e62`, with Lean
 4.36.0-rc2 on an Intel Xeon Platinum 8488C (32 cores, 64 threads), 247 GiB of
