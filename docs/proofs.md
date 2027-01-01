@@ -36,7 +36,7 @@ written to it, and a copy of it holds the same.
 | [Web server and client](../crates/web/) | tested | The driver that joins sites to HTTP and TCP has no proof yet. The TCP/IP stack and HTTP/1.1 engine have separate proofs. |
 | Mail: [SMTP](../crates/engines/smtp/), [IMAP](../crates/engines/imap/), [POP3](../crates/engines/pop3/) and their protocol crates | tested | No proof yet. Their rules in `rfc/message`, `rfc/sasl`, `rfc/smtp`, `rfc/imap` and `rfc/pop3` are written from the RFCs; no proof uses them yet, and they have not been reviewed. |
 | [HTTP/1.1 engine](../crates/engines/http1/) | by itself | Every run of a client or a server whose calls return is one RFC 9112 allows, if you hand it events and commands only when it says it has room: [`http1_client_meets_rfc`](../crates/engines/http1/verification/proofs/Http1EngineRuns/Rfc.lean), [`http1_server_meets_rfc`](../crates/engines/http1/verification/proofs/Http1EngineRuns/Rfc.lean) |
-| [DNS engine](../crates/engines/dns/) | in part | The server answers from the zones you load, as the RFCs allow: [`responder_meets_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Top/Responder/LookupMeets.lean). The resolver gives each lookup the result that its replies call for: [`resolver_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Top/Resolver/Calls.lean). [More below](#the-dns-engine), with the conditions. Not proved: that a query is answered at all, and how long a call takes |
+| [DNS engine](../crates/engines/dns/) | in part | The server answers from the zones you load, as the RFCs allow: [`responder_meets_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Top/Responder/LookupMeets.lean). The resolver gives each lookup the result that its replies call for: [`resolver_rfc`](../crates/engines/dns/verification/proofs/DnsEngine/Top/Resolver/Calls.lean). [More below](#the-dns-engine), with the conditions. Not proved: that a query is answered at all, and how long the calls other than `answer` take |
 | [`charsets`](../crates/protocols/charsets/) | by itself | Which characters each ASN.1 string type allows: [`Repertoire.lean`](../crates/protocols/charsets/verification/proofs/CharsetsProofs/Top/Repertoire.lean) |
 | [`dhcp`](../crates/protocols/dhcp/) | by itself | [`decoder_rfc`](../crates/protocols/dhcp/verification/proofs/DhcpRfc.lean), [`encoder_rfc`](../crates/protocols/dhcp/verification/proofs/DhcpRfc.lean) |
 | [`dns`](../crates/protocols/dns/) | in part | Which messages it accepts, and their questions and records, but not the name and data of a record: [`parse_message_full`](../crates/protocols/dns/verification/proofs/DnsMessage.lean). Writing a message whose names and data are valid: [`emitter_rfc`](../crates/protocols/dns/verification/proofs/DnsEncoder.lean). Not proved: `Name::labels`, and the values of EDNS options |
@@ -485,6 +485,20 @@ cargo +nightly miri test -p fictionet-c --test main -- --skip c::
   ([`engine_truncates_within`](../crates/engines/dns/verification/proofs/DnsEngine/Top/Loaded/Truncates.lean),
   stated in
   [TruncatedLength.lean](../crates/engines/dns/verification/proofs/DnsEngine/Top/Loaded/TruncatedLength.lean)).
+- **Time.** No answer takes longer than a bound allows, whatever is in the query.
+  Time is counted in steps, on a generated copy of the code that is proved to
+  return the same. A step is a call of a function, a turn of a loop, a look into a
+  table, or an octet copied. The making of a value of fixed size isn't counted,
+  and for each query the reader makes a table of 16,384 octets. The bound is a
+  formula in what you loaded (the zones, records, TYPEs, blocked names and
+  octets), in `reply_records`, and in the lengths of the query and the reply. It
+  also gives the most for the `Limits` that you chose
+  ([`engine_answers_in_time`](../crates/engines/dns/verification/work/DnsWork/Top/EngineInTime.lean),
+  stated in
+  [InTime.lean](../crates/engines/dns/verification/work/DnsWork/Top/InTime.lean)).
+  This asks that the query and the buffer are no longer than Rust lets a slice be,
+  which holds for every slice. It doesn't cover `serve`, `answer_truncated`,
+  `answer_and_question` or the calls that load.
 - **Loading.** The calls that load return too: `add_zone`, `add_record` and
   `block`, whatever octets the data of a record has, and after any calls before
   them
@@ -644,7 +658,8 @@ Both ask for lawful memory, as above. The program's rules are in
 [Program.lean](../crates/engines/dns/verification/sockets/DnsSockets/Program.lean).
 
 That a query is answered at all, since the program may not look at its sockets and
-a datagram may be lost, and how long a call takes are not proved.
+a datagram may be lost, and how long the calls other than `answer` take are not
+proved.
 
 ## The RFC rules, and where we depart
 
