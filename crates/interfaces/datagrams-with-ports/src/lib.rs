@@ -25,18 +25,18 @@
 //! `L` a list of addresses, `R` a list of IPv6 Routing header addresses, and
 //! `V` the IP calls of a host view. Types only; this crate holds no rules.
 
-// Each type is one of `rfc/udp`'s own records (`rfc/udp/UdpHostSpec.lean` and
-// `rfc/udp/UdpProtoSpec.lean`), field for field, constructor for constructor.
-// `T` is its `Udp.TunnelPorts`, `V` its `Udp.IpCalls`.
+// Each type is one of `rfc/udp`'s own records (`HostSpec.lean` and
+// `ProtoSpec.lean` in `rfc/udp/Udp/Spec`), field for field, constructor for
+// constructor. `T` is its `Udp.TunnelPorts`, `V` its `Udp.IpCalls`.
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams::{
     Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
 };
 
-/// A receive port, `Udp.ReceivePort`: a port within one local address or
-/// every local address (`address` none), taking datagrams only from `remote`
-/// when it names one (RFC 768 Fields; RFC 8085 5.1).
+/// A receive port: a port at one local address, or at every local address when
+/// `address` is none. It takes datagrams only from `remote` when it names one
+/// (RFC 768 Fields; RFC 8085 5.1).
 #[derive(Copy, Debug)]
 pub struct ReceivePort {
     /// `address`: the local address, or none for every local address.
@@ -47,7 +47,8 @@ pub struct ReceivePort {
     pub remote: Option<(Address, u16)>,
 }
 
-/// The receive settings an application can choose, `Udp.ReceiveSettings`.
+/// The choices an application has about the datagrams it receives: which of
+/// those without a checksum it takes.
 #[derive(Clone, Copy, Debug)]
 pub struct ReceiveSettings<T> {
     /// `refuseNoChecksum`: "An application MAY optionally be able to control
@@ -59,8 +60,8 @@ pub struct ReceiveSettings<T> {
     pub tunnel_ports: T,
 }
 
-/// The source and destination of one IP header, `Udp.IpAddrs`: both IPv4 or
-/// both IPv6 (RFC 768; RFC 8200 8.1).
+/// The source and destination of one IP header: both IPv4 or both IPv6 (RFC
+/// 768; RFC 8200 8.1).
 #[derive(Clone, Copy, Debug)]
 pub struct IpAddrs {
     /// `src`: the source.
@@ -69,7 +70,8 @@ pub struct IpAddrs {
     pub dst: Address,
 }
 
-/// What UDP delivers for an accepted datagram, `Udp.Delivered`.
+/// A datagram as the application gets it: its data, its ports, its addresses,
+/// and whether its checksum was checked.
 #[derive(Copy, Debug)]
 pub struct Delivered<B> {
     /// `srcPort`: the port to reply to, or none when the Source Port field is
@@ -89,8 +91,7 @@ pub struct Delivered<B> {
     pub specific_destination: Option<Address>,
 }
 
-/// A datagram UDP holds for a receive port until it is received,
-/// `Udp.Held`.
+/// A datagram that waits at a receive port until the application receives it.
 #[derive(Copy, Debug)]
 pub struct Held<B> {
     /// `port`: the receive port.
@@ -103,8 +104,8 @@ pub struct Held<B> {
     pub tos: Option<u8>,
 }
 
-/// Why UDP rejects a datagram, `Udp.RecvError`. Local reasons, not wire
-/// codes (RFC 768).
+/// Why UDP discards a datagram that arrived. These are local reasons, not codes
+/// on the wire (RFC 768).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecvError {
     /// `truncatedHeader`: fewer than eight octets.
@@ -128,7 +129,7 @@ pub enum RecvError {
     InvalidSource,
 }
 
-/// The outcome UDP gives an arriving datagram, `Udp.ArrivalResult`.
+/// What UDP does with a datagram that arrived.
 #[derive(Copy, Debug)]
 pub enum ArrivalResult<B> {
     /// `deliver`: held for `port`, with the options and the TOS.
@@ -167,7 +168,7 @@ pub enum ArrivalResult<B> {
     },
 }
 
-/// The outcome UDP gives an ICMP error, `Udp.IcmpResult`.
+/// What UDP does with an ICMP error that arrived.
 #[derive(Copy, Debug)]
 pub enum IcmpResult<B, M> {
     /// `passedUp`: passed to the application of `port` (RFC 1122 4.1.3.3).
@@ -184,7 +185,7 @@ pub enum IcmpResult<B, M> {
     },
 }
 
-/// An application's request to send a datagram, `Udp.SendRequest`.
+/// An application's request to send a datagram.
 ///
 /// RFC 768 "an operation that allows a datagram to be sent, specifying the
 /// data, source and destination ports and addresses to be sent", with what RFC
@@ -214,8 +215,8 @@ pub struct SendRequest<B> {
     pub checksum_off: bool,
 }
 
-/// The facts a send depends on that are not in the request,
-/// `Udp.SendFacts`.
+/// What a send depends on beside the request: facts about the host, the path
+/// and the receiver.
 #[derive(Copy, Debug)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -248,7 +249,7 @@ pub struct SendFacts<L, R, T> {
     pub local_fragmentation: bool,
 }
 
-/// Why UDP refuses a send, `Udp.SendRefusal`.
+/// Why UDP refuses to send a datagram.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendRefusal {
     /// `doesNotFit`: larger than the path allows.
@@ -269,7 +270,7 @@ pub enum SendRefusal {
     OptionsUnsupported,
 }
 
-/// The outcome of a send, `Udp.SendOutcome`.
+/// What became of a request to send: sent, or refused and why.
 #[derive(Copy, Debug)]
 pub enum SendOutcome<B> {
     /// `sent`: the SEND UDP gives IP, and the source reported to the
@@ -284,8 +285,8 @@ pub enum SendOutcome<B> {
     Refused(SendRefusal),
 }
 
-/// An application's request to create a receive port, `Udp.BindRequest`
-/// (RFC 768 User Interface: "the creation of new receive ports").
+/// An application's request to create a receive port (RFC 768 User Interface:
+/// "the creation of new receive ports").
 #[derive(Copy, Debug)]
 pub struct BindRequest {
     /// `address`: the local address, or none for every local address.
@@ -297,7 +298,7 @@ pub struct BindRequest {
     pub remote: Option<(Address, u16)>,
 }
 
-/// Why UDP refuses to create a receive port, `Udp.BindRefusal`.
+/// Why UDP refuses to create a receive port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindRefusal {
     /// `portRange`: the port does not fit the 16-bit field (RFC 768).
@@ -319,7 +320,8 @@ pub enum BindRefusal {
     TableFull,
 }
 
-/// The outcome of a bind, `Udp.BindOutcome`.
+/// What became of a request for a receive port: the port made, or refused and
+/// why.
 #[derive(Clone, Copy, Debug)]
 pub enum BindOutcome {
     /// `bound`: the receive port made.
@@ -328,16 +330,15 @@ pub enum BindOutcome {
     Refused(BindRefusal),
 }
 
-/// One event of UDP's step, `Udp.Event`: what IP and the applications hand
-/// it.
+/// Something for UDP to act on: a datagram or an ICMP error that IP hands up,
+/// or a call of an application.
 #[derive(Copy, Debug)]
 pub enum Event<B, M, L, R, T, V> {
     /// `arrival`: a datagram IP hands up, with the receive settings.
     Arrival {
         /// `s`: the receive settings.
         s: ReceiveSettings<T>,
-        /// `a`: the datagram (`StackBoundary.Received`), in the packet it
-        /// came in.
+        /// `a`: the datagram, in the packet it came in.
         a: Datagram<B>,
     },
     /// `icmp`: an ICMP error IP hands up.
@@ -375,8 +376,8 @@ pub enum Event<B, M, L, R, T, V> {
     Receive(ReceivePort),
 }
 
-/// What UDP gives back for an event, `Udp.Result` (named `StepResult` here:
-/// Aeneas refuses a type named `Result`).
+/// What UDP answers to an [`Event`].
+// `Udp.Result` in `rfc/udp`; Aeneas refuses a type named `Result`.
 #[derive(Copy, Debug)]
 pub enum StepResult<B, M> {
     /// `arrival`: the outcome of an arrival.
@@ -397,46 +398,45 @@ pub enum StepResult<B, M> {
     Received(Option<Held<B>>),
 }
 
-/// A request to UDP from the layer above (`Udp.Host.Call`).
+/// A request to UDP from the layer above.
 ///
 /// A receive port is named by the handle UDP gave when it made it (`H`: an
 /// index into UDP's pool of receive ports and that slot's generation), so
 /// finding it never walks the ports.
-// `rfc/udp` names a receive port by its record, `Udp.ReceivePort`.
+// `Udp.Host.Call` in `rfc/udp`, its variants those of `Udp.Event`, which name a
+// receive port by its record, `Udp.ReceivePort`.
 #[derive(Copy, Debug)]
 pub enum ToUdp<H, B> {
-    /// `Udp.Event.bind`: create a receive port. Port 0 asks for an
-    /// ephemeral port (RFC 6056).
+    /// Create a receive port. Port 0 asks for an ephemeral port (RFC 6056).
     Bind(BindRequest),
-    /// `Udp.Event.close`: close the receive port with this handle,
-    /// discarding what it holds.
+    /// Close the receive port with this handle, discarding what it holds.
     Close(H),
-    /// `Udp.Event.send`: send a datagram.
+    /// Send a datagram.
     Send(SendRequest<B>),
-    /// `Udp.Event.query`: `GET_SRCADDR`, `GET_MAXSIZES` or
+    /// Ask IP for the source address or the largest sizes for a destination, or
+    /// tell it that delivery fails: `GET_SRCADDR`, `GET_MAXSIZES` and
     /// `ADVISE_DELIVPROB` (RFC 1122 4.1.4).
     Query(Query<Address>),
-    /// `Udp.Event.receive`: a receive operation on the receive port with
-    /// this handle. RFC 768 User Interface: "receive operations on the
-    /// receive ports that return the data octets and an indication of source
-    /// port and source address"; RFC 1122 4.1.4 gives the application the
-    /// IP/transport interface's RECV (RFC 1122 3.4: "`RECV(BufPTR, prot =>
-    /// result, src, dst, SpecDest, TOS, len, opt)`"). A datagram goes up
-    /// only in answer to one.
+    /// Receive the oldest datagram held at the receive port with this handle.
+    /// RFC 768 User Interface: "receive operations on the receive ports that
+    /// return the data octets and an indication of source port and source
+    /// address"; RFC 1122 4.1.4 gives the application the IP/transport
+    /// interface's RECV (RFC 1122 3.4: "`RECV(BufPTR, prot => result, src, dst,
+    /// SpecDest, TOS, len, opt)`"). A datagram goes up only in answer to one.
     Receive(H),
-    /// `Udp.Event.permitBootstrap`: give the receive port with this handle
-    /// the permission to send from the unspecified IPv4 address while the
-    /// host acquires its address, a socket option (RFC 1122 3.2.1.3 (a):
-    /// "MUST NOT be sent, except as a source address as part of an
-    /// initialization procedure by which the host learns its own IP
-    /// address"; RFC 2131 4.1).
+    /// Give the receive port with this handle the permission to send from the
+    /// unspecified IPv4 address while the host acquires its address, a socket
+    /// option (RFC 1122 3.2.1.3 (a): "MUST NOT be sent, except as a source
+    /// address as part of an initialization procedure by which the host learns
+    /// its own IP address"; RFC 2131 4.1).
     PermitBootstrap(H),
-    /// `Udp.Event.endBootstrap`: take that permission back from the receive
-    /// port with this handle: its address acquisition has ended.
+    /// Take that permission back from the receive port with this handle: its
+    /// address acquisition has ended.
     EndBootstrap(H),
 }
 
-/// What became of a call about the bootstrap permission, `Udp.BootstrapResult`.
+/// What became of a call about the bootstrap permission.
+// `Udp.BootstrapResult` in `rfc/udp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BootstrapOutcome {
     /// `permitted`: the receive port holds the permission.
@@ -451,34 +451,33 @@ pub enum BootstrapOutcome {
 ///
 /// UDP's outcomes, each that concerns a receive port with the handle of that
 /// port, and IP's result of each SEND.
-// `Udp.Result` in `rfc/udp`, and `StackBoundary.SendResult`.
+// Its variants are those of `Udp.Result` in `rfc/udp`, and `IpResult`, a
+// `StackBoundary.SendResult`.
 #[derive(Copy, Debug)]
 pub enum FromUdp<H, B, M> {
-    /// `Udp.Result.bind`, and the handle of the port made.
+    /// The answer to [`ToUdp::Bind`], with the handle of the port made.
     Bound {
         /// The outcome.
         outcome: BindOutcome,
         /// The new port's handle, when one was made.
         handle: Option<H>,
     },
-    /// `Udp.Result.closed`: the receive port with this handle is closed.
+    /// The receive port with this handle is closed.
     Closed(H),
-    /// `Udp.Result.send`: the SEND given to IP, its octets left out (they
-    /// went to IP), or why the send was refused.
+    /// The answer to [`ToUdp::Send`]: the SEND given to IP, without its octets
+    /// (they went to IP), or why the send was refused.
     Sent(SendOutcome<()>),
-    /// `Udp.Result.reply`: the answer to a query.
+    /// The answer to [`ToUdp::Query`].
     Reply(Reply<Address>),
-    /// `Udp.Result.received`: the answer to a receive request on the
-    /// receive port with this handle, the oldest datagram held for it
-    /// (`Udp.Held`), or none when none is held.
+    /// The answer to [`ToUdp::Receive`]: the oldest datagram held at the
+    /// receive port with this handle, or none when none is held.
     Received {
         /// The receive port's handle.
         handle: H,
         /// The datagram, if one was held.
         held: Option<Held<B>>,
     },
-    /// An ICMP error for the receive port with this handle
-    /// (`Udp.IcmpResult.passedUp`).
+    /// An ICMP error for the receive port with this handle.
     Icmp {
         /// The receive port's handle.
         handle: H,
@@ -488,9 +487,9 @@ pub enum FromUdp<H, B, M> {
         e: TransportError<B, M>,
     },
     /// IP's result of the oldest SEND whose result has not gone up, with the
-    /// handle of the receive port that queued it, when one did. (Not
-    /// named `Result`, which the Lean of every `FromUdp` method would read
-    /// as this constructor.)
+    /// handle of the receive port that queued it, when one did.
+    // Not named `Result`, which the Lean of every `FromUdp` method would read
+    // as this constructor.
     IpResult {
         /// The handle of the receive port that queued it.
         handle: Option<H>,
@@ -511,15 +510,15 @@ pub enum FromUdp<H, B, M> {
     },
     /// A receive operation whose caller-supplied buffer was shorter than the
     /// oldest datagram held on `handle` (`needed` octets: data plus received IP
-    /// options); the datagram remains held unchanged (`Udp.Result.receiveTooSmall`).
+    /// options); the datagram remains held unchanged.
     ReceiveTooSmall {
         /// The receive port's handle.
         handle: H,
         /// Minimum buffer length in octets required to receive the oldest entry.
         needed: usize,
     },
-    /// `Udp.Result.bootstrap`: what became of a call about the bootstrap
-    /// permission of the receive port with this handle.
+    /// What became of a call about the bootstrap permission of the receive port
+    /// with this handle.
     Bootstrap {
         /// The receive port's handle.
         handle: H,

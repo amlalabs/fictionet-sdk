@@ -17,15 +17,16 @@
 //! A fact a record carries is true because the machine that fills it in is
 //! proved against its RFC spec; the type alone holds no rule.
 
-// Each type is one of the shared records in `rfc/addresses/StackBoundary.lean`,
-// field for field, the records `rfc/ip`, `rfc/udp` and `rfc/tcp` state their
-// rules over.
+// `Datagram` is `StackBoundary.Received`, `Errored` the `TransportError` in the
+// packet it came in. Each other type is one of the shared records in
+// `rfc/addresses/StackBoundary.lean`, field for field, the records `rfc/ip`,
+// `rfc/udp` and `rfc/tcp` state their rules over.
 
 use fictionet_core::Address;
 use fictionet_core::layer::Routed;
 use fictionet_interface_packets::LinkCast;
 
-/// A datagram a carrier hands to a transport, `StackBoundary.Received`.
+/// A datagram that IP, or another carrier, hands to a transport.
 ///
 /// It is the one item that crosses between IP and TCP, UDP and ICMP, up as
 /// RECV and back down with a Port Unreachable verdict
@@ -383,7 +384,7 @@ impl<'a> Datagram<&'a [u8]> {
 }
 
 /// IP's delivery of a datagram, with the context an error report or a release
-/// needs, `StackBoundary.IpDelivery`.
+/// needs.
 ///
 /// Header options and the specific destination cross with it.
 #[derive(Copy, Debug)]
@@ -410,7 +411,7 @@ pub struct IpDelivery<B> {
     pub reportable: bool,
 }
 
-/// ICMP's received envelope, `StackBoundary.Control`.
+/// An ICMP message that arrived, with what IP knows of the packet it came in.
 ///
 /// Checksum and ND validation stay with their protocols; headers, fragmentation
 /// history and the specific destination are kept for those decisions.
@@ -433,7 +434,7 @@ pub struct Control<B> {
 }
 
 /// An ICMP error handed to the transport of the packet it quotes, with the
-/// whole quote, `StackBoundary.TransportError`.
+/// whole quote.
 ///
 /// "A Destination Unreachable message that is received MUST be reported to the
 /// transport layer" (RFC 1122 3.2.2.1); "An incoming Time Exceeded message MUST
@@ -468,15 +469,15 @@ pub enum DfMode {
     Do,
 }
 
-/// A transport's SEND, `StackBoundary.IpSend`.
+/// A transport's SEND: a datagram it asks IP to send.
 ///
 /// RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
 /// result )`. "Passing an Id parameter is optional" (RFC 1122 3.4), and this
 /// record passes none: IP chooses it. IP owns source validation, fragmentation,
 /// path limits and refusal.
 ///
-/// The payload is a `B`, the options an `O`: the same list of octets in the
-/// Lean record.
+/// The payload is a `B`, the options an `O`.
+// The Lean record has the same list of octets for both.
 #[derive(Copy, Debug)]
 #[repr(C)]
 pub struct IpSend<B, O = B> {
@@ -528,7 +529,7 @@ pub const fn length(octets: usize) -> u32 {
 }
 
 /// The host's current unicast addresses and the IP services that answer for
-/// them, `StackBoundary.HostView`.
+/// them.
 ///
 /// An address configuration protocol changes it (RFC 2131 4.4.5); each
 /// transport receives every change before any later send, and stops using an
@@ -541,9 +542,9 @@ pub struct HostView<L, V> {
     pub services: V,
 }
 
-/// A call of the IP/transport interface that asks or advises IP,
-/// `StackBoundary.Query`: `GET_SRCADDR`, `GET_MAXSIZES` and `ADVISE_DELIVPROB` (RFC
-/// 1122 3.4).
+/// A call that asks IP for the source address or the largest sizes it would
+/// use, or advises it that delivery fails: `GET_SRCADDR`, `GET_MAXSIZES` and
+/// `ADVISE_DELIVPROB` (RFC 1122 3.4).
 ///
 /// A UDP application has the same calls: "The application interface to UDP MUST
 /// provide the full services of the IP/transport interface described in Section
@@ -576,7 +577,7 @@ pub enum Query<A> {
     },
 }
 
-/// The answer to a [`Query`], `StackBoundary.Reply`.
+/// The answer to a [`Query`].
 #[derive(Copy, Debug)]
 pub enum Reply<A> {
     /// `srcAddr`: `GET_SRCADDR`'s local address, none when IP has none.
@@ -630,8 +631,8 @@ impl core::fmt::Display for SendRefusal {
 
 impl core::error::Error for SendRefusal {}
 
-/// The result of a SEND, `StackBoundary.SendResult`, handed back to the
-/// transport that made it: one for each SEND, in the order of the SENDs.
+/// The result of a SEND, handed back to the transport that made it: one for
+/// each SEND, in the order of the SENDs.
 ///
 /// RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
 /// result )`.
@@ -644,7 +645,7 @@ pub enum SendResult {
 }
 
 /// A datagram a transport hands back to IP for IP to answer with an ICMP Port
-/// Unreachable, `StackBoundary.PortUnreachable`. IP builds the message.
+/// Unreachable. IP builds the message.
 ///
 /// "If a datagram arrives addressed to a UDP port for which there is no
 /// pending LISTEN call, UDP SHOULD send an ICMP Port Unreachable message" (RFC
@@ -655,8 +656,8 @@ pub struct PortUnreachable<D> {
     pub datagram: D,
 }
 
-/// What IP passes up toward its transports, by protocol number,
-/// `StackBoundary.Upward`: the demux routes on `protocol`.
+/// What IP passes up, a datagram or an ICMP error, with the protocol number
+/// that says which transport it is for.
 ///
 /// RFC 1122 3.2.2: "the IP protocol number MUST be extracted from the original
 /// header and used to select the appropriate transport protocol entity to
@@ -822,8 +823,8 @@ impl Leading {
     pub const NONE: Self = Self { len: 0 };
 }
 
-/// An ICMP error IP hands a transport, `StackBoundary.TransportError`, in
-/// the packet it came in: the `e` of [`Upward::Error`].
+/// An ICMP error IP hands a transport, in the packet it came in: the `e` of
+/// [`Upward::Error`].
 ///
 /// The packet holds the IP header with its options or extension headers
 /// (`..start`), then the ICMP message (`start..end`): its eight octets of
@@ -1099,7 +1100,7 @@ pub struct PathNotice {
 #[derive(Debug)]
 #[repr(C)]
 pub enum Up<D, E> {
-    /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
+    /// A datagram or an ICMP error for a transport.
     Upward(Upward<D, E>),
     /// A path's estimate may be probed for a larger one (RFC 1191 6.5; RFC
     /// 8201 5.4).
@@ -1168,8 +1169,8 @@ pub enum Request<D, B> {
         /// The probe's size.
         mtu: u32,
     },
-    /// A datagram IP passed up, handed back for IP to answer with an ICMP
-    /// Port Unreachable (`StackBoundary.PortUnreachable`; RFC 1122 4.1.3.1).
+    /// A datagram IP passed up, handed back for IP to answer with an ICMP Port
+    /// Unreachable (RFC 1122 4.1.3.1).
     PortUnreachable(PortUnreachable<D>),
     /// `GET_SRCADDR`, `GET_MAXSIZES` or `ADVISE_DELIVPROB` (RFC 1122 3.4).
     Query(Query<Address>),
@@ -1189,9 +1190,8 @@ pub enum Request<D, B> {
         /// The new first hop.
         gateway: Address,
     },
-    /// Give the host an IPv6 address: IP installs it on the link
-    /// (`StackBoundary.AddressRequest.install`), which tests it first unless
-    /// it is anycast (RFC 4862 5.4).
+    /// Give the host an IPv6 address: IP installs it on the link, which tests
+    /// it first unless it is anycast (RFC 4862 5.4).
     Install {
         /// The address, as the number its octets spell big-endian.
         address: u128,

@@ -63,7 +63,7 @@ pub trait Endpoint {
     fn remote_specified(&self) -> bool;
 }
 
-/// A call on one stream, RFC 9293 3.9.1's, `ByteStream.Many.Call`.
+/// A call on one stream, one of RFC 9293 3.9.1's.
 #[derive(Debug)]
 pub enum Call<X> {
     /// `send`: SEND of the first `count` octets of the free room of the
@@ -91,7 +91,7 @@ pub enum Call<X> {
     Abort,
 }
 
-/// What the provider tells of one stream, `ByteStream.Many.Notice`.
+/// What the provider tells of one stream.
 #[derive(Debug)]
 pub enum Notice<R, C> {
     /// `readable`: `ready` octets are ready to read where they sit in the
@@ -108,8 +108,7 @@ pub enum Notice<R, C> {
     Refused(C),
 }
 
-/// An open or a listen, `ByteStream.Many.Opening`: a new stream, with its
-/// two buffers.
+/// An open or a listen: a new stream, with its two buffers.
 ///
 /// The provider answers with the slot it made ([`Event::Named`]) or with
 /// the buffers back ([`Event::Refused`]), in the order they were given.
@@ -143,7 +142,7 @@ pub enum Opening<E, F> {
     },
 }
 
-/// A command on a stream the provider named, `ByteStream.Many.Command`.
+/// A command on a stream the provider named.
 pub enum Command<S, X, T> {
     /// `stream`: a call on the stream on `slot`.
     Stream {
@@ -178,7 +177,7 @@ pub enum Command<S, X, T> {
     },
 }
 
-/// An event from the provider, `ByteStream.Many.Event`.
+/// What the provider tells the layer above.
 #[derive(Debug)]
 pub enum Event<S, P, F, I, R, C> {
     /// `named`: the answer to an `open` or `listen`: the slot the provider

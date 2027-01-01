@@ -14,8 +14,9 @@
 //! IEEE 802.3 clause 3.1.1 fixes the fields; RFC 894 and RFC 2464 section 3
 //! fix the frames that carry IP, and RFC 826 the frames that carry ARP.
 
-// The record is `Link.Eth.Frame` in `rfc/link/LinkProtoSpec.lean`, field for
-// field; the RFC text for each field is beside it there.
+// Each type is the one of its name in `Link.Eth` (`rfc/link/Link/Spec/Wire.lean`,
+// `Mac` in `Interface.lean` beside it), field for field; the RFC text for each
+// field is there.
 
 /// A frame as the device hands it to the link: its octets on the medium.
 ///
@@ -36,11 +37,12 @@ pub struct Wire<B> {
 #[derive(Clone, Copy, Debug)]
 pub struct Device;
 
-/// A MAC address, 48 bits (IEEE 802.3 clause 3.2.3). `Link.Eth.Mac`, six
-/// octets in the order they are sent.
+/// A MAC address, 48 bits (IEEE 802.3 clause 3.2.3): six octets in the order
+/// they are sent.
 pub type Mac = [u8; 6];
 
-/// Tag control information, `Link.Eth.Tci` (IEEE 802.1Q clause 9.6).
+/// Tag control information, the 802.1Q tag's priority and VLAN (IEEE 802.1Q
+/// clause 9.6).
 #[derive(Clone, Copy, Debug)]
 pub struct Tci {
     /// `pcp`: Priority Code Point, 3 bits, so below 8.
@@ -52,7 +54,7 @@ pub struct Tci {
     pub vid: u16,
 }
 
-/// What follows the address and tag fields, `Link.Eth.Payload`.
+/// What follows the address and tag fields.
 ///
 /// The Length/Type field says which: values from 1536 (0x0600) up are a type,
 /// values up to 1500 a length (IEEE 802.3 clause 3.2.6).
@@ -81,7 +83,7 @@ pub enum Payload<B> {
     },
 }
 
-/// One Ethernet frame, `Link.Eth.Frame`.
+/// One Ethernet frame.
 #[derive(Copy, Debug)]
 pub struct Frame<B> {
     /// `dst`: the Destination Address field (IEEE 802.3 clause 3.2.3).

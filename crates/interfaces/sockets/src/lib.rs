@@ -65,7 +65,7 @@ impl Name {
 }
 
 /// Why a call is answered with an error and not serviced, each in the RFC's
-/// words (RFC 9293 3.10), `Sockets.CallError`.
+/// words (RFC 9293 3.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallError {
     /// "error: connection does not exist" (RFC 9293 3.10.2 to 3.10.6,
@@ -87,8 +87,8 @@ pub enum CallError {
     Closing,
 }
 
-/// A bind, listen or open of the user, `Sockets.Opening`: each carries a
-/// connection record's two buffers.
+/// A bind, listen or open of the user: each carries a connection record's two
+/// buffers.
 pub enum Opening<E, F> {
     /// `bind`: a passive OPEN (RFC 9293 3.9.1.1) that holds up to `backlog`
     /// connection records, listening or opened and not yet accepted
@@ -126,8 +126,8 @@ pub enum Opening<E, F> {
     },
 }
 
-/// Which opening a refusal answers, `Sockets.Asked`: the opening without
-/// its buffers, which come back beside it, and without what it names.
+/// Which opening a refusal answers: the opening without its buffers, which come
+/// back beside it, and without what it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
     /// `bind`: a bind.
@@ -141,8 +141,7 @@ pub enum Asked {
     Open,
 }
 
-/// A call of the user on a binding, a connection or UDP,
-/// `Sockets.Command`.
+/// A call of the user on a binding, a connection or UDP.
 #[derive(Debug)]
 pub enum Command<D, X, T> {
     /// `accept`: take the binding's oldest opened connection, now or when
@@ -190,7 +189,7 @@ pub enum Command<D, X, T> {
     Udp(udp::ToUdp<Name, D>),
 }
 
-/// What the socket layer tells the user, `Sockets.Event`.
+/// What the socket layer tells the user.
 #[derive(Debug)]
 pub enum Event<P, F, D, M, I, X, T, R, C> {
     /// `bound`: the name of a binding, the answer to [`Opening::Bind`].

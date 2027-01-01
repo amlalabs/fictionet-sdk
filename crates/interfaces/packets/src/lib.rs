@@ -31,9 +31,9 @@
 
 use fictionet_core::Address;
 
-/// How a received frame was addressed, `StackBoundary.LinkCast`: "The
-/// classification of the packet's destination physical address as a Link Layer
-/// unicast, broadcast, or multicast" (RFC 1812 section 3.2).
+/// How a received frame was addressed: "The classification of the packet's
+/// destination physical address as a Link Layer unicast, broadcast, or
+/// multicast" (RFC 1812 section 3.2).
 ///
 /// The link's own codec classifies it.
 #[derive(Clone, Copy, Debug)]
@@ -55,9 +55,8 @@ pub enum LinkCast {
 #[derive(Clone, Copy, Debug)]
 pub struct Taken;
 
-/// A transmission failed through this resolved hop,
-/// `StackBoundary.LinkFailure`: the report that a next hop could not be
-/// resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
+/// A transmission failed through this resolved hop: the report that a next hop
+/// could not be resolved (RFC 1122 2.3.2.1, RFC 4861 7.3.3).
 ///
 /// The route cache may have changed since the packet was queued.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +71,7 @@ pub struct LinkFailure {
     pub next_hop: Address,
 }
 
-/// A packet or failure the link hands up, `StackBoundary.IpInput`.
+/// A packet or failure the link hands up.
 ///
 /// "The packet receive interface between the IP layer and the link layer MUST
 /// include a flag to indicate whether the incoming packet was addressed to a
@@ -103,7 +102,7 @@ pub enum IpInput<B> {
 }
 
 /// A complete encoded IP datagram, the next hop IP chose for it, and its type
-/// of service, `StackBoundary.Frame`: what IP sends through the link.
+/// of service: what IP sends through the link.
 ///
 /// "The packet send interface between the IP and link layers MUST include
 /// the 5-bit TOS field (see Section 3.2.1.6)" (RFC 1122 2.4).
@@ -123,8 +122,7 @@ pub struct Frame<B> {
     pub tos: u8,
 }
 
-/// Reachability advice for a neighbor from above the link,
-/// `StackBoundary.Confirm`.
+/// Reachability advice for a neighbor from above the link.
 ///
 /// "A neighbor is considered reachable if the node has recently received a
 /// confirmation that packets sent recently to the neighbor were received by
@@ -139,8 +137,7 @@ pub struct Confirm {
     pub neighbor: u128,
 }
 
-/// An IPv6 address IP gives the link or takes back,
-/// `StackBoundary.AddressRequest`.
+/// An IPv6 address IP gives the link or takes back.
 ///
 /// IP holds the host's address list and passes each change down. "Duplicate
 /// Address Detection MUST be performed on all unicast addresses prior to
@@ -172,8 +169,7 @@ pub enum AddressRequest {
     Withdraw(u128),
 }
 
-/// An IPv4 address IP gives the link to answer for, or takes back,
-/// `StackBoundary.Address4Request`.
+/// An IPv4 address IP gives the link to answer for, or takes back.
 ///
 /// "A multihomed host has multiple IP addresses, which we may think of as
 /// "logical interfaces"" (RFC 1122 3.3.4.1). ARP answers for each: "?Am I the
@@ -189,8 +185,7 @@ pub enum Address4Request {
     Withdraw(u32),
 }
 
-/// What the link reports about an address IP installed,
-/// `StackBoundary.AddressReport`.
+/// What the link reports about an address IP installed.
 ///
 /// "A tentative address is not considered "assigned to an interface" in the
 /// traditional sense" (RFC 4862 5.4).
@@ -222,8 +217,8 @@ pub enum AddressReport {
     Invalid(u128),
 }
 
-/// The link's current IPv6 link MTU, `CurHopLimit` and default router,
-/// `StackBoundary.LinkParameters`, handed up whenever any changes.
+/// The link's current IPv6 link MTU, `CurHopLimit` and default router, handed
+/// up whenever any changes.
 ///
 /// "`LinkMTU` The MTU of the link." "`CurHopLimit` The default hop limit to be
 /// used when sending IP packets." (RFC 4861 6.3.2.)
@@ -250,8 +245,8 @@ pub enum UnreachableReason {
     PlaceNeeded,
 }
 
-/// A packet the link could not send because address resolution for its next
-/// hop ended without an address, `StackBoundary.AddressUnreachable`.
+/// A packet the link could not send because address resolution for its next hop
+/// ended without an address.
 ///
 /// "The sender MUST return ICMP destination unreachable indications with code
 /// 3 (Address Unreachable) for each packet queued awaiting address
