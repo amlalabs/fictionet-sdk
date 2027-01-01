@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.LayerUnblocked
+import TcpLayer.Top.Calls.WaitsBelow
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -28,5 +29,12 @@ theorem unblocked_keeps_too_big {M B Rn Rw O : Type} (mem : memory.Memory M B Rn
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next) :
     next.too_big = s.too_big :=
   (unblocked_keeps_reports mem run).1
+
+/-- Where nothing waits for the layer below, letting go changes nothing. -/
+theorem unblocked_same {M B Rn Rw O : Type} {mem : memory.Memory M B Rn Rw O} {s next : Tcp M B Rn Rw O}
+    (none_ : Tcp.waits_below mem s = ok false)
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next) : next = s := by
+  rw [TcpEffect.Tcp.layer_unblocked_eq, Library.ok_inj none_] at run
+  exact (Library.ok_inj run).symm
 
 end TcpTop
