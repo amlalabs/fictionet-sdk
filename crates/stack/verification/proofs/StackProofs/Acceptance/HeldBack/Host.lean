@@ -25,6 +25,7 @@ noncomputable def settings : Settings where
   link := linkSettings .Ip (Std.Array.repeat 6#usize 0#u8) 1500 30000 4
   neighbours := 8
   neighbours6 := 8
+  linkAnswers := 8
   ip := FinishWitness.settings
   messages := 4
   tcp := { connections := 4#usize, resets := 4#usize, places := fun _ => ⟨65535#usize, 65535#usize, 4#usize, 4#usize⟩ }
