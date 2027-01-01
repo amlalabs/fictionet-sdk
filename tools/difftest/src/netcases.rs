@@ -623,6 +623,7 @@ pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         cells.extend(crate::udp_close::run_sim(options));
         cells.extend(crate::udp_short::run_sim(options));
         cells.extend(crate::tcp_late_read::run_sim(options));
+        cells.extend(crate::syn_cookies::run(options));
     }
     if let Some(config) = vm {
         std::thread::scope(|scope| {

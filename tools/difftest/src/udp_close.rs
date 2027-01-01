@@ -201,20 +201,32 @@ struct Ours {
 /// duplicate address test: the network, its port, with no frame in it, and
 /// the time in milliseconds.
 pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, u64), Error> {
-    let secrets = Secrets {
+    let mut port = Port::default();
+    let net = Net::builder(HardwareAddress::Ethernet(EthernetAddress(mac)), secrets())
+        .tcp_capacity(2)
+        .udp_capacity(2)
+        .build(&mut port, Time::ZERO)?;
+    settled(net, port, address)
+}
+
+pub(crate) const fn secrets() -> Secrets {
+    Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
         udp_ports: [5; 32],
         ipv4_identifications: [6; 32],
         neighbor_times: [3; 32],
         duplicate_address_nonces: [4; 32],
-    };
-    let mut port = Port::default();
-    let mut net = Net::builder(HardwareAddress::Ethernet(EthernetAddress(mac)), secrets)
-        .tcp_capacity(2)
-        .udp_capacity(2)
-        .build(&mut port, Time::ZERO)?;
-    let own = Cidr::new(address.into(), 24)?;
+    }
+}
+
+/// `net` with `address`, past the duplicate address detection, and the time.
+pub(crate) fn settled(
+    mut net: OwnedNet,
+    mut port: Port,
+    address: IpAddr,
+) -> Result<(OwnedNet, Port, u64), Error> {
+    let own = Cidr::new(address.into(), if address.is_ipv6() { 64 } else { 24 })?;
     net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
     while now_ms < 5000 {

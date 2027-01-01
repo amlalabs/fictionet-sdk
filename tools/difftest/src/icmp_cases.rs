@@ -21,6 +21,8 @@ use crate::wire::{pseudo, sum};
 enum Ask {
     /// An Echo Request with this many data octets.
     Echo(usize),
+    /// The same over IPv6, in fragments that each came in fragments.
+    NestedEcho(usize),
     /// A UDP datagram of this many octets for a port with no socket.
     ClosedPort(usize),
 }
@@ -54,6 +56,11 @@ impl Case {
         24_000 + u16::from(self.v6)
     }
 
+    /// Whether the answers of the subject of `pairing` are judged.
+    fn judges(&self, pairing: Pairing) -> bool {
+        !matches!(self.ask, Ask::NestedEcho(_)) || pairing == Pairing::OursSmol
+    }
+
     const fn role(&self) -> Role {
         match self.path {
             Some((_, About::Datagram)) => Role::UdpEcho { v6: self.v6 },
@@ -77,6 +84,9 @@ const CASES: &[Case] = &[
     case("icmp-echo-v6", true, Ask::Echo(56)),
     case("icmp-echo-over-link", false, Ask::Echo(3000)),
     case("icmp-echo-over-link-v6", true, Ask::Echo(3000)),
+    // No RFC sentence names a fragment of a fragment. Fictionet answers, and
+    // Linux drops it: only Fictionet is held to an answer.
+    case("icmp-echo-nested-v6", true, Ask::NestedEcho(3000)),
     Case {
         path: Some((1000, About::Datagram)),
         ..case("icmp-echo-over-path", false, Ask::Echo(1400))
@@ -150,7 +160,7 @@ fn judge(m: &IcmpMessage, case: &Case, asked: &[u8], path: u16) -> Result<(), St
     }
     let header = if v6 { 40 } else { 20 };
     match case.ask {
-        Ask::Echo(_) => {
+        Ask::Echo(_) | Ask::NestedEcho(_) => {
             let kind = if v6 { 129 } else { 0 };
             if m.octets[..2] != [kind, 0] || m.octets[4..] != asked[header + 4..] {
                 return Err("not the request's Identifier, Sequence Number and data (RFC 1122 3.2.2.6 MUST, RFC 4443 4.2 MUST)".into());
@@ -190,7 +200,7 @@ fn request(case: &Case, k: u16) -> Vec<u8> {
         ttl: 64,
     };
     match case.ask {
-        Ask::Echo(size) => {
+        Ask::Echo(size) | Ask::NestedEcho(size) => {
             let kind = if case.v6 { 128 } else { 8 };
             let mut data = vec![0; size];
             fill(u64::from(k), 0, &mut data);
@@ -206,8 +216,9 @@ fn request(case: &Case, k: u16) -> Vec<u8> {
     }
 }
 
-/// `packet` as frames for a link of [`LINK`] octets.
-fn on_link(packet: &[u8], k: u16) -> Vec<Vec<u8>> {
+/// `packet`, which asks as `case` says, as frames for a link of [`LINK`]
+/// octets.
+fn on_link(case: &Case, packet: &[u8], k: u16) -> Vec<Vec<u8>> {
     let to_target = |p: &[u8]| frames::ethernet(SUBJECT_MAC, GUEST_MAC, p);
     if packet.len() <= usize::from(LINK) {
         return vec![to_target(packet)];
@@ -216,17 +227,24 @@ fn on_link(packet: &[u8], k: u16) -> Vec<Vec<u8>> {
         return Vec::new();
     };
     let pieces = frames::cut(&packet[view.header..], 1448);
-    frames::fragments(view.src, view.dst, view.protocol, u32::from(k), &pieces)
-        .iter()
-        .map(|p| to_target(p))
-        .collect()
+    let mut packets = frames::fragments(view.src, view.dst, view.protocol, u32::from(k), &pieces);
+    if let Ask::NestedEcho(_) = case.ask {
+        let nested = (1..).zip(&packets).flat_map(|(n, fragment)| {
+            let pieces = frames::cut(&fragment[view.header..], 800);
+            let id = n << 16 | u32::from(k);
+            // 44: the protocol in a fragment is a Fragment header.
+            frames::fragments(view.src, view.dst, 44, id, &pieces)
+        });
+        packets = nested.collect();
+    }
+    packets.iter().map(|p| to_target(p)).collect()
 }
 
 /// Before the asks that are judged: the datagram the UDP socket sends back.
 fn first(case: &Case, target: &mut dyn Target, window_ms: u64) -> Option<Vec<u8>> {
     // A request that is not judged: some stacks drop the first answer while
     // they ask for the harness's Ethernet address.
-    for frame in on_link(&request(case, 0), 0) {
+    for frame in on_link(case, &request(case, 0), 0) {
         target.send(frame);
     }
     let (src, dst) = (subject_ip(case.v6), peer_ip(case.v6));
@@ -255,7 +273,7 @@ fn ask(case: &Case, target: &mut dyn Target, settle_ms: u64) -> (Vec<String>, Ve
     // One error a second is all a host owes (RFC 1122 3.2.2.8, RFC 4443
     // 2.4(f)).
     let window_ms = match case.ask {
-        Ask::Echo(_) => 150,
+        Ask::Echo(_) | Ask::NestedEcho(_) => 150,
         Ask::ClosedPort(_) => 1100,
     };
     let (mut shapes, mut problems) = (Vec::new(), Vec::new());
@@ -265,7 +283,7 @@ fn ask(case: &Case, target: &mut dyn Target, settle_ms: u64) -> (Vec<String>, Ve
     let echoed = first(case, target, window_ms);
     for k in 1..=ASKS {
         let asked = request(case, k);
-        for frame in on_link(&asked, k) {
+        for frame in on_link(case, &asked, k) {
             target.send(frame);
         }
         let got = answers(&target.frames(window_ms), case.v6);
@@ -332,10 +350,13 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
                     probe::start_linux(&mut vm, case.role(), case.port(), 5000);
                     let mut target = LinuxTarget::new(&mut vm);
                     let (shapes, mut problems) = ask(case, &mut target, 0);
-                    problems.extend(fresh.err());
-                    linux[i] = Some(shapes.clone());
+                    linux[i] = case.judges(Pairing::Linux).then(|| shapes.clone());
                     let events = target.take_events();
                     let pairing = Pairing::Linux;
+                    if !case.judges(pairing) {
+                        problems.clear();
+                    }
+                    problems.extend(fresh.err());
                     cells.push(probe::cell(
                         case.name, pairing, shapes, problems, events, options,
                     ));
@@ -354,6 +375,9 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
             let mut target = SimTarget::new(stack, case.role(), case.port(), 5000);
             // Its IPv6 address is under its duplicate test at first.
             let (shapes, mut problems) = ask(case, &mut target, 2000);
+            if !case.judges(pairing) {
+                problems.clear();
+            }
             if pairing == Pairing::OursSmol
                 && let Some(linux) = &linux[i]
                 && *linux != shapes

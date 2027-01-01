@@ -1008,7 +1008,7 @@ pub(crate) fn arp_reply() -> Vec<u8> {
 }
 
 /// The answer to `frame` when it asks for the harness's Ethernet address.
-fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
     if arp_request_for_harness(frame) {
         return Some(arp_reply());
     }

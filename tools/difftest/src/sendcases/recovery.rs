@@ -64,9 +64,14 @@ enum Fault {
     /// Every segment that goes within `for_us` of segment `nth`, lost.
     Gone { nth: u32, for_us: i64 },
     /// From the `sending`th sending of segment `nth` on, packets over `mtu`
-    /// octets are refused (RFC 1191 4, a Destination Unreachable that names
-    /// the size).
-    Refused { nth: u32, sending: u32, mtu: usize },
+    /// octets are refused (RFC 1191 4, a Destination Unreachable, which names
+    /// the size unless the router `is_old`).
+    Refused {
+        nth: u32,
+        sending: u32,
+        mtu: usize,
+        is_old: bool,
+    },
 }
 
 /// The slowest link each way, in bits a second, and the octets that wait
@@ -166,8 +171,9 @@ struct Path<'a> {
     firsts: Vec<(u64, u64, u32)>,
     still_until: Option<i64>,
     gone_until: Option<i64>,
-    /// The size of packet that the path takes, once it is smaller.
-    mtu: Option<usize>,
+    /// The size of packet that the path takes, once it is smaller, and the one
+    /// its router names.
+    mtu: Option<(usize, u32)>,
     acks_lost_from: Option<i64>,
     sent: Vec<Sent>,
     /// When an ACK or an ICMP message reached the sender.
@@ -295,13 +301,14 @@ impl<'a> Path<'a> {
                 nth: n,
                 sending,
                 mtu,
+                is_old,
             } = *fault
                 && (nth == n && times >= sending || nth > n && sending == 1)
             {
-                self.mtu = Some(mtu);
+                self.mtu = Some((mtu, if is_old { 0 } else { mtu as u32 }));
             }
         }
-        let mtu = self.mtu?;
+        let (mtu, named) = self.mtu?;
         let len = 40 + t.options_len + t.payload.len();
         if len <= mtu {
             return None;
@@ -313,7 +320,7 @@ impl<'a> Path<'a> {
         header.extend_from_slice(&t.seq.to_be_bytes());
         header.resize(len - 20, 0);
         let about = frames::ip_packet(from, to, 6, &header, frames::Ip4::default());
-        let message = frames::icmp_error(to, from, (3, 4), mtu as u32, &about[..28]);
+        let message = frames::icmp_error(to, from, (3, 4), named, &about[..28]);
         Some(frames::ethernet(SUBJECT_MAC, GUEST_MAC, &message))
     }
 
@@ -598,6 +605,7 @@ fn drawn(r: &mut Remote<'_>) -> Result<(), String> {
                     nth,
                     sending: draw.range(1, 2) as u32,
                     mtu: draw.range(600, 1480) as usize,
+                    is_old: false,
                 },
             }
         })
@@ -712,6 +720,7 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
                     nth: 300,
                     sending: 1,
                     mtu: 1280,
+                    is_old: false,
                 }],
                 None,
             )
@@ -724,6 +733,7 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
                     nth: 300,
                     sending: 1,
                     mtu: 1280,
+                    is_old: false,
                 };
                 over(r, &[refused, Fault::Lost { nth: 295, times: 1 }], None)
             },
@@ -737,8 +747,24 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
                     nth: 300,
                     sending: 2,
                     mtu: 1280,
+                    is_old: false,
                 };
                 over(r, &[Fault::Lost { nth: 300, times: 1 }, refused], None)
+            },
+        ),
+        // "Hosts MUST be able to deal with Datagram Too Big messages that do
+        // not include the next-hop MTU" (RFC 1191 3).
+        (
+            "recovery-refused-unnamed-reno",
+            "recovery-refused-unnamed-cubic",
+            |r| {
+                let refused = Fault::Refused {
+                    nth: 300,
+                    sending: 1,
+                    mtu: 1280,
+                    is_old: true,
+                };
+                over(r, &[refused], None)
             },
         ),
         // 5 Mbit/s one way and 100 kbit/s back, and a queue that the window

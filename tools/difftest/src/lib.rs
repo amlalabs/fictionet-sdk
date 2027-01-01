@@ -64,6 +64,7 @@ pub mod sendcases;
 pub mod ssh;
 pub mod stack;
 pub mod suite;
+pub mod syn_cookies;
 pub mod tcp_late_read;
 pub mod udp_close;
 pub mod udp_short;
