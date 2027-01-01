@@ -65,7 +65,7 @@ theorem starts_at_station {state : p.State} {m : PublicModel p} (start : PublicN
   same ethernet := by
     obtain ⟨-, unlimited, -, -⟩ := new_iface_with_receive_policy start.ifaceNew start.stackLimited
     have address : state.ifaceState.stack.link.address = start.fresh.stack.link.address :=
-      congrArg (·.stack.link.address) unlimited
+      (LinkLayerTop.limited_address ..).symm.trans (congrArg (·.stack.link.address) unlimited)
     rw [List.take_length, (reached.station_at (reached.lower.medium.trans ethernet)).1, address]
     exact (made_station start.ifaceNew made.linkCfg).symm
 

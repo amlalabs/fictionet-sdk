@@ -105,8 +105,12 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
   have plain := linkConfigKept_logs_no_setting (m.base.linkRfc ▸ at_.lower.kept.1) (m.base.linkRfc ▸ lower.kept.1)
     normal (link_uncalled linked)
   have ⟨given, mtu⟩ := link_given_kept first last plain
+  have broadcasts := given.broadcasts
+  have addrs6 := given.addrs6
+  simp only [givenBroadcasts, givenOwn, LinkReceiveLimit.limited_ipv4_broadcasts, LinkReceiveLimit.limited_broadcasts_len,
+    LinkReceiveLimit.limited_device_mtu, LinkLayerTop.limited_nd] at broadcasts addrs6 mtu
   have ⟨ip4, ip6, gateways⟩ := at_.lower.ip.given_settings_kept lower.ip fun _ here => (quiet _ here).2 _ rfl
-  exact at_.held.of_same addrs4 given.broadcasts given.addrs6 mtu ip4 gateways (by rw [context]) changed ip6
+  exact at_.held.of_same addrs4 broadcasts addrs6 mtu ip4 gateways (by rw [context]) changed ip6
 
 #print axioms IpNativeUnifiedRel.given_kept
 #print axioms PublicLowerReached.link_addresses_few

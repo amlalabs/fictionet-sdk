@@ -87,13 +87,15 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       before.ifaceState.stack.ip.host.now.val ≤ Machines.callTime before.ifaceState.stack.last_now := by
     rcases lower with ⟨stage, early, ip, clock⟩ | ⟨rel, ip, clock⟩
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
-    · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
+    · exact ⟨_, ready.any_limit.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
   have inputStage := stage
   have arp (eth : model.base.medium = .Ethernet) := reached.lower.arp eth target (model.base.ethernet_stage_latest eth stage)
   rw [model.base.linkClock_stage] at stage
   obtain ⟨events, shown, after, pairs, keepsRequests⟩ :=
-    stack_learn_neighbour4_stage_with_forget stage reached.lower.medium early whole.1 (fun eth => (arp eth).1) wide
+    stack_learn_neighbour4_stage_with_forget stage ((LinkLayerTop.limited_medium ..).trans reached.lower.medium) early whole.1
+      (fun eth => (arp eth).1) wide
   rw [← model.base.linkClock_stage] at after
+  simp only [linkCallClock_any_limit] at after pairs keepsRequests
   -- IP: the same history, and one call of IP.
   obtain ⟨ipOut, toldIp', ipNext⟩ := ip.unblocked
   obtain rfl : ipOut = next.ip := Library.ok_inj (toldIp'.symm.trans toldIp)
@@ -108,13 +110,14 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       rw [medium] at shown
       have same : (unlimitedStack next).link = (unlimitedStack before.ifaceState.stack).link ↔
           next.link = before.ifaceState.stack.link := by
-        refine ⟨fun same => ?_,
-          congrArg fun l : p.link.State => { l with receive_limit := core.num.Usize.MAX }⟩
-        have rows := congrArg
-          (fun l : p.link.State => (l.neighbours, l.neighbours_used, l.neighbour_hint, l.arp_due)) same
-        simp only [Prod.mk.injEq] at rows
-        rw [frame, rows.1, rows.2.1, rows.2.2.1, rows.2.2.2]
-      exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
+        refine ⟨fun same => ?_, congrArg (LinkLayerTop.limited core.num.Usize.MAX)⟩
+        have own := congrArg (LinkLayerTop.limited before.ifaceState.stack.link.receive_limit) same
+        rwa [LinkLayerTop.limited_limited, LinkLayerTop.limited_limited,
+          LinkLayerTop.limited_same (LinkLayerTop.receive_limit_eq p.link.mem before.ifaceState.stack.link),
+          LinkLayerTop.limited_same (by rw [frame]; exact LinkLayerTop.receive_limit_eq p.link.mem _)] at own
+      refine shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp (mt same.mpr) ?_))
+      refine Exists.imp fun _ => And.imp_right fun lost e here => (lost e here).imp fun _ => And.imp_left (mt ?_)
+      exact Exists.imp fun _ => And.imp_left fun row => by rw [LinkReceiveLimit.limited_neighbours]; exact row
   refine ⟨target, { model with
       linkTarget := linkCallClock before.ifaceState.stack
       linkLog := model.linkLog ++ events

@@ -25,7 +25,7 @@ theorem now_shown : state.ifaceState.now = start.now := by
   exact (congrArg (·.now) start.iface).trans now
 
 theorem limit_shown : state.ifaceState.stack.link.receive_limit = start.receiveLimit := by
-  rw [start.iface]
+  rw [start.iface]; exact Library.ok_inj (LinkLayerTop.limited_receive_limit _ _ p.link.mem)
 
 theorem host_shown : state.sockets.tcp.host = start.tcpHost ∧ state.sockets.udp.udp = start.udp :=
   ⟨(socket_set_new_fields start.socketsNew).tcpHostEq, (socket_set_new_fields start.socketsNew).udpLayerEq⟩

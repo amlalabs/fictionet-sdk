@@ -198,7 +198,7 @@ theorem CallRan.station (c : CallRan o s n call m next seen entries calls items 
       (PublicReached.no_redirect at_ medium fun _ there =>
         plain _ (c.stood.stations.named.came_inside c.ordered c.ran c.stood.with_.settings.limit first follows there))
       clock.1 (c.settings polls starts at_) ticks (by omega) called
-      (fun _ member live => c.heard listed inside first follows states (row_named link member live)) ipv4 own
+      (fun _ member live => c.heard listed inside first follows states (row_named_unlimited link member live)) ipv4 own
       c.stood.with_.settings.given.single _
 
 #print axioms CallRan.left

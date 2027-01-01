@@ -22,7 +22,7 @@ theorem stack_time_half {t : U64} (early : t.val ≤ U64.max / 1000) : t.val < U
   omega
 
 theorem PublicLowerReached.unlimited_ready (reached : PublicLowerReached p i m) : LowerStackReady (unlimitedStack i.stack) :=
-  ⟨reached.ready.linkDue, reached.ready.linkClock, reached.ready.ipClock⟩
+  reached.ready.any_limit
 
 theorem lower_step_crossed {stack : stackOn! p.link p.ip} {now : fictionet_core.Time} {dev dev' : p.D} {went : iface.Went}
     (reached : PublicLowerReached p i m)

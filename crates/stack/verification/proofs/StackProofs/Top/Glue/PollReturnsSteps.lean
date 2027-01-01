@@ -101,7 +101,7 @@ def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTa
 /-- A frame within the receive limit is taken as without one. -/
 def FittingArrivalReturns : Prop := ∀ {link out : p.link.State} {now : U64} {frame : Slice U8} {a},
   frame.length ≤ link.receive_limit.val →
-  p.link.takes.arrive { link with receive_limit := core.num.Usize.MAX } now { bytes := frame } = ok (a, out) →
+  p.link.takes.arrive (LinkLayerTop.limited core.num.Usize.MAX link) now { bytes := frame } = ok (a, out) →
     ∃ out', p.link.takes.arrive link now { bytes := frame } = ok (a, out')
 
 end StackGlue.Poll

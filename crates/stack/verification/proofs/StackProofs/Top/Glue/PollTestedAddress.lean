@@ -165,7 +165,7 @@ theorem tested_interface (room : StackEffect.LinkRoom arenas) (ipRoom : StackDif
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧
-      s.stack.link.receive_limit = core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
+      fictionet_layer_link.Link.impl.receive_limit lm.mem s.stack.link = ok core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
   obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor room ipRoom testedDevice () false testedStation sources ports ipv4Ids
     ⟨0#u64⟩ rfl (by decide)
   have made := iface_new_initial_facts testedDevice (some testedStation) sources ports ipv4Ids _ _ _ s make

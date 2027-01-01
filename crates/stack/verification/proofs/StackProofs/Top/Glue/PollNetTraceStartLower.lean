@@ -120,7 +120,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     exact read
   have mediumEq : state.ifaceState.stack.link.medium = start.fresh.stack.link.medium := by
     have read := congrArg (fun s : stackOn! p.link p.ip => s.link.medium) fresh
-    exact read
+    exact (LinkLayerTop.limited_medium ..).symm.trans read
   have valid := iface_new_udpSourcesValid start.ifaceNew
   obtain ⟨_, _, caps', capable', _, _, _, used⟩ := interface_new_some start.ifaceNew
   refine ⟨m, ?_, ?_⟩
@@ -192,7 +192,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             have made := AppliedHeld.start start.ifaceNew
             rw [← facts.addressingNone, ← unlimited] at made
             rw [whole]
-            exact made.of_same }
+            exact AppliedHeld.any_limit.mp made }
     · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil,
         trivial, trivial, trivial, .nil⟩
       · change Kept pack.r₁ _ events []

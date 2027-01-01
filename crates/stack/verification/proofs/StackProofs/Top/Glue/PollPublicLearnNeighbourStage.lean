@@ -34,12 +34,12 @@ variable {im : IpMemory} {before after : stackOn! lm im} {address : U32} {mac : 
 /-- The call reads no receive limit. -/
 theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 lm.mem im.mem above before u address mac = ok (after, u')) :
     Stack.learn_neighbour4 lm.mem im.mem above
-        { before with link := { before.link with receive_limit := core.num.Usize.MAX } } u address mac =
-      ok ({ after with link := { after.link with receive_limit := core.num.Usize.MAX } }, u') := by
+        { before with link := LinkLayerTop.limited core.num.Usize.MAX before.link } u address mac =
+      ok ({ after with link := LinkLayerTop.limited core.num.Usize.MAX after.link }, u') := by
   obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
-  exact StackEffect.learn_neighbour4_of
-    (s := { before with link := { before.link with receive_limit := core.num.Usize.MAX } })
-    (link := { link with receive_limit := core.num.Usize.MAX })
+  simpa only [LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due] using StackEffect.learn_neighbour4_of
+    (s := { before with link := LinkLayerTop.limited core.num.Usize.MAX before.link })
+    (link := LinkLayerTop.limited core.num.Usize.MAX link)
     ((LinkLayerTop.learn_any_receive_limit ..).trans (by rw [learned, bind_tc_ok])) told heard
 
 /-- The call writes the ARP table, its used count, its hint and its next work, notes when Link is next due, tells IP

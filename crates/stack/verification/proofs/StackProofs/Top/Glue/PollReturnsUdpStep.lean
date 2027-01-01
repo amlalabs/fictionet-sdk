@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import LinkLayer.Top.Called.TakesKnown
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts
@@ -123,13 +124,13 @@ private theorem unresolved_returns {s : stackOn! p.link p.ip} {u : UdpState} {no
     (named : ∀ a, rq.next_hop = .V6 a → ∃ a, unit.requested.destination = .V6 a) :
     ∃ after u', StackEffect.Tx.DeferUdpEth UdpMem s u now rq after u' := by
   obtain ⟨due, dues⟩ := link_due_returns asked
-  obtain ⟨token, resolving, token_⟩ := LinkEffect.resolving_v6_read asked.link rq
+  obtain ⟨token, resolving, token_⟩ := LinkLayerTop.resolving_v6_answers asked.link rq
   cases token with
   | none =>
     obtain ⟨u', defers⟩ := sends.deferred
     exact ⟨_, _, .waits asks resolving rfl dues defers⟩
   | some hop =>
-    obtain ⟨a, _, _, six, _, _, _, _, _, _, _, some_⟩ := token_ hop rfl
+    obtain ⟨some_, a, six, _⟩ := token_ hop rfl
     obtain ⟨marked, u', marks, defers⟩ := sends.waiting hop some_ (named a six)
     exact ⟨_, _, .waits asks resolving marks dues defers⟩
 
@@ -344,8 +345,8 @@ theorem udp_step_returns (p : PublicProfile) : UdpStepReturns p := fun {Holds be
     (udp_turns_back reached synced ready)
   have own := TurnLimit.udp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets
-  rw [show iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp free
-    now before.dev before.sockets = _ from run, bind_tc_eq, Std.bind_ok] at own
+  rw [show free.stack.link.medium = before.ifaceState.stack.link.medium from LinkLayerTop.limited_medium ..] at run
+  rw [TurnLimit.limited_back, run, bind_tc_eq, Std.bind_ok] at own
   exact ⟨went, ⟨{ i with stack := TurnLimit.limited (before.ifaceState.stack.link.receive_limit,
     before.ifaceState.stack.config_gen) i.stack }, dev, ss⟩, own, holds'⟩
 

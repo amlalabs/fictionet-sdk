@@ -70,7 +70,8 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     obtain ⟨next, took, rfl⟩ := StackEffect.interface_set_receive_limit_iff.mp ran
     have same : _ = next :=
       Library.ok_inj ((StackEffect.set_receive_limit_eq before.ifaceState.stack limit).symm.trans took)
-    exact (congrArg (fun s : stackOn! p.link p.ip => Stack.receive_limit p.link.mem p.ip.mem s) same).symm
+    exact (congrArg (fun s : stackOn! p.link p.ip => Stack.receive_limit p.link.mem p.ip.mem s) same).symm.trans
+      (LinkLayerTop.limited_receive_limit ..)
   case setReassemblyTimeout ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
     exact PublicCall.setReassemblyTimeout_limit took

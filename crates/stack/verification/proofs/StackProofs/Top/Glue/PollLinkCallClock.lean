@@ -1,3 +1,4 @@
+import LinkLayer.Effect.ReceiveLimit.LimitedFields
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.States
 
@@ -26,6 +27,11 @@ theorem linkCallClock_ip (on : s.link.medium = .Ip) : linkCallClock s = s.link.n
 
 theorem linkCallClock_ethernet (on : s.link.medium = .Ethernet) : linkCallClock s = s.last_now := by
   simp only [linkCallClock, on]
+
+/-- The receive limit is no matter of it. -/
+theorem linkCallClock_any_limit {limit : Usize} :
+    linkCallClock { s with link := LinkLayerTop.limited limit s.link } = linkCallClock s := by
+  simp only [linkCallClock, LinkLayerTop.limited_medium, LinkReceiveLimit.limited_now]
 
 theorem linkCallClock_le (behind : s.link.now.val ≤ s.last_now.val) : (linkCallClock s).val ≤ s.last_now.val := by
   cases medium : s.link.medium with

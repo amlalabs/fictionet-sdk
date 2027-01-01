@@ -1,6 +1,7 @@
 import LinkLayer.Top.ClockBound
 import LinkLayer.Top.Form.Ethernet.Calls
 import LinkLayer.Top.ReachedClock
+import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.SettledPull
 
 /-! # After the pulls of a poll no wait of Link's is over
@@ -36,8 +37,9 @@ private theorem of_frame (calm : LinkCalm now a)
   subst frame
   exact ⟨start, kept.of_frame rfl fun held => { coherent { held with } with }⟩
 
-theorem any_limit {limit : Usize} (calm : LinkCalm now a) : LinkCalm now { a with receive_limit := limit } :=
-  calm.of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
+theorem any_limit {limit : Usize} (calm : LinkCalm now a) : LinkCalm now (limited limit a) := by
+  rw [limited]
+  exact calm.of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
 
 /-- **Every call of the sending side** keeps it. -/
 theorem keeper : SendKeeper (lm := lm) now (LinkCalm now) where
@@ -80,10 +82,15 @@ structure InOrder (now : U64) (a : lm.State) : Prop where
   ready : LinkReady a
   soon : now.val + 1 < U64.max
   room : 2 < a.upward_notices.val
-  rel : ∃ clock c l h, LinkConfigRel c { unboundedReceive a with now := clock } l h ∧ a.now.val ≤ clock.val ∧ clock.val ≤ now.val
+  rel : ∃ clock c l h, LinkConfigRel c { LinkLayerTop.limited core.num.Usize.MAX a with now := clock } l h ∧
+    a.now.val ≤ clock.val ∧ clock.val ≤ now.val
+
+private theorem limited_whole (a : lm.State) : LinkLayerTop.limited core.num.Usize.MAX a = unboundedReceive a := by
+  rw [LinkLayerTop.limited, unboundedReceive]
 
 theorem InOrder.pull {answer} (order : InOrder now a) (run : lm.takes.pull a now = ok (answer, b)) : InOrder now b := by
   obtain ⟨ready, soon, room, clock, c, _, _, ⟨cs, body⟩, behind, reached⟩ := order
+  rw [limited_whole] at body
   have at_ : clock.val ≤ min now.val (U64.max - 1) := by omega
   have late := ClockBound.pull (behind.trans reached) le_rfl run
   have places : 2 < b.upward_notices.val :=
@@ -92,6 +99,7 @@ theorem InOrder.pull {answer} (order : InOrder now a) (run : lm.takes.pull a now
       room run
   replace run := (unboundedReceive_pull run).1
   refine ⟨(TestsRest.of_pull (a := unboundedReceive a) ready.unread body.inv behind at_ run).ready.unread, soon, places, ?_⟩
+  rw [limited_whole]
   rcases ReachedClock.pull (s := unboundedReceive a) behind (at_.trans_eq (Machines.callNow_val now).symm) with quiet | busy
   · have same := (Library.ok_pair_inj (quiet.symm.trans run)).2
     have rel : LinkConfigRel c _ _ _ := ⟨cs, body⟩
@@ -148,15 +156,19 @@ theorem LinkCalm.of_pull (order : InOrder now a) (run : lm.takes.pull a now = ok
     LinkCalm now b := by
   obtain ⟨after, -, room, clock', c', _, _, ⟨cs', body'⟩, behind', reached'⟩ := order.pull run
   obtain ⟨ready, soon, -, clock, c, _, _, ⟨cs, body⟩, behind, reached⟩ := order
+  rw [limited_whole] at body body'
   have empty : b.owed_up_len.val = 0 := congrArg (·.val) (pulled_empty run)
   replace run := (unboundedReceive_pull run).1
-  suffices calm : LinkCalm now (unboundedReceive b) from calm.any_limit (limit := b.receive_limit)
+  suffices calm : LinkCalm now (unboundedReceive b) by
+    have back := calm.any_limit (limit := b.receive_limit)
+    rwa [limited] at back
   have places := PlacesRest.of_pull (a := unboundedReceive a) ready.unread body.inv behind (by omega) run
   obtain ⟨timers, arp⟩ := passes_of_nothing (a := unboundedReceive a) ready.unread (behind.trans reached) run
   have start : (advancedNow a.now now).val = now.val := by rw [advancedNow_val]; omega
   have at_ : (advancedNow b.now now).val = now.val := by rw [advancedNow_val]; omega
   have inv := body'.inv.tick (advancedNow b.now now) (reached'.trans_eq at_.symm)
-  have eth : EthernetAt (advancedLink (unboundedReceive b) now) := .inl ⟨_, _, inv, body'.solicit_at⟩
+  have eth : EthernetAt (advancedLink (unboundedReceive b) now) := by
+    rw [EthernetAt, LinkLayerTop.limited]; exact .inl ⟨_, _, inv, body'.solicit_at⟩
   have rows : RowsRest (advancedNow b.now now) (advancedLink (unboundedReceive b) now) :=
     places.rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id
   have ⟨cache, cold⟩ : NoneEnds (advancedNow b.now now) (advancedLink (unboundedReceive b) now)

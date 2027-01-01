@@ -34,7 +34,7 @@ theorem startOf {D : Type} {driver : device.Device D} {station : Option (Std.Arr
            receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
            cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
            udp, udpEntries := _, ifaceNew := make
-           limited := interface_set_receive_limit _ _
+           limited := interface_set_receive_limit_kept _
            tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }⟩
 
 /-- The stack's clock at time 0. -/

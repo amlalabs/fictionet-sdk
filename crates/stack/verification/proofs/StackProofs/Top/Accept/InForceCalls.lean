@@ -136,9 +136,9 @@ theorem addressing_in_record {state : p.State} {m : PublicModel p} {s : Settings
       (∀ address, address ∈ q.state.addrs4.map Prod.snd ↔ address ∈ shown4 a) ∧
       (∀ address, address ∈ q.broadcasts ↔ address ∈ broadcasts4 a) ∧
       ∀ own ∈ q.state.nd.own, own.address.toList ∈ shown6 a := by
-  let native := state.ifaceState.stack.link
+  let native := (unlimitedStack state.ifaceState.stack).link
   let a := state.ifaceState.cx.asked
-  have given := reached.lower.held.shown.1
+  have given : LinkGiven native a := (AppliedHeld.any_limit.mpr reached.lower.held).shown.1
   obtain ⟨now, _, related⟩ := reached.link_log_held
   have nativeRows : ∃ cs,
       Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧

@@ -40,9 +40,9 @@ theorem PublicReached.station_at (reached : PublicReached p state model)
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet) :
     LinkAddressAt model.base.linkCfg model.linkLog state.ifaceState.stack.link := by
   have fixed := reached.lower.medium.symm.trans ethernet
-  rcases reached.lower.lower with staged | still
-  · exact publicStage_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed staged.link
-  · exact publicRel_address_at (link := (unlimitedStack state.ifaceState.stack).link) fixed still.link
+  have at_ : LinkAddressAt model.base.linkCfg model.linkLog (unlimitedStack state.ifaceState.stack).link :=
+    reached.lower.lower.elim (publicStage_address_at fixed ·.link) (publicRel_address_at fixed ·.link)
+  rwa [LinkAddressAt, LinkLayerTop.limited_address] at at_
 
 #print axioms linkAddress_since_set
 #print axioms PublicReached.station_at

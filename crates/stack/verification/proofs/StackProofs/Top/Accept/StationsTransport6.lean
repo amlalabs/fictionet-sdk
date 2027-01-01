@@ -108,11 +108,13 @@ theorem TransportFrame.station6 (made : TransportFrame turn request head room pa
     rw [ethernet] at framed
     cases framed with
     | ethernet resolved =>
+      have resolved := (LinkLayerTop.send_to_any_limit _ core.num.Usize.MAX _).trans
+        ((congrArg (Std.bind · _) resolved).trans (Std.bind_ok ..))
       simp only [configuredLinkLogRelForMedium] at link
       split at link
       next six =>
         exact ⟨_, by rw [Machines.Calls.pad, List.append_assoc, List.append_assoc, List.append_assoc, List.take_left' (by simp)],
-          six, link.1, link.1.send_to_station6 bound ethernet goes resolved⟩
+          six, link.1, link.1.send_to_station6 bound ((LinkLayerTop.limited_medium ..).trans ethernet) goes resolved⟩
       next => exact absurd resolved (link.1.never_sends6 goes)
   unfold RightStation6
   rw [ite_eq_right fun later => whole later.1]

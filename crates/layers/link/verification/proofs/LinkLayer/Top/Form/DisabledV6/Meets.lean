@@ -2,7 +2,7 @@ import LinkLayer.Top.Form.DisabledV6.Header
 import LinkLayer.Top.Form.DisabledV6.Prepare
 import LinkLayer.Top.Form.LogsOwn
 import LinkLayer.Top.Nd.Bridge
-import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Effect.ReceiveLimitRead
 
 /-! # Ethernet under MTU 1280 meets the link's form
 
@@ -262,8 +262,8 @@ theorem disabledV6EthConfigRel_start_of_new
       (_root_.Link.Calls.linkRouterPlaces
         lm.mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
       arenas.owed_up.val.length deviceMtu).station.deviceMtu = deviceMtu.val := rfl
-  exact ⟨hmtu_eq, ⟨by simpa using DisabledV6EthConfigRel.of_disabledV6EthRel hrel0 nofun,
-      LinkLayerTop.new_receive_limit start⟩,
+  exact ⟨hmtu_eq, ⟨by simpa using DisabledV6EthConfigRel.of_disabledV6EthRel hrel0 (fun _ => nofun),
+      LinkEffect.new_receive_limit start⟩,
     disabledV6EthConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩
 
 end LinkLayerForm

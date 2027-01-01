@@ -28,6 +28,8 @@ private theorem PublicReached.mtu_least (reached : PublicReached p state m) {hop
     min m.base.mtu.val 1280 ≤ most.val := by
   rw [← m.base.linkMtu]
   obtain ⟨_, -, held⟩ := reached.link_log_held
+  rw [← LinkLayerTop.supports_family_any_limit core.num.Usize.MAX] at carries
+  rw [← LinkLayerTop.mtu_for_any_limit core.num.Usize.MAX] at mtu
   generalize m.base.medium = medium at held
   cases medium with
   | Ip => exact held.1.mtu_least carries mtu

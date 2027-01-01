@@ -25,7 +25,7 @@ to the time of its history. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
-open LinkLayerTop (pull_any_receive_limit pull_keeps_receive_limit set_receive_limit_eq)
+open LinkLayerTop (pull_any_receive_limit pull_keeps_receive_limit receive_limit_eq set_receive_limit_back set_receive_limit_eq)
 
 set_option autoImplicit false
 
@@ -75,7 +75,7 @@ theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : stackO
   refine ⟨bind_ran again (bind_ran ?_ rfl),
     (congrArg (·.receive_limit) kept).trans limit⟩
   rw [StackEffect.sync_link_due_eq] at deadline ⊢
-  change (if link.due < link.arp_due then _ else _) = _
+  simp only [LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due]
   split at deadline <;> rename_i less <;> simp only [less, ↓reduceIte] <;> cases Library.ok_inj deadline <;> rfl
 
 /-- The loop writes Link, IP and the deadline, and nothing else of the stack. -/
@@ -174,11 +174,11 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances
     · obtain ⟨sameLink, sameIp, sameTurn, rfl⟩ := drain_link_up_idle_keeps_layers idle nativeFree
       have link : drained.link = before.ifaceState.stack.link := by
-        have fields := congrArg (fun l : p.link.State => { l with receive_limit := before.ifaceState.stack.link.receive_limit })
-          sameLink
-        change ({ drained.link with receive_limit := before.ifaceState.stack.link.receive_limit } : p.link.State) =
-          before.ifaceState.stack.link at fields
-        rw [← limit] at fields; exact fields
+        have back := set_receive_limit_back core.num.Usize.MAX drained.link (receive_limit_eq p.link.mem _)
+        rw [limit] at back
+        exact Library.ok_inj (back.symm.trans
+          ((congrArg (fictionet_layer_link.Link.set_receive_limit p.link.mem · _) sameLink).trans
+          (set_receive_limit_back _ _ (receive_limit_eq p.link.mem _))))
       have due : drained.link_due = before.ifaceState.stack.link_due := by
         refine UScalar.eq_of_val_eq ?_
         rw [ready.linkDue, at_.lower.ready.linkDue, link]

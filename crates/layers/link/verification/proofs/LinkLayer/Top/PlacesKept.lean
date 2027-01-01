@@ -1,6 +1,7 @@
 import FictionetLayerLink.Groups.Link_takes_known
 import LinkLayer.Inv.State.Awaits
 import LinkLayer.Top.LooksUp6
+import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.TestsRest
 
 /-! # A known neighbor keeps its place while other output goes first
@@ -324,8 +325,9 @@ structure PlacesRest (now : U64) (a : lm.State) : Prop where
   rows : RowsRest (advancedNow a.now now) a
 
 /-- The limit of a received frame is no matter of these. -/
-theorem PlacesRest.any_limit {limit : Usize} (rests : PlacesRest now a) : PlacesRest now { a with receive_limit := limit } :=
-  ⟨rests.tests.unread, rests.rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id⟩
+theorem PlacesRest.any_limit {limit : Usize} : PlacesRest now (LinkLayerTop.limited limit a) ↔ PlacesRest now a := by
+  rw [LinkLayerTop.limited]
+  constructor <;> exact fun rests => ⟨rests.tests.unread, rests.rows.same rfl rfl (fun _ e => e.of_same rfl rfl rfl) id⟩
 
 /-- They are not over at `b`, and a neighbor whose link address Link had at `a` has it at `b`, or the host has no address left
 to ask from and tests none. -/
@@ -478,8 +480,10 @@ theorem send_to {request answer} (kept : PlacesKept now a b) (run : Link.send_to
   have ⟨_, header⟩ := header_of_send_to lm.mem _ _ _ _ run
   kept.header header
 
-theorem any_limit {limit : Usize} (kept : PlacesKept now a b) : PlacesKept now a { b with receive_limit := limit } :=
-  ⟨kept.toPlacesRest.any_limit, kept.known⟩
+theorem any_limit {limit : Usize} : PlacesKept now a (LinkLayerTop.limited limit b) ↔ PlacesKept now a b := by
+  have rests := PlacesRest.any_limit (now := now) (a := b) (limit := limit)
+  rw [LinkLayerTop.limited] at rests ⊢
+  exact ⟨fun kept => ⟨rests.mp kept.toPlacesRest, kept.known⟩, fun kept => ⟨rests.mpr kept.toPlacesRest, kept.known⟩⟩
 
 /-- Another pull at the same time keeps the places, whatever it hands up. -/
 theorem pull {answer} (kept : PlacesKept now a b) (run : lm.takes.pull b now = ok (answer, c)) : PlacesKept now a c := by

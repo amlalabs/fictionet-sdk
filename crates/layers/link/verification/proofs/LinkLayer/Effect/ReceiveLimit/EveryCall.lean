@@ -22,10 +22,9 @@ variable {s s' : lm.State} {now : U64} {request : fictionet_interface_packets.Fr
 
 theorem arrive_keeps {frame answer} (ran : lm.takes.arrive s now frame = ok (answer, s')) :
     s'.receive_limit = s.receive_limit := by
-  cases public_link_receive_of_run ran with
-  | fitting _ _ kept => exact kept
-  | oversizedIp _ _ => rfl
-  | oversizedEthernet _ _ => rfl
+  rcases Nat.lt_or_ge s.receive_limit.val frame.bytes.length with over | fits
+  · obtain ⟨-, ⟨-, rfl⟩ | ⟨-, rfl⟩⟩ := public_receive_over_limit over ran <;> rfl
+  · exact (public_receive_fitting_of_run fits ran).2
 
 theorem refused_keeps {why} (ran : lm.takes.refused s now why = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_refused (now := now) (why := why) ran).2

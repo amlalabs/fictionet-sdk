@@ -195,7 +195,8 @@ theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {sta
     rcases at_.lower.lower with staged | aligned
     · have caught := prepare_lower_none_at_call quiet
       have late := m.base.linkClock.clock_le staged.link
-      exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans caught))),
+      exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans
+          (caught.trans_eq (congrArg UScalar.val (LinkReceiveLimit.limited_now ..).symm))))),
         staged.ip, staged.clock⟩
     · exact aligned
   exact ⟨⟨⟨lower.clock, routes, fresh⟩, by rw [same]; exact prepared.head_ready rfl atSt.routedAt clock same eased⟩, lower,

@@ -206,7 +206,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
       tcpKey, cookieKey := none, tcpFresh := tcpHost, tcpHost, tcpEntries := Slice.new _, udpCfg := concreteUdpCfg
       udpHost := coldBorrowedUdpHost udpKey, udpArenas := coldBorrowedUdpArenas, udp := udpState
       udpEntries := concreteUdpEntries, ifaceNew := cfg.ifaceNew
-      limited := interface_set_receive_limit _ _
+      limited := interface_set_receive_limit_kept _
       tcpNew := start.tcpNew, installed := rfl, udpNew := start.udpNew, socketsNew := start.sockNew },
     { iface1, iface2, iface3, added₁ := s₁, added₂ := s₂, told, emitted := s₆, delivered := s₇
       bound₁ := { s₂ with udp := u₃ }

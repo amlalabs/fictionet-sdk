@@ -276,8 +276,7 @@ theorem ColdWildcardLowerCrossed.arp_went (spec : PublicIpSpec p) {m : PublicMod
 theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := by
   intro before now went stack dev run settled m at_
   obtain ⟨free, limit⟩ := lower_step_unlimited run
-  have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
-    ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
+  have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) := at_.lower.ready.any_limit
   obtain ⟨cap, _, within⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
   have selectLink {start : stackOn! p.link p.ip} {lhe : List PollLinkEv} {ihe : List IpEv} {frames}
       (crossed : ColdWildcardLowerCrossed p.driver now start (unlimitedStack stack) before.dev dev went lhe ihe frames)
@@ -369,7 +368,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
   have medium : stack.link.medium = m.base.medium := by
     have link := linkedRel
     rw [m.base.linkRel] at link
-    exact (configuredLinkRelForMedium_media link).1
+    exact (LinkLayerTop.limited_medium ..).symm.trans (configuredLinkRelForMedium_media link).1
   obtain ⟨sources, addresses, sizes, _⟩ := lower_step_keeps_udp_source_fields run
   have frames := crossed.device_frames.trans (List.map_map ..)
   have linked : ∀ op, DeviceTransmitFrame.fromIp op ∉ ops := fun op here => by
@@ -384,7 +383,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
   exact .lower_wrote (applied := m.applied) (target := m.linkTarget) (owed := ⟨stack.ip⟩) at_
     { at_.lower with
       lower
-      ready := ⟨returned.ready.linkDue, returned.ready.linkClock, returned.ready.ipClock⟩
+      ready := returned.ready.of_any_limit
       sources := at_.lower.sources.of_cache_eq sources addresses
       anyIpCopied := (congrArg (fun lists => (addressListsOf lists).any_ip) addresses).trans
         (at_.lower.anyIpCopied.trans (lower_step_keeps_installed_routes run).anyIp.symm)
@@ -399,7 +398,8 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _).toLinkDrains run rfl)
         linkedNormal crossed.alone.linked quiet
       arp := PublicArpRecorded.of_aligned linkedRel arp }
-    (fun was => was.lower at_.lower.lower.ip ipAt within at_.lower.medium (fun e here => (ip.2.extract e here).2.2) owes leaves
+    (fun was => was.lower (s := before.ifaceState.stack) at_.lower.lower.ip ipAt within at_.lower.medium
+      (fun e here => (ip.2.extract e here).2.2) owes leaves
         gets)
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
     rfl rfl quiet linkedNormal linkedTime

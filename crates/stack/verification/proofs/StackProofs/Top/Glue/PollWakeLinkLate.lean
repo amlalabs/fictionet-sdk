@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendAnyLimit
 import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.WakeLate
 import LinkLayer.Top.WakeSolicit
@@ -53,7 +54,9 @@ theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : 
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd bare.ahead late⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd off.ahead late⟩
-  · exact on.wake_late reached.lower.called.puts_nothing_off none_
+  · obtain ⟨w, ran, late⟩ := on.wake_late (reached.lower.called.set_receive_limit
+        (LinkLayerTop.set_receive_limit_eq ..)).puts_nothing_off none_
+    exact ⟨w, (LinkLayerTop.wake_any_limit ..).symm.trans ran, late⟩
 
 /-- While the first Router Solicitation has not gone, Link's wake is by the end of the longest delay before it. -/
 theorem PublicReached.link_wake_by_solicitation {p : PublicProfile} {state : p.State} {m : PublicModel p}
@@ -63,7 +66,9 @@ theorem PublicReached.link_wake_by_solicitation {p : PublicProfile} {state : p.S
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd late bare.not_unsolicited⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd late off.not_unsolicited⟩
-  · exact on.wake_by_solicitation reached.lower.called.puts_nothing_off
+  · obtain ⟨w, ran, late⟩ := on.wake_by_solicitation (reached.lower.called.set_receive_limit
+        (LinkLayerTop.set_receive_limit_eq ..)).puts_nothing_off
+    exact ⟨w, (LinkLayerTop.wake_any_limit ..).symm.trans ran, late⟩
 
 #print axioms PublicReached.link_wake_late
 

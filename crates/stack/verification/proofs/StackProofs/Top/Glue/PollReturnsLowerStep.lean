@@ -210,8 +210,7 @@ theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} 
     (holds : Holds before.dev) (now : fictionet_core.Time) : ∃ went stack dev,
       iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) ∧
       Holds dev := by
-  have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
-    ⟨reached.lower.ready.linkDue, reached.lower.ready.linkClock, reached.lower.ready.ipClock⟩
+  have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) := reached.lower.ready.any_limit
   have aligned : ∀ {s : stackOn! p.link p.ip} {ll lh il ih}, LowerStackReady s → m.base.link.Rel₁ s.link ll lh →
       IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip il ih →
       s.ip.host.now.val ≤ callTime s.last_now →

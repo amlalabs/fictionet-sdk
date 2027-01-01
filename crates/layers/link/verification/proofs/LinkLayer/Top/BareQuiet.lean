@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.BareIp.Call
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Top.BarePull
 import LinkLayer.Top.Form.BareIp.Rel
+import LinkLayer.Top.ReceiveLimit
 
 /-! # A bare IP link has no frame of its own
 
@@ -33,7 +34,8 @@ theorem BareQuiet.medium (quiet : BareQuiet s) : s.medium = .Ip := by
   exact inv.medium
 
 theorem BareIpLogRel.quiet {ahead : Prop} {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpLogRel ahead c₀ (unboundedReceive s) l h) : BareQuiet s := by
+    (rel : BareIpLogRel ahead c₀ (LinkLayerTop.limited core.num.Usize.MAX s) l h) : BareQuiet s := by
+  rw [LinkLayerTop.limited] at rel
   obtain ⟨_, body⟩ := rel
   exact ⟨_, _, body.inv.to_ahead⟩
 

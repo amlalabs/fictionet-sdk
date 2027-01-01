@@ -18,7 +18,7 @@ variable {im : IpMemory}
 
 /-- `i` with the receive limit `limit` and everything else kept. -/
 abbrev withReceiveLimit (i : ifaceOn! lm im) (limit : Usize) : ifaceOn! lm im :=
-  { i with stack := { i.stack with link := { i.stack.link with receive_limit := limit } } }
+  { i with stack := { i.stack with link := LinkLayerTop.limited limit i.stack.link } }
 
 /-- The stack's call is the link's. -/
 theorem stack_set_receive_limit_call {before after : stackOn! lm im} {limit : Usize}
@@ -34,5 +34,11 @@ theorem interface_set_receive_limit (i : ifaceOn! lm im) (limit : Usize) :
     iface.settings.InterfaceOf.set_receive_limit lm.mem im.mem i limit = ok (withReceiveLimit i limit) := by
   simp only [iface.settings.InterfaceOf.set_receive_limit, Stack.set_receive_limit, LinkLayerTop.set_receive_limit_eq,
     bind_ok]
+
+/-- The limit an interface has, set again. -/
+theorem interface_set_receive_limit_kept (i : ifaceOn! lm im) :
+    iface.settings.InterfaceOf.set_receive_limit lm.mem im.mem i i.stack.link.receive_limit = ok i := by
+  rw [interface_set_receive_limit, withReceiveLimit,
+    LinkLayerTop.limited_same (LinkLayerTop.receive_limit_eq lm.mem i.stack.link)]
 
 end StackGlue.Poll

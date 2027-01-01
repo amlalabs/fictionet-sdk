@@ -113,12 +113,11 @@ theorem PublicReached.linkConfigRel_zero (reached : PublicReached p state m)
       m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents := by
     rcases reached.lower.lower with ⟨stage, early, _, _⟩ | ⟨rel, _, _⟩
     · exact ⟨_, by rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early; exact early, stage⟩
-    · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel rel⟩
+    · exact ⟨_, reached.lower.ready.any_limit.linkClock, m.base.linkClock.of_rel rel⟩
   have there : (unlimitedStack state.ifaceState.stack).link.now = target := by
     refine UScalar.eq_of_val_eq ?_
-    change state.ifaceState.stack.link.now.val = _
     rw [zero] at early
-    rw [low]
+    rw [LinkReceiveLimit.limited_now, low]
     exact (Nat.le_zero.mp early).symm
   have rel := m.base.linkClock.to_rel stage there
   rw [m.base.linkRel, ← reached.lower.medium, ethernet] at rel
@@ -134,7 +133,8 @@ theorem PublicReached.link_deadline (reached : PublicReached p state m)
       ∃ t, ¬ m.base.link.r₁.Recoverable m.linkLog t := by
   obtain ⟨rel, low⟩ := reached.linkConfigRel_zero zero ethernet six
   rw [m.base.linkRfc]
-  exact LinkConfigRel.tested_deadline rel (congrArg UScalar.val low) tested
+  exact LinkConfigRel.tested_deadline rel (congrArg UScalar.val ((LinkReceiveLimit.limited_now ..).trans low))
+    (tests_any_limit.mpr tested)
 
 end Reached
 

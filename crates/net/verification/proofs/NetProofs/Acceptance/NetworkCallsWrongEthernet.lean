@@ -56,8 +56,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
   obtain ⟨iface0, ss, ⟨old⟩⟩ := some_start
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room quiet () false station
     old.linkSources old.ports old.ipv4Ids old.now rfl (by decide)
-  let limited : Eth.Iface := { fresh with stack := { fresh.stack with
-    link := { fresh.stack.link with receive_limit := 1514#usize } } }
+  let limited : Eth.Iface := withReceiveLimit fresh 1514#usize
   let start : PublicNetStart Eth ⟨limited, (), ss⟩ :=
     { address := some station, linkSources := old.linkSources, ports := old.ports, ipv4Ids := old.ipv4Ids, device := (), now := old.now
       linkArenas := _, ipArenas := _, packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting
@@ -76,12 +75,15 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     simp only [lift, Std.bind_ok] at linked
     exact (congrArg Prod.fst (Option.some.inj (Library.ok_inj linked))).symm
   exact ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by show (0 : Nat) < 2 ^ 61; decide⟩,
-    start.linkCalled, congrArg (·.any_ip) config, (congrArg (·.medium) link).trans (linkMedium.trans ethernet),
-    (congrArg (·.nd.dad_transmits) link).trans (LinkLayerTop.link_new_probes_once linkNew),
-    (congrArg (·.broadcasts_len) link).trans broadcasts,
+    start.linkCalled, congrArg (·.any_ip) config, (LinkLayerTop.limited_medium ..).trans <| (congrArg (·.medium) link).trans
+      (linkMedium.trans ethernet),
+    by rw [LinkLayerTop.limited_nd, link]; exact (LinkLayerTop.link_new_probes_once linkNew :),
+    (LinkReceiveLimit.limited_broadcasts_len ..).trans <| (congrArg (·.broadcasts_len) link).trans broadcasts,
     LinkLayerTop.reading_neighbours _ ▸ congrArg (·.neighbours) start.link_places ▸ (interface_new_some made).1.neighbours,
-    fun row member => List.eq_of_mem_replicate
-      ((congrArg (row ∈ ·) ((congrArg (·.neighbours.val) link).trans rows)).mp member)⟩
+    fun row member => by
+      rw [show limited.stack.link.neighbours = link0.neighbours from
+        (LinkReceiveLimit.limited_neighbours ..).trans (congrArg (·.neighbours) link)] at member
+      exact List.eq_of_mem_replicate ((congrArg (row ∈ ·) rows).mp member)⟩
 
 /-- Nine IPv6 addresses, one of them on no list of eight. -/
 private def candidate (i : Fin 9) : Std.Array U8 16#usize := Array.repeat 16#usize ⟨BitVec.ofNat 8 (i.val + 1)⟩

@@ -49,7 +49,8 @@ private theorem bareIpLogBundlePack_of_new_ticks
   have made := new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces
     arenas.owed_up.val.length constructed
   have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
-    ⟨BareIpConfigRel.to_log made, LinkLayerTop.new_receive_limit constructed⟩
+    ⟨BareIpConfigRel.to_log made, Library.ok_inj
+      ((LinkLayerTop.receive_limit_eq lm.mem link).symm.trans (LinkLayerTop.new_receive_limit constructed))⟩
   have meets : MeetsRfc lm.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpLogRel ahead cfg))

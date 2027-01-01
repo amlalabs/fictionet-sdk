@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import IpLayer.Top.HeaderHop4
 import LinkLayer.Top.StillAsks
 import StackProofs.Top.Glue.PollEndRestLink
@@ -97,14 +98,15 @@ theorem frame_still_asks4 (there : PublicLowerReached p i m) (at_ : LowerAt m (u
     (want : p.link.takes.LayerInst.want headed i.stack.last_now header.requested = ok asked)
     (resolving : p.link.takes.LayerInst.resolving_v6 asked header.requested = ok (token, link)) :
     StillAsks link next i.stack.last_now := by
-  obtain ⟨_, read, -⟩ := LinkEffect.resolving_v6_read asked header.requested
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
+  obtain rfl := (LinkLayerTop.resolving_v6_same resolving).symm
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
-  have medium : m.base.medium = .Ethernet := related.medium.symm.trans (show i.stack.link.medium = _ from later_ethernet hop)
-  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet medium
+  have medium : m.base.medium = .Ethernet := related.medium.symm.trans
+    ((LinkLayerTop.limited_medium ..).trans (later_ethernet hop))
+  have eth : EthernetAt headed := .of_limited <| (related.header_unlimited hop).ethernet medium
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
-  have asks := there.called.still_asks eth (related.hold medium) none_.idle (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
+  have asks := there.called.still_asks eth (LinkReceiveLimit.limited_unreachable_ms .. ▸ related.hold medium) none_.idle
+    (now_ ▸ stack_time_half there.maxTime) goes hop (now_ ▸ want)
   rw [AddressOctets.u32_from_to, now_] at asks
   exact asks
 

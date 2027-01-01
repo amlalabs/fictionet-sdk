@@ -205,7 +205,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       linkArenas := _, ipArenas := _, packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting
       fresh, receiveLimit := fresh.stack.link.receive_limit, id, tcpCfg := _, tcpArenas := _, tcpKey, cookieKey := none
       tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _, udp, udpEntries := _
-      ifaceNew := make, limited := interface_set_receive_limit _ _, tcpNew := makeTcp, installed := rfl
+      ifaceNew := make, limited := interface_set_receive_limit_kept _, tcpNew := makeTcp, installed := rfl
       udpNew := makeUdp, socketsNew := made },
     { iface1 := s, iface2 := next, iface3 := next, added₁ := s₁, added₂ := s₂, bound₁ := _, bound₂ := _, told, emitted
       delivered, queued := table, taken, handleA := a, handleB := b, mintedA, mintedB, pkt := frame, filled, count := total

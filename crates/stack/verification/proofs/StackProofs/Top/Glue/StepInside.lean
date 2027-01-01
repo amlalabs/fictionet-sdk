@@ -24,6 +24,12 @@ namespace StackGlue.Poll
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
+/-- Where a packet turns back does not depend on the receive limit. -/
+theorem turns_back_at_any_limit {im : IpMemory} (limit : Usize) (s : stackOn! lm im) (remote : fictionet_core.addresses.Address)
+    (now : U64) : tx.Stack.turns_back_at lm.mem im.mem { s with link := LinkLayerTop.limited limit s.link } remote now =
+      tx.Stack.turns_back_at lm.mem im.mem s remote now := by
+  simp only [tx.Stack.turns_back_at, Stack.is_ip_medium, LinkLayerTop.limited_medium]
+
 /-- `Stack::turns_back_at` answers whether a packet stays inside by the rules, at the time asked for. -/
 theorem turns_back_at_kept {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {h : Hosted} {s : stackOn! lm im} {st : IpEvolvedState}
     (at_ : RoutedAt (ipMem im) c₀ h s.ip st) (to_ : addresses.Address) (now : U64) :

@@ -60,8 +60,8 @@ private theorem link_runs (reached : PublicReached p state m) (bare : m.base.med
 
 /-- The addresses of Link are those of its rules. -/
 private theorem held_iff (reached : PublicReached p state m) (bare : m.base.medium = .Ip) (runs : LinkRuns m cs) :
-    a ∈ heldAddrs6 state.ifaceState.stack.link ↔ ∃ o ∈ cs.state.nd.own, o.address = ip6Of a :=
-  (bare_link reached bare).own6_iff runs
+    a ∈ heldAddrs6 state.ifaceState.stack.link ↔ ∃ o ∈ cs.state.nd.own, o.address = ip6Of a := by
+  simpa only [heldAddrs6, LinkAddress6.held6, givenOwn, LinkLayerTop.limited_nd] using (bare_link reached bare).own6_iff runs
 
 /-- A table with the addresses of an interface that shows `a` has it. -/
 private theorem configured_of {six : Whole.Six} {addressing : iface.Addressing}
@@ -230,7 +230,7 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
     · cases no
     cases Library.ok_inj (gives.symm.trans gives')
     obtain ⟨_, _, _, _, _, ⟨⟨-, ⟨-, empty⟩, -⟩, -⟩, _⟩ := public_told_ran (public_poll_step_laws p) told.reached tells
-    exact empty
+    exact (LinkLayerTop.limited_owed_up_len ..).trans empty
   · have same : heldBy after.ifaceState.cx.asked true = heldBy before.ifaceState.cx.asked true := by
       rw [call.addresses_after true]
       split

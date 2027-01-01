@@ -21,7 +21,7 @@ theorem PublicTurnState.tcp_routed (here : PublicTurnState p isIp s)
     routing after.ifaceState.stack.ip.host = routing s.ifaceState.stack.ip.host := by
   obtain ⟨_, at_, turn⟩ := here
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-    (public_poll_step_laws p).tcpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
+    (public_poll_step_laws p).tcpStep (turn.medium.trans (congrArg _ turn.ready.medium.symm)) ran _ at_ turn.synced
       turn.ready
   exact native.routed
 
@@ -31,7 +31,7 @@ theorem PublicTurnState.udp_routed (here : PublicTurnState p isIp s)
     routing after.ifaceState.stack.ip.host = routing s.ifaceState.stack.ip.host := by
   obtain ⟨_, at_, turn⟩ := here
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-    (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
+    (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.medium.symm)) ran _ at_ turn.synced
       turn.ready
   exact native.routed
 

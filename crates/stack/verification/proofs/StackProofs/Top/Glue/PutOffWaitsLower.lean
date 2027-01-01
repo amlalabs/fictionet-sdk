@@ -112,9 +112,9 @@ theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.
       (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
       PutOffWaits m.base.medium mid.link mid.ip (i.stack.lookups = .PutOff ∨ mid.lookups = .PutOff) :=
     prepared (s := unlimitedStack i.stack) (held.link (.set_receive_limit free)) related same
-      (reached.called.set_receive_limit free) reached.ready.linkClock (stack_time_half reached.maxTime) ran
+      (reached.called.set_receive_limit free) reached.ready.any_limit.linkClock (stack_time_half reached.maxTime) ran
   suffices PutOffHeld m.base.medium (unlimitedStack stack) from
-    this.link (.set_receive_limit (set_receive_limit_eq p.link.mem _ stack.link.receive_limit))
+    this.link (.set_receive_limit (set_receive_limit_back _ _ (receive_limit_eq p.link.mem stack.link)))
   cases crossed with
   | nothing ran | full ran => exact (prepared ran).mono (·.elim stays id)
   | link ran _ _ _ emitted _ progress _ _ same =>

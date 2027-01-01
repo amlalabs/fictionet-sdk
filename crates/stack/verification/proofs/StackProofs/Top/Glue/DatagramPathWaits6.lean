@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import IpLayer.Top.HeaderArguments6
 import IpLayer.Top.RoutesRest
 import StackProofs.Top.Glue.PathWaits6
@@ -89,14 +90,13 @@ theorem DatagramDelay6.of_link_later (there : PublicLowerReached p i m) (at_ : L
   intro view reads
   obtain ⟨_, carries⟩ := at_.ip_carries request
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (carries.header.symm.trans ready)
-  obtain ⟨_, read, _⟩ := LinkEffect.resolving_v6_read asked header.requested
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (read.symm.trans resolving)
+  obtain rfl := (LinkLayerTop.resolving_v6_same resolving).symm
   rw [same.2.1] at reads
   obtain ⟨assigned, address, route, goes⟩ := header_now at_ routes from_ to_ named ready reads
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, at_.link⟩
   have ethernet : i.stack.link.medium = .Ethernet := later_ethernet hop
-  have eth : EthernetAt headed := (related.header (LinkReceiveLimit.unboundedReceive_header hop).1).ethernet
-    (related.medium.symm.trans ethernet)
+  have eth : EthernetAt headed := .of_limited <| (related.header_unlimited hop).ethernet
+    (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet))
   have now_ : i.stack.link.now = i.stack.last_now :=
     UScalar.eq_of_val_eq (Nat.le_antisymm there.ready.linkClock none_.1)
   have lacks := later_unresolved eth goes (there.called.later_again hop)

@@ -2,8 +2,9 @@ import LinkLayer.Top.Form.PlacesHeard
 import LinkLayer.Top.ArriveReads
 import StackProofs.Top.Glue.PollLinkSettingsStamped
 import StackProofs.Top.Glue.PollPublicPollJoinState
-import LinkLayer.Effect.ReceiveLimit.Arrive
-import LinkLayer.Effect.ReceiveLimit.EgressRefused
+import LinkLayer.Top.ArriveLimit
+import LinkLayer.Top.LimitKept
+import LinkLayer.Top.SendAnyLimit
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 
@@ -19,7 +20,6 @@ open LinkLayerState
 open StackDriven.Prepare (ipTakes ipLayer)
 open LinkLayerForm
 open Machines.Calls (Stamped)
-open LinkReceiveLimit (unboundedReceive unboundedReceive_refused public_link_receive_of_run)
 
 set_option autoImplicit false
 
@@ -33,6 +33,7 @@ theorem sync_link_due_unlimited {s s' : stackOn! lm im} (run : Stack.sync_link_d
     Stack.sync_link_due lm.mem im.mem (unlimitedStack s) = ok (unlimitedStack s') ∧
       s'.link = s.link ∧ s'.ip = s.ip ∧ s'.last_now = s.last_now := by
   rw [StackEffect.sync_link_due_eq] at run ⊢
+  simp only [LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due]
   by_cases earlier : s.link.due < s.link.arp_due
   · rw [ite_eq_left earlier] at run
     cases Library.ok_inj run
@@ -44,7 +45,7 @@ theorem sync_link_due_unlimited {s s' : stackOn! lm im} (run : Stack.sync_link_d
 /-- What a frame over the limit does. -/
 structure OverLimitDelivery {U : Type} (above : Upper U) (s : stackOn! lm im) (u : U) (s' : stackOn! lm im) (u' : U) : Prop where
   link : (s.link.medium = .Ip ∧ s'.link = s.link) ∨
-    (s.link.medium = .Ethernet ∧ s'.link = LinkEffect.advancedLink s.link (Machines.callNow s.last_now))
+    (s.link.medium = .Ethernet ∧ fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok s'.link)
   ip : (ipLayer im).unblocked s.ip = ok s'.ip
   told : above.unblocked u = ok u'
   due : Stack.sync_link_due lm.mem im.mem { s with link := s'.link, ip := s'.ip } = ok s'
@@ -61,7 +62,7 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im}
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   have long (over : s.link.receive_limit.val < frame.length) (done : answer = .Done)
       (moved : (s.link.medium = .Ip ∧ link = s.link) ∨
-        (s.link.medium = .Ethernet ∧ link = LinkEffect.advancedLink s.link (Machines.callNow s.last_now))) :
+        (s.link.medium = .Ethernet ∧ fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok link)) :
       s.link.receive_limit.val < frame.length ∧ OverLimitDelivery above s u next out := by
     subst done
     unfold Stack.link_took at went
@@ -70,27 +71,41 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im}
     cases Library.ok_inj went
     obtain ⟨-, sameLink, sameIp, -⟩ := sync_link_due_unlimited due
     exact ⟨over, by rw [sameLink]; exact moved, by rw [sameIp]; exact ipRun, told, by rw [sameLink, sameIp]; exact due⟩
-  cases public_link_receive_of_run arrived with
-  | oversizedIp over medium => exact .inr (long over rfl (.inl ⟨medium, rfl⟩))
-  | oversizedEthernet over medium => exact .inr (long over rfl (.inr ⟨medium, rfl⟩))
-  | fitting fits compared kept =>
+  have own := LinkLayerTop.receive_limit_eq lm.mem s.link
+  rcases Nat.lt_or_ge s.link.receive_limit.val frame.length with over | fits
+  · cases medium : s.link.medium with
+    | Ip =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans (LinkLayerTop.arrive_over_limit_bare medium own over))
+      exact .inr (long over rfl (.inl ⟨medium, rfl⟩))
+    | Ethernet =>
+      obtain ⟨_, moved, dropped⟩ := LinkLayerTop.arrive_over_limit_ethernet (now := s.last_now) medium own over
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrived.symm.trans dropped)
+      exact .inr (long over rfl (.inr ⟨medium, moved⟩))
+  · have kept := LinkLayerTop.arrive_keeps_receive_limit arrived
+    obtain ⟨_, compared, left⟩ := LinkLayerTop.arrive_any_limit own fits (by scalar_tac)
+      (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX) arrived
+    cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq ..).symm.trans left)
     refine .inl ⟨fits, ?_⟩
     have arrivedFree : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
         lm.mem
-        (unlimitedStack s).link (unlimitedStack s).last_now { bytes := frame } = ok (answer, unboundedReceive link) :=
+        (unlimitedStack s).link (unlimitedStack s).last_now { bytes := frame } =
+          ok (answer, LinkLayerTop.limited core.num.Usize.MAX link) :=
       compared
     suffices free : mid.link.receive_limit = s.link.receive_limit ∧ (match answer with
-        | .Done => Stack.link_took lm.mem im.mem above { unlimitedStack s with link := unboundedReceive link } u
+        | .Done =>
+            Stack.link_took lm.mem im.mem above { unlimitedStack s with link := LinkLayerTop.limited core.num.Usize.MAX link } u
         | .Up packet => do
           let (o, i, upper2) ← deliver_ip_packet above im.mem s.ip u s.last_now packet
           match o with
-          | none => ok ({ unlimitedStack s with link := unboundedReceive link, ip := i }, upper2)
+          | none => ok ({ unlimitedStack s with link := LinkLayerTop.limited core.num.Usize.MAX link, ip := i }, upper2)
           | some why =>
-            Stack.ip_refused lm.mem im.mem above { unlimitedStack s with link := unboundedReceive link, ip := i } upper2 s.last_now why
+            Stack.ip_refused lm.mem im.mem above
+              { unlimitedStack s with link := LinkLayerTop.limited core.num.Usize.MAX link, ip := i } upper2 s.last_now why
         | .Held => do
           let upper2 ← above.unblocked u
-          ok ({ unlimitedStack s with link := unboundedReceive link }, upper2)
-        | .Refused _ => ok ({ unlimitedStack s with link := unboundedReceive link }, u)) = ok (unlimitedStack mid, out) by
+          ok ({ unlimitedStack s with link := LinkLayerTop.limited core.num.Usize.MAX link }, upper2)
+        | .Refused _ => ok ({ unlimitedStack s with link := LinkLayerTop.limited core.num.Usize.MAX link }, u)) =
+          ok (unlimitedStack mid, out) by
       obtain ⟨dueFree, sameLink, -, -⟩ := sync_link_due_unlimited due
       refine ⟨by rw [sameLink]; exact free.1, ?_⟩
       unfold Stack.deliver_frame
@@ -103,12 +118,12 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im}
       obtain ⟨_, ipRun, went⟩ := Library.bind_ok_inv went
       obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
       cases Library.ok_inj went
-      exact ⟨kept, by simp only [ipRun, told, Std.bind_ok]; rfl⟩
+      exact ⟨kept, by simp only [ipRun, told, Std.bind_ok]⟩
     | Refused why => cases Library.ok_inj went; exact ⟨kept, rfl⟩
     | Held =>
       obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
       cases Library.ok_inj went
-      exact ⟨kept, by simp only [told, Std.bind_ok]; rfl⟩
+      exact ⟨kept, by simp only [told, Std.bind_ok]⟩
     | Up packet =>
       obtain ⟨⟨refusal, _, _⟩, handed, went⟩ := Library.bind_ok_inv went
       simp only [Std.uncurry_apply_pair] at went
@@ -120,11 +135,12 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : stackOn! lm im}
         obtain ⟨_, refused, went⟩ := Library.bind_ok_inv went
         obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
         cases Library.ok_inj went
-        obtain ⟨free, same_⟩ := unboundedReceive_refused refused
+        have free := (LinkLayerTop.refused_any_limit link core.num.Usize.MAX s.last_now why).trans
+          ((congrArg (Std.bind · _) refused).trans (Std.bind_ok ..))
+        have same_ := LinkLayerTop.refused_keeps_receive_limit (now := s.last_now) (why := why) refused
         refine ⟨same_.trans kept, ?_⟩
         refine (congrArg (Std.bind · _) free).trans ?_
         simp only [told, Std.bind_ok]
-        rfl
 
 /-! ## Link's clock step, at the relation of each medium -/
 
@@ -205,20 +221,23 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
     · exact m.base.linkClock.arrive_bridge _ staged reached
   have kind : link.medium = s.link.medium := by
     rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
-    · rfl
-    · exact (m.base.linkClock.atTarget_fields staged).1
+    · exact LinkLayerTop.limited_medium ..
+    · exact (m.base.linkClock.atTarget_fields staged).1.trans (LinkLayerTop.limited_medium ..)
   rcases over.link with ⟨ip, same_⟩ | ⟨ethernet, same_⟩
-  · rw [LinkLayerTop.arrive_empty_bare (s := (unlimitedStack s).link) ip, LinkLayerTop.arrive_empty_bare (kind.trans ip)] at bridge
+  · rw [LinkLayerTop.arrive_empty_bare ((LinkLayerTop.limited_medium ..).trans ip),
+      LinkLayerTop.arrive_empty_bare (kind.trans ip)] at bridge
     have whole : (unlimitedStack s').link = link := by
-      change unboundedReceive s'.link = _
+      change LinkLayerTop.limited core.num.Usize.MAX s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2
     exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _,
       fun eth => (by rw [← medium, ip] at eth; cases eth), .quiet (by simp)⟩
-  · rw [LinkLayerTop.arrive_empty (s := (unlimitedStack s).link) ethernet, LinkLayerTop.arrive_empty (kind.trans ethernet)] at bridge
+  · rw [LinkLayerTop.arrive_empty ((LinkLayerTop.limited_medium ..).trans ethernet),
+      LinkLayerTop.arrive_empty (kind.trans ethernet)] at bridge
     have whole : (unlimitedStack s').link = LinkEffect.advancedLink link s.last_now := by
       rw [← (Library.ok_pair_inj bridge).2]
-      change unboundedReceive s'.link = _
-      rw [same_, LinkEffect.advancedLink_callNow]; rfl
+      change LinkLayerTop.limited core.num.Usize.MAX s'.link = _
+      refine (Library.ok_inj ((LinkEffect.advance_eq ..).symm.trans ((LinkLayerTop.advance_any_limit ..).trans ?_))).symm
+      rw [same_]; exact Std.bind_ok ..
     have shape := m.base.linkRel
     rw [← medium, ethernet] at shape
     obtain ⟨ticks, just, next, record⟩ :

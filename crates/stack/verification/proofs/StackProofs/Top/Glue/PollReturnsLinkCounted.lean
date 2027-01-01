@@ -34,7 +34,7 @@ theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fict
 theorem PublicReached.link_counted {p : PublicProfile} {s : p.State} {m : PublicModel p} (reached : PublicReached p s m)
     (now : U64) : NoticesLeft now (pullsLeft now s.ifaceState.stack.link) s.ifaceState.stack.link := by
   obtain ⟨_, -, held⟩ := reached.link_log_held
-  exact Poll.link_counted reached.lower.called held rfl now
+  exact Poll.link_counted reached.lower.called held (LinkLayerTop.limited_nd ..).symm now
 
 /-- The calls of an egress loop raise no count of notices. -/
 theorem link_counts (n : Nat) : LinkSends fun now (link : lm.State) => NoticesLeft now n link :=

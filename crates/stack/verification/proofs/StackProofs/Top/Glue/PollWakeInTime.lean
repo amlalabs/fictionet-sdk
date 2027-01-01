@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendAnyLimit
 import StackProofs.Top.Glue.LowerWakeReached
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWakeReached
@@ -40,7 +41,9 @@ theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
       WakeBefore m.base.link.r₁ m.linkLog w := by
   have at_ {link : p.link.State} (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :=
     m.base.link.m₁.wake rel
-  change ∃ w, p.link.takes.LayerInst.wake (unlimitedStack state.ifaceState.stack).link = ok w ∧ _
+  suffices free : ∃ w, p.link.takes.LayerInst.wake (unlimitedStack state.ifaceState.stack).link = ok w ∧
+      WakeBefore m.base.link.r₁ m.linkLog w from
+    free.imp fun _ held => ⟨(LinkLayerTop.wake_any_limit ..).symm.trans held.1, held.2⟩
   rcases reached.lower.lower with staged | aligned
   · by_cases there : (unlimitedStack state.ifaceState.stack).link.now = m.linkTarget
     · exact at_ (m.base.linkClock.to_rel staged.link there)

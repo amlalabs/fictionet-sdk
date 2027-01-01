@@ -36,9 +36,7 @@ theorem testing : ∃ (initial : Eth.State) (n : NetOf Eth) (dev : Eth.D) (_ : P
   obtain ⟨start⟩ := startOf (driver := testedDevice) make set
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Eth start (.nil _)
   obtain ⟨rel, low⟩ := reached.linkConfigRel_zero zero ethernet (by rw [mtu]; decide)
-  have same : (unlimitedStack fresh.stack).link = fresh.stack.link := by
-    change { fresh.stack.link with receive_limit := core.num.Usize.MAX } = fresh.stack.link
-    rw [← limit]
+  have same : (unlimitedStack fresh.stack).link = fresh.stack.link := LinkLayerTop.limited_same limit
   change LinkLayerForm.LinkConfigRel _ (unlimitedStack fresh.stack).link _ _ at rel
   rw [same] at rel
   obtain ⟨answer, next, told, ran⟩ : ∃ answer next told,

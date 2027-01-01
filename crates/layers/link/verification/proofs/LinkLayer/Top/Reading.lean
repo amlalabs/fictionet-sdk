@@ -163,7 +163,7 @@ end Later
 /-- The setter of the limit sets it, and nothing else. -/
 theorem set_receive_limit_reads {s s' : lm.State} {limit : Usize} (ran : Link.set_receive_limit lm.mem s limit = ok s') :
     reading s' = { reading s with limit } := by
-  cases Library.ok_inj ((set_receive_limit_eq lm.mem s limit).symm.trans ran)
+  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem s limit).symm.trans ran)
   rfl
 
 /-- The setter of the hardware address sets it when it takes the address, and changes nothing else. -/

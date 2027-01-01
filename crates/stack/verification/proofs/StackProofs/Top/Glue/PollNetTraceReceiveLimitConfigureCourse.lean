@@ -48,9 +48,9 @@ inductive ConfigureLinkCourse (now : U64) : lm.State →
 /-- A call does not read the limit, and leaves the one there is. -/
 theorem ConfigureLinkCall.any_limit {now : U64} {call : ConfigureLinkCall} {before after : lm.State} (limit : Usize)
     (run : call.run now before = ok after) :
-    call.run now { before with receive_limit := limit } = ok { after with receive_limit := limit } := by
+    call.run now (LinkLayerTop.limited limit before) = ok (LinkLayerTop.limited limit after) := by
   have set := set_receive_limit_eq lm.mem before limit
-  obtain ⟨_, same, last⟩ : ∃ other, call.run now { before with receive_limit := limit } = ok other ∧
+  obtain ⟨_, same, last⟩ : ∃ other, call.run now (LinkLayerTop.limited limit before) = ok other ∧
       fictionet_layer_link.Link.set_receive_limit lm.mem after limit = ok other := by
     cases call with
     | address4 => exact address4_any_receive_limit set run
@@ -62,9 +62,12 @@ theorem ConfigureLinkCall.any_limit {now : U64} {call : ConfigureLinkCall} {befo
 /-- One call, on the comparison Link. -/
 theorem ConfigureLinkCall.unbounded {now : U64} {call : ConfigureLinkCall} {before after : lm.State}
     (run : call.run now before = ok after) :
-    call.run now { before with receive_limit := core.num.Usize.MAX } = ok { after with receive_limit := core.num.Usize.MAX } ∧
-      after.receive_limit = before.receive_limit :=
-  ⟨any_limit _ run, congrArg (·.receive_limit) (Library.ok_inj (run.symm.trans (any_limit before.receive_limit run)))⟩
+    call.run now (LinkLayerTop.limited core.num.Usize.MAX before) = ok (LinkLayerTop.limited core.num.Usize.MAX after) ∧
+      after.receive_limit = before.receive_limit := by
+  have own := any_limit before.receive_limit run
+  rw [limited_same (receive_limit_eq lm.mem before)] at own
+  refine ⟨any_limit _ run, Library.ok_inj ((receive_limit_eq lm.mem after).symm.trans ?_)⟩
+  rw [Library.ok_inj (run.symm.trans own), limited_receive_limit]
 
 /-- The whole course: the same calls in the same order on the comparison Link, with
 the comparison of the actual Link at each return. Each actual Link has the limit of
@@ -72,9 +75,9 @@ the first. -/
 theorem ConfigureLinkCourse.unbounded {now : U64} {before after : lm.State}
     {steps : List (ConfigureLinkCall × lm.State)}
     (course : ConfigureLinkCourse now before steps after) :
-    ConfigureLinkCourse now { before with receive_limit := core.num.Usize.MAX }
-        (steps.map fun step => (step.1, { step.2 with receive_limit := core.num.Usize.MAX }))
-        { after with receive_limit := core.num.Usize.MAX } ∧
+    ConfigureLinkCourse now (LinkLayerTop.limited core.num.Usize.MAX before)
+        (steps.map fun step => (step.1, LinkLayerTop.limited core.num.Usize.MAX step.2))
+        (LinkLayerTop.limited core.num.Usize.MAX after) ∧
       (∀ step ∈ steps, step.2.receive_limit = before.receive_limit) ∧
       after.receive_limit = before.receive_limit := by
   induction course with

@@ -28,22 +28,23 @@ namespace StackGlue.Poll
 /-- The IPv4 withdrawals, on the comparison Link. -/
 theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _} (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
-    ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
-      unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX } := by
+    ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 (LinkLayerTop.limited core.num.Usize.MAX link) at_ = ok u ∧
+      unpackLoop0 u = LinkLayerTop.limited core.num.Usize.MAX (unpackLoop0 t) := by
   revert run
   refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
     (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t → ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4
-      len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
-        unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX })
+      len4 (LinkLayerTop.limited core.num.Usize.MAX link) at_ = ok u ∧
+        unpackLoop0 u = LinkLayerTop.limited core.num.Usize.MAX (unpackLoop0 t))
     (Loop.answers_admissible2 fun (link : lm.State) at_ t => ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4
-      len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
-        unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX })
+      len4 (LinkLayerTop.limited core.num.Usize.MAX link) at_ = ok u ∧
+        unpackLoop0 u = LinkLayerTop.limited core.num.Usize.MAX (unpackLoop0 t))
     ?_ link at_ t
   intro rec ih link at_ t h
   dsimp only at h
   rw [StackEffect.configure_loop0_eq]
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte, StackEffect.read_held] at h ⊢
+  · simp only [LinkLayerTop.limited_addresses_len, LinkLayerTop.limited_addresses, more, ↓reduceIte,
+      StackEffect.read_held] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
     simp only [read, scan, Std.bind_ok]
@@ -57,7 +58,8 @@ theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize}
       obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
       obtain ⟨u, rest, out⟩ := ih next at_ t h
       exact ⟨u, ReceiveLimit.bind_ran (ConfigureLinkCall.unbounded (call := .address4 (.Withdraw _)) (now := 0#u64) call).1 rest, out⟩
-  · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
+  · rw [ite_eq_right (by simpa using more)]
+    simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
     exact ⟨_, rfl, rfl⟩
 
@@ -112,13 +114,14 @@ theorem configure_loop1_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize}
     {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
-    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host { link with receive_limit := core.num.Usize.MAX } kept bcasts
-      cnt i = ok (host', { link' with receive_limit := core.num.Usize.MAX }, bcasts', cnt') := by
+    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host (LinkLayerTop.limited core.num.Usize.MAX link) kept bcasts
+      cnt i = ok (host', LinkLayerTop.limited core.num.Usize.MAX link', bcasts', cnt') := by
   rw [StackEffect.configure_loop1_rounds] at run ⊢
   induction run with
   | done last => exact .done last
   | round cidr host1 more read add note scan found call step _ ih =>
-    have place := (LinkAddress4.place4_reads rfl rfl cidr.address).trans found
+    have place := (LinkAddress4.place4_reads (LinkLayerTop.limited_addresses core.num.Usize.MAX _)
+      (LinkLayerTop.limited_addresses_len ..) cidr.address).trans found
     split at call
     · next asks =>
       have called := (ConfigureLinkCall.unbounded (call := .address4 (.Install _)) (now := 0#u64) call).1
@@ -196,13 +199,14 @@ theorem configure_loop1_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {l
 theorem ConfigureWithdrawals.unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link out : lm.State} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) :
-    ConfigureWithdrawals addrs6 now len6 { link with receive_limit := core.num.Usize.MAX } at_ gone
-      { out with receive_limit := core.num.Usize.MAX } := by
+    ConfigureWithdrawals addrs6 now len6 (LinkLayerTop.limited core.num.Usize.MAX link) at_ gone
+      (LinkLayerTop.limited core.num.Usize.MAX out) := by
   induction calls with
-  | done last => exact .done last
-  | kept more read wanted step _ ih => exact .kept more read wanted step ih
+  | done last => exact .done (by simpa using last)
+  | kept more read wanted step _ ih => exact .kept (by simpa using more) (by simpa using read) wanted step ih
   | withdrawn more read unwanted call _ ih =>
-    exact .withdrawn more read unwanted (ConfigureLinkCall.unbounded (now := now) (call := .request (.Withdraw _)) call).1 ih
+    exact .withdrawn (by simpa using more) (by simpa using read) unwanted
+      (ConfigureLinkCall.unbounded (now := now) (call := .request (.Withdraw _)) call).1 ih
 
 /-- The loop makes the withdrawals listed. -/
 theorem ConfigureWithdrawals.runs {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
@@ -233,13 +237,14 @@ theorem ConfigureWithdrawals.course {addrs6 : Array Cidr6 8#usize} {now : U64} {
 theorem ConfigureInstalls.unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
     {link out : lm.State} {added : List U128}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) :
-    ConfigureInstalls addrs6 now len6 { link with receive_limit := core.num.Usize.MAX } j added
-      { out with receive_limit := core.num.Usize.MAX } := by
+    ConfigureInstalls addrs6 now len6 (LinkLayerTop.limited core.num.Usize.MAX link) j added
+      (LinkLayerTop.limited core.num.Usize.MAX out) := by
   induction calls with
   | done last => exact .done last
-  | held more read place found step _ ih => exact .held more read place found step ih
+  | held more read place found step _ ih => exact .held more read (by simpa using place) (by simpa using found) step ih
   | installed more read missing call step _ ih =>
-    exact .installed more read missing (ConfigureLinkCall.unbounded (call := .request (.Install _ _ _ _)) call).1 step ih
+    exact .installed more read (by simpa using missing)
+      (ConfigureLinkCall.unbounded (call := .request (.Install _ _ _ _)) call).1 step ih
 
 /-- The loop makes the installs listed. -/
 theorem ConfigureInstalls.runs {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}

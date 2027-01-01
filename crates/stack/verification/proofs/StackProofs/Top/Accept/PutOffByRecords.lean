@@ -1,3 +1,4 @@
+import LinkLayer.Top.WaitsAnyLimit
 import LinkLayer.Top.BareWaits
 import LinkLayer.Top.StillAsks
 import LinkLayer.Top.WaitsOnRecord
@@ -39,9 +40,9 @@ private theorem wait_recorded (reached : PublicReached p state m)
   rw [m.base.linkClock_stage, ethernet] at stage
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
-    exact stage.1.wait_recorded m.base.linkHold (early.trans late) record (waits.of_rows rfl)
+    exact stage.1.wait_recorded m.base.linkHold (early.trans late) record (Waits4.any_limit.mpr waits)
   · rw [configuredLinkStage_disabledV6 ipv6] at stage
-    exact stage.1.wait_recorded m.base.linkHold (early.trans late) record (waits.of_rows rfl)
+    exact stage.1.wait_recorded m.base.linkHold (early.trans late) record (Waits4.any_limit.mpr waits)
 
 private theorem rows_due (reached : PublicReached p state m) : RowsDue state.ifaceState.stack.link := by
   cases ethernet : m.base.medium with
@@ -51,7 +52,7 @@ private theorem rows_due (reached : PublicReached p state m) : RowsDue state.ifa
     have related : LinkRelated m.base _ := ⟨_, _, m.base.linkClock.at_target stage⟩
     rw [m.base.ethernet_atTarget ethernet] at related
     have due := (related.ethernet ethernet).rows_due
-    exact due
+    exact RowsDue.any_limit.mp due
 
 /-- A lookup that waits at the time of the rest waits by Link's record. -/
 theorem waits_by_record (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}

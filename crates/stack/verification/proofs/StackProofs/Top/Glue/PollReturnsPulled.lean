@@ -41,7 +41,8 @@ theorem PublicPollAt.notices_return {before : p.State} {m : PublicModel p} (at_ 
         exact ⟨_, _, _, run, kept⟩
     · obtain ⟨_, _, _, run, kept, -⟩ := loop rfl aligned.link aligned.ip aligned.clock
       exact ⟨_, _, _, run, kept⟩
-  obtain ⟨last, -, run⟩ := (drain_any_limit (LinkLayerTop.set_receive_limit_eq _ _ before.ifaceState.stack.link.receive_limit) run).1
+  obtain ⟨last, -, run⟩ := (drain_any_limit (LinkLayerTop.set_receive_limit_back _ _
+    (LinkLayerTop.receive_limit_eq p.link.mem _)) run).1
   have due : ∀ s : stackOn! p.link p.ip, ∃ s', Stack.sync_link_due p.link.mem p.ip.mem s = ok s' := by
     intro s; unfold Stack.sync_link_due; split <;> exact ⟨_, rfl⟩
   obtain ⟨after, dueRun⟩ := due { before.ifaceState.stack with link := last, ip := final }

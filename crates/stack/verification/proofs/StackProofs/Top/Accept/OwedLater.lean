@@ -51,7 +51,7 @@ private theorem _root_.StackGlue.Poll.QuietAt.lower_at_quiet (at_ : QuietAt m ne
   have early := staged.targetTime
   rw [(callTime_eq_val_of_le_max_instant lower.maxTime).2.1] at early
   exact ⟨mm.base.linkClock.to_rel staged.link
-    (UScalar.eq_of_val_eq (Nat.le_antisymm (mm.base.linkClock.clock_le staged.link) (early.trans at_.lower.1.1))),
+    (UScalar.eq_of_val_eq (Nat.le_antisymm (mm.base.linkClock.clock_le staged.link) (early.trans (by simpa only [LinkReceiveLimit.limited_now] using at_.lower.1.1)))),
     staged.ip, staged.clock⟩
 
 /-- **What TCP owes at the end of the poll.** All that it owed at `mid` was put off there, and the path of each reset waits. -/

@@ -74,11 +74,10 @@ private theorem last_link_prepare {im : IpMemory} {s mid : stackOn! p.link im} {
       exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
     · exact ⟨_, _, _, _, _, rel, again, .inl ⟨rfl, by simp⟩⟩
 
-/-- Link after a `prepare` at `t` that answered `answer`, from a state of one of its three kinds. The proofs of the
-three kinds take any receive limit. -/
+/-- Link after a `prepare` at `t` that answered `answer`, from a state of one of its three kinds. -/
 def LinkPreparedAt (answer : Option (layer.Header fictionet_interface_frames.Device)) (after : p.link.State)
     (t : U64) : Prop :=
-  ∃ c link limit l h, p.link.takes.LayerInst.prepare link t = ok (answer, { after with receive_limit := limit }) ∧
+  ∃ c link l h, p.link.takes.LayerInst.prepare link t = ok (answer, after) ∧
     (LinkConfigRel c link l h ∨ DisabledV6EthConfigRel c link l h ∧ after.device_mtu.val < 1280 ∨
       BareIpLogRel True c link l h ∧ after.medium = .Ip)
 
@@ -87,16 +86,16 @@ theorem PublicLowerState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.
     {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went} (here : PublicLowerState p isIp ⟨s, dev, set⟩)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev')) (unsent : went ≠ .Sent) :
     (∃ answer after, LinkPreparedAt answer after stack.last_now ∧
-      LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ stack.link.deferred = .Never ∧
-      stack.link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by
+      LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ (unlimitedStack stack).link.deferred = .Never ∧
+      (unlimitedStack stack).link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by
   obtain ⟨⟨m, at_, _⟩, settled⟩ := here
   obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run settled m at_
-  refine ⟨?_, there.lower.called.never_deferred, there.lower.ready.linkClock, there.clock_early⟩
+  refine ⟨?_, (there.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq ..)).never_deferred,
+    there.lower.ready.any_limit.linkClock, there.clock_early⟩
   have medium := there.lower.medium
   have mtu := (PublicBase.device_mtus _ there.lower.lower).2
   rw [follows.base] at medium mtu
-  have ready : LowerStackReady (unlimitedStack s.stack) :=
-    ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
+  have ready : LowerStackReady (unlimitedStack s.stack) := at_.lower.ready.any_limit
   obtain ⟨target, staged⟩ := at_.lower.lower.staged ready at_.lower.maxTime
   obtain ⟨plan, planned, idle⟩ := lower_step_unsent_prepared (lower_step_unlimited run).1 unsent
   obtain ⟨⟨_, _, prepared⟩, same⟩ := coldWildcardLowerPrepared_of_run ready planned
@@ -113,20 +112,23 @@ theorem PublicLowerState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.
   | Ip =>
     rw [kind] at rel
     obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (bareIpLog_logsOwn _) prepared rel.1
-    exact ⟨_, _, ⟨_, _, _, _, _, last, .inr (.inr ⟨rel, left.same.1.symm.trans (medium.trans kind)⟩)⟩, left⟩
+    exact ⟨_, _, ⟨_, _, _, _, last, .inr (.inr ⟨rel, left.same.1.symm.trans
+      ((LinkLayerTop.limited_medium ..).trans (medium.trans kind))⟩)⟩, left⟩
   | Ethernet =>
     simp only [kind, configuredLinkLogRelForMedium] at rel
     split at rel
     · obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (linkConfigRel_logsOwn _) prepared rel.1
-      exact ⟨_, _, ⟨_, _, _, _, _, last, .inl rel⟩, left⟩
+      exact ⟨_, _, ⟨_, _, _, _, last, .inl rel⟩, left⟩
     · rename_i small
       obtain ⟨_, _, _, _, _, rel, last, left⟩ := last_link_prepare (disabledV6EthConfigRel_logsOwn _) prepared rel.1
-      exact ⟨_, _, ⟨_, _, _, _, _, last, .inr (.inl ⟨rel, by rw [← left.same.2]; exact mtu.trans_lt (not_le.mp small)⟩)⟩, left⟩
+      exact ⟨_, _, ⟨_, _, _, _, last, .inr (.inl ⟨rel, (congrArg UScalar.val (left.same.2.symm.trans
+        (LinkReceiveLimit.limited_device_mtu ..))).trans_lt (mtu.trans_lt (not_le.mp small))⟩)⟩, left⟩
 
 /-- What a `prepare` of Link that had nothing to send leaves, and a packet sent by Link after it keeps. -/
 theorem link_kept (laws : PublicPollStepLaws p) {Kept : p.link.State → U64 → Prop}
     (prepare : ∀ {after t}, LinkPreparedAt none after t → after.deferred = .Never → after.now.val ≤ t.val →
       t.val < U64.max / 2 → Kept after t)
+    (any_limit : ∀ {s t}, Kept (LinkLayerTop.limited core.num.Usize.MAX s) t → Kept s t)
     (send_to : ∀ {s mid rq answer t}, Kept s t → Link.send_to p.link.mem s rq = ok (answer, mid) → Kept mid t)
     (wrap_resolved : ∀ {s mid s' rq mac out out' t}, Kept s t → Link.send_to p.link.mem s rq = ok (.Now mac, mid) →
       Link.wrap_resolved p.link.mem mid t rq mac out = ok (s', out') → Kept s' t) :
@@ -135,7 +137,7 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : p.link.State → U64 →
   lower := fun here run =>
     let ⟨⟨_, _, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
     let ⟨same, idle⟩ := left.resolve_right fun sent => sent.1.2 rfl
-    prepare (show LinkPreparedAt none (unlimitedStack _).link _ from idle.mpr rfl ▸ same ▸ prepared) never clock early
+    any_limit (prepare (show LinkPreparedAt none (unlimitedStack _).link _ from idle.mpr rfl ▸ same ▸ prepared) never clock early)
   tcp := fun rests on step => by
     obtain rfl | rfl := on
     case inr =>
@@ -170,20 +172,21 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : p.link.State → U64 →
 
 theorem LinkPreparedAt.rests {after : p.link.State} {t : U64} :
     LinkPreparedAt none after t → after.deferred = .Never → t.val < U64.max / 2 → TimersRest after t :=
-  fun ⟨_, _, _, _, _, run, kind⟩ never early => kind.elim
-    (fun rel => (rel.rests_of_prepare run never (by omega)).any_limit)
+  fun ⟨_, _, _, _, run, kind⟩ never early => kind.elim
+    (fun rel => rel.rests_of_prepare run never (by omega))
     (·.elim (fun small => .inr (.inl small.2)) fun bare => .inl bare.2)
 
 theorem link_rest_kept (laws : PublicPollStepLaws p) :
     RestKept p isIp now fun stack => TimersRest stack.link stack.last_now :=
-  link_kept laws (fun prepared never _ early => prepared.rests never early) TimersRest.send_to TimersRest.wrap_resolved
+  link_kept laws (fun prepared never _ early => prepared.rests never early) TimersRest.any_limit.mp TimersRest.send_to
+    TimersRest.wrap_resolved
 
 theorem link_none_due_kept (laws : PublicPollStepLaws p) :
     RestKept p isIp now fun stack => NoneDue stack.link stack.last_now :=
-  link_kept laws (fun {after _} ⟨_, _, limit, _, _, run, kind⟩ never clock early =>
-      show NoneDue { after with receive_limit := limit } _ from
-        kind.elim (·.none_due early clock run never)
-          (·.elim (·.1.none_due early clock run never) (·.1.none_due early clock run)))
+  link_kept laws (fun ⟨_, _, _, _, run, kind⟩ never clock early => kind.elim (·.none_due early clock run never)
+      (·.elim (·.1.none_due early clock run never) (·.1.none_due early clock run)))
+    (fun none_ => by simpa only [NoneDue, LinkReceiveLimit.limited_now, LinkLayerTop.limited_owed_len, LinkLayerTop.limited_due,
+      LinkLayerTop.limited_owed_up_len, LinkLayerTop.limited_arp_due] using none_)
     NoneDue.send_to fun rests chosen => (rests.send_to chosen).wrap_resolved
 
 variable {start out : p.State} {before changed noFull : Bool}

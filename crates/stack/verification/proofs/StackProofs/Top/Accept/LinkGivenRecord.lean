@@ -99,7 +99,7 @@ theorem link_own6_in_record {state : p.State} {m : PublicModel p} {s : Settings}
   obtain ⟨q, replay, _, _, rows⟩ := link_record_settings reached holds starts records run
   refine ⟨q, replay, fun own member => ?_⟩
   rw [rows] at member
-  exact owned own member
+  simpa only [heldAddrs6, LinkAddress6.held6, givenOwn, unlimitedStack, LinkLayerTop.limited_nd] using owned own member
 
 /-- A native IPv6 row on Ethernet was installed in the actual Link record.
 The disabled IPv6 configuration has no row. -/
@@ -108,7 +108,8 @@ theorem reached_given6 {state : p.State} {m : PublicModel p}
     {own : fictionet_layer_link.nd.Own} (held : own ∈ givenOwn state.ifaceState.stack.link) :
     LinkLayerForm.Given6 m.linkLog (LinkLayerState.bytes16 own.address) := by
   obtain ⟨now, _, rel⟩ := reached.link_log_held
-  have here : own ∈ givenOwn { (unlimitedStack state.ifaceState.stack).link with now } := held
+  have here : own ∈ givenOwn { (unlimitedStack state.ifaceState.stack).link with now } := by
+    simpa only [givenOwn, unlimitedStack, LinkLayerTop.limited_nd] using held
   rw [ethernet] at rel
   simp only [configuredLinkLogRelForMedium] at rel
   split at rel

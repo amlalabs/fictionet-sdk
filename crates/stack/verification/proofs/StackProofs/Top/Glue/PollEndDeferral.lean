@@ -33,11 +33,12 @@ private theorem PublicLowerReached.link_at (at_ : PublicLowerReached p state.ifa
     (time : state.ifaceState.stack.link.now = state.ifaceState.stack.last_now) :
     configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu m.base.medium True (unlimitedStack state.ifaceState.stack).link
       m.linkLog m.linkEvents := by
-  obtain ⟨target, staged⟩ := at_.lower.staged ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩ at_.maxTime
+  obtain ⟨target, staged⟩ := at_.lower.staged at_.ready.any_limit at_.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms at_.maxTime).2] at early
   obtain rfl : (unlimitedStack state.ifaceState.stack).link.now = target :=
-    UScalar.eq_of_val_eq (le_antisymm (m.base.linkClock.clock_le staged.link) (early.trans_eq (congrArg UScalar.val time.symm)))
+    UScalar.eq_of_val_eq (le_antisymm (m.base.linkClock.clock_le staged.link)
+      (early.trans_eq (congrArg UScalar.val ((LinkReceiveLimit.limited_now ..).trans time).symm)))
   exact m.base.link_log_at staged.link
 
 /-- The device refused the frame Link offered: its "later" goes on Link's record. -/
@@ -50,13 +51,14 @@ private theorem public_deferral_ran (at_ : PublicPollAt p state m) (offered : Fr
   have medium : m.base.medium = .Ethernet := at_.lower.medium.symm.trans offered.1
   have rel := at_.lower.link_at time
   rw [medium] at rel
-  obtain ⟨after, onTime, ahead⟩ := configured_deferral rel
-    (.any_limit (limit := state.ifaceState.stack.link.receive_limit) offered) none_ state.ifaceState.stack.last_now
+  obtain ⟨after, onTime, ahead⟩ := configured_deferral rel (FrameOffered.any_limit.mpr offered) none_
+    state.ifaceState.stack.last_now
+  rw [LinkReceiveLimit.limited_now] at after onTime ahead
   have latest := configuredLinkRel_latest rel
   have rules : m.linkRules = linkConfigRfc m.base.linkCfg := m.base.linkRfc
   have clock : m.linkRules.clock m.linkLog state.ifaceState.stack.last_now = state.ifaceState.stack.link.now.val := by
     have read := (callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2
-    rw [Machines.Rfc.clock, rules, latest, read, ← time]
+    rw [Machines.Rfc.clock, rules, latest, LinkReceiveLimit.limited_now, read, ← time]
     exact max_self _
   rw [← medium, ← m.base.linkRel] at after
   have alone : LowerAlone [.deferred (Machines.callTime state.ifaceState.stack.last_now)] [] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩

@@ -38,9 +38,8 @@ theorem BareOwes.of_reached (reached : PublicPollAt p s m) (bare : s.ifaceState.
   obtain ⟨c, _, _, _, _, _, ip⟩ := reached.ipRel.1
   have inv := ip.inv
   have link := PublicLowerReached.bare_link reached.lower bare
-  obtain ⟨_, deviceMtu, -⟩ := link.outgoing_mtus
   have mtu : c.mtu.val = s.ifaceState.stack.link.device_mtu.val := by
-    rw [ip.mtu_eq_base, m.base.ipMtu, ← m.base.linkMtu]; exact deviceMtu.symm
+    rw [ip.mtu_eq_base, m.base.ipMtu]; exact (m.base.device_mtus reached.lower.lower).2.symm
   obtain ⟨_, owed, _, rfl, _⟩ := id owes
   refine ⟨link.quiet, silent, ⟨quiet, owes, gathers, waits, inv.nowBelowMax⟩, fun f here => ?_⟩
   obtain ⟨version, protocol, hop⟩ := icmp f here

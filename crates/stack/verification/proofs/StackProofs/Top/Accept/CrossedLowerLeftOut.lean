@@ -15,7 +15,6 @@ The records of `Replay` leave out the first `n` events of the model's Link log, 
 too, at every reached state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack Machines Machines.Calls
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -121,7 +120,8 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
         ok (result, (unlimitedStack state.ifaceState.stack).link)) :
     NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) (mac.val.map _root_.Link.ofWire) := by
   have earlyEnough := (callNow_eq_of_le_max_instant_ms reached.lower.maxTime).1
-  have sent := reached.lower.called.unresolved_requests_sent
+  have sent := (reached.lower.called.set_receive_limit
+    (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX)).unresolved_requests_sent
   rw [m.base.linkClock_stage, ethernet] at stage
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
@@ -146,7 +146,7 @@ theorem _root_.StackGlue.Poll.PublicReached.arp_stage {state : p.State} {m : Pub
     · have early := staged.targetTime
       rw [(callTime_eq_val_of_le_max_instant reached.lower.maxTime).2.1] at early
       exact ⟨_, early, staged.link⟩
-    · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel aligned.link⟩
+    · exact ⟨_, reached.lower.ready.any_limit.linkClock, m.base.linkClock.of_rel aligned.link⟩
   have relation := m.base.link_log_at stage
   rw [ethernet] at relation
   exact ⟨target, early, stage, reached.lower.arp ethernet target (configuredLinkRel_latest relation)⟩
@@ -173,7 +173,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
     · obtain ⟨target, early, stage, record⟩ := reached.arp_stage medium
       obtain ⟨result, readback⟩ := stack_learn_neighbour4_call (stack_learn_neighbour4_unlimited ran)
       have sameWide : (unlimitedStack out).link = (unlimitedStack state.ifaceState.stack).link := by
-        exact congrArg unboundedReceive same
+        exact congrArg (LinkLayerTop.limited core.num.Usize.MAX) same
       change fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
         address mac state.ifaceState.stack.last_now .Yes .Told = ok (result, (unlimitedStack out).link) at readback
       rw [sameWide] at readback

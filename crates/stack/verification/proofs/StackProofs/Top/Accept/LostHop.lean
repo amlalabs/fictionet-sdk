@@ -31,6 +31,7 @@ private theorem reports_at_rest (stood : Stood codeOffsets s n state m g r) (res
   obtain ⟨link, _, wakes, past, -⟩ := (rest.lower reached stood.with_.table.ready).layers reached
   obtain ⟨-, empty, -⟩ :=
     link_quiet (past := 0) (by rw [stood.link.called.never_deferred]; exact nofun) wakes (by scalar_tac)
+  rw [← limited_owed_up_len core.num.Usize.MAX] at empty
   refine reached.linkNow stood.with_.holds stood.starts stood.with_.records
     (P := fun q => m.base.medium = .Ethernet → q.nd.owedUp = []) ?_ fun _ _ => id
   obtain ⟨_, -, held⟩ := reached.link_log_held

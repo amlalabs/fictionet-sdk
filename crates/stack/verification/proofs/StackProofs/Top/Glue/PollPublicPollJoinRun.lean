@@ -47,7 +47,7 @@ theorem PublicPollAt.link_arp_at {state : p.State} {m : PublicModel p} (at_ : Pu
   intro eth
   obtain ⟨cap, called, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
   rcases from_ with rfl | ⟨target, stage, early, rfl⟩
-  · exact ⟨lt_of_le_of_lt at_.lower.ready.linkClock cap,
+  · exact ⟨lt_of_le_of_lt at_.lower.ready.any_limit.linkClock cap,
       at_.lower.arp.at_link eth (by cases (unlimitedStack state.ifaceState.stack).link; rfl) related⟩
   · have exactTime := m.base.linkClock.atTarget_clock stage
     have bound : target.val < U64.max := by rw [called] at early; exact lt_of_le_of_lt early cap

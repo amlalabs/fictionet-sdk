@@ -74,10 +74,10 @@ private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : B
   obtain ⟨_, _, turn⟩ := id here
   obtain answered | ⟨_, _, _, prepare, found⟩ := tcp_step_answers (fun ip => by
     have medium := turn.medium
-    rw [← turn.ready.lowerAt.medium, ip] at medium
+    rw [← turn.ready.medium, ip] at medium
     cases is : s.ifaceState.stack.link.medium with
     | Ip => rfl
-    | Ethernet => rw [show (unlimitedStack s.ifaceState.stack).link.medium = _ from is] at medium; cases medium) ran
+    | Ethernet => rw [is] at medium; cases medium) ran
   · cases answered with
     | offered prepare => exact (held.owed.of_prepare laws held.by_now prepare).1
     | wrote prepare free emit =>
@@ -115,7 +115,7 @@ theorem phase (start : AllPutOff mid P) (medium : fictionet_layer_link.Medium) :
     udp := fun here rest held ran => ⟨below.udp here rest held.settled ran, paths.udp here rest held.paths ran, by
       obtain ⟨_, at_, turn⟩ := id here
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-        (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
+        (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.medium.symm)) ran _ at_ turn.synced
             turn.ready
       obtain ⟨_, same, hears⟩ := native.hears rfl
       exact heard hears held.by_now (by rw [same]; exact held.owed)⟩

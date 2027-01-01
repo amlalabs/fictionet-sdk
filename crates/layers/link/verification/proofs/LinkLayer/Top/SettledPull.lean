@@ -84,7 +84,7 @@ theorem header {request answer} (kept : LinkSettled now a b) (run : lm.layer.hea
 
 theorem set_receive_limit {limit} (kept : LinkSettled now a b) (run : Link.set_receive_limit lm.mem b limit = ok c) :
     LinkSettled now a c := by
-  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq lm.mem b limit).symm.trans run)
+  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem b limit).symm.trans run)
   exact kept.of_frame rfl (LinkCoherent.of_unchanged · ⟨rfl, rfl, rfl⟩)
 
 theorem set_hardware_addr {address taken} (kept : LinkSettled now a b)

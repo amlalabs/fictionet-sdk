@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import LinkLayer.Top.SendTo
 import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollTurnOrder
@@ -48,7 +49,7 @@ private theorem udp_unresolved_ethernet_receipt
       next = lookupWaitState asked .First := by
   cases waits with
   | @waits asked _ token marked synced _ asks read recorded sync wrote =>
-    obtain ⟨answer, resolving, _⟩ := LinkEffect.resolving_v6_read asked.link frame
+    obtain ⟨answer, resolving, _⟩ := LinkLayerTop.resolving_v6_answers asked.link frame
     obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
     subst answer
     subst sameLink

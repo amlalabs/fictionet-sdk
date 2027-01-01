@@ -1,4 +1,5 @@
 import LinkLayer.Top.LateArpWait
+import LinkLayer.Top.WaitsAnyLimit
 import StackProofs.Top.Accept.MessageWait4
 
 /-! # An owed IPv4 message cannot stop waiting during a rest -/
@@ -30,7 +31,7 @@ private theorem no_wait_at_ceiling (stood : Stood o s n state m g r) {address : 
       rw [end_]
       have maxValue : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
       omega
-    exact (related.ethernet medium).no_waits4_after (related.hold medium) late (waits.of_rows rfl)
+    exact (related.ethernet medium).no_waits4_after (related.hold medium) late (Waits4.any_limit.mpr waits)
 
 /-- If the native hop of the first message waits at the start of a rest, it still waits at any later
 rest, or there is no such later rest. -/

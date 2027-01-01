@@ -25,7 +25,7 @@ import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Effect.Constants
-import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Effect.ReceiveLimitRead
 
 /-! # Top-level RFC refinement proof for a host's link
 
@@ -253,7 +253,7 @@ theorem link_rel_of_deps
   | Ip =>
     exact ⟨Unlimited (LinkLayerBareIp.BareIpRel _),
       ⟨LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ _ start,
-        LinkLayerTop.new_receive_limit start⟩,
+        LinkEffect.new_receive_limit start⟩,
       meets_unlimited (LinkLayerBareIp.bare_ip_meets_rfc _), Or.inr (Or.inr ⟨_, rfl⟩)⟩
   | Ethernet =>
     have hrouters_eq : max 2
@@ -294,12 +294,12 @@ theorem link_rel_of_deps
           ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
           quiet_of_no_deferral (by rw [hq0_eq]; rfl), nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
           quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
-          LinkLayerTop.new_receive_limit start⟩,
+          LinkEffect.new_receive_limit start⟩,
         meets_unlimited (link_meets_rfc_inner _ (hdeps _)), Or.inl ⟨_, rfl⟩⟩
     · exact ⟨Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel _),
         ⟨LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _ hrouters_eq deviceMtu s₀
             start (by omega),
-          LinkLayerTop.new_receive_limit start⟩,
+          LinkEffect.new_receive_limit start⟩,
         meets_unlimited (LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _)), Or.inr (Or.inl ⟨_, rfl⟩)⟩
 
 variable (lm) in

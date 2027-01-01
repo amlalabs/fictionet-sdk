@@ -83,7 +83,8 @@ theorem LowerAt.foreign_source {m : PublicModel p} (at_ : LowerAt m (unlimitedSt
   · obtain ⟨-, _, inside⟩ := routed.inv.inside_answers rq
     cases IpLayerTop.header_inside_later (IpLayerTop.header_ready.mp later).1 inside
     exact routed.inv.reads.later_source inside
-  · refine routed.refused_source (IpLayerTop.ipAddrOf_eq _ ▸ turns_back_self routed home) ?_ asks.lives ?_ never
+  · refine routed.refused_source
+      (IpLayerTop.ipAddrOf_eq _ ▸ turns_back_self routed ((turns_back_at_any_limit ..).trans home)) ?_ asks.lives ?_ never
     · cases network with
       | V4 => exact iff_of_true ⟨_, (asks.four rfl).1⟩ ⟨_, (asks.four rfl).2⟩
       | V6 =>
@@ -151,8 +152,8 @@ theorem StillPutOff.lacks {n : PublicModel p} {owed} (waits : StillPutOff a (som
     before.reoffer_short_reply lower old routes untold.clock untold.ip untold.six asks.short asks.plain first
   refine ⟨request, asks, waits.imp (again · nofun) fun ⟨header, _, first, ethernet, _, later, _⟩ => ⟨header, again first nofun, ?_⟩⟩
   have related : LinkRelated m.base (unlimitedStack start).link := ⟨_, _, before.link⟩
-  exact (LinkLayerTop.LacksHop.of_later (a := start.link) (related.ethernet (related.medium.symm.trans ethernet)) called.ready.2.1
-    later).kept untold.link
+  have medium := related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans ethernet)
+  exact (LinkLayerTop.LacksHop.of_later (a := start.link) (.of_limited (related.ethernet medium)) called.ready.2.1 later).kept untold.link
 
 /-- And the segment does not stay inside the host. -/
 theorem StillPutOff.out {c₀ e4₀ g4 g6 six₀ ctor l h} (waits : StillPutOff a who network)

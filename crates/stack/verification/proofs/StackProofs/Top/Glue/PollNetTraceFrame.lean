@@ -87,11 +87,16 @@ theorem PublicReached.receiveLimit (reached : PublicReached p before model) {lim
   have called := StackStep.keeps_linkCalled (.set_receive_limit ran) reached.lower.called
   rw [StackEffect.set_receive_limit_eq] at ran
   cases Library.ok_inj ran
+  have same : unlimitedStack before.ifaceState.stack = unlimitedStack { before.ifaceState.stack with
+      link := LinkLayerTop.limited limit before.ifaceState.stack.link } := by
+    simp only [unlimitedStack, LinkLayerTop.limited_limited]
   exact reached.of_same_link rfl rfl rfl
     { reached.lower with
-      ready := { reached.lower.ready with }, sources := { reached.lower.sources with }, called
-      held := reached.lower.held.of_same
-      arp := fun eth time latest => (reached.lower.arp eth time latest).of_rows rfl rfl }
+      medium := (LinkLayerTop.limited_medium ..).trans reached.lower.medium
+      lower := same ▸ reached.lower.lower
+      ready := reached.lower.ready.any_limit, sources := { reached.lower.sources with }, called
+      held := reached.lower.held |> AppliedHeld.any_limit.mpr
+      arp := fun eth time latest => same ▸ reached.lower.arp eth time latest }
     reached.tcp { reached.udp with } reached.crossed reached.synced
 
 end StackGlue.Poll

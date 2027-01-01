@@ -62,7 +62,7 @@ theorem request {asked} {now : U64} (told : ToldAll a) (plain : Plain asked)
 
 theorem set_receive_limit {limit} (told : ToldAll a) (ran : Link.set_receive_limit lm.mem a limit = ok b) : ToldAll b := by
   have called := told.called.set_receive_limit ran
-  cases Library.ok_inj ((set_receive_limit_eq lm.mem a limit).symm.trans ran)
+  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem a limit).symm.trans ran)
   exact ⟨called, told.ethernet, told.none_owed⟩
 
 theorem set_hardware_addr {address taken} (told : ToldAll a)

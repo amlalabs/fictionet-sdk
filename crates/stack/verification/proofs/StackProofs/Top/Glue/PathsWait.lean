@@ -276,10 +276,10 @@ theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_co
     | ethLinkWait prepare carried ready _ _ hop asked resolving told deferred stack _ _ same _ away =>
       have ethernet : s.ifaceState.stack.link.medium = .Ethernet := by
         have medium := turn.medium
-        rw [← turn.ready.lowerAt.medium] at medium
+        rw [← turn.ready.medium] at medium
         cases is : s.ifaceState.stack.link.medium with
         | Ethernet => rfl
-        | Ip => rw [show (unlimitedStack s.ifaceState.stack).link.medium = _ from is] at medium; cases medium
+        | Ip => rw [is] at medium; cases medium
       refine put_off prepare told deferred same (.inr ⟨_, _, ready, ethernet, carried, hop, away⟩) away fun {_ network _} asks => ?_
       rw [stack]
       obtain ⟨_, want, rfl⟩ | rfl := StackEffect.Tx.ask_ran asked

@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Top.Form.BareIp.Meets
 import LinkLayer.Top.Form.DisabledV6.Meets
 import LinkLayer.Top.Form.Ethernet.Meets
+import LinkLayer.Top.ReceiveLimit
 
 /-! # The link after a `prepare` that offered a frame
 
@@ -24,9 +25,9 @@ def FrameOffered (s : lm.State) : Prop :=
   s.medium = .Ethernet ∧ (s.device_mtu.val < 1280 ∨ Settled s)
 
 /-- It does not read the receive limit. -/
-theorem FrameOffered.any_limit {limit : Usize} (offered : FrameOffered { s with receive_limit := limit }) :
-    FrameOffered s :=
-  offered.imp_right (.imp_right fun settled => settled.of_nd rfl rfl le_rfl)
+theorem FrameOffered.any_limit {limit : Usize} : FrameOffered (LinkLayerTop.limited limit s) ↔ FrameOffered s := by
+  rw [LinkLayerTop.limited]
+  constructor <;> exact fun offered => offered.imp_right (.imp_right fun settled => settled.of_nd rfl rfl le_rfl)
 
 /-- Asking for an ARP request leaves the timers settled. -/
 private theorem settled_of_asked {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {o} (inv : StateInv c s q)

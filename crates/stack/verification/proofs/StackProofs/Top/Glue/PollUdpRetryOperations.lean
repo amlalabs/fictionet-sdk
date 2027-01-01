@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import LinkLayer.Top.SendTo
 import LinkLayer.Top.HeaderWaits
 import StackProofs.Top.Glue.PollUdpRetryLive
@@ -71,7 +72,7 @@ theorem udp_unresolved_eth_operations
       next = lookupWaitState asked layer.Turn.First := by
   cases StackEffect.Tx.DeferUdpEth.of_run returned with
   | @waits asked _ token marked synced _ asks hRead hMark hSync hDef =>
-    obtain ⟨ans, hResolving, _⟩ := LinkEffect.resolving_v6_read asked.link frame
+    obtain ⟨ans, hResolving, _⟩ := LinkLayerTop.resolving_v6_answers asked.link frame
     obtain ⟨sameToken, sameLink⟩ := Prod.mk.inj (Library.ok_inj (hRead.symm.trans hResolving))
     subst ans
     subst sameLink

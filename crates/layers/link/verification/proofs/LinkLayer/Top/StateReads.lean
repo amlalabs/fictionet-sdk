@@ -4,6 +4,7 @@ import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Ethernet.Clock
 import LinkLayer.Top.Form.Ethernet.Recover
+import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.TellsNone
 
 /-! # What the link's fields say of the state of its rules
@@ -64,6 +65,13 @@ structure EthernetReads (s : lm.State) (cs : LinkConfigState) : Prop where
   asked6 : ∀ a : U128, a ≠ 0#u128 →
     ((∃ e, cs.state.nd.cache (ip6Of a) = some e ∧ e.reach = .incomplete) ↔
       ∃ n ∈ s.nd.cache.val, n.address = a ∧ n.failed = false ∧ n.entry.reach = .Incomplete)
+
+/-- The fields say the same of the rules with any receive limit. -/
+theorem EthernetReads.of_limited {s : lm.State} {cs : LinkConfigState} {limit : Usize} {now : U64}
+    (reads : EthernetReads { LinkLayerTop.limited limit s with now } cs) : EthernetReads { s with now } cs := by
+  rw [LinkLayerTop.limited] at reads
+  cases reads
+  constructor <;> assumption
 
 /-- A link whose queue is empty owes no ARP reply. -/
 theorem EthernetReads.replies_nil {s : lm.State} {cs : LinkConfigState} (reads : EthernetReads s cs)

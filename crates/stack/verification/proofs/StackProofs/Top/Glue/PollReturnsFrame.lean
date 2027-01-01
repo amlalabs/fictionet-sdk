@@ -2,6 +2,7 @@ import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
 import StackProofs.Top.Glue.PollReturnsAbove
 import StackProofs.Top.Glue.PollReturnsDeliver
+import LinkLayer.Top.ArriveLimit
 import StackProofs.Top.Glue.PollReturnsSteps
 
 /-! # One frame is delivered from every reached state
@@ -12,7 +13,6 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open Machines Machines.Calls
 open StackDriven.Prepare (ipTakes)
-open LinkReceiveLimit (public_receive_fitting_of_run)
 
 set_option autoImplicit false
 
@@ -140,13 +140,11 @@ variable {p : PublicProfile}
 /-- Past the limit Link drops the frame, on Ethernet after its clock has moved. -/
 private theorem long_frame_dropped {link : p.link.State} {now : U64} {frame : Slice U8}
     (long : link.receive_limit.val < frame.length) : ∃ out, p.link.takes.arrive link now { bytes := frame } = ok (.Done, out) := by
-  have over : Slice.len frame > link.receive_limit := long
-  have time := Machines.call_time_eq now
   cases medium : link.medium with
-  | Ip => exact ⟨_, (LinkEffect.arrive_effect p.link.mem link now { bytes := frame } _).mpr (.overLimitIp time medium over)⟩
+  | Ip => exact ⟨_, LinkLayerTop.arrive_over_limit_bare medium (LinkLayerTop.receive_limit_eq ..) long⟩
   | Ethernet =>
-    exact ⟨_, (LinkEffect.arrive_effect p.link.mem link now { bytes := frame } _).mpr
-      (.overLimitEth time medium (LinkEffect.advance_eq ..) over)⟩
+    obtain ⟨_, -, dropped⟩ := LinkLayerTop.arrive_over_limit_ethernet medium (LinkLayerTop.receive_limit_eq ..) long
+    exact ⟨_, dropped⟩
 
 private theorem due_again (s : stackOn! p.link p.ip) : ∃ s', Stack.sync_link_due p.link.mem p.ip.mem s = ok s' := by
   rw [StackEffect.sync_link_due_eq]; split <;> exact ⟨_, rfl⟩
@@ -159,9 +157,10 @@ private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stac
   unfold Stack.deliver_frame at free ⊢
   obtain ⟨⟨answer, link⟩, arrived, free⟩ := Library.bind_ok_inv free
   obtain ⟨own, ownRan⟩ := fitting fits arrived
-  obtain ⟨again, _⟩ := public_receive_fitting_of_run fits ownRan
-  obtain ⟨_, same⟩ := Library.ok_pair_inj (again.symm.trans arrived)
-  subst same
+  obtain ⟨_, again, left⟩ := LinkLayerTop.arrive_any_limit (LinkLayerTop.receive_limit_eq ..) fits (by scalar_tac)
+    (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX) ownRan
+  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq ..).symm.trans left)
+  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (again.symm.trans arrived)
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     p.link.mem
     s.link s.last_now { bytes := frame } = _ at ownRan
@@ -199,9 +198,9 @@ private theorem deliver_within_limit {U : Type} {above : Upper U} {s next : stac
       obtain ⟨_, refused, went⟩ := Library.bind_ok_inv went
       obtain ⟨_, told, went⟩ := Library.bind_ok_inv went
       cases Library.ok_inj went
-      have back : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
-          p.link.mem
-          own s.last_now why = _ := (LinkReceiveLimit.refused_kept p.link.mem _ _ refused).1 own.receive_limit
+      have back := LinkLayerTop.refused_any_limit (LinkLayerTop.limited core.num.Usize.MAX own) own.receive_limit s.last_now why
+      rw [LinkLayerTop.limited_limited, LinkLayerTop.limited_same (LinkLayerTop.receive_limit_eq p.link.mem own)] at back
+      replace back := back.trans ((congrArg (Std.bind · _) refused).trans (Std.bind_ok ..))
       simp only [back, told, Std.bind_ok]
       exact ⟨_, rfl⟩
 

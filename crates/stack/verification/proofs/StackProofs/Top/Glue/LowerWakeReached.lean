@@ -24,7 +24,7 @@ theorem PublicReached.lower_wake (reached : PublicReached p state m) {link ip : 
   obtain ⟨_, _, _, _, _, _, atSt⟩ := reached.lower.lower.ip
   obtain ⟨place, first, most⟩ := first_owed_inside_returns atSt.routedAt
   replace first := (StackEffect.Tx.first_owed_inside_link (s := state.ifaceState.stack)
-    (t := unlimitedStack state.ifaceState.stack) rfl rfl 0#usize).symm.trans first
+    (t := unlimitedStack state.ifaceState.stack) rfl (LinkLayerTop.limited_medium ..) 0#usize).symm.trans first
   refine ⟨place, _, first, most, StackEffect.lower_wake_eq linkRun ipRun first, ?_⟩
   split
   · rfl

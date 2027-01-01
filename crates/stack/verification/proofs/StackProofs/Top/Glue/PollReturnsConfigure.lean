@@ -167,7 +167,7 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
       m.base.linkClock.Stage (unlimitedStack before.ifaceState.stack).link target m.linkLog m.linkEvents := by
     rcases reached.lower.lower with ⟨stage, early, _, _⟩ | ⟨rel, _, _⟩
     · exact ⟨_, by rw [whole.2] at early; exact early, stage⟩
-    · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel rel⟩
+    · exact ⟨_, reached.lower.ready.any_limit.linkClock, m.base.linkClock.of_rel rel⟩
   rw [m.base.linkClock_stage] at stage
   generalize m.base.linkCfg = cfg, m.base.mtu = mtu, m.base.medium = medium at stage
   cases medium with

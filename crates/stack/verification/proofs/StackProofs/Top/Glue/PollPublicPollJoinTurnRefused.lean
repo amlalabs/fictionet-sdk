@@ -25,7 +25,7 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
     (clock : IpEgressClockReadyAt before.ifaceState.stack.last_now before.ifaceState.stack.ip) (control : Control)
     {rq : IpSend U32 fictionet_interface_datagrams.Leading} {why}
     (headed : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) before.ifaceState.stack.ip rq = ok (.Never why))
-    (home : tx.Stack.turns_back p.link.mem p.ip.mem before.ifaceState.stack rq.destination = ok true) :
+    (home : tx.Stack.turns_back p.link.mem p.ip.mem (unlimitedStack before.ifaceState.stack) rq.destination = ok true) :
     Unlessoned ipLessonCall ipLessonAnswer
         (ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m before.ifaceState.stack.last_now)
           (PublicIpPassed m before.ifaceState.stack.last_now fun _ => True))
@@ -39,7 +39,8 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
       (m.ipLog ++ [.inHost before.ifaceState.stack.last_now.val ev taken]) := .call (time ▸ at_inHost) (time ▸ onTime)
   refine ⟨⟨[.above (.request rq), .up (.never why)], ⟨[], _, link_start at_ ready,
     ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, record⟩, .snoc .refl (by simp)⟩, ?_⟩, timed,
-      fun was => was.still at_.ip_at timed (fun _ _ _ => ⟨at_.takes_inside home, fun _ here => ?_⟩) (by simp), trivial⟩, clock⟩,
+      fun was => was.still at_.ip_at timed (fun _ _ _ => ⟨at_.takes_inside ((turns_back_at_any_limit ..).symm.trans home),
+        fun _ here => ?_⟩) (by simp), trivial⟩, clock⟩,
     ⟨rfl, rfl, rfl, List.nil_subset _⟩, rfl, rfl, rfl, rfl, rfl, .inl rfl, by simp⟩, rfl⟩, most⟩
   · rw [ipOffTurn_append]; exact List.append_nil _
   · cases List.mem_singleton.mp here; exact .inl rfl

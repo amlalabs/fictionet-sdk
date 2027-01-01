@@ -27,7 +27,7 @@ private theorem stateInv_limit {c : _root_.Link.Calls.Config} {s : lm.State} {q 
 
 private theorem written (ran : Link.set_receive_limit lm.mem s limit = ok s') :
     { s with receive_limit := limit } = s' :=
-  Library.ok_inj ((LinkLayerTop.set_receive_limit_eq lm.mem s limit).symm.trans ran)
+  Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem s limit).symm.trans ran)
 
 /-- Ethernet with IPv6. -/
 theorem LinkConfigRel.set_receive_limit_step (rel : LinkConfigRel c₀ s l h)
@@ -65,7 +65,7 @@ theorem LinkClockRel.set_receive_limit_step (rel : LinkClockRel c₀ s clock l h
 theorem DisabledV6EthClockRel.set_receive_limit_step (rel : DisabledV6EthClockRel c₀ s clock l h)
     (ran : Link.set_receive_limit lm.mem s limit = ok s') : DisabledV6EthClockRel c₀ s' clock l h := by
   obtain rfl := written ran
-  exact ⟨rel.clock_le, rel.at_target.set_receive_limit_step (LinkLayerTop.set_receive_limit_eq lm.mem _ limit)⟩
+  exact ⟨rel.clock_le, rel.at_target.set_receive_limit_step (LinkEffect.set_receive_limit_eq lm.mem _ limit)⟩
 
 #print axioms LinkConfigRel.set_receive_limit_step
 #print axioms DisabledV6EthConfigRel.set_receive_limit_step

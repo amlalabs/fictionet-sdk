@@ -67,7 +67,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
       exact ColdWildcardLowerAt.advance_time
         (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })
-        at_.lower.lower ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩ advanced
+        at_.lower.lower at_.lower.ready.any_limit advanced
     · rw [stack]; exact ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩
     · rw [stack]; exact at_.lower.anyIpCopied
     · rw [stack]; exact at_.lower.sizesCopied

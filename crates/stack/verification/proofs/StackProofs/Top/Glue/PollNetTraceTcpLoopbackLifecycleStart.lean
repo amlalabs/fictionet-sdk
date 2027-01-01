@@ -174,7 +174,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
       cookieKey := none, tcpFresh := tcp0, tcpHost := tcp0, tcpEntries := entries
       udpCfg := loopbackUdpConfig, udpHost := loopbackUdpHostCfg udpKey, udpArenas := loopbackUdpArenas
       udp := udp0, udpEntries := loopbackUdpEntriesTwo
-      ifaceNew, limited := interface_set_receive_limit _ _, tcpNew
+      ifaceNew, limited := interface_set_receive_limit_kept _, tcpNew
       installed := rfl, udpNew, socketsNew := made }
     started := ⟨rfl, rfl, rfl, rfl, rfl, rfl, sized, rooms⟩
     setIpAddrs := set_ip_addrs_first setIpAddrs (whole ▸ fresh :) marked ⟨_, _, ?_,

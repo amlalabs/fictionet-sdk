@@ -44,7 +44,7 @@ theorem LowerAt.reoffer_waiting_reply {p : PublicProfile} {m n : PublicModel p} 
   · exact .inl (reoffer wait nofun)
   · obtain ⟨next, stays⟩ := later wait
     exact .inr ⟨hd, next, reoffer ready nofun, medium.trans ethernet, (family _).trans supported, stays,
-      (turns_back_kept before.ip after.ip oldTime newTime clock hops medium _).trans away⟩
+      (turns_back_kept (a := a) (b := b) before.ip after.ip oldTime newTime clock hops medium _).trans away⟩
 
 /-- The answer the stack finds for a waiting reply: it waits in IP, or it has a frame that waits in Link. -/
 theorem ReplyWaitsBelow.found {im : IpMemory} {s : stackOn! lm im} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}

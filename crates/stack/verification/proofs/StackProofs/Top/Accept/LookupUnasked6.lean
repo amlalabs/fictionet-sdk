@@ -72,7 +72,7 @@ private theorem unasked (stood : Stood o s n state m g r) (rest : LowerAtRest st
     obtain ⟨_, body⟩ := stage.1
     have rel : LinkConfigRel _ _ _ _ := ⟨_, body.at_target⟩
     exact ⟨plain rel.solicits_plain, reached.linkNow stood.with_.holds stood.starts stood.with_.records (P := Unasked t)
-      (rel.unasked6 (due_past stood rest)) fun _ _ => id⟩
+      (rel.unasked6 (by simpa only [unlimitedStack, LinkLayerTop.limited_due] using due_past stood rest)) fun _ _ => id⟩
   · rw [configuredLinkStage_disabledV6 ipv6] at stage
     have rel := stage.1.at_target
     obtain ⟨cs, runs, -, -, none_, -⟩ := rel.reads

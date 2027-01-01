@@ -1,5 +1,5 @@
 import LayerRfc.Seen
-import LinkLayer.Effect.ReceiveLimit.Arrive
+import LinkLayer.Effect.ReceiveLimit.Discovery
 import LinkLayer.Effect.ReceiveLimit.EgressDeferred
 import LinkLayer.Effect.ReceiveLimit.EgressEmit
 import LinkLayer.Effect.ReceiveLimit.EgressHeader

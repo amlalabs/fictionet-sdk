@@ -267,7 +267,8 @@ private theorem PublicTurnState.udp_step_unasked {s after : p.State} {went : ifa
   obtain ⟨_, heard⟩ := udp_step_sockets step
   obtain ⟨_, at_, turn⟩ := here
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-    laws.udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) step _ at_ turn.synced turn.ready
+    laws.udpStep (turn.medium.trans (congrArg _ turn.ready.medium.symm))
+      step _ at_ turn.synced turn.ready
   obtain ⟨own, same, hears⟩ := native.hears rfl
   refine ⟨⟨udp_step_keeps_clock step, heard.tcp_clock.1, heard.tcp_clock.2, fun idle =>
     hears.tcp_idle p.storage.tcpLayer (by rw [same]; exact idle)⟩, fun {t} by_ rests => ?_⟩

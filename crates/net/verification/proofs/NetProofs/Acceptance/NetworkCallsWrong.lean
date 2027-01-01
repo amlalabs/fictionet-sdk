@@ -301,11 +301,12 @@ theorem deaf_refuted : ¬ NetworkCallsMeet deaf := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  have kept (limit : Usize) : iface0.stack.link.receive_limit = limit := by
+  let reads (n : NetOf Lo) := fictionet_layer_link.Link.impl.receive_limit Lo.link.mem n.iface.core.stack.link
+  have kept (limit : Usize) : reads n = ok limit := by
     obtain ⟨_, ran, told⟩ := Library.bind_ok_inv (meets.2.2.1.setReceiveLimit Lo n limit).symm
     cases Library.ok_inj (ran.symm.trans (interface_set_receive_limit iface0 limit))
-    exact (congrArg (fun n : NetOf Lo => n.iface.core.stack.link.receive_limit) (Library.ok_inj told)).symm
-  cases (kept 1#usize).symm.trans (kept 2#usize)
+    exact (congrArg reads (Library.ok_inj told)).symm.trans (LinkLayerTop.limited_receive_limit ..)
+  cases Library.ok_inj ((kept 1#usize).symm.trans (kept 2#usize))
 
 theorem anyGroup_refuted : ¬ NetworkCallsMeet anyGroup := by
   intro meets

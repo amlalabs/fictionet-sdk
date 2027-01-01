@@ -8,7 +8,7 @@ import LinkLayer.Step.Driven.Broadcasts.DisabledV6
 import LinkLayer.Step.Driven.Own
 import LinkLayer.Top.Driven.Plan
 import LinkLayer.Top.Driven.PullsEnd
-import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Effect.ReceiveLimitRead
 
 /-! # The link as the fused stack drives it
 
@@ -114,7 +114,7 @@ theorem link_driven_meets_rfc
   | Ip =>
     refine ⟨fun bc => Unlimited (LinkLayerBareIp.BareIpRel (withBroadcasts cfg bc)),
       ⟨LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ _ start,
-        LinkLayerTop.new_receive_limit start⟩,
+        LinkEffect.new_receive_limit start⟩,
       fun bc => meets_unlimited (LinkLayerBareIp.bare_ip_meets_rfc _),
       fun bc _ _ _ now rel => let ⟨es, after, rest⟩ := advance_keeps_bare now rel.1; ⟨es, ⟨after, rel.2⟩, rest⟩,
       fun bc _ _ _ _ bs rel calls unused run =>
@@ -174,7 +174,7 @@ theorem link_driven_meets_rfc
           hfresh₀⟩, quiet_of_no_deferral (by rw [hq0_eq]; rfl),
           nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
           quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
-          LinkLayerTop.new_receive_limit start⟩,
+          LinkEffect.new_receive_limit start⟩,
         fun bc => meets_unlimited (link_meets_rfc_inner _ (LinkLayerNdBridge.topDeps _)),
         fun bc _ _ _ now rel => let ⟨es, after, rest⟩ := advance_keeps_top now rel.1; ⟨es, ⟨after, rel.2⟩, rest⟩,
         fun bc _ _ _ _ bs rel calls unused run =>
@@ -189,7 +189,7 @@ theorem link_driven_meets_rfc
     · refine ⟨fun bc => Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel (withBroadcasts cfg bc)),
         ⟨LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
           hrouters_eq deviceMtu s₀ start (by omega),
-          LinkLayerTop.new_receive_limit start⟩,
+          LinkEffect.new_receive_limit start⟩,
         fun bc => meets_unlimited (LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (LinkLayerNdBridge.topDeps _)),
         fun bc _ _ _ now rel => let ⟨es, after, rest⟩ := advance_keeps_disabled_v6 now rel.1; ⟨es, ⟨after, rel.2⟩, rest⟩,
         fun bc _ _ _ _ bs rel calls unused run =>

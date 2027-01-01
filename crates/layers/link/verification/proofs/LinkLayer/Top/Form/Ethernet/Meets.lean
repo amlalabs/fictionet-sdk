@@ -3,7 +3,7 @@ import LinkLayer.Top.Form.Ethernet.Header
 import LinkLayer.Top.Form.Ethernet.Prepare
 import LinkLayer.Top.Form.LogsOwn
 import TcpProtoSpec.Decide
-import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Effect.ReceiveLimitRead
 
 /-! # Ethernet with IPv6 meets the link's form
 
@@ -352,7 +352,7 @@ theorem linkConfigRel_start_of_new
       s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val).station.deviceMtu = deviceMtu.val := rfl
   rw [← hcfg_eq]
   exact ⟨hmtu_eq, ⟨by simpa using LinkConfigRel.of_topRel htop₀ fun _ => nofun,
-      LinkLayerTop.new_receive_limit start⟩,
+      LinkEffect.new_receive_limit start⟩,
     linkConfigRel_meets_rfc_for_bundle deviceMtu hmtu_eq⟩
 
 /-- `Link.resolving_v6` preserves `LinkConfigRel c₀` and appends the optional resolution token. -/

@@ -324,7 +324,7 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
   obtain ⟨_, _, _, crossed⟩ := lower_step_crossed reached run
   have prepared {mid plan link ip} (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan link ip) :
       LookupsKept i.stack.link mid.link := by
-    refine LookupsKept.trans (.step (.kept rfl)) (b := (unlimitedStack i.stack).link) ?_
+    refine (LookupsKept.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ i.stack.link core.num.Usize.MAX)).trans ?_
     cases ran with
     | idle link | link link => exact .prepare link
     | ip link _ resolved => exact (LookupsKept.prepare link).trans (.header resolved)
@@ -333,7 +333,8 @@ theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack 
       have headed := (LookupsKept.prepare link).trans (.header later)
       exact (wanted.elim (fun wanted => headed.trans (.want (want_of_want_retry _ wanted))) (·.1 ▸ headed)).trans
         (.prepare again)
-  refine LookupsKept.trans (b := (unlimitedStack stack).link) ?_ (.step (.kept rfl))
+  refine LookupsKept.trans (b := (unlimitedStack stack).link) ?_
+    (.set_receive_limit (LinkLayerTop.set_receive_limit_back _ _ (LinkLayerTop.receive_limit_eq p.link.mem stack.link)))
   cases crossed with
   | nothing ran | full ran => exact prepared ran
   | link ran _ _ _ emitted => exact (prepared ran).trans (.emit emitted)

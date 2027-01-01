@@ -147,7 +147,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     have limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
       rcases over.link with ⟨_, same_⟩ | ⟨_, same_⟩
       · rw [same_]
-      · rw [same_]; rfl
+      · exact LinkLayerTop.advance_keeps_receive_limit same_
     exact (PublicJoinedOver.ran (after := after) (shown := [.overLimit frame]) (H := [])
       (device := fun events => events = [.received frame]) at_ rested PublicLinkSince.remains (·.2)
           (at_.deliver_frame_facts run limit rested.synced)

@@ -225,18 +225,15 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have configured : m.base.link.Rel₁ u.ifaceState.stack.link m.linkLog m.linkEvents := ready.lower.link
   rw [m.base.linkRel] at configured
   have media : u.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet := by
-    change before.ifaceState.stack.link.medium = _
-    rw [medium]
+    rw [show u.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium from LinkLayerTop.limited_medium .., medium]
     cases before.ifaceState.stack.link.medium <;> rfl
   have ipMtu := ready.lower.ip.egressMtu
   have own (bare : isIp = true) : StackDriven.Own
       (⟨u.ifaceState.stack, ⟨u.sockets.tcp.host, u.sockets.udp.udp⟩⟩ :
         StackDriven.State p.link p.ip p.TM p.B p.G p.C p.O p.UM p.U p.P p.Rows p.Addr) := by
     have isBare : u.ifaceState.stack.link.medium = .Ip := by rw [media, bare]; rfl
-    refine ⟨at_.lower.ready.linkDue, ?_, fun _ => ?_, at_.lower.ready.ipClock⟩
-    · change before.ifaceState.stack.link.now.val ≤ _
-      rw [callTime_eq_val_of_lt_max cap]
-      exact at_.lower.ready.linkClock
+    have own_ : LowerStackReady u.ifaceState.stack := at_.lower.ready.any_limit
+    refine ⟨own_.linkDue, own_.linkClock.trans_eq (callTime_eq_val_of_lt_max cap).symm, fun _ => ?_, own_.ipClock⟩
     · have baseBare := (configuredLinkRelForMedium_media configured).1.symm.trans isBare
       rw [baseBare] at configured
       obtain ⟨_, device, nd⟩ := BareIpConfigRel.configured_link_mtus linkMtu configured.1
@@ -278,11 +275,13 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive
       ⟨upperLive, fromBelow_nil⟩ retried.still
     exact finish (control := { control with transportPending := .Nothing }) []
-      (none_passed ⟨rfl, rfl⟩ (PublicIpStepped.went at_ settled (network_unwritten below) goes) above.1 linked cameNone downNone
+      (none_passed ⟨rfl, rfl⟩ (PublicIpStepped.went at_ settled (network_unwritten below) fun rq asked =>
+        (turns_back_at_any_limit ..).symm.trans (goes rq asked)) above.1 linked cameNone downNone
           units
         ⟨arrivedNone, upNone, List.countP_le_length.trans one, fun _ here =>
         let ⟨rq, _, there, header⟩ := named _ here
-        ⟨rq, there, at_.network_most rfl rfl rfl header⟩⟩ answered) (unsent_trace order nofun).1
+        ⟨rq, there, at_.network_most rfl (funext fun _ => LinkLayerTop.supports_family_any_limit ..)
+          (funext fun _ => LinkLayerTop.mtu_for_any_limit ..) header⟩⟩ answered) (unsent_trace order nofun).1
       (unsent_trace order nofun).2 (by simp) (by simp) nofun (unsentUnits nofun)
       (still nofun) fun _ _ _ _ no => nomatch no
   | Full =>
@@ -424,7 +423,9 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     cases (Library.ok_pair_inj (header'.symm.trans header)).1
     have size : body.length = unit.len.val := bodyLen.trans ((emitLength roomLen wrote).trans roomLen)
     have native := fun made listed => turn_unit_native medium step (all []) (one ▸ order) (made := made) listed asks ipHeader
-      (frontLen.trans (long.trans (by rw [kind]; rfl))) size behind
+      (frontLen.trans (long.trans (by
+        rw [kind]; exact congrArg (fun medium => linkRoom (isIpMediumBool medium) + head.len.val)
+          (LinkLayerTop.limited_medium ..)))) size behind
       (by rw [publicWriteOf_operation, same]; exact whole)
     obtain ⟨_, listed⟩ : ∃ made, turnStepCalls p turn isIp now before = ok made := by
       cases turn with

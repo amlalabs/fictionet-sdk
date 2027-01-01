@@ -60,7 +60,9 @@ theorem CallRan.source_assigned (c : CallRan o s n call m next seen entries call
     obtain ⟨cidr, asked, -⟩ := List.mem_map.mp asked
     obtain ⟨row, given, -⟩ := List.mem_map.mp
       ((c.there.lower.held.shown.1.addrs6 cidr.address).mpr (List.mem_map_of_mem asked))
-    obtain ⟨own, here, -⟩ := List.mem_map.mp (reads.own6 ▸ List.mem_map_of_mem given)
+    have own6 := reads.own6
+    simp only [givenOwn, LinkLayerTop.limited_nd] at own6
+    obtain ⟨own, here, -⟩ := List.mem_map.mp (own6 ▸ List.mem_map_of_mem given)
     have assigned := reads.all_assigned6 own here
     exact ⟨cs, ran, ⟨_, assigned⟩, held.1.ipv6_on_of_assigned ran assigned⟩
 

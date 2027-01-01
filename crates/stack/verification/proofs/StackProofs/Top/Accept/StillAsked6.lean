@@ -1,3 +1,4 @@
+import LinkLayer.Top.WaitsAnyLimit
 import LinkLayer.Top.OpenLookup
 import LinkLayer.Top.WaitsOnRecord6
 import StackProofs.Top.Accept.AtRestLower
@@ -37,10 +38,13 @@ theorem still_asked6 (stood : Stood o s n state m g r) (rest : LowerAtRest state
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   case neg =>
     rw [configuredLinkStage_disabledV6 ipv6] at stage
-    exact .inl stage.1.none_assigned6
+    exact .inl (NoneAssigned6.any_limit.mp stage.1.none_assigned6)
   rw [configuredLinkStage_ethernet ipv6] at stage
   have asks := (LookupsKept.set_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX)).asks6 asks
-  refine (stage.1.wait_recorded6 (early.trans rest.clock) due told reached.lower.ready.linkClock asks).imp_right fun waits => ?_
+  refine (stage.1.wait_recorded6 (early.trans rest.clock)
+    (due.trans_eq (congrArg (·.val) (LinkLayerTop.limited_due ..).symm))
+    ((congrArg (·.val) (LinkLayerTop.limited_owed_up_len ..)).trans told) reached.lower.unlimited_ready.linkClock asks).imp
+    NoneAssigned6.any_limit.mp fun waits => ?_
   rw [unlimited_places] at waits
   obtain ⟨q, runs, waits⟩ := reached.linkNow stood.with_.holds stood.starts stood.with_.records
     (P := (WaitRecorded6 (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours6 ·.nd (ip6Of hop) t.val)) waits fun _ _ => id

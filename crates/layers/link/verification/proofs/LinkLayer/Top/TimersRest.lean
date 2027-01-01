@@ -5,6 +5,7 @@ import LinkLayer.Top.Ahead
 import LinkLayer.Top.Deps.Wrap
 import LinkLayer.Top.Form.Ethernet.Meets
 import LinkLayer.Top.Form.Late
+import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.StationKept
 
 /-! # No timer of the link is due after a `prepare` that had nothing to send
@@ -32,9 +33,10 @@ def TimersRest (s : lm.State) (t : U64) : Prop :=
     t.val ≤ s.now.val ∧ LinkLayerNdCore.RowsQuiet s ∧ ∃ c q, StateInv c s q
 
 /-- It does not read the receive limit. -/
-theorem TimersRest.any_limit {limit : Usize} (rests : TimersRest { s with receive_limit := limit } t) :
-    TimersRest s t :=
-  rests.imp id (.imp id fun ⟨here, rows, c, q, inv⟩ => ⟨here, rows.unread rfl, c, q, { inv with notice_places := inv.notice_places.same rfl rfl }⟩)
+theorem TimersRest.any_limit {limit : Usize} : TimersRest (LinkLayerTop.limited limit s) t ↔ TimersRest s t := by
+  rw [LinkLayerTop.limited]
+  constructor <;> refine fun rests => rests.imp id (.imp id fun ⟨here, rows, c, q, inv⟩ =>
+    ⟨here, rows.unread rfl, c, q, { inv with notice_places := inv.notice_places.same rfl rfl }⟩)
 
 theorem LinkConfigRel.rests_of_prepare (rel : LinkConfigRel c₀ s l h) (run : lm.layer.prepare s t = ok (none, s'))
     (never : s'.deferred = .Never) (early : t.val < U64.max) : TimersRest s' t := by

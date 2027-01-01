@@ -22,8 +22,8 @@ theorem copied_unlimited {before after : stackOn! lm im} (run : Stack.copied lm.
     unfold Stack.copied
     simp only [Std.bind_assoc, bind_tc_eq]
     refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun ⟨v4, v6⟩ _ => ?_
-    iterate 4 refine Library.bind_congr_of_ok fun _ _ => ?_
-    simp only [Std.bind_ok]
+    iterate 3 refine Library.bind_congr_of_ok fun _ _ => ?_
+    simp only [Std.bind_ok, LinkLayerTop.ipv6_disabled_any_limit]
   refine ⟨by rw [same, run]; exact Std.bind_ok _ _, ?_⟩
   rw [(copied_preserves_layers run).1]
 

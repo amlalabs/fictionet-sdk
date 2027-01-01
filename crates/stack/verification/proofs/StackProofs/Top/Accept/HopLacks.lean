@@ -56,7 +56,7 @@ theorem CallRan.unresolved_begun (c : CallRan codeOffsets s n call m next seen e
   obtain ⟨_, -, runs, recorded⟩ := reached.record_hop6 reads
   have marked := marked_of_own6 reached runs ((recorded source).1.trans holds)
   rw [follows.base, follows.ipLog] at runs
-  obtain ⟨_, given, -, assigned⟩ := (c.stood.assigned ethernet).carried c.stood.with_.reached reached follows ethernet
+  obtain ⟨own, given, -, assigned⟩ := (c.stood.assigned ethernet).carried c.stood.with_.reached reached follows ethernet
     (List.append_nil _).symm runs marked fun e here => c.spares sending _ e (by
       rw [at_.parts, ← List.append_assoc, PublicObservation.linkSteps_append]
       exact List.mem_append_left _ here)
@@ -69,7 +69,9 @@ theorem CallRan.unresolved_begun (c : CallRan codeOffsets s n call m next seen e
     · exact sets_no_anycast_of_shown c.low e (by
         rw [at_.parts, ← List.append_assoc, PublicObservation.linkSteps_append]
         exact List.mem_append_left _ added)
-  exact (related.ethernet (follows.base ▸ ethernet)).assigned_asks given assigned
+  have asks := (related.ethernet (follows.base ▸ ethernet)).assigned_asks (own := own)
+  simp only [givenOwn, LinkLayerTop.limited_nd] at asks
+  exact asks given assigned
     (own_unicast_of_reached reached (follows.base ▸ ethernet) noAny _ given (by simp [assigned]))
 
 end StackAccept

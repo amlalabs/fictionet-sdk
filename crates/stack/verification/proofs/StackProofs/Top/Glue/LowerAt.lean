@@ -34,6 +34,10 @@ theorem LowerAt.medium {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : s.link.m
   rw [m.base.linkRel] at link
   exact (configuredLinkRelForMedium_media link).1
 
+theorem PublicTurnReady.medium {before : p.State} (ready : PublicTurnReady p before m) :
+    before.ifaceState.stack.link.medium = m.base.medium :=
+  (LinkLayerTop.limited_medium ..).symm.trans ready.lowerAt.medium
+
 /-- A packet for the host itself that waits would wait for the link too. -/
 theorem LowerAt.header_of_inside {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))
     {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}

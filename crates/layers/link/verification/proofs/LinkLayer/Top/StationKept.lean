@@ -116,7 +116,7 @@ theorem set_ipv4_broadcasts {addresses} (ran : Link.set_ipv4_broadcasts lm.mem a
   exact ⟨settings, by rw [clock]⟩
 
 theorem set_receive_limit {limit} (ran : Link.set_receive_limit lm.mem a limit = ok b) : StationLater a b := by
-  cases Library.ok_inj ((set_receive_limit_eq lm.mem a limit).symm.trans ran)
+  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem a limit).symm.trans ran)
   exact .refl a
 
 theorem learn {address mac insert heard merged}

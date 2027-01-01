@@ -2,7 +2,7 @@ import LinkLayer.Top.Calm
 import LinkLayer.Top.PlacesKept
 import StackProofs.Top.Glue.PollLowerCrossed
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
-import LinkLayer.Effect.ReceiveLimit.EgressPull
+import LinkLayer.Top.PullAnyLimit
 
 /-! # After a pull of a poll no address waits to be reported
 
@@ -14,7 +14,6 @@ that says of the addresses (`link_rests_sends`, `link_calm_sends`). -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open LinkLayerState LinkLayerTop LinkEffect
-open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
 
 set_option autoImplicit false
 
@@ -55,24 +54,25 @@ private theorem PublicReached.link_pull_rests (reached : PublicReached p state m
     (run : p.link.takes.pull state.ifaceState.stack.link state.ifaceState.stack.last_now = ok (answer, link)) :
     PlacesRest state.ifaceState.stack.last_now link := by
   obtain ⟨clock, ⟨behind, early⟩, held⟩ := reached.link_log_held
-  have ready := reached.lower.called.ready.1
+  have ready := (reached.lower.called.set_receive_limit
+    (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX)).ready.1
   have half := stack_time_half reached.lower.maxTime
-  replace run := (unboundedReceive_pull run).1
-  suffices rests : PlacesRest state.ifaceState.stack.last_now (unboundedReceive link) from rests.any_limit (limit := link.receive_limit)
-  have untested (none_ : ∀ i < state.ifaceState.stack.link.nd.own_len.val, ∀ own,
-      state.ifaceState.stack.link.nd.own.val[i]? = some own → own.state = .Assigned)
-      (empty : ∀ row ∈ state.ifaceState.stack.link.nd.cache.val, row.address = 0#u128) :=
-    ((PlacesKept.refl (.of_empty (a := unboundedReceive state.ifaceState.stack.link)
-      (.of_untested ready.unread none_) empty)).pull run).toPlacesRest
+  obtain ⟨_, run, left⟩ := pull_any_receive_limit (LinkLayerTop.set_receive_limit_eq _ _ core.num.Usize.MAX) run
+  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq ..).symm.trans left)
+  refine (PlacesRest.any_limit (limit := core.num.Usize.MAX)).mp ?_
+  have untested (none_ : ∀ i < (unlimitedStack state.ifaceState.stack).link.nd.own_len.val, ∀ own,
+      (unlimitedStack state.ifaceState.stack).link.nd.own.val[i]? = some own → own.state = .Assigned)
+      (empty : ∀ row ∈ (unlimitedStack state.ifaceState.stack).link.nd.cache.val, row.address = 0#u128) :=
+    ((PlacesKept.refl (.of_empty (.of_untested ready none_) empty)).pull run).toPlacesRest
   cases medium : m.base.medium <;> simp only [medium, configuredLinkLogRelForMedium] at held
   case Ip =>
     obtain ⟨⟨_, body⟩, -⟩ := held
     exact untested (fun i inside own read => (body.inv.own_assigned i inside own read).assigned) body.inv.cache_empty
   case Ethernet =>
     split at held <;> obtain ⟨⟨_, body⟩, -⟩ := held
-    · exact .of_pull (a := unboundedReceive state.ifaceState.stack.link) ready.unread body.inv behind (by omega) run
-    · have none_ : state.ifaceState.stack.link.nd.own_len = 0#usize := body.inv.nd_empty.own_len_zero
-      exact untested (fun i inside => absurd inside (by simp [none_])) body.inv.nd_empty.cache_empty
+    · exact .of_pull ready body.inv ((congrArg (·.val) (LinkReceiveLimit.limited_now ..)).trans_le behind) (by omega) run
+    · have none_ : (unlimitedStack state.ifaceState.stack).link.nd.own_len = 0#usize := body.inv.nd_empty.own_len_zero
+      exact untested (fun i inside => absurd inside (by rw [none_]; exact Nat.not_lt_zero i)) body.inv.nd_empty.cache_empty
 
 /-- The last pull of a pull phase hands nothing up. What pulls at the clock of the stack keep holds before it. -/
 private theorem PublicReached.pull_phase_last (reached : PublicReached p state m) {quiet : Bool} {next : p.Iface} {set : p.Sockets}

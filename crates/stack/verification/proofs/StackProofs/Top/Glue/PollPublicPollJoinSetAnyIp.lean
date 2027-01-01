@@ -68,14 +68,14 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   · simp only [PublicModel.configured, List.append_nil]
     rcases at_.lower with staged | aligned
     · refine .inl ⟨?_, ?_, next, ?_⟩
-      · change m.base.linkClock.Stage { out.link with receive_limit := _ } _ _ _
+      · change m.base.linkClock.Stage (LinkLayerTop.limited _ out.link) _ _ _
         rw [link]; exact staged.link
       · change _ ≤ (Machines.callNow out.last_now).val
         rw [clock]; exact staged.targetTime
       · change out.ip.host.now.val ≤ Machines.callTime out.last_now
         rw [now, clock]; exact staged.clock
     · refine .inr ⟨?_, next, ?_⟩
-      · change m.base.link.Rel₁ { out.link with receive_limit := _ } _ _
+      · change m.base.link.Rel₁ (LinkLayerTop.limited _ out.link) _ _
         rw [link]; exact aligned.link
       · change out.ip.host.now.val ≤ Machines.callTime out.last_now
         rw [now, clock]; exact aligned.clock

@@ -28,13 +28,14 @@ private theorem lower_full_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev
   obtain ⟨⟨answer, after, prepared, left⟩, never, clock, early⟩ := here.lower_unsent_link laws run nofun
   obtain ⟨rfl, idle⟩ | ⟨⟨rfl, _⟩, _, _, header⟩ := left
   · obtain ⟨_, rfl⟩ := Option.ne_none_iff_exists'.mp (idle.not.mpr nofun)
-    obtain ⟨_, _, _, _, _, run, kind⟩ := prepared
+    obtain ⟨_, _, _, _, run, kind⟩ := prepared
     have late := LinkLayerTop.prepare_now_ge run
-    refine .inr ⟨FrameOffered.any_limit (kind.elim (·.offered_of_prepare run)
-      (·.elim (·.1.offered_of_prepare run) (·.1.offered_of_prepare run))), UScalar.eq_of_val_eq (le_antisymm clock ?_)⟩
+    refine .inr ⟨FrameOffered.any_limit.mp (kind.elim (·.offered_of_prepare run)
+      (·.elim (·.1.offered_of_prepare run) (·.1.offered_of_prepare run))),
+      (LinkReceiveLimit.limited_now ..).symm.trans (UScalar.eq_of_val_eq (le_antisymm clock ?_))⟩
     exact (Nat.le_min.mpr ⟨le_rfl, by omega⟩).trans late
   · have same : after.deferred = .Never := (congrArg (·.deferred) (LinkEffect.header_frame p.link.mem header)).symm.trans never
-    exact .inl ((prepared.rests same early).header header).any_limit
+    exact .inl (TimersRest.any_limit.mp ((prepared.rests same early).header header))
 
 /-- **Where any egress loop ends**, no timer of Link is due, or a step of the loop answered Full and the frame the device
 did not take was Link's own. -/

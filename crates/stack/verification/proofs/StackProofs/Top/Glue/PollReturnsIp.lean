@@ -109,7 +109,7 @@ theorem PublicReached.turnsBack_returns (reached : PublicReached p before m) (re
     ∃ home, tx.Stack.turns_back_at p.link.mem p.ip.mem before.ifaceState.stack remote now = ok home :=
   have ⟨_, _, _, _, _, _, at_⟩ := reached.lower.lower.ip
   have ⟨home, run, _⟩ := turns_back_at_kept at_.routedAt remote now
-  ⟨home, run⟩
+  ⟨home, (turns_back_at_any_limit ..).symm.trans run⟩
 
 theorem PublicReached.udpMaxSizes_returns (reached : PublicReached p before m) (source remote : addresses.Address)
     (tos : U8) : (PublicAsk.udpMaxSizes source remote tos : PublicAsk p).Returns before :=

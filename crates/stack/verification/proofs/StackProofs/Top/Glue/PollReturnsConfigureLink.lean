@@ -196,22 +196,27 @@ theorem LinkRequestsRun.install6 (runs : LinkRequestsRun now Takes) (asked : Arr
 The configuration does not read it, so the laws of a Link without one are those of this Link. -/
 
 private theorem ConfigureLinkCall.at_any_limit (now : U64) (call : ConfigureLinkCall) {link : lm.State}
-    (ran : ∃ next, call.run now { link with receive_limit := core.num.Usize.MAX } = ok next ∧ Takes next) :
-    ∃ next, call.run now link = ok next ∧ Takes { next with receive_limit := core.num.Usize.MAX } := by
+    (ran : ∃ next, call.run now (LinkLayerTop.limited core.num.Usize.MAX link) = ok next ∧ Takes next) :
+    ∃ next, call.run now link = ok next ∧ Takes (LinkLayerTop.limited core.num.Usize.MAX next) := by
   obtain ⟨next, run, after⟩ := ran
-  have kept : next.receive_limit = core.num.Usize.MAX := (unbounded run).2
+  have kept : next.receive_limit = core.num.Usize.MAX := (unbounded run).2.trans
+    (Library.ok_inj (LinkLayerTop.limited_receive_limit _ _ lm.mem))
   have back := any_limit link.receive_limit run
-  exact ⟨_, back, by rw [← kept]; exact after⟩
+  rw [LinkLayerTop.limited_limited, LinkLayerTop.limited_same (LinkLayerTop.receive_limit_eq lm.mem link)] at back
+  refine ⟨_, back, ?_⟩
+  rw [LinkLayerTop.limited_limited,
+    LinkLayerTop.limited_same ((LinkLayerTop.receive_limit_eq lm.mem next).trans (congrArg ok kept))]
+  exact after
 
 theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
-    LinkRequestsRun (lm := lm) now fun link => Takes { link with receive_limit := core.num.Usize.MAX } where
+    LinkRequestsRun (lm := lm) now fun link => Takes (LinkLayerTop.limited core.num.Usize.MAX link) where
   address4 request takes := ConfigureLinkCall.at_any_limit now (.address4 request) (runs.address4 request takes)
   broadcasts addresses takes := ConfigureLinkCall.at_any_limit now (.broadcasts addresses) (runs.broadcasts addresses takes)
   request request takes := ConfigureLinkCall.at_any_limit now (.request request) (runs.request request takes)
-  rows4 {link} takes := runs.rows4 (link := { link with receive_limit := core.num.Usize.MAX }) takes
+  rows4 takes := by simpa using runs.rows4 takes
   rows6 takes :=
     have fit := runs.rows6 takes
-    ⟨fit.few, fit.once⟩
+    ⟨by simpa using fit.few, by simpa using fit.once⟩
 
 /-! ## The three media -/
 

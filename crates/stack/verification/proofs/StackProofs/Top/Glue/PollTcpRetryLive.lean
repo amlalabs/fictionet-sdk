@@ -1,3 +1,4 @@
+import LinkLayer.Top.Resolving
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
@@ -44,7 +45,7 @@ theorem tcp_defer_eth_operations
       next = lookupWaitState asked .Second := by
   cases StackEffect.Tx.DeferTcpEth.of_run returned with
   | @waits _ _ token marked _ _ asks read recorded synced wrote =>
-    obtain ⟨_, resolving, _⟩ := LinkEffect.resolving_v6_read _ frame
+    obtain ⟨_, resolving, _⟩ := LinkLayerTop.resolving_v6_answers _ frame
     cases Library.ok_inj (read.symm.trans resolving)
     cases Library.ok_inj ((StackEffect.sync_link_due_run _).symm.trans synced)
     exact ⟨_, token, marked, asks, read, recorded, wrote, rfl⟩

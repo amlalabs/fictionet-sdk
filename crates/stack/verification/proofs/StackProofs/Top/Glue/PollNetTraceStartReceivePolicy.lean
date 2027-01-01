@@ -1,4 +1,5 @@
 import LinkLayer.Top.ReceiveLimit
+import StackProofs.Effect.Stack.SetReceiveLimit
 import LinkLayer.Top.NewStart
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Glue.PollEgressState
@@ -23,7 +24,7 @@ theorem initial_iface_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {D :
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
     {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
-    fresh.stack.link.receive_limit = core.num.Usize.MAX ∧ LowerStackReady fresh.stack := by
+    fictionet_layer_link.Link.impl.receive_limit lm.mem fresh.stack.link = ok core.num.Usize.MAX ∧ LowerStackReady fresh.stack := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced,
     _, _, _, _, _, _, _, _, _, ipClock⟩ := initial.readback
   refine ⟨?_, initial.ifaceInvariants.linkDue, ?_, ?_⟩
@@ -83,17 +84,9 @@ theorem new_iface_with_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {pa
       LowerStackReady actual.stack ∧ InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev' := by
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now fresh newIface
   obtain ⟨defaultLimit, ready⟩ := initial_iface_receive_policy facts
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at setLimit
-  simp only [Std.bind_ok] at setLimit
-  obtain rfl := (Library.ok_inj setLimit).symm
-  refine ⟨rfl, ?_, ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩, facts⟩
-  cases fresh with
-  | mk clock context changed turns stack =>
-    cases stack
-    rename_i link ip turn
-    cases link
-    simp only at defaultLimit
-    rw [← defaultLimit]
+  cases Library.ok_inj ((StackEffect.set_receive_limit_eq fresh.stack limit).symm.trans setLimit)
+  refine ⟨Library.ok_inj (LinkLayerTop.limited_receive_limit _ _ lm.mem), ?_, ready.any_limit, facts⟩
+  simp only [withReceiveLimit, LinkLayerTop.limited_limited, LinkLayerTop.limited_same defaultLimit]
 
 #print axioms initial_iface_receive_policy
 #print axioms initial_iface_no_arp_request

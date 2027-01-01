@@ -73,7 +73,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
         arp := at_.lower.arp.frame rfl rfl (congrArg (·.neighbours) link) }
       · rcases at_.lower.lower with staged | aligned
         · refine .inl ⟨?_, ?_, ?_, ?_⟩
-          · change m.base.linkClock.Stage { copied.link with receive_limit := _ } _ _ _
+          · change m.base.linkClock.Stage (LinkLayerTop.limited _ copied.link) _ _ _
             rw [link]; exact staged.link
           · change _ ≤ (Machines.callNow copied.last_now).val
             rw [clock]; exact staged.targetTime
@@ -82,7 +82,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
           · change copied.ip.host.now.val ≤ callTime copied.last_now
             rw [ip, clock]; exact staged.clock
         · refine .inr ⟨?_, ?_, ?_⟩
-          · change m.base.link.Rel₁ { copied.link with receive_limit := _ } _ _
+          · change m.base.link.Rel₁ (LinkLayerTop.limited _ copied.link) _ _
             rw [link]; exact aligned.link
           · change IpNativeUnifiedRel _ _ _ _ _ _ copied.ip _ _
             rw [ip]; exact aligned.ip

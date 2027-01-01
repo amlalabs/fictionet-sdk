@@ -26,6 +26,7 @@ theorem _root_.StackGlue.Poll.PublicReached.link_owes_none (reached : PublicReac
     (empty : state.ifaceState.stack.link.owed_len.val = 0) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
       cs.state.arp.owed = [] ∧ cs.state.nd.owedNa = [] := by
+  have empty := (congrArg (·.val) (LinkLayerTop.limited_owed_len core.num.Usize.MAX _)).trans empty
   obtain ⟨_, -, held⟩ := reached.link_log_held
   generalize m.base.medium = medium at held
   unfold configuredLinkLogRelForMedium at held

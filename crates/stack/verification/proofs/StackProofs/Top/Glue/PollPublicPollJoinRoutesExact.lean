@@ -197,8 +197,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
         (StackStep.keeps_linkCalled (.configure ran.native) at_.called)
       held
       arp := record.keeps_record rfl rfl at_.arp }
-  have ready : LowerStackReady (unlimitedStack before.stack) :=
-    ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
+  have ready : LowerStackReady (unlimitedStack before.stack) := at_.ready.any_limit
   obtain ⟨target0, staged⟩ := at_.lower.staged ready at_.maxTime
   cases accepted with
   | false =>
@@ -221,10 +220,13 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     obtain ⟨gone, added, made⟩ := stages.linkCalls
     obtain ⟨steps, gone4, added4, course, named, made4⟩ := stages.linkCourse made
     obtain ⟨link, stage, logged, arpTable, arpRequests⟩ := link_configured (before := unlimitedStack before.stack)
-      (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
+      (out := unlimitedStack next.stack) staged.link ((LinkLayerTop.limited_medium ..).trans at_.medium) targetLe whole.1
+        course.unbounded.1
     rw [List.map_map] at logged
     change ConfigurationLogged _ _ _ _ (steps.map Prod.fst) link at logged
     rw [named] at logged
+    simp only [ConfigurationLogged, LinkReceiveLimit.limited_broadcasts_capacity] at logged
+    rw [linkCallClock_any_limit] at stage arpTable arpRequests
     obtain ⟨keep4, keep6, ip, -⟩ := ipNativeUnifiedRel_configure_commit staged.ip unbounded
     have commitEq : commitEvents (unlimitedStack before.stack) (unboundedStack next.stack) keep4 keep6 =
         commitEvents before.stack next.stack keep4 keep6 := rfl

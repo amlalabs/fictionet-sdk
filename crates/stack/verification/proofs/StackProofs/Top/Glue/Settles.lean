@@ -42,8 +42,9 @@ private theorem reached_ethernet (reached : PublicLowerReached p i m)
   have early := staged.targetTime
   rw [(callTime_eq_val_of_le_max_instant reached.maxTime).2.1] at early
   have related : LinkRelated m.base (unlimitedStack i.stack).link := ⟨_, _, m.base.linkClock.to_rel staged.link
-    (UScalar.eq_of_val_eq (Nat.le_antisymm (m.base.linkClock.clock_le staged.link) (early.trans now_)))⟩
-  exact related.ethernet (related.medium.symm.trans medium)
+    ((LinkReceiveLimit.limited_now ..).trans (UScalar.eq_of_val_eq (Nat.le_antisymm
+      (by simpa only [LinkReceiveLimit.limited_now] using m.base.linkClock.clock_le staged.link) (early.trans now_))))⟩
+  exact .of_limited (related.ethernet (related.medium.symm.trans ((LinkLayerTop.limited_medium ..).trans medium)))
 
 /-- **Where Link has nothing to do** and owes IP nothing, what follows can be measured. -/
 theorem Settles.start (lower : PublicLowerReached p i m)

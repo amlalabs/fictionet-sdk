@@ -24,7 +24,8 @@ private theorem mtu_told (same : SameMtu m) (reached : PublicReached p state m)
     (empty : state.ifaceState.stack.link.owed_up_len = 0#usize) : MtuTold m.base.linkCfg m.linkLog := by
   obtain ⟨_, -, held⟩ := reached.link_log_held
   have bare := reached.bareIp
-  have none_ : state.ifaceState.stack.link.owed_up_len.val = 0 := congrArg UScalar.val empty
+  have none_ : (unlimitedStack state.ifaceState.stack).link.owed_up_len.val = 0 :=
+    congrArg UScalar.val ((LinkLayerTop.limited_owed_up_len ..).trans empty)
   cases medium : m.base.medium with
   | Ip => exact .of_bare same.bound (by rw [bare, medium])
   | Ethernet =>

@@ -21,7 +21,7 @@ variable {p : PublicProfile} {before next : p.Iface} {m n : PublicModel p}
 theorem PublicLowerReached.linkStage (at_ : PublicLowerReached p before m) :
     ∃ target, target.val ≤ before.stack.last_now.val ∧
       m.base.linkClock.Stage (unlimitedStack before.stack).link target m.linkLog m.linkEvents := by
-  obtain ⟨target, staged⟩ := at_.lower.staged ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩ at_.maxTime
+  obtain ⟨target, staged⟩ := at_.lower.staged at_.ready.any_limit at_.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms at_.maxTime).2] at early
   exact ⟨target, early, staged.link⟩

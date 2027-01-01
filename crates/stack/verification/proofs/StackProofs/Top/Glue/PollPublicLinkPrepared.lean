@@ -1,3 +1,4 @@
+import LinkLayer.Top.SendAnyLimit
 import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.NoneDue
 import StackProofs.Top.Glue.PollNetTraceModel
@@ -10,7 +11,6 @@ answers as a link that stands at the log (`LinkRelated`). On Ethernet Link's inv
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open LinkLayerTop LinkReceiveLimit
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -30,6 +30,12 @@ theorem header {request answer} (related : LinkRelated b link)
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
   exact ⟨_, _, kept⟩
 
+/-- A related link has no limit; a header of the link with one leads to its `limited`. -/
+theorem header_unlimited {request answer} (related : LinkRelated b (limited core.num.Usize.MAX link))
+    (ran : p.link.takes.LayerInst.header link request = ok (answer, next)) :
+    LinkRelated b (limited core.num.Usize.MAX next) :=
+  related.header ((header_any_limit link _ request).trans ((congrArg (Std.bind · _) ran).trans (Std.bind_ok ..)))
+
 theorem want {request} {now : U64} (related : LinkRelated b link)
     (ran : p.link.takes.LayerInst.want link now request = ok next) : LinkRelated b next := by
   obtain ⟨_, _, rel⟩ := related
@@ -44,8 +50,8 @@ theorem prepare {o} {now : U64} (related : LinkRelated b link)
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
   exact ⟨_, _, kept⟩
 
-private theorem whole (limit : link.receive_limit = core.num.Usize.MAX) : unboundedReceive link = link := by
-  unfold unboundedReceive; rw [← limit]
+private theorem whole (limit : link.receive_limit = core.num.Usize.MAX) : limited core.num.Usize.MAX link = link :=
+  limited_same ((receive_limit_eq p.link.mem link).trans (congrArg ok limit))
 
 private theorem read (related : LinkRelated b link) :
     link.medium = b.medium ∧ (b.medium = .Ethernet → EthernetAt link ∧ link.unreachable_ms.val ≤ 3000) := by

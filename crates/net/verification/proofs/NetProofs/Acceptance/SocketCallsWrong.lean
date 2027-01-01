@@ -86,7 +86,7 @@ private theorem some_net : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) 
       receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
       cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
       udp, udpEntries := _, ifaceNew := make
-      limited := interface_set_receive_limit _ _
+      limited := interface_set_receive_limit_kept _
       tcpNew := makeTcp, installed := rfl, udpNew := makeUdp, socketsNew := made }
   obtain ⟨stray, minted, unknown⟩ := some_stray ss.tcp
   exact ⟨_, { iface := { core := fresh }, sockets := ss }, ⟨[], none⟩, stray, ⟨start⟩, rfl, minted, unknown⟩

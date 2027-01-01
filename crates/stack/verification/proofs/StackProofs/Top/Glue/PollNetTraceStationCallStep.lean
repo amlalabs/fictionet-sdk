@@ -42,7 +42,7 @@ theorem PublicArpRecorded.station (prior : PublicArpRecorded p before.ifaceState
   have unchanged := linkConfig_latest_set_station (c := model.base.linkCfg) (log := model.linkLog)
   rw [show (linkConfigRfc model.base.linkCfg).latest (model.linkLog ++ [setAddressEv address individual]) =
     (linkConfigRfc model.base.linkCfg).latest model.linkLog from unchanged _] at latest
-  exact (prior eth clock latest).set_station _ rfl rfl
+  exact (prior eth clock latest).set_station _ (by simp only [LinkReceiveLimit.limited_neighbours]; rfl) rfl
 
 section Base
 
@@ -86,14 +86,16 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
     (called : IfaceLinkCalled (EgressState.withStation before address).ifaceState) :
     PublicReached p (EgressState.withStation before address) (model.withStation address individual) := by
+  have same : (unlimitedStack (EgressState.withStation before address).ifaceState.stack).link =
+      withStationAddress (unlimitedStack before.ifaceState.stack).link address := limited_withStationAddress ..
   have lower : ColdWildcardLowerAt model.base.link model.base.linkClock model.base.ipCfg [] [] [] publicInitialSix
       model.base.ipStart (unlimitedStack (EgressState.withStation before address).ifaceState.stack) model.linkTarget
       (model.linkLog ++ [setAddressEv address individual]) model.linkEvents model.ipLog model.ipEvents :=
     reached.lower.lower.imp
       (fun staged => { staged with
-        link := publicStage_set_address (reached.lower.medium.symm.trans ethernet) staged.link address individual })
+        link := same ▸ publicStage_set_address (reached.lower.medium.symm.trans ethernet) staged.link address individual })
       (fun still => { still with
-        link := publicRel_set_address (reached.lower.medium.symm.trans ethernet) still.link address individual })
+        link := same ▸ publicRel_set_address (reached.lower.medium.symm.trans ethernet) still.link address individual })
   exact { reached with
     lower := { reached.lower with
       lower

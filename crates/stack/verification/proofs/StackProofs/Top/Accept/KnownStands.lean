@@ -1,3 +1,4 @@
+import LinkLayer.Top.WaitsAnyLimit
 import LinkLayer.Top.KnownOnRecord6
 import StackProofs.Top.Accept.ReceivedPlaces
 import StackProofs.Top.Glue.PollEntryLinkNoticeOff
@@ -36,7 +37,8 @@ theorem _root_.StackGlue.Poll.PublicReached.resolved6 (reached : PublicReached p
   | Ethernet =>
     by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
     · obtain ⟨cs, runs, held⟩ := rel.1.resolved6
-      exact ⟨cs, runs, fun a ⟨entry, at_, known⟩ => held a entry at_ known⟩
+      exact ⟨cs, runs, fun a ⟨entry, at_, known⟩ =>
+        (held a entry at_ known).imp fun _ hop => hop.imp_right LinkLayerTop.Resolved6.any_limit.mp⟩
     · obtain ⟨cs, runs, none_⟩ := (DisabledV6EthClockRel.of_configRel rel.1).no_neighbour_entries
       exact ⟨cs, runs, fun a ⟨_, at_, _⟩ => nomatch (none_ a).symm.trans at_⟩
 

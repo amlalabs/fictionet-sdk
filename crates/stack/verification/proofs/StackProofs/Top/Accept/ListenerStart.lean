@@ -34,7 +34,7 @@ theorem Stands.same_limit (stands : Stands codeOffsets s n i ss g r) (at_ : AtIn
       part.now = step.now ∧ part.addressing = step.addressing ∧ CallShows codeOffsets s g g r {} part g.tcpNow := by
   have limit : g.limit = i.stack.link.receive_limit := stands.choose_spec.choose_spec.with_.settings.limit
   obtain ⟨_, _, seen, _, _, items, part, told, c, tells, placed⟩ := stands.call_ran (driver := p.driver) (device := stands.choose)
-    (left := stands.choose) (.setReceiveLimit g.limit i (limit ▸ interface_set_receive_limit i _)) rfl
+    (left := stands.choose) (.setReceiveLimit g.limit i (limit ▸ interface_set_receive_limit_kept i)) rfl
   have shown := c.ran.shown
   have nothing_ := c.saw.limit_silent rfl c.items
   obtain rfl : told = g := tells.2.2 (by rw [shown.said]; rfl)

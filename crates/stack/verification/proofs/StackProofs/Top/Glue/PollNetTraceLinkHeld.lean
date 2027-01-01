@@ -89,7 +89,7 @@ theorem PublicArpRecorded.frame {p : PublicProfile} {before after : p.Iface} {m 
   intro eth clock last
   rw [base] at eth last ⊢
   rw [log] at last ⊢
-  exact (record eth clock last).of_rows rows rfl
+  exact (record eth clock last).of_rows (by simpa only [LinkReceiveLimit.limited_neighbours] using rows) rfl
 
 /-- The MTU Link holds for the device is the one the interface was made with. -/
 theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : p.link.State}
@@ -107,11 +107,13 @@ theorem PublicBase.link_mtu {p : PublicProfile} (base : PublicBase p) {link : p.
 theorem PublicBase.device_mtus {p : PublicProfile} (base : PublicBase p) {stack : stackOn! p.link p.ip} {target : U64}
     {linkLog : List LinkConfigEv} {linkEvents : List PollLinkEv} {ipLog : List IpNativeRoutedEv} {ipEvents : List IpEv}
     (lower : ColdWildcardLowerAt base.link base.linkClock base.ipCfg [] [] [] publicInitialSix base.ipStart
-      stack target linkLog linkEvents ipLog ipEvents) :
+      (unlimitedStack stack) target linkLog linkEvents ipLog ipEvents) :
     stack.ip.host.config.mtu.val = base.mtu.val ∧ stack.link.device_mtu.val = base.mtu.val := by
   have ip := (congrArg UScalar.val lower.ip.egressMtu.device).trans base.ipMtu
+  rw [← LinkReceiveLimit.limited_device_mtu core.num.Usize.MAX]
   rcases lower with staged | aligned
-  · exact ⟨ip, base.link_mtu (link := { stack.link with now := target }) (base.linkRel ▸ base.link_log_at staged.link)⟩
+  · exact ⟨ip, base.link_mtu (link := { (unlimitedStack stack).link with now := target })
+      (base.linkRel ▸ base.link_log_at staged.link)⟩
   · exact ⟨ip, base.link_mtu aligned.link⟩
 
 /-- The complete lower frame, staged or aligned, gives the same clock-independent Link data. -/
@@ -130,8 +132,8 @@ theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} 
   generalize m.base.medium = medium at related
   unfold configuredLinkLogRelForMedium at related
   split at related
-  · exact related.1.addresses_few
-  · split at related <;> exact related.1.addresses_few
+  · simpa using related.1.addresses_few
+  · split at related <;> simpa using related.1.addresses_few
 
 /-- Link is related to its log at a clock between its own and the stack's. -/
 theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : PublicModel p}
@@ -139,12 +141,11 @@ theorem PublicReached.link_log_held {p : PublicProfile} {state : p.State} {m : P
     ∃ now, (state.ifaceState.stack.link.now.val ≤ now.val ∧ now.val ≤ state.ifaceState.stack.last_now.val) ∧
       configuredLinkLogRelForMedium m.base.linkCfg m.base.mtu m.base.medium True
         { (unlimitedStack state.ifaceState.stack).link with now } m.linkLog m.linkEvents := by
-  obtain ⟨linkDue, linkClock, ipClock⟩ := reached.lower.ready
-  obtain ⟨target, staged⟩ := reached.lower.lower.staged ⟨linkDue, linkClock, ipClock⟩ reached.lower.maxTime
+  obtain ⟨target, staged⟩ := reached.lower.lower.staged reached.lower.ready.any_limit reached.lower.maxTime
   have early := staged.targetTime
   rw [(callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2] at early
   have clock := m.base.linkClock.clock_le staged.link
-  exact ⟨target, ⟨clock, early⟩, m.base.link_log_at staged.link⟩
+  exact ⟨target, ⟨by simpa only [LinkReceiveLimit.limited_now] using clock, early⟩, m.base.link_log_at staged.link⟩
 
 theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) : state.ifaceState.stack.link.device_mtu = m.base.mtu :=
@@ -154,14 +155,14 @@ theorem PublicReached.link_device_mtu {p : PublicProfile} {state : p.State} {m :
 theorem PublicReached.link_reads {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) (ethernet : state.ifaceState.stack.link.medium = .Ethernet) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
-      ∃ now, EthernetReads { (unlimitedStack state.ifaceState.stack).link with now } cs := by
+      ∃ now, EthernetReads { state.ifaceState.stack.link with now } cs := by
   obtain ⟨now, -, held⟩ := reached.link_log_held
   rw [reached.lower.medium.symm.trans ethernet] at held
   by_cases six : 1280 ≤ m.base.mtu.val <;> simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at held
   · obtain ⟨cs, runs, reads⟩ := LinkConfigRel.reads held.1
-    exact ⟨cs, runs, now, reads⟩
+    exact ⟨cs, runs, now, reads.of_limited⟩
   · obtain ⟨cs, runs, reads, -⟩ := DisabledV6EthConfigRel.reads held.1
-    exact ⟨cs, runs, now, reads⟩
+    exact ⟨cs, runs, now, reads.of_limited⟩
 
 #print axioms PublicReached.link_log_held
 #print axioms PublicBase.device_mtus

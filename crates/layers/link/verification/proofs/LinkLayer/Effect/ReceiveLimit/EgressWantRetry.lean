@@ -6,11 +6,11 @@ import LinkLayer.Effect.ReceiveLimit.EgressWake
 /-! A wanted neighbour and when to try again: the same under any receive limit. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_link LinkMarkFree LinkLayerState LinkReceiveLimit
+open fictionet_layer_link LinkMarkFree LinkLayerState
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll.LowerLimit
+namespace LinkReceiveLimit
 
 /-- `Link.want_retry` with the receive limit zero in what it returns. -/
 def wantRetryN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (request : fictionet_interface_packets.Frame U32) : Result (Option fictionet_core.layer.Retry × Link M A N O N6 R6 D6 Ow OU) :=
@@ -22,4 +22,4 @@ theorem wantRetry_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A
   unfold wantRetryN
   limit_free [Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry, want_limit, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake, Link.wake_deferred, Link.deferred_now]
 
-end StackGlue.Poll.LowerLimit
+end LinkReceiveLimit

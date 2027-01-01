@@ -168,7 +168,7 @@ theorem send_to {request answer} (ran : Link.send_to lm.mem a request = ok (answ
   header (header_of_send_to lm.mem _ _ _ _ ran).choose_spec
 
 theorem set_receive_limit {limit} (ran : Link.set_receive_limit lm.mem a limit = ok b) : LookupsKept a b := by
-  cases Library.ok_inj ((LinkLayerTop.set_receive_limit_eq lm.mem a limit).symm.trans ran)
+  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem a limit).symm.trans ran)
   exact .step (.kept rfl)
 
 theorem set_hardware_addr {address taken} (ran : Link.set_hardware_addr lm.mem a address = ok (taken, b)) :

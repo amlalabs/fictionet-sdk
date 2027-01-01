@@ -97,13 +97,13 @@ private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link
   have prepared {mid plan linkCrossed ipCrossed}
       (ran : ColdWildcardLowerPrepared (unlimitedStack i.stack) mid plan linkCrossed ipCrossed) :
       PlacesKept i.stack.last_now start mid.link ∧ NonePutOff start mid.ip :=
-    prepared (s := unlimitedStack i.stack) held.turn held.link.2.any_limit held.ip related same
-      (reached.called.set_receive_limit (LinkEffect.set_receive_limit_eq p.link.mem _ _))
-      reached.ready.linkClock (stack_time_half reached.maxTime) ran
+    prepared (s := unlimitedStack i.stack) held.turn (PlacesKept.any_limit.mpr held.link.2) held.ip related same
+      (reached.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _))
+      reached.ready.any_limit.linkClock (stack_time_half reached.maxTime) ran
   suffices PlacesKept i.stack.last_now start (unlimitedStack stack).link ∧ NonePutOff start stack.ip from
     have clock := lower_step_keeps_last_now run
     ⟨(lower_step_lookups_left run).not_now held.turn, ⟨clock.trans held.link.1,
-      clock ▸ this.1.any_limit (limit := stack.link.receive_limit)⟩, this.2⟩
+      clock ▸ PlacesKept.any_limit.mp this.1⟩, this.2⟩
   cases crossed with
   | nothing ran | full ran => exact prepared ran
   | link ran _ _ _ emitted _ progress =>

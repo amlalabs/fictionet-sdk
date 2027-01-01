@@ -1,3 +1,5 @@
+import LinkLayer.Effect.ReceiveLimit.LimitedFields
+import LinkLayer.Top.AddressesKept
 import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.PollConfigureGiven
 import StackProofs.Top.Glue.PollEntryIpConfiguredFields
@@ -94,6 +96,21 @@ theorem AppliedHeld.same_link (held : AppliedHeld before a) (link : after.stack.
     (changed : after.changed = before.changed := by rfl)
     (configured6 : ipConfiguredCidrs6 after.stack.ip = ipConfiguredCidrs6 before.stack.ip := by rfl) : AppliedHeld after a :=
   held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateways context changed configured6
+
+/-- Another receive limit changes nothing that was asked for. -/
+theorem AppliedHeld.any_limit {limit : Usize} :
+    AppliedHeld { before with stack.link := LinkLayerTop.limited limit before.stack.link } a ↔ AppliedHeld before a := by
+  have four := LinkLayerTop.AddressesKept.held4_eq
+    (LinkLayerTop.AddressesKept.set_receive_limit (LinkLayerTop.set_receive_limit_eq lm.mem before.stack.link limit))
+  have six : heldAddrs6 (LinkLayerTop.limited limit before.stack.link) = heldAddrs6 before.stack.link := by
+    simp only [heldAddrs6, LinkAddress6.held6, LinkLayerTop.limited_nd]
+  have mtu := LinkReceiveLimit.limited_device_mtu limit before.stack.link
+  constructor <;> intro held
+  · exact held.of_same four.symm
+      (by simp only [LinkReceiveLimit.limited_ipv4_broadcasts, LinkReceiveLimit.limited_broadcasts_len])
+      (fun _ => by rw [six]) mtu.symm
+  · exact held.of_same four (by simp only [LinkReceiveLimit.limited_ipv4_broadcasts, LinkReceiveLimit.limited_broadcasts_len])
+      (fun _ => by rw [six]) mtu
 
 /-- The layers hold what an accepted configuration asked for, once the interface shows it. -/
 private theorem of_accepted (ran : Stack.configure lm.mem im.mem before.stack requested.v4 requested.n4 requested.v6 requested.n6

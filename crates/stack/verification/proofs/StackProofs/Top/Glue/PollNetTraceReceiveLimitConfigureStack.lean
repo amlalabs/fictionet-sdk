@@ -24,7 +24,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory}
 
 def unboundedStack (stack : stackOn! lm im) : stackOn! lm im :=
-  { stack with link := { stack.link with receive_limit := core.num.Usize.MAX } }
+  { stack with link := LinkLayerTop.limited core.num.Usize.MAX stack.link }
 
 /-- The stack's copy of the IP addresses and sizes reads no receive limit. -/
 private theorem copied_unbounded (stack : stackOn! lm im) :
@@ -32,17 +32,14 @@ private theorem copied_unbounded (stack : stackOn! lm im) :
   unfold Stack.copied
   simp only [Std.bind_assoc, bind_tc_eq]
   refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun ⟨v4, v6⟩ _ => ?_
-  iterate 4 refine Library.bind_congr_of_ok fun _ _ => ?_
-  simp only [Std.bind_ok]
-  repeat refine Library.bind_congr_of_ok fun _ _ => ?_
-  rfl
+  iterate 3 refine Library.bind_congr_of_ok fun _ _ => ?_
+  simp only [Std.bind_ok, unboundedStack, LinkLayerTop.ipv6_disabled_any_limit]
 
 private theorem sync_link_due_unbounded (stack : stackOn! lm im) :
     Stack.sync_link_due lm.mem im.mem (unboundedStack stack) = (Stack.sync_link_due lm.mem im.mem stack >>= fun out => ok (unboundedStack out)) := by
   unfold Stack.sync_link_due
-  simp only [show (unboundedStack stack).link.due = stack.link.due from rfl,
-    show (unboundedStack stack).link.arp_due = stack.link.arp_due from rfl]
-  split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
+  simp only [unboundedStack, LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due]
+  split <;> rw [bind_tc_eq, Std.bind_ok]
 
 /-- The IPv4 addresses that stay in front of Link, as many as Link holds or fewer. -/
 theorem NativeStackConfigureStages.keeps {before after : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
@@ -130,9 +127,9 @@ theorem stack_configure_unbounded_course {before after : stackOn! lm im} {v4 : A
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, after)) :
     ∃ steps, ConfigureLinkCourse before.last_now before.link steps after.link ∧
-      ConfigureLinkCourse before.last_now { before.link with receive_limit := core.num.Usize.MAX }
-        (steps.map fun step => (step.1, { step.2 with receive_limit := core.num.Usize.MAX }))
-        { after.link with receive_limit := core.num.Usize.MAX } ∧
+      ConfigureLinkCourse before.last_now (LinkLayerTop.limited core.num.Usize.MAX before.link)
+        (steps.map fun step => (step.1, LinkLayerTop.limited core.num.Usize.MAX step.2))
+        (LinkLayerTop.limited core.num.Usize.MAX after.link) ∧
       ∀ step ∈ steps, step.2.receive_limit = before.link.receive_limit := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
@@ -182,11 +179,11 @@ theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Ci
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     obtain ⟨cleared', clear', same0⟩ := configure_loop0_unbounded withdraw4
     have keeps' := StackEffect.kept_addrs4_same (link := unpackLoop0 cleared) (other := unpackLoop0 cleared')
-      (by rw [same0]) (by rw [same0]) keeps4
+      (by simp [same0]) (by simp [same0]) keeps4
     have address4' := (congrArg (Stack.configure_loop1 _ _ _ _ _ · _ _ _ _) same0).trans (configure_loop1_unbounded address4)
-    have set' : (if sameBroadcasts then ok { linkV4 with receive_limit := core.num.Usize.MAX }
-        else Link.set_ipv4_broadcasts lm.mem { linkV4 with receive_limit := core.num.Usize.MAX } broadcastSlice) =
-          ok { withBroadcasts with receive_limit := core.num.Usize.MAX } := by
+    have set' : (if sameBroadcasts then ok (LinkLayerTop.limited core.num.Usize.MAX linkV4)
+        else Link.set_ipv4_broadcasts lm.mem (LinkLayerTop.limited core.num.Usize.MAX linkV4) broadcastSlice) =
+          ok (LinkLayerTop.limited core.num.Usize.MAX withBroadcasts) := by
       by_cases same : sameBroadcasts = true
       · rw [ite_eq_left same] at setBroadcasts ⊢
         cases Library.ok_inj setBroadcasts; rfl
@@ -207,7 +204,7 @@ theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Ci
       refine ReceiveLimit.bind_ran keeps' ?_
       refine ReceiveLimit.bind_ran address4' ?_
       refine ReceiveLimit.bind_ran broadcastPrefix ?_
-      refine ReceiveLimit.bind_ran asksBroadcasts ?_
+      refine ReceiveLimit.bind_ran ((LinkLayerTop.has_ipv4_broadcasts_any_limit ..).trans asksBroadcasts) ?_
       refine ReceiveLimit.bind_ran set' ?_
       refine ReceiveLimit.bind_ran withdraw6' ?_
       refine ReceiveLimit.bind_ran install6' ?_

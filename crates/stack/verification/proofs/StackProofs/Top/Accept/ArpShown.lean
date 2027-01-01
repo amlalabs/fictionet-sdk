@@ -32,7 +32,7 @@ private theorem shown4_eq (addressing : iface.Addressing) :
 
 /-- An address Link's rules hold at a reached state is one the interface shows. -/
 private theorem held_shown (reached : PublicReached p before m) {now : U64} {cs : LinkConfigState}
-    (reads : EthernetReads { (unlimitedStack before.ifaceState.stack).link with now } cs) :
+    (reads : EthernetReads { before.ifaceState.stack.link with now } cs) :
     ∀ x ∈ cs.state.addrs4, x.2 ∈ shown4 before.ifaceState.cx.asked := by
   intro x mem
   obtain ⟨a, native, rfl⟩ := List.mem_map.mp (reads.addrs4.mem_iff.mp mem)

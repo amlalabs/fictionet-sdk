@@ -1,3 +1,4 @@
+import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Inv.State.Quiet
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Sending6
@@ -48,6 +49,9 @@ theorem linkConfig_none_missed (runs : Machines.Rfc.Runs (fun x => x = linkConfi
 /-- Link holds an address it is testing. -/
 def TestsAddress (s : lm.State) : Prop :=
   ∃ i, i < s.nd.own_len.val ∧ ∃ row, s.nd.own.val[i]? = some row ∧ row.state = .Tentative
+
+theorem tests_any_limit {s : lm.State} {limit : Usize} : TestsAddress (LinkLayerTop.limited limit s) ↔ TestsAddress s := by
+  rw [LinkLayerTop.limited]; rfl
 
 /-- Past `t` the address is overdue, and no refusal by the device moves that. -/
 theorem tested_overdue {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
