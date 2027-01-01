@@ -51,6 +51,8 @@ pub struct Open {
     pub window: u32,
     /// What of the handshake is lost.
     pub lost: Handshake,
+    /// How long the SYN,ACK takes after the SYN, in microseconds.
+    pub answer_us: i64,
     /// ECN (RFC 3168 section 6.1.1): the harness agrees when the stack's
     /// SYN asks (ECE and CWR set), and Linux is asked to ask.
     pub ecn: bool,
@@ -63,6 +65,7 @@ const OPEN: Open = Open {
     ts: false,
     window: 65535,
     lost: Handshake::Whole,
+    answer_us: 0,
     ecn: false,
 };
 
@@ -879,6 +882,10 @@ impl Remote<'_> {
             syn = self.next_syn()?;
         }
         let frame = self.syn_ack(&syn);
+        let due = self.now() + self.open.answer_us;
+        while self.now() < due {
+            self.wait_raw(due - self.now());
+        }
         self.w.send(frame);
         self.snd_nxt = OUR_ISN.wrapping_add(1);
         let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();

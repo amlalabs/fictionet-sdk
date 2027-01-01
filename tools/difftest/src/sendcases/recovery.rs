@@ -510,8 +510,7 @@ impl<'a> Path<'a> {
 /// Receives the stream over the path.
 fn over(r: &mut Remote<'_>, faults: &[Fault], rates: Option<Rates>) -> Result<(), String> {
     let mut path = Path::new(faults, rates, r);
-    // The handshake's answer came back to the sender at once: the path
-    // starts with its first data.
+    // The path's faults start with the sender's first data.
     let began = r.now();
     // In real time what came is given when the wait is over.
     let step = if r.w.real_time() { 500 } else { 10_000 };
@@ -787,6 +786,9 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
         window: WINDOW,
         sack: true,
         ts: true,
+        // The handshake goes over the path as well: its round trip is the
+        // sender's first.
+        answer_us: ROUND_US,
         ..super::OPEN
     };
     let send = Send {
@@ -834,7 +836,32 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
 
 #[cfg(test)]
 mod tests {
-    use super::cuts;
+    use super::super::{SimWire, Wire, all, run_case};
+    use super::{ROUND_US, cuts, flag};
+    use crate::suite::{Kind, Turns};
+    use crate::wire;
+
+    /// A sender takes its least round trip from the handshake too.
+    #[test]
+    fn the_handshake_takes_a_round_trip() {
+        let all = all();
+        let case = all.iter().find(|c| c.name == "recovery-one-lost-reno");
+        let case = case.expect("the case");
+        let ports = (27_000, 47_000);
+        let mut w = SimWire::new(Kind::Ours, 1, ports, case, &Turns::default());
+        let _ = run_case(&mut w, case, ports, 1);
+        let went = |flags: u8| {
+            let of = |frame: &[u8]| {
+                wire::parse(frame).is_some_and(|f| {
+                    matches!(f.packet, wire::Packet::Ip(ip)
+                    if matches!(&ip.transport, wire::Transport::Tcp(t) if t.flags == flags))
+                })
+            };
+            let event = w.events().iter().find(|e| of(&e.frame));
+            event.expect("a segment with these flags").time_us
+        };
+        assert!(went(flag::SYN | flag::ACK) - went(flag::SYN) >= ROUND_US);
+    }
 
     #[test]
     fn a_fall_over_several_round_trips_is_one_cut() {
