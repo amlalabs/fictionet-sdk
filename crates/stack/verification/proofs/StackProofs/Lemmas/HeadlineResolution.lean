@@ -2,7 +2,7 @@ import StackProofs.Acceptance.OnMemory
 import LayerJoin.ChainResolution
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Pads
-import LinkLayer.Top.Join.ResolutionFailure
+import LinkLayer.Top.Deps.Crossed
 import LinkLayer.Top.Resolving
 import UdpLayer.Top.Join.Resolution
 
@@ -11,23 +11,22 @@ import UdpLayer.Top.Join.Resolution
 open Aeneas Aeneas.Std Result
 open Machines Machines.Calls
 
-open LinkReceiveLimit (Unlimited)
-
 set_option autoImplicit false
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackHeadlineJoin
 
-/-- The Link-IP join reads the resolution from Link's incomplete entry.
+/-- The Link-IP join reads the resolution from Link, whose query keeps Link's relation and logs its answer.
 IP retains the corresponding history events around its default callbacks. -/
 theorem link_ip_resolution
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {linkRel : _}
-    (linkShape : (∃ c, linkRel = Unlimited (LinkLayerTop.TopRel c)) ∨
-      (∃ c, linkRel = Unlimited (LinkLayerDisabledV6Eth.DisabledV6EthRel c)) ∨
-      (∃ c, linkRel = Unlimited (LinkLayerBareIp.BareIpRel c)))
+    {linkRel : lm.State → List _root_.Link.Calls.Ev → LinkLayerForm.LinkCrossed → Prop}
+    (linkResolving : ∀ {s l h}, linkRel s l h → ∀ request, ∃ token,
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem s
+        request = ok (token, s) ∧
+      linkRel s l (h ++ token.toList.map fun t => Ev.resolving t.val))
     (hosts : FictionetSpec.Ip.Host.Whole.Hosts)
     (ipConfig : fictionet_layer_ip.Config) (addresses4 : List fictionet_layer_ip.Cidr4)
     (groups4 : List U32) (groups6 : List U128) (initial : FictionetSpec.Ip.Host.Whole.State → Prop)
@@ -48,7 +47,7 @@ theorem link_ip_resolution
     exact ⟨s, rfl, l, related.record_failed token.val⟩
   resolving := by
     rintro s h request ⟨l, related⟩
-    obtain ⟨token, read, after⟩ := LinkLayerTop.link_rel_resolving linkShape related request
+    obtain ⟨token, read, after⟩ := linkResolving related request
     exact ⟨token, s, read, l, after⟩
   waiting := by
     intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred kept _ _ _

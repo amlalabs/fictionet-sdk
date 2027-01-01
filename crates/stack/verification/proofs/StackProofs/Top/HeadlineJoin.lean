@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.HeadlineJoinCore
 import StackProofs.Lemmas.HeadlineResolution
+import LinkLayer.Top.Join.ResolutionFailure
 import LinkLayer.Top.LimitKept
 import LinkLayer.Top.Nd.Bridge
 import LinkLayer.Top.NewStart
@@ -176,7 +177,7 @@ theorem iface_reach_joined_real
   have networkResolution : JoinResolution lm.takes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h)
       (fun s h => ∃ l, Rel₂ s l h) (fun _ => True) := by
     rw [rel₂Eq]
-    exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
+    exact link_ip_resolution ipMem (LinkLayerTop.link_rel_resolving linkShape) _ ipCfg addrs4.val groups4' groups6' _ _
   obtain ⟨Rel₃, start₃, m₃raw, keeps₃, lw, quietRel⟩ :=
     TcpLayerTop.tcp_meets_rfc_quiet_of_rows tcpMem cfgOf secret tolPpm
       tcpCfg s₀.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
@@ -375,7 +376,7 @@ theorem stack_reach_joined_real
   have networkResolution : JoinResolution lm.takes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h)
       (fun s h => ∃ l, Rel₂ s l h) (fun _ => True) := by
     rw [rel₂Eq]
-    exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
+    exact link_ip_resolution ipMem (LinkLayerTop.link_rel_resolving linkShape) _ ipCfg addrs4.val groups4' groups6' _ _
   obtain ⟨Rel₃, start₃, m₃raw, keeps₃, lw, quietRel⟩ :=
     TcpLayerTop.tcp_meets_rfc_quiet_of_rows tcpMem cfgOf secret tolPpm
       tcpCfg s₀.upper.upper.first nTcp hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed
@@ -573,7 +574,7 @@ theorem iface_reach_joined_open_api
   have networkResolution : JoinResolution lm.takes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h)
       (fun s h => ∃ l, Rel₂ s l h) (fun _ => True) := by
     rw [rel₂Eq]
-    exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
+    exact link_ip_resolution ipMem (LinkLayerTop.link_rel_resolving linkShape) _ ipCfg addrs4.val groups4' groups6' _ _
   have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem laws tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
   let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
@@ -756,7 +757,7 @@ theorem stack_reach_joined_open_api
   have networkResolution : JoinResolution lm.takes (ipTakes ipMem) (fun s h => ∃ l, Rel₁ s l h)
       (fun s h => ∃ l, Rel₂ s l h) (fun _ => True) := by
     rw [rel₂Eq]
-    exact link_ip_resolution ipMem linkShape _ ipCfg addrs4.val groups4' groups6' _ _
+    exact link_ip_resolution ipMem (LinkLayerTop.link_rel_resolving linkShape) _ ipCfg addrs4.val groups4' groups6' _ _
   have start₃ := TcpLayerTopStart.tcp_new_inv_plus_keyed tcpMem laws tcpCfg
     tcpArenas tcpKey tcp₀ tcp₁ startTcp cookieKey deviceMtu installed _ onDevice (Or.inr ⟨hmin, hmtu⟩)
   let Rel₃ := TcpLayerTopJoin.OpenResolutionRel tcpMem laws (TcpProtoSpec.HostCalls.tcpHostConfig tcpMem tcpCfg tcpArenas.rows) tcpKey cookieKey deviceMtu
