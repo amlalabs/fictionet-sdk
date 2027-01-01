@@ -48,11 +48,8 @@ example : LateAt seen stalledSteps 10030 := late stalled_stands (stopsAtEveryEch
 example : LateAt seen lostSteps 10030 := late lost_stands (neverResends_refuted seen _ rfl _ (by decide))
 example : LateAt (pollsAt 2000) heldSteps 3002 := late held_stands (neverOverrides_refuted _ _ _ rfl (by decide))
 
-/-- The host sends the text 1,100 ms after the poll at 2000 that found it. -/
-example : ∃ steps, keeps 2000 3100 1100 = logOf steps ∧ Stands steps ∧
-    ∃ now, TcpLate (pollsAt 2000) (connection steps) (keeps 2000 now 1100) now :=
-  let ⟨steps, is, stands⟩ := keeps_stands
-  ⟨steps, is, stands, keepsLong_refuted _ _ rfl _ (by decide)⟩
+/-- A host that would send the text 1,100 ms after the poll at 2000 that found it: at 3002 its log is still the same. -/
+example : LateAt (pollsAt 2000) heldSteps 3002 := late held_stands (keepsLong_refuted _ 2000 rfl 1100 (by decide))
 
 example : NoneWaitsAt silentSteps 1002 := noneWaits silent_stands (lost_silent_refuted _ le_rfl)
 example : NoneWaitsAt expiredSteps 1001 := noneWaits expired_stands (expired_refuted _)
