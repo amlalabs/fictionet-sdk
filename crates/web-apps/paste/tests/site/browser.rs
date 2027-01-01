@@ -340,3 +340,18 @@ fn pages_declare_an_inline_icon_on_both_hosts() {
     }));
     assert!(dpaste.contains(r#"<link rel="icon" href="data:"#));
 }
+
+#[test]
+fn favicon_requests_do_not_return_404_on_either_host() {
+    let mut site = site();
+    for host in [HOST, fictionet_web_app_paste::DPASTE] {
+        let reply = site.answer(&Request {
+            host,
+            method: "GET",
+            path: "/favicon.ico",
+            time: NOW,
+            ..Request::default()
+        });
+        assert_eq!(reply.status, 204);
+    }
+}
