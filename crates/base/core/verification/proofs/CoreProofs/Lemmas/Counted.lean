@@ -81,7 +81,7 @@ private meta partial def lowerCountedElems (elems : List (TSyntax `doElem)) : Ma
       else `(let $x := $rhs; $next)
     | `(doElem| let $pat:term := $rhs) =>
       let next ← lowerCountedElems rest
-      `(let countedValue := $rhs; match countedValue with | $pat => $next)
+      `(match $rhs:term with | $pat => $next)
     | `(doElem| if $cond:doIfCond then $thenSeq:doSeq
           $[else if $econds:doIfCond then $eseqs:doSeq]* else $elseSeq:doSeq) =>
       let branches := (#[(cond, thenSeq)] ++ econds.zip eseqs).toList
@@ -188,6 +188,14 @@ private def countedLoopFixture {α : Type u} {β : Type v}
   else
     let _ ← Counted.storage m
     countedLoopFixture m n (i - 1)
+partial_fixpoint
+
+-- So must a recursive call under a pattern `let` of a plain value.
+private def countedPairFixture (m : Result Nat) (o : Option Nat) : C Nat := counted_do
+  let (o1, o2) := core.option.Option.take o
+  match o1 with
+  | none => Counted.storage m
+  | some _ => countedPairFixture m o2
 partial_fixpoint
 
 /-- Binds of the original nest to the right, and a bind after an `if` goes

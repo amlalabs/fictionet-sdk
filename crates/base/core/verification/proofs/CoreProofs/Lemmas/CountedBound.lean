@@ -136,10 +136,11 @@ elab "bound_cases" : tactic => withMainContext do
       try evalTactic (← `(tactic| dsimp only)) catch _ => pure ()
       out := out ++ (← getGoals)
     setGoals out
-  -- A match on a machine integer's literals is split, not cased (casing a
-  -- scalar leaves its bit vector, and the match on it, to unfold).
+  -- A match on a number's literals is split, not cased (casing a scalar
+  -- leaves its bit vector, and the match on it, to unfold; casing a `Nat`
+  -- leaves the match on its successor, without end).
   let dty ← whnfR (← instantiateMVars (← inferType d))
-  if dty.isAppOf ``Aeneas.Std.UScalar || dty.isAppOf ``Aeneas.Std.IScalar then
+  if dty.isAppOf ``Aeneas.Std.UScalar || dty.isAppOf ``Aeneas.Std.IScalar || dty.isConstOf ``Nat then
     boundBranches g drop (evalTactic (← `(tactic| split)))
     return
   let s ← saveState
@@ -541,10 +542,10 @@ macro "bound_step" : tactic => `(tactic| first
   | (dsimp only)
   | bound_close_premise)
 
-/-- Walk a twin's body, bounding it: `bound_step` on each goal until none
-applies, depth first, with a work list (a long twin is deeper than
-`repeat'`'s recursion allows). -/
-elab "bound_walk" : tactic => do
+/-- Walk a twin's body, bounding it: the step on each goal until it applies to
+none, depth first, with a work list (a long twin is deeper than `repeat'`'s
+recursion allows). -/
+elab "bound_walk_by " step:tactic : tactic => do
   let mut todo ← getGoals
   let mut stuck : Array MVarId := #[]
   while true do
@@ -557,13 +558,16 @@ elab "bound_walk" : tactic => do
       setGoals [g]
       let s ← saveState
       try
-        evalTactic (← `(tactic| bound_step))
+        evalTactic step
         todo := (← getGoals) ++ rest
       catch _ =>
         s.restore
         stuck := stuck.push g
         todo := rest
   setGoals stuck.toList
+
+/-- Walk a twin's body with `bound_step`. -/
+macro "bound_walk" : tactic => `(tactic| bound_walk_by bound_step)
 
 /-- Write each `f.cost` in the goal as its numeral. -/
 elab "cost_norm" : tactic => withMainContext do
@@ -591,26 +595,7 @@ macro "bound_step_split" : tactic => `(tactic| first
   | bound_step)
 
 /-- `bound_walk` with `bound_step_split`. -/
-elab "bound_walk_split" : tactic => do
-  let mut todo ← getGoals
-  let mut stuck : Array MVarId := #[]
-  while true do
-    match todo with
-    | [] => break
-    | g :: rest =>
-      if ← g.isAssigned then
-        todo := rest
-        continue
-      setGoals [g]
-      let s ← saveState
-      try
-        evalTactic (← `(tactic| bound_step_split))
-        todo := (← getGoals) ++ rest
-      catch _ =>
-        s.restore
-        stuck := stuck.push g
-        todo := rest
-  setGoals stuck.toList
+macro "bound_walk_split" : tactic => `(tactic| bound_walk_by bound_step_split)
 
 /-- Close `K ≤ B` for a bound `K` a walk built: costs as numerals, then
 `scalar_tac`. -/
@@ -723,6 +708,13 @@ example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
 
 example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
     Bounded (C.bind (Counted.storage n) (fun _ => Counted.storage m)) 2 := by
+  bound_done
+
+-- A match on a number's literals takes the largest bound of its branches.
+example (n : Nat) (m : Result Nat) : Bounded (match n with
+    | 0 => Counted.storage m
+    | 1 => C.bind Counted.tick (fun _ => Counted.storage m)
+    | _ => C.pure n) 2 := by
   bound_done
 
 end Counted
