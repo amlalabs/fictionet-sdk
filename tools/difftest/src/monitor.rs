@@ -2149,7 +2149,10 @@ impl Monitor {
         // before it is no gap of that timer, and a series begins with it.
         let is_last = side.snd_max.is_some_and(|m| seq_le(m, end));
         // One at a time: the next only after an ACK at the last one's end or past it
-        // (7.4.2).
+        // (7.4.2). A resend of the last segment that could be a probe starts a
+        // new series, so a timer that first fires then and doesn't double once
+        // (RFC 6298 5.5) is not seen for that one gap; the gaps after it are
+        // judged.
         let probe_answered =
             (side.probe_end).is_none_or(|end| side.heard_una.is_some_and(|una| seq_le(end, una)));
         let waits = side.heard_una.is_some() && side.heard_una != side.snd_max;
@@ -2732,10 +2735,11 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
 }
 
 /// Whether a tail loss probe may go `waited` after the send before it, `rtt` the
-/// handshake's round trip. The sender's clock may count whole milliseconds.
+/// handshake's round trip. The sender's clock may count whole milliseconds, for
+/// the wait and for the round trip: one of 200 us is none to it.
 fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
     const CLOCK_US: i64 = 1_000;
-    waited.saturating_add(CLOCK_US) > rtt.map_or(1_000_000, |r| 2 * r + 2_000)
+    waited.saturating_add(CLOCK_US) > rtt.map_or(1_000_000, |r| 2 * (r - r % CLOCK_US) + 2_000)
 }
 
 /// The segments and octets of an initial flight in the network when its
@@ -6244,9 +6248,19 @@ mod tests {
             Some(10)
         );
         assert_eq!(
-            tail_loss_probe(&flight(8_000, 1440), Some(943), 1440),
+            tail_loss_probe(&flight(7_400, 1440), Some(943), 1440),
             None,
-            "control: sooner than 2 SRTT + 2 ms"
+            "control: sooner than 2 ms after the last, less one of its clock"
+        );
+        assert_eq!(
+            tail_loss_probe(&flight(10_400, 1440), Some(1_943), 1440),
+            Some(10),
+            "a round trip of 1.943 ms is 1 to such a clock"
+        );
+        assert_eq!(
+            tail_loss_probe(&flight(9_400, 1440), Some(1_943), 1440),
+            None,
+            "control: sooner than twice that and 2 ms, less one"
         );
         assert_eq!(
             tail_loss_probe(&flight(6_472, 1440), Some(943), 1440),
