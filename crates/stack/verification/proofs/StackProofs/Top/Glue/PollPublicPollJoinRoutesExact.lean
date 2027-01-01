@@ -13,7 +13,6 @@ the events of the calls the native loops made (`ConfigureLinkCallsOf`). -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open IpLayerTop LinkLayerForm
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -223,9 +222,9 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     obtain ⟨steps, gone4, added4, course, named, made4⟩ := stages.linkCourse made
     obtain ⟨link, stage, logged, arpTable, arpRequests⟩ := link_configured (before := unlimitedStack before.stack)
       (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
-    have names : (steps.map fun step => (step.1, unboundedReceive step.2)).map Prod.fst = steps.map Prod.fst := by
-      rw [List.map_map]; rfl
-    rw [names, named] at logged
+    rw [List.map_map] at logged
+    change ConfigurationLogged _ _ _ _ (steps.map Prod.fst) link at logged
+    rw [named] at logged
     obtain ⟨keep4, keep6, ip, -⟩ := ipNativeUnifiedRel_configure_commit staged.ip unbounded
     have commitEq : commitEvents (unlimitedStack before.stack) (unboundedStack next.stack) keep4 keep6 =
         commitEvents before.stack next.stack keep4 keep6 := rfl

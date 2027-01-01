@@ -23,7 +23,6 @@ the book, which logs nothing, and TCP and UDP at the histories they had. No side
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackDriven.Prepare (ipTakes ipLayer)
 open LinkLayerForm LinkLayerState
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -108,12 +107,13 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     | Ip => rw [medium] at shown; exact shown
     | Ethernet =>
       rw [medium] at shown
-      have same : unboundedReceive next.link = unboundedReceive before.ifaceState.stack.link ↔
+      have same : (unlimitedStack next).link = (unlimitedStack before.ifaceState.stack).link ↔
           next.link = before.ifaceState.stack.link := by
-        refine ⟨fun same => ?_, fun same => by rw [same]⟩
+        refine ⟨fun same => ?_,
+          congrArg fun l : p.link.State => { l with receive_limit := core.num.Usize.MAX }⟩
         have rows := congrArg
           (fun l : p.link.State => (l.neighbours, l.neighbours_used, l.neighbour_hint, l.arp_due)) same
-        simp only [unboundedReceive, Prod.mk.injEq] at rows
+        simp only [Prod.mk.injEq] at rows
         rw [frame, rows.1, rows.2.1, rows.2.2.1, rows.2.2.2]
       exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
   refine ⟨target, { model with

@@ -1,4 +1,4 @@
-import LinkLayer.Effect.ReceiveLimit.Discovery
+import LinkLayer.Top.ArriveFits
 import StackProofs.Top.Glue.PollReturnsSteps
 
 /-! # A frame within the receive limit is taken as without one
@@ -12,8 +12,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem fitting_arrival_returns {p : PublicProfile} : FittingArrivalReturns p := fun {link _ _ frame _} fits run =>
-  ⟨_, (LinkReceiveLimit.receive_fitting_of_run link.receive_limit
-    (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame)) fits run).1⟩
+theorem fitting_arrival_returns {p : PublicProfile} : FittingArrivalReturns p := fun fits run =>
+  let ⟨next, taken, _⟩ := LinkLayerTop.arrive_fits (LinkLayerTop.receive_limit_eq ..) fits
+    (LinkLayerTop.set_receive_limit_eq ..) run
+  ⟨next, taken⟩
 
 end StackGlue.Poll

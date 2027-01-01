@@ -11,7 +11,6 @@ One statement for each native step. What the step leaves is reached again by the
 statement says only that it returns, and of a device that it stands as before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -102,7 +101,7 @@ def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTa
 /-- A frame within the receive limit is taken as without one. -/
 def FittingArrivalReturns : Prop := ∀ {link out : p.link.State} {now : U64} {frame : Slice U8} {a},
   frame.length ≤ link.receive_limit.val →
-  p.link.takes.arrive (unboundedReceive link) now { bytes := frame } = ok (a, out) →
+  p.link.takes.arrive { link with receive_limit := core.num.Usize.MAX } now { bytes := frame } = ok (a, out) →
     ∃ out', p.link.takes.arrive link now { bytes := frame } = ok (a, out')
 
 end StackGlue.Poll

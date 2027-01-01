@@ -19,7 +19,6 @@ is the same call, and so is `set_ip_addrs` once the list given is split and rout
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Cidr4 Cidr6)
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -165,7 +164,7 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
     ∃ Takes, LinkRequestsRun before.ifaceState.stack.last_now Takes ∧ Takes before.ifaceState.stack.link := by
   have whole := callNow_eq_of_le_max_instant_ms reached.lower.maxTime
   obtain ⟨target, early, stage⟩ : ∃ target, target.val ≤ before.ifaceState.stack.last_now.val ∧
-      m.base.linkClock.Stage (unboundedReceive before.ifaceState.stack.link) target m.linkLog m.linkEvents := by
+      m.base.linkClock.Stage (unlimitedStack before.ifaceState.stack).link target m.linkLog m.linkEvents := by
     rcases reached.lower.lower with ⟨stage, early, _, _⟩ | ⟨rel, _, _⟩
     · exact ⟨_, by rw [whole.2] at early; exact early, stage⟩
     · exact ⟨_, reached.lower.ready.linkClock, m.base.linkClock.of_rel rel⟩

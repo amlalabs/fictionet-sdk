@@ -9,7 +9,7 @@ import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Top.Form.SettingAt
 import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
-import LinkLayer.Effect.ReceiveLimit.Arp
+import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollLinkCallClock
 
 /-! # The public neighbour call, for the Link of any medium
@@ -20,7 +20,6 @@ time passes first, with no call. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open _root_.Ip.Calls (IpMemory)
 open LinkLayerForm LinkLayerState
-open LinkReceiveLimit (unboundedReceive unbounded_receive_learn_neighbour)
 
 set_option autoImplicit false
 
@@ -34,11 +33,14 @@ variable {im : IpMemory} {before after : stackOn! lm im} {address : U32} {mac : 
 
 /-- The call reads no receive limit. -/
 theorem stack_learn_neighbour4_unlimited (ran : Stack.learn_neighbour4 lm.mem im.mem above before u address mac = ok (after, u')) :
-    Stack.learn_neighbour4 lm.mem im.mem above { before with link := unboundedReceive before.link } u address mac =
-      ok ({ after with link := unboundedReceive after.link }, u') := by
+    Stack.learn_neighbour4 lm.mem im.mem above
+        { before with link := { before.link with receive_limit := core.num.Usize.MAX } } u address mac =
+      ok ({ after with link := { after.link with receive_limit := core.num.Usize.MAX } }, u') := by
   obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
-  exact StackEffect.learn_neighbour4_of (s := { before with link := unboundedReceive before.link })
-    (unbounded_receive_learn_neighbour core.num.Usize.MAX learned).1 told heard
+  exact StackEffect.learn_neighbour4_of
+    (s := { before with link := { before.link with receive_limit := core.num.Usize.MAX } })
+    (link := { link with receive_limit := core.num.Usize.MAX })
+    ((LinkLayerTop.learn_any_receive_limit ..).trans (by rw [learned, bind_tc_ok])) told heard
 
 /-- The call writes the ARP table, its used count, its hint and its next work, notes when Link is next due, tells IP
 that it may send, and writes no other field, whatever is in the table. -/
