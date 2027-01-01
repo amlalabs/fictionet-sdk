@@ -6,6 +6,7 @@ import StackProofs.Top.Accept.RoutesByList
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollPublicRoutesInstalled
 import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.WaitsEntered
 
 /-! # The network once the routes given last are in force
 
@@ -38,8 +39,9 @@ theorem Live.routed_returns (live : Live (stateOf n dev)) (set : AddressesSet p)
   have applied : iface.InterfaceOf.apply_routes p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets = _ := applied
   exact ⟨_, by rw [routed, applied, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
-theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (stateOf n dev) m)
-    (ran : routed n = ok asked) : RoutesPut n asked := by
+/-- The sockets are in step with the stack before, and the stack counts a new configuration: so they are told. -/
+theorem routes_put {dev : p.D} {m : PublicModel p} {Waits} (reached : PublicReached p (stateOf n dev) m)
+    (stands : WaitsStand Waits n.iface.core.stack n.sockets) (ran : routed n = ok asked) : RoutesPut n asked := by
   obtain ⟨⟨core, told⟩, applied, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   by_cases waits : n.iface.core.changed = true
@@ -53,15 +55,20 @@ theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (s
       obtain ⟨-, -, ip, -, clock⟩ := stack_configure_factor taken
       obtain ⟨_, read, held⟩ := heldBy_asked n.iface.core
       obtain ⟨_, list, is⟩ := IpGiven.given_routes_as_slice n.iface.core.cx.given_routes
+      have changed := stack_configure_config_gen_changes taken
+      have marked := stack_configure_preserves_config_gen_marked stands.marked taken
+      have needs := stands.inStep.elim (needs_config_sync_of_changed · changed) (cold_config_gen_needs_sync · marked |>.2.2)
+      obtain ⟨_, asks, syncs⟩ := public_sync_sockets_of_run syncs
+      cases Library.ok_inj (asks.symm.trans needs)
       obtain ⟨_, made, right⟩ := routing_right n.iface.core.cx.given_routes n.iface.core.cx.given_addrs
       cases Library.ok_inj ((iface.context.Context.asked_routed _).symm.trans made)
       exact ⟨fun still => (nomatch still.symm.trans waits),
         fun _ => ⟨_, _, _, addressing_of_eq _ _, read, held, made, list, is ▸ right, taken⟩, rfl, clock, ip.reasm,
-        sockets_told syncs⟩
+        fun _ => sockets_told syncs⟩
   · have still := Bool.eq_false_iff.mpr waits
     rw [iface.InterfaceOf.apply_routes, ite_eq_right waits] at applied
     cases Library.ok_inj applied
-    exact ⟨fun _ => rfl, fun is => (waits is).elim, by rw [← still], rfl, rfl, .refl _⟩
+    exact ⟨fun _ => rfl, fun is => (waits is).elim, by rw [← still], rfl, rfl, fun is => (waits is).elim⟩
 
 #print axioms routes_put
 

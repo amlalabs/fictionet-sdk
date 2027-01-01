@@ -2,6 +2,7 @@ import NetProofs.Lemmas.Calls.Routed
 import NetProofs.Top.Calls.SetRoutes
 import StackProofs.Effect.GivenReads
 import StackProofs.Top.Accept.ChangedHeld
+import StackProofs.Top.Accept.DatagramsWaitStand
 
 /-! # `set_routes` puts the routes in force
 
@@ -28,7 +29,10 @@ theorem set_routes_puts {p : PublicProfile} {n next : NetOf p} {routes : Slice R
     (ran : nativeNetwork.setRoutes p n routes = ok (.Ok (), next)) :
     (∃ list core, list.val = routes.val.map givenRoute ∧ iface.InterfaceOf.set_routes p.link.mem p.ip.mem n.iface.core list = ok (true, core) ∧
       RoutesPut (withInterface n core) next) ∧ routed next = ok next := by
-  obtain ⟨dev, _, first, -⟩ := reached.live
+  obtain ⟨dev, _, ⟨start⟩, ⟨calls⟩⟩ := reached
+  obtain ⟨_, _, begins⟩ := public_net_constructed_reached start
+  obtain ⟨_, first, -⟩ := calls.tablesKept begins (start.tablesKept begins)
+  have stands := StackAccept.DatagramsWait.trace calls begins (StackAccept.DatagramsWait.start start)
   obtain ⟨took, core, below, answered, -, routes_⟩ := set_routes (dev := dev) ran
   cases took with
   | false => cases answered
@@ -37,8 +41,9 @@ theorem set_routes_puts {p : PublicProfile} {n next : NetOf p} {routes : Slice R
       refine Nat.not_lt.mp fun long => ?_
       cases Library.ok_inj ((given_routes_of_refused.mpr (.inl ((givenRoutes_too_long routes).mpr long))).symm.trans
         ((set_routes_given below).2.2 rfl))
-    obtain ⟨_, _, _, set⟩ := public_call_steps (.setRoutes (givenRoutes routes) true core below) first
-    exact ⟨⟨_, core, givenRoutes_whole fits, below, routes_put (dev := dev) set routes_⟩,
+    have call : PublicCall p (stateOf n dev) (stateOf (withInterface n core) dev) := .setRoutes (givenRoutes routes) true core below
+    obtain ⟨_, _, _, set⟩ := public_call_steps call first
+    exact ⟨⟨_, core, givenRoutes_whole fits, below, routes_put set (StackAccept.DatagramsWait.step call first stands) routes_⟩,
       routed_still (routed_applied (dev := dev) routes_).clear⟩
 
 private theorem MadeByNet.clear {p : PublicProfile} {state : p.State} (made : MadeByNet nativeNetwork state) :

@@ -3,8 +3,6 @@ import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.DatagramsWait
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.SocketSync
-import TcpLayer.Effect.Tcp.LayerUnblocked
-import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import UdpLayer.Effect.CheckSource
 import UdpLayer.Effect.Unblocked
 import UdpLayer.Lemmas.Sim.Deferred
@@ -23,39 +21,6 @@ namespace NetAccept
 theorem EachHeld.refl {Rows Row : Type} {rows : layer.Rows Rows Row} {E : Row → Row → Prop} (same : ∀ row, E row row)
     (table : Rows) : EachHeld rows E table table :=
   ⟨rfl, fun _ read => read, fun _ old read => ⟨old, read, same old⟩⟩
-
-section Tcp
-
-variable {M B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory M B G C O}
-
-private theorem tcp_told (laws : TcpLayerTopInv.TcpStorageLaws mem) {host next : fictionet_layer_tcp.Tcp M B G C O}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host = ok next) :
-    ∃ rows deferred_mask deferred_at, next = { host with rows, deferred_mask, deferred_at } ∧
-      EachHeld mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst TcpTold host.rows rows := by
-  have same := EachHeld.refl (rows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (E := TcpTold)
-    (fun _ => rfl) host.rows
-  rw [TcpEffect.Tcp.layer_unblocked_eq] at run
-  split at run
-  · rw [TcpEffect.Tcp.clear_deferred_eq] at run
-    simp only [lift, Std.bind_ok] at run
-    split at run
-    · obtain ⟨count, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨rows, loop, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
-      obtain ⟨_, again, counts, each⟩ :=
-        TcpLayerTopTimersDeferred.clear_deferred_loop_spec mem laws.rows _ host.rows count 0#usize le_rfl
-      cases Library.ok_inj (again.symm.trans loop)
-      refine ⟨_, _, _, rfl, counts, fun i read => (each i _ read).trans (by split <;> rfl), fun i old read => ?_⟩
-      have now := each i _ read
-      split at now
-      · refine ⟨_, now, ?_⟩
-        obtain ⟨_, _, is⟩ := TcpLayerTopTimersDeferred.clrRow_eq old
-        rw [TcpTold, is]
-      · exact ⟨_, now, rfl⟩
-    · cases Library.ok_inj run; exact ⟨_, _, _, rfl, same⟩
-  · cases Library.ok_inj run; exact ⟨_, _, _, rfl, same⟩
-
-end Tcp
 
 section Udp
 
@@ -110,25 +75,18 @@ end Udp
 
 variable {p : PublicProfile} {s : p.Iface} {before after : p.Sockets}
 
-theorem SocketsTold.refl (ss : p.Sockets) : SocketsTold ss ss :=
-  ⟨rfl, .refl (E := TcpTold) (fun _ => rfl) _, .refl UdpTold.refl _⟩
-
-theorem sockets_told (ran : iface.InterfaceOf.sync_sockets p.link.mem p.ip.mem p.tcp p.udp s before = ok after) : SocketsTold before after := by
-  obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
-  cases needs with
-  | false => cases Library.ok_inj sync; exact .refl _
-  | true =>
-    have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
-    obtain ⟨_, _, _, _, parts⟩ := sync_sockets_slow_iff.1 sync
-    obtain ⟨_, _, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
-    obtain ⟨_, _, _, rfl, tcpRows⟩ := tcp_told p.storage.tcpLayer clears
-    obtain ⟨_, _, rfl, checked⟩ := UdpLayerTop.check_sources_each laws .refl .trans
-      (source_told (.of_chain p.storage.udpLayer.metas)) parts.checks
-    rcases StackEffect.udp_unblock_ran unblocks with rfl | ⟨_, tells, rfl⟩
-    · exact ⟨rfl, tcpRows, checked.count, checked.none_, checked.some_⟩
-    · obtain ⟨_, _, rfl, each⟩ := may_go laws tells
-      have each := checked.trans .trans each
-      exact ⟨rfl, tcpRows, each.count, each.none_, each.some_⟩
+theorem sockets_told (ran : iface.InterfaceOf.sync_sockets_slow p.link.mem p.ip.mem p.tcp p.udp s before = ok after) :
+    SocketsTold s before after := by
+  have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
+  obtain ⟨_, _, _, _, parts⟩ := sync_sockets_slow_iff.1 ran
+  obtain ⟨_, _, clears, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran parts.unblocked
+  obtain ⟨_, _, rfl, checked⟩ := UdpLayerTop.check_sources_each laws .refl .trans
+    (source_told (.of_chain p.storage.udpLayer.metas)) parts.checks
+  rcases StackEffect.udp_unblock_ran unblocks with rfl | ⟨_, tells, rfl⟩
+  · exact ⟨⟨_, TcpDeviceMtu.tcp_set_device_mtu_eq.mpr rfl, clears⟩, rfl, checked.count, checked.none_, checked.some_⟩
+  · obtain ⟨_, _, rfl, each⟩ := may_go laws tells
+    have each := checked.trans .trans each
+    exact ⟨⟨_, TcpDeviceMtu.tcp_set_device_mtu_eq.mpr rfl, clears⟩, rfl, each.count, each.none_, each.some_⟩
 
 #print axioms sockets_told
 
