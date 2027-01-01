@@ -648,6 +648,9 @@ impl Stack for Watched {
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.stack.udp_recv(socket)
     }
+    fn udp_errors(&mut self, socket: usize) -> Option<u64> {
+        self.stack.udp_errors(socket)
+    }
 
     fn set_routes(&mut self, routes: &[Way]) -> bool {
         self.stack.set_routes(routes)

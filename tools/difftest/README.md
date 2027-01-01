@@ -32,6 +32,7 @@ only when a row with Fictionet under test does.
 | `net` | UDP, ping, fragments, ARP and neighbor discovery, the DHCP and DNS clients |
 | `router` | The router beside Linux as a router, on the same packets |
 | `dst` | Random scenarios from a seed, not run by default |
+| `stations` | Random runs of a host among other stations on its link, see [below](#a-host-among-other-stations), not run by default |
 | `long` | Two hosts for 3 to 30 simulated minutes, not run by default |
 | `http` | HTTP/1.1 on whole connections, beside other servers and clients, not run by default |
 | `ssh` | The SSH server, see [below](#ssh), not run by default |
@@ -51,6 +52,30 @@ A seed gives the same run each time. `--shrink` makes the first failing scenario
 of each kind as small as it can. Against Linux, `--linux-jobs N` runs N
 virtual machines at once, `--linux-fresh` starts one for every seed, and
 `--linux-setup "cc=bbr sack=0"` sets Linux up by hand.
+
+## A host among other stations
+
+```sh
+cargo xtask difftest --sim-only --part stations --seeds 4000
+```
+
+A seed draws the other stations on the host's link: a router that advertises in
+bursts, a station that claims the address the host is testing, neighbors that
+answer late or never, strangers that open connections, and fragments that are
+incomplete or differ in their ECN marks. `src/stations/judge.rs` has the rules.
+What an RFC asks for without a MUST is printed as a note and fails nothing.
+
+The part finds three faults in Fictionet today. The first and the last fail the
+command, the second is a note:
+
+- When a burst of Router Advertisements arrives while the host tests an IPv6
+  address, the report that the test has passed can be lost. The host then answers
+  Neighbor Solicitations for the address but never uses it.
+- A neighbor that does not answer an IPv6 address lookup holds up the replies to
+  other neighbors, for seconds.
+- When another station's claim of the address arrives just before the test ends
+  and the program polls only after it, the host ends the test first and keeps an
+  address that is already in use.
 
 ## HTTP/1.1
 

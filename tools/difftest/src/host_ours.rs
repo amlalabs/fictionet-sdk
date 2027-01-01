@@ -594,6 +594,15 @@ impl Stack for Host {
         Some((data, SocketAddr::new(from_net(from.address), from.port)))
     }
 
+    fn udp_errors(&mut self, socket: usize) -> Option<u64> {
+        let Socket::Udp(Some(s)) = &self.handles[socket] else {
+            return None;
+        };
+        // It keeps the last one only.
+        let error = self.net.udp_mut(s).take_error();
+        Some(error.expect("the harness's socket is live").map_or(0, |_| 1))
+    }
+
     fn set_routes(&mut self, routes: &[Way]) -> bool {
         let routes: Vec<Route> = (routes.iter())
             .map(|way| Route {

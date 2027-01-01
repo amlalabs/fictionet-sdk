@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net|router|dst|long|http|ssh]...
+//!          [--part tcp|probes|send|configs|net|router|dst|stations|long|http|ssh]...
 //!          [--only NAME] [--seed N] [--seeds N] [--judge-one-in N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
@@ -32,7 +32,7 @@ use fictionet_difftest::router;
 use fictionet_difftest::second_judge::{self, Judge, Setup};
 use fictionet_difftest::suite::{self, Kind, Options, Ran, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
-use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh};
+use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh, stations};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -68,8 +68,8 @@ struct Args {
 }
 
 /// What `--part` takes.
-const PARTS: [&str; 10] = [
-    "tcp", "probes", "send", "configs", "net", "router", "dst", "long", "http", "ssh",
+const PARTS: [&str; 11] = [
+    "tcp", "probes", "send", "configs", "net", "router", "dst", "stations", "long", "http", "ssh",
 ];
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -258,6 +258,21 @@ fn run_ssh(args: &Args) -> bool {
     ok
 }
 
+/// `--part stations`: prints its report; gives whether Fictionet passed.
+fn run_stations(args: &Args, linux: Option<VmConfig>) -> bool {
+    let (text, ok) = stations::run_all(&stations::StationsOptions {
+        seeds: args.seed..args.seed + args.seeds,
+        threads: args.threads,
+        linux_jobs: args.linux_jobs.max(1),
+        linux,
+        sim: args.sim,
+        verbose: args.verbose,
+        out: args.out.join("pcap"),
+    });
+    print!("{text}");
+    ok
+}
+
 /// `--part long`: prints its report; gives whether no rule was broken.
 fn run_long(args: &Args) -> bool {
     let (text, ok) = long::run_all(args.seed, args.seeds, args.threads);
@@ -413,6 +428,10 @@ fn main() -> ExitCode {
     }
     if part("router") {
         parts.push(("router", run_router(&args, router_vm)));
+    }
+    if part("stations") {
+        let linux = vm("vm-stations", Second::None, args.linux_setup.clone());
+        parts.push(("stations", run_stations(&args, linux).into()));
     }
     if part("long") {
         parts.push(("long", run_long(&args).into()));

@@ -157,18 +157,26 @@ impl Socket {
         self.request(RTM_NEWLINK, 0, &body)
     }
 
-    /// Adds `address/prefix` (4 or 16 octets) to the link `name`.
+    /// Adds `address/prefix` (4 or 16 octets) to the link `name`. The kernel
+    /// looks for a duplicate of an IPv6 address first if it `is_tested`.
     ///
     /// # Errors
     ///
     /// The kernel's.
-    pub fn add_address(&self, name: &str, address: &[u8], prefix: u8) -> io::Result<()> {
+    pub fn add_address(
+        &self,
+        name: &str,
+        address: &[u8],
+        prefix: u8,
+        is_tested: bool,
+    ) -> io::Result<()> {
         let family = if address.len() == 4 {
             AF_INET
         } else {
             AF_INET6
         };
-        let mut body = vec![family, prefix, IFA_F_NODAD, 0];
+        let flags = if is_tested { 0 } else { IFA_F_NODAD };
+        let mut body = vec![family, prefix, flags, 0];
         body.extend_from_slice(&index(name)?.to_ne_bytes());
         attribute(&mut body, IFA_ADDRESS, address);
         if family == AF_INET {

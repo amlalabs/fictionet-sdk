@@ -67,8 +67,8 @@ pub fn boot() -> io::Result<()> {
     // link-local one keeps it, as on any Linux host.
     let socket = netlink::Socket::open()?;
     socket.link_up("lo")?;
-    socket.add_address("eth0", &GUEST_V4, 24)?;
-    socket.add_address("eth0", &GUEST_V6, 64)?;
+    socket.add_address("eth0", &GUEST_V4, 24, false)?;
+    socket.add_address("eth0", &GUEST_V6, 64, false)?;
     socket.link_up("eth0")?;
     Ok(())
 }
@@ -155,7 +155,7 @@ pub fn mtu(options: &Options) -> String {
 }
 
 /// Gives the link `dev` the address `ip=` with the prefix length `prefix=`,
-/// and sets it up.
+/// and sets it up. With `test`, an IPv6 address is tested for a duplicate first.
 #[must_use]
 pub fn address(options: &Options) -> String {
     let (Some(dev), Some(ip)) = (options.text("dev"), octets(options, "ip")) else {
@@ -163,7 +163,7 @@ pub fn address(options: &Options) -> String {
     };
     let prefix = options.number("prefix", 0) as u8;
     answer(netlink::Socket::open().and_then(|socket| {
-        socket.add_address(dev, &ip, prefix)?;
+        socket.add_address(dev, &ip, prefix, options.flag("test"))?;
         socket.link_up(dev)
     }))
 }

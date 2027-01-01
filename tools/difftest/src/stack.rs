@@ -256,6 +256,12 @@ pub trait Stack {
     fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String>;
     /// A received datagram and its sender.
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)>;
+    /// How many errors about its datagrams the socket was told since the last
+    /// call; `None` of a stack that tells none.
+    fn udp_errors(&mut self, socket: usize) -> Option<u64> {
+        let _ = socket;
+        None
+    }
     /// Makes `routes` the only ways out of the subnet. `false` of a stack that
     /// cannot.
     fn set_routes(&mut self, routes: &[Way]) -> bool {

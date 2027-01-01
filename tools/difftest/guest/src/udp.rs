@@ -18,18 +18,25 @@
 //! - `udp short port= size= [v6]`: reads a datagram into a buffer of `size`
 //!   octets and the next into a long one: `tx` is what the first read gave,
 //!   `rx` the second.
+//! - `udp program from= bind_ms= port= to_port= says=MS@N@ADDR,... end_ms=`:
+//!   binds `from` and `port` at `bind_ms`, sends the datagram `item N` to each
+//!   `ADDR` at its time and reads until `end_ms`. All times are from the
+//!   command. Its answer is `taken=N,... told4=N told6=N`: the datagrams that
+//!   the kernel took, and how many errors it told.
 //! - `udp ping addr= size= count=`: ICMP echo through a ping socket; checks
 //!   each reply carries what was sent.
 //!
-//! The answer: `done tx=N rx=N bad=N err=KIND`.
+//! The answer of the others: `done tx=N rx=N bad=N err=KIND`.
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
-use std::time::Duration;
+use std::os::fd::AsRawFd;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{fill, mismatch};
 use nix::sys::socket::{
-    AddressFamily, SockFlag, SockProtocol, SockType, setsockopt, socket, sockopt,
+    AddressFamily, MsgFlags, SockFlag, SockProtocol, SockType, recv, setsockopt, socket, sockopt,
 };
 
 use crate::tcp::kind;
@@ -242,6 +249,49 @@ fn ping(options: &Options) -> io::Result<String> {
     Ok(format!("tx={count} rx={received} bad={bad} err=none"))
 }
 
+fn program(options: &Options) -> io::Result<String> {
+    let usage = || io::Error::other("usage");
+    let start = Instant::now();
+    let wait = |ms: u64| {
+        let at = start + Duration::from_millis(ms);
+        thread::sleep(at.saturating_duration_since(Instant::now()));
+    };
+    let number = |text: &str| text.parse::<u64>().map_err(|_| usage());
+    let from: IpAddr = (options.text("from").and_then(|ip| ip.parse().ok())).ok_or_else(usage)?;
+    wait(options.number("bind_ms", 0));
+    let socket = UdpSocket::bind(SocketAddr::new(from, options.number("port", 0) as u16))?;
+    if from.is_ipv6() {
+        setsockopt(&socket, sockopt::Ipv6RecvErr, &true)?;
+    } else {
+        setsockopt(&socket, sockopt::Ipv4RecvErr, &true)?;
+    }
+    let port = options.number("to_port", 9) as u16;
+    let mut taken = Vec::new();
+    for say in options.text("says").ok_or_else(usage)?.split(',') {
+        let mut words = say.splitn(3, '@');
+        let mut word = || words.next().ok_or_else(usage);
+        let (at, item, to) = (number(word()?)?, word()?, word()?);
+        let to = SocketAddr::new(to.parse().map_err(|_| usage())?, port);
+        wait(at);
+        let data = format!("item {item}");
+        // An error of a datagram before this one may be told here; then this
+        // one did not go.
+        if socket.send_to(data.as_bytes(), to).is_ok()
+            || socket.send_to(data.as_bytes(), to).is_ok()
+        {
+            taken.push(item);
+        }
+    }
+    wait(options.number("end_ms", 0));
+    let mut told = 0;
+    let flags = MsgFlags::MSG_ERRQUEUE | MsgFlags::MSG_DONTWAIT;
+    while recv(socket.as_raw_fd(), &mut [0; 64], flags).is_ok() {
+        told += 1;
+    }
+    let family = if from.is_ipv6() { 6 } else { 4 };
+    Ok(format!("taken={} told{family}={told}", taken.join(",")))
+}
+
 /// Runs `udp <kind>`.
 pub fn run(reply: &Reply, kind_: &str, options: &Options) {
     let result = match kind_ {
@@ -251,6 +301,7 @@ pub fn run(reply: &Reply, kind_: &str, options: &Options) {
         "unreach" => unreachable(options),
         "reopen" => reopen(options),
         "short" => short(options, reply),
+        "program" => program(options),
         "ping" => ping(options),
         _ => Err(io::Error::other("usage")),
     };
