@@ -381,6 +381,9 @@ struct Side {
     /// opens ends the zero-window probes; the resend at a lowered path MTU
     /// is no timer's).
     generation: u32,
+    /// Where the text ended when the last tail loss probe went
+    /// (`TLP.end_seq`, RFC 8985 7.3).
+    probe_end: Option<u32>,
     /// When this side last sent data (new or again).
     last_data_at: Option<i64>,
     /// Round 12: the data sent after an idle time with nothing
@@ -2035,6 +2038,10 @@ impl Monitor {
         reason = "what a send tells: the timer's inference, the flight, the backoff"
     )]
     fn track_send(&mut self, now: i64, who: Direction, key: Key, t: &Tcp, smss: u64) {
+        let has_sack = [key, reverse(&key)].iter().all(|k| {
+            let syn = self.sides.get(k).and_then(|side| side.syn.as_ref());
+            syn.is_some_and(|options| options.sack_permitted)
+        });
         let side = self.sides.entry(key).or_default();
         if t.has(flag::RST) {
             side.reset = true;
@@ -2129,6 +2136,25 @@ impl Monitor {
         let earliest = side
             .heard_una
             .is_none_or(|u| seq_le(t.seq, u) && seq_lt(u, end));
+        // A tail loss probe is new text or the last segment again, and "the
+        // sender MUST re-arm the RTO timer" after it (RFC 8985 7.3): the time
+        // before it is no gap of that timer, and a series begins with it.
+        let is_last = side.snd_max.is_some_and(|m| seq_le(m, end));
+        // One at a time: the next only after an ACK at the last one's end or past it
+        // (7.4.2).
+        let probe_answered =
+            (side.probe_end).is_none_or(|end| side.heard_una.is_some_and(|una| seq_le(end, una)));
+        let waits = side.heard_una.is_some() && side.heard_una != side.snd_max;
+        if has_sack
+            && is_last
+            && waits
+            && !t.payload.is_empty()
+            && probe_answered
+            && probe_due(since_seq, side.handshake_rtt)
+        {
+            side.generation += 1;
+            side.probe_end = Some(end);
+        }
         // The series is SND.UNA's, wherever the segment that covers it
         // begins (300006657626: a FIN alone, then with the text before it).
         if !t.is_empty() && !keep_alive && !answered && earliest {
@@ -2684,8 +2710,6 @@ impl Monitor {
 /// DST round 513, 300002910943 (smol>linux, Linux 7.3.9): ten segments of
 /// 1440 by 6.47 ms, both ACKs dropped, an eleventh at 13.74 ms.
 fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize> {
-    // The sender's clock may count whole milliseconds.
-    const CLOCK_US: i64 = 1_000;
     let k = flight.len().checked_sub(1).filter(|&k| k > 0)?;
     let Sent {
         at,
@@ -2695,9 +2719,15 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
         ..
     } = flight[k];
     let before = flight[k - 1].at;
-    let pto = rtt.map_or(1_000_000, |r| 2 * r + 2_000);
-    (!from_first && !resend && new <= smss && at > before && at - before + CLOCK_US > pto)
+    (!from_first && !resend && new <= smss && at > before && probe_due(at - before, rtt))
         .then_some(k)
+}
+
+/// Whether a tail loss probe may go `waited` after the send before it, `rtt` the
+/// handshake's round trip. The sender's clock may count whole milliseconds.
+fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
+    const CLOCK_US: i64 = 1_000;
+    waited.saturating_add(CLOCK_US) > rtt.map_or(1_000_000, |r| 2 * r + 2_000)
 }
 
 /// The segments and octets of an initial flight in the network when its
@@ -6071,6 +6101,92 @@ mod tests {
             "control: TS.Recent 1011 makes the ACK stale"
         );
         assert_eq!(flight(true), [""; 0]);
+    }
+
+    /// The probe starts the retransmission timer again (RFC 8985 7.3), so the
+    /// time from the first send to the first resend is no gap of that timer.
+    #[test]
+    fn a_series_of_the_timer_begins_after_a_tail_loss_probe() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let subject = ip.src;
+        let key = key_of(&ip, &t);
+        // The sends of `t`, after one of new text at `probe`.
+        let flat = |sack_permitted: bool, probe: Option<i64>, times: &[i64]| {
+            let mut monitor = Monitor::default();
+            for key in [key, reverse(&key)] {
+                let side = monitor.sides.entry(key).or_default();
+                side.syn = Some(wire::TcpOptions {
+                    sack_permitted,
+                    ..wire::TcpOptions::default()
+                });
+                side.handshake_rtt = Some(100_000);
+                side.heard_una = Some(t.seq);
+            }
+            monitor.sent_tcp(0, Direction::Out, &ip, &t);
+            if let Some(at) = probe {
+                let seq = t.seq + 1000;
+                monitor.sent_tcp(at, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+            }
+            for at in times {
+                monitor.sent_tcp(*at, Direction::Out, &ip, &t);
+            }
+            !monitor.flat_backoff(subject).is_empty()
+        };
+        // New text at 202 ms, then the timer after 300 and 600 ms.
+        let timer = [502_000, 1_102_000];
+        assert!(!flat(true, Some(202_000), &timer));
+        // The one segment again at 202 ms, then the timer.
+        assert!(!flat(true, None, &[202_000, 502_000, 1_102_000]));
+        // Controls: no SACK, text too soon for a probe, and a timer that does
+        // not back off after the probe.
+        assert!(flat(false, Some(202_000), &timer));
+        assert!(flat(true, Some(150_000), &timer));
+        assert!(flat(true, Some(202_000), &[502_000, 802_000, 1_102_000]));
+        assert!(flat(true, None, &[300_000, 600_000, 900_000]));
+    }
+
+    /// RFC 8985 7.3: a probe goes only if "there is no other previous loss
+    /// probe still in flight", whatever else the peer said since.
+    #[test]
+    fn a_second_tail_loss_probe_waits_for_the_ack_of_the_first() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let key = key_of(&ip, &t);
+        let generations = |una: u32| {
+            let mut monitor = Monitor::default();
+            for key in [key, reverse(&key)] {
+                let side = monitor.sides.entry(key).or_default();
+                side.syn = Some(wire::TcpOptions {
+                    sack_permitted: true,
+                    ..wire::TcpOptions::default()
+                });
+                side.handshake_rtt = Some(100_000);
+                side.heard_una = Some(t.seq);
+            }
+            let mut send = |at: i64, k: u32, heard: Option<u32>| {
+                let side = monitor.sides.entry(key).or_default();
+                // A wider window moves the generation and no SND.UNA.
+                side.generation += u32::from(heard.is_some());
+                side.heard_una = heard.or(side.heard_una);
+                let seq = t.seq + 1000 * k;
+                monitor.sent_tcp(at, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+                monitor.sides[&key].generation
+            };
+            send(0, 0, None);
+            let first = send(202_000, 1, None);
+            // Too soon for a probe, and still out at the next.
+            send(250_000, 2, None);
+            (first, send(500_000, 3, Some(t.seq + una)))
+        };
+        // The wider window alone is one generation, a probe one more.
+        assert_eq!(generations(0), (1, 2));
+        assert_eq!(generations(1000), (1, 2));
+        assert_eq!(generations(2000), (1, 3));
     }
 
     #[test]
